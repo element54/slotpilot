@@ -1,0 +1,116 @@
+// What the devices table of the track profile editor (DevicesPanel.svelte)
+// works out: the kinds a device may be switched to or added as, how its
+// connection reads in a row, adding a device with its failure behaviour
+// proposed, and the device whose settings show below the table.
+
+import { connectionKinds, hasPort, type ConnectionKind } from './controllerConnection';
+import { addDevice, hasClock, proposedOnFailure } from './devices';
+import type { MessageKey, Params } from './i18n';
+import { OSRP_TCP_PORT } from './osrp';
+import { MAX_DEVICES, type DeviceForm, type TrackForm } from './profiles';
+
+/** A device's connection as the service reports it, as a dot: green
+ * (connected), yellow (connecting, or connected with a warning) or red
+ * (failed); `label` says it in words, for the tooltip and screen readers. */
+export interface DeviceStatus {
+  level: 'ok' | 'warn' | 'error';
+  label: string;
+}
+
+/** The status of the track's devices, by device id; a device missing has
+ * none to show. */
+export type DeviceStatuses = Readonly<Partial<Record<string, DeviceStatus>>>;
+
+/** Whether another device than `device` is the simulator. */
+function otherSimulator(form: Pick<TrackForm, 'devices'>, device: string | null): boolean {
+  return form.devices.some((d) => d.id !== device && d.kind === 'simulator');
+}
+
+/** The kinds the device with the id `device` may be switched to, in the
+ * usual order: no simulator if another device is one (a track has at most
+ * one), and only kinds with a clock for the main device. Its own kind is
+ * always offered. */
+export function kindsFor(form: Pick<TrackForm, 'devices'>, device: string): ConnectionKind[] {
+  const own = form.devices.find((d) => d.id === device);
+  return connectionKinds.filter(
+    (kind) =>
+      kind === own?.kind ||
+      ((kind !== 'simulator' || !otherSimulator(form, device)) && (!own?.main || hasClock(kind))),
+  );
+}
+
+/** The kinds a device may be added as: no simulator if the track has one. */
+export function addableKinds(form: Pick<TrackForm, 'devices'>): ConnectionKind[] {
+  return connectionKinds.filter((kind) => kind !== 'simulator' || !otherSimulator(form, null));
+}
+
+/** Whether another device may be added (at most `MAX_DEVICES`). */
+export function canAddDevice(form: Pick<TrackForm, 'devices'>): boolean {
+  return form.devices.length < MAX_DEVICES;
+}
+
+/** Whether a device may be removed: never the last one. */
+export function canRemoveDevice(form: Pick<TrackForm, 'devices'>): boolean {
+  return form.devices.length > 1;
+}
+
+/** Adds a device of `kind` named `name` (`addDevice`) with what it should
+ * do when it fails proposed by what is wired to it; the id it got, `null`
+ * if none was added (a blank name or `MAX_DEVICES` reached). */
+export function addProposedDevice(
+  form: TrackForm,
+  kind: ConnectionKind,
+  name: string,
+): { form: TrackForm; id: string | null } {
+  if (name.trim() === '' || !canAddDevice(form)) return { form, id: null };
+  const before = new Set(form.devices.map((device) => device.id));
+  const added = addDevice(form, kind, name);
+  const id = added.devices.find((device) => !before.has(device.id))?.id ?? null;
+  if (id === null) return { form, id: null };
+  const onFailure = proposedOnFailure(added, id);
+  return {
+    form: {
+      ...added,
+      devices: added.devices.map((device) =>
+        device.id === id ? { ...device, onFailure } : device,
+      ),
+    },
+    id,
+  };
+}
+
+/** How a device's connection reads in its row: the serial port, the
+ * network address or uid, the box number; `null` for the simulator and
+ * for fields still empty. */
+export function connectionSummary(
+  device: DeviceForm,
+): { text: string } | { key: MessageKey; params?: Params } | null {
+  switch (device.kind) {
+    case 'simulator':
+      return null;
+    case 'legacy_usb_box':
+      return device.boxNumber === null
+        ? { key: 'profiles.box_number_auto' }
+        : { key: 'profiles.devices.box', params: { number: device.boxNumber } };
+    case 'osrp_ble':
+      return orNull(device.uid.trim().toUpperCase());
+    case 'osrp_tcp': {
+      if (device.tcpBy === 'uid') return orNull(device.uid.trim().toUpperCase());
+      const host = device.host.trim();
+      if (host === '') return null;
+      return { text: `${host}:${device.tcpPort ?? OSRP_TCP_PORT}` };
+    }
+  }
+  return hasPort(device.kind) ? orNull(device.port.trim()) : null;
+}
+
+function orNull(text: string): { text: string } | null {
+  return text === '' ? null : { text };
+}
+
+/** The device whose settings show below the table: the one chosen if it
+ * is still there, else the main device, else the first. */
+export function shownDevice(form: Pick<TrackForm, 'devices'>, chosen: string | null): string {
+  if (chosen !== null && form.devices.some((device) => device.id === chosen)) return chosen;
+  return (form.devices.find((device) => device.main) ?? form.devices[0])?.id ?? '';
+}
