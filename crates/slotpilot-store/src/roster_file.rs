@@ -18,7 +18,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::cars::{CarDetails, CarInput};
+use crate::cars::CarInput;
 use crate::db::{Database, DbError};
 use crate::drivers::{DriverId, DriverInput};
 use crate::photos::{ImageType, MAX_PHOTO_BYTES, Photos};
@@ -52,7 +52,7 @@ pub struct CarsFile {
     /// When the file was written, in UTC.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exported_at: Option<String>,
-    pub cars: Vec<RosterCar>,
+    pub cars: Vec<CarInput>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,21 +75,6 @@ pub struct RosterPhoto {
     pub mime: String,
     /// The image, Base64-encoded.
     pub data: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RosterCar {
-    pub name: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub maker: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub model: Option<String>,
-    /// The denominator of 1:n.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scale: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub class: Option<String>,
 }
 
 /// Why a drivers or cars file was refused.
@@ -202,28 +187,6 @@ impl RosterDriver {
     }
 }
 
-impl RosterCar {
-    fn input(&self) -> CarInput {
-        CarInput {
-            name: self.name.clone(),
-            details: CarDetails {
-                maker: self.maker.clone(),
-                model: self.model.clone(),
-                scale: self.scale,
-                class: self.class.clone(),
-            },
-        }
-    }
-
-    /// Checks the car as if entered.
-    fn check(&self) -> Result<(), String> {
-        self.input()
-            .checked()
-            .map(drop)
-            .map_err(|error| error.to_string())
-    }
-}
-
 /// Reads a file of `format`: the format and version are checked first, so
 /// a newer file is told apart from a broken one.
 fn read_file<T: DeserializeOwned>(json: &str, format: &str) -> Result<T, RosterFileError> {
@@ -283,7 +246,9 @@ impl CarsFile {
     /// Reads a cars file and checks every car.
     pub fn from_json(json: &str) -> Result<Self, RosterFileError> {
         let file: CarsFile = read_file(json, CARS_FORMAT)?;
-        check_entries(&file.cars, RosterCar::check)?;
+        check_entries(&file.cars, |car| {
+            car.checked().map(drop).map_err(|error| error.to_string())
+        })?;
         Ok(file)
     }
 
@@ -378,17 +343,7 @@ impl Database {
 
     /// Every car, as a cars file.
     pub fn export_cars(&self, exported_at: &str) -> Result<CarsFile, RecordError> {
-        let cars = self
-            .cars()?
-            .into_iter()
-            .map(|car| RosterCar {
-                name: car.name,
-                maker: car.details.maker,
-                model: car.details.model,
-                scale: car.details.scale,
-                class: car.details.class,
-            })
-            .collect();
+        let cars = self.cars()?.into_iter().map(CarInput::from).collect();
         Ok(CarsFile {
             format: CARS_FORMAT.to_owned(),
             version: ROSTER_VERSION,
@@ -463,7 +418,6 @@ impl Database {
         let mut counts = ImportCounts::default();
         let tx = self.conn().unchecked_transaction()?;
         for car in &file.cars {
-            let input = car.input();
             let existing = self
                 .cars()?
                 .into_iter()
@@ -472,12 +426,12 @@ impl Database {
                 .min();
             match existing {
                 Some(id) if replace.contains(&car.name) => {
-                    self.update_car(id, &input)?;
+                    self.update_car(id, car)?;
                     counts.replaced += 1;
                 }
                 Some(_) => counts.skipped += 1,
                 None => {
-                    self.create_car(&input)?;
+                    self.create_car(car)?;
                     counts.created += 1;
                 }
             }
@@ -505,10 +459,8 @@ mod tests {
     fn car(name: &str, maker: Option<&str>) -> CarInput {
         CarInput {
             name: name.to_owned(),
-            details: CarDetails {
-                maker: maker.map(str::to_owned),
-                ..CarDetails::default()
-            },
+            maker: maker.map(str::to_owned),
+            ..CarInput::default()
         }
     }
 
@@ -783,7 +735,7 @@ mod tests {
             .iter()
             .find(|c| same_name(&c.name, "Porsche 911"))
             .unwrap();
-        assert_eq!(porsche.details.maker.as_deref(), Some("Other"));
+        assert_eq!(porsche.maker.as_deref(), Some("Other"));
         let counts = db.import_cars(&file, &Replace::default()).unwrap();
         assert_eq!(counts.skipped, 2);
     }

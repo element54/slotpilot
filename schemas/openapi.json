@@ -942,7 +942,7 @@
         "type": "object"
       },
       "Car": {
-        "description": "A car.",
+        "description": "A saved car.",
         "properties": {
           "class": {
             "type": [
@@ -991,9 +991,10 @@
       },
       "CarInput": {
         "additionalProperties": false,
-        "description": "A car to create, or a car's new fields.",
+        "description": "A car to create, or a car's new fields; also a car in a\n`slotpilot.cars` file. Texts are trimmed; empty optional texts are\nsaved as not given.",
         "properties": {
           "class": {
+            "description": "Free text, e.g. \"GT3\".",
             "type": [
               "string",
               "null"
@@ -3020,7 +3021,7 @@
       },
       "DriverInput": {
         "additionalProperties": false,
-        "description": "A driver to create, or a driver's new fields.",
+        "description": "A driver to create, or a driver's new fields. Texts are trimmed and\nthe short name is uppercased when saved.",
         "properties": {
           "name": {
             "description": "Not empty; trimmed.",

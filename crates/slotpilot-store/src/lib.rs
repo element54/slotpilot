@@ -51,7 +51,7 @@ pub use backup::{
     BACKUP_FORMAT, BACKUP_VERSION, BACKUPS_FOLDER, BackupError, Limits, Manifest, StagedRestore,
     stage_restore, write_backup,
 };
-pub use cars::{Car, CarDetails, CarId, CarInput};
+pub use cars::{Car, CarId, CarInput};
 pub use certificates::{CertificateDesign, CertificateTexts, MAX_CERTIFICATE_TEXT_CHARS};
 pub use db::{Database, DbError};
 pub use device_pins::{DevicePin, KnownDevice};
@@ -82,7 +82,7 @@ pub use results::{
 };
 pub use roster_file::{
     CARS_FORMAT, CarsFile, DRIVERS_FORMAT, DriversFile, ImportCounts, ImportError, ROSTER_VERSION,
-    Replace, RosterCar, RosterDriver, RosterFileError, RosterPhoto, same_name,
+    Replace, RosterDriver, RosterFileError, RosterPhoto, same_name,
 };
 pub use scale::{SCALES, valid_scale};
 pub use settings::{BrowserStart, SpeechOutput, SpeechSettings};

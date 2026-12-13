@@ -2465,7 +2465,7 @@ export interface components {
       /** Format: int64 */
       files: number;
     };
-    /** @description A car. */
+    /** @description A saved car. */
     Car: {
       class: string | null;
       /** Format: int64 */
@@ -2479,8 +2479,13 @@ export interface components {
        */
       scale: number | null;
     };
-    /** @description A car to create, or a car's new fields. */
+    /**
+     * @description A car to create, or a car's new fields; also a car in a
+     *     `slotpilot.cars` file. Texts are trimmed; empty optional texts are
+     *     saved as not given.
+     */
     CarInput: {
+      /** @description Free text, e.g. "GT3". */
       class?: string | null;
       maker?: string | null;
       model?: string | null;
@@ -3171,7 +3176,10 @@ export interface components {
       /** @description How announcements say the name, if not as written. */
       spoken_name: string | null;
     };
-    /** @description A driver to create, or a driver's new fields. */
+    /**
+     * @description A driver to create, or a driver's new fields. Texts are trimmed and
+     *     the short name is uppercased when saved.
+     */
     DriverInput: {
       /** @description Not empty; trimmed. */
       name: string;

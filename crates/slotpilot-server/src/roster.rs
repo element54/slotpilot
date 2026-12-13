@@ -218,7 +218,7 @@ fn car_ref(car: &Car) -> CarRef {
     CarRef {
         id: car.id.0,
         name: car.name.clone(),
-        scale: car.details.scale,
+        scale: car.scale,
     }
 }
 
@@ -238,7 +238,7 @@ pub fn photo_url(driver: i64, version: u128) -> String {
 
 #[cfg(test)]
 pub mod tests {
-    use slotpilot_store::{CarDetails, CarId, CarInput, DriverInput, LaneAssignment};
+    use slotpilot_store::{CarId, CarInput, DriverInput, LaneAssignment};
     use tempfile::TempDir;
 
     use super::*;
@@ -315,7 +315,7 @@ pub mod tests {
             .db()
             .create_car(&CarInput {
                 name: "BMW M4".into(),
-                details: CarDetails::default(),
+                ..CarInput::default()
             })
             .unwrap()
             .id
@@ -435,7 +435,7 @@ pub mod tests {
             .db()
             .create_car(&CarInput {
                 name: "BMW M4".into(),
-                details: CarDetails::default(),
+                ..CarInput::default()
             })
             .unwrap();
         roster
@@ -451,7 +451,7 @@ pub mod tests {
             Some(CarRef {
                 id: car.id.0,
                 name: "BMW M4".into(),
-                scale: car.details.scale,
+                scale: car.scale,
             })
         );
     }

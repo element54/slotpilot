@@ -16,9 +16,9 @@ use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{
-    Car, CarDetails, CarId, CarInput, CarsFile, Driver, DriverId, DriverInput, DriversFile,
-    ImportCounts, ImportError, Invalid, MAX_PHOTO_BYTES, PhotoError, RecordError, Replace,
-    RosterFileError, Team, TeamId, TeamInput, utc_timestamp,
+    Car, CarId, CarInput, CarsFile, Driver, DriverId, DriverInput, DriversFile, ImportCounts,
+    ImportError, Invalid, MAX_PHOTO_BYTES, PhotoError, RecordError, Replace, RosterFileError, Team,
+    TeamId, TeamInput, utc_timestamp,
 };
 
 use utoipa::ToSchema;
@@ -86,30 +86,6 @@ struct DriverDto {
     photo: Option<String>,
 }
 
-/// A driver to create, or a driver's new fields.
-#[derive(Debug, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-#[schema(as = DriverInput)]
-struct DriverBody {
-    /// Not empty; trimmed.
-    name: String,
-    /// Exactly 3 characters, without spaces; saved in capitals.
-    short_name: String,
-    /// How announcements say the name, if not as written.
-    #[serde(default)]
-    spoken_name: Option<String>,
-}
-
-impl From<DriverBody> for DriverInput {
-    fn from(body: DriverBody) -> Self {
-        DriverInput {
-            name: body.name,
-            short_name: body.short_name,
-            spoken_name: body.spoken_name,
-        }
-    }
-}
-
 /// A team to create, or a team's new fields.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -161,70 +137,6 @@ impl From<Team> for TeamDto {
             short_name: team.short_name,
             spoken_name: team.spoken_name,
             members: team.members.into_iter().map(|id| id.0).collect(),
-        }
-    }
-}
-
-/// A car to create, or a car's new fields.
-#[derive(Debug, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-#[schema(as = CarInput)]
-struct CarBody {
-    /// Not empty; trimmed.
-    name: String,
-    #[serde(default)]
-    maker: Option<String>,
-    #[serde(default)]
-    model: Option<String>,
-    /// The denominator of 1:n, 1 to 1000.
-    #[serde(default)]
-    #[schema(minimum = 1, maximum = 1000)]
-    scale: Option<u32>,
-    #[serde(default)]
-    class: Option<String>,
-}
-
-/// A car.
-#[derive(Debug, Serialize, ToSchema)]
-#[schema(as = Car)]
-struct CarDto {
-    id: i64,
-    name: String,
-    #[schema(required = true)]
-    maker: Option<String>,
-    #[schema(required = true)]
-    model: Option<String>,
-    /// The denominator of 1:n.
-    #[schema(required = true)]
-    scale: Option<u32>,
-    #[schema(required = true)]
-    class: Option<String>,
-}
-
-impl From<CarBody> for CarInput {
-    fn from(body: CarBody) -> Self {
-        CarInput {
-            name: body.name,
-            details: CarDetails {
-                maker: body.maker,
-                model: body.model,
-                scale: body.scale,
-                class: body.class,
-            },
-        }
-    }
-}
-
-impl From<Car> for CarDto {
-    fn from(car: Car) -> Self {
-        let details = car.details;
-        CarDto {
-            id: car.id.0,
-            name: car.name,
-            maker: details.maker,
-            model: details.model,
-            scale: details.scale,
-            class: details.class,
         }
     }
 }
@@ -339,7 +251,7 @@ async fn drivers(
     tag = "drivers",
     operation_id = "createDriver",
     extensions(("x-stability" = json!("stable"))),
-    request_body = DriverBody,
+    request_body = DriverInput,
     responses(
         (status = CREATED, description = "The new driver", body = DriverDto),
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
@@ -351,14 +263,14 @@ async fn drivers(
 async fn create_driver(
     State(state): State<RosterState>,
     headers: HeaderMap,
-    body: Result<Json<DriverBody>, JsonRejection>,
+    body: Result<Json<DriverInput>, JsonRejection>,
 ) -> ApiResult<(StatusCode, Json<DriverDto>)> {
     let Json(body) = body?;
     staff(&state, &headers, Access::Change, move |app| {
         let driver = app
             .roster()
             .db()
-            .create_driver(&body.into())
+            .create_driver(&body)
             .map_err(|e| record_error(e, ErrorCode::UnknownDriver))?;
         Ok((StatusCode::CREATED, Json(driver_dto(app, &driver))))
     })
@@ -375,7 +287,7 @@ async fn create_driver(
     operation_id = "updateDriver",
     extensions(("x-stability" = json!("stable"))),
     params(("id" = i64, Path, description = "The driver's id")),
-    request_body = DriverBody,
+    request_body = DriverInput,
     responses(
         (status = OK, description = "The driver as changed", body = DriverDto),
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
@@ -389,14 +301,14 @@ async fn update_driver(
     State(state): State<RosterState>,
     headers: HeaderMap,
     Path(id): Path<i64>,
-    body: Result<Json<DriverBody>, JsonRejection>,
+    body: Result<Json<DriverInput>, JsonRejection>,
 ) -> ApiResult<Json<DriverDto>> {
     let Json(body) = body?;
     staff(&state, &headers, Access::Change, move |app| {
         let driver = app
             .roster()
             .db()
-            .update_driver(DriverId(id), &body.into())
+            .update_driver(DriverId(id), &body)
             .map_err(|e| record_error(e, ErrorCode::UnknownDriver))?;
         Ok(Json(driver_dto(app, &driver)))
     })
@@ -719,19 +631,16 @@ async fn delete_team(
     tag = "cars",
     operation_id = "listCars",
     extensions(("x-stability" = json!("stable"))),
-    responses((status = OK, description = "Every car", body = Vec<CarDto>), NeedsLogin)
+    responses((status = OK, description = "Every car", body = Vec<Car>), NeedsLogin)
 )]
-async fn cars(
-    State(state): State<RosterState>,
-    headers: HeaderMap,
-) -> ApiResult<Json<Vec<CarDto>>> {
+async fn cars(State(state): State<RosterState>, headers: HeaderMap) -> ApiResult<Json<Vec<Car>>> {
     staff(&state, &headers, Access::Read, |app| {
         let cars = app
             .roster()
             .db()
             .cars()
             .map_err(|error| ApiError::Code(internal(error)))?;
-        Ok(Json(cars.into_iter().map(CarDto::from).collect()))
+        Ok(Json(cars))
     })
     .await
 }
@@ -745,9 +654,9 @@ async fn cars(
     tag = "cars",
     operation_id = "createCar",
     extensions(("x-stability" = json!("stable"))),
-    request_body = CarBody,
+    request_body = CarInput,
     responses(
-        (status = CREATED, description = "The new car", body = CarDto),
+        (status = CREATED, description = "The new car", body = Car),
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
                                               name (`empty_name`) or a scale out of range \
                                               (`invalid_scale`)"),
@@ -757,16 +666,16 @@ async fn cars(
 async fn create_car(
     State(state): State<RosterState>,
     headers: HeaderMap,
-    body: Result<Json<CarBody>, JsonRejection>,
-) -> ApiResult<(StatusCode, Json<CarDto>)> {
+    body: Result<Json<CarInput>, JsonRejection>,
+) -> ApiResult<(StatusCode, Json<Car>)> {
     let Json(body) = body?;
     staff(&state, &headers, Access::Change, move |app| {
         let car = app
             .roster()
             .db()
-            .create_car(&body.into())
+            .create_car(&body)
             .map_err(|e| record_error(e, ErrorCode::UnknownCar))?;
-        Ok((StatusCode::CREATED, Json(car.into())))
+        Ok((StatusCode::CREATED, Json(car)))
     })
     .await
 }
@@ -781,9 +690,9 @@ async fn create_car(
     operation_id = "updateCar",
     extensions(("x-stability" = json!("stable"))),
     params(("id" = i64, Path, description = "The car's id")),
-    request_body = CarBody,
+    request_body = CarInput,
     responses(
-        (status = OK, description = "The car as changed", body = CarDto),
+        (status = OK, description = "The car as changed", body = Car),
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
                                               name (`empty_name`) or a scale out of range \
                                               (`invalid_scale`)"),
@@ -795,16 +704,16 @@ async fn update_car(
     State(state): State<RosterState>,
     headers: HeaderMap,
     Path(id): Path<i64>,
-    body: Result<Json<CarBody>, JsonRejection>,
-) -> ApiResult<Json<CarDto>> {
+    body: Result<Json<CarInput>, JsonRejection>,
+) -> ApiResult<Json<Car>> {
     let Json(body) = body?;
     staff(&state, &headers, Access::Change, move |app| {
         let car = app
             .roster()
             .db()
-            .update_car(CarId(id), &body.into())
+            .update_car(CarId(id), &body)
             .map_err(|e| record_error(e, ErrorCode::UnknownCar))?;
-        Ok(Json(car.into()))
+        Ok(Json(car))
     })
     .await
 }

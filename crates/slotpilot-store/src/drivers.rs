@@ -1,6 +1,7 @@
 //! Drivers: created once, then put on a lane for any race.
 
 use rusqlite::{OptionalExtension, Row, params};
+use serde::Deserialize;
 
 use crate::db::{Database, DbError};
 use crate::photos::Photos;
@@ -22,12 +23,18 @@ pub struct Driver {
     pub spoken_name: Option<String>,
 }
 
-/// What the user enters to create or change a driver. Texts are trimmed
-/// and the short name is uppercased when saved.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// A driver to create, or a driver's new fields. Texts are trimmed and
+/// the short name is uppercased when saved.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(deny_unknown_fields)]
 pub struct DriverInput {
+    /// Not empty; trimmed.
     pub name: String,
+    /// Exactly 3 characters, without spaces; saved in capitals.
     pub short_name: String,
+    /// How announcements say the name, if not as written.
+    #[serde(default)]
     pub spoken_name: Option<String>,
 }
 

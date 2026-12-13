@@ -1,6 +1,7 @@
 //! Cars: created once, then put on a lane for any race.
 
 use rusqlite::{OptionalExtension, Row, params};
+use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, DbError};
 use crate::record::{Invalid, RecordError, optional_text, required_name};
@@ -8,52 +9,62 @@ use crate::scale::valid_scale;
 
 /// A car's id, assigned by the database. Ids of deleted cars are not
 /// reused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
+#[serde(transparent)]
 pub struct CarId(pub i64);
 
 /// A saved car.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Car {
+    #[cfg_attr(feature = "openapi", schema(value_type = i64))]
     pub id: CarId,
     pub name: String,
-    pub details: CarDetails,
-}
-
-/// Everything about a car but its id and name.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct CarDetails {
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub maker: Option<String>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub model: Option<String>,
-    /// The scale as the denominator of 1:n, e.g. 32, see
-    /// [`crate::SCALES`].
+    /// The denominator of 1:n.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub scale: Option<u32>,
-    /// Free text, e.g. "GT3".
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub class: Option<String>,
 }
 
-/// What the user enters to create or change a car. Texts are trimmed;
-/// empty optional texts are saved as not given.
-#[derive(Debug, Clone, Default, PartialEq)]
+/// A car to create, or a car's new fields; also a car in a
+/// `slotpilot.cars` file. Texts are trimmed; empty optional texts are
+/// saved as not given.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(deny_unknown_fields)]
 pub struct CarInput {
+    /// Not empty; trimmed.
     pub name: String,
-    pub details: CarDetails,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maker: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// The denominator of 1:n, 1 to 1000.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(minimum = 1, maximum = 1000))]
+    pub scale: Option<u32>,
+    /// Free text, e.g. "GT3".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub class: Option<String>,
 }
 
 impl CarInput {
     /// The input as it is saved, or the first rule it breaks.
     pub(crate) fn checked(&self) -> Result<CarInput, Invalid> {
-        let details = &self.details;
-        if details.scale.is_some_and(|scale| !valid_scale(scale)) {
+        if self.scale.is_some_and(|scale| !valid_scale(scale)) {
             return Err(Invalid::Scale);
         }
         Ok(CarInput {
             name: required_name(&self.name)?,
-            details: CarDetails {
-                maker: optional_text(details.maker.as_deref()),
-                model: optional_text(details.model.as_deref()),
-                scale: details.scale,
-                class: optional_text(details.class.as_deref()),
-            },
+            maker: optional_text(self.maker.as_deref()),
+            model: optional_text(self.model.as_deref()),
+            scale: self.scale,
+            class: optional_text(self.class.as_deref()),
         })
     }
 
@@ -61,7 +72,23 @@ impl CarInput {
         Car {
             id,
             name: self.name,
-            details: self.details,
+            maker: self.maker,
+            model: self.model,
+            scale: self.scale,
+            class: self.class,
+        }
+    }
+}
+
+impl From<Car> for CarInput {
+    /// The car without its id, as entered.
+    fn from(car: Car) -> Self {
+        CarInput {
+            name: car.name,
+            maker: car.maker,
+            model: car.model,
+            scale: car.scale,
+            class: car.class,
         }
     }
 }
@@ -72,24 +99,27 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Car> {
     Ok(Car {
         id: CarId(row.get(0)?),
         name: row.get(1)?,
-        details: CarDetails {
-            maker: row.get(2)?,
-            model: row.get(3)?,
-            scale: row.get(4)?,
-            class: row.get(5)?,
-        },
+        maker: row.get(2)?,
+        model: row.get(3)?,
+        scale: row.get(4)?,
+        class: row.get(5)?,
     })
 }
 
 impl Database {
     pub fn create_car(&self, input: &CarInput) -> Result<Car, RecordError> {
         let input = input.checked()?;
-        let d = &input.details;
         self.conn().execute(
             "INSERT INTO cars
                 (name, maker, model, scale, class)
              VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![input.name, d.maker, d.model, d.scale, d.class],
+            params![
+                input.name,
+                input.maker,
+                input.model,
+                input.scale,
+                input.class
+            ],
         )?;
         Ok(input.with_id(CarId(self.conn().last_insert_rowid())))
     }
@@ -119,11 +149,17 @@ impl Database {
 
     pub fn update_car(&self, id: CarId, input: &CarInput) -> Result<Car, RecordError> {
         let input = input.checked()?;
-        let d = &input.details;
         let changed = self.conn().execute(
             "UPDATE cars SET name = ?2, maker = ?3, model = ?4, scale = ?5, class = ?6
              WHERE id = ?1",
-            params![id.0, input.name, d.maker, d.model, d.scale, d.class],
+            params![
+                id.0,
+                input.name,
+                input.maker,
+                input.model,
+                input.scale,
+                input.class
+            ],
         )?;
         if changed == 0 {
             return Err(RecordError::NotFound);
@@ -151,19 +187,17 @@ mod tests {
     fn named(name: &str) -> CarInput {
         CarInput {
             name: name.to_owned(),
-            details: CarDetails::default(),
+            ..CarInput::default()
         }
     }
 
     fn full() -> CarInput {
         CarInput {
             name: "Red GT".to_owned(),
-            details: CarDetails {
-                maker: Some("Maker".to_owned()),
-                model: Some("GT 3 RS".to_owned()),
-                scale: Some(32),
-                class: Some("GT3".to_owned()),
-            },
+            maker: Some("Maker".to_owned()),
+            model: Some("GT 3 RS".to_owned()),
+            scale: Some(32),
+            class: Some("GT3".to_owned()),
         }
     }
 
@@ -178,8 +212,7 @@ mod tests {
     fn a_created_car_can_be_read_back() {
         let db = Database::open_in_memory().unwrap();
         let car = db.create_car(&full()).unwrap();
-        assert_eq!(car.name, "Red GT");
-        assert_eq!(car.details, full().details);
+        assert_eq!(CarInput::from(car.clone()), full());
         assert_eq!(db.car(car.id).unwrap(), Some(car));
     }
 
@@ -187,7 +220,7 @@ mod tests {
     fn only_the_name_is_required() {
         let db = Database::open_in_memory().unwrap();
         let car = db.create_car(&named("Blue")).unwrap();
-        assert_eq!(car.details, CarDetails::default());
+        assert_eq!(CarInput::from(car.clone()), named("Blue"));
         assert_eq!(db.car(car.id).unwrap(), Some(car));
         assert_eq!(invalid(db.create_car(&named(" "))), Invalid::EmptyName);
     }
@@ -198,19 +231,17 @@ mod tests {
         let car = db
             .create_car(&CarInput {
                 name: " Red GT ".to_owned(),
-                details: CarDetails {
-                    maker: Some("  ".to_owned()),
-                    model: Some(" RS ".to_owned()),
-                    scale: None,
-                    class: Some(" GT3".to_owned()),
-                },
+                maker: Some("  ".to_owned()),
+                model: Some(" RS ".to_owned()),
+                scale: None,
+                class: Some(" GT3".to_owned()),
             })
             .unwrap();
         assert_eq!(car.name, "Red GT");
-        assert_eq!(car.details.maker, None);
-        assert_eq!(car.details.model.as_deref(), Some("RS"));
-        assert_eq!(car.details.scale, None);
-        assert_eq!(car.details.class.as_deref(), Some("GT3"));
+        assert_eq!(car.maker, None);
+        assert_eq!(car.model.as_deref(), Some("RS"));
+        assert_eq!(car.scale, None);
+        assert_eq!(car.class.as_deref(), Some("GT3"));
     }
 
     #[test]
@@ -218,7 +249,7 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         for scale in [0, 1001] {
             let mut input = full();
-            input.details.scale = Some(scale);
+            input.scale = Some(scale);
             assert_eq!(invalid(db.create_car(&input)), Invalid::Scale);
         }
     }
@@ -243,7 +274,10 @@ mod tests {
             Car {
                 id: car.id,
                 name: "Renamed".to_owned(),
-                details: CarDetails::default(),
+                maker: None,
+                model: None,
+                scale: None,
+                class: None,
             }
         );
         assert_eq!(db.car(car.id).unwrap(), Some(updated));

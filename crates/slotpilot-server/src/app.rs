@@ -1497,7 +1497,7 @@ pub(crate) mod tests {
 
     use serde_json::{Value, json};
     use slotpilot_store::{
-        CarDetails, CarInput, Database, DriverId, DriverInput, LaneAssignment, Photos, SpeechOutput,
+        CarInput, Database, DriverId, DriverInput, LaneAssignment, Photos, SpeechOutput,
     };
     use tempfile::TempDir;
 
@@ -2463,7 +2463,7 @@ pub(crate) mod tests {
             .db()
             .create_car(&CarInput {
                 name: "BMW M4".into(),
-                details: CarDetails::default(),
+                ..CarInput::default()
             })
             .unwrap()
             .id
