@@ -38,7 +38,7 @@ use crate::firmware::{
     inspect, link_source,
 };
 use crate::openapi::NeedsLogin;
-use crate::spare::{Reach, SpareTarget, Spares};
+use crate::osrp_devices::{DeviceTarget, FoundDevices, Reach};
 
 /// How long `INFO` may take when the page asks.
 const INFO_WAIT: Duration = Duration::from_secs(2);
@@ -54,7 +54,7 @@ pub struct ControllerState {
     pub uploads: Arc<tokio::sync::Semaphore>,
     /// The devices found besides the track profile's, and the session to
     /// manage one of them.
-    pub spares: Spares,
+    pub found_devices: FoundDevices,
 }
 
 impl ControllerState {
@@ -66,8 +66,8 @@ impl ControllerState {
         reach: Arc<dyn Reach>,
     ) -> ControllerState {
         let firmware = FirmwareUpdates::new(app.firmware_updating(), db.clone());
-        let spares = Spares::new(reach);
-        spares.set_rules(
+        let found_devices = FoundDevices::new(reach);
+        found_devices.set_rules(
             {
                 let app = app.clone();
                 Arc::new(move || app.waits_in_setup())
@@ -79,8 +79,8 @@ impl ControllerState {
         );
         // An update whose image a device took before the service
         // restarted goes on.
-        firmware.resume(|target| match target.and_then(SpareTarget::parse) {
-            Some(target) => spare_source(&spares, target),
+        firmware.resume(|target| match target.and_then(DeviceTarget::parse) {
+            Some(target) => found_source(&found_devices, target),
             None => link_source(app.link().clone()),
         });
         ControllerState {
@@ -89,15 +89,20 @@ impl ControllerState {
             app,
             db,
             uploads: Arc::new(tokio::sync::Semaphore::new(1)),
-            spares,
+            found_devices,
         }
     }
 }
 
 /// Where a device found is reached again: its session, or a new one.
-fn spare_source(spares: &Spares, target: SpareTarget) -> Source {
-    let spares = spares.clone();
-    Arc::new(move || spares.open(&target).ok().map(|managed| managed.controller))
+fn found_source(found_devices: &FoundDevices, target: DeviceTarget) -> Source {
+    let found_devices = found_devices.clone();
+    Arc::new(move || {
+        found_devices
+            .open(&target)
+            .ok()
+            .map(|managed| managed.controller)
+    })
 }
 
 /// Which device a request is about.
@@ -134,7 +139,7 @@ enum Choice {
     /// connection.
     Profile,
     /// A device found, through a session of its own.
-    Spare(SpareTarget),
+    Found(DeviceTarget),
 }
 
 /// The device `device` names; the track profile's for none, and for a
@@ -144,26 +149,28 @@ fn choose(app: &App, device: Option<&str>) -> Result<Choice, ApiError> {
     let Some(link) = device else {
         return Ok(Choice::Profile);
     };
-    let target = SpareTarget::parse(link).ok_or(ApiError::Code(ErrorCode::BadRequest))?;
+    let target = DeviceTarget::parse(link).ok_or(ApiError::Code(ErrorCode::BadRequest))?;
     Ok(if is_profile_device(app, &target) {
         Choice::Profile
     } else {
-        Choice::Spare(target)
+        Choice::Found(target)
     })
 }
 
 /// Whether `target` is the device the chosen track profile uses: its port,
 /// or its uid as the profile names it or as the device connected says.
-fn is_profile_device(app: &App, target: &SpareTarget) -> bool {
+fn is_profile_device(app: &App, target: &DeviceTarget) -> bool {
     match target {
-        SpareTarget::Serial(port) => app
+        DeviceTarget::Serial(port) => app
             .link()
             .wanted_device()
             .as_ref()
             .and_then(Device::port)
             .is_some_and(|wanted| same_port(wanted, port)),
-        SpareTarget::Tcp(OsrpTarget::Uid(uid)) | SpareTarget::Ble(uid) => is_profile_uid(app, uid),
-        SpareTarget::Tcp(address @ OsrpTarget::Address { .. }) => app
+        DeviceTarget::Tcp(OsrpTarget::Uid(uid)) | DeviceTarget::Ble(uid) => {
+            is_profile_uid(app, uid)
+        }
+        DeviceTarget::Tcp(address @ OsrpTarget::Address { .. }) => app
             .link()
             .wanted_device()
             .as_ref()
@@ -227,7 +234,7 @@ fn same_port(a: &str, b: &str) -> bool {
 }
 
 /// What opening a session with the device found `target` came to.
-fn open_error(target: &SpareTarget, error: slotpilot_cc_osrp::OpenError) -> ApiError {
+fn open_error(target: &DeviceTarget, error: slotpilot_cc_osrp::OpenError) -> ApiError {
     match error {
         slotpilot_cc_osrp::OpenError::Held => ApiError::Code(ErrorCode::DeviceHeld),
         error if no_osrp_device(target, &error) => ApiError::Code(ErrorCode::NoOsrpDevice),
@@ -240,18 +247,18 @@ fn open_error(target: &SpareTarget, error: slotpilot_cc_osrp::OpenError) -> ApiE
 
 /// Whether `error` says that nothing speaking OSRP is on the serial port
 /// `target` names: a port lists no device before it is opened.
-fn no_osrp_device(target: &SpareTarget, error: &slotpilot_cc_osrp::OpenError) -> bool {
+fn no_osrp_device(target: &DeviceTarget, error: &slotpilot_cc_osrp::OpenError) -> bool {
     use slotpilot_cc_osrp::OpenError;
-    matches!(target, SpareTarget::Serial(_))
+    matches!(target, DeviceTarget::Serial(_))
         && matches!(error, OpenError::NoAnswer | OpenError::Malformed(_))
 }
 
 /// The kind of controller a device found is, by how it is reached.
-fn spare_kind(target: &SpareTarget) -> ControllerKind {
+fn found_kind(target: &DeviceTarget) -> ControllerKind {
     match target {
-        SpareTarget::Serial(_) => ControllerKind::OsrpSerial,
-        SpareTarget::Tcp(_) => ControllerKind::OsrpTcp,
-        SpareTarget::Ble(_) => ControllerKind::OsrpBle,
+        DeviceTarget::Serial(_) => ControllerKind::OsrpSerial,
+        DeviceTarget::Tcp(_) => ControllerKind::OsrpTcp,
+        DeviceTarget::Ble(_) => ControllerKind::OsrpBle,
     }
 }
 
@@ -641,16 +648,16 @@ async fn get_controller(
                     chosen: None,
                 }))
             }
-            Choice::Spare(target) => {
-                let managed = spare_to_change(state, &target)?;
+            Choice::Found(target) => {
+                let managed = found_to_change(state, &target)?;
                 let osrp = &managed.controller;
                 let key_stored = stored_key(state, &osrp.hello().uid)?.is_some();
                 let port = match &target {
-                    SpareTarget::Serial(port) => Some(port.clone()),
+                    DeviceTarget::Serial(port) => Some(port.clone()),
                     _ => None,
                 };
                 Ok(Json(ControllerPageDto {
-                    kind: spare_kind(&target),
+                    kind: found_kind(&target),
                     device: Some(device_of(osrp, false, key_stored, port, managed.address)),
                     may_change: app.waits_in_setup(),
                     held_elsewhere: false,
@@ -715,12 +722,12 @@ pub struct FoundDeviceDto {
 }
 
 impl FoundDeviceDto {
-    fn new(target: &SpareTarget) -> FoundDeviceDto {
+    fn new(target: &DeviceTarget) -> FoundDeviceDto {
         FoundDeviceDto {
             link: target.link(),
             transport: target.transport(),
             port: match target {
-                SpareTarget::Serial(port) => Some(port.clone()),
+                DeviceTarget::Serial(port) => Some(port.clone()),
                 _ => None,
             },
             usb: None,
@@ -753,10 +760,10 @@ impl FoundDeviceDto {
 /// page manages are described from their sessions.
 fn find_devices(state: &ControllerState) -> Vec<FoundDeviceDto> {
     let app = &state.app;
-    let reach = state.spares.reach();
+    let reach = state.found_devices.reach();
     let profile = app.link().osrp();
-    let managed = state.spares.current();
-    let known = |mut found: FoundDeviceDto, target: &SpareTarget| {
+    let managed = state.found_devices.current();
+    let known = |mut found: FoundDeviceDto, target: &DeviceTarget| {
         if is_profile_device(app, target) {
             found.profile = true;
             if let Some(osrp) = &profile {
@@ -775,13 +782,13 @@ fn find_devices(state: &ControllerState) -> Vec<FoundDeviceDto> {
     };
     let mut devices = Vec::new();
     for port in reach.ports() {
-        let target = SpareTarget::Serial(port.name);
+        let target = DeviceTarget::Serial(port.name);
         let mut found = FoundDeviceDto::new(&target);
         found.usb = port.device.as_ref().map(UsbDeviceDto::of);
         devices.push(known(found, &target));
     }
     for announced in reach.announced() {
-        let target = SpareTarget::Tcp(OsrpTarget::Uid(announced.uid));
+        let target = DeviceTarget::Tcp(OsrpTarget::Uid(announced.uid));
         let mut found = FoundDeviceDto::new(&target);
         found.address = announced.address;
         found.name = announced.name;
@@ -796,7 +803,7 @@ fn find_devices(state: &ControllerState) -> Vec<FoundDeviceDto> {
         let Some(uid) = nearby.uid else {
             continue;
         };
-        let target = SpareTarget::Ble(uid);
+        let target = DeviceTarget::Ble(uid);
         let mut found = FoundDeviceDto::new(&target);
         found.name = nearby.name;
         found.board = nearby.board;
@@ -817,7 +824,7 @@ fn find_devices(state: &ControllerState) -> Vec<FoundDeviceDto> {
 /// manages are described from their sessions; `held` and `safe` are
 /// unknown (`null`) for every other. Each one's `link` names it in the
 /// other requests of the controller page (`device`), e.g. to set up a
-/// spare; a device is connected to only once it is opened.
+/// spare device; a device is connected to only once it is opened.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -878,15 +885,15 @@ fn device_to_change(
                 .osrp()
                 .ok_or(ApiError::Code(ErrorCode::NotConnected))
         }
-        Choice::Spare(target) => Ok(spare_to_change(state, target)?.controller),
+        Choice::Found(target) => Ok(found_to_change(state, target)?.controller),
     }
 }
 
 /// The session with the device found `target`, while nothing runs.
-fn spare_to_change(
+fn found_to_change(
     state: &ControllerState,
-    target: &SpareTarget,
-) -> Result<crate::spare::Managed, ApiError> {
+    target: &DeviceTarget,
+) -> Result<crate::osrp_devices::Managed, ApiError> {
     if !state.app.waits_in_setup() {
         return Err(ApiError::Code(ErrorCode::NotInSetup));
     }
@@ -897,11 +904,11 @@ fn spare_to_change(
     // reached: asked INFO first, before any session is opened. A serial
     // port is first known to have an OSRP device here.
     let open = state
-        .spares
+        .found_devices
         .current()
         .is_some_and(|managed| managed.target == *target);
     if !open {
-        match state.spares.reach().info(target) {
+        match state.found_devices.reach().info(target) {
             Ok(info) if is_profile_uid(&state.app, &info.uid) => {
                 return Err(ApiError::Code(ErrorCode::ProfileDevice));
             }
@@ -912,7 +919,7 @@ fn spare_to_change(
         }
     }
     state
-        .spares
+        .found_devices
         .open(target)
         .map_err(|error| open_error(target, error))
 }
@@ -1194,7 +1201,7 @@ fn device_for(state: &ControllerState, choice: &Choice) -> Result<Arc<OsrpContro
             .link()
             .osrp()
             .ok_or(ApiError::Code(ErrorCode::NotConnected)),
-        Choice::Spare(_) => device_to_change(state, choice),
+        Choice::Found(_) => device_to_change(state, choice),
     }
 }
 
@@ -1703,9 +1710,9 @@ async fn update_firmware(
         };
         let (source, target) = match choice {
             Choice::Profile => (link_source(state.app.link().clone()), None),
-            Choice::Spare(target) => {
+            Choice::Found(target) => {
                 let link = target.link();
-                (spare_source(&state.spares, target), Some(link))
+                (found_source(&state.found_devices, target), Some(link))
             }
         };
         if !state.firmware.start(source, target, osrp, job) {
@@ -1825,7 +1832,7 @@ mod tests {
 
     struct Fixture {
         /// The devices found, on fake ports and a fake network.
-        reach: Arc<crate::spare::tests::FakeReach>,
+        reach: Arc<crate::osrp_devices::tests::FakeReach>,
         service: Router,
         app: App,
         admin: String,
@@ -1853,7 +1860,7 @@ mod tests {
         let mut db = Database::open_in_memory().unwrap();
         prepare(&mut db);
         let db = Arc::new(Mutex::new(db));
-        let reach = Arc::new(crate::spare::tests::FakeReach::default());
+        let reach = Arc::new(crate::osrp_devices::tests::FakeReach::default());
         Fixture {
             reach: reach.clone(),
             service: router(ControllerState::new(auth, app.clone(), db.clone(), reach))
@@ -2222,16 +2229,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn devices_found_are_listed_and_a_spare_is_set_up_through_a_session_of_its_own() {
+    async fn devices_found_are_listed_and_a_found_device_is_set_up_through_a_session_of_its_own() {
         let f = fixture();
         let (_osrp, profile) = f.connect_device();
-        let spare = crate::spare::tests::spare("5BA2");
-        let held = crate::spare::tests::spare("7C1F");
+        let other = crate::osrp_devices::tests::fake_device("5BA2");
+        let held = crate::osrp_devices::tests::fake_device("7C1F");
         held.lock().unwrap().held_elsewhere = true;
         {
             let mut ports = f.reach.ports.lock().unwrap();
             ports.insert("COM3".into(), profile.clone());
-            ports.insert("COM7".into(), spare.clone());
+            ports.insert("COM7".into(), other.clone());
             f.reach
                 .network
                 .lock()
@@ -2291,7 +2298,7 @@ mod tests {
         assert_matches(schema, &found);
         // Listing connected to no device, not even the track profile's.
         assert_eq!(f.reach.opened.load(Ordering::SeqCst), 0);
-        for fake in [&profile, &spare, &held] {
+        for fake in [&profile, &other, &held] {
             assert_eq!(fake.lock().unwrap().received_starting("INFO").len(), {
                 usize::from(Arc::ptr_eq(fake, &profile))
             });
@@ -2304,7 +2311,7 @@ mod tests {
         assert_eq!(page["device"]["uid"], "F00D");
         assert_eq!(profile.lock().unwrap().received_starting("INFO").len(), 1);
 
-        // The spare, through a session of its own.
+        // The found device, through a session of its own.
         let (status, page) = f
             .send(
                 admin,
@@ -2331,7 +2338,7 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::OK);
-        assert!(spare.lock().unwrap().settings[0].contains(&"value=80".to_owned()));
+        assert!(other.lock().unwrap().settings[0].contains(&"value=80".to_owned()));
         assert!(profile.lock().unwrap().settings[1].contains(&"value=60".to_owned()));
         let (status, _) = f
             .send(
@@ -2344,12 +2351,12 @@ mod tests {
         assert_eq!(status, StatusCode::NO_CONTENT);
         assert!(f.db.lock().unwrap().device_key("5BA2").unwrap().is_some());
         {
-            let spare = spare.lock().unwrap();
-            assert!(spare.key.is_some());
+            let other = other.lock().unwrap();
+            assert!(other.key.is_some());
             for never in ["CFG", "START", "OUT"] {
-                assert!(spare.received_starting(never).is_empty(), "{never}");
+                assert!(other.received_starting(never).is_empty(), "{never}");
             }
-            assert_eq!(spare.received_starting("HELLO").len(), 1, "one session");
+            assert_eq!(other.received_starting("HELLO").len(), 1, "one session");
         }
         let (_, found) = f
             .send(admin, Method::GET, "/api/controller/devices", None)
@@ -2398,12 +2405,12 @@ mod tests {
     async fn a_device_on_the_network_is_managed_by_its_address() {
         let f = fixture();
         let (_osrp, _profile) = f.connect_device();
-        let spare = crate::spare::tests::spare("5BA2");
+        let other = crate::osrp_devices::tests::fake_device("5BA2");
         f.reach
             .network
             .lock()
             .unwrap()
-            .insert("192.0.2.9:7350".into(), spare.clone());
+            .insert("192.0.2.9:7350".into(), other.clone());
         let admin = Some(f.admin.as_str());
         let (status, page) = f
             .send(
@@ -2426,7 +2433,7 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::OK);
-        assert!(spare.lock().unwrap().settings[0].contains(&"value=80".to_owned()));
+        assert!(other.lock().unwrap().settings[0].contains(&"value=80".to_owned()));
         let (status, _) = f
             .send(
                 admin,
@@ -2501,18 +2508,17 @@ mod tests {
     #[tokio::test]
     async fn listing_devices_connects_to_none_also_while_the_service_connects() {
         let f = fixture();
-        let spare = crate::spare::tests::spare("5BA2");
-        let own = crate::spare::tests::spare("F00D");
+        let other = crate::osrp_devices::tests::fake_device("5BA2");
+        let own = crate::osrp_devices::tests::fake_device("F00D");
         {
             let mut ports = f.reach.ports.lock().unwrap();
-            ports.insert("COM7".into(), spare.clone());
+            ports.insert("COM7".into(), other.clone());
             ports.insert("COM3".into(), own.clone());
         }
-        f.reach
-            .network
-            .lock()
-            .unwrap()
-            .insert("7C1F".into(), crate::spare::tests::spare("7C1F"));
+        f.reach.network.lock().unwrap().insert(
+            "7C1F".into(),
+            crate::osrp_devices::tests::fake_device("7C1F"),
+        );
         f.reach.nearby.lock().unwrap().extend([
             crate::osrp_ble::BleDeviceDto {
                 name: Some("OSRP Garage".into()),
@@ -2554,7 +2560,7 @@ mod tests {
         assert_eq!(links(&found), all);
         assert_eq!(found[0]["profile"], true);
         assert_eq!(f.reach.opened.load(Ordering::SeqCst), 0);
-        for fake in [&spare, &own] {
+        for fake in [&other, &own] {
             assert!(fake.lock().unwrap().received.is_empty());
         }
     }
@@ -2585,11 +2591,10 @@ mod tests {
     #[tokio::test]
     async fn no_session_with_a_device_found_while_a_run_is_under_way() {
         let f = fixture();
-        f.reach
-            .ports
-            .lock()
-            .unwrap()
-            .insert("COM7".into(), crate::spare::tests::spare("5BA2"));
+        f.reach.ports.lock().unwrap().insert(
+            "COM7".into(),
+            crate::osrp_devices::tests::fake_device("5BA2"),
+        );
         let staff = Some(Role::RaceControl);
         f.app
             .handle(r#"{"type":"select_kind","kind":"practice"}"#, staff)
@@ -2616,15 +2621,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_firmware_of_a_spare_is_updated_and_kept_through_sessions_of_its_own() {
+    async fn the_firmware_of_a_found_device_is_updated_and_kept_through_sessions_of_its_own() {
         let f = fixture();
-        let spare = crate::spare::tests::spare("5BA2");
-        updatable(&mut spare.lock().unwrap());
+        let other = crate::osrp_devices::tests::fake_device("5BA2");
+        updatable(&mut other.lock().unwrap());
         f.reach
             .ports
             .lock()
             .unwrap()
-            .insert("COM7".into(), spare.clone());
+            .insert("COM7".into(), other.clone());
         f.db.lock()
             .unwrap()
             .set_device_key("5BA2", &key1().to_hex(), 1)
@@ -2642,7 +2647,7 @@ mod tests {
         assert_eq!(status["state"], "done", "{status}");
         assert_eq!(status["uid"], "5BA2");
         assert_eq!(status["firmware_after"], "0.2.0");
-        assert_eq!(spare.lock().unwrap().firmware, "0.2.0");
+        assert_eq!(other.lock().unwrap().firmware, "0.2.0");
         let kept = f.db.lock().unwrap().firmware_update().unwrap().unwrap();
         assert!(kept.contains("serial:COM7"), "{kept}");
     }

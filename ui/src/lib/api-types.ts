@@ -306,7 +306,7 @@ export interface paths {
      *     manages are described from their sessions; `held` and `safe` are
      *     unknown (`null`) for every other. Each one's `link` names it in the
      *     other requests of the controller page (`device`), e.g. to set up a
-     *     spare; a device is connected to only once it is opened.
+     *     spare device; a device is connected to only once it is opened.
      *
      *     Role: administrator.
      */

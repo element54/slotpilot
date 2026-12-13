@@ -11842,7 +11842,7 @@
     },
     "/api/controller/devices": {
       "get": {
-        "description": "The OSRP devices found without connecting to any: the USB serial ports\nwith their USB descriptors (whether an OSRP device answers on one is\nknown only once it is opened), the devices announced on the network\n(mDNS) and those in the last search over Bluetooth LE (`POST\n/api/diagnostics/ble` starts one) that advertise a uid or were reached\nbefore. The device the chosen track profile uses and the one this page\nmanages are described from their sessions; `held` and `safe` are\nunknown (`null`) for every other. Each one's `link` names it in the\nother requests of the controller page (`device`), e.g. to set up a\nspare; a device is connected to only once it is opened.\n\nRole: administrator.",
+        "description": "The OSRP devices found without connecting to any: the USB serial ports\nwith their USB descriptors (whether an OSRP device answers on one is\nknown only once it is opened), the devices announced on the network\n(mDNS) and those in the last search over Bluetooth LE (`POST\n/api/diagnostics/ble` starts one) that advertise a uid or were reached\nbefore. The device the chosen track profile uses and the one this page\nmanages are described from their sessions; `held` and `safe` are\nunknown (`null`) for every other. Each one's `link` names it in the\nother requests of the controller page (`device`), e.g. to set up a\nspare device; a device is connected to only once it is opened.\n\nRole: administrator.",
         "operationId": "listFoundControllers",
         "responses": {
           "200": {

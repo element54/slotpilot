@@ -44,6 +44,7 @@ mod latency;
 mod logging;
 mod openapi;
 mod osrp_ble;
+mod osrp_devices;
 mod osrp_net;
 mod pit_stops;
 mod podium;
@@ -58,7 +59,6 @@ mod roster_api;
 mod run_api;
 mod run_log;
 mod session;
-mod spare;
 mod speech;
 mod speech_api;
 mod speech_prepare;
@@ -398,7 +398,7 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
                 auth.clone(),
                 app.clone(),
                 db.clone(),
-                std::sync::Arc::new(spare::HardwareReach {
+                std::sync::Arc::new(osrp_devices::HardwareReach {
                     network: osrp_network.clone(),
                     bluetooth: osrp_bluetooth.clone(),
                 }),
