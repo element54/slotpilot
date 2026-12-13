@@ -1149,7 +1149,7 @@ const en: Record<keyof typeof de, Message> = {
   'view.say.penalty': 'Penalty',
   'view.say.stop_and_go_served': 'Stop and go served',
   'view.say.qualifying_run_over': 'End of a run (qualifying one at a time)',
-  'view.say.start_lights': 'Start light tones',
+  'view.tone.start_lights': 'Start light tones',
   'view.say.false_start': 'False start',
   'view.sound_prompt':
     'This display plays announcements and tones. The browser plays sound only after a click.',

@@ -176,10 +176,10 @@ describe('parseRoute', () => {
     expect(winner('?winner=nope')).toBe(true);
   });
 
-  it('keeps the start light tones of older links in say', () => {
-    const route = parseRoute('/view/tv', '?sound=on&say=finished');
+  it('takes the start light tones from tones, not from say', () => {
+    const route = parseRoute('/view/tv', '?sound=on&say=finished,start_lights&tones=start_lights');
     expect(route.page === 'view' && route.settings.say).toEqual(['finished']);
-    expect(route.page === 'view' && route.settings.tones).toEqual(defaultTones);
+    expect(route.page === 'view' && route.settings.tones).toEqual(['start_lights']);
   });
 
   it('leaves out what is not given or not valid', () => {

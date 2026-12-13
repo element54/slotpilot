@@ -36,28 +36,28 @@ describe('toneOf', () => {
   });
 
   it('maps every kind that can be announced, some to no tone', () => {
-    const kinds = sayKinds.filter((kind) => kind !== 'start_lights');
-    expect(Object.keys(toneOf).sort()).toEqual([...kinds].sort());
+    expect(Object.keys(toneOf).sort()).toEqual([...sayKinds].sort());
     expect(toneOf.race_resumed).toBeNull();
   });
 });
 
 describe('tone choice', () => {
-  it('offers the kinds with a tone, in the order of the announcements', () => {
+  it('offers the start lights, then the kinds with a tone in the order of the announcements', () => {
     const order = sayKinds.filter((kind) => toneKinds.includes(kind as never));
-    expect(toneKinds).toEqual(order);
+    expect(toneKinds).toEqual(['start_lights', ...order]);
     expect(toneKinds).not.toContain('race_resumed');
   });
 
-  it('leaves the start lights, which beep on their own, out of the tones', () => {
-    expect(isToneKind('start_lights')).toBe(false);
+  it('knows which race events have a tone', () => {
     expect(isToneKind('race_resumed')).toBe(false);
     expect(isToneKind('fuel_low')).toBe(true);
   });
 
-  it('plays every tone but the click of each lap by default', () => {
+  it('plays every tone but the click of each lap by default, the start lights too', () => {
+    expect(defaultTones).toContain('start_lights');
     expect(defaultTones).not.toContain('lap_completed');
     expect(defaultTones).toHaveLength(toneKinds.length - 1);
+    expect(parseTones('start_lights')).toEqual(['start_lights']);
     expect(parseTones(null)).toEqual(defaultTones);
   });
 

@@ -4,7 +4,6 @@ import {
   formatSay,
   parseSay,
   sayKinds,
-  serverKinds,
   spokenKinds,
   toggleSay,
   type SayKind,
@@ -36,10 +35,9 @@ describe('say', () => {
     expect(parseSay(formatSay(say))).toEqual(say);
   });
 
-  it('includes the tones of the start lights, which are no race event', () => {
-    expect(sayKinds).toContain('start_lights');
-    expect(defaultSay).toContain('start_lights');
-    expect(parseSay('start_lights')).toEqual(['start_lights']);
+  it('holds only announcements, not the tones of the start lights', () => {
+    expect(sayKinds).not.toContain('start_lights');
+    expect(parseSay('start_lights')).toEqual([]);
   });
 
   it('switches a kind on and off', () => {
@@ -57,25 +55,17 @@ describe('spokenKinds', () => {
     voices: {},
   };
 
-  it('leaves out what the service mutes, but never the start lights', () => {
-    const say: SayKind[] = ['start_lights', 'race_started', 'fastest_lap'];
-    expect(spokenKinds(say, speech)).toEqual(['start_lights', 'race_started']);
-    expect(spokenKinds(say, { ...speech, muted: ['start_lights'] })).toEqual(say);
+  it('leaves out what the service mutes', () => {
+    const say: SayKind[] = ['race_started', 'fastest_lap'];
+    expect(spokenKinds(say, speech)).toEqual(['race_started']);
   });
 
-  it('keeps only the tones of the start lights while speech is off', () => {
-    const say: SayKind[] = ['start_lights', 'race_started'];
-    expect(spokenKinds(say, { ...speech, output: 'off' as const })).toEqual(['start_lights']);
+  it('keeps nothing while speech is off', () => {
+    const say: SayKind[] = ['race_started'];
+    expect(spokenKinds(say, { ...speech, output: 'off' as const })).toEqual([]);
   });
 
   it("keeps the display's choice before the service said anything", () => {
     expect(spokenKinds(['fastest_lap'], null)).toEqual(['fastest_lap']);
-  });
-});
-
-describe('serverKinds', () => {
-  it('lists every race event but the start lights', () => {
-    expect(serverKinds).not.toContain('start_lights');
-    expect(serverKinds.length).toBe(sayKinds.length - 1);
   });
 });

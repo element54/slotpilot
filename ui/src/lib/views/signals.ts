@@ -1,7 +1,8 @@
-// Short signal tones for race events. Each display chooses per event
-// whether it plays the tone, apart from whether it speaks the event (see
-// `say.ts`); the choice is part of the view link (`tones`) and of presets.
-// With both on, the tone plays first, then the speech.
+// Short signal tones for race events, and the beeps of the start lights.
+// Each display chooses per event whether it plays the tone, apart from
+// whether it speaks the event (see `say.ts`); the choice is part of the view
+// link (`tones`) and of presets. With both on, the tone plays first, then
+// the speech.
 
 import type { Announcement } from '../protocol';
 import type { Clip } from '../speech';
@@ -48,16 +49,19 @@ export const toneOf = {
 } as const satisfies Record<Announcement['kind'], Tone | null>;
 
 /** A kind of race event that has a tone. */
-export type ToneKind = {
+type EventToneKind = {
   [K in keyof typeof toneOf]: (typeof toneOf)[K] extends null ? never : K;
 }[keyof typeof toneOf];
 
-/** Whether `kind` has a tone. */
-export const isToneKind = (kind: SayKind): kind is ToneKind =>
-  kind in toneOf && toneOf[kind as keyof typeof toneOf] !== null;
+/** A kind of race event that has a tone, or the beeps of the start lights. */
+export type ToneKind = EventToneKind | 'start_lights';
 
-/** The kinds with a tone, in the order the chooser lists the events. */
-export const toneKinds: readonly ToneKind[] = sayKinds.filter(isToneKind);
+/** Whether the race event `kind` has a tone. */
+export const isToneKind = (kind: SayKind): kind is EventToneKind => toneOf[kind] !== null;
+
+/** The start lights first, then the kinds with a tone in the order the
+ * chooser lists the events. */
+export const toneKinds: readonly ToneKind[] = ['start_lights', ...sayKinds.filter(isToneKind)];
 
 /** Played unless chosen otherwise: every tone but the click of each lap. */
 export const defaultTones: readonly ToneKind[] = toneKinds.filter(
@@ -82,7 +86,7 @@ export const toggleTone = toneChoice.toggle;
 /** The tone a display with `tones` plays for `event`, if any. */
 export function eventTone(event: Announcement, tones: readonly ToneKind[]): Tone | null {
   const tone = toneOf[event.kind];
-  return tone !== null && tones.includes(event.kind as ToneKind) ? tone : null;
+  return tone !== null && tones.includes(event.kind as EventToneKind) ? tone : null;
 }
 
 /** How a display makes the sounds of an event: its tone, and its speech

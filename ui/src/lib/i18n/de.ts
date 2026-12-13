@@ -1162,7 +1162,7 @@ const de = {
   'view.say.penalty': 'Strafe',
   'view.say.stop_and_go_served': 'Stop and Go abgesessen',
   'view.say.qualifying_run_over': 'Durchgangsende (Qualifying nacheinander)',
-  'view.say.start_lights': 'Töne der Startampel',
+  'view.tone.start_lights': 'Töne der Startampel',
   'view.say.false_start': 'Fehlstart',
   'view.sound_prompt':
     'Diese Anzeige spielt Ansagen und Töne ab. Der Browser spielt Ton erst nach einem Klick ab.',

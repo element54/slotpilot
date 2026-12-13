@@ -255,7 +255,7 @@
     const lights = snapshot?.start_lights ?? null;
     const tone = lightsTone(lastLights, lights);
     lastLights = lights;
-    if (tone !== null && soundOn === true && settings.say.includes('start_lights')) {
+    if (tone !== null && soundOn === true && settings.tones.includes('start_lights')) {
       lightsBeep(tone);
     }
   });

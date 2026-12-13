@@ -10,7 +10,7 @@ import {
   type VoiceDownload,
 } from './api';
 import { languages, type Translate } from './i18n';
-import { serverKinds } from './views/say';
+import { sayKinds } from './views/say';
 
 /** The tabs of the page, in order. */
 export const speechTabs = ['general', 'events', 'voices', 'install', 'test'] as const;
@@ -60,7 +60,7 @@ export function missingVoice(
  * the events are listed. */
 export function toggleKindIn(kinds: readonly string[], kind: string): string[] {
   const next = kinds.includes(kind) ? kinds.filter((k) => k !== kind) : [...kinds, kind];
-  return serverKinds.filter((k) => next.includes(k));
+  return sayKinds.filter((k) => next.includes(k));
 }
 
 /** The voices of the catalogue offered: those of the UI's languages, in

@@ -35,7 +35,7 @@
     type SpeechTab,
   } from './lib/speechSettings';
   import type { Column } from './lib/table';
-  import { serverKinds } from './lib/views/say';
+  import { sayKinds, type SayKind } from './lib/views/say';
   import { poll } from './lib/poll';
   import Check from '@lucide/svelte/icons/check';
   import Eraser from '@lucide/svelte/icons/eraser';
@@ -199,7 +199,7 @@
     },
   ]);
 
-  const eventColumns = $derived<Column<(typeof serverKinds)[number]>[]>([
+  const eventColumns = $derived<Column<SayKind>[]>([
     { id: 'event', label: t('speech_settings.event'), sort: (kind) => t(`view.say.${kind}`) },
     { id: 'spoken', label: t('speech_settings.spoken') },
     { id: 'short', label: t('speech_settings.short') },
@@ -285,7 +285,7 @@
           <button type="button" onclick={() => setMuted([])}>
             {t('speech_settings.all_on')}
           </button>
-          <button type="button" onclick={() => setMuted([...serverKinds])}>
+          <button type="button" onclick={() => setMuted([...sayKinds])}>
             {t('speech_settings.all_off')}
           </button>
           <button type="button" onclick={() => setShort([...shortKinds])}>
@@ -296,7 +296,7 @@
           </button>
         </div>
         <DataTable
-          rows={serverKinds}
+          rows={sayKinds}
           columns={eventColumns}
           key={(kind) => kind}
           {t}

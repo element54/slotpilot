@@ -294,42 +294,40 @@
               </tr>
             </thead>
             <tbody>
+              <tr>
+                <th scope="row">{t('view.tone.start_lights')}</th>
+                <td></td>
+                <td>
+                  <input
+                    type="checkbox"
+                    aria-label={`${t('view.tone.start_lights')}: ${t('view.say.tone')}`}
+                    checked={tones.includes('start_lights')}
+                    onchange={() => (tones = toggleTone(tones, 'start_lights'))}
+                  />
+                </td>
+              </tr>
               {#each sayKinds as kind (kind)}
                 {@const label = t(`view.say.${kind}`)}
                 <tr>
                   <th scope="row">{label}</th>
-                  {#if kind === 'start_lights'}
-                    <!-- The start lights only beep; their choice stays in `say`
-                       so older links and presets keep working. -->
-                    <td></td>
-                    <td>
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={`${label}: ${t('view.say.speech')}`}
+                      checked={say.includes(kind)}
+                      onchange={() => (say = toggleSay(say, kind))}
+                    />
+                  </td>
+                  <td>
+                    {#if isToneKind(kind)}
                       <input
                         type="checkbox"
                         aria-label={`${label}: ${t('view.say.tone')}`}
-                        checked={say.includes(kind)}
-                        onchange={() => (say = toggleSay(say, kind))}
+                        checked={tones.includes(kind)}
+                        onchange={() => (tones = toggleTone(tones, kind))}
                       />
-                    </td>
-                  {:else}
-                    <td>
-                      <input
-                        type="checkbox"
-                        aria-label={`${label}: ${t('view.say.speech')}`}
-                        checked={say.includes(kind)}
-                        onchange={() => (say = toggleSay(say, kind))}
-                      />
-                    </td>
-                    <td>
-                      {#if isToneKind(kind)}
-                        <input
-                          type="checkbox"
-                          aria-label={`${label}: ${t('view.say.tone')}`}
-                          checked={tones.includes(kind)}
-                          onchange={() => (tones = toggleTone(tones, kind))}
-                        />
-                      {/if}
-                    </td>
-                  {/if}
+                    {/if}
+                  </td>
                 </tr>
               {/each}
             </tbody>
