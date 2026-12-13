@@ -7,7 +7,8 @@
 //! each other and the pins against the devices (unique ids and names, no
 //! two devices with the same connection, a device for every pin, pins
 //! within its range and used once, lane power only on devices that pause
-//! the race when they fail; see
+//! the race when they fail, a speed trap's two sensors and a refuel zone's
+//! entry and exit on one device; see
 //! `only_the_parser_checks_devices_against_each_other_and_their_pins`).
 //! No other sample here relies on either. For drivers files (and the logo
 //! of an exported track profile), only the parser checks that a photo
@@ -1988,6 +1989,20 @@ fn only_the_parser_checks_devices_against_each_other_and_their_pins() {
             &set(&two, "devices/1/on_failure", json!("warn")),
             "lanes/0/power/device",
             json!("relays"),
+        ),
+        set(
+            &two,
+            "lanes/0/speed_trap",
+            json!({"kind": "sensors", "distance_cm": 5,
+                   "entry": {"device": "main", "input": 20, "active": "low"},
+                   "exit": {"device": "relays", "input": 20, "active": "low"}}),
+        ),
+        set(
+            &two,
+            "lanes/0/refuel",
+            json!({"kind": "zone",
+                   "entry": {"device": "relays", "input": 20, "active": "low"},
+                   "exit": {"device": "main", "input": 20, "active": "low"}}),
         ),
     ] {
         assert!(schema.is_valid(&sample), "{sample:#}");

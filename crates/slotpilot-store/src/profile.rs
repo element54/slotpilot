@@ -2106,6 +2106,24 @@ fn check_wiring(
         if let Some(pin) = lane.power {
             use_output(pin.device, pin.output, &format!("lane {number}: power"))?;
         }
+        // A device times both sensors of a pair on its own clock.
+        let trap = match lane.speed_trap {
+            Some(SpeedTrap::Sensors { entry, exit, .. }) => Some(("speed_trap", entry, exit)),
+            _ => None,
+        };
+        let zone = match lane.refuel {
+            LaneRefuel::Zone { entry, exit } => Some(("refuel", entry, exit)),
+            _ => None,
+        };
+        for (what, entry, exit) in [trap, zone].into_iter().flatten() {
+            if let (Some(entry), Some(exit)) = (entry, exit)
+                && entry.device != exit.device
+            {
+                return Err(invalid(format!(
+                    "lane {number}: {what}: entry and exit must be on one device"
+                )));
+            }
+        }
     }
     for button in chaos_buttons {
         use_input(button.pin(), "chaos_buttons")?;
@@ -3911,8 +3929,8 @@ mod tests {
             (
                 "lanes/1/speed_trap",
                 json!({"kind": "sensors", "distance_cm": 5,
-                       "entry": {"device": "main", "input": 9, "active": "low"},
-                       "exit": {"device": "relays", "input": 9, "active": "low"}}),
+                       "entry": {"device": "relays", "input": 9, "active": "low"},
+                       "exit": {"device": "relays", "input": 10, "active": "low"}}),
             ),
             (
                 "chaos_buttons",
@@ -4275,6 +4293,35 @@ mod tests {
             track(lamp),
             Err(ProfileError::Invalid(
                 "output 1 of device \"relays\" is used twice".into()
+            ))
+        );
+    }
+
+    #[test]
+    fn a_speed_trap_and_a_refuel_zone_have_their_sensors_on_one_device() {
+        let pin =
+            |device: &str, input: u8| json!({"device": device, "input": input, "active": "low"});
+        let mut value = two_devices_json();
+        value["lanes"][0]["speed_trap"] = json!({"kind": "sensors", "entry": pin("relays", 5), "exit": pin("relays", 6), "distance_cm": 50});
+        value["lanes"][1]["refuel"] =
+            json!({"kind": "zone", "entry": pin("relays", 7), "exit": pin("relays", 8)});
+        // Each pair on a device other than the main one is fine.
+        assert!(track(value.clone()).is_ok());
+
+        let mut trap = value.clone();
+        trap["lanes"][0]["speed_trap"]["exit"] = pin("main", 20);
+        assert_eq!(
+            track(trap),
+            Err(ProfileError::Invalid(
+                "lane 1: speed_trap: entry and exit must be on one device".into()
+            ))
+        );
+        let mut zone = value;
+        zone["lanes"][1]["refuel"]["entry"] = pin("main", 20);
+        assert_eq!(
+            track(zone),
+            Err(ProfileError::Invalid(
+                "lane 2: refuel: entry and exit must be on one device".into()
             ))
         );
     }

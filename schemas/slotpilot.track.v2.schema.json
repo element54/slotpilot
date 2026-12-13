@@ -348,7 +348,7 @@
     "speedTrap": {
       "oneOf": [
         {
-          "description": "Two sensors of its own, distance_cm apart; the speed is the distance over the time between them.",
+          "description": "Two sensors of its own, distance_cm apart, both on one device (checked by the service); the speed is the distance over the time between them.",
           "type": "object",
           "additionalProperties": false,
           "required": ["kind", "distance_cm"],
@@ -389,7 +389,7 @@
           "properties": { "kind": { "const": "sensor" }, "sensor": { "$ref": "#/$defs/input" } }
         },
         {
-          "description": "In a refuel zone, from passing its entry sensor until passing its exit sensor.",
+          "description": "In a refuel zone, from passing its entry sensor until passing its exit sensor; both sensors on one device (checked by the service).",
           "type": "object",
           "additionalProperties": false,
           "required": ["kind"],
