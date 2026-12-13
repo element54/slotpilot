@@ -543,6 +543,18 @@ export class Api {
     return this.#request('DELETE', `/api/cars/${id}`);
   }
 
+  /** Replaces the car's image with `image` (JPEG, PNG, WebP or SVG). */
+  uploadCarPhoto(id: number, image: Blob): Promise<Car> {
+    return this.#send('PUT', `/api/cars/${id}/photo`, {
+      headers: { 'Content-Type': image.type || 'application/octet-stream' },
+      body: image,
+    });
+  }
+
+  deleteCarPhoto(id: number): Promise<void> {
+    return this.#request('DELETE', `/api/cars/${id}/photo`);
+  }
+
   /** Adds the drivers of a drivers file, or the cars of a cars file;
    * clashing names in `replace` are replaced, other clashes skipped. */
   importRoster(kind: RosterKind, file: unknown, replace: string[]): Promise<ImportCounts> {

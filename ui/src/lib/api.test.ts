@@ -343,10 +343,12 @@ describe('Api', () => {
     await api.deleteDriver(2);
     await api.deleteCar(5);
     await api.deletePhoto(2);
+    await api.deleteCarPhoto(5);
     expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
       'DELETE /api/drivers/2',
       'DELETE /api/cars/5',
       'DELETE /api/drivers/2/photo',
+      'DELETE /api/cars/5/photo',
     ]);
   });
 
@@ -410,6 +412,12 @@ describe('Api', () => {
     expect(calls[0].init.method).toBe('PUT');
     expect(calls[0].init.body).toBe(photo);
     expect(calls[0].init.headers).toEqual({ 'Content-Type': 'image/png' });
+    const drawing = new Blob(['<svg/>'], { type: 'image/svg+xml' });
+    await api.uploadCarPhoto(5, drawing);
+    expect(calls[1].url).toBe('/api/cars/5/photo');
+    expect(calls[1].init.method).toBe('PUT');
+    expect(calls[1].init.body).toBe(drawing);
+    expect(calls[1].init.headers).toEqual({ 'Content-Type': 'image/svg+xml' });
   });
 
   it('turns refusals into errors with their code', async () => {

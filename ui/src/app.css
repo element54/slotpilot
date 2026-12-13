@@ -700,6 +700,15 @@ ul.warning {
   justify-items: start;
 }
 
+/* Its choose button is a label (for the file input), but looks like the
+   button beside it, not like a field's label on a panel. */
+.image-upload label.button {
+  display: inline-block;
+  color: var(--fg);
+  font-size: inherit;
+  font-weight: inherit;
+}
+
 .image-upload-preview {
   width: 160px;
   height: 120px;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { changeThenReload } from './lib/change';
   import { confirmDialog } from './lib/confirm';
   import ClashList from './ClashList.svelte';
@@ -31,6 +32,7 @@
     type RosterKind,
   } from './lib/transfer';
   import type { Column } from './lib/table';
+  import { applyImageChange, keepImage, shownImage, type ImageChange } from './lib/imageChange';
   import IconButton from './IconButton.svelte';
   import ImageUpload from './ImageUpload.svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
@@ -82,6 +84,22 @@
 
   let editingCar = $state<number | null>(null);
   let car = $state<CarInput>(emptyCar());
+  /** The car's image as saved, and what the form changes about it (sent
+   * when the car is saved). */
+  let savedCarImage = $state<string | null>(null);
+  let carImage = $state<ImageChange>(keepImage);
+  /** Whether the car's image is being prepared, so the car waits for it. */
+  let preparingCarImage = $state(false);
+
+  /** Changes the car form's image, letting go of a chosen one's address. */
+  function changeCarImage(next: ImageChange) {
+    // Not a dependency of the effect that fills the form.
+    const before = untrack(() => carImage);
+    if (before.kind === 'new') URL.revokeObjectURL(before.url);
+    carImage = next;
+  }
+
+  $effect(() => () => changeCarImage(keepImage));
   /** Whether saving the car was tried, so its scale's problem shows. */
   let carTried = $state(false);
 
@@ -138,6 +156,7 @@
   ]);
 
   const carColumns = $derived<Column<Car>[]>([
+    { id: 'photo', label: '' },
     { id: 'name', label: t('car.name'), sort: (row) => row.name },
     { id: 'maker', label: t('car.maker'), sort: (row) => row.maker },
     { id: 'model', label: t('car.model'), sort: (row) => row.model },
@@ -273,12 +292,18 @@
   function fillCar(existing: Car | null) {
     editingCar = existing?.id ?? null;
     carTried = false;
-    if (existing === null) {
-      car = emptyCar();
-    } else {
-      const { id: _, ...input } = existing;
-      car = input;
-    }
+    savedCarImage = existing?.photo ?? null;
+    changeCarImage(keepImage);
+    car =
+      existing === null
+        ? emptyCar()
+        : {
+            name: existing.name,
+            maker: existing.maker,
+            model: existing.model,
+            scale: existing.scale,
+            class: existing.class,
+          };
   }
 
   /** Empty text fields mean "not set". */
@@ -298,11 +323,20 @@
     carTried = true;
     // A scale that is not valid would go as `null` (NaN in JSON) and be lost.
     if (scaleProblem(car.scale)) return;
+    if (preparingCarImage) return;
     const input = cleanCar(car);
     const id = editingCar;
-    const saved = await change(() =>
-      id === null ? api.createCar(input) : api.updateCar(id, input),
-    );
+    const image = carImage;
+    const hadImage = savedCarImage !== null;
+    const saved = await change(async () => {
+      const stored = id === null ? await api.createCar(input) : await api.updateCar(id, input);
+      // A new car keeps its id from here on, so saving again changes it.
+      editingCar = stored.id;
+      await applyImageChange(image, hadImage, {
+        upload: (blob) => api.uploadCarPhoto(stored.id, blob),
+        remove: () => api.deleteCarPhoto(stored.id),
+      });
+    });
     if (saved) onclose();
   }
 
@@ -426,7 +460,11 @@
         initialSort={{ column: 'name', direction: 'asc' }}
       >
         {#snippet cell(existing, column)}
-          {#if column.id === 'name'}
+          {#if column.id === 'photo'}
+            {#if existing.photo}
+              <img class="thumb" src={existing.photo} alt="" />
+            {/if}
+          {:else if column.id === 'name'}
             <strong>{existing.name}</strong>
           {:else if column.id === 'maker'}
             {existing.maker ?? ''}
@@ -554,8 +592,24 @@
         />
       </label>
     </div>
+    <fieldset class="plain">
+      <legend>{t('car.image')}</legend>
+      <ImageUpload
+        {t}
+        image={shownImage(savedCarImage, carImage)}
+        fallback={t('car.image_none')}
+        chooseLabel={t('car.image_choose')}
+        removeLabel={t('car.image_remove')}
+        onbusy={(busy) => (preparingCarImage = busy)}
+        onerror={(text) => (error = text)}
+        onpick={(image) => changeCarImage({ kind: 'new', image, url: URL.createObjectURL(image) })}
+        onremove={() => changeCarImage({ kind: 'remove' })}
+      />
+    </fieldset>
     <div class="buttons">
-      <button class="primary" type="submit"><Check />{t('action.save')}</button>
+      <button class="primary" type="submit" disabled={preparingCarImage}>
+        <Check />{t('action.save')}
+      </button>
       <button type="button" onclick={onclose}><X />{t('action.cancel')}</button>
     </div>
   </form>
