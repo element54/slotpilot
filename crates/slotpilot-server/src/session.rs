@@ -319,7 +319,6 @@ pub struct SetupChoices {
     pub track: String,
     pub race: String,
     pub kind: SessionKind,
-    #[serde(default)]
     pub mini: MiniRace,
     pub entrants: Vec<EntrantInput>,
     pub order: StartOrder,
@@ -8329,12 +8328,6 @@ mod tests {
         other.session.restore_choices(&choices, Vec::new()).unwrap();
         assert_eq!(other.session.snapshot().kind, SessionKind::Mini);
         assert_eq!(other.session.status_now().mini, mini(4, Some(3.0), true));
-        // Choices kept before mini races existed have none.
-        let mut old = serde_json::to_value(&choices).unwrap();
-        old.as_object_mut().unwrap().remove("mini");
-        old["kind"] = serde_json::json!("race");
-        let old: SetupChoices = serde_json::from_value(old).unwrap();
-        assert_eq!(old.mini, MiniRace::default());
     }
 
     #[test]
