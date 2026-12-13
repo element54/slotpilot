@@ -88,18 +88,7 @@
 </label>
 
 <style>
-  label {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    color: var(--muted);
-    font-size: var(--text-base);
-    font-weight: 600;
-  }
-
   label.check {
-    flex-direction: row;
-    align-items: center;
     min-height: 2.4em;
   }
 

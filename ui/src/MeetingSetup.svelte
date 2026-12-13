@@ -68,7 +68,7 @@
 </script>
 
 <section class="meeting-setup">
-  <h2>{t('meeting.drivers')}</h2>
+  <h2 class="section-head">{t('meeting.drivers')}</h2>
   <div class="order">
     <label>
       <span>{t('meeting.order')}</span>
@@ -190,12 +190,6 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-  }
-
-  h2 {
-    margin: 0;
-    font-size: var(--text-base);
-    color: var(--muted);
   }
 
   .order,

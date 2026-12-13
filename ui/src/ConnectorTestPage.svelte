@@ -294,7 +294,7 @@
     </dl>
 
     {#if connected && status.kind === 'simulator'}
-      <h3>{t('connector_test.sim')}</h3>
+      <h3 class="subhead">{t('connector_test.sim')}</h3>
       <div class="sim">
         {#each Array.from({ length: status.lanes }, (_, lane) => lane) as lane (lane)}
           <div class="sim-lane">
@@ -314,7 +314,7 @@
     {/if}
 
     {#if rows.length > 0}
-      <h3>{t('connector_test.pins')}</h3>
+      <h3 class="subhead">{t('connector_test.pins')}</h3>
       <p class="muted small">
         {fixedPins ? t('connector_test.pins_fixed') : t('connector_test.pins_hint')}
         {t('connector_test.outputs_hint')}
@@ -411,7 +411,7 @@
 {/if}
 
 <section class="panel wide">
-  <div class="log-head">
+  <div class="editor-head">
     <h3>{t('connector_test.log')}</h3>
     <label class="check">
       <input type="checkbox" bind:checked={follow} />
@@ -440,10 +440,6 @@
 <style>
   section + section {
     margin-top: 16px;
-  }
-
-  h3 {
-    margin: 4px 0 0;
   }
 
   fieldset {
@@ -542,14 +538,7 @@
     border-color: var(--accent);
   }
 
-  .log-head {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-
-  .log-head h3 {
+  .editor-head h3 {
     margin: 0 auto 0 0;
   }
 

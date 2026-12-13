@@ -253,13 +253,30 @@ a.button.primary {
   margin: 0;
 }
 
-.panel label {
+/* The look of a field's label: on panels, and in a group of fields
+   elsewhere (.fields, e.g. race control's setup or the view chooser). */
+.panel label,
+.fields label {
   display: flex;
   flex-direction: column;
   gap: 6px;
   color: var(--muted);
   font-size: var(--text-base);
   font-weight: 600;
+}
+
+/* A heading over one part of a panel. */
+.subhead {
+  margin: 8px 0 0;
+  font-size: 1rem;
+}
+
+/* A small, quiet heading over one part of race control (the cars, the
+   heats, penalties, corrections). */
+.section-head {
+  margin: 8px 0 0;
+  font-size: var(--text-base);
+  color: var(--muted);
 }
 
 /* Shared building blocks of pages and forms. */
@@ -571,6 +588,74 @@ ul.error {
 
 .editor-head h2 {
   margin: 0;
+}
+
+/* What a race view shows in place of the race (loading, nothing to show,
+   no such preset), in the middle of the screen. */
+.view-message {
+  margin: 0;
+  height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  box-sizing: border-box;
+  text-align: center;
+  font-family: var(--font-view);
+  font-size: 28px;
+  color: var(--muted);
+}
+
+/* The head of the race views TV, sport, chronograph and the winner
+   screen: logo and session on the left, state and race clock on the right.
+   Sizes in the view's draft pixel, --v. */
+.view-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(24 * var(--v));
+}
+
+.view-head .title {
+  display: flex;
+  align-items: center;
+  gap: calc(20 * var(--v));
+  min-width: 0;
+}
+
+.view-head .session {
+  font-size: calc(20 * var(--v));
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.view-head .status {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--v));
+  padding: calc(8 * var(--v)) calc(16 * var(--v));
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: calc(18 * var(--v));
+  white-space: nowrap;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.view-head .status-running {
+  background: var(--running-bg);
+  color: var(--running-fg);
+}
+
+.view-head .status-paused {
+  background: var(--paused-bg);
+  color: var(--paused-fg);
+}
+
+.view-head .clock {
+  font-size: calc(40 * var(--v));
+  font-weight: 700;
 }
 
 /* Printing (results): only the page content, no controls. */

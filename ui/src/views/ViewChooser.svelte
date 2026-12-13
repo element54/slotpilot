@@ -511,16 +511,6 @@
     flex-wrap: wrap;
   }
 
-  .selects label,
-  .link label {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    color: var(--muted);
-    font-size: var(--text-base);
-    font-weight: 600;
-  }
-
   .selects select {
     min-width: 220px;
   }
@@ -554,12 +544,6 @@
 
   .say input {
     cursor: pointer;
-  }
-
-  .save label {
-    color: var(--muted);
-    font-size: var(--text-base);
-    font-weight: 600;
   }
 
   .qr {
@@ -600,12 +584,6 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-  }
-
-  .save label {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
   }
 
   .saved {

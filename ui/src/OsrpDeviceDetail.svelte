@@ -349,7 +349,7 @@
             {/if}
           </dl>
           {#if hasSettings}
-            <h3>{t('controller_page.restart')}</h3>
+            <h3 class="subhead">{t('controller_page.restart')}</h3>
             <p class="hint">{t('controller_page.restart_hint')}</p>
             <div class="buttons">
               <button type="button" disabled={!page.may_change} onclick={restart}>
@@ -544,11 +544,6 @@
     flex-direction: column;
     gap: 12px;
     padding-top: 12px;
-  }
-
-  h3 {
-    margin: 8px 0 0;
-    font-size: 1rem;
   }
 
   .setting {

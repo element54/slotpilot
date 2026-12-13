@@ -78,7 +78,7 @@
 
 {#if kinds.length > 0}
   <section class="penalties" aria-labelledby="penalties-title">
-    <h2 id="penalties-title">
+    <h2 class="section-head" id="penalties-title">
       {heat === null ? t('penalties.title') : t('penalties.title_heat', { heat: heat + 1 })}
     </h2>
     <PenaltyForm
@@ -102,11 +102,5 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-  }
-
-  h2 {
-    margin: 8px 0 0;
-    font-size: var(--text-base);
-    color: var(--muted);
   }
 </style>

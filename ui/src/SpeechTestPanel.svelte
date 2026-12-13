@@ -179,7 +179,7 @@
   <p class="warning">{t('view.voice.none')}</p>
 {/if}
 
-<h3>{t('speech_test.samples')}</h3>
+<h3 class="subhead">{t('speech_test.samples')}</h3>
 <ul class="samples">
   {#each samples as sample (sample)}
     <li>
@@ -194,7 +194,7 @@
   {/each}
 </ul>
 
-<h3>{t('speech_test.own')}</h3>
+<h3 class="subhead">{t('speech_test.own')}</h3>
 <textarea
   rows="2"
   maxlength={MAX_TEXT_CHARS}
@@ -221,11 +221,6 @@
 {/if}
 
 <style>
-  h3 {
-    margin: 8px 0 0;
-    font-size: 1rem;
-  }
-
   .settings {
     display: flex;
     flex-wrap: wrap;

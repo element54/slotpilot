@@ -320,7 +320,7 @@
 </svelte:head>
 
 {#if !snapshot}
-  <p class="message">{t('connection.lost')}</p>
+  <p class="view-message">{t('connection.lost')}</p>
 {:else if choosing}
   {@const laneCount = snapshot.track.lanes.length}
   <form
@@ -358,7 +358,7 @@
 {:else if chaos}
   <ChaosView {snapshot} {t} onchaos={() => connection.send({ type: 'chaos' })} />
 {:else if lanes.length === 0}
-  <p class="message">{t('view.no_lanes')}</p>
+  <p class="view-message">{t('view.no_lanes')}</p>
 {:else if settings.winner && snapshot.podium}
   <WinnerScreen {snapshot} lanes={chosenLanes} vintage={settings.design === 'vintage'} {t} />
 {:else if phone}
@@ -465,19 +465,6 @@
     display: grid;
     place-items: center;
     background: color-mix(in srgb, var(--bg) 55%, transparent);
-  }
-
-  .message {
-    margin: 0;
-    height: 100vh;
-    display: grid;
-    place-items: center;
-    padding: 24px;
-    box-sizing: border-box;
-    text-align: center;
-    font-family: var(--font-view);
-    font-size: 28px;
-    color: var(--muted);
   }
 
   .sound-prompt {

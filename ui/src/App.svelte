@@ -653,7 +653,7 @@
         </div>
       {/if}
       {#if snapshot?.state === 'setup' && !countingDown && can(role, 'choose_profiles')}
-        <section class="setup">
+        <section class="setup fields">
           <label>
             <span>{t('setup.kind')}</span>
             <select
@@ -716,7 +716,7 @@
         />
       {:else if snapshot && assigning && roster}
         <section class="assign">
-          <h2>{t('setup.lanes')}</h2>
+          <h2 class="section-head">{t('setup.lanes')}</h2>
           {#each snapshot.track.lanes as entry, index (index)}
             <LaneAssign
               lane={entry}
@@ -1051,15 +1051,6 @@
     flex-wrap: wrap;
   }
 
-  .setup label {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    color: var(--muted);
-    font-size: var(--text-base);
-    font-weight: 600;
-  }
-
   .setup select {
     min-width: 220px;
     font-size: var(--text-xl);
@@ -1069,12 +1060,6 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-  }
-
-  .assign h2 {
-    margin: 0;
-    font-size: var(--text-base);
-    color: var(--muted);
   }
 
   .who {

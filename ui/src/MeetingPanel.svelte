@@ -65,7 +65,7 @@
 {/snippet}
 
 <section class="meeting">
-  <h2>{t('meeting.plan')}</h2>
+  <h2 class="section-head">{t('meeting.plan')}</h2>
   {#if meeting.heats.length === 0}
     <p class="hint">{t('meeting.no_entrants')}</p>
   {/if}
@@ -92,10 +92,10 @@
   </ol>
 
   {#if meeting.standings.length > 0}
-    <h2>{t('meeting.standings')}</h2>
+    <h2 class="section-head">{t('meeting.standings')}</h2>
     {@render table(meeting.standings)}
     {#each rounds as round (round.round)}
-      <h2>{t(`meeting.round.${round.round}`)}</h2>
+      <h2 class="section-head">{t(`meeting.round.${round.round}`)}</h2>
       {@render table(round.standings)}
     {/each}
   {/if}
@@ -106,12 +106,6 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-  }
-
-  h2 {
-    margin: 8px 0 0;
-    font-size: var(--text-base);
-    color: var(--muted);
   }
 
   .heats {

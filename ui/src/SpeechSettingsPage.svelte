@@ -237,7 +237,7 @@
           {/each}
         </fieldset>
         <p class="muted">{t('speech_settings.output_hint')}</p>
-        <h3>{t('speech_settings.cache')}</h3>
+        <h3 class="subhead">{t('speech_settings.cache')}</h3>
         <label class="check">
           <input type="checkbox" bind:checked={choice.prepare} />
           {t('speech_settings.prepare')}
@@ -269,7 +269,7 @@
           </button>
         </div>
         {#if engines !== null}
-          <h3>{t('speech_settings.engines')}</h3>
+          <h3 class="subhead">{t('speech_settings.engines')}</h3>
           <ul class="engines">
             <li>
               Piper: {t(engines.piper ? 'speech_settings.found' : 'speech_settings.not_found')}
@@ -432,11 +432,6 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-  }
-
-  h3 {
-    margin: 8px 0 0;
-    font-size: 1rem;
   }
 
   .engines {

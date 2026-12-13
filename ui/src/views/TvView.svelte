@@ -50,7 +50,7 @@
 </script>
 
 <div class="tv">
-  <header>
+  <header class="view-head">
     <div class="title">
       <Logo height="calc(56 * var(--v))" />
       <div class="session">
@@ -189,41 +189,6 @@
     color: var(--fg);
   }
 
-  header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: calc(24 * var(--v));
-  }
-
-  .title {
-    display: flex;
-    align-items: center;
-    gap: calc(22 * var(--v));
-    min-width: 0;
-  }
-
-  .session {
-    font-size: calc(20 * var(--v));
-    color: var(--muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .status {
-    display: flex;
-    align-items: center;
-    gap: calc(10 * var(--v));
-    padding: calc(8 * var(--v)) calc(16 * var(--v));
-    border-radius: 999px;
-    font-weight: 600;
-    font-size: calc(18 * var(--v));
-    white-space: nowrap;
-    background: var(--surface);
-    color: var(--muted);
-  }
-
   .dot {
     width: calc(12 * var(--v));
     height: calc(12 * var(--v));
@@ -231,23 +196,8 @@
     background: currentColor;
   }
 
-  .status-running {
-    background: var(--running-bg);
-    color: var(--running-fg);
-  }
-
   .status-running .dot {
     background: var(--running-dot);
-  }
-
-  .status-paused {
-    background: var(--paused-bg);
-    color: var(--paused-fg);
-  }
-
-  .clock {
-    font-size: calc(40 * var(--v));
-    font-weight: 700;
   }
 
   .cards {

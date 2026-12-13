@@ -70,7 +70,7 @@
 </script>
 
 <div class="sport">
-  <header>
+  <header class="view-head">
     <div class="title">
       <Logo height="calc(44 * var(--v))" />
       <div class="session">
@@ -221,48 +221,6 @@
     font-family: var(--font-view);
     background: var(--bg);
     color: var(--fg);
-  }
-
-  header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: calc(24 * var(--v));
-  }
-
-  .title {
-    display: flex;
-    align-items: center;
-    gap: calc(20 * var(--v));
-    min-width: 0;
-  }
-
-  .session {
-    font-size: calc(20 * var(--v));
-    color: var(--muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .status {
-    padding: calc(6 * var(--v)) calc(14 * var(--v));
-    border-radius: 999px;
-    font-weight: 600;
-    font-size: calc(18 * var(--v));
-    white-space: nowrap;
-    background: var(--surface);
-    color: var(--muted);
-  }
-
-  .status-paused {
-    background: var(--paused-bg);
-    color: var(--paused-fg);
-  }
-
-  .clock {
-    font-size: calc(40 * var(--v));
-    font-weight: 700;
   }
 
   .cards {

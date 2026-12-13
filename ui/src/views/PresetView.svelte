@@ -39,20 +39,5 @@
 {#if settings}
   <ViewPage {settings} />
 {:else}
-  <p class="message">{missing ? t('view.preset_missing') : t('view.preset_loading')}</p>
+  <p class="view-message">{missing ? t('view.preset_missing') : t('view.preset_loading')}</p>
 {/if}
-
-<style>
-  .message {
-    margin: 0;
-    height: 100vh;
-    display: grid;
-    place-items: center;
-    padding: 24px;
-    box-sizing: border-box;
-    text-align: center;
-    font-family: var(--font-view);
-    font-size: 28px;
-    color: var(--muted);
-  }
-</style>

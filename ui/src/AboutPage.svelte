@@ -80,7 +80,7 @@
         <input type="search" bind:value={query} />
       </label>
       {#each parts as part (part.id)}
-        <h3>{part.title}</h3>
+        <h3 class="subhead">{part.title}</h3>
         {#if part.entries === null}
           <p class="muted" role="status">{t('state.loading')}</p>
         {:else if part.entries.length === 0}
@@ -147,7 +147,6 @@
 
   h3 {
     margin: 16px 0 4px;
-    font-size: 1rem;
   }
 
   h4 {

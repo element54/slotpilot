@@ -170,7 +170,7 @@
   </p>
 {/if}
 
-<h3>{t('voice_install.installed')}</h3>
+<h3 class="subhead">{t('voice_install.installed')}</h3>
 <DataTable
   rows={installed}
   columns={installedColumns}
@@ -194,7 +194,7 @@
   {/snippet}
 </DataTable>
 
-<h3>{t('voice_install.catalog')}</h3>
+<h3 class="subhead">{t('voice_install.catalog')}</h3>
 <p class="muted">{t('voice_install.catalog_hint')}</p>
 {#if catalog === null}
   <div>
@@ -233,7 +233,7 @@
   </DataTable>
 {/if}
 
-<h3>{t('voice_install.upload')}</h3>
+<h3 class="subhead">{t('voice_install.upload')}</h3>
 <!-- Not a form of its own: the page around it is one. -->
 <div class="upload">
   <p class="muted">{t('voice_install.upload_hint')}</p>
@@ -256,11 +256,6 @@
 </div>
 
 <style>
-  h3 {
-    margin: 8px 0 0;
-    font-size: 1rem;
-  }
-
   .download {
     display: flex;
     align-items: center;

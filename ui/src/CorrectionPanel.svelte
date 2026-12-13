@@ -70,7 +70,7 @@
 </script>
 
 <section class="corrections" aria-labelledby="corrections-title">
-  <h2 id="corrections-title">
+  <h2 class="section-head" id="corrections-title">
     {heat === null ? t('corrections.title') : t('corrections.title_heat', { heat: heat + 1 })}
   </h2>
   <CorrectionForm {targets} {recent} {t} oncorrect={correct} />
@@ -83,11 +83,5 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-  }
-
-  h2 {
-    margin: 8px 0 0;
-    font-size: var(--text-base);
-    color: var(--muted);
   }
 </style>
