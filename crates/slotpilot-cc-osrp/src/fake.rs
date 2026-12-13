@@ -19,6 +19,9 @@ use crate::cfg::cfg_id;
 use crate::line::{Kind, Line, strip_checksum};
 use crate::message::{field, level_text, parse_level};
 
+#[cfg(test)]
+mod vectors;
+
 /// How far the fake clock moves on each read without news, in µs.
 const IDLE_STEP_US: u64 = 1_000;
 /// Idle reads between two ticks.
@@ -54,6 +57,9 @@ pub struct FakeState {
     /// When the host's last line that counts came (section 2), for the
     /// session's expiry.
     last_line: Option<std::time::Instant>,
+    /// The same on the device clock, in µs, for the watchdog and the
+    /// expiry as [`FakeState::advance_to`] works them out.
+    last_line_at: u64,
     /// Commands (by their first word) taken but never answered.
     pub mute: Vec<String>,
     /// Each `SET <key>=<value>` is refused with this code.
@@ -79,10 +85,12 @@ pub struct FakeState {
     pub key: Option<Key>,
     /// Whether the connections are serial links, where `KEY` is taken.
     pub serial: bool,
-    /// The nonce given last and when.
-    nonce: Option<(Vec<u8>, Instant)>,
+    /// The nonce given last and when, in real time and on the device clock.
+    nonce: Option<(Vec<u8>, Instant, u64)>,
+    /// The nonce the next `AUTH hmac` gives instead of a random one.
+    pub next_nonce: Option<Vec<u8>>,
     /// `AUTH` is busy until then, after a wrong proof.
-    busy_until: Option<Instant>,
+    busy_until: Option<(Instant, u64)>,
     /// Images up to this size are taken (`CAP update max=`; add `update` to
     /// `caps` too) in blocks of `update_chunk`.
     pub update_max: usize,
@@ -140,6 +148,13 @@ pub struct FakeState {
     pub saved: bool,
     /// Configured inputs and their levels now.
     pub inputs: BTreeMap<u8, Level>,
+    /// The level every pin reads now, configured or not; `H` if not set.
+    levels: BTreeMap<u8, Level>,
+    /// The debounce time of each configured input, in µs.
+    debounce: BTreeMap<u8, u64>,
+    /// Changes of inputs under way, not reported yet: the time of their
+    /// first and their last edge (section 4.4).
+    settling: BTreeMap<u8, (u64, u64)>,
     /// Configured outputs and their levels now.
     pub outputs: BTreeMap<u8, Level>,
     /// Every `OUT` received, in order.
@@ -171,6 +186,12 @@ pub struct FakeState {
     /// The connections open, oldest first: at least two at once, as TCP
     /// takes them (section 3); a stream of one not open any more is broken.
     open: Vec<u32>,
+    /// Connections that have sent a line with a checksum: lines without one
+    /// are dropped there, but for `INFO` and `HELLO` (section 2).
+    signing: Vec<u32>,
+    /// Connections that are serial links: the device never closes them, it
+    /// only makes them not active (section 3).
+    serial_links: Vec<u32>,
     /// The connection whose line is being handled, or which is read.
     current: u32,
     /// Per open connection: bytes received not yet a whole line, and bytes
@@ -269,8 +290,106 @@ impl FakeState {
     /// The input `pin` changes to `level` now; queued as an event.
     pub fn set_input(&mut self, pin: u8, level: Level) {
         self.now += 100;
+        self.input_changed(pin, level);
+    }
+
+    /// The pin reads `level` from now on, as an edge at the clock's time;
+    /// a configured input reports the change once it is debounced (section
+    /// 4.4), unlike [`FakeState::set_input`].
+    pub fn edge(&mut self, pin: u8, level: Level) {
+        if self.levels.get(&pin).copied().unwrap_or(Level::High) == level {
+            return;
+        }
+        self.levels.insert(pin, level);
+        if !self.inputs.contains_key(&pin) {
+            return;
+        }
+        let debounce = self.debounce.get(&pin).copied().unwrap_or(0);
+        let now = self.now;
+        // An edge within the debounce time of the one before belongs to
+        // the same change.
+        match self.settling.get_mut(&pin) {
+            Some((_, last)) if now - *last < debounce => *last = now,
+            _ => {
+                self.settling.insert(pin, (now, now));
+            }
+        }
+        self.advance_to(now);
+    }
+
+    /// The device clock moves on to `at` (never back), and changes of
+    /// inputs settled by then are reported, each at the time it settled.
+    pub fn advance_to(&mut self, at: u64) {
+        let at = at.max(self.now);
+        loop {
+            let due = self
+                .settling
+                .iter()
+                .map(|(&pin, &(first, last))| {
+                    (
+                        last + self.debounce.get(&pin).copied().unwrap_or(0),
+                        pin,
+                        first,
+                    )
+                })
+                .filter(|&(due, ..)| due <= at)
+                .min();
+            if let Some(strike) = self.watchdog_due()
+                && strike <= at
+                && due.is_none_or(|(due, ..)| strike <= due)
+            {
+                self.now = strike;
+                self.enter_safe("watchdog", false);
+                continue;
+            }
+            let Some((due, pin, first)) = due else { break };
+            self.settling.remove(&pin);
+            let level = self.levels.get(&pin).copied().unwrap_or(Level::High);
+            // Back at the level reported: no change.
+            if self.inputs.get(&pin) != Some(&level) {
+                self.now = due;
+                self.input_changed_at(pin, level, first);
+            }
+        }
+        // The session expires after its last line that counts, after the
+        // watchdog has struck.
+        let expiry = self.last_line_at + self.expire_after.as_micros() as u64;
+        if self.session.is_some() && !self.held_elsewhere && expiry <= at {
+            self.now = expiry;
+            self.end_session();
+        }
+        self.now = at;
+    }
+
+    /// When the watchdog strikes, if it runs: after the configuration's
+    /// `WATCHDOG` time (2 s by default) without a line that counts, while
+    /// outputs are configured and not safe (section 4.6).
+    fn watchdog_due(&self) -> Option<u64> {
+        if self.safe || self.outputs.is_empty() {
+            return None;
+        }
+        let ms = self
+            .cfg
+            .as_ref()
+            .and_then(|(lines, _)| {
+                lines
+                    .iter()
+                    .find_map(|line| line.strip_prefix("WATCHDOG "))
+                    .and_then(|ms| ms.parse::<u64>().ok())
+            })
+            .unwrap_or(2_000);
+        Some(self.last_line_at + ms * 1_000)
+    }
+
+    fn input_changed(&mut self, pin: u8, level: Level) {
+        self.input_changed_at(pin, level, self.now);
+    }
+
+    /// The input reports `level`, which it changed to at `at`; its links
+    /// act now.
+    fn input_changed_at(&mut self, pin: u8, level: Level, at: u64) {
+        self.levels.insert(pin, level);
         self.inputs.insert(pin, level);
-        let at = self.now;
         self.push_event(vec![
             "IN".into(),
             pin.to_string(),
@@ -350,9 +469,14 @@ impl FakeState {
     }
 
     fn handle(&mut self, text: &str) {
-        let Ok(line) = Line::parse(text) else {
+        let Ok((line, signed)) = Line::parse_signed(text) else {
             return;
         };
+        let first = line.fields.first().map(String::as_str);
+        let greeting = line.kind == Kind::Command && matches!(first, Some("INFO" | "HELLO"));
+        if !signed && !greeting && self.signing.contains(&self.current) {
+            return;
+        }
         // Kept without its checksum; `Line::parse` checked it.
         let content = strip_checksum(text).map_or(text, |(content, _)| content);
         self.received.push(content.to_owned());
@@ -392,6 +516,13 @@ impl FakeState {
         // connection but INFO and a HELLO not answered OK; they keep the
         // session alive, and any but a resume forgets the kept id.
         let hello_ok = word == "HELLO" && self.sessions != sessions_before;
+        // A valid HELLO without a checksum takes lines without one again.
+        if signed && !self.signing.contains(&self.current) {
+            self.signing.push(self.current);
+        } else if !signed && hello_ok {
+            let current = self.current;
+            self.signing.retain(|&connection| connection != current);
+        }
         let counts = self.active == Some(self.current)
             && !(line.kind == Kind::Command && word == "INFO")
             && (word != "HELLO" || hello_ok || line.kind != Kind::Command);
@@ -406,6 +537,7 @@ impl FakeState {
         }
         if counts {
             self.last_line = Some(std::time::Instant::now());
+            self.last_line_at = self.now;
             if !hello_ok {
                 self.kept_session = None;
                 self.last_hello = None;
@@ -430,13 +562,21 @@ impl FakeState {
         if self.key.is_none() {
             return self.err(id, "auth_required");
         }
-        if self.busy_until.is_some_and(|until| Instant::now() < until) {
+        // Over once a second has passed, in real time or on the device
+        // clock, whichever comes first.
+        let busy = self
+            .busy_until
+            .is_some_and(|(until, at)| Instant::now() < until && self.now < at);
+        if busy {
             return self.err(id, "busy");
         }
-        let mut nonce = vec![0u8; crate::auth::NONCE_LEN];
-        getrandom::fill(&mut nonce).expect("random");
+        let nonce = self.next_nonce.take().unwrap_or_else(|| {
+            let mut nonce = vec![0u8; crate::auth::NONCE_LEN];
+            getrandom::fill(&mut nonce).expect("random");
+            nonce
+        });
         let text = crate::auth::hex(&nonce);
-        self.nonce = Some((nonce, Instant::now()));
+        self.nonce = Some((nonce, Instant::now(), self.now));
         self.ok(id, &[format!("nonce={text}")]);
     }
 
@@ -448,17 +588,19 @@ impl FakeState {
         let Some(proof) = field(words, "proof") else {
             return Err("auth_required");
         };
-        let fresh = self
-            .nonce
-            .take()
-            .filter(|(_, at)| at.elapsed() < Duration::from_secs(60));
-        let right = fresh.is_some_and(|(nonce, _)| {
+        let fresh = self.nonce.take().filter(|(_, at, given)| {
+            at.elapsed() < Duration::from_secs(60) && self.now < given + 60_000_000
+        });
+        let right = fresh.is_some_and(|(nonce, ..)| {
             crate::auth::proof(&key, &nonce, &self.uid, action).eq_ignore_ascii_case(proof)
         });
         if right {
             Ok(())
         } else {
-            self.busy_until = Some(Instant::now() + Duration::from_secs(1));
+            self.busy_until = Some((
+                Instant::now() + Duration::from_secs(1),
+                self.now + 1_000_000,
+            ));
             Err("auth_failed")
         }
     }
@@ -577,7 +719,8 @@ impl FakeState {
                 let Some(update) = self.update.as_ref().filter(|update| update.sealed) else {
                     return self.err(id, "not_configured");
                 };
-                if self.fail_apply {
+                let image: Vec<u8> = update.blocks.values().flatten().copied().collect();
+                if self.fail_apply || crate::auth::sha256_hex(&image) != update.sha256 {
                     self.update = None;
                     return self.err(id, "update_failed");
                 }
@@ -717,6 +860,15 @@ impl FakeState {
                 self.ok(id, &fields);
             }
             "HELLO" => {
+                // The major version the host speaks (section 4.1).
+                match words.get(1).map(String::as_str) {
+                    None => return self.err(id, "bad_args"),
+                    Some(major) if major != crate::message::MAJOR.to_string() => {
+                        let proto = format!("proto={}", self.proto);
+                        return self.reply(id, vec!["ERR".into(), "unsupported".into(), proto]);
+                    }
+                    Some(_) => {}
+                }
                 let resume = field(words, "resume").map(str::to_ascii_uppercase);
                 match &resume {
                     // Its own session, or the one it kept after a resume.
@@ -740,7 +892,11 @@ impl FakeState {
                 if let Some(before) = self.active
                     && before != self.current
                 {
-                    self.close(before);
+                    if self.serial_links.contains(&before) {
+                        self.started = false;
+                    } else {
+                        self.close(before);
+                    }
                 }
                 self.active = Some(self.current);
                 self.session = Some(format!("{:016X}", 0x5E55_0000_0000_0000 + self.sessions));
@@ -792,12 +948,17 @@ impl FakeState {
             }
             "CFG" => self.configure(id, &words[1..]),
             "START" => {
+                // From beyond the last counts as the next event, from one
+                // acknowledged as the first not acknowledged (section 4.4).
                 let mut from: u32 = field(words, "from")
                     .and_then(|f| f.parse().ok())
                     .unwrap_or(1);
+                from = from.min(self.last() + 1).max(self.acked + 1);
                 let oldest = self.forgotten + 1;
                 let lost = oldest.saturating_sub(from);
                 from = from.max(oldest);
+                // It acknowledges every event before it.
+                self.acked = self.acked.max(from - 1);
                 for (pin, level) in self.inputs.clone() {
                     self.reply(
                         id,
@@ -840,13 +1001,35 @@ impl FakeState {
                 self.outs.push(set);
                 self.ok(id, &[]);
             }
+            "IO" => {
+                // Every configured pin by ascending number (section 4.5).
+                let mut levels: Vec<(u8, Level)> = self
+                    .inputs
+                    .iter()
+                    .chain(&self.outputs)
+                    .map(|(&pin, &level)| (pin, level))
+                    .collect();
+                levels.sort_by_key(|&(pin, _)| pin);
+                for (pin, level) in levels {
+                    let words = vec!["LEVEL".into(), pin.to_string(), level_text(level).into()];
+                    self.reply(id, words);
+                }
+                self.ok(id, &[]);
+            }
             "PING" | "TIME" => {
                 let now = self.now.to_string();
                 self.ok(id, &[now]);
             }
             "RELEASE" => {
                 for output in &words[1..] {
-                    self.release(output.parse().unwrap_or(0));
+                    let output = output.parse().unwrap_or(0);
+                    // RELEASE does not end what a switch holds (section 4.5).
+                    let followed = self.links.iter().any(|&(input, out, when, _, latch)| {
+                        out == output && !latch && self.inputs.get(&input) == Some(&when)
+                    });
+                    if !followed {
+                        self.release(output);
+                    }
                 }
                 self.ok(id, &[]);
             }
@@ -870,6 +1053,8 @@ impl FakeState {
                 self.restarting = true;
             }
             "NAME" => match words.get(1) {
+                // Names are stored, so they need the capability persist.
+                _ if !self.caps.iter().any(|cap| cap == "persist") => self.err(id, "unsupported"),
                 None => self.err(id, "bad_args"),
                 Some(name) if name.len() > 32 => self.err(id, "too_long"),
                 Some(name) => {
@@ -906,30 +1091,13 @@ impl FakeState {
                 {
                     return self.err(id, code);
                 }
-                let mut restart = false;
-                for (key, value) in changes {
-                    let Some(setting) = self.settings.iter_mut().find(|s| s[1] == key) else {
-                        continue;
-                    };
-                    let secret = setting[2] == "secret";
-                    let wants_restart = setting.iter().any(|w| w == "restart=1");
-                    for word in setting.iter_mut() {
-                        if secret && word.starts_with("empty=") {
-                            *word = format!("empty={}", u8::from(value.is_empty()));
-                        } else if !secret && word.starts_with("value=") {
-                            *word = format!("value={value}");
-                        }
-                    }
-                    if wants_restart && !setting.iter().any(|w| w == "pending=1") {
-                        let at = setting
-                            .iter()
-                            .position(|w| w.starts_with("group=") || w.starts_with("label="))
-                            .unwrap_or(setting.len());
-                        setting.insert(at, "pending=1".into());
-                    }
-                    restart |= wants_restart;
-                }
-                let fields = if restart {
+                self.apply_settings(&changes);
+                // While any setting waits for a restart (section 4.8).
+                let pending = self
+                    .settings
+                    .iter()
+                    .any(|setting| setting.iter().any(|w| w == "pending=1"));
+                let fields = if pending {
                     vec!["restart=1".to_owned()]
                 } else {
                     Vec::new()
@@ -959,6 +1127,51 @@ impl FakeState {
         }
     }
 
+    /// Sets settings to the values given, as `SET` takes them; says which
+    /// keys changed, in the order `SETTINGS` lists them.
+    fn apply_settings(&mut self, changes: &[(String, String)]) -> Vec<String> {
+        let mut changed = Vec::new();
+        for setting in &mut self.settings {
+            // A later change of the same key replaces an earlier one.
+            let Some((_, value)) = changes.iter().rfind(|(key, _)| setting[1] == *key) else {
+                continue;
+            };
+            let before = setting.clone();
+            let secret = setting[2] == "secret";
+            let wants_restart = setting.iter().any(|w| w == "restart=1");
+            for word in setting.iter_mut() {
+                if secret && word.starts_with("empty=") {
+                    *word = format!("empty={}", u8::from(value.is_empty()));
+                } else if !secret && word.starts_with("value=") {
+                    *word = format!("value={value}");
+                }
+            }
+            // A secret always changes; any other only to another value.
+            let change = secret || *setting != before;
+            if wants_restart && !setting.iter().any(|w| w == "pending=1") {
+                let at = setting
+                    .iter()
+                    .position(|w| w.starts_with("group=") || w.starts_with("label="))
+                    .unwrap_or(setting.len());
+                setting.insert(at, "pending=1".into());
+            }
+            if change {
+                changed.push(setting[1].clone());
+            }
+        }
+        changed
+    }
+
+    /// Settings change at the device itself, e.g. by a button: each one
+    /// changed is reported by the event `SETTING`.
+    pub fn change_settings(&mut self, changes: &[(String, String)]) {
+        let changed = self.apply_settings(changes);
+        for key in changed {
+            let at = self.now;
+            self.push_event(vec!["SETTING".into(), key, at.to_string()]);
+        }
+    }
+
     /// The firmware crashes: the device restarts, and with an image on
     /// trial goes back to the firmware before it.
     pub fn crash(&mut self) {
@@ -978,6 +1191,7 @@ impl FakeState {
             self.on_trial_from = Some(std::mem::replace(&mut self.firmware, firmware));
         }
         self.nonce = None;
+        self.busy_until = None;
         self.update = None;
         self.working = None;
         self.trial_held_since = None;
@@ -995,6 +1209,106 @@ impl FakeState {
             setting.retain(|w| w != "pending=1");
         }
         self.cut();
+        self.settling.clear();
+        self.inputs.clear();
+        // Only a configuration saved survives; it comes into force at
+        // power-up, in the safe state (sections 4.3 and 4.6).
+        if !self.saved {
+            self.cfg = None;
+        }
+        let lines = self
+            .cfg
+            .as_ref()
+            .map(|(lines, _)| lines.clone())
+            .unwrap_or_default();
+        self.apply_configuration(&lines);
+        if !self.outputs.is_empty() {
+            let at = self.now;
+            self.push_event(vec!["SAFE".into(), at.to_string(), "power".into()]);
+        }
+        self.hold_links();
+    }
+
+    /// Puts the configuration of `lines` in force: inputs keep their level
+    /// or read the pin's, outputs are at their safe level in the safe
+    /// state, else at `init`.
+    fn apply_configuration(&mut self, lines: &[String]) {
+        // Inputs keep the level they have; new ones read the level
+        // they have. A change under way goes on for an input whose
+        // line stays the same.
+        let before = std::mem::take(&mut self.inputs);
+        let old_lines = self
+            .cfg
+            .as_ref()
+            .map(|(lines, _)| lines.clone())
+            .unwrap_or_default();
+        self.settling.retain(|pin, _| {
+            lines.iter().any(|line| {
+                line.split(' ').nth(1) == Some(pin.to_string().as_str())
+                    && line.starts_with("IN ")
+                    && old_lines.contains(line)
+            })
+        });
+        self.debounce.clear();
+        self.outputs.clear();
+        self.links.clear();
+        self.held.clear();
+        for line in lines {
+            let parts: Vec<&str> = line.split(' ').collect();
+            match parts.as_slice() {
+                ["IN", pin, ..] => {
+                    let pin = pin.parse().unwrap_or(0);
+                    let debounce = parts
+                        .iter()
+                        .find_map(|part| part.strip_prefix("debounce="))
+                        .and_then(|us| us.parse().ok())
+                        .unwrap_or(0);
+                    self.debounce.insert(pin, debounce);
+                    let level = before
+                        .get(&pin)
+                        .or(self.levels.get(&pin))
+                        .copied()
+                        .unwrap_or(Level::High);
+                    self.inputs.insert(pin, level);
+                }
+                ["OUT", pin, rest @ ..] => {
+                    let level = |key: &str| {
+                        rest.iter()
+                            .find_map(|r| r.strip_prefix(key))
+                            .and_then(parse_level)
+                    };
+                    let init = level("init=").unwrap_or(Level::Low);
+                    let safe = level("safe=").unwrap_or(init);
+                    // In the safe state at its safe level, else init.
+                    let now = if self.safe { safe } else { init };
+                    self.outputs.insert(pin.parse().unwrap_or(0), now);
+                }
+                ["LINK", input, output, rest @ ..] => {
+                    let value =
+                        |key: &str| rest.iter().find_map(|r| r.strip_prefix(key)).unwrap_or("");
+                    self.links.push((
+                        input.parse().unwrap_or(0),
+                        output.parse().unwrap_or(0),
+                        parse_level(value("when=")).unwrap_or(Level::Low),
+                        parse_level(value("set=")).unwrap_or(Level::Low),
+                        value("mode=") != "follow",
+                    ));
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Links whose input reads their `when` level hold their output, as
+    /// when a configuration comes into force (section 4.5).
+    fn hold_links(&mut self) {
+        for (input, output, when, set, _) in self.links.clone() {
+            if self.inputs.get(&input) == Some(&when) && !self.held.contains_key(&output) {
+                let before = self.outputs.insert(output, set).unwrap_or(Level::Low);
+                self.held.insert(output, before);
+                self.link_event(output, true);
+            }
+        }
     }
 
     fn configure(&mut self, id: u32, words: &[String]) {
@@ -1012,46 +1326,8 @@ impl FakeState {
                 let Some(cfg) = cfg_id(&split) else {
                     return self.err(id, "bad_args");
                 };
-                // Inputs keep the level they have; new ones read high.
-                let before = std::mem::take(&mut self.inputs);
-                self.outputs.clear();
-                self.links.clear();
-                self.held.clear();
-                for line in &lines {
-                    let parts: Vec<&str> = line.split(' ').collect();
-                    match parts.as_slice() {
-                        ["IN", pin, ..] => {
-                            let pin = pin.parse().unwrap_or(0);
-                            let level = before.get(&pin).copied().unwrap_or(Level::High);
-                            self.inputs.insert(pin, level);
-                        }
-                        ["OUT", pin, rest @ ..] => {
-                            let level = |key: &str| {
-                                rest.iter()
-                                    .find_map(|r| r.strip_prefix(key))
-                                    .and_then(parse_level)
-                            };
-                            let init = level("init=").unwrap_or(Level::Low);
-                            let safe = level("safe=").unwrap_or(init);
-                            // In the safe state at its safe level, else init.
-                            let now = if self.safe { safe } else { init };
-                            self.outputs.insert(pin.parse().unwrap_or(0), now);
-                        }
-                        ["LINK", input, output, rest @ ..] => {
-                            let value = |key: &str| {
-                                rest.iter().find_map(|r| r.strip_prefix(key)).unwrap_or("")
-                            };
-                            self.links.push((
-                                input.parse().unwrap_or(0),
-                                output.parse().unwrap_or(0),
-                                parse_level(value("when=")).unwrap_or(Level::Low),
-                                parse_level(value("set=")).unwrap_or(Level::Low),
-                                value("mode=") != "follow",
-                            ));
-                        }
-                        _ => {}
-                    }
-                }
+                self.apply_configuration(&lines);
+                self.hold_links();
                 self.saved = field(words, "save") == Some("1");
                 self.ok(id, &[format!("cfg={cfg}")]);
                 self.cfg = Some((lines, cfg));
@@ -1155,6 +1431,7 @@ impl FakeDevice {
             last_hello: None,
             active: None,
             last_line: None,
+            last_line_at: 0,
             mute: Vec::new(),
             refuse_sets: None,
             device_name: String::new(),
@@ -1169,6 +1446,7 @@ impl FakeDevice {
             key: None,
             serial: true,
             nonce: None,
+            next_nonce: None,
             busy_until: None,
             update_max: 4096,
             update_chunk: 128,
@@ -1195,6 +1473,9 @@ impl FakeDevice {
             cfg: None,
             saved: false,
             inputs: BTreeMap::new(),
+            levels: BTreeMap::new(),
+            debounce: BTreeMap::new(),
+            settling: BTreeMap::new(),
             outputs: BTreeMap::new(),
             outs: Vec::new(),
             links: Vec::new(),
@@ -1209,6 +1490,8 @@ impl FakeDevice {
             refuse_connections: 0,
             next_connection: 1,
             open: vec![0],
+            serial_links: Vec::new(),
+            signing: Vec::new(),
             current: 0,
             buffers: BTreeMap::new(),
             started: false,
@@ -1228,9 +1511,18 @@ impl FakeDevice {
             fake.refuse_connections -= 1;
             return Err(ErrorKind::ConnectionRefused.into());
         }
-        if fake.open.len() >= 2 {
+        let others = fake
+            .open
+            .iter()
+            .filter(|open| !fake.serial_links.contains(open))
+            .count();
+        if others >= 2 {
             let active = fake.active;
-            if let Some(&oldest) = fake.open.iter().find(|&&open| Some(open) != active) {
+            if let Some(&oldest) = fake
+                .open
+                .iter()
+                .find(|&&open| Some(open) != active && !fake.serial_links.contains(&open))
+            {
                 fake.close(oldest);
             }
         }
