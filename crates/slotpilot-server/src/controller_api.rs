@@ -146,12 +146,12 @@ fn is_profile_device(app: &App, target: &SpareTarget) -> bool {
             .and_then(Device::port)
             .is_some_and(|wanted| same_port(wanted, port)),
         SpareTarget::Tcp(OsrpTarget::Uid(uid)) | SpareTarget::Ble(uid) => is_profile_uid(app, uid),
-        SpareTarget::Tcp(OsrpTarget::Address { host, port }) => app
+        SpareTarget::Tcp(address @ OsrpTarget::Address { .. }) => app
             .link()
             .wanted_device()
             .as_ref()
             .and_then(Device::address)
-            .is_some_and(|wanted| wanted.eq_ignore_ascii_case(&format!("{host}:{port}"))),
+            .is_some_and(|wanted| wanted.eq_ignore_ascii_case(&address.to_string())),
     }
 }
 

@@ -201,9 +201,9 @@ pub enum ControllerChoice {
     /// The legacy controller (Arduino Due) on the serial port `port`, e.g.
     /// `/dev/ttyACM0` or `COM3`.
     LegacyArduinoDue { port: String },
-    /// The legacy USB box with box number `number`; without one, the only
+    /// The legacy USB box with box number `box_number`; without one, the only
     /// box plugged in.
-    LegacyUsbBox { number: Option<u8> },
+    LegacyUsbBox { box_number: Option<u8> },
     /// A device that speaks OSRP on the serial port `port`. It cuts the
     /// outputs after `watchdog_ms` without a word from the service.
     OsrpSerial { port: String, watchdog_ms: u32 },
@@ -274,6 +274,68 @@ pub enum OsrpTarget {
     /// The device with this uid (upper-case hex), found by mDNS wherever
     /// it is.
     Uid(String),
+}
+
+impl OsrpTarget {
+    /// The target a track profile or a request names: a `host` (with
+    /// `port`, by default [`OSRP_TCP_PORT`]) or a `uid`, not both.
+    pub fn new(host: Option<&str>, port: Option<u16>, uid: Option<&str>) -> Result<Self, String> {
+        match (host, uid) {
+            (Some(host), None) => {
+                let host = host.trim();
+                if host.is_empty() || host.contains(char::is_whitespace) {
+                    return Err("an OSRP device needs a host".into());
+                }
+                let port = port.unwrap_or(OSRP_TCP_PORT);
+                if port == 0 {
+                    return Err("the port must be 1 to 65535".into());
+                }
+                Ok(OsrpTarget::Address {
+                    host: host.to_owned(),
+                    port,
+                })
+            }
+            (None, Some(uid)) => {
+                if port.is_some() {
+                    return Err("a device found by its uid needs no port".into());
+                }
+                normalize_uid(uid)
+                    .map(OsrpTarget::Uid)
+                    .ok_or_else(|| UID_RULE.into())
+            }
+            _ => Err("an OSRP device over TCP needs either a host or a uid".into()),
+        }
+    }
+
+    /// The target `text` names, as [`Display`](std::fmt::Display) writes
+    /// it: a uid, or `host:port` (an IPv6 address in brackets).
+    pub fn parse(text: &str) -> Option<Self> {
+        let Some((host, port)) = text.rsplit_once(':') else {
+            return OsrpTarget::new(None, None, Some(text)).ok();
+        };
+        let port: u16 = port.parse().ok()?;
+        let host = host
+            .strip_prefix('[')
+            .and_then(|host| host.strip_suffix(']'))
+            .unwrap_or(host);
+        if host.trim() != host {
+            return None;
+        }
+        OsrpTarget::new(Some(host), Some(port), None).ok()
+    }
+}
+
+impl std::fmt::Display for OsrpTarget {
+    /// The uid, or `host:port` (an IPv6 address in brackets).
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            OsrpTarget::Uid(uid) => f.write_str(uid),
+            OsrpTarget::Address { host, port } if host.contains(':') => {
+                write!(f, "[{host}]:{port}")
+            }
+            OsrpTarget::Address { host, port } => write!(f, "{host}:{port}"),
+        }
+    }
 }
 
 impl Default for ControllerChoice {
@@ -813,11 +875,11 @@ impl TrackProfile {
                     port: port.to_owned(),
                 }
             }
-            Some(ControllerFile::LegacyUsbBox { number }) => {
-                if number == Some(0) {
+            Some(ControllerFile::LegacyUsbBox { box_number }) => {
+                if box_number == Some(0) {
                     return Err(invalid("box numbers start at 1"));
                 }
-                ControllerChoice::LegacyUsbBox { number }
+                ControllerChoice::LegacyUsbBox { box_number }
             }
             Some(ControllerFile::OsrpSerial { port, watchdog_s }) => {
                 let port = port.trim();
@@ -835,33 +897,8 @@ impl TrackProfile {
                 uid,
                 watchdog_s,
             }) => {
-                let target = match (host, uid) {
-                    (Some(host), None) => {
-                        let host = host.trim();
-                        if host.is_empty() || host.contains(char::is_whitespace) {
-                            return Err(invalid("an OSRP device needs a host"));
-                        }
-                        let port = port.unwrap_or(OSRP_TCP_PORT);
-                        if port == 0 {
-                            return Err(invalid("the port must be 1 to 65535"));
-                        }
-                        OsrpTarget::Address {
-                            host: host.to_owned(),
-                            port,
-                        }
-                    }
-                    (None, Some(uid)) => {
-                        if port.is_some() {
-                            return Err(invalid("a device found by its uid needs no port"));
-                        }
-                        OsrpTarget::Uid(normalize_uid(&uid).ok_or_else(|| invalid(UID_RULE))?)
-                    }
-                    _ => {
-                        return Err(invalid(
-                            "an OSRP device over TCP needs either a host or a uid",
-                        ));
-                    }
-                };
+                let target =
+                    OsrpTarget::new(host.as_deref(), port, uid.as_deref()).map_err(invalid)?;
                 ControllerChoice::OsrpTcp {
                     target,
                     watchdog_ms: osrp_watchdog(watchdog_s).map_err(invalid)?,
@@ -940,8 +977,10 @@ impl TrackProfile {
                 ControllerChoice::LegacyArduinoDue { port } => {
                     Some(ControllerFile::LegacyArduinoDue { port: port.clone() })
                 }
-                ControllerChoice::LegacyUsbBox { number } => {
-                    Some(ControllerFile::LegacyUsbBox { number: *number })
+                ControllerChoice::LegacyUsbBox { box_number } => {
+                    Some(ControllerFile::LegacyUsbBox {
+                        box_number: *box_number,
+                    })
                 }
                 ControllerChoice::OsrpSerial { port, watchdog_ms } => {
                     Some(ControllerFile::OsrpSerial {
@@ -1269,8 +1308,8 @@ enum ControllerFile {
         port: String,
     },
     LegacyUsbBox {
-        #[serde(rename = "box", default, skip_serializing_if = "Option::is_none")]
-        number: Option<u8>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        box_number: Option<u8>,
     },
     OsrpSerial {
         port: String,
@@ -2620,6 +2659,36 @@ mod tests {
     }
 
     #[test]
+    fn a_network_target_is_written_and_read_as_text() {
+        let address = |host: &str, port| OsrpTarget::Address {
+            host: host.into(),
+            port,
+        };
+        for (text, target) in [
+            ("7C1F0A93D2E4", OsrpTarget::Uid("7C1F0A93D2E4".into())),
+            ("osc.local:7350", address("osc.local", 7350)),
+            ("[fe80::1]:9000", address("fe80::1", 9000)),
+        ] {
+            assert_eq!(target.to_string(), text);
+            assert_eq!(OsrpTarget::parse(text), Some(target));
+        }
+        assert_eq!(
+            OsrpTarget::parse("7c1f"),
+            Some(OsrpTarget::Uid("7C1F".into()))
+        );
+        for wrong in [
+            "",
+            "not hex",
+            "osc.local:0",
+            "osc.local:x",
+            ":7350",
+            "a b:7350",
+        ] {
+            assert_eq!(OsrpTarget::parse(wrong), None, "{wrong}");
+        }
+    }
+
+    #[test]
     fn reads_how_the_track_is_wired() {
         let profile = track(wired_track_json()).unwrap();
         assert_eq!(
@@ -2725,11 +2794,13 @@ mod tests {
     #[test]
     fn reads_a_track_on_the_usb_box() {
         let mut value = wired_track_json();
-        value["controller"] = json!({"kind": "legacy_usb_box", "box": 2});
+        value["controller"] = json!({"kind": "legacy_usb_box", "box_number": 2});
         let profile = track(value.clone()).unwrap();
         assert_eq!(
             profile.controller,
-            ControllerChoice::LegacyUsbBox { number: Some(2) }
+            ControllerChoice::LegacyUsbBox {
+                box_number: Some(2)
+            }
         );
         assert!(profile.controller.is_hardware());
         let written = profile.to_json();
@@ -2740,12 +2811,12 @@ mod tests {
         let profile = track(value.clone()).unwrap();
         assert_eq!(
             profile.controller,
-            ControllerChoice::LegacyUsbBox { number: None }
+            ControllerChoice::LegacyUsbBox { box_number: None }
         );
         let written: Value = serde_json::from_str(&profile.to_json()).unwrap();
         assert_eq!(written["controller"], json!({"kind": "legacy_usb_box"}));
         for number in [json!(0), json!(256), json!(1.5)] {
-            value["controller"] = json!({"kind": "legacy_usb_box", "box": number});
+            value["controller"] = json!({"kind": "legacy_usb_box", "box_number": number});
             assert!(track(value.clone()).is_err(), "box {number}");
         }
 

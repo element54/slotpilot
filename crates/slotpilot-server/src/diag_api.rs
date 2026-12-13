@@ -12,7 +12,7 @@ use axum::middleware;
 use serde::{Deserialize, Serialize};
 use slotpilot_cc_wiring::serial::{self, PortName};
 use slotpilot_core::device_id::normalize_uid;
-use slotpilot_store::{OSRP_TCP_PORT, OsrpTarget, Role};
+use slotpilot_store::{OsrpTarget, Role};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -554,19 +554,8 @@ async fn test_start(
                 uid,
                 raw,
             } => {
-                let target = match (
-                    host.as_deref().map(str::trim),
-                    uid.as_deref().map(str::trim),
-                ) {
-                    (Some(host), None) if !host.is_empty() && port != Some(0) => {
-                        OsrpTarget::Address {
-                            host: host.to_owned(),
-                            port: port.unwrap_or(OSRP_TCP_PORT),
-                        }
-                    }
-                    (None, Some(uid)) if let Some(uid) = normalize_uid(uid) => OsrpTarget::Uid(uid),
-                    _ => return Err(ApiError::Code(ErrorCode::BadRequest)),
-                };
+                let target = OsrpTarget::new(host.as_deref(), port, uid.as_deref())
+                    .map_err(|_| ApiError::Code(ErrorCode::BadRequest))?;
                 (
                     TestSpec::Legacy {
                         device: Device::OsrpTcp(target),

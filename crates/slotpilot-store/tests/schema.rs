@@ -215,12 +215,12 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(
             &wired,
             "controller",
-            json!({"kind": "legacy_usb_box", "box": 1}),
+            json!({"kind": "legacy_usb_box", "box_number": 1}),
         ),
         set(
             &wired,
             "controller",
-            json!({"kind": "legacy_usb_box", "box": 255}),
+            json!({"kind": "legacy_usb_box", "box_number": 255}),
         ),
         set(
             &wired,
@@ -430,17 +430,17 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(
             &wired,
             "controller",
-            json!({"kind": "legacy_usb_box", "box": 0}),
+            json!({"kind": "legacy_usb_box", "box_number": 0}),
         ),
         set(
             &wired,
             "controller",
-            json!({"kind": "legacy_usb_box", "box": 256}),
+            json!({"kind": "legacy_usb_box", "box_number": 256}),
         ),
         set(
             &wired,
             "controller",
-            json!({"kind": "legacy_usb_box", "box": "1"}),
+            json!({"kind": "legacy_usb_box", "box_number": "1"}),
         ),
         set(
             &wired,
@@ -496,7 +496,7 @@ fn wired_sample() -> Value {
 #[test]
 fn written_wiring_matches_the_schema() {
     let mut on_usb_box = wired_sample();
-    on_usb_box["controller"] = json!({"kind": "legacy_usb_box", "box": 3});
+    on_usb_box["controller"] = json!({"kind": "legacy_usb_box", "box_number": 3});
     for sample in [wired_sample(), on_usb_box] {
         let profile = TrackProfile::from_json("x", &sample.to_string()).unwrap();
         track().agree(&serde_json::from_str(&profile.to_json()).unwrap(), true);

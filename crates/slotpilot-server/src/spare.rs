@@ -45,7 +45,7 @@ impl SpareTarget {
         }
         Some(match kind {
             "serial" => SpareTarget::Serial(rest.to_owned()),
-            "tcp" => SpareTarget::Tcp(tcp_target(rest)?),
+            "tcp" => SpareTarget::Tcp(OsrpTarget::parse(rest)?),
             "ble" => SpareTarget::Ble(normalize_uid(rest)?),
             _ => return None,
         })
@@ -55,11 +55,7 @@ impl SpareTarget {
     pub fn link(&self) -> String {
         match self {
             SpareTarget::Serial(port) => format!("serial:{port}"),
-            SpareTarget::Tcp(OsrpTarget::Uid(uid)) => format!("tcp:{uid}"),
-            SpareTarget::Tcp(OsrpTarget::Address { host, port }) if host.contains(':') => {
-                format!("tcp:[{host}]:{port}")
-            }
-            SpareTarget::Tcp(OsrpTarget::Address { host, port }) => format!("tcp:{host}:{port}"),
+            SpareTarget::Tcp(target) => format!("tcp:{target}"),
             SpareTarget::Ble(uid) => format!("ble:{uid}"),
         }
     }
@@ -79,23 +75,6 @@ impl SpareTarget {
             SpareTarget::Tcp(OsrpTarget::Uid(uid)) | SpareTarget::Ble(uid) => Some(uid),
         }
     }
-}
-
-/// The network device `rest` of a `tcp:` link names: a uid (upper case),
-/// or a host and port, the host of an IPv6 address in brackets.
-fn tcp_target(rest: &str) -> Option<OsrpTarget> {
-    let Some((host, port)) = rest.rsplit_once(':') else {
-        return normalize_uid(rest).map(OsrpTarget::Uid);
-    };
-    let port: u16 = port.parse().ok().filter(|port| *port != 0)?;
-    let host = host
-        .strip_prefix('[')
-        .and_then(|host| host.strip_suffix(']'))
-        .unwrap_or(host);
-    (!host.is_empty() && !host.contains(char::is_whitespace)).then(|| OsrpTarget::Address {
-        host: host.to_owned(),
-        port,
-    })
 }
 
 /// A device announced on the network.

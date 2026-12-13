@@ -72,24 +72,23 @@ impl Device {
         }
     }
 
-    /// The network address asked for, `host:port`.
+    /// The network address asked for, `host:port` (an IPv6 address in
+    /// brackets).
     pub fn address(&self) -> Option<String> {
         match self {
-            Device::OsrpTcp(OsrpTarget::Address { host, port }) => Some(format!("{host}:{port}")),
+            Device::OsrpTcp(target @ OsrpTarget::Address { .. }) => Some(target.to_string()),
             _ => None,
         }
     }
 
     /// How the device is named, to keep a session with it: `serial:<port>`,
-    /// `tcp:<uid>` or `tcp:<host>:<port>`, `ble:<uid>`; `None` for a legacy
+    /// `tcp:<uid>` or `tcp:<host>:<port>` (an IPv6 address in brackets),
+    /// `ble:<uid>`; `None` for a legacy
     /// controller, which has no session.
     pub fn link(&self) -> Option<String> {
         match self {
             Device::Osrp(port) => Some(format!("serial:{port}")),
-            Device::OsrpTcp(OsrpTarget::Uid(uid)) => Some(format!("tcp:{uid}")),
-            Device::OsrpTcp(OsrpTarget::Address { host, port }) => {
-                Some(format!("tcp:{host}:{port}"))
-            }
+            Device::OsrpTcp(target) => Some(format!("tcp:{target}")),
             Device::OsrpBle(uid) => Some(format!("ble:{uid}")),
             Device::Serial(_) | Device::UsbBox(_) => None,
         }
@@ -168,7 +167,7 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
             });
         }
         ControllerChoice::LegacyArduinoDue { port } => Device::Serial(port.clone()),
-        ControllerChoice::LegacyUsbBox { number } => Device::UsbBox(*number),
+        ControllerChoice::LegacyUsbBox { box_number } => Device::UsbBox(*box_number),
         ControllerChoice::OsrpSerial { port, .. } => Device::Osrp(port.clone()),
         ControllerChoice::OsrpTcp { target, .. } => Device::OsrpTcp(target.clone()),
         ControllerChoice::OsrpBle { uid, .. } => Device::OsrpBle(uid.clone()),
@@ -1512,7 +1511,9 @@ pub(crate) mod tests {
             wanted(&track),
             Wanted::Unusable(ControllerKind::LegacyArduinoDue, ControllerError::Wiring, _)
         ));
-        track.controller = ControllerChoice::LegacyUsbBox { number: Some(2) };
+        track.controller = ControllerChoice::LegacyUsbBox {
+            box_number: Some(2),
+        };
         assert!(matches!(
             wanted(&track),
             Wanted::Unusable(ControllerKind::LegacyUsbBox, ControllerError::Wiring, _)
@@ -1535,14 +1536,16 @@ pub(crate) mod tests {
     #[test]
     fn a_track_on_the_usb_box_asks_for_the_box_by_its_number() {
         let mut track = legacy_track("");
-        track.controller = ControllerChoice::LegacyUsbBox { number: Some(2) };
+        track.controller = ControllerChoice::LegacyUsbBox {
+            box_number: Some(2),
+        };
         let Wanted::Legacy { device, config, .. } = wanted(&track) else {
             panic!("legacy expected");
         };
         assert_eq!(device, Device::UsbBox(Some(2)));
         assert_eq!(config.lanes[1].sensor.number, 2);
         // Without a number: whichever single box is plugged in.
-        track.controller = ControllerChoice::LegacyUsbBox { number: None };
+        track.controller = ControllerChoice::LegacyUsbBox { box_number: None };
         let Wanted::Legacy { device, .. } = wanted(&track) else {
             panic!("legacy expected");
         };
@@ -2106,7 +2109,7 @@ pub(crate) mod tests {
         let harness = Harness::with(opener, mpsc::channel().1);
         harness.until(|report| matches!(report, Report::Changed));
         let mut track = legacy_track("");
-        track.controller = ControllerChoice::LegacyUsbBox { number: None };
+        track.controller = ControllerChoice::LegacyUsbBox { box_number: None };
         harness.link.want(wanted(&track));
         // Without a number, the box's own shows once it is connected.
         assert_eq!(harness.link.status().box_number, None);
@@ -2125,7 +2128,9 @@ pub(crate) mod tests {
         ));
 
         // Another box number: none is plugged in.
-        track.controller = ControllerChoice::LegacyUsbBox { number: Some(2) };
+        track.controller = ControllerChoice::LegacyUsbBox {
+            box_number: Some(2),
+        };
         harness.link.want(wanted(&track));
         harness.wait_for(|link| link.status().state == ControllerState::Failed);
         let status = harness.link.status();

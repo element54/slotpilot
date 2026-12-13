@@ -9643,7 +9643,7 @@
               {
                 "additionalProperties": false,
                 "properties": {
-                  "box": {
+                  "box_number": {
                     "description": "The box number, as set in the box. Missing: the only Legacy USB-Box plugged in, whatever its number; needed only with several boxes.",
                     "maximum": 255,
                     "minimum": 1,

@@ -475,7 +475,8 @@ export function trackFormFrom(file: TrackFile): TrackForm {
       file.controller?.kind === 'legacy_arduino_due' || file.controller?.kind === 'osrp_serial'
         ? file.controller.port
         : '',
-    boxNumber: file.controller?.kind === 'legacy_usb_box' ? (file.controller.box ?? null) : null,
+    boxNumber:
+      file.controller?.kind === 'legacy_usb_box' ? (file.controller.box_number ?? null) : null,
     ...tcpForm(file.controller),
     watchdogS:
       file.controller?.kind === 'osrp_serial' ||
@@ -617,7 +618,7 @@ function controllerFile(form: TrackForm): Pick<TrackFile, 'controller'> {
       return {
         controller: {
           kind: 'legacy_usb_box',
-          ...(form.boxNumber === null ? {} : { box: form.boxNumber }),
+          ...(form.boxNumber === null ? {} : { box_number: form.boxNumber }),
         },
       };
   }

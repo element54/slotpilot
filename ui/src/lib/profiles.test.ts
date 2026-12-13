@@ -204,7 +204,10 @@ describe('track wiring', () => {
   });
 
   it('reads and writes the USB box with its box number', () => {
-    const onBox: TrackFile = { ...wiredFile, controller: { kind: 'legacy_usb_box', box: 2 } };
+    const onBox: TrackFile = {
+      ...wiredFile,
+      controller: { kind: 'legacy_usb_box', box_number: 2 },
+    };
     const form = trackFormFrom(onBox);
     expect(form.controller).toBe('legacy_usb_box');
     expect(form.boxNumber).toBe(2);
@@ -223,7 +226,10 @@ describe('track wiring', () => {
   });
 
   it('needs a box number from 1 to 255 if any, a sensor on every lane and pins up to 16 for the USB box', () => {
-    const form = trackFormFrom({ ...wiredFile, controller: { kind: 'legacy_usb_box', box: 1 } });
+    const form = trackFormFrom({
+      ...wiredFile,
+      controller: { kind: 'legacy_usb_box', box_number: 1 },
+    });
     expect(trackProblems(form)).toEqual([]);
     form.boxNumber = null;
     expect(trackProblems(form)).toEqual([]);

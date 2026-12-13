@@ -5616,7 +5616,7 @@ export interface components {
           }
         | {
             /** @description The box number, as set in the box. Missing: the only Legacy USB-Box plugged in, whatever its number; needed only with several boxes. */
-            box?: number;
+            box_number?: number;
             /** @constant */
             kind: 'legacy_usb_box';
           }
