@@ -5663,7 +5663,7 @@ export interface components {
     TrackProfile: {
       /** @description Chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the race like the lanes' buttons. */
       chaos_buttons?: components['schemas']['TrackProfileChaosInput'][];
-      /** @description The devices the track is wired to, e.g. a controller with the lane sensors and a relay board for the track power. Exactly one is the main device, whose clock times the race; at most one is the simulator. Ids and names must be unique (checked by the service). */
+      /** @description The devices the track is wired to, e.g. a controller with the lane sensors and a relay board for the track power. Exactly one is the main device, whose clock times the race; at most one is the simulator. Ids and names must be unique and no two devices may have the same connection: the same serial port, USB box number (or two USB boxes without one), OSRP uid, or TCP host and port (checked by the service). */
       devices: components['schemas']['TrackProfileDevice'][] & (unknown & unknown);
       /** @constant */
       format: 'slotpilot.track';
@@ -5761,7 +5761,7 @@ export interface components {
       /** @description Shown in the UI. Must not be blank, and unique among the profile's devices (checked by the service). */
       name: string;
       /**
-       * @description What happens when the connection to this device fails during a race: pause pauses the race, warn only warns race control. Without effect on the main device, whose failure always pauses the race. Missing: pause.
+       * @description What happens when the connection to this device fails during a race: pause pauses the race, warn only warns race control. Without effect on the main device, whose failure always pauses the race. A device other than the main one that switches lane power must pause (checked by the service). Missing: pause.
        * @default pause
        * @enum {unknown}
        */

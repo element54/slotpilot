@@ -4,8 +4,10 @@
 //!
 //! Known gaps: JSON Schema counts `10.0` as an integer, the parser does
 //! not; and only the parser checks the devices of a track profile against
-//! each other and the pins against the devices (unique ids and names, a
-//! device for every pin, pins within its range and used once; see
+//! each other and the pins against the devices (unique ids and names, no
+//! two devices with the same connection, a device for every pin, pins
+//! within its range and used once, lane power only on devices that pause
+//! the race when they fail; see
 //! `only_the_parser_checks_devices_against_each_other_and_their_pins`).
 //! No other sample here relies on either. For drivers files, only the parser checks
 //! that a photo decodes to an image of its type and size, and that a short
@@ -1779,11 +1781,14 @@ fn schema_and_parser_agree_on_devices() {
     let kind = track();
     let base = track_sample();
     let two = two_devices_sample();
-    let device = |id: &str| json!({"id": id, "name": id.to_uppercase(), "connection": {"kind": "legacy_usb_box"}});
+    let device = |number: usize| {
+        json!({"id": format!("d{number}"), "name": format!("D{number}"),
+               "connection": {"kind": "legacy_usb_box", "box_number": number}})
+    };
     let devices = |count: usize| {
         let mut value = base.clone();
         let list = value["devices"].as_array_mut().unwrap();
-        list.extend((1..count).map(|number| device(&format!("d{number}"))));
+        list.extend((1..count).map(device));
         value
     };
     for valid in [
@@ -1872,8 +1877,9 @@ fn schema_and_parser_agree_on_devices() {
     }
 }
 
-/// What only the parser checks: unique ids and names, devices that pins
-/// name, and pins within their device's range used once.
+/// What only the parser checks: unique ids and names, one device per
+/// connection, devices that pins name, pins within their device's range
+/// used once, and lane power only on a device that pauses the race.
 #[test]
 fn only_the_parser_checks_devices_against_each_other_and_their_pins() {
     let schema = track().validator;
@@ -1884,6 +1890,16 @@ fn only_the_parser_checks_devices_against_each_other_and_their_pins() {
         set(&two, "lanes/0/sensor/device", json!("nowhere")),
         set(&two, "lanes/0/sensor/input", json!(65)),
         set(&two, "chaos_buttons/0/input", json!(1)),
+        set(
+            &two,
+            "devices/1/connection",
+            json!({"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"}),
+        ),
+        set(
+            &set(&two, "devices/1/on_failure", json!("warn")),
+            "lanes/0/power/device",
+            json!("relays"),
+        ),
     ] {
         assert!(schema.is_valid(&sample), "{sample:#}");
         assert!(TrackProfile::from_json("x", &sample.to_string()).is_err());

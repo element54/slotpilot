@@ -28,7 +28,6 @@
     {
       "id": "relays",
       "name": "Relay board",
-      "on_failure": "warn",
       "connection": { "kind": "osrp_tcp", "host": "192.168.1.20", "port": 7350, "watchdog_s": 2 }
     }
   ],
@@ -64,8 +63,8 @@
       "timing_points": [{ "sensor": { "device": "due", "input": 7, "active": "low" } }],
       "speed_trap": {
         "kind": "sensors",
-        "entry": { "device": "relays", "input": 1, "active": "low" },
-        "exit": { "device": "relays", "input": 2, "active": "low" },
+        "entry": { "device": "due", "input": 12, "active": "low" },
+        "exit": { "device": "due", "input": 13, "active": "low" },
         "distance_cm": 50
       }
     }

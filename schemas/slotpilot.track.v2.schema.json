@@ -18,7 +18,7 @@
       "enum": ["before_line", "past_line"]
     },
     "devices": {
-      "description": "The devices the track is wired to, e.g. a controller with the lane sensors and a relay board for the track power. Exactly one is the main device, whose clock times the race; at most one is the simulator. Ids and names must be unique (checked by the service).",
+      "description": "The devices the track is wired to, e.g. a controller with the lane sensors and a relay board for the track power. Exactly one is the main device, whose clock times the race; at most one is the simulator. Ids and names must be unique and no two devices may have the same connection: the same serial port, USB box number (or two USB boxes without one), OSRP uid, or TCP host and port (checked by the service).",
       "type": "array",
       "minItems": 1,
       "maxItems": 16,
@@ -88,7 +88,7 @@
           "default": false
         },
         "on_failure": {
-          "description": "What happens when the connection to this device fails during a race: pause pauses the race, warn only warns race control. Without effect on the main device, whose failure always pauses the race. Missing: pause.",
+          "description": "What happens when the connection to this device fails during a race: pause pauses the race, warn only warns race control. Without effect on the main device, whose failure always pauses the race. A device other than the main one that switches lane power must pause (checked by the service). Missing: pause.",
           "enum": ["pause", "warn"],
           "default": "pause"
         },

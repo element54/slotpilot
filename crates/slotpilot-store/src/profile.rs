@@ -1807,7 +1807,8 @@ impl RefuelPointFile {
 }
 
 /// Reads and checks the devices: their number, ids and names, exactly one
-/// main device with a clock, at most one simulator, and their start lights.
+/// main device with a clock, at most one simulator, no two with the same
+/// connection, and their start lights.
 fn check_devices(files: Vec<DeviceFile>) -> Result<Vec<DeviceProfile>, ProfileError> {
     if files.is_empty() || files.len() > MAX_DEVICES {
         return Err(invalid(format!(
@@ -1881,6 +1882,17 @@ fn check_devices(files: Vec<DeviceFile>) -> Result<Vec<DeviceProfile>, ProfileEr
             "a track has at most one simulator, not {simulators}"
         )));
     }
+    for (index, device) in devices.iter().enumerate() {
+        let shares = devices[..index]
+            .iter()
+            .find(|other| same_connection(&other.connection, &device.connection));
+        if let Some(other) = shares {
+            return Err(invalid(format!(
+                "devices \"{}\" and \"{}\" have the same connection",
+                other.id, device.id
+            )));
+        }
+    }
     let lights: usize = devices.iter().map(|device| device.start_lights.len()).sum();
     if lights > MAX_START_LIGHTS {
         return Err(invalid(format!(
@@ -1890,10 +1902,81 @@ fn check_devices(files: Vec<DeviceFile>) -> Result<Vec<DeviceProfile>, ProfileEr
     Ok(devices)
 }
 
+/// Whether two connections reach the same device, so that no two devices
+/// of a track may have them: the same serial port (named as
+/// [`same_serial_port`] compares), the same USB box number or two USB
+/// boxes without one, the same OSRP uid (over TCP or Bluetooth LE) or the
+/// same TCP host and port. Two simulators are refused on their own.
+fn same_connection(a: &ControllerChoice, b: &ControllerChoice) -> bool {
+    use ControllerChoice::*;
+    fn port(choice: &ControllerChoice) -> Option<&str> {
+        match choice {
+            LegacyDue { port } | OsrpSerial { port, .. } => Some(port),
+            _ => None,
+        }
+    }
+    fn uid(choice: &ControllerChoice) -> Option<&str> {
+        match choice {
+            OsrpTcp {
+                target: OsrpTarget::Uid(uid),
+                ..
+            }
+            | OsrpBle { uid, .. } => Some(uid),
+            _ => None,
+        }
+    }
+    if let (Some(a), Some(b)) = (port(a), port(b)) {
+        return same_serial_port(a, b);
+    }
+    if let (Some(a), Some(b)) = (uid(a), uid(b)) {
+        return a.eq_ignore_ascii_case(b);
+    }
+    match (a, b) {
+        (LegacyUsbBox { box_number: a }, LegacyUsbBox { box_number: b }) => a == b,
+        (
+            OsrpTcp {
+                target: OsrpTarget::Address { host: a, port: p },
+                ..
+            },
+            OsrpTcp {
+                target: OsrpTarget::Address { host: b, port: q },
+                ..
+            },
+        ) => p == q && a.eq_ignore_ascii_case(b),
+        _ => false,
+    }
+}
+
+/// Whether two serial port names name the same port, as far as the names
+/// tell: the same name, a COM port in any case and with or without `\\.\`
+/// before it, or macOS's `/dev/tty.X` and `/dev/cu.X`. Links such as
+/// `/dev/serial/by-id/…` are not resolved, as a profile is read without
+/// touching the ports.
+fn same_serial_port(a: &str, b: &str) -> bool {
+    fn plain(name: &str) -> String {
+        let name = name.trim();
+        let name = name.strip_prefix(r"\\.\").unwrap_or(name);
+        let is_com = name
+            .get(..3)
+            .is_some_and(|start| start.eq_ignore_ascii_case("COM"))
+            && name.len() > 3
+            && name[3..].chars().all(|c| c.is_ascii_digit());
+        if is_com {
+            return name.to_ascii_uppercase();
+        }
+        match name.strip_prefix("/dev/tty.") {
+            Some(rest) => format!("/dev/cu.{rest}"),
+            None => name.to_owned(),
+        }
+    }
+    plain(a) == plain(b)
+}
+
 /// Checks that every input and output is on a device of the track, in that
 /// device's range and used once, and that a main device other than the
 /// simulator has a sensor on every lane and the inputs of every refuel
-/// point, timing point and speed trap.
+/// point, timing point and speed trap, and that only devices that pause
+/// the race when they fail switch lane power.
 fn check_wiring(
     lanes: &[LaneProfile],
     chaos_buttons: &[ChaosInput],
@@ -1989,6 +2072,17 @@ fn check_wiring(
             for (what, lamp) in light.outputs() {
                 use_output(device.id, lamp.output, what)?;
             }
+        }
+    }
+    for lane in lanes {
+        let Some(power) = lane.power else { continue };
+        let device = device(power.device, "power")?;
+        if !device.main && device.on_failure != OnFailure::Pause {
+            return Err(invalid(format!(
+                "device \"{}\" switches lane power and must pause the race when it fails \
+                 (on_failure: pause)",
+                device.id
+            )));
         }
     }
     Ok(())
@@ -3681,7 +3775,7 @@ mod tests {
     fn reads_and_writes_several_devices() {
         let mut value = two_devices_json();
         value["devices"][1]["on_failure"] = json!("warn");
-        value["lanes"][0]["power"]["device"] = json!("relays");
+        value["lanes"][0]["chaos_button"]["device"] = json!("relays");
         value["chaos_buttons"] = json!([{"device": "relays", "input": 1, "active": "low"}]);
         let profile = track(value).unwrap();
         let relays = DeviceId::new("relays").unwrap();
@@ -3690,7 +3784,7 @@ mod tests {
         let second = profile.device(relays).unwrap();
         assert!(!second.main);
         assert_eq!(second.on_failure, OnFailure::Warn);
-        assert_eq!(profile.lanes[0].power.unwrap().device, relays);
+        assert_eq!(profile.lanes[0].chaos_button.unwrap().device, relays);
         assert_eq!(profile.chaos_buttons[0].device, relays);
         // The same number on another device is another pin.
         assert_eq!(profile.lanes[0].sensor.unwrap().input, 1);
@@ -3900,6 +3994,97 @@ mod tests {
         let mut beside = two_devices_json();
         beside["devices"][1]["connection"] = json!({"kind": "simulator"});
         assert!(track(beside).is_ok());
+    }
+
+    #[test]
+    fn only_a_device_that_pauses_the_race_switches_lane_power() {
+        let mut warns = two_devices_json();
+        warns["devices"][1]["on_failure"] = json!("warn");
+        warns["lanes"][1]["power"]["device"] = json!("relays");
+        assert_eq!(
+            track(warns.clone()),
+            Err(ProfileError::Invalid(
+                "device \"relays\" switches lane power and must pause the race when it fails \
+                 (on_failure: pause)"
+                    .into()
+            ))
+        );
+        let mut pauses = warns.clone();
+        pauses["devices"][1]["on_failure"] = json!("pause");
+        assert!(track(pauses).is_ok());
+        // Without relays it may only warn.
+        let mut chaos_only = two_devices_json();
+        chaos_only["devices"][1]["on_failure"] = json!("warn");
+        chaos_only["chaos_buttons"] = json!([{"device": "relays", "input": 1, "active": "low"}]);
+        assert!(track(chaos_only).is_ok());
+        // The main device's failure pauses the race whatever it says.
+        let mut main_warns = wired_track_json();
+        main_warns["devices"][0]["on_failure"] = json!("warn");
+        assert!(track(main_warns).is_ok());
+    }
+
+    #[test]
+    fn no_two_devices_share_a_connection() {
+        let shared = |first: Value, second: Value| {
+            let mut value = two_devices_json();
+            value["devices"][0]["connection"] = first;
+            value["devices"][1]["connection"] = second;
+            track(value)
+        };
+        let refused = Err(ProfileError::Invalid(
+            "devices \"main\" and \"relays\" have the same connection".into(),
+        ));
+        let due = |port: &str| json!({"kind": "legacy_arduino_due", "port": port});
+        let osrp_serial = |port: &str| json!({"kind": "osrp_serial", "port": port});
+        let usb_box = |number: Option<u8>| match number {
+            Some(number) => json!({"kind": "legacy_usb_box", "box_number": number}),
+            None => json!({"kind": "legacy_usb_box"}),
+        };
+        let tcp_host =
+            |host: &str, port: u16| json!({"kind": "osrp_tcp", "host": host, "port": port});
+        let tcp_uid = |uid: &str| json!({"kind": "osrp_tcp", "uid": uid});
+        let ble = |uid: &str| json!({"kind": "osrp_ble", "uid": uid});
+        for (first, second) in [
+            (due("/dev/ttyACM0"), due("/dev/ttyACM0")),
+            (due("/dev/ttyACM0"), osrp_serial("/dev/ttyACM0")),
+            (due("COM3"), osrp_serial("com3")),
+            (due(r"\\.\COM3"), osrp_serial("COM3")),
+            (due("/dev/tty.usbmodem1"), osrp_serial("/dev/cu.usbmodem1")),
+            (usb_box(Some(2)), usb_box(Some(2))),
+            (usb_box(None), usb_box(None)),
+            (
+                tcp_host("relays.local", 7350),
+                tcp_host("relays.local", 7350),
+            ),
+            (tcp_uid("A1B2"), tcp_uid("a1b2")),
+            (tcp_uid("A1B2"), ble("A1B2")),
+            (ble("A1B2"), ble("A1B2")),
+        ] {
+            assert_eq!(
+                shared(first.clone(), second.clone()),
+                refused,
+                "{first} {second}"
+            );
+        }
+        for (first, second) in [
+            (due("/dev/ttyACM0"), due("/dev/ttyACM1")),
+            (due("COM3"), osrp_serial("COM4")),
+            (usb_box(Some(1)), usb_box(Some(2))),
+            (usb_box(None), usb_box(Some(2))),
+            (
+                tcp_host("relays.local", 7350),
+                tcp_host("relays.local", 7351),
+            ),
+            (tcp_host("a.local", 7350), tcp_host("b.local", 7350)),
+            (tcp_uid("A1B2"), tcp_uid("A1B3")),
+            (tcp_uid("A1B2"), ble("C3D4")),
+            (due("/dev/ttyACM0"), tcp_uid("A1B2")),
+        ] {
+            assert!(
+                shared(first.clone(), second.clone()).is_ok(),
+                "{first} {second}"
+            );
+        }
     }
 
     #[test]
