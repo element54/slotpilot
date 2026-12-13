@@ -15,8 +15,8 @@ use slotpilot_cc_sim::{SIMULATOR_LANES, SimError, Simulator};
 use slotpilot_core::LockExt;
 use slotpilot_store::{
     AtomicFile, BACKUPS_FOLDER, BackupError, CarId, Database, DevicePin, DriverId, Invalid,
-    LaneAssignment, ProfileDir, Profiles, RecordError, Role, SpeechSettings, StagedRestore, TeamId,
-    db, utc_timestamp,
+    LaneAssignment, OnFailure, ProfileDir, Profiles, RecordError, Role, SpeechSettings,
+    StagedRestore, TeamId, db, utc_timestamp,
 };
 use tokio::sync::broadcast::{self, error::RecvError};
 
@@ -27,8 +27,8 @@ use serde::Serialize;
 
 use crate::devices::{DeviceEvent, DeviceGroup, DeviceId, device_list};
 use crate::protocol::{
-    ClientMessage, DeviceDto, DeviceState, EntrantInput, ErrorCode, ProfileRef, RaceStatus,
-    ServerMessage, Snapshot, SpeechDto, Status,
+    ClientMessage, ControllerError, DeviceDto, DeviceState, EntrantInput, ErrorCode, ProfileRef,
+    RaceStatus, ServerMessage, Snapshot, SpeechDto, Status,
 };
 use crate::roster::{EntrantError, Roster};
 use crate::session::{Command, ResultChange, Session, SessionError, SetupChoices};
@@ -82,8 +82,8 @@ pub struct Diagnostics {
     pub devices: Vec<DeviceDiagnosticsDto>,
     /// The track power per lane, as last switched.
     pub power: Vec<bool>,
-    /// Whether relays may be switched now: in setup, with a connected
-    /// controller and a track with relays.
+    /// Whether relays may be switched now: in setup, with a relay on a
+    /// connected device.
     pub can_switch: bool,
     /// How long passes took to show, per display.
     pub latency: Vec<DisplayLatency>,
@@ -694,6 +694,29 @@ impl App {
         self.session().status(&links, speech)
     }
 
+    /// Whether device `id` of the track is connected.
+    fn connected(&self, id: &DeviceId) -> bool {
+        self.links.get(id).is_some_and(|link| link.connected())
+    }
+
+    /// Whether a run may start or go on as far as the devices go: the main
+    /// device, every device whose failure pauses the race and every device
+    /// refused for its wiring is connected (and not under a connector
+    /// test). A device that only warns may be missing.
+    fn devices_ready(&self) -> bool {
+        let devices = self.session().track().devices.clone();
+        devices.iter().all(|device| {
+            let Some(link) = self.links.get(&device.id) else {
+                return false;
+            };
+            let status = link.status();
+            let needed = device.main
+                || device.on_failure == OnFailure::Pause
+                || status.error == Some(ControllerError::Wiring);
+            !needed || status.state == DeviceState::Connected
+        })
+    }
+
     /// How the connection to each device wanted stands, by its id.
     fn link_statuses(&self) -> Vec<(DeviceId, LinkStatus)> {
         self.links
@@ -826,11 +849,12 @@ impl App {
     pub fn diagnostics(&self) -> Diagnostics {
         let (snapshot, track, group, waits, relays) = {
             let session = self.session();
-            let relays: Vec<bool> = session
+            // The devices of the lanes' relays.
+            let relays: Vec<DeviceId> = session
                 .track()
                 .lanes
                 .iter()
-                .map(|lane| lane.power.is_some())
+                .filter_map(|lane| lane.power.map(|pin| pin.device))
                 .collect();
             (
                 session.snapshot(),
@@ -840,7 +864,7 @@ impl App {
                 relays,
             )
         };
-        let connected = self.link().connected();
+        let switchable = relays.iter().any(|device| self.connected(device));
         let lanes = snapshot.track.lanes.len();
         let power = self
             .power_switched
@@ -879,7 +903,7 @@ impl App {
                 })
                 .collect(),
             power,
-            can_switch: connected && waits && relays.iter().any(|relay| *relay),
+            can_switch: switchable && waits,
             latency,
             latency_on,
         }
@@ -935,21 +959,21 @@ impl App {
     pub fn set_lane_power(&self, lane: usize, on: bool) -> Result<(), PowerTestError> {
         {
             let session = self.session();
-            let relay = session
-                .track()
-                .lanes
-                .get(lane)
-                .map(|lane| lane.power.is_some());
+            let relay = session.track().lanes.get(lane).map(|lane| lane.power);
             if !session.waits_in_setup() {
                 return Err(PowerTestError::NotInSetup);
             }
-            if !self.link().connected() {
+            // The device that switches the lane's relay.
+            let device = relay
+                .flatten()
+                .map_or(session.track().main_device().id, |pin| pin.device);
+            if !self.connected(&device) {
                 return Err(PowerTestError::NotConnected);
             }
             match relay {
                 None => return Err(PowerTestError::UnknownLane),
-                Some(false) => return Err(PowerTestError::NoRelay),
-                Some(true) => {}
+                Some(None) => return Err(PowerTestError::NoRelay),
+                Some(Some(_)) => {}
             }
             let lanes = session.track().lanes.len();
             let mut test = self.power_test.lock_or_recover();
@@ -1115,8 +1139,7 @@ impl App {
         {
             return Err(ErrorCode::UpdateRunning);
         }
-        if matches!(message, ClientMessage::Start | ClientMessage::Resume)
-            && !self.link().connected()
+        if matches!(message, ClientMessage::Start | ClientMessage::Resume) && !self.devices_ready()
         {
             return Err(ErrorCode::NotConnected);
         }
@@ -2150,6 +2173,74 @@ pub(crate) mod tests {
         assert!(all_connected(&status));
         // Neither is opened again.
         assert!(boards.recv_timeout(Duration::from_millis(300)).is_err());
+        app.links().stop();
+    }
+
+    #[test]
+    fn start_waits_for_the_main_and_pausing_devices_but_not_for_one_that_warns() {
+        let (app, _events, folder) = app();
+        let boards = spawn_fake_dues(&app);
+        // Nothing answers where the relays should be.
+        let track = THREE_DUES_TRACK.replace("/dev/ttyACM1", "missing");
+        fs::write(folder.path().join("tracks/three.json"), track).unwrap();
+        app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"select_track","id":"three"}"#, STAFF)
+            .unwrap();
+        boards_by_port(&boards, 2);
+        wait_for_status(&app, |s| {
+            s["devices"][0]["state"] == "connected"
+                && s["devices"][1]["state"] == "failed"
+                && s["devices"][2]["state"] == "connected"
+        });
+        assert_eq!(
+            app.handle(r#"{"type":"start"}"#, STAFF),
+            Err(ErrorCode::NotConnected)
+        );
+        // Relays are switched for a test only where their device is there.
+        assert_eq!(app.set_lane_power(0, false), Ok(()));
+        assert_eq!(
+            app.set_lane_power(1, false),
+            Err(PowerTestError::NotConnected)
+        );
+
+        // Nothing answers where the lights should be: a run starts all the
+        // same.
+        let track = THREE_DUES_TRACK.replace("/dev/ttyACM2", "missing");
+        fs::write(folder.path().join("tracks/three.json"), track).unwrap();
+        app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+        boards_by_port(&boards, 1);
+        wait_for_status(&app, |s| {
+            s["devices"][1]["state"] == "connected" && s["devices"][2]["state"] == "failed"
+        });
+        assert_eq!(app.handle(r#"{"type":"start"}"#, STAFF), Ok(()));
+        app.links().stop();
+    }
+
+    #[test]
+    fn start_waits_for_a_device_refused_for_its_wiring() {
+        let (app, _events, folder) = app();
+        // A sensor on the lights' device works from a later version.
+        let track = THREE_DUES_TRACK.replacen(
+            r#""sensor": {"device": "due", "input": 2"#,
+            r#""sensor": {"device": "lights", "input": 2"#,
+            1,
+        );
+        fs::write(folder.path().join("tracks/three.json"), track).unwrap();
+        app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"select_track","id":"three"}"#, STAFF)
+            .unwrap();
+        let boards = spawn_fake_dues(&app);
+        boards_by_port(&boards, 2);
+        let status = wait_for_status(&app, |s| {
+            s["devices"][0]["state"] == "connected"
+                && s["devices"][1]["state"] == "connected"
+                && s["devices"][2]["state"] == "failed"
+        });
+        assert_eq!(status["devices"][2]["error"], "wiring");
+        assert_eq!(
+            app.handle(r#"{"type":"start"}"#, STAFF),
+            Err(ErrorCode::NotConnected)
+        );
         app.links().stop();
     }
 

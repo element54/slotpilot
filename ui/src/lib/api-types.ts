@@ -3304,8 +3304,8 @@ export interface components {
     /** @description What the page for testing the track profile shows. */
     Diagnostics: {
       /**
-       * @description Whether relays may be switched now: in setup, with a connected
-       *     controller and a track with relays.
+       * @description Whether relays may be switched now: in setup, with a relay on a
+       *     connected device.
        */
       can_switch: boolean;
       /** @description The devices of the track profile, in its order. */

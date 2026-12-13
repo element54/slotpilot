@@ -937,7 +937,6 @@ impl Links {
     }
 
     /// The link to device `id`, if it is wanted.
-    #[cfg(test)]
     pub fn get(&self, id: &DeviceId) -> Option<Link> {
         let inner = self.inner.lock_or_recover();
         inner
@@ -2174,8 +2173,8 @@ pub(crate) mod tests {
         (opener, boards)
     }
 
-    /// Opens a fake legacy controller on every port, each fake's port and
-    /// state sent to `boards`.
+    /// Opens a fake legacy controller on every port but `missing`, where
+    /// nothing answers, each fake's port and state sent to `boards`.
     pub(crate) fn fake_legacy_due_opener_to(
         boards: mpsc::Sender<(String, Arc<Mutex<FakeState>>)>,
     ) -> Opener {
@@ -2183,6 +2182,9 @@ pub(crate) mod tests {
             let Device::LegacyDue(port) = device else {
                 return Err(usbbox::OpenError::NotFound.into());
             };
+            if port == "missing" {
+                return Err(OpenError::NoAnswer.into());
+            }
             let (board, state) = FakeBoard::new();
             let _ = boards.send((port.clone(), state));
             start(board, config, timing())

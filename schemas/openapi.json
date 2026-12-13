@@ -2800,7 +2800,7 @@
         "description": "What the page for testing the track profile shows.",
         "properties": {
           "can_switch": {
-            "description": "Whether relays may be switched now: in setup, with a connected\ncontroller and a track with relays.",
+            "description": "Whether relays may be switched now: in setup, with a relay on a\nconnected device.",
             "type": "boolean"
           },
           "devices": {
