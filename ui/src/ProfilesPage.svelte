@@ -5,8 +5,7 @@
   import ClashList from './ClashList.svelte';
   import DataTable from './DataTable.svelte';
   import ScaleInput from './ScaleInput.svelte';
-  import PinInput from './PinInput.svelte';
-  import { pinOptions } from './lib/pinChoice';
+  import DevicePinInput from './DevicePinInput.svelte';
   import { type Api, type KnownPins, failureText } from './lib/api';
   import { pinHint, pinQueries } from './lib/wiring';
   import DevicesPanel from './DevicesPanel.svelte';
@@ -50,12 +49,10 @@
     trackProblems,
     trackTabs,
     hasWiredDevice,
-    mainDevice,
     type LaneForm,
     type TrackTab,
     type RaceTab,
     type ChangeRuleForm,
-    type LampForm,
     type PinForm,
     type Problem,
     type Profile,
@@ -188,13 +185,10 @@
   const trackStatus = $derived(
     editingTrack !== null && editingTrack === chosenTrack ? deviceStatuses(devices, t) : undefined,
   );
-  // Until the pin fields name their device: the main device's pins.
-  const main = $derived(mainDevice(track) ?? track.devices[0]);
-  const devicePins = $derived(knownPins[main.id]?.pins ?? []);
-  const pinChoices = $derived({
-    input: pinOptions(main.kind, devicePins, 'input'),
-    output: pinOptions(main.kind, devicePins, 'output'),
-  });
+  /** What the pin fields hold: with several devices "device · pin". */
+  const pinHeading = $derived(
+    t(track.devices.length > 1 ? 'profiles.occupancy.device_pin' : 'profiles.pin_number'),
+  );
 
   let editingRace = $state<string | null>(null);
   let race = $state<RaceForm>(newRaceForm());
@@ -448,15 +442,9 @@
 {#snippet pinCell(form: PinForm, label: string, level: MessageKey)}
   <!-- A pin of a lane in one cell: number and level side by side. -->
   {@const use = level === 'profiles.level.on' ? 'output' : 'input'}
-  {@const hint = pinHint(devicePins, form.number, use)}
+  {@const hint = pinHint(seen[form.device]?.pins ?? [], form.number, use)}
   <div class="pin-cell">
-    <PinInput
-      {t}
-      number={form.number}
-      onnumber={(number) => (form.number = number)}
-      options={pinChoices[use]}
-      {label}
-    />
+    {@render devicePin(form, label, use)}
     <select bind:value={form.level} aria-label={`${label}: ${t(level)}`}>
       <option value="low">{t('profiles.level.low')}</option>
       <option value="high">{t('profiles.level.high')}</option>
@@ -469,10 +457,26 @@
   {/if}
 {/snippet}
 
+{#snippet devicePin(form: PinForm, label: string, use: 'input' | 'output')}
+  <!-- The pin as "device · pin"; with one device the plain pin field. -->
+  <DevicePinInput
+    {t}
+    pin={form}
+    onpin={(pin) => {
+      form.device = pin.device;
+      form.number = pin.number;
+    }}
+    devices={track.devices}
+    {seen}
+    {use}
+    {label}
+  />
+{/snippet}
+
 {#snippet pinHead(label: string, level: MessageKey)}
   <th scope="row">
     {label}
-    <small>{t('profiles.pin_number')} · {t(level)}</small>
+    <small>{pinHeading} · {t(level)}</small>
   </th>
 {/snippet}
 
@@ -831,18 +835,12 @@
   </tr>
 {/snippet}
 
-{#snippet pinCells(form: LampForm, label: string, level: MessageKey)}
-  <!-- The same fields as `pin`, as two cells of a table row. -->
+{#snippet pinCells(form: PinForm, label: string, level: MessageKey)}
+  <!-- The same fields as `pinCell`, as two cells of a table row. -->
   {@const use = level === 'profiles.level.on' ? 'output' : 'input'}
-  {@const hint = pinHint(devicePins, form.number, use)}
+  {@const hint = pinHint(seen[form.device]?.pins ?? [], form.number, use)}
   <td>
-    <PinInput
-      {t}
-      number={form.number}
-      onnumber={(number) => (form.number = number)}
-      options={pinChoices[use]}
-      {label}
-    />
+    {@render devicePin(form, label, use)}
     {#if hint !== null}
       <small class="pin-hint" class:missing={'missing' in hint}>
         {'label' in hint ? hint.label : t('profiles.pin_missing')}
@@ -1026,7 +1024,7 @@
                 <thead>
                   <tr>
                     <th scope="col">{t('profiles.chaos_button_heading')}</th>
-                    <th scope="col">{t('profiles.pin_number')}</th>
+                    <th scope="col">{pinHeading}</th>
                     <th scope="col">{t('profiles.level.active')}</th>
                     <th scope="col">{t('profiles.chaos_kind')}</th>
                     <th scope="col">
