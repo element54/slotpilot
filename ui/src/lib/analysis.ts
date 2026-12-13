@@ -300,6 +300,11 @@ export function eventLabel(
   if (PAUSES.includes(event.kind) && event.duration_s !== null) {
     text = t('analysis.event.stood', { text, duration: params.duration });
   }
+  // The device it is about, e.g. whose connection was lost.
+  if (event.device) {
+    const device = event.device.name.trim() || event.device.id;
+    text = t('analysis.event_device', { text, device });
+  }
   return text;
 }
 

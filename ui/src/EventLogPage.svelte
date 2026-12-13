@@ -1,9 +1,9 @@
 <script lang="ts">
   // The event log of a run: everything the service logged, from every pass
   // at start/finish with what became of it to race control's commands, the
-  // start lights, the track power and the connection to the controller.
+  // start lights, the track power and the connections to the devices.
   // It shows the run under way, fetched again as it goes on, or a saved
-  // result; filtered by kind and lane.
+  // result; filtered by kind, lane and, with several, device.
   import { entryName, teamDrivers } from './lib/teams';
   import DataTable from './DataTable.svelte';
   import { ApiError, apiErrorText, resultEventsUrl, type Api, type RaceResult } from './lib/api';
@@ -12,6 +12,7 @@
     filterLog,
     formatLogClock,
     isCounted,
+    logDevices,
     logLanes,
     passDetail,
     type LogGroup,
@@ -43,6 +44,7 @@
 
   let groups = $state<LogGroup[]>([...LOG_GROUPS]);
   let lane = $state<number | null>(null);
+  let device = $state<string | null>(null);
   let uncountedOnly = $state(false);
 
   function show(next: RaceResult) {
@@ -98,8 +100,10 @@
   });
 
   const events = $derived(result?.events ?? []);
-  const shown = $derived(filterLog(events, { groups, lane, uncountedOnly }));
+  const shown = $derived(filterLog(events, { groups, lane, device, uncountedOnly }));
   const lanes = $derived(logLanes(events));
+  /** The devices the log names; filtered by only when there are several. */
+  const devices = $derived(logDevices(events));
 
   /** The track's lanes, if the result is of the track the service has. */
   const trackLanes = $derived(
@@ -231,6 +235,23 @@
           {/each}
         </select>
       </label>
+      {#if devices.length > 1 || device !== null}
+        <label>
+          {t('log.filter.device')}
+          <select
+            value={device ?? ''}
+            onchange={(event) => {
+              const value = event.currentTarget.value;
+              device = value === '' ? null : value;
+            }}
+          >
+            <option value="">{t('log.filter.all_devices')}</option>
+            {#each devices as each (each.id)}
+              <option value={each.id}>{each.name.trim() || each.id}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
     </fieldset>
 
     <p class="muted">{t('log.count', { shown: shown.length, total: events.length })}</p>

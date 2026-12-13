@@ -203,6 +203,17 @@ describe('eventLabel', () => {
     expect(eventLabel(event('chaos_off', 3), name, t)).toBe('chaos switch off');
   });
 
+  it('names the device an event is about', () => {
+    const relays = { id: 'relays', name: 'Relay board' };
+    expect(eventLabel({ ...event('connection_lost', 3), device: relays }, name, t)).toBe(
+      'connection lost · Relay board',
+    );
+    expect(eventLabel({ ...event('chaos', 3, 2), device: relays }, name, t)).toBe(
+      'chaos (lane 2) · Relay board',
+    );
+    expect(eventLabel(event('connection_restored', 3), name, t)).toBe('connection restored');
+  });
+
   it('says which penalty an event is about', () => {
     const penalties = [
       {

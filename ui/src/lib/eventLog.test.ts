@@ -6,6 +6,7 @@ import {
   formatLogClock,
   isCounted,
   logGroup,
+  logDevices,
   logLanes,
   resultFromSearch,
   logUrl,
@@ -88,7 +89,7 @@ describe('filterLog', () => {
     event('power_off', 6),
     event('fastest_lap', 8, 2),
   ];
-  const all = { groups: [...LOG_GROUPS], lane: null, uncountedOnly: false };
+  const all = { groups: [...LOG_GROUPS], lane: null, device: null, uncountedOnly: false };
 
   it('keeps the chosen groups', () => {
     expect(filterLog(log, { ...all, groups: ['lights', 'power'] }).map((e) => e.kind)).toEqual([
@@ -105,6 +106,27 @@ describe('filterLog', () => {
     expect(
       filterLog(log, { ...all, uncountedOnly: true }).filter((e) => e.kind === 'pass'),
     ).toEqual([pass(4.1, 1, 'too_soon')]);
+  });
+});
+
+describe('devices in the log', () => {
+  const due = { id: 'due', name: 'Due' };
+  const relays = { id: 'relays', name: 'Relay board' };
+  const log = [
+    event('start', 0),
+    { ...event('connection_lost', 3), device: relays },
+    { ...event('chaos', 4, 1), device: due },
+    { ...event('connection_restored', 5), device: relays },
+  ];
+
+  it('lists each device the log names once, in the order it first appears', () => {
+    expect(logDevices(log)).toEqual([relays, due]);
+    expect(logDevices([event('start', 0)])).toEqual([]);
+  });
+
+  it('keeps only the events of a device', () => {
+    const filter = { groups: [...LOG_GROUPS], lane: null, device: 'relays', uncountedOnly: false };
+    expect(filterLog(log, filter).map((e) => e.at_s)).toEqual([3, 5]);
   });
 });
 

@@ -84,17 +84,20 @@ interface LogFilter {
   groups: readonly LogGroup[];
   /** A track lane counted from 0; `null`: every lane. */
   lane: number | null;
+  /** The id of a device: only the events about it; `null`: every event. */
+  device: string | null;
   /** Of the passes, only those not counted. */
   uncountedOnly: boolean;
 }
 
 /** The entries `filter` keeps: of its groups, of its lane and the whole
- * race. */
+ * race, and of its device if it names one. */
 export function filterLog(events: ResultEvent[], filter: LogFilter): ResultEvent[] {
   return events.filter(
     (event) =>
       filter.groups.includes(logGroup(event.kind)) &&
       isForLanes(event, filter.lane === null ? null : [filter.lane]) &&
+      (filter.device === null || event.device?.id === filter.device) &&
       !(filter.uncountedOnly && event.pass !== undefined && isCounted(event.pass)),
   );
 }
@@ -103,6 +106,16 @@ export function filterLog(events: ResultEvent[], filter: LogFilter): ResultEvent
 export function logLanes(events: ResultEvent[]): number[] {
   const lanes = new Set(events.flatMap((event) => (event.lane === null ? [] : [event.lane - 1])));
   return [...lanes].sort((a, b) => a - b);
+}
+
+/** The devices the log names, each once, in the order they first
+ * appear. */
+export function logDevices(events: ResultEvent[]): { id: string; name: string }[] {
+  const devices = new Map<string, { id: string; name: string }>();
+  for (const { device } of events) {
+    if (device && !devices.has(device.id)) devices.set(device.id, device);
+  }
+  return [...devices.values()];
 }
 
 /** The race clock to the millisecond, e.g. `01:05.100`, or `1:02:05.000`
