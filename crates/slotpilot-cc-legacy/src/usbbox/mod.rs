@@ -33,7 +33,7 @@ use std::time::{Duration, Instant};
 use slotpilot_cc::{ClockSample, Connection, TrackEvent};
 use slotpilot_core::Timestamp;
 
-use crate::shared::{Shared, forward, legacy_inputs};
+use crate::shared::{CHAOS_SETTLE, Shared, forward, legacy_inputs};
 use crate::{LegacyDevice, LegacyHandle};
 use protocol::{AnswerError, Command, Kind, Record, Sequence, TICKS_PER_SECOND, Version};
 use slotpilot_cc_wiring::Ended;
@@ -319,14 +319,15 @@ where
     ));
     let mut worker = Worker {
         transport,
-        tracker: Tracker::new(&config, ControllerClock::per_second(TICKS_PER_SECOND)),
+        tracker: Tracker::new(&config, ControllerClock::per_second(TICKS_PER_SECOND))
+            .settle_chaos(CHAOS_SETTLE),
         sequence: Sequence::default(),
         config,
         kind,
         timing,
         shared: shared.clone(),
     };
-    worker.drop_stale_events()?;
+    let switched_on = worker.drop_stale_events()?;
     let controller = Arc::new(LegacyUsbBoxController::new(
         shared,
         identity,
@@ -338,7 +339,7 @@ where
     let (inputs, inputs_rx) = mpsc::channel();
     thread::Builder::new()
         .name("legacy-usb-box".into())
-        .spawn(move || worker.run(&passes, &inputs))
+        .spawn(move || worker.run(switched_on, &passes, &inputs))
         .map_err(OpenError::Io)?;
     Ok(LegacyUsbBox {
         connection: Connection {
@@ -377,15 +378,15 @@ struct Worker<T> {
 impl<T: Transport> Worker<T> {
     /// Polls until the box has no more buffered events and takes only the
     /// final state, so events from before the start are not reported.
-    fn drop_stale_events(&mut self) -> Result<(), OpenError> {
+    /// Returns the chaos switches that are on.
+    fn drop_stale_events(&mut self) -> Result<Vec<InputEvent>, OpenError> {
         for _ in 0..MAX_STALE_POLLS {
             let (records, _, _) = self.poll_records()?;
             for record in records.iter().filter(|record| record.is_event()) {
                 self.sequence.next(record.sequence);
             }
             if let Some(now) = records.iter().find(|record| !record.is_event()) {
-                self.take(&[*now]);
-                return Ok(());
+                return Ok(self.take(&[*now]));
             }
         }
         Err(OpenError::Io(ErrorKind::InvalidData.into()))
@@ -434,9 +435,19 @@ impl<T: Transport> Worker<T> {
 
     /// Polls the box until it stops answering, the transfer fails or
     /// nobody uses the connection any more, and notes why. Dropping the
-    /// senders then ends the connection's event streams.
-    fn run(mut self, passes: &Sender<TrackEvent>, inputs: &Sender<InputEvent>) {
-        let ended = self.poll_until_end(passes, inputs);
+    /// senders then ends the connection's event streams. The events `first`
+    /// go before all others.
+    fn run(
+        mut self,
+        first: Vec<InputEvent>,
+        passes: &Sender<TrackEvent>,
+        inputs: &Sender<InputEvent>,
+    ) {
+        let ended = if forward(first, &self.config, passes, inputs) {
+            self.poll_until_end(passes, inputs)
+        } else {
+            Ended::Closed
+        };
         self.shared.set_ended(NAME, ended);
     }
 
@@ -884,9 +895,10 @@ mod tests {
         let usb_box = start(fake, config(), timing()).unwrap();
         {
             let mut state = lock(&state);
-            state.event(IDLE & !0b1_0000);
-            state.event(IDLE);
-            state.event(IDLE & !0b10_0000);
+            for inputs in [IDLE & !0b1_0000, IDLE, IDLE & !0b10_0000] {
+                state.event(inputs);
+                state.now += HELD;
+            }
         }
         let events = &usb_box.connection.events;
         assert!(matches!(
@@ -896,6 +908,79 @@ mod tests {
         assert!(matches!(
             events.recv_timeout(WAIT),
             Ok(TrackEvent::Chaos { lane: None, .. })
+        ));
+    }
+
+    /// Ticks an input is held long enough to count: 40 ms.
+    const HELD: u32 = TICKS_PER_SECOND / 25;
+
+    /// A chaos switch on input 7 without a lane.
+    fn with_switch() -> WiringConfig {
+        let mut config = config();
+        config.chaos_buttons = vec![ChaosButton {
+            input: low(7),
+            lane: None,
+            switch: true,
+        }];
+        config
+    }
+
+    const SWITCHED: u16 = IDLE & !0b100_0000;
+
+    #[test]
+    fn interference_on_a_chaos_switch_is_ignored() {
+        let (fake, state) = FakeBox::new();
+        let usb_box = start(fake, with_switch(), timing()).unwrap();
+        {
+            // A pulse of 2 ticks (0.04 ms), as seen on a track.
+            let mut state = lock(&state);
+            state.event(SWITCHED);
+            state.now += 2;
+            state.event(IDLE);
+            state.now += HELD;
+            state.event(IDLE & !0b01);
+        }
+        assert!(matches!(
+            usb_box.connection.events.recv_timeout(WAIT),
+            Ok(TrackEvent::Pass { lane: 0, .. })
+        ));
+    }
+
+    #[test]
+    fn a_chaos_switch_goes_off_although_its_last_events_were_lost() {
+        let (fake, state) = FakeBox::new();
+        let usb_box = start(fake, with_switch(), timing()).unwrap();
+        let events = &usb_box.connection.events;
+        lock(&state).event(SWITCHED);
+        assert!(matches!(
+            events.recv_timeout(WAIT),
+            Ok(TrackEvent::ChaosSwitch { on: true, .. })
+        ));
+        {
+            // Bouncing as it goes off fills the buffer of the box, so only
+            // its current state tells that it is off.
+            let mut state = lock(&state);
+            state.event(IDLE);
+            state.now += 2;
+            state.event(SWITCHED);
+            state.skip = 9;
+        }
+        wait_for(&state, |s| s.buffer.is_empty());
+        lock(&state).inputs = IDLE;
+        assert!(matches!(
+            events.recv_timeout(WAIT),
+            Ok(TrackEvent::ChaosSwitch { on: false, .. })
+        ));
+    }
+
+    #[test]
+    fn a_chaos_switch_on_at_connecting_is_reported() {
+        let (fake, state) = FakeBox::new();
+        lock(&state).inputs = SWITCHED;
+        let usb_box = start(fake, with_switch(), timing()).unwrap();
+        assert!(matches!(
+            usb_box.connection.events.recv_timeout(WAIT),
+            Ok(TrackEvent::ChaosSwitch { on: true, .. })
         ));
     }
 

@@ -27,7 +27,7 @@ use slotpilot_core::Timestamp;
 pub use link::Timing;
 pub use protocol::{Board, Firmware};
 
-use crate::shared::{Shared, forward, legacy_inputs};
+use crate::shared::{CHAOS_SETTLE, Shared, forward, legacy_inputs};
 use crate::{LegacyDevice, LegacyHandle};
 use link::{Link, is_timeout};
 use protocol::Command;
@@ -189,8 +189,9 @@ where
         link.command(Command::ClearChaos)?;
         link.command(Command::ChaosLogic(false))?;
     }
-    let mut tracker = Tracker::new(&config, ControllerClock::new(config.tick));
-    tracker.sample(&current_state(&mut link)?.sample());
+    let mut tracker =
+        Tracker::new(&config, ControllerClock::new(config.tick)).settle_chaos(CHAOS_SETTLE);
+    let switched_on = tracker.sample(&current_state(&mut link)?.sample());
 
     let shared = Arc::new(Shared::new(
         config.lanes.len(),
@@ -218,7 +219,7 @@ where
     let (inputs, inputs_rx) = mpsc::channel();
     thread::Builder::new()
         .name("legacy-controller".into())
-        .spawn(move || worker.run(&passes, &inputs))
+        .spawn(move || worker.run(switched_on, &passes, &inputs))
         .map_err(OpenError::Io)?;
     Ok(LegacyDue {
         connection: Connection {
@@ -317,9 +318,19 @@ struct Worker<P> {
 impl<P: Read + Write> Worker<P> {
     /// Polls the controller until it stops answering, the port fails or
     /// nobody uses the connection any more, and notes why. Dropping the
-    /// senders then ends the connection's event streams.
-    fn run(mut self, passes: &Sender<TrackEvent>, inputs: &Sender<InputEvent>) {
-        let ended = self.poll_until_end(passes, inputs);
+    /// senders then ends the connection's event streams. The events `first`
+    /// go before all others.
+    fn run(
+        mut self,
+        first: Vec<InputEvent>,
+        passes: &Sender<TrackEvent>,
+        inputs: &Sender<InputEvent>,
+    ) {
+        let ended = if forward(first, &self.config, passes, inputs) {
+            self.poll_until_end(passes, inputs)
+        } else {
+            Ended::Closed
+        };
         self.shared.set_ended(NAME, ended);
     }
 
@@ -471,6 +482,9 @@ mod tests {
         ];
         config
     }
+
+    /// Milliseconds an input is held long enough to count.
+    const HELD: u32 = 40;
 
     fn fake() -> (FakeBoard, Arc<Mutex<FakeState>>) {
         FakeBoard::new()
@@ -680,9 +694,10 @@ mod tests {
         let legacy = start(board, config(), timing()).unwrap();
         {
             let mut state = lock(&state);
-            state.event(IDLE & !0b1_0000);
-            state.event(IDLE & !0b1_0001);
-            state.event(IDLE);
+            for inputs in [IDLE & !0b1_0000, IDLE & !0b1_0001, IDLE] {
+                state.event(inputs);
+                state.now += HELD;
+            }
         }
         let events: Vec<InputEvent> = std::iter::from_fn(|| legacy.inputs.recv_timeout(WAIT).ok())
             .filter(|e| !matches!(e, InputEvent::InputsChanged { .. }))
@@ -733,10 +748,10 @@ mod tests {
         let legacy = start(board, config(), timing()).unwrap();
         {
             let mut state = lock(&state);
-            state.event(IDLE & !0b1_0000);
-            state.event(IDLE);
-            state.event(IDLE & !0b10_0000);
-            state.event(IDLE);
+            for inputs in [IDLE & !0b1_0000, IDLE, IDLE & !0b10_0000, IDLE] {
+                state.event(inputs);
+                state.now += HELD;
+            }
         }
         let events = &legacy.connection.events;
         assert!(matches!(

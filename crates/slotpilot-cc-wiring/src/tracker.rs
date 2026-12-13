@@ -5,6 +5,8 @@
 //! tracker compares each sample's input state with the previous one and
 //! reports what changed on the configured inputs.
 
+use std::time::Duration;
+
 use slotpilot_cc::TrackEvent;
 use slotpilot_core::Timestamp;
 
@@ -132,6 +134,13 @@ pub struct Tracker {
     chaos_buttons: Vec<Input>,
     /// By chaos button: whether it is a switch.
     chaos_switches: Vec<bool>,
+    /// How long a chaos button must hold a new level before it counts.
+    chaos_settle: Duration,
+    /// By chaos button: whether it counts as pressed.
+    chaos_pressed: Vec<bool>,
+    /// By chaos button: since when it has held the level that does not
+    /// count yet.
+    chaos_since: Vec<Option<Timestamp>>,
     clock: ControllerClock,
     inputs: Option<Inputs>,
 }
@@ -160,9 +169,25 @@ impl Tracker {
                 .iter()
                 .map(|button| button.switch)
                 .collect(),
+            chaos_settle: Duration::ZERO,
+            chaos_pressed: vec![false; config.chaos_buttons.len()],
+            chaos_since: vec![None; config.chaos_buttons.len()],
             clock,
             inputs: None,
         }
+    }
+
+    /// Debounces the chaos buttons and switches: a change counts once the
+    /// input has held its new level for `settle`, and has the time it took
+    /// that level. For controllers that report every edge of a bouncing
+    /// contact. It needs samples to go on while nothing changes, as they
+    /// tell that the level still holds.
+    ///
+    /// The sensors are not debounced: a pass counts from its first edge,
+    /// and the minimum lap time drops those that follow.
+    pub fn settle_chaos(mut self, settle: Duration) -> Tracker {
+        self.chaos_settle = settle;
+        self
     }
 
     /// The controller time of the latest record, if any.
@@ -188,6 +213,8 @@ impl Tracker {
     /// that are on, as pressed at the time it was polled. A sample without a new event
     /// updates the state silently: all events have been fetched by then,
     /// so it can only differ after lost events, whose time is unknown.
+    /// Only chaos buttons still report such a difference, from the time it
+    /// was seen: a switch whose release got lost must not stay on.
     pub fn sample(&mut self, record: &Sample) -> Vec<InputEvent> {
         self.clock.observe(record.polled_at);
         let mut events = Vec::new();
@@ -204,23 +231,24 @@ impl Tracker {
                 }
             }
         }
+        let at = self.clock.timestamp(record.happened_at);
+        let mut chaos = self.chaos(previous, record, at);
+        // What had to settle happened before this record, the rest at the
+        // same time as the passes, which go first.
+        if !self.chaos_settle.is_zero() {
+            events.append(&mut chaos);
+        }
         let Some(previous) = previous.filter(|_| record.event) else {
+            events.append(&mut chaos);
             return events;
         };
         if previous == record.inputs {
+            events.append(&mut chaos);
             return events;
         }
-        let at = self.clock.timestamp(record.happened_at);
         let changed = |input: Input| {
             let now = input.is_active(record.inputs);
             (input.is_active(previous) != now).then_some(now)
-        };
-        let edges = |inputs: &[Input]| -> Vec<(usize, bool)> {
-            inputs
-                .iter()
-                .enumerate()
-                .filter_map(|(i, &input)| changed(input).map(|now| (i, now)))
-                .collect()
         };
         let sensors = self.sensors.iter().enumerate();
         let passes = sensors.filter_map(|(lane, sensor)| Some((lane, changed((*sensor)?)?)));
@@ -275,17 +303,61 @@ impl Tracker {
                 events.push(InputEvent::SpeedTrap { lane, entered, at });
             }
         }
-        for (button, active) in edges(&self.chaos_buttons) {
-            events.push(if active {
-                InputEvent::ChaosPressed { button, at }
-            } else {
-                InputEvent::ChaosReleased { button, at }
-            });
-        }
+        events.append(&mut chaos);
         events.push(InputEvent::InputsChanged {
             inputs: record.inputs,
             at,
         });
+        events
+    }
+
+    /// The chaos buttons pressed and released, as of `record` at `at`,
+    /// with the inputs `previous` before it.
+    fn chaos(
+        &mut self,
+        previous: Option<Inputs>,
+        record: &Sample,
+        at: Timestamp,
+    ) -> Vec<InputEvent> {
+        let mut events = Vec::new();
+        let settle = self.chaos_settle;
+        let held = |since: Timestamp| at.since(since).is_some_and(|held| held >= settle);
+        let mut report = |button: usize, pressed: bool, at: Timestamp| {
+            events.push(if pressed {
+                InputEvent::ChaosPressed { button, at }
+            } else {
+                InputEvent::ChaosReleased { button, at }
+            });
+        };
+        for (button, input) in self.chaos_buttons.iter().enumerate() {
+            let active = input.is_active(record.inputs);
+            let pressed = &mut self.chaos_pressed[button];
+            let since = &mut self.chaos_since[button];
+            let Some(previous) = previous else {
+                *pressed = active;
+                continue;
+            };
+            // Whether the level before held until this record is only
+            // known if no events in between were lost.
+            let known = record.lost == 0;
+            if known && let Some(start) = since.take_if(|start| held(*start)) {
+                *pressed = !*pressed;
+                report(button, *pressed, start);
+            }
+            if active == *pressed {
+                *since = None;
+                continue;
+            }
+            let unchanged = known && input.is_active(previous) == active;
+            let start = since.filter(|_| unchanged).unwrap_or(at);
+            if held(start) {
+                *pressed = active;
+                *since = None;
+                report(button, active, start);
+            } else {
+                *since = Some(start);
+            }
+        }
         events
     }
 }
@@ -448,6 +520,109 @@ mod tests {
                 at: ms(700)
             }]
         );
+    }
+
+    /// The tracker of [`tracker`] with its chaos buttons debounced over
+    /// 30 ms, after a first sample with nothing active.
+    fn settling_tracker() -> Tracker {
+        let mut tracker = tracker().settle_chaos(Duration::from_millis(30));
+        tracker.sample(&record(0, 100, IDLE));
+        tracker
+    }
+
+    const PRESSED: Inputs = IDLE & !0b1_0000;
+
+    #[test]
+    fn a_short_pulse_on_a_chaos_input_is_ignored() {
+        let mut tracker = settling_tracker();
+        let both = IDLE & !0b11_0000;
+        for sample in [
+            record(1, 200, both),
+            record(2, 201, IDLE),
+            record(0, 260, IDLE),
+            record(0, 400, IDLE),
+        ] {
+            assert_eq!(without_raw(tracker.sample(&sample)), vec![]);
+        }
+    }
+
+    #[test]
+    fn a_bouncing_chaos_button_is_pressed_and_released_once() {
+        let mut tracker = settling_tracker();
+        let mut events = Vec::new();
+        for sample in [
+            record(1, 200, PRESSED),
+            record(2, 201, IDLE),
+            record(3, 210, PRESSED),
+            record(0, 220, PRESSED),
+            record(0, 280, PRESSED),
+            record(0, 340, PRESSED),
+            // The release comes after the level held: both are told apart.
+            record(4, 900, IDLE),
+            record(5, 902, PRESSED),
+            record(6, 905, IDLE),
+            record(0, 960, IDLE),
+        ] {
+            events.extend(without_raw(tracker.sample(&sample)));
+        }
+        let button = 0;
+        assert_eq!(
+            events,
+            vec![
+                InputEvent::ChaosPressed {
+                    button,
+                    at: ms(210)
+                },
+                InputEvent::ChaosReleased {
+                    button,
+                    at: ms(905)
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_chaos_press_counts_with_the_release_after_it_if_it_held() {
+        let mut tracker = settling_tracker();
+        let button = 0;
+        assert_eq!(
+            without_raw(tracker.sample(&record(1, 200, PRESSED))),
+            vec![]
+        );
+        assert_eq!(
+            without_raw(tracker.sample(&record(2, 240, IDLE))),
+            vec![InputEvent::ChaosPressed {
+                button,
+                at: ms(200)
+            }]
+        );
+        assert_eq!(
+            without_raw(tracker.sample(&record(0, 270, IDLE))),
+            vec![InputEvent::ChaosReleased {
+                button,
+                at: ms(240)
+            }]
+        );
+    }
+
+    #[test]
+    fn a_chaos_release_lost_by_the_controller_still_counts() {
+        let mut tracker = settling_tracker();
+        tracker.sample(&record(1, 200, PRESSED));
+        tracker.sample(&record(0, 300, PRESSED));
+        // Bouncing filled the controller's buffer, and the last event it
+        // kept has the button pressed.
+        tracker.sample(&record(2, 900, IDLE));
+        tracker.sample(&record(3, 901, PRESSED));
+        assert_eq!(tracker.sample(&record(0, 920, IDLE)), vec![]);
+        assert_eq!(
+            tracker.sample(&record(0, 960, IDLE)),
+            vec![InputEvent::ChaosReleased {
+                button: 0,
+                at: ms(920)
+            }]
+        );
+        assert_eq!(tracker.sample(&record(0, 999, IDLE)), vec![]);
     }
 
     #[test]

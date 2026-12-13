@@ -14,6 +14,12 @@ use slotpilot_core::Timestamp;
 
 use crate::PowerError;
 
+/// How long a chaos button must hold its level to count as pressed or
+/// released. The controllers report every edge: a switch bounces for up to
+/// some 25 ms, and interference from the track comes as pulses far below
+/// 1 ms.
+pub(crate) const CHAOS_SETTLE: Duration = Duration::from_millis(30);
+
 /// State shared between a controller handle and its reader thread.
 pub(crate) struct Shared {
     /// Latest controller time in nanoseconds.
