@@ -170,6 +170,10 @@ const errorCodes: readonly string[] = Object.keys(knownCodes);
 export type OsrpDevice = Schemas['OsrpDevice'];
 export type BleSearch = Schemas['BleSearch'];
 export type BleDevice = Schemas['BleDevice'];
+/** A serial port of the service machine, with what its USB descriptors
+ * say. */
+export type SerialPort = Schemas['SerialPort'];
+export type UsbDevice = Schemas['UsbDevice'];
 
 /** A track profile's `controller`: the kind of controller and how it is
  * reached. */
@@ -952,8 +956,9 @@ export class Api {
     return this.#request('POST', withDevice('/api/controller/restart', device));
   }
 
-  /** The serial ports of the service machine. */
-  serialPorts(): Promise<string[]> {
+  /** The serial ports of the service machine (USB first), each with what
+   * its USB descriptors say; listed, never opened. */
+  serialPorts(): Promise<SerialPort[]> {
     return this.#request('GET', '/api/diagnostics/ports');
   }
 

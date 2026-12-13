@@ -8158,6 +8158,36 @@
         ],
         "type": "string"
       },
+      "SerialPort": {
+        "description": "A serial port of the service machine.",
+        "properties": {
+          "device": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UsbDevice",
+                "description": "What the USB device's descriptors say; `null` where the system does\nnot tell (e.g. not a USB port)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "description": "Its name, as a track profile names it, e.g. `/dev/ttyACM0` or `COM3`.",
+            "type": "string"
+          },
+          "usb": {
+            "description": "It is a USB port, where a board is plugged in.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "usb",
+          "device"
+        ],
+        "type": "object"
+      },
       "ServerMessage": {
         "description": "A message of the service over the WebSocket `/ws`, told apart by\n`type`.",
         "oneOf": [
@@ -10068,6 +10098,49 @@
           "failed"
         ],
         "type": "string"
+      },
+      "UsbDevice": {
+        "description": "The USB device behind a serial port, as its descriptors say (read\nwithout opening the port). It names the chip the port is on, which need\nnot be the board's own, so it never tells which OSRP device answers\nthere.",
+        "properties": {
+          "manufacturer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pid": {
+            "description": "The product id.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "product": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serial_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vid": {
+            "description": "The vendor id.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "vid",
+          "pid",
+          "manufacturer",
+          "product",
+          "serial_number"
+        ],
+        "type": "object"
       },
       "User": {
         "description": "A user account.",
@@ -15013,7 +15086,7 @@
     },
     "/api/diagnostics/ports": {
       "get": {
-        "description": "The serial ports of the service machine, to choose one for a test; USB\nports first.\n\nRole: administrator.",
+        "description": "The serial ports of the service machine, to choose one for a test; USB\nports first, each with what its USB descriptors say. Only listed, never\nopened: what device answers on a port is known only once it is.\n\nRole: administrator.",
         "operationId": "listSerialPorts",
         "responses": {
           "200": {
@@ -15021,7 +15094,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/SerialPort"
                   },
                   "type": "array"
                 }

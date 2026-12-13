@@ -1285,6 +1285,7 @@ const en: Record<keyof typeof de, Message> = {
     "Connect a connector with settings typed in freely and follow what it reports: every change of level with the controller's time. An OSRP device's pins can each be set up as an input or an output. Passes and chaos buttons are tested on the page Test track profile. In setup only. A test of the Legacy Arduino Due or the Legacy USB-Box takes its connection: the service drops its own connection and connects again after the test; until then no run can start.",
   'connector_test.kind': 'Connector',
   'serial_ports.show': 'Show the serial ports found',
+  'serial_ports.serial_number': 'serial {number}',
   'serial_ports.failed': 'The ports could not be listed.',
   'connector_test.ports_none': 'No serial ports found.',
   'connector_test.lanes': 'Lanes',

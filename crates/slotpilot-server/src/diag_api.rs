@@ -257,7 +257,8 @@ async fn power(
 /// Serial ports
 ///
 /// The serial ports of the service machine, to choose one for a test; USB
-/// ports first.
+/// ports first, each with what its USB descriptors say. Only listed, never
+/// opened: what device answers on a port is known only once it is.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -266,15 +267,73 @@ async fn power(
     tag = "diagnostics",
     operation_id = "listSerialPorts",
     extensions(("x-stability" = json!("experimental"))),
-    responses((status = OK, description = "The ports", body = Vec<String>), NeedsLogin)
+    responses((status = OK, description = "The ports", body = Vec<SerialPortDto>), NeedsLogin)
 )]
-async fn ports(State(state): State<DiagState>, headers: HeaderMap) -> ApiResult<Json<Vec<String>>> {
+async fn ports(
+    State(state): State<DiagState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Vec<SerialPortDto>>> {
     admin(&state, &headers, |_| {
         let mut ports = serial::ports();
         sort_ports(&mut ports);
-        Ok(Json(ports.into_iter().map(|port| port.name).collect()))
+        Ok(Json(ports.iter().map(SerialPortDto::of).collect()))
     })
     .await
+}
+
+/// A serial port of the service machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = SerialPort)]
+pub struct SerialPortDto {
+    /// Its name, as a track profile names it, e.g. `/dev/ttyACM0` or `COM3`.
+    pub name: String,
+    /// It is a USB port, where a board is plugged in.
+    pub usb: bool,
+    /// What the USB device's descriptors say; `null` where the system does
+    /// not tell (e.g. not a USB port).
+    #[schema(required = true)]
+    pub device: Option<UsbDeviceDto>,
+}
+
+impl SerialPortDto {
+    fn of(port: &PortName) -> SerialPortDto {
+        SerialPortDto {
+            name: port.name.clone(),
+            usb: port.usb,
+            device: port.device.as_ref().map(UsbDeviceDto::of),
+        }
+    }
+}
+
+/// The USB device behind a serial port, as its descriptors say (read
+/// without opening the port). It names the chip the port is on, which need
+/// not be the board's own, so it never tells which OSRP device answers
+/// there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = UsbDevice)]
+pub struct UsbDeviceDto {
+    /// The vendor id.
+    pub vid: u16,
+    /// The product id.
+    pub pid: u16,
+    #[schema(required = true)]
+    pub manufacturer: Option<String>,
+    #[schema(required = true)]
+    pub product: Option<String>,
+    #[schema(required = true)]
+    pub serial_number: Option<String>,
+}
+
+impl UsbDeviceDto {
+    pub fn of(device: &serial::UsbDevice) -> UsbDeviceDto {
+        UsbDeviceDto {
+            vid: device.vid,
+            pid: device.pid,
+            manufacturer: device.manufacturer.clone(),
+            product: device.product.clone(),
+            serial_number: device.serial_number.clone(),
+        }
+    }
 }
 
 /// An OSRP device found on the network.
@@ -998,6 +1057,27 @@ mod tests {
         assert_matches(schema("ConnectorTestStart"), &start);
         let usb_box = json!({"controller": {"kind": "legacy_usb_box"}});
         assert_matches(schema("ConnectorTestStart"), &usb_box);
+        let (_, ports) = f
+            .send(admin, Method::GET, "/api/diagnostics/ports", None)
+            .await;
+        assert_matches(
+            json!({"type": "array", "items": schema("SerialPort")}),
+            &ports,
+        );
+        let pico = SerialPortDto::of(&PortName {
+            name: "/dev/ttyACM0".into(),
+            usb: true,
+            device: Some(serial::UsbDevice {
+                vid: 0x2E8A,
+                pid: 0x0009,
+                manufacturer: Some("Raspberry Pi".into()),
+                product: Some("Pico 2".into()),
+                serial_number: None,
+            }),
+        });
+        let pico = serde_json::to_value(pico).unwrap();
+        assert_eq!(pico["device"]["vid"], 0x2E8A);
+        assert_matches(schema("SerialPort"), &pico);
         let path = "/api/diagnostics/connector";
         f.send(admin, Method::POST, path, Some(start)).await;
         let press = json!({"action": "pass", "lane": 1});

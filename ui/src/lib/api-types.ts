@@ -755,7 +755,8 @@ export interface paths {
     /**
      * Serial ports
      * @description The serial ports of the service machine, to choose one for a test; USB
-     *     ports first.
+     *     ports first, each with what its USB descriptors say. Only listed, never
+     *     opened: what device answers on a port is known only once it is.
      *
      *     Role: administrator.
      */
@@ -5133,6 +5134,14 @@ export interface components {
      * @enum {string}
      */
     Seeding: 'consecutive' | 'spread';
+    /** @description A serial port of the service machine. */
+    SerialPort: {
+      device: components['schemas']['UsbDevice'] | null;
+      /** @description Its name, as a track profile names it, e.g. `/dev/ttyACM0` or `COM3`. */
+      name: string;
+      /** @description It is a USB port, where a board is plugged in. */
+      usb: boolean;
+    };
     /**
      * @description A message of the service over the WebSocket `/ws`, told apart by
      *     `type`.
@@ -5782,6 +5791,27 @@ export interface components {
      * @enum {string}
      */
     UpdateState: 'idle' | 'running' | 'confirming' | 'done' | 'failed';
+    /**
+     * @description The USB device behind a serial port, as its descriptors say (read
+     *     without opening the port). It names the chip the port is on, which need
+     *     not be the board's own, so it never tells which OSRP device answers
+     *     there.
+     */
+    UsbDevice: {
+      manufacturer: string | null;
+      /**
+       * Format: int32
+       * @description The product id.
+       */
+      pid: number;
+      product: string | null;
+      serial_number: string | null;
+      /**
+       * Format: int32
+       * @description The vendor id.
+       */
+      vid: number;
+    };
     /** @description A user account. */
     User: {
       /** Format: int64 */
@@ -8545,7 +8575,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': string[];
+          'application/json': components['schemas']['SerialPort'][];
         };
       };
       /** @description No valid login (`unauthorized`). */

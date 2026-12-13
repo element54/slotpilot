@@ -1,9 +1,12 @@
 <script lang="ts">
   // A serial port: typed in freely, or chosen from the ports the service
-  // finds on its machine (USB ports first), listed afresh each time the
-  // list opens. One look for every place a port is entered.
-  import type { Api } from './lib/api';
+  // finds on its machine (USB ports first, each with what its USB
+  // descriptors say below, e.g. maker, product and serial number), listed
+  // afresh each time the list opens; never opened to list them. One look
+  // for every place a port is entered.
+  import type { Api, SerialPort } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
+  import { serialPortOptions } from './lib/serialPorts';
   import ComboBox from './ComboBox.svelte';
 
   interface Props {
@@ -19,7 +22,7 @@
   let { api, t, value = $bindable(), label, placeholder, disabled = false }: Props = $props();
 
   const id = $props.id();
-  let ports = $state<string[] | null>(null);
+  let ports = $state<SerialPort[] | null>(null);
   let failed = $state(false);
 
   async function load() {
@@ -46,7 +49,10 @@
   <ComboBox
     bind:value
     id="{id}-input"
-    options={() => ports?.map((port) => ({ value: port, text: port })) ?? null}
+    options={() =>
+      ports === null
+        ? null
+        : serialPortOptions(ports, (number) => t('serial_ports.serial_number', { number }))}
     {note}
     listLabel={label}
     buttonLabel={t('serial_ports.show')}
