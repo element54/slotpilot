@@ -15,6 +15,8 @@
 //!   ([`DriversFile`], [`CarsFile`]);
 //! - results of finished runs in the database, exported as JSON and CSV
 //!   ([`RaceResult`]);
+//! - the log of race control's commands, apart from the results
+//!   ([`LoggedCommand`]);
 //! - the journal of the run under way, to rebuild it after a crash
 //!   ([`Database::append_journal`]);
 //! - a backup of all of it in one ZIP file, and restoring one ([`backup`]).
@@ -24,6 +26,7 @@ pub mod atomic_file;
 pub mod backup;
 pub mod cars;
 pub mod certificates;
+pub mod command_log;
 pub mod db;
 pub mod device_keys;
 pub mod device_pins;
@@ -55,6 +58,10 @@ pub use backup::{
 };
 pub use cars::{Car, CarId, CarInput};
 pub use certificates::{CertificateDesign, CertificateTexts, MAX_CERTIFICATE_TEXT_CHARS};
+pub use command_log::{
+    CommandAction, CommandGiver, CommandLogEntry, CommandLogPage, CommandPenalty, CommandRun,
+    LoggedCommand,
+};
 pub use db::{Database, DbError};
 pub use device_pins::{DevicePin, KnownDevice};
 pub use drivers::{Driver, DriverId, DriverInput};

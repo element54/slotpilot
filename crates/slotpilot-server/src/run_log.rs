@@ -5,7 +5,8 @@
 //! with how long they lasted, the start lights, the track power, the
 //! connection to the controller, best laps, lead changes, the end of the
 //! time, finishes, fuel warnings and refuelling stops, each with the race
-//! clock and the lap it belongs to.
+//! clock and the lap it belongs to, the commands with the name of who
+//! gave them.
 //!
 //! What happens before a run (or heat, or qualifying run) starts, such as
 //! the countdown of the start lights or a run thrown away just before, is
@@ -20,7 +21,9 @@
 use std::time::Duration;
 
 use slotpilot_core::Timestamp;
-use slotpilot_store::{PassStatus, RefuelPlace, ResultDevice, ResultEvent, ResultEventKind};
+use slotpilot_store::{
+    CommandGiver, PassStatus, RefuelPlace, ResultDevice, ResultEvent, ResultEventKind,
+};
 
 use crate::pit_stops::PitStop;
 use crate::protocol::AnnouncementDto;
@@ -42,6 +45,8 @@ pub struct Moment {
     /// Before the start of what comes next: placed before it once it
     /// starts.
     pub pending: bool,
+    /// Who gave the command that makes it happen, if one does.
+    pub by: Option<CommandGiver>,
 }
 
 impl Moment {
@@ -55,6 +60,7 @@ impl Moment {
             fuel: Vec::new(),
             penalties: Vec::new(),
             pending: true,
+            by: None,
         }
     }
 
@@ -161,6 +167,7 @@ impl RunLog {
             speed_m_s: None,
             driver: None,
             device: None,
+            by: moment.by.clone().filter(|_| kind.is_command()),
         }
     }
 
@@ -595,6 +602,7 @@ mod tests {
             fuel: Vec::new(),
             penalties: Vec::new(),
             pending: false,
+            by: None,
         }
     }
 
@@ -869,6 +877,7 @@ mod tests {
             fuel: Vec::new(),
             penalties: Vec::new(),
             pending: false,
+            by: None,
         };
         log.started(&start);
         log.note(ResultEventKind::Start, None, &start);

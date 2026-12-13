@@ -560,6 +560,20 @@
             "name": { "type": "string" }
           }
         },
+        "by": {
+          "description": "Who gave the command the event is about (start, pause, resume, end, discarded, restarted, heat_discarded, countdown, countdown_aborted, driver_change, penalty, penalty_revoked, correction, correction_revoked): the name the user, or with token the API token, had then. Missing for events no command made and for commands without a login (chaos).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name"],
+          "properties": {
+            "name": { "type": "string" },
+            "token": {
+              "description": "The command came with an API token, whose name it is.",
+              "type": "boolean",
+              "default": false
+            }
+          }
+        },
         "pass": {
           "description": "Only for a pass (at start/finish, or at a timing point that was ignored): what became of it. started: timing starts; lap: a lap counted; finished: the lane's last lap counted; penalty: a lap counted with a penalty for an empty tank. Not counted: too_soon (under the minimum lap time), out_of_order (earlier than the last counted pass; a timing point earlier than the last pass, reported late by its device), paused, after_finish (the lane had finished), over (the run was over), empty_tank, not_in_run (nobody drives on the lane), between_runs (between two qualifying runs or heats), disqualified (the driver was disqualified).",
           "enum": [

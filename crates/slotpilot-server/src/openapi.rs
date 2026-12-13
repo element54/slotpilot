@@ -105,7 +105,7 @@ pub const DOCS_PATH: &str = "/api/docs";
         (name = "race", description = "Race control's commands: starting, pausing and ending \
                                        runs, setting up the next one, penalties, lap \
                                        corrections, the simulator; and chaos, which anyone may \
-                                       call"),
+                                       call; and the log of who gave which"),
         (name = "drivers", description = "Drivers with their photos, and moving them between \
                                           services"),
         (name = "cars", description = "Cars, and moving them between services"),
@@ -124,7 +124,8 @@ pub const DOCS_PATH: &str = "/api/docs";
                                           and restarting it"),
         (name = "settings", description = "Settings of the service: logins, the browser \
                                            opened at the start, speech output, the design \
-                                           of certificates"),
+                                           of certificates, how long the log of commands is \
+                                           kept"),
     )
 )]
 struct ApiDoc;
@@ -433,6 +434,7 @@ pub fn specification() -> serde_json::Value {
         crate::token_api::routes().into_openapi(),
         crate::result_api::routes().into_openapi(),
         crate::run_api::routes().into_openapi(),
+        crate::command_log_api::routes().into_openapi(),
         crate::command_api::routes().into_openapi(),
         crate::roster_api::routes().into_openapi(),
         crate::profile_api::routes().into_openapi(),

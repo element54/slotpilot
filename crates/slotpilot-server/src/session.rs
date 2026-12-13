@@ -22,11 +22,12 @@ use slotpilot_core::{
     StopAndGoDue, Timestamp,
 };
 use slotpilot_store::{
-    ChangePlan, ChangeProcedure, ChaosKind, DriverChangeSettings, FalseStart, LaneRefuel, MiniRace,
-    OnFailure, PassStatus, PenaltySource, PitExcess, QualifyingStyle, RaceProfile, RaceResult,
-    RefuelPlace, ResultCorrection, ResultCorrectionKind, ResultDevice, ResultDriver,
-    ResultEventKind, ResultKind, ResultLength, ResultPenalty, ResultPenaltyKind,
-    ResultPenaltyStatus, ResultProfile, RuleBreach, StartLight, TrackProfile,
+    ChangePlan, ChangeProcedure, ChaosKind, CommandAction, CommandGiver, CommandPenalty,
+    CommandRun, DriverChangeSettings, FalseStart, LaneRefuel, LoggedCommand, MiniRace, OnFailure,
+    PassStatus, PenaltySource, PitExcess, QualifyingStyle, RaceProfile, RaceResult, RefuelPlace,
+    ResultCorrection, ResultCorrectionKind, ResultDevice, ResultDriver, ResultEventKind,
+    ResultKind, ResultLength, ResultPenalty, ResultPenaltyKind, ResultPenaltyStatus, ResultProfile,
+    RuleBreach, StartLight, TrackProfile,
 };
 
 use crate::protocol::{
@@ -41,6 +42,7 @@ use crate::protocol::{
 use serde::{Deserialize, Serialize};
 
 use crate::bytes::{hex, random_bytes};
+use crate::command_log::{self, Acting, Concern};
 use crate::crews::{self, Crews, DriverChange, Notice};
 use crate::journal::{JournalChange, JournalEntry};
 use crate::lap_timing::{self, LapTiming, Measured};
@@ -237,6 +239,11 @@ pub struct Session {
     run: Option<RunRecord>,
     /// Results to save or delete, not yet taken.
     result_changes: Vec<ResultChange>,
+    /// Whoever gives the command being applied; `None` for what nobody
+    /// commands: track events, time running out, the race profile's rules.
+    acting: Option<Acting>,
+    /// Commands that took effect, for the log of commands, not yet taken.
+    commands: Vec<LoggedCommand>,
     /// Changes to the journal of the run under way, not yet taken.
     journal_changes: Vec<JournalChange>,
     /// Runs begun by the command being applied, for the journal.
@@ -340,6 +347,8 @@ struct Countdown {
     /// `Start` or `Resume`.
     command: Command,
     lights: Sequence,
+    /// Who gave it.
+    by: Option<CommandGiver>,
     /// Lanes whose false start was announced.
     false_starts: Vec<usize>,
 }
@@ -404,6 +413,8 @@ struct Recovery {
     /// The run's id, for its results.
     run: Option<String>,
     info: RecoveryDto,
+    /// As the log of commands names the run.
+    command_run: CommandRun,
 }
 
 impl Session {
@@ -445,6 +456,8 @@ impl Session {
             past_crews: HashMap::new(),
             run: None,
             result_changes: Vec::new(),
+            acting: None,
+            commands: Vec::new(),
             journal_changes: Vec::new(),
             new_runs: Vec::new(),
             pending_journal: Vec::new(),
@@ -611,6 +624,7 @@ impl Session {
                     command,
                     at_ms,
                     utc,
+                    by,
                 } => {
                     if let Some(replay) = &mut self.replay {
                         replay.utc = utc.clone();
@@ -618,7 +632,7 @@ impl Session {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);
                     // It was accepted then, so it is again.
-                    let _ = self.command_at(*command, at);
+                    let _ = self.acting_as(by.clone(), |s| s.command_at(*command, at));
                 }
                 JournalEntry::Pass {
                     lane,
@@ -705,51 +719,69 @@ impl Session {
                     name,
                     source,
                     at_ms,
+                    by,
                 } => {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);
                     if let Some(penalty) = penalty_of(*penalty) {
-                        let _ = self.penalize(*lane, *heat, penalty, name.clone(), *source, at);
+                        let _ = self.acting_as(by.clone(), |s| {
+                            s.penalize(*lane, *heat, penalty, name.clone(), *source, at)
+                        });
                     }
                 }
-                JournalEntry::PenaltyRevoked { heat, id, at_ms } => {
+                JournalEntry::PenaltyRevoked {
+                    heat,
+                    id,
+                    at_ms,
+                    by,
+                } => {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);
-                    let _ = self.revoke_at(*heat, *id, at);
+                    let _ = self.acting_as(by.clone(), |s| s.revoke_at(*heat, *id, at));
                 }
                 JournalEntry::Correction {
                     lane,
                     heat,
                     correction,
                     at_ms,
+                    by,
                 } => {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);
-                    let _ = self.correct_at(*lane, *heat, correction_of(*correction), at);
+                    let _ = self.acting_as(by.clone(), |s| {
+                        s.correct_at(*lane, *heat, correction_of(*correction), at)
+                    });
                 }
-                JournalEntry::CorrectionRevoked { heat, id, at_ms } => {
+                JournalEntry::CorrectionRevoked {
+                    heat,
+                    id,
+                    at_ms,
+                    by,
+                } => {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);
-                    let _ = self.revoke_correction_at(*heat, *id, at);
+                    let _ = self.acting_as(by.clone(), |s| s.revoke_correction_at(*heat, *id, at));
                 }
                 JournalEntry::DriverChange {
                     lane,
                     driver,
                     at_ms,
+                    by,
                 } => {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);
-                    let _ = self.change_driver_at(*lane, *driver, at);
+                    let _ = self.acting_as(by.clone(), |s| s.change_driver_at(*lane, *driver, at));
                 }
                 JournalEntry::Logged {
                     kind,
                     lane,
                     device,
                     at_ms,
+                    by,
                 } => {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);
-                    let moment = self.log_moment(at);
+                    let moment = self.acting_as(by.clone(), |s| s.log_moment(at));
                     let device = device.and_then(|id| self.result_device(id));
                     self.log.note_device(*kind, *lane, device, &moment);
                 }
@@ -788,6 +820,7 @@ impl Session {
                 session_at: last,
             });
             let snapshot = scratch.snapshot();
+            let command_run = scratch.command_run(CommandAction::RecoverRun);
             let run = scratch.run.as_ref()?;
             Some(Recovery {
                 info: RecoveryDto {
@@ -800,6 +833,7 @@ impl Session {
                 run: Some(run.id.clone()),
                 entries,
                 clock_ms,
+                command_run,
             })
         });
         match interrupted {
@@ -810,6 +844,12 @@ impl Session {
 
     /// Continues the interrupted run, paused where it stopped.
     pub fn recover(&mut self) -> Result<(), SessionError> {
+        // The commands of the run name those who gave them; nobody
+        // commanded the pause it stopped in.
+        self.unattended(Self::recover_run)
+    }
+
+    fn recover_run(&mut self) -> Result<(), SessionError> {
         self.ensure_setup()?;
         let recovery = self.recovery.take().ok_or(SessionError::NotAllowed)?;
         self.log = RunLog::default();
@@ -835,6 +875,7 @@ impl Session {
                 command: Command::Pause,
                 at_ms: last.as_millis(),
                 utc,
+                by: None,
             });
         }
         Ok(())
@@ -1315,6 +1356,10 @@ impl Session {
     /// Collects what happened since the last look: race events, and the
     /// result of a qualifying that is over.
     fn observe(&mut self, now: Timestamp) {
+        self.unattended(|session| session.observe_run(now));
+    }
+
+    fn observe_run(&mut self, now: Timestamp) {
         let (events, seats) = match &mut self.heat {
             Some(Heat::Race { race, announcer }) => (announcer.observe(race, now), Vec::new()),
             Some(Heat::Meeting {
@@ -1875,6 +1920,13 @@ impl Session {
             lane,
             driver,
             at_ms: at.as_millis(),
+            by: self.giver(),
+        });
+        self.concerns(Concern {
+            lane: Some(lane + 1),
+            driver: Some(taking_over.name.clone()),
+            team: entry.team.as_ref().map(|team| team.name.clone()),
+            ..Concern::default()
         });
         self.log
             .note_driver(ResultEventKind::DriverChange, lane, Some(driver), &moment);
@@ -1923,6 +1975,7 @@ impl Session {
             name: name.clone(),
             source,
             at_ms: at.as_millis(),
+            by: self.giver(),
         });
         self.penalty_meta.insert(
             (heat, id.0),
@@ -1932,6 +1985,7 @@ impl Session {
                 at_ms: self.snapshot_at(at).elapsed_ms,
             },
         );
+        self.concerns_penalty(heat, id);
         let lane = self.penalty_lane(heat, id);
         if self.run.is_some() {
             let moment = self.moment(at);
@@ -1990,9 +2044,11 @@ impl Session {
             heat,
             id: id.0,
             at_ms: at.as_millis(),
+            by: self.giver(),
         });
         self.penalty_seen
             .insert((heat, id.0), PenaltyStatus::Revoked);
+        self.concerns_penalty(heat, id);
         let lane = self.penalty_lane(heat, id);
         if self.run.is_some() {
             let moment = self.moment(at);
@@ -2094,9 +2150,11 @@ impl Session {
             heat,
             correction: correction_dto(correction),
             at_ms: at.as_millis(),
+            by: self.giver(),
         });
         self.correction_at
             .insert((heat, id.0), self.snapshot_at(at).elapsed_ms);
+        self.concerns_correction(heat, id);
         self.log_correction(ResultEventKind::Correction, heat, id, at);
         self.save_again(heat);
         self.observe(at);
@@ -2137,7 +2195,9 @@ impl Session {
             heat,
             id: id.0,
             at_ms: at.as_millis(),
+            by: self.giver(),
         });
+        self.concerns_correction(heat, id);
         self.log_correction(ResultEventKind::CorrectionRevoked, heat, id, at);
         self.save_again(heat);
         self.observe(at);
@@ -2242,7 +2302,10 @@ impl Session {
     /// comes next while nothing runs, or between qualifying runs or heats.
     fn log_moment(&self, at: Timestamp) -> Moment {
         if self.run.is_none() || self.snapshot_at(at).state == RaceStatus::BetweenRuns {
-            Moment::pending(at)
+            Moment {
+                by: self.giver(),
+                ..Moment::pending(at)
+            }
         } else {
             self.moment(at)
         }
@@ -2281,6 +2344,7 @@ impl Session {
                 lane,
                 device,
                 at_ms: at.as_millis(),
+                by: self.giver().filter(|_| kind.is_command()),
             });
         }
     }
@@ -2362,6 +2426,7 @@ impl Session {
             fuel,
             penalties,
             pending: false,
+            by: self.giver(),
         }
     }
 
@@ -2716,6 +2781,183 @@ impl Session {
         }
     }
 
+    /// Runs `change`, the command `action` given by `by` (`None`: without a
+    /// login), so that the event log names them. If it took effect, the
+    /// command is kept for the log of commands ([`Self::take_commands`]).
+    pub fn given_by(
+        &mut self,
+        by: Option<CommandGiver>,
+        action: CommandAction,
+        change: impl FnOnce(&mut Self) -> Result<(), SessionError>,
+    ) -> Result<(), SessionError> {
+        let before = self.command_run(action);
+        let concern = self.acting_as(by.clone(), |session| {
+            change(session)?;
+            Ok(session.acting.take().map(|acting| acting.concern))
+        })?;
+        // A run begun is named as it is now, one ended or thrown away as
+        // it was.
+        let run = match action {
+            CommandAction::Start | CommandAction::RecoverRun => self.command_run(action),
+            _ => before,
+        };
+        self.commands.push(command_log::command(
+            action,
+            by,
+            run,
+            concern.unwrap_or_default(),
+        ));
+        Ok(())
+    }
+
+    /// The commands that took effect since the last call, oldest first.
+    pub fn take_commands(&mut self) -> Vec<LoggedCommand> {
+        std::mem::take(&mut self.commands)
+    }
+
+    /// Runs `change` as commanded by `by`.
+    fn acting_as<T>(&mut self, by: Option<CommandGiver>, change: impl FnOnce(&mut Self) -> T) -> T {
+        let before = self.acting.replace(Acting {
+            by,
+            concern: Concern::default(),
+        });
+        let outcome = change(self);
+        self.acting = before;
+        outcome
+    }
+
+    /// Runs `change`, which nobody commands, e.g. within a command.
+    fn unattended<T>(&mut self, change: impl FnOnce(&mut Self) -> T) -> T {
+        let before = self.acting.take();
+        let outcome = change(self);
+        self.acting = before;
+        outcome
+    }
+
+    /// Who gives the command being applied, if a login did.
+    fn giver(&self) -> Option<CommandGiver> {
+        self.acting.as_ref().and_then(|acting| acting.by.clone())
+    }
+
+    /// The command being applied, if any, is about `concern`.
+    fn concerns(&mut self, concern: Concern) {
+        if let Some(acting) = &mut self.acting {
+            acting.concern = concern;
+        }
+    }
+
+    /// The command being applied, if any, is about penalty `id` (of heat
+    /// `heat`).
+    fn concerns_penalty(&mut self, heat: Option<usize>, id: PenaltyId) {
+        if self.acting.is_none() {
+            return;
+        }
+        let found = self
+            .result_penalties_by_heat()
+            .into_iter()
+            .find(|(view, _)| view.heat == heat && view.record.id == id);
+        if let Some((view, penalty)) = found {
+            self.concerns(Concern {
+                penalty: Some(CommandPenalty {
+                    penalty: penalty.penalty,
+                    name: penalty.name,
+                }),
+                ..self.row_concern(heat, view.row, view.lane)
+            });
+        }
+    }
+
+    /// The command being applied, if any, is about correction `id` (of
+    /// heat `heat`).
+    fn concerns_correction(&mut self, heat: Option<usize>, id: CorrectionId) {
+        if self.acting.is_none() {
+            return;
+        }
+        let found = self
+            .correction_views()
+            .into_iter()
+            .find(|view| view.heat == heat && view.record.id == id);
+        if let Some(view) = found {
+            self.concerns(Concern {
+                correction: Some(result_correction_kind(view.record.correction)),
+                ..self.row_concern(heat, view.row, view.lane)
+            });
+        }
+    }
+
+    /// Standings row `row` on track lane `lane` in heat `heat`, with who
+    /// drives there: the team, if one does, else the driver.
+    fn row_concern(&self, heat: Option<usize>, row: usize, lane: usize) -> Concern {
+        let (driver, team) = match &self.heat {
+            Some(Heat::Meeting {
+                meeting, entrants, ..
+            }) => heat
+                .and_then(|heat| meeting.heats().get(heat))
+                .and_then(|heat| heat.seats.iter().find(|seat| seat.lane == lane))
+                .and_then(|seat| entrants.get(seat.participant.0 as usize))
+                .map(|entrant| (Some(&entrant.driver), entrant.team.as_ref())),
+            _ => self
+                .run
+                .as_ref()
+                .and_then(|run| run.lanes.get(row))
+                .map(|entry| (entry.driver.as_ref(), entry.team.as_ref())),
+        }
+        .unwrap_or_default();
+        Concern {
+            heat,
+            lane: Some(lane + 1),
+            driver: driver
+                .filter(|_| team.is_none())
+                .map(|driver| driver.name.clone()),
+            team: team.map(|team| team.name.clone()),
+            ..Concern::default()
+        }
+    }
+
+    /// The run the command `action` is about, as the log of commands names
+    /// it: the one under way, the interrupted one, or the one that the
+    /// start lights count down to.
+    fn command_run(&self, action: CommandAction) -> CommandRun {
+        if let (CommandAction::DiscardRecovery, Some(recovery)) = (action, &self.recovery) {
+            return recovery.command_run.clone();
+        }
+        let kind = self.heat.as_ref().map_or(self.kind, Heat::kind);
+        let meeting = match &self.heat {
+            Some(Heat::Meeting { .. }) => true,
+            Some(_) => false,
+            None => kind == SessionKind::Race && self.profile().meeting.is_some(),
+        };
+        let heat = match (&self.heat, action) {
+            // About the run as a whole.
+            (
+                _,
+                CommandAction::End
+                | CommandAction::Discard
+                | CommandAction::Restart
+                | CommandAction::RecoverRun,
+            ) => None,
+            (Some(Heat::Meeting { meeting, .. }), _) => {
+                meeting.current_heat().or_else(|| shown_heat(meeting))
+            }
+            _ => None,
+        };
+        CommandRun {
+            id: self.run.as_ref().map(|run| run.id.clone()),
+            result: None,
+            kind: match kind {
+                SessionKind::Practice => ResultKind::Practice,
+                SessionKind::Qualifying => ResultKind::Qualifying,
+                SessionKind::Race if meeting => ResultKind::Meeting,
+                SessionKind::Race | SessionKind::Mini => ResultKind::Race,
+            },
+            mini: kind == SessionKind::Mini,
+            heat: heat.map(|index| index + 1),
+            started_at: self.run.as_ref().map(|run| run.info.started_at.clone()),
+            track: self.track.name.clone(),
+            race_profile: self.profile().name.clone(),
+        }
+    }
+
     /// Applies a race control command at the controller's current time.
     /// A start or resume may wait for the start lights; any other command
     /// calls their countdown off.
@@ -2763,6 +3005,7 @@ impl Session {
             self.countdown = Some(Countdown {
                 command,
                 lights,
+                by: self.giver(),
                 false_starts: Vec::new(),
             });
             self.lights_out = None;
@@ -2831,8 +3074,11 @@ impl Session {
         self.log_event(ResultEventKind::LightsOut, None, go, true);
         // It was checked when the countdown began, and nothing that could
         // change that is allowed while it runs.
-        if self.execute(countdown.command, go).is_ok() && countdown.command == Command::Start {
-            self.give_pending_penalties(go);
+        let outcome = self.acting_as(countdown.by, |session| {
+            session.execute(countdown.command, go)
+        });
+        if outcome.is_ok() && countdown.command == Command::Start {
+            self.unattended(|session| session.give_pending_penalties(go));
         }
     }
 
@@ -2938,6 +3184,7 @@ impl Session {
                 command,
                 at_ms: now.as_millis(),
                 utc,
+                by: self.giver(),
             });
         }
         Ok(())
@@ -9213,6 +9460,7 @@ mod tests {
             lane: None,
             device: Some(relays),
             at_ms: 3_000,
+            by: None,
         }));
         // Its watchdog cutting its outputs is only logged as well.
         setup.at(4_000);
@@ -9462,6 +9710,284 @@ mod tests {
                 (K::PowerOff, 10.8, None, None)
             ]
         );
+    }
+
+    // --- Who gave the commands ----------------------------------------------
+
+    fn giver(name: &str) -> Option<CommandGiver> {
+        Some(CommandGiver {
+            name: name.into(),
+            token: false,
+        })
+    }
+
+    impl Setup {
+        /// `command` by `name` at `millis`, as the service passes it on.
+        fn by(&mut self, name: &str, millis: u64, action: CommandAction, command: Command) {
+            self.at(millis);
+            self.session
+                .given_by(giver(name), action, |session| session.command(command))
+                .unwrap();
+        }
+
+        /// The commands taken since the last look: what was done by whom.
+        fn commands(&mut self) -> Vec<(CommandAction, Option<String>)> {
+            self.session
+                .take_commands()
+                .into_iter()
+                .map(|command| (command.action, command.by.map(|by| by.name)))
+                .collect()
+        }
+    }
+
+    /// Who the events a command makes name, of the run's log.
+    fn givers(setup: &Setup) -> Vec<(ResultEventKind, Option<String>)> {
+        let (_, result) = setup.session.run_result().unwrap();
+        result
+            .events
+            .into_iter()
+            .filter(|event| event.kind.is_command() || event.by.is_some())
+            .map(|event| (event.kind, event.by.map(|by| by.name)))
+            .collect()
+    }
+
+    fn some(name: &str) -> Option<String> {
+        Some(name.to_owned())
+    }
+
+    #[test]
+    fn the_event_log_names_who_gave_each_command_also_after_a_crash() {
+        use CommandAction as A;
+        use ResultEventKind as K;
+        let mut setup = with_lights(FalseStart::Report);
+        let mut journal = Vec::new();
+        setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+        // Called off by another, then started again: the start names who
+        // started the countdown, though the lights go out by themselves.
+        setup.by("Anna", 0, A::Start, Command::Start);
+        setup.by("Bea", 1_000, A::Pause, Command::Pause);
+        setup.by("Anna", 2_000, A::Start, Command::Start);
+        tick_at(&mut setup, 6_200);
+        // A chaos button is no command.
+        chaos(&mut setup, 1, 7_000);
+        setup.by("Bea", 8_000, A::Resume, Command::Resume);
+        tick_at(&mut setup, 12_200);
+        setup
+            .session
+            .given_by(giver("Cleo"), A::GivePenalty, |session| {
+                session.give_penalty(1, None, PenaltyDto::Time { time_ms: 2_000 }, None)
+            })
+            .unwrap();
+        setup
+            .session
+            .given_by(giver("Anna"), A::RevokePenalty, |session| {
+                session.revoke_penalty(None, 0)
+            })
+            .unwrap();
+        // Without a login: chaos called in a race view.
+        setup.at(13_000);
+        setup
+            .session
+            .given_by(None, A::Chaos, |session| session.command(Command::Pause))
+            .unwrap();
+        let expected = vec![
+            (K::Countdown, some("Anna")),
+            (K::CountdownAborted, some("Bea")),
+            (K::Countdown, some("Anna")),
+            (K::Start, some("Anna")),
+            (K::Countdown, some("Bea")),
+            (K::Resume, some("Bea")),
+            (K::Penalty, some("Cleo")),
+            (K::PenaltyRevoked, some("Anna")),
+            (K::Pause, None),
+        ];
+        assert_eq!(givers(&setup), expected);
+        journal_of(&mut setup, &mut journal);
+
+        let mut after = with_lights(FalseStart::Report);
+        after.session.offer_recovery(journal, Some(13_000));
+        after
+            .session
+            .given_by(giver("Dora"), A::RecoverRun, Session::recover)
+            .unwrap();
+        assert_eq!(givers(&after), expected);
+        // Continuing it is the only command since the crash.
+        assert_eq!(after.commands(), [(A::RecoverRun, some("Dora"))]);
+    }
+
+    #[test]
+    fn the_pause_a_crash_made_names_nobody() {
+        let mut before = Setup::new(RaceMode::Laps(10));
+        let mut journal = Vec::new();
+        before.by("Anna", 0, CommandAction::Start, Command::Start);
+        journal_of(&mut before, &mut journal);
+        let mut after = Setup::new(RaceMode::Laps(10));
+        after.session.offer_recovery(journal, Some(5_000));
+        after
+            .session
+            .given_by(giver("Bea"), CommandAction::RecoverRun, Session::recover)
+            .unwrap();
+        assert_eq!(
+            givers(&after),
+            [
+                (ResultEventKind::Start, some("Anna")),
+                (ResultEventKind::Pause, None)
+            ]
+        );
+    }
+
+    #[test]
+    fn penalties_of_the_race_profile_name_nobody() {
+        let mut profile = race_profile("r", RaceMode::Laps(10));
+        profile.start_lights = Some(lights(FalseStart::Report));
+        profile.penalties.false_start = Some(Penalty::Laps(1));
+        let mut setup = with_profile(profile);
+        setup.session.hold = || 0.0;
+        setup.by("Anna", 0, CommandAction::Start, Command::Start);
+        setup.pass(1, 1_000);
+        tick_at(&mut setup, 4_200);
+        assert_eq!(
+            givers(&setup),
+            [
+                (ResultEventKind::Countdown, some("Anna")),
+                (ResultEventKind::Start, some("Anna")),
+                (ResultEventKind::Penalty, None),
+            ]
+        );
+        assert_eq!(setup.commands(), [(CommandAction::Start, some("Anna"))]);
+    }
+
+    #[test]
+    fn only_commands_that_take_effect_are_kept_with_their_run() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        let refused = setup
+            .session
+            .given_by(giver("Anna"), CommandAction::Pause, |session| {
+                session.command(Command::Pause)
+            });
+        assert_eq!(refused, Err(SessionError::NotAllowed));
+        assert!(setup.commands().is_empty());
+        setup.by("Anna", 0, CommandAction::Start, Command::Start);
+        let run = setup.session.run_id();
+        setup.by("Bea", 1_000, CommandAction::Discard, Command::Discard);
+        let commands = setup.session.take_commands();
+        // Both name the run, though it is gone after the second.
+        for command in &commands {
+            assert_eq!(command.run.id, run);
+            assert!(command.run.started_at.is_some());
+            assert_eq!(
+                (command.run.kind, command.run.track.as_str()),
+                (ResultKind::Race, "Track a")
+            );
+        }
+        assert_eq!(commands.len(), 2);
+        // What the tests or the service do without a giver is kept nowhere.
+        setup.command_at(2_000, Command::Start).unwrap();
+        assert!(setup.commands().is_empty());
+    }
+
+    #[test]
+    fn penalties_and_corrections_are_kept_with_lane_driver_and_details() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.session.set_lane_entries(vec![driver(0), team(1)]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 1_000);
+        setup.pass(0, 5_000);
+        let mut give = |action, change: &dyn Fn(&mut Session) -> Result<(), SessionError>| {
+            setup
+                .session
+                .given_by(giver("Anna"), action, change)
+                .unwrap();
+            setup.session.take_commands().remove(0)
+        };
+        let penalty = give(CommandAction::GivePenalty, &|session| {
+            session.give_penalty(
+                0,
+                None,
+                PenaltyDto::Laps { laps: 1 },
+                Some(" Cutting ".into()),
+            )
+        });
+        assert_eq!((penalty.lane, penalty.team), (Some(1), None));
+        assert_eq!(penalty.driver, driver(0).driver.map(|d| d.name));
+        let details = Some(CommandPenalty {
+            penalty: ResultPenaltyKind::Laps { laps: 1 },
+            name: Some("Cutting".into()),
+        });
+        assert_eq!(penalty.penalty, details);
+        let revoked = give(CommandAction::RevokePenalty, &|session| {
+            session.revoke_penalty(None, 0)
+        });
+        assert_eq!((revoked.lane, revoked.penalty), (Some(1), details));
+        // A team goes by its name.
+        let correction = give(CommandAction::Correct, &|session| {
+            session.correct(1, None, CorrectionDto::AdjustLaps { laps: 2 })
+        });
+        assert_eq!((correction.lane, correction.driver), (Some(2), None));
+        assert_eq!(correction.team, team(1).team.map(|team| team.name));
+        assert_eq!(
+            correction.correction,
+            Some(ResultCorrectionKind::AdjustLaps { laps: 2 })
+        );
+        let change = give(CommandAction::ChangeDriver, &|session| {
+            session.change_driver(1, 12)
+        });
+        assert_eq!(change.lane, Some(2));
+        assert_eq!(change.team, team(1).team.map(|team| team.name));
+        assert!(change.driver.is_some());
+    }
+
+    #[test]
+    fn commands_in_a_race_in_heats_name_the_heat() {
+        use CommandAction as A;
+        let mut setup = meeting(2, 1, rotation(), &[1, 2, 3]);
+        setup.by("Anna", 0, A::Start, Command::Start);
+        setup.pass(0, 4_000);
+        setup.pass(1, 5_000);
+        setup.by("Anna", 6_000, A::Start, Command::Start);
+        setup.by("Anna", 7_000, A::DiscardHeat, Command::DiscardHeat);
+        // For the heat driven before.
+        setup
+            .session
+            .given_by(giver("Anna"), A::GivePenalty, |session| {
+                session.give_penalty(0, Some(0), PenaltyDto::Time { time_ms: 1_000 }, None)
+            })
+            .unwrap();
+        setup.by("Anna", 8_000, A::Discard, Command::Discard);
+        let commands = setup.session.take_commands();
+        let heats: Vec<_> = commands.iter().map(|c| (c.action, c.run.heat)).collect();
+        assert_eq!(
+            heats,
+            [
+                (A::Start, Some(1)),
+                (A::Start, Some(2)),
+                (A::DiscardHeat, Some(2)),
+                (A::GivePenalty, Some(1)),
+                (A::Discard, None),
+            ]
+        );
+        assert!(commands.iter().all(|c| c.run.kind == ResultKind::Meeting));
+        assert!(commands[3].driver.is_some());
+    }
+
+    #[test]
+    fn throwing_an_interrupted_run_away_names_that_run() {
+        let mut before = Setup::new(RaceMode::Laps(10));
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        journal_of(&mut before, &mut journal);
+        let mut after = Setup::new(RaceMode::Laps(10));
+        after.session.offer_recovery(journal, Some(5_000));
+        after
+            .session
+            .given_by(
+                giver("Anna"),
+                CommandAction::DiscardRecovery,
+                Session::discard_recovery,
+            )
+            .unwrap();
+        let command = after.session.take_commands().remove(0);
+        assert_eq!(command.run.id, before.session.run_id());
     }
 
     // --- Refuel points apart from start/finish ------------------------------

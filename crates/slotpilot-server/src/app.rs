@@ -14,12 +14,14 @@ use slotpilot_cc::{Controller, Drive, Lights, TrackEvent};
 use slotpilot_cc_sim::{SIMULATOR_LANES, SimError, Simulator};
 use slotpilot_core::LockExt;
 use slotpilot_store::{
-    AtomicFile, BACKUPS_FOLDER, BackupError, CarId, Database, DevicePin, DriverId, Invalid,
-    LaneAssignment, OnFailure, ProfileDir, Profiles, RecordError, Role, SpeechSettings,
-    StagedRestore, TeamId, db, utc_timestamp,
+    AtomicFile, BACKUPS_FOLDER, BackupError, CarId, CommandAction, CommandGiver, Database,
+    DevicePin, DriverId, Invalid, LaneAssignment, LoggedCommand, OnFailure, ProfileDir, Profiles,
+    RecordError, Role, SpeechSettings, StagedRestore, TeamId, db, utc_timestamp,
 };
 use tokio::sync::broadcast::{self, error::RecvError};
 
+use crate::auth::Caller;
+use crate::command_log;
 use crate::connector::{Link, LinkStatus, Links, Target};
 use crate::journal::{JournalChange, JournalEntry};
 use crate::latency::{self, DisplayLatency, Latency, Measurement};
@@ -72,6 +74,33 @@ pub struct App {
     /// The status last sent to every browser, as JSON; sent again only
     /// when it changes.
     status_sent: Arc<Mutex<Option<String>>>,
+}
+
+/// Who sends a command: what their login lets them do, and the name the
+/// logs keep.
+#[derive(Debug, Clone, Default)]
+pub struct Sender {
+    /// `None`: not logged in.
+    role: Option<Role>,
+    giver: Option<CommandGiver>,
+}
+
+impl Sender {
+    /// The sender of a request from `caller`; `None`: without a login.
+    pub fn of(caller: Option<&Caller>) -> Self {
+        Self {
+            role: caller.map(Caller::role),
+            giver: caller.map(Caller::giver),
+        }
+    }
+}
+
+/// Nobody by name, for tests that only need a role.
+#[cfg(test)]
+impl From<Option<Role>> for Sender {
+    fn from(role: Option<Role>) -> Self {
+        Self { role, giver: None }
+    }
 }
 
 /// What the page for testing the track profile shows.
@@ -775,7 +804,7 @@ impl App {
     /// that changed and followed by the race events since the last one, if
     /// any.
     pub fn publish(&self) {
-        let (snapshot, events, results, journal, choices, devices, counting_down, waits) = {
+        let (snapshot, events, results, journal, commands, choices, devices, counting_down, waits) = {
             let mut session = self.session();
             // A track chosen or changed in setup may name another controller.
             let track = session.track();
@@ -785,6 +814,7 @@ impl App {
                 session.take_announcements(),
                 session.take_result_changes(),
                 session.take_journal_changes(),
+                session.take_commands(),
                 session.setup_choices(),
                 session.devices().clone(),
                 session.counting_down(),
@@ -808,6 +838,25 @@ impl App {
                 .updates
                 .send(to_json(&ServerMessage::Announcements { events }));
         }
+        // Last: it holds up nothing the race needs.
+        self.log_commands(&commands);
+    }
+
+    /// Writes commands that took effect to the log of commands.
+    fn log_commands(&self, commands: &[LoggedCommand]) {
+        if commands.is_empty() {
+            return;
+        }
+        let db = self.roster.db();
+        for command in commands {
+            command_log::write(&db, command);
+        }
+    }
+
+    /// Removes the entries of the log of commands kept longer than
+    /// administrators want; called at the start and regularly.
+    pub fn expire_command_log(&self) {
+        command_log::expire(&self.roster.db());
     }
 
     /// The track power each lane should get: as the race wants it, or as
@@ -1127,26 +1176,31 @@ impl App {
         }
     }
 
-    /// Handles a message from a browser whose user has `role` (`None`: not
-    /// logged in).
-    pub fn handle(&self, text: &str, role: Option<Role>) -> Result<(), ErrorCode> {
+    /// Handles a message from the browser of `sender`.
+    pub fn handle(&self, text: &str, sender: impl Into<Sender>) -> Result<(), ErrorCode> {
         let message: ClientMessage = serde_json::from_str(text).map_err(|error| {
             tracing::debug!("unreadable message from a browser: {error}");
             ErrorCode::BadMessage
         })?;
-        self.command(message, role)
+        self.command(message, sender)
     }
 
-    /// Runs `message`, read already, for a user with `role` (`None`: not
-    /// logged in): over the WebSocket and `POST /api/commands`.
-    pub fn command(&self, message: ClientMessage, role: Option<Role>) -> Result<(), ErrorCode> {
-        let outcome = self.dispatch(message.clone(), role);
-        log_message(&message, role, outcome);
+    /// Runs `message`, read already, for `sender`: over the WebSocket and
+    /// `POST /api/commands`. What changes a run is kept in the log of
+    /// commands with the sender's name.
+    pub fn command(
+        &self,
+        message: ClientMessage,
+        sender: impl Into<Sender>,
+    ) -> Result<(), ErrorCode> {
+        let sender = sender.into();
+        let outcome = self.dispatch(message.clone(), &sender);
+        log_message(&message, sender.role, outcome);
         outcome
     }
 
-    fn dispatch(&self, message: ClientMessage, role: Option<Role>) -> Result<(), ErrorCode> {
-        if role < required_role(&message) {
+    fn dispatch(&self, message: ClientMessage, sender: &Sender) -> Result<(), ErrorCode> {
+        if sender.role < required_role(&message) {
             return Err(ErrorCode::Unauthorized);
         }
         let simulated = matches!(
@@ -1171,7 +1225,11 @@ impl App {
         {
             return Err(ErrorCode::NotConnected);
         }
-        let command = match message {
+        // Changes a run, as the sender's command.
+        let change_run = |action, change: &dyn Fn(&mut Session) -> Result<(), SessionError>| {
+            self.change(|session| session.given_by(sender.giver.clone(), action, change))
+        };
+        let (action, command) = match message {
             ClientMessage::ProbeAck { id, display } => {
                 self.probe_ack(id, &display);
                 return Ok(());
@@ -1208,20 +1266,28 @@ impl App {
                 penalty,
                 name,
             } => {
-                return self.change(|session| session.give_penalty(lane, heat, penalty, name));
+                return change_run(CommandAction::GivePenalty, &|session| {
+                    session.give_penalty(lane, heat, penalty, name.clone())
+                });
             }
             ClientMessage::RevokePenalty { heat, id } => {
-                return self.change(|session| session.revoke_penalty(heat, id));
+                return change_run(CommandAction::RevokePenalty, &|session| {
+                    session.revoke_penalty(heat, id)
+                });
             }
             ClientMessage::Correct {
                 lane,
                 heat,
                 correction,
             } => {
-                return self.change(|session| session.correct(lane, heat, correction));
+                return change_run(CommandAction::Correct, &|session| {
+                    session.correct(lane, heat, correction)
+                });
             }
             ClientMessage::RevokeCorrection { heat, id } => {
-                return self.change(|session| session.revoke_correction(heat, id));
+                return change_run(CommandAction::RevokeCorrection, &|session| {
+                    session.revoke_correction(heat, id)
+                });
             }
             ClientMessage::SelectTrack { id } => {
                 return self.change(|session| session.select_track(&id));
@@ -1265,7 +1331,9 @@ impl App {
                 return self.change(|session| session.select_kind(kind));
             }
             ClientMessage::ChangeDriver { lane, driver } => {
-                return self.change(|session| session.change_driver(lane, driver));
+                return change_run(CommandAction::ChangeDriver, &|session| {
+                    session.change_driver(lane, driver)
+                });
             }
             ClientMessage::SetMini { mini } => {
                 return self.change(|session| session.set_mini(mini));
@@ -1277,19 +1345,27 @@ impl App {
             ClientMessage::DrawStartOrder => {
                 return self.change(Session::draw_start_order);
             }
-            ClientMessage::RecoverRun => return self.change(Session::recover),
-            ClientMessage::DiscardRecovery => return self.change(Session::discard_recovery),
-            ClientMessage::DiscardHeat => Command::DiscardHeat,
-            ClientMessage::BackToSetup => Command::BackToSetup,
-            ClientMessage::EndRun => Command::EndRun,
-            ClientMessage::Start => Command::Start,
-            ClientMessage::Pause | ClientMessage::Chaos => Command::Pause,
-            ClientMessage::Resume => Command::Resume,
-            ClientMessage::End => Command::End,
-            ClientMessage::Discard => Command::Discard,
-            ClientMessage::Restart => Command::Restart,
+            ClientMessage::RecoverRun => {
+                return change_run(CommandAction::RecoverRun, &Session::recover);
+            }
+            ClientMessage::DiscardRecovery => {
+                return change_run(CommandAction::DiscardRecovery, &Session::discard_recovery);
+            }
+            // Only leaves a run that is over: nothing to log.
+            ClientMessage::BackToSetup => {
+                return self.change(|session| session.command(Command::BackToSetup));
+            }
+            ClientMessage::DiscardHeat => (CommandAction::DiscardHeat, Command::DiscardHeat),
+            ClientMessage::EndRun => (CommandAction::EndRun, Command::EndRun),
+            ClientMessage::Start => (CommandAction::Start, Command::Start),
+            ClientMessage::Pause => (CommandAction::Pause, Command::Pause),
+            ClientMessage::Chaos => (CommandAction::Chaos, Command::Pause),
+            ClientMessage::Resume => (CommandAction::Resume, Command::Resume),
+            ClientMessage::End => (CommandAction::End, Command::End),
+            ClientMessage::Discard => (CommandAction::Discard, Command::Discard),
+            ClientMessage::Restart => (CommandAction::Restart, Command::Restart),
         };
-        self.change(|session| session.command(command))
+        change_run(action, &|session| session.command(command))
     }
 
     /// The connection to device `device` of the track broke: losing the

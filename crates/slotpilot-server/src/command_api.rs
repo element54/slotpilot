@@ -1,7 +1,7 @@
 //! `POST /api/commands`: race control's commands over HTTP, for programs
 //! that do not keep a WebSocket open. It takes the same JSON message as the
 //! WebSocket (`ClientMessage`, the component `Command`) and runs it through
-//! `App::command` with the role of the caller's login; a refused command
+//! `App::command` with the caller's login, its role and name; a refused command
 //! answers with the WebSocket's error code as the API's error body
 //! (`refusal`). The UI keeps sending its commands over the WebSocket.
 
@@ -15,8 +15,8 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
-use crate::app::App;
-use crate::auth::Auth;
+use crate::app::{App, Sender};
+use crate::auth::{Auth, Caller};
 use crate::protocol::{self, ClientMessage};
 
 #[derive(Clone)]
@@ -36,11 +36,11 @@ pub(crate) fn routes() -> OpenApiRouter<CommandState> {
     OpenApiRouter::new().routes(routes!(run_command))
 }
 
-/// The role of whoever sent the request: the user of its session cookie or
-/// its API token, `None` without a valid login.
-fn caller_role(auth: &Auth, headers: &HeaderMap) -> ApiResult<Option<Role>> {
+/// Whoever sent the request: the user of its session cookie or its API
+/// token, `None` without a valid login.
+fn caller(auth: &Auth, headers: &HeaderMap) -> ApiResult<Option<Caller>> {
     let token = credential(headers);
-    Ok(auth.caller(token.as_deref())?.map(|caller| caller.role()))
+    Ok(auth.caller(token.as_deref())?)
 }
 
 /// The API's error code for a command the WebSocket would refuse with
@@ -129,11 +129,11 @@ async fn run_command(
         return Err(ApiError::Code(ErrorCode::WebsocketOnly));
     }
     let outcome = tokio::task::spawn_blocking(move || {
-        let role = caller_role(&state.auth, &headers)?;
+        let caller = caller(&state.auth, &headers)?;
         state
             .app
-            .command(message, role)
-            .map_err(|code| ApiError::Code(refusal(code, role)))
+            .command(message, Sender::of(caller.as_ref()))
+            .map_err(|code| ApiError::Code(refusal(code, caller.as_ref().map(Caller::role))))
     })
     .await;
     match outcome {
@@ -174,8 +174,12 @@ mod tests {
     }
 
     fn fixture() -> Fixture {
+        fixture_on(Database::open_in_memory().unwrap())
+    }
+
+    fn fixture_on(db: Database) -> Fixture {
         let folder = tempfile::tempdir().unwrap();
-        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let db = Arc::new(Mutex::new(db));
         let (app, _events) = app_on(&folder, db.clone());
         let auth = Auth::shared(db);
         let token = auth.setup("Anna", "anna-password").unwrap().token;
@@ -264,6 +268,54 @@ mod tests {
         assert_eq!(f.run(json!({"type": "pause"})).await, DONE);
         assert_eq!(f.state(), "paused");
         assert_eq!(f.run(json!({"type": "resume"})).await, DONE);
+        assert_eq!(f.state(), "running");
+    }
+
+    #[tokio::test]
+    async fn what_changes_a_run_is_logged_with_who_did_it() {
+        let f = fixture();
+        // A setup choice and what is refused are not.
+        f.run(json!({"type": "select_kind", "kind": "practice"}))
+            .await;
+        f.run(json!({"type": "pause"})).await;
+        assert_eq!(f.run(json!({"type": "start"})).await, DONE);
+        assert_eq!(f.run_anonymously(json!({"type": "chaos"})).await, DONE);
+        let discard = json!({"type": "discard"}).to_string();
+        let request = test_support::request(Method::POST, "/api/commands", Login::Bearer(&f.bot))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(discard))
+            .unwrap();
+        let response = f.service.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let page = f.app.roster().db().command_log(None, 10).unwrap();
+        let logged: Vec<_> = page
+            .entries
+            .iter()
+            .map(|entry| {
+                let command = serde_json::to_value(&entry.command).unwrap();
+                (command["action"].clone(), command["by"].clone())
+            })
+            .collect();
+        assert_eq!(
+            logged,
+            [
+                (json!("discard"), json!({"name": "Bot", "token": true})),
+                (json!("chaos"), json!(null)),
+                (json!("start"), json!({"name": "Anna"})),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_log_that_cannot_be_written_stops_no_command() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("slotpilot.db");
+        let f = fixture_on(Database::open(&path).unwrap());
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute("DROP TABLE command_log", [])
+            .unwrap();
+        assert_eq!(f.run(json!({"type": "start"})).await, DONE);
         assert_eq!(f.state(), "running");
     }
 

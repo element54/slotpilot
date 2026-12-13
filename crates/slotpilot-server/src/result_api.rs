@@ -18,7 +18,7 @@ use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use slotpilot_core::LockExt;
 use slotpilot_store::{
-    CertificateDesign, CertificateTexts, Database, PenaltyTarget, RaceResult,
+    CertificateDesign, CertificateTexts, CommandGiver, Database, PenaltyTarget, RaceResult,
     ResultCorrectionError, ResultCorrectionKind, ResultDriver, ResultHeat, ResultId, ResultKind,
     ResultLength, ResultPenaltyError, ResultPenaltyKind, ResultProfile, SavedResult, TrackRecords,
     track_records,
@@ -29,6 +29,7 @@ use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::auth::Auth;
+use crate::command_log::{self, ResultChange};
 use crate::openapi::{NeedsLogin, ResultFormat};
 
 #[derive(Clone)]
@@ -160,15 +161,28 @@ async fn with_db<T: Send + 'static>(
     staff_only: bool,
     work: impl FnOnce(&Database) -> Result<T, ApiError> + Send + 'static,
 ) -> ApiResult<T> {
+    with_giver(state, headers, staff_only, |db, _| work(db)).await
+}
+
+/// As [`with_db`], with the name of who does it for the logs if
+/// `staff_only`.
+async fn with_giver<T: Send + 'static>(
+    state: &ResultState,
+    headers: &HeaderMap,
+    staff_only: bool,
+    work: impl FnOnce(&Database, Option<CommandGiver>) -> Result<T, ApiError> + Send + 'static,
+) -> ApiResult<T> {
     let auth = state.auth.clone();
     let db = state.db.clone();
     let token = credential(headers);
     let result = tokio::task::spawn_blocking(move || {
-        if staff_only {
-            auth.require(token.as_deref())?;
-        }
+        let giver = if staff_only {
+            Some(auth.require(token.as_deref())?.giver())
+        } else {
+            None
+        };
         let db = db.lock_or_recover();
-        work(&db)
+        work(&db, giver)
     })
     .await;
     result.unwrap_or_else(|error| Err(internal(error)))
@@ -428,25 +442,32 @@ fn penalty_error(error: ResultPenaltyError) -> ApiError {
     })
 }
 
-/// Changes result `id` with `change` and saves it, for race control:
-/// never a result of the run the session holds.
+/// Changes result `id` with `change`, which says what it did, and saves
+/// it, for race control: never a result of the run the session holds. The
+/// result's event log names who did it, and the log of commands keeps
+/// it.
 async fn change_result(
     state: &ResultState,
     headers: &HeaderMap,
     id: i64,
-    change: impl FnOnce(&mut RaceResult) -> Result<(), ApiError> + Send + 'static,
+    change: impl FnOnce(&mut RaceResult) -> Result<ResultChange, ApiError> + Send + 'static,
 ) -> ApiResult<Json<Detail>> {
     let run_under_way = state.run_under_way.clone();
-    with_db(state, headers, true, move |db| {
+    with_giver(state, headers, true, move |db, giver| {
         let mut saved = find(db, id)?;
         // The session is asked before the database is used, so the locks
         // are never taken the other way round.
         if run_under_way().as_deref() == Some(saved.run.as_str()) {
             return Err(ApiError::Code(ErrorCode::RunUnderWay));
         }
-        change(&mut saved.result)?;
+        let logged = saved.result.events.len();
+        let done = change(&mut saved.result)?;
+        for event in &mut saved.result.events[logged..] {
+            event.by = giver.clone();
+        }
         db.update_result(saved.id, &saved.result)
             .map_err(internal)?;
+        command_log::write(db, &command_log::on_result(&saved, done, giver));
         Ok(Json(Detail::from(saved)))
     })
     .await
@@ -501,7 +522,7 @@ async fn give_penalty(
     change_result(&state, &headers, id, move |result| {
         result
             .give_penalty(target, body.penalty, name)
-            .map(drop)
+            .map(|id| ResultChange::Penalty { id, revoked: false })
             .map_err(penalty_error)
     })
     .await
@@ -539,7 +560,13 @@ async fn revoke_penalty(
     Path((id, penalty)): Path<(i64, usize)>,
 ) -> ApiResult<Json<Detail>> {
     change_result(&state, &headers, id, move |result| {
-        result.revoke_penalty(penalty).map_err(penalty_error)
+        result
+            .revoke_penalty(penalty)
+            .map(|()| ResultChange::Penalty {
+                id: penalty,
+                revoked: true,
+            })
+            .map_err(penalty_error)
     })
     .await
 }
@@ -612,7 +639,7 @@ async fn correct(
     change_result(&state, &headers, id, move |result| {
         result
             .correct(target, body.correction)
-            .map(drop)
+            .map(|id| ResultChange::Correction { id, revoked: false })
             .map_err(correction_error)
     })
     .await
@@ -652,6 +679,10 @@ async fn revoke_correction(
     change_result(&state, &headers, id, move |result| {
         result
             .revoke_correction(correction)
+            .map(|()| ResultChange::Correction {
+                id: correction,
+                revoked: true,
+            })
             .map_err(correction_error)
     })
     .await
@@ -838,12 +869,17 @@ async fn delete(
     headers: HeaderMap,
     Path(id): Path<i64>,
 ) -> ApiResult<StatusCode> {
-    with_db(&state, &headers, true, move |db| {
-        if db.delete_result(ResultId(id)).map_err(internal)? {
-            Ok(StatusCode::NO_CONTENT)
-        } else {
-            Err(ApiError::Code(ErrorCode::UnknownResult))
+    with_giver(&state, &headers, true, move |db, giver| {
+        // One that cannot be read can still be deleted.
+        let saved = db.result(ResultId(id)).map_err(internal)?;
+        if !db.delete_result(ResultId(id)).map_err(internal)? {
+            return Err(ApiError::Code(ErrorCode::UnknownResult));
         }
+        if let Some(saved) = saved {
+            let deleted = command_log::on_result(&saved, ResultChange::Deleted, giver);
+            command_log::write(db, &deleted);
+        }
+        Ok(StatusCode::NO_CONTENT)
     })
     .await
 }
@@ -1189,6 +1225,78 @@ mod tests {
         let reply = f.call(Method::DELETE, &format!("{path}/9"), true).await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
         assert_eq!(reply.json(), json!({"error": "unknown_penalty"}));
+    }
+
+    #[tokio::test]
+    async fn changes_to_saved_results_are_logged_with_who_made_them() {
+        let f = fixture();
+        let id = f.save("run-a");
+        let path = format!("/api/results/{id}");
+        let penalty = json!({"lane": 1, "driver": 7, "name": "Cutting",
+                             "penalty": {"kind": "time", "time_ms": 5000}});
+        let correction = json!({"lane": 1, "driver": 7,
+                                "correction": {"kind": "adjust_laps", "laps": 1}});
+        f.post(&format!("{path}/penalties"), true, penalty).await;
+        f.call(Method::DELETE, &format!("{path}/penalties/0"), true)
+            .await;
+        // Refused: taken back already.
+        f.call(Method::DELETE, &format!("{path}/penalties/0"), true)
+            .await;
+        f.post(&format!("{path}/corrections"), true, correction)
+            .await;
+        f.call(Method::DELETE, &format!("{path}/corrections/0"), true)
+            .await;
+        // The result's own event log names them.
+        let reply = f.call(Method::GET, &path, false).await.json();
+        let events = reply["result"]["events"].as_array().unwrap();
+        assert_eq!(events.len(), 4);
+        for event in events {
+            assert_eq!(event["by"], json!({"name": "Anna"}));
+        }
+        f.call(Method::DELETE, &path, true).await;
+        f.call(Method::DELETE, &path, true).await;
+        // The log of commands outlives the result.
+        let page = f.db.lock().unwrap().command_log(None, 10).unwrap();
+        let commands: Vec<Value> = page
+            .entries
+            .iter()
+            .rev()
+            .map(|entry| serde_json::to_value(&entry.command).unwrap())
+            .collect();
+        let actions: Vec<_> = commands
+            .iter()
+            .map(|command| command["action"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            actions,
+            [
+                "give_penalty",
+                "revoke_penalty",
+                "correct",
+                "revoke_correction",
+                "delete_result"
+            ]
+        );
+        for command in &commands {
+            assert_eq!(command["by"], json!({"name": "Anna"}));
+            assert_eq!(command["run"]["id"], "run-a");
+            assert_eq!(command["run"]["result"], id);
+            assert_eq!(command["run"]["track"], "Home");
+        }
+        for command in &commands[..4] {
+            assert_eq!(
+                (&command["lane"], &command["driver"]),
+                (&json!(1), &json!("Anna"))
+            );
+        }
+        assert_eq!(
+            commands[1]["penalty"],
+            json!({"penalty": {"kind": "time", "time_ms": 5000}, "name": "Cutting"})
+        );
+        assert_eq!(
+            commands[2]["correction"],
+            json!({"kind": "adjust_laps", "laps": 1})
+        );
     }
 
     #[tokio::test]

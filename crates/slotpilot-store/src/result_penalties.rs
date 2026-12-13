@@ -246,6 +246,7 @@ impl RaceResult {
             speed_m_s: None,
             driver: None,
             device: None,
+            by: None,
         });
     }
 

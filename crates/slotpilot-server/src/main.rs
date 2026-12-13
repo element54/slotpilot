@@ -32,6 +32,8 @@ mod bytes;
 mod cli;
 mod clock_sync;
 mod command_api;
+mod command_log;
+mod command_log_api;
 mod compression;
 mod connector;
 mod connector_test;
@@ -96,12 +98,13 @@ use slotpilot_store::{Database, Photos, ProfileDir, db};
 use utoipa_axum::router::OpenApiRouter;
 
 use crate::api::websocket_credential;
-use crate::app::{App, error_json, report_problems};
+use crate::app::{App, Sender, error_json, report_problems};
 use crate::auth::{Auth, AuthError};
 use crate::backup_api::BackupState;
 use crate::browser::BrowserState;
 use crate::cli::Command;
 use crate::command_api::CommandState;
+use crate::command_log_api::CommandLogState;
 use crate::connector_test::{ConnectorTest, TestTiming};
 use crate::controller_log::ControllerLog;
 use crate::devices::DeviceGroup;
@@ -129,6 +132,9 @@ const LIGHTS_INTERVAL: Duration = Duration::from_millis(10);
 /// How often the devices' clocks are matched with their newest clock
 /// samples, also in setup, so they are matched before the start.
 const SYNC_INTERVAL: Duration = Duration::from_millis(250);
+
+/// How often expired entries of the log of commands are removed.
+const EXPIRE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 /// How long a shutdown waits for the answers under way and for the
 /// controller to close.
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(5);
@@ -413,6 +419,18 @@ async fn serve(
         }
     });
 
+    let log_app = app.clone();
+    tokio::spawn(async move {
+        // The first time at once, at the start of the service.
+        let mut interval = tokio::time::interval(EXPIRE_INTERVAL);
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            interval.tick().await;
+            let app = log_app.clone();
+            let _ = tokio::task::spawn_blocking(move || app.expire_command_log()).await;
+        }
+    });
+
     // The routes described in the API specification, which is made from
     // them.
     let described = OpenApiRouter::new()
@@ -431,6 +449,10 @@ async fn serve(
         .merge(command_api::router(CommandState {
             auth: auth.clone(),
             app: app.clone(),
+        }))
+        .merge(command_log_api::router(CommandLogState {
+            auth: auth.clone(),
+            db: db.clone(),
         }))
         .merge(roster_api::router(RosterState {
             auth: auth.clone(),
@@ -623,14 +645,14 @@ async fn serve_client(socket: &mut WebSocket, app: &App, auth: &Auth, token: Opt
             },
             message = socket.recv() => match message {
                 Some(Ok(Message::Text(text))) => {
-                    let role = match auth.caller(token) {
-                        Ok(caller) => caller.map(|caller| caller.role()),
+                    let caller = match auth.caller(token) {
+                        Ok(caller) => caller,
                         Err(error) => {
                             tracing::error!("cannot check the login: {error:?}");
                             None
                         }
                     };
-                    if let Err(code) = app.handle(&text, role)
+                    if let Err(code) = app.handle(&text, Sender::of(caller.as_ref()))
                         && socket.send(Message::Text(error_json(code).into())).await.is_err()
                     {
                         break;

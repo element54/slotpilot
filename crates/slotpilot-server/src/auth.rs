@@ -17,7 +17,9 @@ use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use sha2::{Digest, Sha256};
 use slotpilot_core::LockExt;
-use slotpilot_store::{ApiToken, Database, DbError, NewApiToken, Role, User, UserError};
+use slotpilot_store::{
+    ApiToken, CommandGiver, Database, DbError, NewApiToken, Role, User, UserError,
+};
 
 use crate::bytes::{hex, random_bytes};
 
@@ -250,6 +252,18 @@ impl Caller {
         match self {
             Caller::User(user) => user.role,
             Caller::Token(token) => token.role,
+        }
+    }
+
+    /// The name the logs keep for what the caller does.
+    pub fn giver(&self) -> CommandGiver {
+        let (name, token) = match self {
+            Caller::User(user) => (&user.name, false),
+            Caller::Token(token) => (&token.name, true),
+        };
+        CommandGiver {
+            name: name.clone(),
+            token,
         }
     }
 

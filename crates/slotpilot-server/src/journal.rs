@@ -9,7 +9,7 @@
 //! as JSON.
 
 use serde::{Deserialize, Serialize};
-use slotpilot_store::{PenaltySource, ResultEventKind};
+use slotpilot_store::{CommandGiver, PenaltySource, ResultEventKind};
 
 use crate::devices::DeviceId;
 use crate::protocol::{CorrectionDto, EntrantDto, LaneEntry, PenaltyDto, SessionKind, StartOrder};
@@ -41,6 +41,10 @@ pub enum JournalEntry {
         command: Command,
         at_ms: u64,
         utc: String,
+        /// Who gave it, for the event log; `None` without a login and in
+        /// journals written before commands named their giver.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<CommandGiver>,
     },
     Pass {
         lane: usize,
@@ -122,12 +126,20 @@ pub enum JournalEntry {
         name: Option<String>,
         source: PenaltySource,
         at_ms: u64,
+        /// Who gave it, for the event log; `None` without a login and in
+        /// journals written before commands named their giver.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<CommandGiver>,
     },
     /// Race control took penalty `id` (of heat `heat`) back.
     PenaltyRevoked {
         heat: Option<usize>,
         id: usize,
         at_ms: u64,
+        /// Who gave it, for the event log; `None` without a login and in
+        /// journals written before commands named their giver.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<CommandGiver>,
     },
     /// Race control corrected the laps of standings row `lane` (in heat
     /// `heat` of a race in heats).
@@ -136,18 +148,30 @@ pub enum JournalEntry {
         heat: Option<usize>,
         correction: CorrectionDto,
         at_ms: u64,
+        /// Who gave it, for the event log; `None` without a login and in
+        /// journals written before commands named their giver.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<CommandGiver>,
     },
     /// Race control took correction `id` (of heat `heat`) back.
     CorrectionRevoked {
         heat: Option<usize>,
         id: usize,
         at_ms: u64,
+        /// Who gave it, for the event log; `None` without a login and in
+        /// journals written before commands named their giver.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<CommandGiver>,
     },
     /// Race control handed the team car of `lane` to `driver`.
     DriverChange {
         lane: usize,
         driver: i64,
         at_ms: u64,
+        /// Who gave it, for the event log; `None` without a login and in
+        /// journals written before commands named their giver.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<CommandGiver>,
     },
     /// `kind` was logged for the run's event log on `lane` (from 0) or the
     /// whole race, about `device` if any: what replaying the other entries
@@ -159,6 +183,10 @@ pub enum JournalEntry {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         device: Option<DeviceId>,
         at_ms: u64,
+        /// Who gave it, for the event log; `None` without a login and in
+        /// journals written before commands named their giver.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<CommandGiver>,
     },
 }
 
@@ -180,11 +208,31 @@ mod tests {
             command: Command::EndRun,
             at_ms: 1_500,
             utc: "2026-12-06T14:00:00Z".into(),
+            by: None,
         };
         let json = serde_json::to_string(&entry).unwrap();
         assert_eq!(
             json,
             r#"{"type":"command","command":"end_run","at_ms":1500,"utc":"2026-12-06T14:00:00Z"}"#
+        );
+        assert_eq!(serde_json::from_str::<JournalEntry>(&json).unwrap(), entry);
+    }
+
+    #[test]
+    fn commands_name_who_gave_them() {
+        let entry = JournalEntry::PenaltyRevoked {
+            heat: None,
+            id: 2,
+            at_ms: 1_500,
+            by: Some(CommandGiver {
+                name: "Anna".into(),
+                token: false,
+            }),
+        };
+        let json = serde_json::to_string(&entry).unwrap();
+        assert_eq!(
+            json,
+            r#"{"type":"penalty_revoked","heat":null,"id":2,"at_ms":1500,"by":{"name":"Anna"}}"#
         );
         assert_eq!(serde_json::from_str::<JournalEntry>(&json).unwrap(), entry);
     }
@@ -211,6 +259,7 @@ mod tests {
                 lane: None,
                 device: None,
                 at_ms: 7_000,
+                by: None,
             }
         );
         let chaos: JournalEntry =

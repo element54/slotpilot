@@ -146,7 +146,7 @@ CREATE TABLE device_keys_pending (
 /// Schema changes in order, one SQL batch each, the first making the
 /// tables. Each is applied once and counted in `PRAGMA user_version`. Only
 /// ever append to this list.
-const MIGRATIONS: &[&str] = &[SCHEMA, TRACK_DEVICE_PINS];
+const MIGRATIONS: &[&str] = &[SCHEMA, TRACK_DEVICE_PINS, COMMAND_LOG];
 
 /// Which device each device of a track profile connected to last.
 const TRACK_DEVICE_PINS: &str = "
@@ -156,6 +156,16 @@ CREATE TABLE track_device_pins (
     device_id TEXT NOT NULL,
     PRIMARY KEY (track_id, device)
 ) STRICT;
+";
+
+/// Who gave which command of race control when; `command` is JSON.
+const COMMAND_LOG: &str = "
+CREATE TABLE command_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    command TEXT NOT NULL
+) STRICT;
+CREATE INDEX command_log_at ON command_log (at);
 ";
 
 /// How long to wait for another process (e.g. the command line next to the

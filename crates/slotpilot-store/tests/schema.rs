@@ -1163,6 +1163,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 speed_m_s: None,
                 driver: Some(2),
                 device: None,
+                by: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Chaos,
@@ -1183,6 +1184,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                     id: slotpilot_store::DeviceId::new("relays").unwrap(),
                     name: "Relay board".into(),
                 }),
+                by: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Countdown,
@@ -1200,6 +1202,10 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 speed_m_s: None,
                 driver: None,
                 device: None,
+                by: Some(slotpilot_store::CommandGiver {
+                    name: "Overlay".into(),
+                    token: true,
+                }),
             },
             ResultEvent {
                 kind: ResultEventKind::Pass,
@@ -1217,6 +1223,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 speed_m_s: None,
                 driver: None,
                 device: None,
+                by: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Finished,
@@ -1234,6 +1241,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 speed_m_s: None,
                 driver: None,
                 device: None,
+                by: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Refuel,
@@ -1251,6 +1259,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 speed_m_s: None,
                 driver: None,
                 device: None,
+                by: None,
             },
         ],
         penalties: Vec::new(),

@@ -18,6 +18,7 @@ const BROWSER_START_KEY: &str = "browser_start";
 const SPEECH_KEY: &str = "speech";
 const CORS_ORIGINS_KEY: &str = "cors_origins";
 const CERTIFICATE_DESIGN_KEY: &str = "certificate_design";
+const COMMAND_LOG_DAYS_KEY: &str = "command_log_days";
 const FIRMWARE_UPDATE_KEY: &str = "firmware_update";
 /// The sessions with OSRP devices by link; the single session kept before
 /// (`osrp_session`) is no longer read.
@@ -204,6 +205,19 @@ impl Database {
         self.set_setting(CERTIFICATE_DESIGN_KEY, design.as_str())
     }
 
+    /// How many days the entries of the command log are kept; `None`:
+    /// forever, unless set or if what is stored cannot be read.
+    pub fn command_log_days(&self) -> Result<Option<u32>, DbError> {
+        Ok(self
+            .setting(COMMAND_LOG_DAYS_KEY)?
+            .and_then(|value| value.parse().ok())
+            .filter(|&days| days > 0))
+    }
+
+    pub fn set_command_log_days(&mut self, days: Option<u32>) -> Result<(), DbError> {
+        self.set_setting(COMMAND_LOG_DAYS_KEY, &days.unwrap_or(0).to_string())
+    }
+
     /// The firmware update last begun, as the service keeps it (JSON), so
     /// that it survives a restart of the service.
     pub fn firmware_update(&self) -> Result<Option<String>, DbError> {
@@ -326,6 +340,21 @@ mod tests {
         assert_eq!(db.cors_origins().unwrap(), origins);
         db.set_setting(CORS_ORIGINS_KEY, "not json").unwrap();
         assert!(db.cors_origins().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_command_log_is_kept_forever_until_a_time_is_set() {
+        let mut db = Database::open_in_memory().unwrap();
+        assert_eq!(db.command_log_days().unwrap(), None);
+        db.set_command_log_days(Some(90)).unwrap();
+        assert_eq!(db.command_log_days().unwrap(), Some(90));
+        db.set_command_log_days(None).unwrap();
+        assert_eq!(db.command_log_days().unwrap(), None);
+        // Never removes anything for a value that cannot be read.
+        for value in ["soon", "0", "-1"] {
+            db.set_setting(COMMAND_LOG_DAYS_KEY, value).unwrap();
+            assert_eq!(db.command_log_days().unwrap(), None, "{value}");
+        }
     }
 
     #[test]

@@ -1980,6 +1980,197 @@
           }
         ]
       },
+      "CommandAction": {
+        "description": "What was done.",
+        "enum": [
+          "start",
+          "pause",
+          "chaos",
+          "resume",
+          "end",
+          "end_run",
+          "discard_heat",
+          "discard",
+          "restart",
+          "recover_run",
+          "discard_recovery",
+          "change_driver",
+          "give_penalty",
+          "revoke_penalty",
+          "correct",
+          "revoke_correction",
+          "delete_result"
+        ],
+        "type": "string"
+      },
+      "CommandGiver": {
+        "additionalProperties": false,
+        "description": "Who gave a command: a user, or a program with an API token, by the name\nit had then.",
+        "properties": {
+          "name": {
+            "description": "The name of the user, or of the API token.",
+            "type": "string"
+          },
+          "token": {
+            "default": false,
+            "description": "The command came with an API token, whose name it is.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "CommandLogEntry": {
+        "description": "An entry of the log.",
+        "properties": {
+          "at": {
+            "description": "When, in Unix seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "command": {
+            "$ref": "#/components/schemas/LoggedCommand"
+          },
+          "id": {
+            "description": "Higher for every later entry.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "command"
+        ],
+        "type": "object"
+      },
+      "CommandLogPage": {
+        "description": "Some entries of the log, newest first.",
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/CommandLogEntry"
+            },
+            "type": "array"
+          },
+          "older": {
+            "description": "What to give as `before` for the next older entries; `null` when\nthere are none.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "entries",
+          "older"
+        ],
+        "type": "object"
+      },
+      "CommandLogSettings": {
+        "additionalProperties": false,
+        "description": "How long the log of commands is kept.",
+        "properties": {
+          "keep_days": {
+            "description": "Entries are removed after this many days, 1 to 3650; `null`: never.",
+            "format": "int32",
+            "maximum": 3650,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "keep_days"
+        ],
+        "type": "object"
+      },
+      "CommandPenalty": {
+        "description": "A penalty given or taken back.",
+        "properties": {
+          "name": {
+            "description": "What it was for, e.g. the name of the catalog entry.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "penalty": {
+            "$ref": "#/components/schemas/ResultPenaltyKind"
+          }
+        },
+        "required": [
+          "penalty",
+          "name"
+        ],
+        "type": "object"
+      },
+      "CommandRun": {
+        "description": "The run or saved result a command was about.",
+        "properties": {
+          "heat": {
+            "description": "The heat of a race in heats, counting from 1, if it was about one.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The run's id, which its results carry; `null` while the start\nlights count down to it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ResultKind"
+          },
+          "mini": {
+            "description": "A mini race, set up without a race profile.",
+            "type": "boolean"
+          },
+          "race_profile": {
+            "description": "The race profile's name; empty for a mini race.",
+            "type": "string"
+          },
+          "result": {
+            "description": "The saved result, for what was done to one; it may be deleted\nsince.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "started_at": {
+            "description": "When the run began, in UTC (RFC 3339).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "track": {
+            "description": "The track profile's name; empty if it has none.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "result",
+          "kind",
+          "mini",
+          "heat",
+          "started_at",
+          "track",
+          "race_profile"
+        ],
+        "type": "object"
+      },
       "ConnectorTestStart": {
         "additionalProperties": false,
         "description": "The connector to test, as a page sends it: the connection as a track\nprofile's device names it, optionally which device of the track profile\nit is, and whether raw bytes are logged. An OSRP device's\nwatchdog time is used as the race's connection uses it, and the\nsimulator plays what its options say. An OSRP device's pins are set up\nat first as what each can be, then as chosen\n(`PUT /api/diagnostics/connector/pins`).",
@@ -4659,6 +4850,83 @@
           }
         ]
       },
+      "LoggedCommand": {
+        "description": "A command that took effect.",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/CommandAction"
+          },
+          "by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CommandGiver",
+                "description": "Who gave it; `null` for a command without a login (chaos)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "correction": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ResultCorrectionKind",
+                "description": "The correction made or taken back."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "driver": {
+            "description": "The name of the driver it was about; for a driver change the one\nwho took over.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lane": {
+            "description": "The lane it was about, counting from 1.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "penalty": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CommandPenalty",
+                "description": "The penalty given or taken back."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "run": {
+            "$ref": "#/components/schemas/CommandRun"
+          },
+          "team": {
+            "description": "The name of the team it was about, if a team drove.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "by",
+          "action",
+          "run",
+          "lane",
+          "driver",
+          "team",
+          "penalty",
+          "correction"
+        ],
+        "type": "object"
+      },
       "LoginSettings": {
         "additionalProperties": false,
         "description": "Service settings for administrators: `GET` and `PUT /api/settings`.",
@@ -7272,6 +7540,24 @@
           "at_s": {
             "description": "The race clock when it happened: since the start of the run, of the heat or of the qualifying run; negative before the start, e.g. while the start lights count down.",
             "type": "number"
+          },
+          "by": {
+            "additionalProperties": false,
+            "description": "Who gave the command the event is about (start, pause, resume, end, discarded, restarted, heat_discarded, countdown, countdown_aborted, driver_change, penalty, penalty_revoked, correction, correction_revoked): the name the user, or with token the API token, had then. Missing for events no command made and for commands without a login (chaos).",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "token": {
+                "default": false,
+                "description": "The command came with an API token, whose name it is.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
           },
           "correction": {
             "description": "Only for correction and correction_revoked: the id of the correction in corrections.",
@@ -12247,6 +12533,134 @@
           "cars"
         ],
         "x-stability": "stable"
+      }
+    },
+    "/api/command-log": {
+      "get": {
+        "description": "Who gave which of race control's commands when: starting, pausing and\nending runs, throwing them away, chaos, penalties and corrections,\nduring a run and in saved results, and deleting results; each with the\nrun it was about. Only commands that took effect. Entries outlive the\nrun, result and user they name. Newest first, in pages: `older` of one\npage is `before` of the next.\n\nRole: race control.",
+        "operationId": "listCommandLog",
+        "parameters": [
+          {
+            "description": "Only entries before the one with this id",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many entries at most, 100 unless given, no more than 500",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandLogPage"
+                }
+              }
+            },
+            "description": "The entries"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "A parameter that is no number (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read the log of commands",
+        "tags": [
+          "race"
+        ],
+        "x-stability": "experimental"
       }
     },
     "/api/commands": {
@@ -21666,6 +22080,201 @@
         "x-stability": "experimental"
       }
     },
+    "/api/settings/command-log": {
+      "get": {
+        "description": "Role: administrator.",
+        "operationId": "getCommandLogSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandLogSettings"
+                }
+              }
+            },
+            "description": "The settings"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read how long the log of commands is kept",
+        "tags": [
+          "settings"
+        ],
+        "x-stability": "experimental"
+      },
+      "put": {
+        "description": "Entries older than that are removed at once, and later ones once they\nare.\n\nRole: administrator.",
+        "operationId": "setCommandLogSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandLogSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandLogSettings"
+                }
+              }
+            },
+            "description": "The settings as saved"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON, or days out of range (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Change how long the log of commands is kept",
+        "tags": [
+          "settings"
+        ],
+        "x-stability": "experimental"
+      }
+    },
     "/api/settings/cors": {
       "get": {
         "description": "The origins whose pages may call every endpoint with an API token. Not\nwith an API token (`login_only`).\n\nRole: administrator.",
@@ -26046,7 +26655,7 @@
       "name": "run"
     },
     {
-      "description": "Race control's commands: starting, pausing and ending runs, setting up the next one, penalties, lap corrections, the simulator; and chaos, which anyone may call",
+      "description": "Race control's commands: starting, pausing and ending runs, setting up the next one, penalties, lap corrections, the simulator; and chaos, which anyone may call; and the log of who gave which",
       "name": "race"
     },
     {
@@ -26090,7 +26699,7 @@
       "name": "service"
     },
     {
-      "description": "Settings of the service: logins, the browser opened at the start, speech output, the design of certificates",
+      "description": "Settings of the service: logins, the browser opened at the start, speech output, the design of certificates, how long the log of commands is kept",
       "name": "settings"
     }
   ]

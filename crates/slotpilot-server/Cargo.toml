@@ -46,6 +46,7 @@ utoipa-axum.workspace = true
 utoipa-swagger-ui.workspace = true
 
 [dev-dependencies]
+rusqlite.workspace = true
 jsonschema.workspace = true
 slotpilot-cc-legacy = { workspace = true, features = ["fake"] }
 slotpilot-cc-osrp = { workspace = true, features = ["fake"] }

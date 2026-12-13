@@ -2285,6 +2285,7 @@ dependencies = [
  "md-5",
  "memory-stats",
  "qrcode",
+ "rusqlite",
  "rust-embed",
  "serde",
  "serde_json",

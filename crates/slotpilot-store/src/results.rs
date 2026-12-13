@@ -14,6 +14,7 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::certificates::{CertificateTexts, parse_texts};
+use crate::command_log::CommandGiver;
 use crate::db::{Database, DbError};
 use crate::profile::DeviceId;
 use crate::result_corrections::ResultCorrection;
@@ -480,6 +481,35 @@ pub struct ResultEvent {
     /// connection was lost or restored, or the one that reported a pass.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<ResultDevice>,
+    /// Who gave the command the event is about; missing for an event no
+    /// command made, and for one without a login (chaos).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<CommandGiver>,
+}
+
+impl ResultEventKind {
+    /// Whether race control's commands make it, so the event names who
+    /// gave the command; a chaos input, a lost connection or the race
+    /// profile may make some of them too, which then name nobody.
+    pub fn is_command(self) -> bool {
+        matches!(
+            self,
+            Self::Start
+                | Self::Pause
+                | Self::Resume
+                | Self::End
+                | Self::Discarded
+                | Self::Restarted
+                | Self::HeatDiscarded
+                | Self::Countdown
+                | Self::CountdownAborted
+                | Self::DriverChange
+                | Self::Penalty
+                | Self::PenaltyRevoked
+                | Self::Correction
+                | Self::CorrectionRevoked
+        )
+    }
 }
 
 /// A device of the track profile, as a result's event names it.
@@ -786,7 +816,9 @@ impl RaceResult {
     }
 
     /// The race events as CSV for spreadsheets: a header row, then one row
-    /// per event in the order they are kept, with the driver of the lane.
+    /// per event in the order they are kept, with the driver of the lane
+    /// and who gave the command (`by_token`: whether that is the name of an
+    /// API token).
     /// Times in seconds with a decimal point; empty cells for values not
     /// given.
     pub fn events_csv(&self) -> String {
@@ -804,6 +836,8 @@ impl RaceResult {
             "penalty",
             "sector",
             "speed_m_s",
+            "by",
+            "by_token",
         ]
         .iter()
         .map(|name| (*name).to_owned())
@@ -831,6 +865,11 @@ impl RaceResult {
                 optional(event.penalty),
                 optional(event.sector),
                 optional(event.speed_m_s.map(seconds)),
+                event
+                    .by
+                    .as_ref()
+                    .map_or_else(String::new, |by| by.name.clone()),
+                optional(event.by.as_ref().map(|by| by.token)),
             ];
             csv.push_str(&csv_row(&row));
         }
@@ -994,6 +1033,7 @@ pub(crate) mod tests {
                     speed_m_s: None,
                     driver: None,
                     device: None,
+                    by: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Countdown,
@@ -1011,6 +1051,10 @@ pub(crate) mod tests {
                     speed_m_s: None,
                     driver: None,
                     device: None,
+                    by: Some(CommandGiver {
+                        name: "Overlay".to_owned(),
+                        token: true,
+                    }),
                 },
                 ResultEvent {
                     kind: ResultEventKind::PersonalBest,
@@ -1028,6 +1072,7 @@ pub(crate) mod tests {
                     speed_m_s: None,
                     driver: None,
                     device: None,
+                    by: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Pass,
@@ -1045,6 +1090,7 @@ pub(crate) mod tests {
                     speed_m_s: None,
                     driver: None,
                     device: None,
+                    by: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Pass,
@@ -1062,6 +1108,7 @@ pub(crate) mod tests {
                     speed_m_s: None,
                     driver: None,
                     device: None,
+                    by: None,
                 },
             ],
             penalties: Vec::new(),
@@ -1187,6 +1234,17 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn an_event_names_who_gave_its_command() {
+        let json: serde_json::Value = serde_json::from_str(&sample().to_json()).unwrap();
+        assert_eq!(
+            json["events"][1]["by"],
+            serde_json::json!({"name": "Overlay", "token": true})
+        );
+        // Events no command made, and those of older results, have no `by`.
+        assert!(json["events"][4].get("by").is_none());
+    }
+
+    #[test]
     fn writes_the_events_as_csv_with_the_driver_of_each_lane() {
         let mut result = sample();
         result.events.push(ResultEvent {
@@ -1205,6 +1263,7 @@ pub(crate) mod tests {
             speed_m_s: None,
             driver: None,
             device: None,
+            by: None,
         });
         result.events.push(ResultEvent {
             kind: ResultEventKind::Speed,
@@ -1216,21 +1275,21 @@ pub(crate) mod tests {
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert_eq!(
             lines[0],
-            "at_s,kind,lane,driver,lap,pass,time_s,duration_s,position,place,penalty,sector,speed_m_s"
+            "at_s,kind,lane,driver,lap,pass,time_s,duration_s,position,place,penalty,sector,speed_m_s,by,by_token"
         );
-        assert_eq!(lines[1], "3.200,chaos,1,,1,,,12.500,,,,,");
-        assert_eq!(lines[2], "-6.250,countdown,,,0,,,,,,,,");
+        assert_eq!(lines[1], "3.200,chaos,1,,1,,,12.500,,,,,,,");
+        assert_eq!(lines[2], "-6.250,countdown,,,0,,,,,,,,,Overlay,true");
         assert_eq!(
             lines[3],
-            "8.100,personal_best,2,\"Anna, \"\"the fast\"\"\",2,,4.000,,,,,,"
+            "8.100,personal_best,2,\"Anna, \"\"the fast\"\"\",2,,4.000,,,,,,,,"
         );
         assert_eq!(
             lines[4],
-            "8.100,pass,2,\"Anna, \"\"the fast\"\"\",2,lap,4.000,,,,,,"
+            "8.100,pass,2,\"Anna, \"\"the fast\"\"\",2,lap,4.000,,,,,,,,"
         );
-        assert_eq!(lines[5], "8.900,pass,1,,1,too_soon,,,,,,,");
-        assert_eq!(lines[6], "9.400,sector,1,,1,,,,,,,2,");
-        assert_eq!(lines[7], "9.400,speed,1,,1,,,,,,,,4.250");
+        assert_eq!(lines[5], "8.900,pass,1,,1,too_soon,,,,,,,,,");
+        assert_eq!(lines[6], "9.400,sector,1,,1,,,,,,,2,,,");
+        assert_eq!(lines[7], "9.400,speed,1,,1,,,,,,,,4.250,,");
         assert_eq!(lines[8], "");
     }
 
@@ -1254,6 +1313,7 @@ pub(crate) mod tests {
                 speed_m_s: None,
                 driver: None,
                 device: None,
+                by: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Refuel,
@@ -1271,6 +1331,7 @@ pub(crate) mod tests {
                 speed_m_s: None,
                 driver: None,
                 device: None,
+                by: None,
             },
         ];
         let json: serde_json::Value = serde_json::from_str(&result.to_json()).unwrap();
@@ -1283,7 +1344,7 @@ pub(crate) mod tests {
         assert!(json["events"][0].get("place").is_none());
         let csv = result.events_csv();
         let lines: Vec<&str> = csv.split("\r\n").collect();
-        assert_eq!(lines[2], "20.000,refuel,1,,4,,,3.500,,zone,,,");
+        assert_eq!(lines[2], "20.000,refuel,1,,4,,,3.500,,zone,,,,,");
     }
 
     #[test]

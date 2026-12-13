@@ -247,6 +247,33 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/command-log': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read the log of commands
+     * @description Who gave which of race control's commands when: starting, pausing and
+     *     ending runs, throwing them away, chaos, penalties and corrections,
+     *     during a run and in saved results, and deleting results; each with the
+     *     run it was about. Only commands that took effect. Entries outlive the
+     *     run, result and user they name. Newest first, in pages: `older` of one
+     *     page is `before` of the next.
+     *
+     *     Role: race control.
+     */
+    get: operations['listCommandLog'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/commands': {
     parameters: {
       query?: never;
@@ -1784,6 +1811,33 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/settings/command-log': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read how long the log of commands is kept
+     * @description Role: administrator.
+     */
+    get: operations['getCommandLogSettings'];
+    /**
+     * Change how long the log of commands is kept
+     * @description Entries older than that are removed at once, and later ones once they
+     *     are.
+     *
+     *     Role: administrator.
+     */
+    put: operations['setCommandLogSettings'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/settings/cors': {
     parameters: {
       query?: never;
@@ -3022,6 +3076,104 @@ export interface components {
           type: 'revoke_correction';
         };
     /**
+     * @description What was done.
+     * @enum {string}
+     */
+    CommandAction:
+      | 'start'
+      | 'pause'
+      | 'chaos'
+      | 'resume'
+      | 'end'
+      | 'end_run'
+      | 'discard_heat'
+      | 'discard'
+      | 'restart'
+      | 'recover_run'
+      | 'discard_recovery'
+      | 'change_driver'
+      | 'give_penalty'
+      | 'revoke_penalty'
+      | 'correct'
+      | 'revoke_correction'
+      | 'delete_result';
+    /**
+     * @description Who gave a command: a user, or a program with an API token, by the name
+     *     it had then.
+     */
+    CommandGiver: {
+      /** @description The name of the user, or of the API token. */
+      name: string;
+      /**
+       * @description The command came with an API token, whose name it is.
+       * @default false
+       */
+      token?: boolean;
+    };
+    /** @description An entry of the log. */
+    CommandLogEntry: {
+      /**
+       * Format: int64
+       * @description When, in Unix seconds.
+       */
+      at: number;
+      command: components['schemas']['LoggedCommand'];
+      /**
+       * Format: int64
+       * @description Higher for every later entry.
+       */
+      id: number;
+    };
+    /** @description Some entries of the log, newest first. */
+    CommandLogPage: {
+      entries: components['schemas']['CommandLogEntry'][];
+      /**
+       * Format: int64
+       * @description What to give as `before` for the next older entries; `null` when
+       *     there are none.
+       */
+      older: number | null;
+    };
+    /** @description How long the log of commands is kept. */
+    CommandLogSettings: {
+      /**
+       * Format: int32
+       * @description Entries are removed after this many days, 1 to 3650; `null`: never.
+       */
+      keep_days: number | null;
+    };
+    /** @description A penalty given or taken back. */
+    CommandPenalty: {
+      /** @description What it was for, e.g. the name of the catalog entry. */
+      name: string | null;
+      penalty: components['schemas']['ResultPenaltyKind'];
+    };
+    /** @description The run or saved result a command was about. */
+    CommandRun: {
+      /** @description The heat of a race in heats, counting from 1, if it was about one. */
+      heat: number | null;
+      /**
+       * @description The run's id, which its results carry; `null` while the start
+       *     lights count down to it.
+       */
+      id: string | null;
+      kind: components['schemas']['ResultKind'];
+      /** @description A mini race, set up without a race profile. */
+      mini: boolean;
+      /** @description The race profile's name; empty for a mini race. */
+      race_profile: string;
+      /**
+       * Format: int64
+       * @description The saved result, for what was done to one; it may be deleted
+       *     since.
+       */
+      result: number | null;
+      /** @description When the run began, in UTC (RFC 3339). */
+      started_at: string | null;
+      /** @description The track profile's name; empty if it has none. */
+      track: string;
+    };
+    /**
      * @description The connector to test, as a page sends it: the connection as a track
      *     profile's device names it, optionally which device of the track profile
      *     it is, and whether raw bytes are logged. An OSRP device's
@@ -4222,6 +4374,23 @@ export interface components {
           /** @enum {string} */
           kind: 'pins_changed';
         };
+    /** @description A command that took effect. */
+    LoggedCommand: {
+      action: components['schemas']['CommandAction'];
+      by: components['schemas']['CommandGiver'] | null;
+      correction: components['schemas']['ResultCorrectionKind'] | null;
+      /**
+       * @description The name of the driver it was about; for a driver change the one
+       *     who took over.
+       */
+      driver: string | null;
+      /** @description The lane it was about, counting from 1. */
+      lane: number | null;
+      penalty: components['schemas']['CommandPenalty'] | null;
+      run: components['schemas']['CommandRun'];
+      /** @description The name of the team it was about, if a team drove. */
+      team: string | null;
+    };
     /** @description Service settings for administrators: `GET` and `PUT /api/settings`. */
     LoginSettings: {
       /**
@@ -5078,6 +5247,15 @@ export interface components {
     RaceResultEvent: {
       /** @description The race clock when it happened: since the start of the run, of the heat or of the qualifying run; negative before the start, e.g. while the start lights count down. */
       at_s: number;
+      /** @description Who gave the command the event is about (start, pause, resume, end, discarded, restarted, heat_discarded, countdown, countdown_aborted, driver_change, penalty, penalty_revoked, correction, correction_revoked): the name the user, or with token the API token, had then. Missing for events no command made and for commands without a login (chaos). */
+      by?: {
+        name: string;
+        /**
+         * @description The command came with an API token, whose name it is.
+         * @default false
+         */
+        token?: boolean;
+      };
       /** @description Only for correction and correction_revoked: the id of the correction in corrections. */
       correction?: number;
       /** @description The device of the track profile the event is about, e.g. one whose connection was lost or restored, or the one that reported a pass, a speed or a refuel point: its id and its name when the run was driven. */
@@ -7137,6 +7315,70 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'unknown_car';
+          };
+        };
+      };
+    };
+  };
+  listCommandLog: {
+    parameters: {
+      query?: {
+        /** @description Only entries before the one with this id */
+        before?: number;
+        /** @description How many entries at most, 100 unless given, no more than 500 */
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The entries */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CommandLogPage'];
+        };
+      };
+      /** @description A parameter that is no number (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
           };
         };
       };
@@ -12322,6 +12564,116 @@ export interface operations {
         };
       };
       /** @description Not the expected JSON, e.g. an unknown design (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  getCommandLogSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The settings */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CommandLogSettings'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  setCommandLogSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CommandLogSettings'];
+      };
+    };
+    responses: {
+      /** @description The settings as saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CommandLogSettings'];
+        };
+      };
+      /** @description Not the expected JSON, or days out of range (`bad_request`) */
       400: {
         headers: {
           [name: string]: unknown;
