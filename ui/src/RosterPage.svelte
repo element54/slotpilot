@@ -2,9 +2,12 @@
   import { changeThenReload } from './lib/change';
   import { confirmDialog } from './lib/confirm';
   import ClashList from './ClashList.svelte';
+  import ComboBox from './ComboBox.svelte';
   import DataTable from './DataTable.svelte';
   import ScaleInput from './ScaleInput.svelte';
   import { formatScale } from './lib/scale';
+  import { carClasses, carMakers, carModels, matchingValues } from './lib/carChoice';
+  import type { ComboOption } from './lib/combo';
   import {
     MAX_PHOTO_BYTES,
     rosterExportUrl,
@@ -82,6 +85,13 @@
 
   let editingCar = $state<number | null>(null);
   let car = $state<CarInput>(emptyCar());
+
+  /** What the car form suggests for maker and class: the values the cars
+   * already use (the models follow the maker typed, in the field). */
+  const makers = $derived(carMakers(cars));
+  const classes = $derived(carClasses(cars));
+  const usedOptions = (values: string[], query: string): ComboOption[] =>
+    matchingValues(values, query).map((value) => ({ value, text: value }));
 
   /** Whether the lists came from the service, so a form can be filled. */
   let loaded = $state(false);
@@ -527,18 +537,26 @@
     <div class="pair">
       <label>
         <span>{t('car.maker')}</span>
-        <input
-          value={car.maker ?? ''}
-          oninput={(e) => (car.maker = e.currentTarget.value)}
-          autocomplete="off"
+        <ComboBox
+          bind:value={() => car.maker ?? '', (value) => (car.maker = value)}
+          id="car-maker"
+          options={(query) => usedOptions(makers, query)}
+          filters
+          note={t('car.used_none')}
+          listLabel={t('car.makers_used')}
+          buttonLabel={t('car.makers_show')}
         />
       </label>
       <label>
         <span>{t('car.model')}</span>
-        <input
-          value={car.model ?? ''}
-          oninput={(e) => (car.model = e.currentTarget.value)}
-          autocomplete="off"
+        <ComboBox
+          bind:value={() => car.model ?? '', (value) => (car.model = value)}
+          id="car-model"
+          options={(query) => usedOptions(carModels(cars, car.maker), query)}
+          filters
+          note={t('car.used_none')}
+          listLabel={t('car.models_used')}
+          buttonLabel={t('car.models_show')}
         />
       </label>
     </div>
@@ -549,11 +567,15 @@
       </label>
       <label>
         <span>{t('car.class')}</span>
-        <input
-          value={car.class ?? ''}
-          oninput={(e) => (car.class = e.currentTarget.value)}
+        <ComboBox
+          bind:value={() => car.class ?? '', (value) => (car.class = value)}
+          id="car-class"
+          options={(query) => usedOptions(classes, query)}
+          filters
+          note={t('car.used_none')}
+          listLabel={t('car.classes_used')}
+          buttonLabel={t('car.classes_show')}
           placeholder="GT3"
-          autocomplete="off"
         />
       </label>
     </div>
