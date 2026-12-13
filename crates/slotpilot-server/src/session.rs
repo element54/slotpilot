@@ -23,10 +23,10 @@ use slotpilot_core::{
 };
 use slotpilot_store::{
     ChangePlan, ChangeProcedure, ChaosKind, DriverChangeSettings, FalseStart, LaneRefuel, MiniRace,
-    PassStatus, PenaltySource, PitExcess, QualifyingStyle, RaceProfile, RaceResult, RefuelPlace,
-    ResultCorrection, ResultCorrectionKind, ResultDriver, ResultEventKind, ResultKind,
-    ResultLength, ResultPenalty, ResultPenaltyKind, ResultPenaltyStatus, ResultProfile, RuleBreach,
-    StartLight, TrackProfile,
+    OnFailure, PassStatus, PenaltySource, PitExcess, QualifyingStyle, RaceProfile, RaceResult,
+    RefuelPlace, ResultCorrection, ResultCorrectionKind, ResultDevice, ResultDriver,
+    ResultEventKind, ResultKind, ResultLength, ResultPenalty, ResultPenaltyKind,
+    ResultPenaltyStatus, ResultProfile, RuleBreach, StartLight, TrackProfile,
 };
 
 use crate::protocol::{
@@ -273,9 +273,10 @@ pub struct Session {
     /// The race clock when each correction of the run was made, by heat
     /// (in a race in heats) and id.
     correction_at: HashMap<PenaltyKey, u64>,
-    /// The chaos switches that are on, by lane (`None`: one without a
-    /// lane); as the controller reported them since it connected.
-    chaos_switches: Vec<Option<usize>>,
+    /// The chaos switches that are on, by device and lane (`None`: one
+    /// without a lane); as each device reported them since it connected.
+    /// A lost device's stay on until it connects again.
+    chaos_switches: Vec<(DeviceId, Option<usize>)>,
     /// Whether a chaos switch made the pause under way, so switching the
     /// last one off resumes.
     switch_paused: bool,
@@ -464,7 +465,7 @@ impl Session {
 
     /// The time on the race clock: the main device's, shifted after a
     /// recovery.
-    fn now(&self) -> Timestamp {
+    pub fn now(&self) -> Timestamp {
         self.shifted(self.devices.now())
     }
 
@@ -662,13 +663,17 @@ impl Session {
                     last = last.max(at);
                     self.apply_event(TrackEvent::RefuelExit { lane: *lane, at });
                 }
-                JournalEntry::Chaos { lane, at_ms } => {
+                JournalEntry::Chaos {
+                    lane,
+                    at_ms,
+                    device,
+                } => {
                     let at = Timestamp::from_millis(*at_ms);
-                    self.say(AnnouncementDto::ChaosCalled { lane: *lane }, at);
+                    self.say_by(AnnouncementDto::ChaosCalled { lane: *lane }, at, *device);
                 }
-                JournalEntry::ConnectionLost { at_ms } => {
+                JournalEntry::ConnectionLost { at_ms, device } => {
                     let at = Timestamp::from_millis(*at_ms);
-                    self.say(AnnouncementDto::ConnectionLost, at);
+                    self.say_by(AnnouncementDto::ConnectionLost, at, *device);
                 }
                 JournalEntry::Penalty {
                     lane,
@@ -713,11 +718,17 @@ impl Session {
                     last = last.max(at);
                     let _ = self.change_driver_at(*lane, *driver, at);
                 }
-                JournalEntry::Logged { kind, lane, at_ms } => {
+                JournalEntry::Logged {
+                    kind,
+                    lane,
+                    device,
+                    at_ms,
+                } => {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);
                     let moment = self.log_moment(at);
-                    self.log.note(*kind, *lane, &moment);
+                    let device = device.and_then(|id| self.result_device(id));
+                    self.log.note_device(*kind, *lane, device, &moment);
                 }
             }
         }
@@ -2181,6 +2192,12 @@ impl Session {
     /// Queues a race event for the browsers that happened at `at` on the
     /// race clock, and keeps it for the analysis.
     fn say(&mut self, event: AnnouncementDto, at: Timestamp) {
+        self.say_by(event, at, None);
+    }
+
+    /// Announces `event` at `at`, caused by device `device` if any, which
+    /// the log names: a chaos input or a lost connection.
+    fn say_by(&mut self, event: AnnouncementDto, at: Timestamp, device: Option<DeviceId>) {
         if RunLog::wants(&event) {
             // A chaos button or a lost connection may also call off the
             // countdown to a start.
@@ -2191,7 +2208,8 @@ impl Session {
                 _ => self.run.is_some().then(|| self.moment(at)),
             };
             if let Some(moment) = moment {
-                self.log.announced(&event, &moment);
+                let device = device.and_then(|id| self.result_device(id));
+                self.log.announced(&event, device, &moment);
             }
         }
         self.announcements.push(event);
@@ -2218,15 +2236,48 @@ impl Session {
         at: Timestamp,
         journaled: bool,
     ) {
+        self.log_device_event(kind, lane, None, at, journaled);
+    }
+
+    /// Logs `kind` as [`Self::log_event`] does, about device `device` of
+    /// the track profile if any.
+    fn log_device_event(
+        &mut self,
+        kind: ResultEventKind,
+        lane: Option<usize>,
+        device: Option<DeviceId>,
+        at: Timestamp,
+        journaled: bool,
+    ) {
         let moment = self.log_moment(at);
-        self.log.note(kind, lane, &moment);
+        let named = device.and_then(|id| self.result_device(id));
+        self.log.note_device(kind, lane, named, &moment);
         if self.run.is_none() || journaled {
             self.journal_or_hold(JournalEntry::Logged {
                 kind,
                 lane,
+                device,
                 at_ms: at.as_millis(),
             });
         }
+    }
+
+    /// Device `id` of the chosen track profile as the run's events name
+    /// it; `None` for one the profile does not have.
+    fn result_device(&self, id: DeviceId) -> Option<ResultDevice> {
+        self.track.device(id).map(|device| ResultDevice {
+            id,
+            name: device.name.clone(),
+        })
+    }
+
+    /// Whether losing device `id` pauses the race: the main device always
+    /// does, another as its profile says. A device the chosen track
+    /// profile does not have pauses, to be safe.
+    fn pauses_on_failure(&self, id: DeviceId) -> bool {
+        self.track
+            .device(id)
+            .is_none_or(|device| device.main || device.on_failure == OnFailure::Pause)
     }
 
     /// Logs the track power if it changed: always during a run, and before
@@ -2489,31 +2540,60 @@ impl Session {
                 session_at,
             });
         }
-        // It reports the switches that are on as it connects.
-        self.chaos_switches.clear();
+        // It reports its switches that are on as it connects; those of
+        // the other devices stay as they are.
+        self.chaos_switches.retain(|(device, _)| *device != id);
         if self.run.is_some() {
-            self.log_event(ResultEventKind::ConnectionRestored, None, session_at, true);
+            self.log_device_event(
+                ResultEventKind::ConnectionRestored,
+                None,
+                Some(id),
+                session_at,
+                true,
+            );
         }
         true
     }
 
-    /// The connection to the controller broke: pauses what runs or counts
-    /// down, as race control would, since no passes arrive any more.
+    /// The connection to the main device broke: pauses what runs or
+    /// counts down, as race control would, since no passes arrive any
+    /// more.
     pub fn connection_lost(&mut self) {
+        let main = self.track.main_device().id;
         let now = self.now();
-        self.connection_lost_at(now);
+        self.device_lost(&main, now);
     }
 
-    /// Pauses what runs or counts down as of `at` on the race clock, for a
-    /// connection lost then, and announces it.
-    fn connection_lost_at(&mut self, at: Timestamp) {
+    /// The connection to device `device` broke at `at` on the race clock
+    /// ([`Self::now`]). The main device, and another whose profile says
+    /// so, pause what runs or counts down, as race control would, and it
+    /// is announced; another is only logged during a run. Its chaos
+    /// switches that are on stay on until it connects again.
+    pub fn device_lost(&mut self, device: &DeviceId, at: Timestamp) {
+        if self.pauses_on_failure(*device) {
+            self.connection_lost_at(at, *device);
+        } else if self.run.is_some() {
+            self.log_device_event(
+                ResultEventKind::ConnectionLost,
+                None,
+                Some(*device),
+                at,
+                true,
+            );
+        }
+    }
+
+    /// Pauses what runs or counts down as of `at` on the race clock, for
+    /// the connection to `device` lost then, and announces it.
+    fn connection_lost_at(&mut self, at: Timestamp, device: DeviceId) {
         let running = self.counting_down()
             || self.heat.is_some() && self.snapshot().state == RaceStatus::Running;
         if running && self.command_from(Command::Pause, at).is_ok() {
             self.journal_or_hold(JournalEntry::ConnectionLost {
                 at_ms: at.as_millis(),
+                device: Some(device),
             });
-            self.say(AnnouncementDto::ConnectionLost, at);
+            self.say_by(AnnouncementDto::ConnectionLost, at, Some(device));
         }
     }
 
@@ -3171,9 +3251,17 @@ impl Session {
         })
     }
 
-    /// Applies an event from the track; its time is on the controller
-    /// clock.
+    /// Applies an event from the track's main device; its time is on the
+    /// controller clock.
     pub fn track_event(&mut self, event: TrackEvent) {
+        let main = self.track.main_device().id;
+        self.device_event(&main, event);
+    }
+
+    /// Applies an event that device `device` of the track reported; its
+    /// time is on the main device's clock.
+    pub fn device_event(&mut self, device: &DeviceId, event: TrackEvent) {
+        let device = *device;
         // E.g. a pace car on a digital system, or a lane wired but left
         // out of the track profile.
         if event
@@ -3183,18 +3271,19 @@ impl Session {
             return;
         }
         if let TrackEvent::Chaos { lane, .. } = event {
-            self.chaos_button(lane);
+            self.chaos_button(lane, device);
             return;
         }
         if let TrackEvent::ChaosSwitch { lane, on, .. } = event {
-            self.chaos_switch(lane, on);
+            self.chaos_switch(device, lane, on);
             return;
         }
         if let TrackEvent::PowerCut { at } = event {
             // The cars stopped then: passes after it come during the pause.
             let at = self.shifted(at);
             self.advance(at);
-            self.connection_lost_at(at);
+            // The device's watchdog cut its outputs: it lost the service.
+            self.device_lost(&device, at);
             return;
         }
         match event {
@@ -3332,29 +3421,34 @@ impl Session {
             Some(lane) => self.track.lanes.get(lane)?.chaos_button,
             None => self.track.chaos_buttons.first().copied(),
         }?;
-        (input.kind == ChaosKind::Switch).then(|| !self.chaos_switches.contains(&lane))
+        let main = self.track.main_device().id;
+        (input.kind == ChaosKind::Switch).then(|| !self.chaos_switches.contains(&(main, lane)))
     }
 
-    /// A chaos switch of `lane` (or of none) was switched on or off. On,
-    /// it pauses as a button does and holds every start and resume; the
-    /// last one off resumes, as race control would, if a switch made the
-    /// pause.
-    fn chaos_switch(&mut self, lane: Option<usize>, on: bool) {
+    /// A chaos switch of `lane` (or of none) on `device` was switched on
+    /// or off. On, it pauses as a button does and holds every start and
+    /// resume; the last one off, of any device, resumes, as race control
+    /// would, if a switch made the pause.
+    fn chaos_switch(&mut self, device: DeviceId, lane: Option<usize>, on: bool) {
         let now = self.now();
         if on {
-            self.chaos_switches.push(lane);
-            if self.chaos_button(lane) {
+            self.chaos_switches.push((device, lane));
+            if self.chaos_button(lane, device) {
                 self.switch_paused = true;
             }
             self.check_power(now, false);
             return;
         }
-        let Some(index) = self.chaos_switches.iter().position(|&l| l == lane) else {
+        let Some(index) = self
+            .chaos_switches
+            .iter()
+            .position(|&switch| switch == (device, lane))
+        else {
             return;
         };
         self.chaos_switches.remove(index);
         if self.run.is_some() {
-            self.log_event(ResultEventKind::ChaosOff, lane, now, true);
+            self.log_device_event(ResultEventKind::ChaosOff, lane, Some(device), now, true);
         }
         if self.chaos_switches.is_empty() {
             if self.switch_paused && self.snapshot().state == RaceStatus::Paused {
@@ -3368,7 +3462,7 @@ impl Session {
     /// A chaos button was pressed, of `lane` or of none: a pause, as race
     /// control gives it, announced with the lane. Nothing while nothing
     /// runs or counts down. Returns whether it paused.
-    fn chaos_button(&mut self, lane: Option<usize>) -> bool {
+    fn chaos_button(&mut self, lane: Option<usize>, device: DeviceId) -> bool {
         let running = self.counting_down()
             || self.heat.is_some() && self.snapshot().state == RaceStatus::Running;
         let now = self.now();
@@ -3376,8 +3470,9 @@ impl Session {
             self.journal_or_hold(JournalEntry::Chaos {
                 lane,
                 at_ms: now.as_millis(),
+                device: Some(device),
             });
-            self.say(AnnouncementDto::ChaosCalled { lane }, now);
+            self.say_by(AnnouncementDto::ChaosCalled { lane }, now, Some(device));
             if let (Some(lane), Some(penalty)) = (lane, self.profile().penalties.chaos) {
                 match self.row_of_lane(lane) {
                     Some(row) if self.heat.is_some() && self.run.is_some() => {
@@ -3812,7 +3907,7 @@ impl Session {
                     RaceStatus::Setup | RaceStatus::BetweenRuns | RaceStatus::Running
                 ),
             chaos_switches: {
-                let mut on = self.chaos_switches.clone();
+                let mut on: Vec<_> = self.chaos_switches.iter().map(|&(_, lane)| lane).collect();
                 on.sort();
                 on.dedup();
                 on
@@ -4697,7 +4792,7 @@ mod tests {
     };
     use slotpilot_store::{
         DeviceProfile, Grid, LampOutput, LaneProfile, LaneRotationFile, MeetingFormatFile,
-        PracticeSettings, QualifyingSettings, QualifyingStyle, StartLightSettings,
+        OnFailure, PracticeSettings, QualifyingSettings, QualifyingStyle, StartLightSettings,
     };
 
     use super::*;
@@ -7582,7 +7677,11 @@ mod tests {
                 .contains(&AnnouncementDto::ConnectionLost)
         );
         journal_of(&mut setup, &mut journal);
-        assert!(journal.contains(&JournalEntry::ConnectionLost { at_ms: 6_000 }));
+        let main = setup.session.track().main_device().id;
+        assert!(journal.contains(&JournalEntry::ConnectionLost {
+            at_ms: 6_000,
+            device: Some(main),
+        }));
         assert!(journal.iter().any(|entry| matches!(
             entry,
             JournalEntry::Command {
@@ -8797,6 +8896,306 @@ mod tests {
                 K::PowerOff,
                 K::ConnectionRestored
             ]
+        );
+    }
+
+    /// A two-lane track of a main device and a second one, `relays`, that
+    /// does `on_failure` when it fails; both connected, the second played
+    /// by a simulator.
+    fn two_devices(on_failure: OnFailure) -> (Setup, DeviceId, Simulator) {
+        let mut track = track_profile("a", 2);
+        let relays = DeviceId::new("relays").unwrap();
+        track.devices.push(DeviceProfile {
+            on_failure,
+            ..DeviceProfile::new(
+                relays,
+                "Relay board",
+                slotpilot_store::ControllerChoice::OsrpSerial {
+                    port: "/dev/ttyUSB1".into(),
+                    watchdog_ms: 2_000,
+                },
+            )
+        });
+        let mut setup = Setup::with(vec![track], vec![race_profile("r", RaceMode::Laps(10))]);
+        let (sim, connection) = Simulator::new(2);
+        assert!(setup.session.attach_device(relays, connection.controller));
+        (setup, relays, sim)
+    }
+
+    fn named(id: DeviceId, name: &str) -> Option<slotpilot_store::ResultDevice> {
+        Some(slotpilot_store::ResultDevice {
+            id,
+            name: name.into(),
+        })
+    }
+
+    /// The logged events of `kind` with their lane and device.
+    fn device_events(
+        setup: &Setup,
+        kind: ResultEventKind,
+    ) -> Vec<(Option<usize>, Option<slotpilot_store::ResultDevice>)> {
+        let (_, result) = setup.session.run_result().unwrap();
+        result
+            .events
+            .iter()
+            .filter(|e| e.kind == kind)
+            .map(|e| (e.lane, e.device.clone()))
+            .collect()
+    }
+
+    /// A chaos switch of `device` on `lane` switched at `millis`.
+    fn device_switch(
+        setup: &mut Setup,
+        device: DeviceId,
+        lane: impl Into<Option<usize>>,
+        on: bool,
+        millis: u64,
+    ) {
+        setup.at(millis);
+        setup.session.device_event(
+            &device,
+            TrackEvent::ChaosSwitch {
+                lane: lane.into(),
+                on,
+                at: Timestamp::from_millis(millis),
+            },
+        );
+    }
+
+    #[test]
+    fn a_lost_warning_device_is_logged_without_a_pause() {
+        let (mut setup, relays, _sim) = two_devices(OnFailure::Warn);
+        let mut journal = Vec::new();
+        setup.command_at(0, Command::Start).unwrap();
+        setup.session.take_announcements();
+        setup.at(3_000);
+        setup
+            .session
+            .device_lost(&relays, Timestamp::from_millis(3_000));
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+        assert_eq!(setup.session.take_announcements(), []);
+        assert_eq!(
+            device_events(&setup, ResultEventKind::ConnectionLost),
+            [(None, named(relays, "Relay board"))]
+        );
+        journal_of(&mut setup, &mut journal);
+        assert!(journal.contains(&JournalEntry::Logged {
+            kind: ResultEventKind::ConnectionLost,
+            lane: None,
+            device: Some(relays),
+            at_ms: 3_000,
+        }));
+        // Its watchdog cutting its outputs is only logged as well.
+        setup.at(4_000);
+        setup.session.device_event(
+            &relays,
+            TrackEvent::PowerCut {
+                at: Timestamp::from_millis(4_000),
+            },
+        );
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+        assert_eq!(setup.session.take_announcements(), []);
+        assert_eq!(
+            device_events(&setup, ResultEventKind::ConnectionLost).len(),
+            2
+        );
+    }
+
+    #[test]
+    fn a_lost_pausing_device_pauses_as_the_main_device_does() {
+        let (mut setup, relays, _sim) = two_devices(OnFailure::Pause);
+        let mut journal = Vec::new();
+        setup.command_at(0, Command::Start).unwrap();
+        setup.session.take_announcements();
+        setup.at(3_000);
+        setup
+            .session
+            .device_lost(&relays, Timestamp::from_millis(3_000));
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+        assert!(
+            setup
+                .session
+                .take_announcements()
+                .contains(&AnnouncementDto::ConnectionLost)
+        );
+        journal_of(&mut setup, &mut journal);
+        assert!(journal.contains(&JournalEntry::ConnectionLost {
+            at_ms: 3_000,
+            device: Some(relays),
+        }));
+        // Back again, the restored connection names it too.
+        let (_sim, connection) = Simulator::new(2);
+        setup.session.attach_device(relays, connection.controller);
+        assert_eq!(
+            device_events(&setup, ResultEventKind::ConnectionLost),
+            [(None, named(relays, "Relay board"))]
+        );
+        assert_eq!(
+            device_events(&setup, ResultEventKind::ConnectionRestored),
+            [(None, named(relays, "Relay board"))]
+        );
+    }
+
+    #[test]
+    fn a_power_cut_of_a_pausing_device_pauses() {
+        let (mut setup, relays, _sim) = two_devices(OnFailure::Pause);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.at(3_000);
+        setup.session.device_event(
+            &relays,
+            TrackEvent::PowerCut {
+                at: Timestamp::from_millis(3_000),
+            },
+        );
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+    }
+
+    #[test]
+    fn the_main_device_lost_pauses_whatever_its_profile_says() {
+        let mut track = track_profile("a", 2);
+        track.main_device_mut().on_failure = OnFailure::Warn;
+        let mut setup = Setup::with(vec![track], vec![race_profile("r", RaceMode::Laps(10))]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.at(3_000);
+        let main = setup.session.track().main_device().id;
+        setup
+            .session
+            .device_lost(&main, Timestamp::from_millis(3_000));
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+        assert_eq!(
+            device_events(&setup, ResultEventKind::ConnectionLost),
+            [(None, named(main, "Simulator"))]
+        );
+    }
+
+    #[test]
+    fn a_chaos_switch_stays_on_while_another_device_connects() {
+        let (mut setup, relays, _sim) = two_devices(OnFailure::Pause);
+        device_switch(&mut setup, relays, 1, true, 1_000);
+        let main = setup.session.track().main_device().id;
+        let (_main_sim, connection) = Simulator::new(2);
+        setup.session.attach_device(main, connection.controller);
+        assert_eq!(setup.session.snapshot().chaos_switches, [Some(1)]);
+        assert_eq!(
+            setup.command_at(2_000, Command::Start),
+            Err(SessionError::ChaosSwitchOn)
+        );
+        // The same lane's switch of another device is a switch of its own.
+        device_switch(&mut setup, main, 1, true, 2_500);
+        device_switch(&mut setup, main, 1, false, 2_600);
+        assert_eq!(setup.session.snapshot().chaos_switches, [Some(1)]);
+        // Only the device itself reports it again as it connects.
+        let (_sim, connection) = Simulator::new(2);
+        setup.session.attach_device(relays, connection.controller);
+        assert_eq!(setup.session.snapshot().chaos_switches, []);
+        setup.command_at(3_000, Command::Start).unwrap();
+    }
+
+    #[test]
+    fn a_lost_devices_chaos_switch_holds_the_start_until_it_returns() {
+        let (mut setup, relays, _sim) = two_devices(OnFailure::Warn);
+        device_switch(&mut setup, relays, None, true, 1_000);
+        setup
+            .session
+            .device_lost(&relays, Timestamp::from_millis(1_500));
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.chaos_switches, [None]);
+        assert!(!snapshot.track_power);
+        assert_eq!(
+            setup.command_at(2_000, Command::Start),
+            Err(SessionError::ChaosSwitchOn)
+        );
+    }
+
+    #[test]
+    fn chaos_events_name_their_device() {
+        let (mut setup, relays, _sim) = two_devices(OnFailure::Pause);
+        setup.command_at(0, Command::Start).unwrap();
+        device_switch(&mut setup, relays, 0, true, 1_000);
+        device_switch(&mut setup, relays, 0, false, 2_000);
+        assert_eq!(
+            device_events(&setup, ResultEventKind::Chaos),
+            [(Some(1), named(relays, "Relay board"))]
+        );
+        assert_eq!(
+            device_events(&setup, ResultEventKind::ChaosOff),
+            [(Some(1), named(relays, "Relay board"))]
+        );
+    }
+
+    #[test]
+    fn device_failures_and_chaos_are_logged_again_after_a_crash() {
+        let (mut before, relays, _sim) = two_devices(OnFailure::Warn);
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        device_switch(&mut before, relays, 0, true, 1_000);
+        device_switch(&mut before, relays, 0, false, 2_000);
+        before
+            .session
+            .device_lost(&relays, Timestamp::from_millis(3_000));
+        let (_sim, connection) = Simulator::new(2);
+        before.at(4_000);
+        before.session.attach_device(relays, connection.controller);
+        before.at(5_000);
+        before.session.connection_lost();
+        before.take_result_changes_and_announcements();
+        journal_of(&mut before, &mut journal);
+        use ResultEventKind as K;
+        let events = |setup: &Setup| {
+            let (_, result) = setup.session.run_result().unwrap();
+            // The track power switched off by a switch is logged after
+            // its chaos live and before it on replay.
+            result
+                .events
+                .iter()
+                .filter(|e| !matches!(e.kind, K::PowerOn | K::PowerOff))
+                .map(|e| (e.kind, e.at_s, e.device.clone()))
+                .collect::<Vec<_>>()
+        };
+        let expected = events(&before);
+
+        let (mut after, _, _sim) = two_devices(OnFailure::Warn);
+        after.session.offer_recovery(journal, Some(5_000));
+        after.session.recover().unwrap();
+        assert_eq!(events(&after)[..expected.len()], expected[..]);
+        let main = after.session.track().main_device().id;
+        assert!(expected.contains(&(K::ConnectionLost, 5.0, named(main, "Simulator"))));
+        assert!(expected.contains(&(K::ConnectionLost, 3.0, named(relays, "Relay board"))));
+        assert!(expected.contains(&(K::ConnectionRestored, 4.0, named(relays, "Relay board"))));
+        assert!(expected.contains(&(K::Chaos, 1.0, named(relays, "Relay board"))));
+    }
+
+    #[test]
+    fn a_journal_written_before_devices_were_named_still_replays() {
+        let mut before = Setup::new(RaceMode::Laps(10));
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        chaos(&mut before, 1, 1_000);
+        before.command_at(2_000, Command::Resume).unwrap();
+        before.at(3_000);
+        before.session.connection_lost();
+        journal_of(&mut before, &mut journal);
+        // As a journal written before entries named their device.
+        let old: Vec<JournalEntry> = journal
+            .iter()
+            .map(|entry| {
+                let mut json = serde_json::to_value(entry).unwrap();
+                json.as_object_mut().unwrap().remove("device");
+                serde_json::from_value(json).unwrap()
+            })
+            .collect();
+        assert_ne!(old, journal);
+
+        let mut after = Setup::new(RaceMode::Laps(10));
+        after.session.offer_recovery(old, Some(3_000));
+        after.session.recover().unwrap();
+        let kinds: Vec<_> = log_of(&after).iter().map(|e| e.0).collect();
+        use ResultEventKind as K;
+        assert!(kinds.contains(&K::Chaos) && kinds.contains(&K::ConnectionLost));
+        assert!(
+            device_events(&after, K::ConnectionLost)
+                .iter()
+                .all(|(_, device)| device.is_none())
         );
     }
 

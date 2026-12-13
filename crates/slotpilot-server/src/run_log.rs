@@ -20,7 +20,7 @@
 use std::time::Duration;
 
 use slotpilot_core::Timestamp;
-use slotpilot_store::{PassStatus, RefuelPlace, ResultEvent, ResultEventKind};
+use slotpilot_store::{PassStatus, RefuelPlace, ResultDevice, ResultEvent, ResultEventKind};
 
 use crate::pit_stops::PitStop;
 use crate::protocol::AnnouncementDto;
@@ -205,6 +205,19 @@ impl RunLog {
     /// `kind` happened at `moment`, on `lane` or the whole race. A lane's
     /// event belongs to the lap it drives, the others to the leader's.
     pub fn note(&mut self, kind: ResultEventKind, lane: Option<usize>, moment: &Moment) {
+        self.note_device(kind, lane, None, moment);
+    }
+
+    /// `kind` happened at `moment`, on `lane` or the whole race, about
+    /// `device` of the track profile if any, e.g. one whose connection was
+    /// lost.
+    pub fn note_device(
+        &mut self,
+        kind: ResultEventKind,
+        lane: Option<usize>,
+        device: Option<ResultDevice>,
+        moment: &Moment,
+    ) {
         match kind {
             ResultEventKind::PowerOn => self.power = Some(true),
             ResultEventKind::PowerOff => self.power = Some(false),
@@ -213,6 +226,7 @@ impl RunLog {
         let lap = lane.map_or_else(|| moment.lap_under_way(), |lane| moment.laps_of(lane) + 1);
         let event = ResultEvent {
             lane: lane.map(|lane| lane + 1),
+            device,
             ..Self::event(kind, moment, lap)
         };
         self.push(moment, false, event);
@@ -289,8 +303,14 @@ impl RunLog {
         self.power = Some(on);
     }
 
-    /// A race event was announced at `moment`.
-    pub fn announced(&mut self, event: &AnnouncementDto, moment: &Moment) {
+    /// A race event was announced at `moment`; `device` of the track
+    /// profile caused it if given: a chaos input or a lost connection.
+    pub fn announced(
+        &mut self,
+        event: &AnnouncementDto,
+        device: Option<ResultDevice>,
+        moment: &Moment,
+    ) {
         let Some(kind) = Self::kind_of(event) else {
             return;
         };
@@ -305,19 +325,25 @@ impl RunLog {
                 if let Some(entry) = self.pause_just_made() {
                     entry.event.kind = kind;
                     entry.event.lane = lane;
+                    entry.event.device = device;
                     return;
                 }
                 ResultEvent {
                     lane,
+                    device,
                     ..Self::event(kind, moment, moment.lap_under_way())
                 }
             }
             AnnouncementDto::ConnectionLost => {
                 if let Some(entry) = self.pause_just_made() {
                     entry.event.kind = kind;
+                    entry.event.device = device;
                     return;
                 }
-                Self::event(kind, moment, moment.lap_under_way())
+                ResultEvent {
+                    device,
+                    ..Self::event(kind, moment, moment.lap_under_way())
+                }
             }
             AnnouncementDto::TimeUp => Self::event(kind, moment, moment.lap_under_way()),
             AnnouncementDto::FinalLap { lane } => lane_event(lane, moment.laps_of(lane) + 1),
@@ -551,6 +577,7 @@ mod tests {
                 lap: 5,
                 time_ms: 6_000,
             },
+            None,
             &at,
         );
         assert!(!RunLog::wants(&AnnouncementDto::RaceStarted));
@@ -559,10 +586,11 @@ mod tests {
                 lane: 0,
                 time_ms: 5_874,
             },
+            None,
             &at,
         );
-        log.announced(&AnnouncementDto::FinalLap { lane: 1 }, &at);
-        log.announced(&AnnouncementDto::TimeUp, &at);
+        log.announced(&AnnouncementDto::FinalLap { lane: 1 }, None, &at);
+        log.announced(&AnnouncementDto::TimeUp, None, &at);
         assert_eq!(
             kinds(&log),
             [
@@ -585,6 +613,7 @@ mod tests {
         // A moment later on the controller clock.
         log.announced(
             &AnnouncementDto::ChaosCalled { lane: Some(1) },
+            None,
             &moment(20_001, &[3, 3]),
         );
         assert_eq!(
@@ -601,14 +630,44 @@ mod tests {
     }
 
     #[test]
+    fn a_pause_made_by_a_device_names_it() {
+        let relays = ResultDevice {
+            id: slotpilot_store::DeviceId::new("relays").unwrap(),
+            name: "Relay board".into(),
+        };
+        let mut log = RunLog::default();
+        log.paused(&moment(10_000, &[1, 2]));
+        log.announced(
+            &AnnouncementDto::ConnectionLost,
+            Some(relays.clone()),
+            &moment(10_000, &[1, 2]),
+        );
+        log.note_device(
+            ResultEventKind::ConnectionRestored,
+            None,
+            Some(relays.clone()),
+            &moment(12_000, &[1, 2]),
+        );
+        let events = log.events(None);
+        assert_eq!(events[0].kind, ResultEventKind::ConnectionLost);
+        assert_eq!(events[0].device.as_ref(), Some(&relays));
+        assert_eq!(events[1].device.as_ref(), Some(&relays));
+    }
+
+    #[test]
     fn chaos_without_a_pause_is_kept_on_its_own() {
         let mut log = RunLog::default();
         log.announced(
             &AnnouncementDto::ChaosCalled { lane: None },
+            None,
             &moment(0, &[0, 0]),
         );
         log.paused(&moment(5_000, &[1, 1]));
-        log.announced(&AnnouncementDto::ConnectionLost, &moment(5_000, &[1, 1]));
+        log.announced(
+            &AnnouncementDto::ConnectionLost,
+            None,
+            &moment(5_000, &[1, 1]),
+        );
         assert_eq!(
             kinds(&log),
             [
@@ -847,8 +906,16 @@ mod tests {
             heat: Some(heat),
             ..moment(at_ms, &[1, 1])
         };
-        log.announced(&AnnouncementDto::LeadChange { lane: 0 }, &in_heat(0, 9_000));
-        log.announced(&AnnouncementDto::LeadChange { lane: 1 }, &in_heat(1, 3_000));
+        log.announced(
+            &AnnouncementDto::LeadChange { lane: 0 },
+            None,
+            &in_heat(0, 9_000),
+        );
+        log.announced(
+            &AnnouncementDto::LeadChange { lane: 1 },
+            None,
+            &in_heat(1, 3_000),
+        );
         assert_eq!(log.events(Some(1))[0].lane, Some(2));
         assert_eq!(log.events(Some(1)).len(), 1);
     }

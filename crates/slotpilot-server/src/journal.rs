@@ -9,6 +9,7 @@
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{PenaltySource, ResultEventKind};
 
+use crate::devices::DeviceId;
 use crate::protocol::{CorrectionDto, EntrantDto, LaneEntry, PenaltyDto, SessionKind, StartOrder};
 use crate::session::Command;
 
@@ -74,15 +75,20 @@ pub enum JournalEntry {
         at_ms: u64,
     },
     /// The pause just before was made by the chaos button of `lane`, or of
-    /// none; recorded for the race events of the run.
+    /// none, on `device`; recorded for the race events of the run.
     Chaos {
         lane: Option<usize>,
         at_ms: u64,
+        /// `None` in journals written before entries named their device.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        device: Option<DeviceId>,
     },
-    /// The pause just before was made by a lost connection to the track
-    /// controller.
+    /// The pause just before was made by the lost connection to `device`.
     ConnectionLost {
         at_ms: u64,
+        /// `None` in journals written before entries named their device.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        device: Option<DeviceId>,
     },
     /// A penalty was given to standings row `lane` (in heat `heat` of a
     /// race in heats).
@@ -121,11 +127,14 @@ pub enum JournalEntry {
         at_ms: u64,
     },
     /// `kind` was logged for the run's event log on `lane` (from 0) or the
-    /// whole race: what replaying the other entries does not rebuild, such
-    /// as the start lights.
+    /// whole race, about `device` if any: what replaying the other entries
+    /// does not rebuild, such as the start lights.
     Logged {
         kind: ResultEventKind,
         lane: Option<usize>,
+        /// `None` in journals written before entries named their device.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        device: Option<DeviceId>,
         at_ms: u64,
     },
 }
@@ -153,6 +162,56 @@ mod tests {
         assert_eq!(
             json,
             r#"{"type":"command","command":"end_run","at_ms":1500,"utc":"2026-12-06T14:00:00Z"}"#
+        );
+        assert_eq!(serde_json::from_str::<JournalEntry>(&json).unwrap(), entry);
+    }
+
+    #[test]
+    fn entries_without_a_device_are_still_read() {
+        let lost: JournalEntry =
+            serde_json::from_str(r#"{"type":"connection_lost","at_ms":6000}"#).unwrap();
+        assert_eq!(
+            lost,
+            JournalEntry::ConnectionLost {
+                at_ms: 6_000,
+                device: None
+            }
+        );
+        let logged: JournalEntry = serde_json::from_str(
+            r#"{"type":"logged","kind":"connection_restored","lane":null,"at_ms":7000}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            logged,
+            JournalEntry::Logged {
+                kind: ResultEventKind::ConnectionRestored,
+                lane: None,
+                device: None,
+                at_ms: 7_000,
+            }
+        );
+        let chaos: JournalEntry =
+            serde_json::from_str(r#"{"type":"chaos","lane":1,"at_ms":8000}"#).unwrap();
+        assert_eq!(
+            chaos,
+            JournalEntry::Chaos {
+                lane: Some(1),
+                at_ms: 8_000,
+                device: None
+            }
+        );
+    }
+
+    #[test]
+    fn entries_name_their_device() {
+        let entry = JournalEntry::ConnectionLost {
+            at_ms: 6_000,
+            device: Some(DeviceId::new("relays").unwrap()),
+        };
+        let json = serde_json::to_string(&entry).unwrap();
+        assert_eq!(
+            json,
+            r#"{"type":"connection_lost","at_ms":6000,"device":"relays"}"#
         );
         assert_eq!(serde_json::from_str::<JournalEntry>(&json).unwrap(), entry);
     }
