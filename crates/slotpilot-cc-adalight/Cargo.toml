@@ -1,0 +1,23 @@
+[package]
+name = "slotpilot-cc-adalight"
+description = "Circuit Connector for start lights of addressable LEDs over the open Adalight protocol: WLED controllers and Adalight boxes on a serial port."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+slotpilot-core.workspace = true
+slotpilot-cc.workspace = true
+slotpilot-cc-wiring.workspace = true
+serialport.workspace = true
+tracing.workspace = true
+
+[features]
+# A fake LED controller on an in-memory port, for tests of crates that use
+# this connector.
+fake = []

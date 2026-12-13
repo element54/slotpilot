@@ -39,6 +39,11 @@ impl<P> Tap<P> {
             sink: Box::new(sink),
         }
     }
+
+    /// The stream itself, e.g. to change a serial port's speed.
+    pub fn get_mut(&mut self) -> &mut P {
+        &mut self.inner
+    }
 }
 
 impl<P: Read> Read for Tap<P> {

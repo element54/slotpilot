@@ -20,6 +20,7 @@ slotpilot-core = { path = "crates/slotpilot-core" }
 slotpilot-cc = { path = "crates/slotpilot-cc" }
 slotpilot-cc-sim = { path = "crates/slotpilot-cc-sim" }
 slotpilot-cc-legacy = { path = "crates/slotpilot-cc-legacy" }
+slotpilot-cc-adalight = { path = "crates/slotpilot-cc-adalight" }
 slotpilot-cc-osrp = { path = "crates/slotpilot-cc-osrp" }
 slotpilot-cc-rpigpio = { path = "crates/slotpilot-cc-rpigpio" }
 slotpilot-cc-wiring = { path = "crates/slotpilot-cc-wiring" }

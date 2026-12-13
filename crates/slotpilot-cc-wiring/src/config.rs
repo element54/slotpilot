@@ -6,6 +6,7 @@ use std::time::Duration;
 use slotpilot_cc::{Features, Lights};
 
 pub use slotpilot_core::MAX_LANES;
+use slotpilot_core::start_lights::RED_LIGHTS;
 
 /// An electrical level on an input or output pin.
 ///
@@ -158,6 +159,31 @@ impl StartLightOutputs {
     }
 }
 
+/// A start light of addressable LEDs, on a device of its own that has
+/// nothing else (Adalight): which lamps each LED belongs to, how bright
+/// they shine and how fast the device is told.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LedLight {
+    /// The lamps of every LED, in the order the LEDs are wired.
+    pub leds: Vec<LedLamps>,
+    /// In percent of full brightness, 1 to 100.
+    pub brightness: u8,
+    /// The serial port's speed, in baud.
+    pub baud: u32,
+    /// The device runs WLED and is moved to `baud` when connecting.
+    pub switch_wled: bool,
+}
+
+/// The lamps an LED belongs to: it shines while any of them is lit.
+/// `Default` is none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct LedLamps {
+    /// The red lights in the order they come on.
+    pub red: [bool; RED_LIGHTS as usize],
+    pub green: bool,
+    pub yellow: bool,
+}
+
 /// How the track is wired to the controller.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WiringConfig {
@@ -175,6 +201,9 @@ pub struct WiringConfig {
     /// configured (OSRP), as a connector test asks; the legacy
     /// controllers' pins are what they are.
     pub pin_setup: PinSetup,
+    /// The device is an LED start light; it then has no pins, lanes or
+    /// lamps on outputs.
+    pub led_light: Option<LedLight>,
 }
 
 /// A pull resistor on an input.
@@ -220,9 +249,10 @@ impl WiringConfig {
         Features {
             lane_power: self.lanes.iter().any(|lane| lane.power.is_some()),
             halts: false,
-            start_lights: self.start_lights.iter().any(|light| {
-                !light.red.is_empty() || light.green.is_some() || light.yellow.is_some()
-            }),
+            start_lights: self.led_light.is_some()
+                || self.start_lights.iter().any(|light| {
+                    !light.red.is_empty() || light.green.is_some() || light.yellow.is_some()
+                }),
             own_start_lights: false,
             sectors: self
                 .lanes
@@ -243,6 +273,7 @@ impl WiringConfig {
             start_lights: Vec::new(),
             tick: DEFAULT_TICK,
             pin_setup: PinSetup::Wiring,
+            led_light: None,
         }
     }
 
