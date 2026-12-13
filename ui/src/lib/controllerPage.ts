@@ -1,6 +1,7 @@
-// The controller page: the OSRP device of the chosen track profile, its
-// settings shown as the device describes them, grouped, and changed in a
-// form. The service checks the same on its side (controller_api.rs).
+// The controller page: an OSRP device (one of the chosen track profile's,
+// or one found), its settings shown as the device describes them, grouped,
+// and changed in a form. The service checks the same on its side
+// (controller_api.rs).
 
 import type { ControllerDevice, ControllerSetting, FoundDevice } from './api';
 

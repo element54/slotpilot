@@ -1847,6 +1847,7 @@ const en: Record<keyof typeof de, Message> = {
   'osrp_devices.open': 'Open',
   'osrp_devices.forget': 'Remove from the list',
   'osrp_devices.badge.profile': 'track profile’s device',
+  'osrp_devices.badge.profile_named': 'track profile’s device “{name}”',
   'osrp_devices.badge.manual': 'entered by hand',
   'osrp_devices.badge.unopened': 'an OSRP device? Known once opened',
   'osrp_devices.unknown': 'unknown until opened',
@@ -1864,6 +1865,8 @@ const en: Record<keyof typeof de, Message> = {
   'osrp_devices.tab.key': 'Key',
   'osrp_devices.tab.firmware': 'Firmware',
   'osrp_devices.profile_hint': 'The chosen track profile’s device, through the race’s connection.',
+  'osrp_devices.profile_hint_named':
+    'The chosen track profile’s device “{name}”, through the race’s connection.',
   'osrp_devices.profile_none': 'The chosen track profile uses {kind}, no OSRP device.',
   'controller_page.not_connected':
     'The controller of the chosen track profile ({kind}) is not connected. Race control shows how it stands.',

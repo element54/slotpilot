@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { ControllerDevice, ControllerPage, FoundDevice } from './api';
+import type { FoundDevice } from './api';
 import {
   PROFILE_ID,
   deviceRows,
   forget,
+  isProfileId,
   linkOf,
   parseLink,
   parseRemembered,
@@ -31,28 +32,27 @@ const found = (link: string, fields: Partial<FoundDevice> = {}): FoundDevice => 
   ...fields,
 });
 
-const profilePage = (fields: Partial<ControllerPage> = {}): ControllerPage => ({
-  kind: 'osrp_serial',
-  device: {
-    uid: 'F00D',
-    name: 'Basement',
-    board: 'esp32s3',
-    firmware: '0.3.1',
-    port: 'COM3',
-    address: null,
-  } as ControllerDevice,
-  may_change: true,
-  held_elsewhere: false,
-  chosen: null,
-  profile_device: 'main',
-  profile_name: 'Main',
-  ...fields,
-});
+/** The track profile's device `id`, as the list names it. */
+const profileDevice = (id: string, fields: Partial<FoundDevice> = {}): FoundDevice =>
+  found(`profile:${id}`, {
+    transport: 'serial',
+    profile: true,
+    profile_device: id,
+    profile_name: id === 'main' ? 'Start' : 'Pit lane',
+    ...fields,
+  });
 
 describe('links', () => {
-  it('names the track profile’s device by no link', () => {
+  it('names the track profile’s main device by no link, every other by its link', () => {
     expect(linkOf(PROFILE_ID)).toBeNull();
+    expect(linkOf('profile:pit')).toBe('profile:pit');
     expect(linkOf('serial:COM7')).toBe('serial:COM7');
+  });
+
+  it('tells the track profile’s devices from those found', () => {
+    expect(isProfileId(PROFILE_ID)).toBe(true);
+    expect(isProfileId('profile:pit')).toBe(true);
+    expect(isProfileId('serial:COM7')).toBe(false);
   });
 
   it('reads how a link reaches its device', () => {
@@ -87,23 +87,25 @@ describe('devices remembered', () => {
 });
 
 describe('deviceRows', () => {
-  it('lists the track profile’s device first, then those found, then those remembered', () => {
+  it('lists the track profile’s devices first, then those found, then those remembered', () => {
     const rows = deviceRows(
-      profilePage(),
       [
+        profileDevice('main', { uid: 'F00D', name: 'Basement', port: 'COM3', held: true }),
+        profileDevice('pit', { uid: 'B0A7', port: 'COM4', held: true }),
         found('tcp:7C1F', { uid: '7C1F', address: '192.0.2.7:7350', held: true }),
-        found('serial:COM3', { profile: true, uid: 'F00D' }),
+        found('serial:COM3', { profile: true, profile_device: 'main', uid: 'F00D' }),
         found('serial:COM7', { uid: '5BA2', name: 'Spare' }),
       ],
-      ['tcp:osc.local:9000', 'serial:COM7'],
+      ['tcp:osc.local:9000', 'serial:COM7', 'serial:COM3'],
     );
     expect(rows.map((row) => row.id)).toEqual([
-      PROFILE_ID,
+      'profile:main',
+      'profile:pit',
       'serial:COM7',
       'tcp:7C1F',
       'tcp:osc.local:9000',
     ]);
-    const [own, spare, network, byHand] = rows;
+    const [own, pit, spare, network, byHand] = rows;
     expect(own).toMatchObject({
       name: 'Basement',
       uid: 'F00D',
@@ -111,8 +113,16 @@ describe('deviceRows', () => {
       where: 'COM3',
       held: true,
       profile: true,
+      profileName: 'Start',
+    });
+    expect(pit).toMatchObject({
+      uid: 'B0A7',
+      where: 'COM4',
+      profile: true,
+      profileName: 'Pit lane',
     });
     expect(spare).toMatchObject({ name: 'Spare', where: 'COM7', manual: true, missing: false });
+    expect(spare.profileName).toBeNull();
     expect(network).toMatchObject({ where: '192.0.2.7:7350', held: true, manual: false });
     expect(byHand).toMatchObject({
       transport: 'tcp',
@@ -132,7 +142,6 @@ describe('deviceRows', () => {
       serial_number: null,
     };
     const rows = deviceRows(
-      null,
       [
         found('serial:COM5', { usb: pico }),
         found('serial:COM7', { uid: '5BA2', usb: pico, managed: true, held: true }),
@@ -148,29 +157,30 @@ describe('deviceRows', () => {
     expect(network).toMatchObject({ unopened: false, held: null, usb: null });
   });
 
-  it('lists no track profile device for a controller that speaks no OSRP', () => {
-    const rows = deviceRows(profilePage({ kind: 'simulator', device: null }), [], []);
-    expect(rows).toEqual([]);
+  it('lists a track profile device while it is away, never as an unopened port', () => {
+    const [away] = deviceRows([profileDevice('pit', { transport: 'tcp', port: null })], []);
+    expect(away).toMatchObject({
+      id: 'profile:pit',
+      transport: 'tcp',
+      uid: null,
+      held: null,
+      unopened: false,
+    });
+    const [serial] = deviceRows([profileDevice('pit', { port: 'COM4' })], []);
+    expect(serial.unopened).toBe(false);
   });
 
-  it('lists the track profile’s device while it is away or held elsewhere', () => {
-    const [away] = deviceRows(profilePage({ kind: 'osrp_tcp', device: null }), [], []);
-    expect(away).toMatchObject({ id: PROFILE_ID, transport: 'tcp', uid: null, held: null });
-    const [held] = deviceRows(
-      profilePage({ kind: 'osrp_ble', device: null, held_elsewhere: true }),
-      [],
-      [],
-    );
-    expect(held.held).toBe(true);
-  });
-
-  it('names a row by its name, else its uid, else where it is', () => {
-    const [own, spare, byHand] = deviceRows(
-      profilePage({ device: { ...profilePage().device!, name: '' } }),
-      [found('serial:COM7', { uid: '5BA2' })],
+  it('names a row by its name, uid, name in the track profile, else where it is', () => {
+    const [own, away, spare, byHand] = deviceRows(
+      [
+        profileDevice('main', { uid: 'F00D', name: null }),
+        profileDevice('pit', { port: 'COM4' }),
+        found('serial:COM7', { uid: '5BA2' }),
+      ],
       ['tcp:osc.local:9000'],
     );
     expect(rowName(own)).toBe('F00D');
+    expect(rowName(away)).toBe('Pit lane');
     expect(rowName(spare)).toBe('5BA2');
     expect(rowName(byHand)).toBe('osc.local:9000');
   });

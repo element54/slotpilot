@@ -1,14 +1,15 @@
 <script lang="ts">
-  // The OSRP devices: a list of every one (the chosen track profile's, those
-  // found on USB, the network and in the last Bluetooth LE search, those
-  // entered by hand and kept in this browser), each opened on a page of its
-  // own (`/osrp-devices/<id>/manage`, `OsrpDeviceDetail.svelte`). The list
-  // is made when the page opens and when asked, connecting to no device:
-  // USB serial ports by their USB descriptors (an OSRP device there is
-  // known only once opened), the network by its announcements, Bluetooth
-  // by the last search's scan responses; whether a host holds a device is
-  // known only for the track profile's and the one managed. A Bluetooth
-  // search runs only when asked. Administrators only.
+  // The OSRP devices: a list of every one (the chosen track profile's, each
+  // with the name the profile gives it, those found on USB, the network and
+  // in the last Bluetooth LE search, those entered by hand and kept in this
+  // browser), each opened on a page of its own (`/osrp-devices/<id>/manage`,
+  // `OsrpDeviceDetail.svelte`). The list is made when the page opens and
+  // when asked, connecting to no device: USB serial ports by their USB
+  // descriptors (an OSRP device there is known only once opened), the
+  // network by its announcements, Bluetooth by the last search's scan
+  // responses; whether a host holds a device is known only for the track
+  // profile's devices and the one managed. A Bluetooth search runs only
+  // when asked. Administrators only.
   import {
     type Api,
     type BleDevice,
@@ -64,7 +65,9 @@
   let searching = $state(false);
   let error = $state<string | null>(null);
 
-  const rows = $derived(deviceRows(profile, found ?? [], remembered));
+  const rows = $derived(deviceRows(found ?? [], remembered));
+  /** Whether the track profile has an OSRP device. */
+  const hasProfileDevice = $derived(rows.some((row) => row.profile));
   const shown = $derived(editor?.kind === 'manage' ? editor.id : null);
 
   // A device entered by hand.
@@ -202,7 +205,7 @@
   <section class="panel wide">
     <h2>{t('osrp_devices.title')}</h2>
     <p class="hint">{t('osrp_devices.intro')}</p>
-    {#if profile && profile.device === null && !profile.kind.startsWith('osrp_')}
+    {#if profile && found !== null && !hasProfileDevice && !profile.kind.startsWith('osrp_')}
       <p class="muted">
         {t('osrp_devices.profile_none', { kind: t(`profiles.controller.${profile.kind}`) })}
       </p>
@@ -232,7 +235,13 @@
         {#if column.id === 'device'}
           <strong>{rowName(row)}</strong>
           {#if row.uid && row.name}<span class="muted mono"> {row.uid}</span>{/if}
-          {#if row.profile}<br /><span class="muted">{t('osrp_devices.badge.profile')}</span>{/if}
+          {#if row.profile}
+            <br /><span class="muted">
+              {row.profileName === null
+                ? t('osrp_devices.badge.profile')
+                : t('osrp_devices.badge.profile_named', { name: row.profileName })}
+            </span>
+          {/if}
           {#if row.manual}
             <br /><span class="muted">{t('osrp_devices.badge.manual')}</span>
           {/if}

@@ -1,10 +1,11 @@
 <script lang="ts">
-  // One OSRP device, opened from the list of the OSRP devices page: the
-  // chosen track profile's (`profile`) or another, by its link, through a
-  // session of its own. In tabs: what it says about itself (renaming and
-  // restarting it), its settings as it describes them (grouped, changed
-  // together in one form), its key and its firmware. Tabs show only for
-  // the capabilities the device reports. Administrators only; nothing
+  // One OSRP device, opened from the list of the OSRP devices page, by its
+  // link: one of the chosen track profile's (`profile:<device id>`, through
+  // the race's connection) or another, through a session of its own. In
+  // tabs: what it says about itself (renaming and restarting it), its
+  // settings as it describes them (grouped, changed together in one form),
+  // its key and its firmware. Tabs show only for the capabilities the
+  // device reports. Administrators only; nothing
   // changes while a run is under way or the start lights count down.
   import {
     type Api,
@@ -29,7 +30,7 @@
   } from './lib/controllerPage';
   import type { MessageKey, Params } from './lib/i18n';
   import { choiceLabel, groupLabel, settingHelp, settingLabel } from './lib/oscSettings';
-  import { linkOf } from './lib/osrpDevices';
+  import { isProfileId, linkOf } from './lib/osrpDevices';
   import { poll } from './lib/poll';
   import { showsFirmware, showsKeys } from './lib/controllerPage';
   import ControllerKeyFirmware from './ControllerKeyFirmware.svelte';
@@ -42,7 +43,8 @@
   interface Props {
     api: Api;
     t: (key: MessageKey, params?: Params) => string;
-    /** The device: `profile` for the track profile's, else its link. */
+    /** The device: its link (`profile:<device id>` for one of the track
+     * profile's; `profile` for its main device). */
     id: string;
     /** Back to the list. */
     onclose: () => void;
@@ -62,10 +64,13 @@
   let saving = $state(false);
   /** Stored secrets to clear on saving. */
   let cleared = $state<string[]>([]);
-  /** The device shown (its link); `null`: the track profile's. The page
-   * shows another device with a new one of these. */
+  /** The device shown (its link); `null`: the track profile's main
+   * device. The page shows another device with a new one of these. */
   // svelte-ignore state_referenced_locally
   const selected = linkOf(id);
+  /** Whether the device shown is one of the track profile's. */
+  // svelte-ignore state_referenced_locally
+  const ofProfile = isProfileId(id);
   /** Another computer holds the device shown, not the track profile's. */
   let selectedHeld = $state(false);
 
@@ -201,7 +206,10 @@
     if (tabs.length > 0 && !tabs.includes(tab)) tab = 'overview';
   });
   const title = $derived(
-    device?.name || device?.uid || (selected ?? t('osrp_devices.badge.profile')),
+    device?.name ||
+      device?.uid ||
+      page?.profile_name ||
+      (ofProfile ? t('osrp_devices.badge.profile') : (selected ?? '')),
   );
 
   /** What a locked setting says why; a run and the role say it elsewhere. */
@@ -237,7 +245,13 @@
     <h2>{title}</h2>
   </div>
   <p class="hint">
-    {selected === null ? t('osrp_devices.profile_hint') : t('controller_page.found.chosen')}
+    {#if ofProfile}
+      {page?.profile_name
+        ? t('osrp_devices.profile_hint_named', { name: page.profile_name })
+        : t('osrp_devices.profile_hint')}
+    {:else}
+      {t('controller_page.found.chosen')}
+    {/if}
   </p>
   {#if selectedHeld}
     <p>{t('controller_page.found.held_hint')}</p>

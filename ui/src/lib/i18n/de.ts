@@ -1871,6 +1871,7 @@ const de = {
   'osrp_devices.open': 'Öffnen',
   'osrp_devices.forget': 'Aus der Liste entfernen',
   'osrp_devices.badge.profile': 'Gerät des Bahnprofils',
+  'osrp_devices.badge.profile_named': 'Gerät „{name}“ des Bahnprofils',
   'osrp_devices.badge.manual': 'von Hand angegeben',
   'osrp_devices.badge.unopened': 'ein OSRP-Gerät? Zeigt sich beim Öffnen',
   'osrp_devices.unknown': 'unbekannt bis geöffnet',
@@ -1889,6 +1890,8 @@ const de = {
   'osrp_devices.tab.firmware': 'Firmware',
   'osrp_devices.profile_hint':
     'Das Gerät des gewählten Bahnprofils, über die Verbindung des Rennens.',
+  'osrp_devices.profile_hint_named':
+    'Das Gerät „{name}“ des gewählten Bahnprofils, über die Verbindung des Rennens.',
   'osrp_devices.profile_none': 'Das gewählte Bahnprofil nutzt {kind}, kein OSRP-Gerät.',
   'controller_page.not_connected':
     'Die Zentrale des gewählten Bahnprofils ({kind}) ist nicht verbunden. Ihr Zustand steht in der Rennleitung.',

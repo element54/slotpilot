@@ -31,7 +31,7 @@
     device: ControllerDevice;
     /** Which part to show. */
     part: 'key' | 'firmware';
-    /** The device found shown (its link); `null`: the track profile's. */
+    /** The device shown (its link); `null`: the track profile's main device. */
     chosen?: string | null;
     /** Whether anything may change now: no run, no countdown. */
     mayChange: boolean;
