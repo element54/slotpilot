@@ -1,7 +1,9 @@
 //! Serial ports: opening one for a controller, and listing those of this
 //! machine with whether each is a USB port and, for one, what its USB
-//! descriptors say (read from the system, never by opening the port).
+//! descriptors say (read from the system, never by opening the port),
+//! plus the stable links Linux keeps to them in `/dev/serial/by-id`.
 
+use std::path::Path;
 use std::time::Duration;
 
 use serialport::{SerialPort, SerialPortType, UsbPortInfo};
@@ -111,6 +113,62 @@ pub fn port_names(ports: Vec<(String, SerialPortType)>) -> Vec<PortName> {
             },
         })
         .collect()
+}
+
+/// Where Linux keeps a stable link to each USB serial port, named after
+/// the device (e.g. `usb-Raspberry_Pi_Pico_E6614103E7-if00`), which stays
+/// the same when the board is plugged in again or elsewhere, unlike
+/// `/dev/ttyACM0`. Other systems have no such folder.
+pub const BY_ID_DIR: &str = "/dev/serial/by-id";
+
+/// The links in [`BY_ID_DIR`], each with the port it leads to (see
+/// [`links_in`]); none where the folder does not exist.
+pub fn by_id_links() -> Vec<(String, String)> {
+    links_in(Path::new(BY_ID_DIR))
+}
+
+/// The entries of the folder `dir`, each as its path and the path it
+/// resolves to, sorted by path. Only read, never opened: an entry that
+/// does not resolve (e.g. its port has just gone) is left out, as is
+/// everything when the folder cannot be read.
+pub fn links_in(dir: &Path) -> Vec<(String, String)> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut links: Vec<(String, String)> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let path = entry.path();
+            let target = std::fs::canonicalize(&path).ok()?;
+            Some((path.to_str()?.to_owned(), target.to_str()?.to_owned()))
+        })
+        .collect();
+    links.sort();
+    links
+}
+
+/// `ports` with each followed by the links in `links` (a link's path with
+/// the port it resolves to) that lead to it, sorted by name: the same port
+/// under a name that stays when it is plugged in again, with the same USB
+/// details. The order of `ports` is kept; a link to no port in it is left
+/// out.
+pub fn with_links(ports: Vec<PortName>, links: &[(String, String)]) -> Vec<PortName> {
+    let mut sorted: Vec<&(String, String)> = links.iter().collect();
+    sorted.sort();
+    let mut all = Vec::with_capacity(ports.len() + links.len());
+    for port in ports {
+        let aliases: Vec<PortName> = sorted
+            .iter()
+            .filter(|(link, target)| *target == port.name && *link != port.name)
+            .map(|(link, _)| PortName {
+                name: link.clone(),
+                ..port.clone()
+            })
+            .collect();
+        all.push(port);
+        all.extend(aliases);
+    }
+    all
 }
 
 /// Whether the port's name is one USB serial ports have.
@@ -239,5 +297,93 @@ mod tests {
             ]))),
             ["/dev/ttyACM0", "/dev/ttyUSB0", "COM3", "COM12"]
         );
+    }
+
+    fn port(name: &str, usb: bool, device: Option<UsbDevice>) -> PortName {
+        PortName {
+            name: name.into(),
+            usb,
+            device,
+        }
+    }
+
+    fn link(name: &str, target: &str) -> (String, String) {
+        (format!("/dev/serial/by-id/{name}"), target.into())
+    }
+
+    #[test]
+    fn each_port_is_followed_by_its_stable_links_with_the_same_details() {
+        let pico = UsbDevice {
+            vid: 0x2E8A,
+            pid: 0x0009,
+            manufacturer: Some("Raspberry Pi".into()),
+            product: Some("Pico 2".into()),
+            serial_number: Some("E6614103E7".into()),
+        };
+        let ports = vec![
+            port("/dev/ttyACM0", true, Some(pico.clone())),
+            port("/dev/ttyUSB0", true, None),
+            port("/dev/ttyS0", false, None),
+        ];
+        let links = [
+            link("usb-FTDI_FT232R_A10K-if00-port0", "/dev/ttyUSB0"),
+            link("usb-Raspberry_Pi_Pico_2_E6614103E7-if00", "/dev/ttyACM0"),
+            link("usb-Raspberry_Pi_Pico_2_E6614103E7-if02", "/dev/ttyACM0"),
+            // A port gone since it was listed.
+            link("usb-Gone_1234-if00", "/dev/ttyACM7"),
+        ];
+        assert_eq!(
+            with_links(ports, &links),
+            [
+                port("/dev/ttyACM0", true, Some(pico.clone())),
+                port(
+                    "/dev/serial/by-id/usb-Raspberry_Pi_Pico_2_E6614103E7-if00",
+                    true,
+                    Some(pico.clone())
+                ),
+                port(
+                    "/dev/serial/by-id/usb-Raspberry_Pi_Pico_2_E6614103E7-if02",
+                    true,
+                    Some(pico)
+                ),
+                port("/dev/ttyUSB0", true, None),
+                port(
+                    "/dev/serial/by-id/usb-FTDI_FT232R_A10K-if00-port0",
+                    true,
+                    None
+                ),
+                port("/dev/ttyS0", false, None),
+            ]
+        );
+    }
+
+    #[test]
+    fn without_links_the_ports_stay_as_they_are() {
+        let ports = vec![port("COM3", true, None), port("COM1", false, None)];
+        assert_eq!(with_links(ports.clone(), &[]), ports);
+    }
+
+    #[test]
+    fn links_are_read_from_a_folder_and_resolved_without_opening() {
+        let folder = tempfile::tempdir().unwrap();
+        assert_eq!(links_in(&folder.path().join("missing")), []);
+        #[cfg(unix)]
+        {
+            let dev = folder.path().canonicalize().unwrap();
+            let by_id = dev.join("by-id");
+            std::fs::create_dir(&by_id).unwrap();
+            let tty = dev.join("ttyACM0");
+            std::fs::write(&tty, b"").unwrap();
+            // Linux's links are relative, e.g. `../../ttyACM0`.
+            std::os::unix::fs::symlink("../ttyACM0", by_id.join("usb-B-if00")).unwrap();
+            std::os::unix::fs::symlink(&tty, by_id.join("usb-A-if00")).unwrap();
+            std::os::unix::fs::symlink(dev.join("ttyACM9"), by_id.join("usb-Gone-if00")).unwrap();
+            let path = |name: &str| by_id.join(name).to_str().unwrap().to_owned();
+            let tty = tty.to_str().unwrap().to_owned();
+            assert_eq!(
+                links_in(&by_id),
+                [(path("usb-A-if00"), tty.clone()), (path("usb-B-if00"), tty),]
+            );
+        }
     }
 }

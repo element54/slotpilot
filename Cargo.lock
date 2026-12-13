@@ -2234,6 +2234,7 @@ dependencies = [
  "serialport",
  "slotpilot-cc",
  "slotpilot-core",
+ "tempfile",
  "tracing",
 ]
 
