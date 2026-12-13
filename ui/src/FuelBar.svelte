@@ -7,11 +7,15 @@
     fuel,
     t,
     label = false,
+    bare = false,
   }: {
     fuel: Fuel;
     t: (key: MessageKey, params?: Params) => string;
     /** Writes "Tank" in front of the bar. */
     label?: boolean;
+    /** Draws only the bar; the cockpits show the percent and a hint
+     * themselves. */
+    bare?: boolean;
   } = $props();
 
   const state = $derived(fuelState(fuel));
@@ -29,8 +33,10 @@
   >
     <span class="level" style:width="{fuel.percent}%"></span>
   </span>
-  <span class="percent">{fuel.percent} %</span>
-  {#if state.note}<span class="note">{t(state.note)}</span>{/if}
+  {#if !bare}
+    <span class="percent">{fuel.percent} %</span>
+    {#if state.note}<span class="note">{t(state.note)}</span>{/if}
+  {/if}
 </div>
 
 <style>
@@ -93,6 +99,16 @@
   @keyframes pulse {
     50% {
       opacity: 0.55;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .level {
+      transition: none;
+    }
+
+    .refuelling .level {
+      animation: none;
     }
   }
 </style>

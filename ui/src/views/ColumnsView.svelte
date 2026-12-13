@@ -4,25 +4,13 @@
   // own column on one shared screen. Each column scales with its own size
   // (drawn on a 400 × 1000 grid); the track power and the state of the run
   // sit once in a bar across all columns.
-  import { isRace } from '../lib/protocol';
   import { formatLapTime } from '../lib/format';
-  import { fuelState } from '../lib/fuel';
   import { laneLabel, laneName } from '../lib/lanes';
-  import { penaltyBadges } from '../lib/penalties';
-  import { pitOpenHint } from '../lib/pits';
   import type { ViewProps } from '../lib/views/props';
-  import { gapLabel } from '../lib/session';
-  import {
-    carAhead,
-    formatDelta,
-    fuelHint,
-    lapDelta,
-    lapTarget,
-    recentLaps,
-  } from '../lib/views/cockpit';
-  import { formatSpeed, lapSpeeds } from '../lib/views/speed';
+  import { lapDelta, lapTarget, recentLaps, trackState } from '../lib/views/cockpit';
   import { fastestLap, viewRows } from '../lib/views/standings';
-  import { countdown } from '../lib/teams';
+  import DriverCards from './DriverCards.svelte';
+  import LapCompare from './LapCompare.svelte';
 
   let { snapshot, lanes, speed, t }: ViewProps = $props();
 
@@ -32,10 +20,7 @@
   const fastest = $derived(fastestLap(snapshot.standings));
   const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length));
   const ranked = $derived(snapshot.state !== 'setup');
-  const race = $derived(isRace(snapshot.kind));
-  const powered = $derived(
-    snapshot.track.power_relays ? snapshot.track_power : snapshot.state === 'running',
-  );
+  const track = $derived(trackState(snapshot));
 </script>
 
 <div class="columns-view" style:--columns={lanes.length}>
@@ -46,8 +31,6 @@
       {@const info = snapshot.track.lanes[lane]}
       {@const delta = own ? lapDelta(own) : null}
       {@const laps = own ? recentLaps(own, fastest?.ms ?? null).reverse() : []}
-      {@const ahead = race && ranked ? carAhead(snapshot.standings, lane) : null}
-      {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
       <div class="slot">
         <section class="column" style:--lane-color={info?.color}>
           <header>
@@ -68,24 +51,17 @@
             </div>
           </header>
 
-          <div class="card main">
-            <div class="label">{t('view.last_lap')}</div>
+          <div class="driver-card main">
+            <div class="driver-card-label">{t('view.last_lap')}</div>
             <div class="last mono">{formatLapTime(entry?.last_lap_ms ?? null)}</div>
             <div class="compare">
               {#if delta !== null && own?.previous_best_lap_ms != null}
-                <div class="delta mono" class:faster={delta < 0} class:slower={delta > 0}>
-                  {formatDelta(delta)}
-                </div>
-                <div class="hint">
-                  {t(delta < 0 ? 'cockpit.new_best' : 'cockpit.delta_best', {
-                    time: formatLapTime(own.previous_best_lap_ms),
-                  })}
-                </div>
+                <LapCompare {delta} previousBestMs={own.previous_best_lap_ms} {t} />
               {/if}
             </div>
           </div>
 
-          <div class="card laps">
+          <div class="driver-card laps">
             {#each laps as recent (recent.lap)}
               <div class="recent">
                 <span class="number">{t('cockpit.lap_short', { lap: recent.lap })}</span>
@@ -94,110 +70,17 @@
             {/each}
           </div>
 
-          {#if entry?.fuel}
-            {@const level = fuelState(entry.fuel).level}
-            {@const hint = fuelHint(entry.fuel, info?.refuel)}
-            <div class="card tank fuel-{level}" class:refuelling={entry.fuel.refuelling}>
-              <div class="tank-top">
-                <div class="label">{t('cockpit.fuel')}</div>
-                <div class="percent mono">{entry.fuel.percent} %</div>
-              </div>
-              <div
-                class="bar"
-                role="meter"
-                aria-valuemin="0"
-                aria-valuemax="100"
-                aria-valuenow={entry.fuel.percent}
-                aria-label={t('cockpit.fuel')}
-              >
-                <div class="level" style:width="{entry.fuel.percent}%"></div>
-              </div>
-              <div class="hint">{t(hint.key, hint.params)}</div>
-            </div>
-          {/if}
-
-          {#if entry && (entry.penalty_ms > 0 || penaltyBadges(entry, t).length > 0)}
-            <div class="card penalties" class:urgent={entry.stop_and_go !== null}>
-              <div class="label">{t('cockpit.penalties')}</div>
-              {#if entry.penalty_ms > 0}
-                <div class="big mono">+{formatLapTime(entry.penalty_ms)}</div>
-              {/if}
-              {#each penaltyBadges(entry, t) as badge (badge)}
-                <div class="hint">{badge}</div>
-              {/each}
-            </div>
-          {/if}
-
-          {#if entry?.next_change}
-            <div class="card pits" class:urgent={entry.next_change.in_ms <= 60_000}>
-              <div class="label">{t('cockpit.next_change')}</div>
-              <div class="big mono">{countdown(entry.next_change.in_ms)}</div>
-              <div class="hint">{entry.next_change.driver.name}</div>
-            </div>
-          {/if}
-
-          {#if entry && (entry.pit_stops > 0 || entry.pit_stops_open !== null)}
-            {@const open = pitOpenHint(entry, t)}
-            <div class="card pits" class:urgent={(entry.pit_stops_open ?? 0) > 0}>
-              <div class="label">{t('pits.title')}</div>
-              <div class="big mono">{entry.pit_stops}</div>
-              {#if open}<div class="hint">{open}</div>{/if}
-            </div>
-          {/if}
-
-          <div class="pair">
-            <div class="card">
-              {#if race}
-                <div class="label">{t('cockpit.ahead')}</div>
-                {#if ahead}
-                  <div class="big mono">{gapLabel(ahead.gap, t) || '–'}</div>
-                  <div class="hint">{name(ahead.lane)}</div>
-                {:else}
-                  <div class="big">
-                    {ranked && entry && entry.laps > 0 ? t('cockpit.leading') : '–'}
-                  </div>
-                {/if}
-              {:else}
-                <div class="label">{t('cockpit.fastest_lap')}</div>
-                {#if fastest}
-                  <div class="big mono" class:own-fastest={fastest.lane === lane}>
-                    {formatLapTime(fastest.ms)}
-                  </div>
-                  <div class="hint">{name(fastest.lane)}</div>
-                {:else}
-                  <div class="big">{t('cockpit.no_time')}</div>
-                {/if}
-              {/if}
-            </div>
-
-            {#if speeds}
-              <div class="card">
-                <div class="label">{t('view.speed_last')}</div>
-                <div class="big mono">
-                  {formatSpeed(speeds.last)}<span class="unit">&nbsp;{t('view.kmh')}</span>
-                </div>
-                {#if speeds.best}
-                  <div class="hint">
-                    {t('view.speed_best', { speed: formatSpeed(speeds.best) })}
-                  </div>
-                {/if}
-              </div>
-            {/if}
-          </div>
+          <DriverCards {snapshot} {lane} {entry} {speed} {t} pair />
         </section>
       </div>
     {/each}
   </div>
 
   <footer>
-    <span class="dot" class:on={powered}></span>
-    <span class="status-text">
-      {snapshot.track.power_relays
-        ? t(snapshot.track_power ? 'power.on' : 'power.off')
-        : t(`status.${snapshot.state}`)}
-    </span>
-    {#if snapshot.track.power_relays}
-      <span class="muted">{t(`status.${snapshot.state}`)}</span>
+    <span class="dot" class:on={track.powered}></span>
+    <span class="status-text">{t(track.key)}</span>
+    {#if track.detail}
+      <span class="muted">{t(track.detail)}</span>
     {/if}
   </footer>
 </div>
@@ -233,6 +116,10 @@
   .column {
     /* One pixel of a 400 × 1000 column. */
     --u: min(100cqw / 400, 100cqh / 1000);
+    --card-padding: calc(18 * var(--u)) calc(22 * var(--u));
+    --card-radius: calc(16 * var(--u));
+    --card-big: calc(36 * var(--u));
+    --fuel-bar-height: calc(22 * var(--u));
     height: 100%;
     box-sizing: border-box;
     display: flex;
@@ -305,23 +192,6 @@
     font-size: calc(24 * var(--u));
   }
 
-  .card {
-    background: var(--surface);
-    border-radius: calc(16 * var(--u));
-    padding: calc(18 * var(--u)) calc(22 * var(--u));
-    display: flex;
-    flex-direction: column;
-    gap: calc(6 * var(--u));
-    min-width: 0;
-  }
-
-  .label {
-    font-size: calc(16 * var(--u));
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: uppercase;
-  }
-
   .main {
     gap: calc(8 * var(--u));
   }
@@ -340,30 +210,7 @@
     align-items: center;
     gap: calc(6 * var(--u)) calc(12 * var(--u));
     min-height: calc(44 * var(--u));
-  }
-
-  .delta {
-    font-size: calc(30 * var(--u));
-    font-weight: 700;
-    padding: calc(2 * var(--u)) calc(12 * var(--u));
-    border-radius: calc(8 * var(--u));
-    background: var(--bg);
-  }
-
-  .delta.slower {
-    color: var(--slower);
-    background: color-mix(in srgb, var(--slower) 18%, transparent);
-  }
-
-  .delta.faster {
-    color: var(--personal-best);
-    background: color-mix(in srgb, var(--personal-best) 18%, transparent);
-  }
-
-  .hint {
     font-size: calc(16 * var(--u));
-    color: var(--muted);
-    line-height: 1.35;
   }
 
   .laps {
@@ -399,103 +246,12 @@
     color: var(--personal-best);
   }
 
-  .mark-fastest,
-  .own-fastest {
+  .mark-fastest {
     color: var(--fastest);
   }
 
   .mark-slow {
     color: var(--highlight);
-  }
-
-  .pair {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-    gap: calc(14 * var(--u));
-  }
-
-  /* As high with a hint below as without, so the columns line up. */
-  .pair .card {
-    min-height: calc(110 * var(--u));
-  }
-
-  .big {
-    font-size: calc(36 * var(--u));
-    font-weight: 800;
-    white-space: nowrap;
-  }
-
-  .unit {
-    font-size: 0.45em;
-    font-weight: 600;
-    color: var(--muted);
-  }
-
-  .penalties {
-    border: calc(3 * var(--u)) solid var(--highlight);
-  }
-
-  .penalties.urgent {
-    border-color: var(--slower);
-  }
-
-  .pits.urgent {
-    border: calc(3 * var(--u)) solid var(--highlight);
-  }
-
-  .tank {
-    --fuel-color: var(--fuel-ok);
-    gap: calc(10 * var(--u));
-    border: calc(2 * var(--u)) solid transparent;
-  }
-
-  .tank.fuel-low {
-    --fuel-color: var(--fuel-low);
-  }
-
-  .tank.fuel-empty {
-    --fuel-color: var(--fuel-empty);
-  }
-
-  .tank.fuel-low,
-  .tank.fuel-empty {
-    border-color: var(--fuel-color);
-    background: color-mix(in srgb, var(--fuel-color) 14%, var(--surface));
-  }
-
-  .tank-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-  }
-
-  .percent {
-    font-size: calc(36 * var(--u));
-    font-weight: 800;
-    color: var(--fuel-color);
-  }
-
-  .bar {
-    height: calc(22 * var(--u));
-    border-radius: calc(6 * var(--u));
-    background: var(--fuel-track);
-    overflow: hidden;
-  }
-
-  .level {
-    height: 100%;
-    background: var(--fuel-color);
-    transition: width 0.3s;
-  }
-
-  .refuelling .level {
-    animation: refuel 1s ease-in-out infinite alternate;
-  }
-
-  @keyframes refuel {
-    to {
-      opacity: 0.55;
-    }
   }
 
   footer {
@@ -526,15 +282,5 @@
 
   .muted {
     color: var(--muted);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .refuelling .level {
-      animation: none;
-    }
-
-    .level {
-      transition: none;
-    }
   }
 </style>

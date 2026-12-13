@@ -8,6 +8,7 @@ import {
   lapDelta,
   lapTarget,
   recentLaps,
+  trackState,
 } from './cockpit';
 
 function standing(lane: number, laps: number, rest: Partial<Standing> = {}): Standing {
@@ -181,5 +182,36 @@ describe('cockpitGrid', () => {
     expect(cockpitGrid(4)).toEqual({ columns: 2, rows: 2 });
     expect(cockpitGrid(5)).toEqual({ columns: 2, rows: 3 });
     expect(cockpitGrid(8)).toEqual({ columns: 2, rows: 4 });
+  });
+});
+
+describe('trackState', () => {
+  const at = (state: 'running' | 'paused', power_relays: boolean, track_power: boolean) =>
+    trackState({ state, track_power, track: { power_relays } });
+
+  it('shows the track power where the controller switches it, the state below', () => {
+    expect(at('paused', true, true)).toEqual({
+      powered: true,
+      key: 'power.on',
+      detail: 'status.paused',
+    });
+    expect(at('running', true, false)).toEqual({
+      powered: false,
+      key: 'power.off',
+      detail: 'status.running',
+    });
+  });
+
+  it('shows only the state, powered while running, without power relays', () => {
+    expect(at('running', false, false)).toEqual({
+      powered: true,
+      key: 'status.running',
+      detail: null,
+    });
+    expect(at('paused', false, true)).toEqual({
+      powered: false,
+      key: 'status.paused',
+      detail: null,
+    });
   });
 });

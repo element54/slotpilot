@@ -674,6 +674,26 @@ dl.facts .state-badge {
   font-weight: 700;
 }
 
+/* A card of the driver cockpits (cockpit, columns), sized in the view's
+   draft pixel, --u; the view sets the padding and the corner
+   (--card-padding, --card-radius). */
+.driver-card {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6 * var(--u));
+  min-width: 0;
+  padding: var(--card-padding);
+  border-radius: var(--card-radius);
+  background: var(--surface);
+}
+
+.driver-card-label {
+  font-size: calc(16 * var(--u));
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
 /* Printing (results): only the page content, no controls. */
 @media print {
   header,

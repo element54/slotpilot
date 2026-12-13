@@ -11,6 +11,7 @@ import {
   type Mode,
   type Refuel,
   type SessionKind,
+  type Snapshot,
   type Standing,
 } from '../protocol';
 import { gapBetween } from './standings';
@@ -112,4 +113,23 @@ export function fuelHint(
 export function cockpitGrid(lanes: number): { columns: number; rows: number } {
   const columns = lanes <= 2 ? 1 : 2;
   return { columns, rows: Math.max(1, Math.ceil(lanes / columns)) };
+}
+
+/** What the cockpits show of the track: where the controller switches the
+ * track power, whether it is on (`key`) with the race's state below
+ * (`detail`); otherwise only the state, `powered` while it runs. */
+export function trackState(snapshot: {
+  state: Snapshot['state'];
+  track_power: boolean;
+  track: { power_relays: boolean };
+}): { powered: boolean; key: MessageKey; detail: MessageKey | null } {
+  const state: MessageKey = `status.${snapshot.state}`;
+  if (!snapshot.track.power_relays) {
+    return { powered: snapshot.state === 'running', key: state, detail: null };
+  }
+  return {
+    powered: snapshot.track_power,
+    key: snapshot.track_power ? 'power.on' : 'power.off',
+    detail: state,
+  };
 }
