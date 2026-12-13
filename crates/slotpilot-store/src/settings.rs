@@ -40,7 +40,7 @@ pub enum SpeechOutput {
 
 /// The speech output for every display, as administrators set it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(from = "StoredSpeech")]
+#[serde(default)]
 pub struct SpeechSettings {
     /// Who speaks announcements, if anyone; signal tones do not depend on
     /// it.
@@ -58,37 +58,14 @@ pub struct SpeechSettings {
     pub voices: BTreeMap<String, String>,
 }
 
-/// The speech settings as kept, also as older versions kept them: with
-/// `enabled` instead of `output`.
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct StoredSpeech {
-    output: Option<SpeechOutput>,
-    enabled: Option<bool>,
-    muted: BTreeSet<String>,
-    short: BTreeSet<String>,
-    prepare: Option<bool>,
-    voices: BTreeMap<String, String>,
-}
-
 impl Default for SpeechSettings {
     fn default() -> Self {
-        StoredSpeech::default().into()
-    }
-}
-
-impl From<StoredSpeech> for SpeechSettings {
-    fn from(stored: StoredSpeech) -> Self {
-        let output = stored.output.unwrap_or(match stored.enabled {
-            Some(false) => SpeechOutput::Off,
-            _ => SpeechOutput::Auto,
-        });
         SpeechSettings {
-            output,
-            muted: stored.muted,
-            short: stored.short,
-            prepare: stored.prepare.unwrap_or(true),
-            voices: stored.voices,
+            output: SpeechOutput::Auto,
+            muted: BTreeSet::new(),
+            short: BTreeSet::new(),
+            prepare: true,
+            voices: BTreeMap::new(),
         }
     }
 }
@@ -381,23 +358,6 @@ mod tests {
         };
         db.set_speech_settings(&changed).unwrap();
         assert_eq!(db.speech_settings().unwrap(), changed);
-    }
-
-    #[test]
-    fn speech_settings_of_older_versions_keep_whether_speech_was_off() {
-        let mut db = Database::open_in_memory().unwrap();
-        db.set_setting(
-            SPEECH_KEY,
-            r#"{"enabled": false, "muted": [], "voices": {}}"#,
-        )
-        .unwrap();
-        assert_eq!(db.speech_settings().unwrap().output, SpeechOutput::Off);
-        db.set_setting(
-            SPEECH_KEY,
-            r#"{"enabled": true, "muted": [], "voices": {}}"#,
-        )
-        .unwrap();
-        assert_eq!(db.speech_settings().unwrap().output, SpeechOutput::Auto);
     }
 
     #[test]
