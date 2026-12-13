@@ -349,6 +349,29 @@ a.button.primary {
   white-space: normal;
 }
 
+/* A second line of an entry, e.g. where a device is. */
+.combo-list .combo-detail {
+  display: block;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.85em;
+  font-weight: 400;
+}
+
+/* An entry heading the list that runs something, e.g. a search. */
+.combo-list li.combo-action {
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 6px 6px 0 0;
+  color: var(--accent);
+  font-family: inherit;
+}
+
+.combo-list li.combo-action[aria-disabled='true'] {
+  color: var(--muted);
+  cursor: default;
+}
+
 /* Devices found for a track profile (OSRP on the network or over
    Bluetooth LE): a heading with a search button, then one row per device
    with its name, details and a button to use it. */

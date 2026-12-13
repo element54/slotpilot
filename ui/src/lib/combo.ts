@@ -2,10 +2,20 @@
 // to pick from.
 
 /** An entry of a combo box's list: the text the field takes when it is
- * picked, and what the list shows for it. */
+ * picked, and what the list shows for it, with an optional second line
+ * in smaller print (`detail`). */
 export interface ComboOption {
   value: string;
   text: string;
+  detail?: string;
+}
+
+/** An entry heading a combo box's list that does something instead of
+ * filling the field, e.g. starting a search; the list stays open. */
+export interface ComboAction {
+  text: string;
+  disabled?: boolean;
+  run: () => void;
 }
 
 /** The highest the list grows (as `max-height` of `.combo-list` in

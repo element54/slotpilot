@@ -4,7 +4,7 @@
   // scrolling frame of a table does not clip it. One look and behaviour
   // for every such field (`.combo*` in app.css).
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
-  import { activeAfterKey, listPlace, type ComboOption } from './lib/combo';
+  import { activeAfterKey, listPlace, type ComboAction, type ComboOption } from './lib/combo';
 
   interface Props {
     value: string;
@@ -29,8 +29,12 @@
     filters?: boolean;
     /** Called when the list opens. */
     onopen?: () => void;
+    /** An entry heading the list that runs something, e.g. a search. */
+    action?: ComboAction;
     /** Called when the field is left or an entry picked. */
     onchange?: () => void;
+    /** Called with the entry picked, before `onchange`. */
+    onpick?: (option: ComboOption) => void;
   }
 
   let {
@@ -46,7 +50,9 @@
     hasList = true,
     filters = false,
     onopen,
+    action,
     onchange,
+    onpick,
   }: Props = $props();
 
   let open = $state(false);
@@ -59,6 +65,9 @@
   const shown = $derived(open ? options(query) : null);
   const listId = $derived(`${id}-list`);
   const optionId = (index: number) => `${id}-option-${index}`;
+  /** Entries before the options: the action, if any. */
+  const lead = $derived(action ? 1 : 0);
+  const count = $derived(lead + (shown?.length ?? 0));
 
   function show() {
     if (open || !hasList || disabled) return;
@@ -81,7 +90,18 @@
   function choose(option: ComboOption) {
     value = option.value;
     close();
+    onpick?.(option);
     onchange?.();
+  }
+
+  /** Picks the entry at `index` (the action first, then the options). */
+  function pick(index: number) {
+    if (action && index === 0) {
+      if (!action.disabled) action.run();
+      return;
+    }
+    const option = shown?.[index - lead];
+    if (option) choose(option);
   }
 
   function oninput() {
@@ -99,10 +119,10 @@
         show();
         return;
       }
-      active = activeAfterKey(active, shown?.length ?? 0, event.key);
-    } else if (event.key === 'Enter' && open && shown && shown[active]) {
+      active = activeAfterKey(active, count, event.key);
+    } else if (event.key === 'Enter' && open && active >= 0 && active < count) {
       event.preventDefault();
-      choose(shown[active]);
+      pick(active);
     } else if (event.key === 'Escape' && open) {
       event.stopPropagation();
       close();
@@ -189,25 +209,43 @@
       style:top={place.top === null ? null : `${place.top}px`}
       style:bottom={place.bottom === null ? null : `${place.bottom}px`}
     >
+      <!-- Keys stay in the input, which moves the active entry
+           (aria-activedescendant); a click picks one. -->
+      {#if action}
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <li
+          id={optionId(0)}
+          role="option"
+          aria-selected="false"
+          aria-disabled={action.disabled ? 'true' : undefined}
+          class="combo-action"
+          class:active={active === 0}
+          onpointerdown={(event) => event.preventDefault()}
+          onclick={() => pick(0)}
+        >
+          {action.text}
+        </li>
+      {/if}
       {#if !shown || shown.length === 0}
         {#if note}
           <li class="combo-note muted">{note}</li>
         {/if}
       {:else}
         {#each shown as option, index (option.value)}
-          <!-- Keys stay in the input, which moves the active entry
-               (aria-activedescendant); a click picks one. -->
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <li
-            id={optionId(index)}
+            id={optionId(lead + index)}
             role="option"
             aria-selected={option.value === value}
-            class:active={index === active}
+            class:active={lead + index === active}
             class:chosen={option.value === value}
             onpointerdown={(event) => event.preventDefault()}
             onclick={() => choose(option)}
           >
             {option.text}
+            {#if option.detail}
+              <span class="combo-detail">{option.detail}</span>
+            {/if}
           </li>
         {/each}
       {/if}
