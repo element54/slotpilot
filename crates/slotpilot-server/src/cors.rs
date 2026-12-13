@@ -323,6 +323,7 @@ mod tests {
     use axum::routing::get;
 
     use super::*;
+    use crate::test_support::{self, Login};
 
     const ORIGIN: &str = "http://overlay.example:3000";
 
@@ -486,10 +487,7 @@ mod tests {
         headers: &[(&str, &str)],
         body: Option<Value>,
     ) -> (StatusCode, HeaderMap, Value) {
-        let mut request = Request::builder()
-            .method(method)
-            .uri(path)
-            .header(header::HOST, "track.local:8080");
+        let mut request = test_support::request(method, path, Login::None);
         for (name, value) in headers {
             request = request.header(*name, *value);
         }
@@ -500,18 +498,9 @@ mod tests {
             }
             None => Body::empty(),
         };
-        let response = router
-            .clone()
-            .oneshot(request.body(body).unwrap())
-            .await
-            .unwrap();
-        let status = response.status();
-        let headers = response.headers().clone();
-        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .unwrap();
-        let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-        (status, headers, json)
+        let reply = test_support::send(router, request.body(body).unwrap()).await;
+        let json = serde_json::from_slice(&reply.bytes).unwrap_or(Value::Null);
+        (reply.status, reply.headers, json)
     }
 
     #[tokio::test]

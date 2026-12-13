@@ -467,13 +467,14 @@ pub fn assert_matches(schema: serde_json::Value, instance: &serde_json::Value) {
 mod tests {
     use std::path::Path;
 
-    use axum::body::{Body, to_bytes};
+    use axum::body::Body;
     use axum::extract::Request;
     use axum::http::StatusCode;
     use serde_json::Value;
     use tower::ServiceExt;
 
     use super::*;
+    use crate::test_support;
 
     /// Routes that are no part of the HTTP API, by path prefix (a path is
     /// covered if it equals one or lies below it): the WebSocket, whose
@@ -543,7 +544,7 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
-        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let body = test_support::body_bytes(response.into_body()).await;
         serde_json::from_slice(&body).unwrap()
     }
 
@@ -568,7 +569,7 @@ mod tests {
     }
 
     async fn text(response: axum::response::Response) -> String {
-        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let body = test_support::body_bytes(response.into_body()).await;
         String::from_utf8(body.to_vec()).unwrap()
     }
 

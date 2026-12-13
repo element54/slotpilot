@@ -68,7 +68,7 @@ async fn answer_in_json(request: Request, next: Next) -> Response {
 
 #[cfg(test)]
 mod tests {
-    use axum::body::{Body, Bytes, to_bytes};
+    use axum::body::{Body, Bytes};
     use axum::extract::{DefaultBodyLimit, Path, Query};
     use axum::http::Method;
     use axum::routing::{get, post};
@@ -76,6 +76,7 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
+    use crate::test_support;
 
     #[derive(serde::Deserialize)]
     struct Page {
@@ -127,7 +128,7 @@ mod tests {
 
     async fn json_of(response: Response) -> Value {
         assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
-        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let body = test_support::body_bytes(response.into_body()).await;
         serde_json::from_slice(&body).unwrap()
     }
 
@@ -216,7 +217,7 @@ mod tests {
         assert!(!is_json(&response));
         let (status, response) = send(service(ui.path()), Method::GET, "/results", "").await;
         assert_eq!(status, StatusCode::OK);
-        let page = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let page = test_support::body_bytes(response.into_body()).await;
         assert_eq!(&page[..], b"<title>SlotPilot</title>");
         assert!(is_api("/api/results") && !is_api("/api/docs/x.js") && !is_api("/apix"));
     }

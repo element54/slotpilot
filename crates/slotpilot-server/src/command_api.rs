@@ -151,7 +151,7 @@ mod tests {
 
     use axum::Router;
     use axum::body::Body;
-    use axum::extract::Request;
+
     use axum::http::{Method, header};
     use serde_json::{Value, json};
     use slotpilot_store::Database;
@@ -159,7 +159,8 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
-    use crate::api::SESSION_COOKIE;
+    use crate::test_support::{self, Login};
+
     use crate::app::tests::{app_on, snapshot};
 
     struct Fixture {
@@ -199,30 +200,12 @@ mod tests {
     impl Fixture {
         /// Sends `body` as it is, with the login `token` if any.
         async fn send(&self, token: Option<&str>, body: &str) -> (StatusCode, Value) {
-            let mut request = Request::builder()
-                .method(Method::POST)
-                .uri("/api/commands")
-                .header(header::HOST, "track.local:8080")
-                .header(header::CONTENT_TYPE, "application/json");
-            if let Some(token) = token {
-                request = request.header(header::COOKIE, format!("{SESSION_COOKIE}={token}"));
-            }
-            let response = self
-                .service
-                .clone()
-                .oneshot(request.body(Body::from(body.to_owned())).unwrap())
-                .await
+            let request = test_support::request(Method::POST, "/api/commands", token)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_owned()))
                 .unwrap();
-            let status = response.status();
-            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-                .await
-                .unwrap();
-            let value = if bytes.is_empty() {
-                Value::Null
-            } else {
-                serde_json::from_slice(&bytes).unwrap()
-            };
-            (status, value)
+            let reply = test_support::send(&self.service, request).await;
+            (reply.status, reply.json())
         }
 
         /// Sends `command` logged in as an administrator.
@@ -246,15 +229,12 @@ mod tests {
     async fn a_program_runs_commands_with_an_api_token_from_anywhere() {
         let f = fixture();
         let send = |token: &str| {
-            let request = Request::builder()
-                .method(Method::POST)
-                .uri("/api/commands")
-                .header(header::HOST, "track.local:8080")
-                .header(header::ORIGIN, "http://overlay.example")
-                .header(header::AUTHORIZATION, format!("Bearer {token}"))
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(r#"{"type": "start"}"#))
-                .unwrap();
+            let request =
+                test_support::request(Method::POST, "/api/commands", Login::Bearer(token))
+                    .header(header::ORIGIN, "http://overlay.example")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(r#"{"type": "start"}"#))
+                    .unwrap();
             f.service.clone().oneshot(request)
         };
         assert_eq!(send(&f.bot).await.unwrap().status(), StatusCode::NO_CONTENT);
@@ -386,10 +366,7 @@ mod tests {
     #[tokio::test]
     async fn pages_of_other_sites_may_not_give_commands() {
         let f = fixture();
-        let request = Request::builder()
-            .method(Method::POST)
-            .uri("/api/commands")
-            .header(header::HOST, "track.local:8080")
+        let request = test_support::request(Method::POST, "/api/commands", Login::None)
             .header(header::ORIGIN, "http://elsewhere.example")
             .header(header::CONTENT_TYPE, "application/json")
             .body(Body::from(r#"{"type": "chaos"}"#))

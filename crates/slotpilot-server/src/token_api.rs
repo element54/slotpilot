@@ -218,15 +218,13 @@ async fn revoke_token(
 #[cfg(test)]
 mod tests {
     use axum::Router;
-    use axum::body::Body;
-    use axum::extract::Request;
-    use axum::http::{Method, header};
+
+    use axum::http::Method;
     use serde_json::{Value, json};
     use slotpilot_store::Database;
-    use tower::ServiceExt;
 
     use super::*;
-    use crate::api::SESSION_COOKIE;
+    use crate::test_support::{self, Login};
 
     struct Fixture {
         service: Router,
@@ -257,13 +255,6 @@ mod tests {
         }
     }
 
-    #[derive(Clone, Copy)]
-    enum Login<'a> {
-        Cookie(&'a str),
-        Bearer(&'a str),
-        None,
-    }
-
     impl Fixture {
         async fn call(
             &self,
@@ -272,42 +263,7 @@ mod tests {
             login: Login<'_>,
             body: Option<Value>,
         ) -> (StatusCode, Value) {
-            let mut request = Request::builder()
-                .method(method)
-                .uri(path)
-                .header(header::HOST, "track.local:8080");
-            request = match login {
-                Login::Cookie(token) => {
-                    request.header(header::COOKIE, format!("{SESSION_COOKIE}={token}"))
-                }
-                Login::Bearer(token) => {
-                    request.header(header::AUTHORIZATION, format!("Bearer {token}"))
-                }
-                Login::None => request,
-            };
-            let body = match body {
-                Some(body) => {
-                    request = request.header(header::CONTENT_TYPE, "application/json");
-                    Body::from(body.to_string())
-                }
-                None => Body::empty(),
-            };
-            let response = self
-                .service
-                .clone()
-                .oneshot(request.body(body).unwrap())
-                .await
-                .unwrap();
-            let status = response.status();
-            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-                .await
-                .unwrap();
-            let value = if bytes.is_empty() {
-                Value::Null
-            } else {
-                serde_json::from_slice(&bytes).unwrap()
-            };
-            (status, value)
+            test_support::call(&self.service, method, path, login, body).await
         }
 
         async fn create(&self, body: Value) -> (StatusCode, Value) {

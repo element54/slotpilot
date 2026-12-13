@@ -179,6 +179,7 @@ mod tests {
     use axum::body::Body;
 
     use super::*;
+    use crate::test_support;
 
     /// A tiny built UI for the tests.
     #[derive(RustEmbed)]
@@ -207,9 +208,8 @@ mod tests {
             .unwrap();
         let status = response.status();
         let headers = response.headers().clone();
-        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        let body = test_support::body_bytes(response.into_body())
             .await
-            .unwrap()
             .to_vec();
         Reply {
             status,

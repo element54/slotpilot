@@ -162,6 +162,7 @@ mod tests {
 
     use super::*;
     use crate::speech::tests::{add_voice, speech};
+    use crate::test_support;
 
     async fn get(service: &Router, uri: &str) -> (StatusCode, Option<String>, Vec<u8>) {
         let response = service
@@ -174,9 +175,8 @@ mod tests {
             .headers()
             .get(header::CONTENT_TYPE)
             .map(|value| value.to_str().unwrap().to_owned());
-        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        let bytes = test_support::body_bytes(response.into_body())
             .await
-            .unwrap()
             .to_vec();
         (status, content_type, bytes)
     }

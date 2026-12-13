@@ -275,15 +275,14 @@ mod tests {
     use std::io::Cursor;
     use std::net::{IpAddr, Ipv4Addr};
 
-    use axum::extract::Request;
     use axum::http::{Method, StatusCode};
     use serde_json::Value;
     use slotpilot_store::{Database, DriverInput, db};
     use tempfile::TempDir;
-    use tower::ServiceExt;
 
     use super::*;
-    use crate::api::SESSION_COOKIE;
+    use crate::test_support;
+
     use crate::app::tests::{app_on, snapshot};
 
     struct Fixture {
@@ -351,29 +350,14 @@ mod tests {
             token: Option<&str>,
             body: Vec<u8>,
         ) -> Reply {
-            let mut request = Request::builder()
-                .method(method)
-                .uri(path)
-                .header(header::HOST, "track.local:8080");
-            if let Some(token) = token {
-                request = request.header(header::COOKIE, format!("{SESSION_COOKIE}={token}"));
-            }
-            let response = self
-                .service
-                .clone()
-                .oneshot(request.body(Body::from(body)).unwrap())
-                .await
+            let request = test_support::request(method, path, token)
+                .body(Body::from(body))
                 .unwrap();
-            let status = response.status();
-            let headers = response.headers().clone();
-            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
-                .await
-                .unwrap()
-                .to_vec();
+            let reply = test_support::send(&self.service, request).await;
             Reply {
-                status,
-                headers,
-                body,
+                status: reply.status,
+                headers: reply.headers,
+                body: reply.bytes.to_vec(),
             }
         }
 

@@ -117,6 +117,7 @@ Use [TDD](https://en.wikipedia.org/wiki/Test-driven_development) wherever possib
 
 - `slotpilot-core` has no hardware or network code, so all race logic should be built test-first.
 - Hardware code is tested without hardware: connectors parse and produce byte streams that tests can feed and check, and `slotpilot-cc-sim` drives the server end to end.
+- Tests of the server's HTTP API send requests and read answers through `test_support.rs` (`call`, `request` with a `Login`, `send`, `body_bytes`), not helpers of their own.
 - Skip TDD only where it does not work well, such as the visual look of the race views. Logic in the UI (state, lane filtering, presets, i18n) is still tested.
 
 ## Decided architecture

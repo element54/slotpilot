@@ -353,20 +353,20 @@ mod tests {
     use std::time::Duration;
 
     use axum::body::Body;
-    use axum::extract::Request;
+
     use axum::http::{Method, header};
     use serde_json::{Value, json};
     use slotpilot_store::{Database, SpeechSettings};
     use tempfile::TempDir;
-    use tower::ServiceExt;
 
     use super::*;
+    use crate::test_support;
 
     /// The routes as the service serves them.
     fn router(state: VoiceState) -> Router {
         super::router(state).split_for_parts().0
     }
-    use crate::api::SESSION_COOKIE;
+
     use crate::app::tests::{app, status as live_status};
     use crate::speech::tests::{add_voice, speech};
     use crate::voice_install::tests::{BASE, CONFIG, FakeFetch, MODEL, fake_fetch};
@@ -421,30 +421,12 @@ mod tests {
             content_type: &str,
             body: Body,
         ) -> (StatusCode, Value) {
-            let mut request = Request::builder()
-                .method(method)
-                .uri(uri)
-                .header(header::HOST, "track.local:8080")
-                .header(header::CONTENT_TYPE, content_type);
-            if let Some(token) = token {
-                request = request.header(header::COOKIE, format!("{SESSION_COOKIE}={token}"));
-            }
-            let response = self
-                .service
-                .clone()
-                .oneshot(request.body(body).unwrap())
-                .await
+            let request = test_support::request(method, uri, token)
+                .header(header::CONTENT_TYPE, content_type)
+                .body(body)
                 .unwrap();
-            let status = response.status();
-            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-                .await
-                .unwrap();
-            let value = if bytes.is_empty() {
-                Value::Null
-            } else {
-                serde_json::from_slice(&bytes).unwrap()
-            };
-            (status, value)
+            let reply = test_support::send(&self.service, request).await;
+            (reply.status, reply.json())
         }
 
         async fn call(

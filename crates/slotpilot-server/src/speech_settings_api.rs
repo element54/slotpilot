@@ -358,21 +358,20 @@ async fn prepare(
 #[cfg(test)]
 mod tests {
     use axum::Router;
-    use axum::body::Body;
-    use axum::extract::Request;
-    use axum::http::{Method, header};
+
+    use axum::http::Method;
     use serde_json::{Value, json};
     use slotpilot_store::Database;
     use tempfile::TempDir;
-    use tower::ServiceExt;
 
     use super::*;
+    use crate::test_support;
 
     /// The routes as the service serves them.
     fn router(state: SpeechSettingsState) -> Router {
         super::router(state).split_for_parts().0
     }
-    use crate::api::SESSION_COOKIE;
+
     use crate::app::tests::{app, status as live_status};
     use crate::speech::tests::{add_voice, speech};
 
@@ -436,31 +435,7 @@ mod tests {
             token: Option<&str>,
             body: Option<Value>,
         ) -> (StatusCode, Value) {
-            let mut request = Request::builder()
-                .method(method)
-                .uri(uri)
-                .header(header::HOST, "track.local:8080")
-                .header(header::CONTENT_TYPE, "application/json");
-            if let Some(token) = token {
-                request = request.header(header::COOKIE, format!("{SESSION_COOKIE}={token}"));
-            }
-            let body = body.map_or_else(Body::empty, |body| Body::from(body.to_string()));
-            let response = self
-                .service
-                .clone()
-                .oneshot(request.body(body).unwrap())
-                .await
-                .unwrap();
-            let status = response.status();
-            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-                .await
-                .unwrap();
-            let value = if bytes.is_empty() {
-                Value::Null
-            } else {
-                serde_json::from_slice(&bytes).unwrap()
-            };
-            (status, value)
+            test_support::call(&self.service, method, uri, token, body).await
         }
     }
 

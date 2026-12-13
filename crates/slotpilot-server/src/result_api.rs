@@ -863,16 +863,15 @@ async fn delete(
 mod tests {
     use axum::Router;
     use axum::body::Body;
-    use axum::extract::Request;
+
     use axum::http::Method;
     use serde_json::{Value, json};
     use slotpilot_store::{
         RESULT_FORMAT, RESULT_VERSION, ResultCar, ResultEntry, ResultKind, ResultProfile,
     };
-    use tower::ServiceExt;
 
     use super::*;
-    use crate::api::SESSION_COOKIE;
+    use crate::test_support;
 
     struct Fixture {
         service: Router,
@@ -925,36 +924,20 @@ mod tests {
             logged_in: bool,
             body: Option<Value>,
         ) -> Reply {
-            let mut request = Request::builder()
-                .method(method)
-                .uri(path)
-                .header(header::HOST, "track.local:8080");
-            if logged_in {
-                request =
-                    request.header(header::COOKIE, format!("{SESSION_COOKIE}={}", self.token));
+            let request =
+                test_support::request(method, path, logged_in.then_some(self.token.as_str()));
+            let request = match body {
+                Some(body) => request
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(body.to_string())),
+                None => request.body(Body::empty()),
             }
-            let body = match body {
-                Some(body) => {
-                    request = request.header(header::CONTENT_TYPE, "application/json");
-                    Body::from(body.to_string())
-                }
-                None => Body::empty(),
-            };
-            let response = self
-                .service
-                .clone()
-                .oneshot(request.body(body).unwrap())
-                .await
-                .unwrap();
-            let status = response.status();
-            let headers = response.headers().clone();
-            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-                .await
-                .unwrap();
+            .unwrap();
+            let reply = test_support::send(&self.service, request).await;
             Reply {
-                status,
-                headers,
-                body: String::from_utf8(bytes.to_vec()).unwrap(),
+                status: reply.status,
+                headers: reply.headers,
+                body: String::from_utf8(reply.bytes.to_vec()).unwrap(),
             }
         }
 

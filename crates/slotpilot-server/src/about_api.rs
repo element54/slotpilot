@@ -128,13 +128,14 @@ async fn licenses() -> impl IntoResponse {
 
 #[cfg(test)]
 mod tests {
-    use axum::body::{Body, to_bytes};
+    use axum::body::Body;
     use axum::extract::Request;
     use axum::http::StatusCode;
     use serde_json::Value;
     use tower::ServiceExt;
 
     use super::*;
+    use crate::test_support;
 
     async fn get_json(path: &str) -> Value {
         let (router, _) = router().split_for_parts();
@@ -143,7 +144,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let body = test_support::body_bytes(response.into_body()).await;
         serde_json::from_slice(&body).unwrap()
     }
 

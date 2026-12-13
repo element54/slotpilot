@@ -75,28 +75,18 @@ async fn run(State(state): State<RunState>) -> ApiResult<Json<LiveRun>> {
 #[cfg(test)]
 mod tests {
     use axum::Router;
-    use axum::body::Body;
-    use axum::extract::Request;
-    use axum::http::{StatusCode, header};
+
+    use axum::http::StatusCode;
     use serde_json::{Value, json};
     use slotpilot_store::Role;
-    use tower::ServiceExt;
 
     use super::*;
     use crate::app::tests::app;
+    use crate::test_support::{self, Login};
+    use axum::http::Method;
 
     async fn get_run(service: &Router) -> (StatusCode, Value) {
-        let request = Request::builder()
-            .uri("/api/run")
-            .header(header::HOST, "track.local:8080")
-            .body(Body::empty())
-            .unwrap();
-        let response = service.clone().oneshot(request).await.unwrap();
-        let status = response.status();
-        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .unwrap();
-        (status, serde_json::from_slice(&bytes).unwrap())
+        test_support::call(service, Method::GET, "/api/run", Login::None, None).await
     }
 
     #[tokio::test]

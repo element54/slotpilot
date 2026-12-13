@@ -63,6 +63,8 @@ mod speech;
 mod speech_api;
 mod speech_prepare;
 mod speech_settings_api;
+#[cfg(test)]
+mod test_support;
 mod token_api;
 mod ui;
 mod voice_api;

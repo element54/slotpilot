@@ -1033,6 +1033,7 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
+    use crate::test_support::{self, Login};
 
     fn service() -> Router {
         let (router, _) = router(Auth::new(Database::open_in_memory().unwrap())).split_for_parts();
@@ -1066,11 +1067,9 @@ mod tests {
         token: Option<&str>,
         body: Option<Value>,
     ) -> Reply {
-        let mut request = Request::builder()
-            .method(method)
-            .uri(path)
-            .header(header::HOST, "track.local:8080");
+        let mut request = test_support::request(method, path, Login::None);
         if let Some(token) = token {
+            // Among other cookies, as browsers send it.
             request = request.header(
                 header::COOKIE,
                 format!("theme=dark; {SESSION_COOKIE}={token}"),
@@ -1083,21 +1082,11 @@ mod tests {
             None => request.body(Body::empty()),
         }
         .unwrap();
-        let response = service.clone().oneshot(request).await.unwrap();
-        let status = response.status();
-        let headers = response.headers().clone();
-        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .unwrap();
-        let body = if bytes.is_empty() {
-            Value::Null
-        } else {
-            serde_json::from_slice(&bytes).unwrap()
-        };
+        let reply = test_support::send(service, request).await;
         Reply {
-            status,
-            headers,
-            body,
+            status: reply.status,
+            body: reply.json(),
+            headers: reply.headers,
         }
     }
 
@@ -1123,19 +1112,15 @@ mod tests {
         let send = |content_type: &'static str, body: Vec<u8>| {
             let service = service.clone();
             async move {
-                let request = Request::builder()
-                    .method(Method::POST)
-                    .uri("/api/login")
-                    .header(header::HOST, "track.local:8080")
+                let request = test_support::request(Method::POST, "/api/login", Login::None)
                     .header(header::CONTENT_TYPE, content_type)
                     .body(Body::from(body))
                     .unwrap();
-                let response = service.oneshot(request).await.unwrap();
-                let status = response.status();
-                let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-                    .await
-                    .unwrap();
-                (status, serde_json::from_slice::<Value>(&bytes).unwrap())
+                let reply = test_support::send(&service, request).await;
+                (
+                    reply.status,
+                    serde_json::from_slice::<Value>(&reply.bytes).unwrap(),
+                )
             }
         };
         let bad = json!({"error": "bad_request"});
@@ -1237,8 +1222,8 @@ mod tests {
 
     #[test]
     fn a_websocket_takes_a_token_from_anywhere_and_the_cookie_from_its_own_pages() {
-        let host = (header::HOST, "track.local:8080");
-        let own = (header::ORIGIN, "http://track.local:8080");
+        let host = (header::HOST, test_support::HOST);
+        let own = (header::ORIGIN, test_support::ORIGIN);
         let foreign = (header::ORIGIN, "http://evil.example");
         let cookie = (
             header::COOKIE,
@@ -1291,10 +1276,7 @@ mod tests {
         extra: &[(header::HeaderName, String)],
         body: Option<Value>,
     ) -> (StatusCode, Value) {
-        let mut request = Request::builder()
-            .method(method)
-            .uri(path)
-            .header(header::HOST, "track.local:8080");
+        let mut request = test_support::request(method, path, Login::None);
         for (name, value) in extra {
             request = request.header(name, value);
         }
@@ -1305,17 +1287,8 @@ mod tests {
             None => request.body(Body::empty()),
         }
         .unwrap();
-        let response = service.clone().oneshot(request).await.unwrap();
-        let status = response.status();
-        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .unwrap();
-        let body = if bytes.is_empty() {
-            Value::Null
-        } else {
-            serde_json::from_slice(&bytes).unwrap()
-        };
-        (status, body)
+        let reply = test_support::send(service, request).await;
+        (reply.status, reply.json())
     }
 
     fn bearer(token: &str) -> (header::HeaderName, String) {
@@ -1440,7 +1413,7 @@ mod tests {
     #[test]
     fn requests_from_other_sites_are_recognised() {
         let mut headers = HeaderMap::new();
-        headers.insert(header::HOST, HeaderValue::from_static("track.local:8080"));
+        headers.insert(header::HOST, HeaderValue::from_static(test_support::HOST));
         assert!(same_origin(&headers));
         headers.insert(
             header::ORIGIN,
@@ -1568,10 +1541,7 @@ mod tests {
     #[tokio::test]
     async fn changes_from_other_sites_are_forbidden() {
         let service = service();
-        let request = Request::builder()
-            .method(Method::POST)
-            .uri("/api/setup")
-            .header(header::HOST, "track.local:8080")
+        let request = test_support::request(Method::POST, "/api/setup", Login::None)
             .header(header::ORIGIN, "http://evil.example")
             .header(header::CONTENT_TYPE, "application/json")
             .body(Body::from(

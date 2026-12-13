@@ -301,14 +301,12 @@ async fn delete(
 #[cfg(test)]
 mod tests {
     use axum::Router;
-    use axum::body::Body;
-    use axum::extract::Request;
-    use axum::http::{Method, header};
+
+    use axum::http::Method;
     use serde_json::json;
-    use tower::ServiceExt;
 
     use super::*;
-    use crate::api::SESSION_COOKIE;
+    use crate::test_support;
 
     struct Fixture {
         service: Router,
@@ -333,32 +331,8 @@ mod tests {
             logged_in: bool,
             body: Option<Value>,
         ) -> (StatusCode, Value) {
-            let mut request = Request::builder()
-                .method(method)
-                .uri(path)
-                .header(header::HOST, "track.local:8080")
-                .header(header::CONTENT_TYPE, "application/json");
-            if logged_in {
-                request =
-                    request.header(header::COOKIE, format!("{SESSION_COOKIE}={}", self.token));
-            }
-            let body = body.map_or_else(Body::empty, |body| Body::from(body.to_string()));
-            let response = self
-                .service
-                .clone()
-                .oneshot(request.body(body).unwrap())
-                .await
-                .unwrap();
-            let status = response.status();
-            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-                .await
-                .unwrap();
-            let value = if bytes.is_empty() {
-                Value::Null
-            } else {
-                serde_json::from_slice(&bytes).unwrap()
-            };
-            (status, value)
+            let token = logged_in.then_some(self.token.as_str());
+            test_support::call(&self.service, method, path, token, body).await
         }
     }
 

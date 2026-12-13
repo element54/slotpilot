@@ -701,7 +701,7 @@ mod tests {
 
     use axum::Router;
     use axum::body::Body;
-    use axum::extract::Request;
+
     use axum::http::{Method, header};
     use serde_json::json;
     use slotpilot_store::Database;
@@ -709,7 +709,8 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
-    use crate::api::SESSION_COOKIE;
+    use crate::test_support;
+
     use crate::app::tests::{app, snapshot, status as live_status};
 
     struct Fixture {
@@ -763,30 +764,11 @@ mod tests {
             path: &str,
             body: Option<Value>,
         ) -> Reply {
-            let mut request = Request::builder()
-                .method(method)
-                .uri(path)
-                .header(header::HOST, "track.local:8080")
-                .header(header::CONTENT_TYPE, "application/json");
-            if let As::User(token) = who {
-                request = request.header(header::COOKIE, format!("{SESSION_COOKIE}={token}"));
-            }
-            let body = body.map_or_else(Body::empty, |body| Body::from(body.to_string()));
-            let response = self
-                .service
-                .clone()
-                .oneshot(request.body(body).unwrap())
-                .await
-                .unwrap();
-            let status = response.status();
-            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-                .await
-                .unwrap();
-            let json = if bytes.is_empty() {
-                Value::Null
-            } else {
-                serde_json::from_slice(&bytes).unwrap()
+            let token = match who {
+                As::Nobody => None,
+                As::User(token) => Some(token),
             };
+            let (status, json) = test_support::call(&self.service, method, path, token, body).await;
             Reply { status, json }
         }
 
@@ -1078,14 +1060,11 @@ mod tests {
     #[tokio::test]
     async fn changes_from_other_sites_are_refused() {
         let f = fixture();
-        let request = Request::builder()
-            .method(Method::DELETE)
-            .uri("/api/races/laps-50")
-            .header(header::HOST, "track.local:8080")
-            .header(header::ORIGIN, "http://evil.example")
-            .header(header::COOKIE, format!("{SESSION_COOKIE}={}", f.admin))
-            .body(Body::empty())
-            .unwrap();
+        let request =
+            test_support::request(Method::DELETE, "/api/races/laps-50", Some(f.admin.as_str()))
+                .header(header::ORIGIN, "http://evil.example")
+                .body(Body::empty())
+                .unwrap();
         let response = f.service.clone().oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         assert!(f.folder.path().join("races/laps-50.json").exists());

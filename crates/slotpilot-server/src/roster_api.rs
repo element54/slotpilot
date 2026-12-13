@@ -1150,15 +1150,15 @@ async fn import_cars(
 mod tests {
     use axum::Router;
     use axum::body::Body;
-    use axum::extract::Request;
+
     use axum::http::{Method, StatusCode, header};
     use serde_json::{Value, json};
     use slotpilot_store::Database;
     use tempfile::TempDir;
-    use tower::ServiceExt;
 
     use super::*;
-    use crate::api::SESSION_COOKIE;
+    use crate::test_support;
+
     use crate::app::tests::{app, snapshot};
 
     use crate::roster::tests::PNG;
@@ -1213,34 +1213,19 @@ mod tests {
             content_type: &str,
             body: Vec<u8>,
         ) -> Reply {
-            let mut request = Request::builder()
-                .method(method)
-                .uri(path)
-                .header(header::HOST, "track.local:8080")
-                .header(header::CONTENT_TYPE, content_type);
-            if logged_in {
-                request =
-                    request.header(header::COOKIE, format!("{SESSION_COOKIE}={}", self.token));
-            }
-            let response = self
-                .service
-                .clone()
-                .oneshot(request.body(Body::from(body)).unwrap())
-                .await
-                .unwrap();
-            let status = response.status();
-            let content_type = response
-                .headers()
-                .get(header::CONTENT_TYPE)
-                .map(|value| value.to_str().unwrap().to_owned());
-            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-                .await
-                .unwrap()
-                .to_vec();
+            let request =
+                test_support::request(method, path, logged_in.then_some(self.token.as_str()))
+                    .header(header::CONTENT_TYPE, content_type)
+                    .body(Body::from(body))
+                    .unwrap();
+            let reply = test_support::send(&self.service, request).await;
             Reply {
-                status,
-                content_type,
-                bytes,
+                status: reply.status,
+                content_type: reply
+                    .headers
+                    .get(header::CONTENT_TYPE)
+                    .map(|value| value.to_str().unwrap().to_owned()),
+                bytes: reply.bytes.to_vec(),
             }
         }
 

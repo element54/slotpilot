@@ -1828,7 +1828,7 @@ mod tests {
 
     use axum::Router;
     use axum::body::Body;
-    use axum::extract::Request;
+
     use axum::http::{Method, StatusCode, header};
     use serde_json::{Value, json};
     use slotpilot_cc_osrp::fake::{FakeDevice, FakeState};
@@ -1839,7 +1839,8 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
-    use crate::api::SESSION_COOKIE;
+    use crate::test_support::{self, Login};
+
     use crate::app::tests::app;
     use crate::connector::Device;
     use crate::openapi::assert_matches;
@@ -1896,31 +1897,7 @@ mod tests {
             path: &str,
             body: Option<Value>,
         ) -> (StatusCode, Value) {
-            let mut request = Request::builder()
-                .method(method)
-                .uri(path)
-                .header(header::HOST, "track.local:8080")
-                .header(header::CONTENT_TYPE, "application/json");
-            if let Some(token) = token {
-                request = request.header(header::COOKIE, format!("{SESSION_COOKIE}={token}"));
-            }
-            let body = body.map_or_else(Body::empty, |body| Body::from(body.to_string()));
-            let response = self
-                .service
-                .clone()
-                .oneshot(request.body(body).unwrap())
-                .await
-                .unwrap();
-            let status = response.status();
-            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-                .await
-                .unwrap();
-            let json = if bytes.is_empty() {
-                Value::Null
-            } else {
-                serde_json::from_slice(&bytes).unwrap()
-            };
-            (status, json)
+            test_support::call(&self.service, method, path, token, body).await
         }
 
         /// Connects a fake OSRP device with settings on a serial port.
@@ -2041,24 +2018,13 @@ mod tests {
 
         /// Sends a raw body.
         async fn send_bytes(&self, path: &str, body: Vec<u8>) -> (StatusCode, Value) {
-            let request = Request::builder()
-                .method(Method::POST)
-                .uri(path)
-                .header(header::HOST, "track.local:8080")
+            let request = test_support::request(Method::POST, path, Some(self.admin.as_str()))
                 .header(header::CONTENT_TYPE, "application/octet-stream")
-                .header(header::COOKIE, format!("{SESSION_COOKIE}={}", self.admin));
-            let response = self
-                .service
-                .clone()
-                .oneshot(request.body(Body::from(body)).unwrap())
-                .await
+                .body(Body::from(body))
                 .unwrap();
-            let status = response.status();
-            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-                .await
-                .unwrap();
-            let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-            (status, json)
+            let reply = test_support::send(&self.service, request).await;
+            let json = serde_json::from_slice(&reply.bytes).unwrap_or(Value::Null);
+            (reply.status, json)
         }
     }
 
@@ -3379,11 +3345,9 @@ mod tests {
     async fn an_upload_needs_a_login_before_it_is_read() {
         let f = fixture();
         let (_osrp, _fake) = f.connect_with(updatable);
-        let request = Request::builder()
-            .method(Method::POST)
-            .uri("/api/controller/firmware/check")
-            .header(header::HOST, "track.local:8080")
-            .header(header::CONTENT_TYPE, "application/octet-stream");
+        let request =
+            test_support::request(Method::POST, "/api/controller/firmware/check", Login::None)
+                .header(header::CONTENT_TYPE, "application/octet-stream");
         let response = f
             .service
             .clone()
@@ -3441,12 +3405,12 @@ mod tests {
             Ok(Bytes::from_static(b"OSRP test image")),
             Err(std::io::Error::other("the browser went away")),
         ];
-        let request = Request::builder()
-            .method(Method::POST)
-            .uri("/api/controller/firmware/check")
-            .header(header::HOST, "track.local:8080")
-            .header(header::COOKIE, format!("slotpilot_session={}", f.admin))
-            .header(header::CONTENT_TYPE, "application/octet-stream");
+        let request = test_support::request(
+            Method::POST,
+            "/api/controller/firmware/check",
+            Some(f.admin.as_str()),
+        )
+        .header(header::CONTENT_TYPE, "application/octet-stream");
         let body = Body::from_stream(futures_util::stream::iter(parts));
         let response = f
             .service
