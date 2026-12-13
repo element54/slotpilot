@@ -31,7 +31,9 @@
 //! arrive until then, or for good from a device that gives none.
 //! [`Controller::set_power`], [`Controller::set_drive`] and
 //! [`Controller::set_lights`] go to every device, and each switches what is
-//! wired to it.
+//! wired to it. A connector may be for outputs alone, such as the LED start
+//! light in `slotpilot-cc-adalight`: it sends no events, and its device is
+//! never the main one.
 //!
 //! # The controller clock
 //!

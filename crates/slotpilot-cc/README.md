@@ -46,7 +46,10 @@ device, and each switches what is wired to it. The main device's clock is
 the race clock; the others' times are put on it through the host's clock,
 matched from the clock samples of both devices (below). Until a device's
 clock is matched, or if it gives no samples, its events count as of their
-arrival, so a device that may carry lap sensors should give samples.
+arrival, so a device that may carry lap sensors should give samples. A connector may
+also be for outputs alone, such as the LED start light in
+`slotpilot-cc-adalight`: its events only end with the connection, and its
+device is never the main one.
 
 A controller that can be asked for its time helps to match its clock to
 the host's: `clock_sample` hands out the narrowest `ClockSample` taken since
