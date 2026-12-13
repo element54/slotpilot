@@ -79,8 +79,10 @@ pub struct FakeState {
     /// Its settings: the words of each `SETTING` line as `SETTINGS` sends
     /// them (add `settings` to `caps` too).
     pub settings: Vec<Vec<String>>,
-    /// Changes collected between `SET BEGIN` and `SET END`.
+    /// Changes collected between `SET BEGIN` and `SET END`, and the code
+    /// of the first line refused meanwhile.
     collecting_set: Option<Vec<(String, String)>>,
+    spoiled_set: Option<String>,
     /// `RESTART` was answered: the device restarts once that is sent.
     restarting: bool,
     /// Its key, if set (section 7.2).
@@ -89,6 +91,9 @@ pub struct FakeState {
     pub serial: bool,
     /// The nonce given last and when, in real time and on the device clock.
     nonce: Option<(Vec<u8>, Instant, u64)>,
+    /// The nonce the command being handled took because it carries a
+    /// proof, whatever command it is (section 7.1).
+    proof_nonce: Option<(Vec<u8>, Instant, u64)>,
     /// The nonce the next `AUTH hmac` gives instead of a random one.
     pub next_nonce: Option<Vec<u8>>,
     /// `AUTH` is busy until then, after a wrong proof.
@@ -198,6 +203,8 @@ pub struct FakeState {
     /// Connections that are serial links: the device never closes them, it
     /// only makes them not active (section 3).
     serial_links: Vec<u32>,
+    /// Connections over TCP, where secrets are refused (section 7.3).
+    pub(crate) tcp_links: Vec<u32>,
     /// The connection whose line is being handled, or which is read.
     current: u32,
     /// Per open connection: bytes received not yet a whole line, and bytes
@@ -222,6 +229,7 @@ impl FakeState {
         self.buffers.clear();
         self.active = None;
         self.started = false;
+        self.begin_afresh();
         // A break begins the time to keep a firmware on trial again.
         self.trial_held_since = None;
     }
@@ -254,7 +262,19 @@ impl FakeState {
         if self.active == Some(connection) {
             self.active = None;
             self.started = false;
+            self.begin_afresh();
         }
+    }
+
+    /// Drops what the active connection collected and the nonce, as a
+    /// valid `HELLO`, the end of the connection and the end of the
+    /// session do (sections 4.1, 4.3, 4.8, 7.1).
+    fn begin_afresh(&mut self) {
+        self.collecting = None;
+        self.spoiled = None;
+        self.collecting_set = None;
+        self.spoiled_set = None;
+        self.nonce = None;
     }
 
     /// The bytes to send on the connection being handled.
@@ -616,7 +636,7 @@ impl FakeState {
         let Some(proof) = field(words, "proof") else {
             return Err("auth_required");
         };
-        let fresh = self.nonce.take().filter(|(_, at, given)| {
+        let fresh = self.proof_nonce.take().filter(|(_, at, given)| {
             at.elapsed() < Duration::from_secs(60) && self.now < given + 60_000_000
         });
         let right = fresh.is_some_and(|(nonce, ..)| {
@@ -840,6 +860,7 @@ impl FakeState {
         self.last_hello = None;
         self.active = None;
         self.started = false;
+        self.begin_afresh();
     }
 
     fn command(&mut self, id: u32, words: &[String]) {
@@ -854,6 +875,11 @@ impl FakeState {
             .is_some_and(|(working, ..)| *working == id)
         {
             return;
+        }
+        // A proof uses up the nonce, whatever the command (section 7.1).
+        self.proof_nonce = None;
+        if words.iter().skip(1).any(|word| word.starts_with("proof=")) {
+            self.proof_nonce = self.nonce.take();
         }
         match word(0) {
             "AUTH" => self.auth(id),
@@ -954,8 +980,9 @@ impl FakeState {
                 if self.offers_auth() {
                     fields.push("auth=hmac".into());
                 }
-                // A valid HELLO drops the nonce and an update under way.
-                self.nonce = None;
+                // A valid HELLO drops the nonce, what was collected and an
+                // update under way.
+                self.begin_afresh();
                 self.update = None;
                 self.last_hello = Some((self.current, words.join(" "), fields.clone()));
                 self.ok(id, &fields);
@@ -1065,12 +1092,18 @@ impl FakeState {
         match words.first().map(String::as_str) {
             Some("BEGIN") => {
                 self.collecting_set = Some(Vec::new());
+                self.spoiled_set = None;
                 self.ok(id, &[]);
             }
             Some("END") => {
+                let spoiled = self.spoiled_set.take();
                 let Some(changes) = self.collecting_set.take() else {
                     return self.err(id, "not_configured");
                 };
+                // A refused line's code comes first (section 4.8).
+                if let Some(code) = spoiled {
+                    return self.err(id, &code);
+                }
                 let protected = changes.iter().any(|(key, _)| {
                     self.settings
                         .iter()
@@ -1098,23 +1131,46 @@ impl FakeState {
                 if self.collecting_set.is_none() {
                     return self.err(id, "not_configured");
                 }
-                if let Some(code) = self.refuse_sets.clone() {
-                    return self.err(id, &code);
+                match self.take_change(change) {
+                    Ok(change) => {
+                        let changes = self.collecting_set.as_mut().expect("collecting");
+                        // A later change of the same key replaces an earlier one.
+                        changes.retain(|(key, _)| *key != change.0);
+                        changes.push(change);
+                        self.ok(id, &[]);
+                    }
+                    Err(code) => {
+                        self.spoiled_set.get_or_insert_with(|| code.clone());
+                        self.err(id, &code);
+                    }
                 }
-                let (key, value) = change.split_once('=').unwrap_or((change, ""));
-                let Some(setting) = self.settings.iter().find(|s| s[1] == key) else {
-                    return self.err(id, "no_such_setting");
-                };
-                // Protected settings need a key to prove with.
-                if setting.iter().any(|w| w == "auth=1") && self.key.is_none() {
-                    return self.err(id, "auth_required");
-                }
-                let change = (key.to_owned(), value.to_owned());
-                self.collecting_set.as_mut().unwrap().push(change);
-                self.ok(id, &[]);
             }
             None => self.err(id, "bad_args"),
         }
+    }
+
+    /// Checks `SET <key>=<value>` alone (section 4.8): the change with its
+    /// value as the setting keeps it, or the first code that applies.
+    fn take_change(&self, change: &str) -> Result<(String, String), String> {
+        if let Some(code) = &self.refuse_sets {
+            return Err(code.clone());
+        }
+        let (key, value) = match change.split_once('=') {
+            Some((key, value)) => (key, Some(value)),
+            None => (change, None),
+        };
+        let Some(setting) = self.settings.iter().find(|s| s[1] == key) else {
+            return Err("no_such_setting".into());
+        };
+        if setting[2] == "secret" && self.tcp_links.contains(&self.current) {
+            return Err("insecure_link".into());
+        }
+        // Protected settings need a key to prove with.
+        if setting.iter().any(|w| w == "auth=1") && self.key.is_none() {
+            return Err("auth_required".into());
+        }
+        let value = setting_value(setting, value.ok_or("bad_args")?)?;
+        Ok((key.to_owned(), value))
     }
 
     /// Sets settings to the values given, as `SET` takes them; says which
@@ -1126,6 +1182,10 @@ impl FakeState {
             let Some((_, value)) = changes.iter().rfind(|(key, _)| setting[1] == *key) else {
                 continue;
             };
+            let Ok(value) = setting_value(setting, value) else {
+                continue;
+            };
+            let value = &value;
             let before = setting.clone();
             let secret = setting[2] == "secret";
             let wants_restart = setting.iter().any(|w| w == "restart=1");
@@ -1492,6 +1552,77 @@ impl FakeState {
     }
 }
 
+/// The value a setting (the words of its `SETTING` line) keeps for
+/// `value` as `SET` gives it, or why it takes none (section 4.8): `set`
+/// choices in the order of `values`, numbers without leading zeros.
+fn setting_value(setting: &[String], value: &str) -> Result<String, &'static str> {
+    let fields = setting.get(3..).unwrap_or_default();
+    let get = |key: &str| field(fields, key);
+    let choices = |text: &str| -> Vec<String> {
+        if text.is_empty() {
+            Vec::new()
+        } else {
+            text.split(',').map(str::to_owned).collect()
+        }
+    };
+    let int = |text: &str| -> Option<i64> {
+        match text.strip_prefix('-') {
+            Some("0") => None,
+            Some(rest) => crate::message::number::<i64>(rest).map(|n| -n),
+            None => crate::message::number::<i64>(text),
+        }
+    };
+    match setting.get(2).map(String::as_str) {
+        Some("bool") if value == "0" || value == "1" => Ok(value.to_owned()),
+        Some("int") => {
+            let n = int(value).ok_or("bad_args")?;
+            let min = get("min").and_then(int).ok_or("bad_args")?;
+            let max = get("max").and_then(int).ok_or("bad_args")?;
+            let step = get("step").map_or(Some(1), int).ok_or("bad_args")?;
+            let fits = (min..=max).contains(&n) && (n - min) % step.max(1) == 0;
+            fits.then(|| n.to_string()).ok_or("bad_args")
+        }
+        Some("enum") => {
+            let values = choices(get("values").unwrap_or(""));
+            values
+                .contains(&value.to_owned())
+                .then(|| value.to_owned())
+                .ok_or("bad_args")
+        }
+        Some("set") => {
+            let values = choices(get("values").unwrap_or(""));
+            let chosen = choices(value);
+            let known = chosen.iter().all(|choice| values.contains(choice));
+            let once = chosen
+                .iter()
+                .enumerate()
+                .all(|(at, choice)| !chosen[..at].contains(choice));
+            if !known || !once {
+                return Err("bad_args");
+            }
+            Ok(values
+                .iter()
+                .filter(|choice| chosen.contains(choice))
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(","))
+        }
+        Some("text" | "secret") => {
+            let max: usize = get("max")
+                .and_then(crate::message::number)
+                .ok_or("bad_args")?;
+            if value.chars().any(char::is_control) {
+                Err("bad_args")
+            } else if value.len() > max {
+                Err("too_long")
+            } else {
+                Ok(value.to_owned())
+            }
+        }
+        _ => Err("bad_args"),
+    }
+}
+
 /// The words of a received line after its kind and number.
 fn words_of(line: &str) -> &str {
     line.split_once(' ').map_or("", |(_, rest)| rest)
@@ -1542,10 +1673,12 @@ impl FakeDevice {
             safe: true,
             settings: Vec::new(),
             collecting_set: None,
+            spoiled_set: None,
             restarting: false,
             key: None,
             serial: true,
             nonce: None,
+            proof_nonce: None,
             next_nonce: None,
             busy_until: None,
             update_max: 4096,
@@ -1593,6 +1726,7 @@ impl FakeDevice {
             next_connection: 1,
             open: vec![0],
             serial_links: Vec::new(),
+            tcp_links: Vec::new(),
             signing: Vec::new(),
             current: 0,
             buffers: BTreeMap::new(),
@@ -1711,6 +1845,7 @@ pub fn listening() -> (SocketAddr, Arc<Mutex<FakeState>>) {
             let Ok(socket) = socket else { return };
             // A refused connection is closed at once.
             if let Ok(fake) = FakeDevice::connect(&device) {
+                device.lock().unwrap().tcp_links.push(fake.1);
                 thread::spawn(move || pump(socket, fake));
             }
         }

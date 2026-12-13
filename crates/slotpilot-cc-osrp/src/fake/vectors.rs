@@ -20,10 +20,6 @@ use crate::message::parse_level;
 /// purpose, as a fake for host tests.
 const SKIPPED: &[(&str, &str)] = &[
     (
-        "auth.txt",
-        "SET END does not answer the refusal of a SET line before it (section 4.8)",
-    ),
-    (
         "buffer.txt",
         "keeps every event: no full buffer, LOST events or place kept for SAFE (section 4.4)",
     ),
@@ -38,18 +34,6 @@ const SKIPPED: &[(&str, &str)] = &[
     (
         "resume.txt",
         "does not check the form of resume= (section 4.1)",
-    ),
-    (
-        "settings-auth.txt",
-        "SET END does not answer the refusal of a SET line before it (section 4.8)",
-    ),
-    (
-        "settings-refused.txt",
-        "does not check setting values against their type (section 4.8)",
-    ),
-    (
-        "settings.txt",
-        "does not check or normalise setting values, so its proofs differ (sections 4.8, 7.1)",
     ),
     (
         "start.txt",
@@ -288,8 +272,10 @@ impl Player {
         }
         let state = self.state.clone().expect("the device is powered on");
         let stream = FakeDevice::connect(&state).expect("connected");
-        if link == Link::Serial {
-            state.lock().unwrap().serial_links.push(stream.1);
+        match link {
+            Link::Serial => state.lock().unwrap().serial_links.push(stream.1),
+            Link::Tcp => state.lock().unwrap().tcp_links.push(stream.1),
+            Link::Ble => {}
         }
         self.connections.insert(
             name.to_owned(),
