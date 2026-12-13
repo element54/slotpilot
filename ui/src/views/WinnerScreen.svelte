@@ -284,11 +284,6 @@
     --card-border: var(--vintage-brass);
   }
 
-  .mono {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-  }
-
   header {
     display: flex;
     align-items: center;

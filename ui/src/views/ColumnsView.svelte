@@ -242,11 +242,6 @@
     overflow: hidden;
   }
 
-  .mono {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-  }
-
   header {
     display: flex;
     flex-direction: column;

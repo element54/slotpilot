@@ -429,12 +429,6 @@
     margin-top: 16px;
   }
 
-  .mono,
-  code {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-  }
-
   .alert {
     color: var(--fuel-empty);
   }

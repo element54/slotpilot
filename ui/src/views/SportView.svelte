@@ -223,11 +223,6 @@
     color: var(--fg);
   }
 
-  .mono {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-  }
-
   header {
     display: flex;
     align-items: center;

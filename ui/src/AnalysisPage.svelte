@@ -343,11 +343,6 @@
     gap: calc(20 * var(--v));
   }
 
-  .mono {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-  }
-
   .message {
     margin: auto;
     max-width: 40em;

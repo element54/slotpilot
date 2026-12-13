@@ -199,11 +199,6 @@
     color: var(--fg);
   }
 
-  .mono {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-  }
-
   .muted {
     color: var(--muted);
   }

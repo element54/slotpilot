@@ -244,11 +244,6 @@
     overflow: hidden;
   }
 
-  .mono {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-  }
-
   .main {
     flex: 1;
     min-width: 0;

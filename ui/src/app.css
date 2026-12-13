@@ -344,6 +344,14 @@ dl.facts.flow dd {
   white-space: nowrap;
 }
 
+/* Values in a fixed-width font (times, ids, addresses, code), digits of
+   equal width. */
+.mono,
+code {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
 .form {
   display: flex;
   flex-direction: column;

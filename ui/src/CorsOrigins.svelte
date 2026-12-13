@@ -125,8 +125,4 @@
     width: 100%;
     font-family: var(--font-mono);
   }
-
-  code {
-    font-family: var(--font-mono);
-  }
 </style>

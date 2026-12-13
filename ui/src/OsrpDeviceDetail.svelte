@@ -561,9 +561,4 @@
     color: var(--muted);
     font-weight: 600;
   }
-
-  .mono,
-  code {
-    font-family: var(--font-mono);
-  }
 </style>

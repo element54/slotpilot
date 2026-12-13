@@ -183,7 +183,7 @@
     {#if column.id === 'language'}
       {languageName(voice.language)}
     {:else if column.id === 'voice'}
-      <span class="model">{voice.id}</span>
+      <span class="mono">{voice.id}</span>
     {:else if column.id === 'size'}
       {formatSize(voice.size_bytes, language)}
     {:else}
@@ -215,7 +215,7 @@
       {#if column.id === 'language'}
         {languageName(voice.language)}{voice.locale ? ` (${voice.locale})` : ''}
       {:else if column.id === 'voice'}
-        <span class="model">{voice.id}</span>
+        <span class="mono">{voice.id}</span>
       {:else if column.id === 'quality'}
         {voice.quality}
       {:else if column.id === 'speakers'}
@@ -281,10 +281,6 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-  }
-
-  .model {
-    font-family: var(--font-mono);
   }
 
   .muted {

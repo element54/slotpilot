@@ -393,7 +393,7 @@
               {#if row.voice === null}
                 {defaultLabel(row.language)}
               {:else}
-                <span class={row.voice.engine === 'piper' ? 'model' : ''}>
+                <span class={row.voice.engine === 'piper' ? 'mono' : ''}>
                   {voiceLabel(row.voice)}
                 </span>
               {/if}
@@ -466,10 +466,6 @@
   .missing {
     align-items: center;
     flex-wrap: wrap;
-  }
-
-  .model {
-    font-family: var(--font-mono);
   }
 
   .muted {

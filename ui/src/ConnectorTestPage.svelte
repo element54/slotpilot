@@ -480,12 +480,6 @@
     color: var(--fuel-empty);
   }
 
-  .mono,
-  code {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-  }
-
   .state {
     padding: 2px 10px;
     border-radius: 999px;
