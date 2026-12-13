@@ -450,6 +450,23 @@ fn a_test_sets_up_the_free_pins_without_a_second_job() {
 }
 
 #[test]
+fn a_test_waits_for_the_pins_the_service_still_has() {
+    // The race's connection is still closing: its pins are not left off as
+    // those of another program are.
+    let _others = ALONE.read().unwrap_or_else(|e| e.into_inner());
+    let pi = FakePi::running();
+    let race = start(
+        &pi,
+        test_wiring(PinSetup::Chosen([(17, PinMode::Output)].into())),
+    )
+    .unwrap();
+    let test = || start(&pi, test_wiring(PinSetup::Every));
+    assert!(matches!(test(), Err(OpenError::InUse { pin: 17, .. })));
+    race.controller.close();
+    assert!(test().unwrap().controller.setup().contains_key(&17));
+}
+
+#[test]
 fn a_test_sets_up_the_pins_chosen_and_their_outputs() {
     let chosen =
         |pins: &[(u8, PinMode)]| test_wiring(PinSetup::Chosen(pins.iter().copied().collect()));

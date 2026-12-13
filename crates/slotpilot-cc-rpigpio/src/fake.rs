@@ -9,7 +9,9 @@ use slotpilot_cc_wiring::{Inputs, Pull};
 use slotpilot_core::LockExt;
 
 use crate::OpenError;
-use crate::header::{Clock, Edge, Header, InputLine, InputLines, OutputLine, OutputLines, Taken};
+use crate::header::{
+    CONSUMER, Clock, Edge, Header, InputLine, InputLines, OutputLine, OutputLines, Taken,
+};
 
 /// How long waiting for an edge takes at most, whatever the fake clock
 /// says.
@@ -179,7 +181,7 @@ impl Header for FakePi {
         }
         let own = state.inputs.keys().chain(state.driven.keys());
         let mut used = state.used.clone();
-        used.extend(own.map(|&pin| (pin, "slotpilot".to_owned())));
+        used.extend(own.map(|&pin| (pin, CONSUMER.to_owned())));
         Ok(used)
     }
 

@@ -19,7 +19,9 @@ use slotpilot_cc_wiring::{
 use slotpilot_core::{LockExt, Timestamp};
 
 use crate::debounce::{Change, Debouncer};
-use crate::header::{Clock, Edge, Header, InputLine, InputLines, OutputLine, OutputLines};
+use crate::header::{
+    CONSUMER, Clock, Edge, Header, InputLine, InputLines, OutputLine, OutputLines,
+};
 use crate::{DEVICE_ID, OpenError, PINS, PULLED_UP, SECOND_JOB, pin_names};
 
 const NAME: &str = "Raspberry Pi GPIO";
@@ -96,6 +98,12 @@ impl Plan {
         match &config.pin_setup {
             PinSetup::Wiring => {}
             PinSetup::Every => {
+                // Not left off: the service itself still has them, as the
+                // race's connection is closing for this test.
+                if let Some((&pin, by)) = used.iter().find(|(_, by)| *by == CONSUMER) {
+                    let by = by.clone();
+                    return Err(OpenError::InUse { pin, by });
+                }
                 for pin in PINS {
                     if !plan.has(pin) && !used.contains_key(&pin) && !SECOND_JOB.contains(&pin) {
                         plan.inputs.insert(pin, (Pull::Up, SENSOR_DEBOUNCE));

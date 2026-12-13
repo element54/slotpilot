@@ -12,11 +12,11 @@ use gpiocdev::request::{Config, Request};
 use gpiocdev::{Chip, chip};
 use slotpilot_cc_wiring::{Inputs, Pull};
 
-use crate::header::{Clock, Edge, Header, InputLine, InputLines, OutputLine, OutputLines, Taken};
+use crate::header::{
+    CONSUMER, Clock, Edge, Header, InputLine, InputLines, OutputLine, OutputLines, Taken,
+};
 use crate::{OpenError, PINS};
 
-/// Who uses the pins, as other programs (`gpioinfo`) see it.
-const CONSUMER: &str = "slotpilot";
 /// Where the kernel says what machine this is; readable by everyone.
 const MODEL: &str = "/proc/device-tree/model";
 /// How many edges the kernel keeps until they are read, for all inputs

@@ -10,6 +10,9 @@ use slotpilot_cc_wiring::{Inputs, Pull};
 
 use crate::OpenError;
 
+/// Who uses the pins taken, as other programs (`gpioinfo`) see it.
+pub const CONSUMER: &str = "slotpilot";
+
 /// The clock that stamps the edges.
 pub trait Clock: Send + Sync {
     /// The time now, since any fixed moment; never going backwards.
