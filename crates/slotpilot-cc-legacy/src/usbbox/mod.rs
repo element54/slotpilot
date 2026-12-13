@@ -9,7 +9,7 @@
 //! - the shared [`tracker`](slotpilot_cc_wiring::tracker) turns the box's input changes
 //!   into passes and button presses on the box clock.
 //! - [`start`] and [`open`] run the connection on a thread of its own and
-//!   hand out a [`UsbBox`]: the common [`Connection`] plus the events and
+//!   hand out a [`LegacyUsbBox`]: the common [`Connection`] plus the events and
 //!   controls specific to this controller.
 //!
 //! Each poll sends the outputs and fetches the buffered input events, each
@@ -87,12 +87,12 @@ impl Default for Timing {
 }
 
 /// An open connection to a USB box.
-pub struct UsbBox {
+pub struct LegacyUsbBox {
     /// Passes and freed sensors on the box clock, as every connector
     /// delivers them.
     pub connection: Connection,
     /// The same controller as in `connection`, with its extra controls.
-    pub controller: Arc<UsbBoxController>,
+    pub controller: Arc<LegacyUsbBoxController>,
     /// Everything else the box reports, as for the Arduino Due controller:
     /// sensors freed, refuel points, chaos buttons, raw input changes and
     /// lost events. Nobody has to read this; it may be dropped.
@@ -158,7 +158,7 @@ impl From<AnswerError> for OpenError {
 /// A box whose firmware does not know its number counts as number 1.
 /// Without a number, the only box plugged in is taken, whatever its
 /// number; with several plugged in, which one is meant needs a number.
-pub fn open(box_number: Option<u8>, config: WiringConfig) -> Result<UsbBox, OpenError> {
+pub fn open(box_number: Option<u8>, config: WiringConfig) -> Result<LegacyUsbBox, OpenError> {
     open_with(box_number, config, |transport| transport)
 }
 
@@ -169,7 +169,7 @@ pub fn open_with<T>(
     box_number: Option<u8>,
     config: WiringConfig,
     wrap: impl FnOnce(usb::UsbTransport) -> T,
-) -> Result<UsbBox, OpenError>
+) -> Result<LegacyUsbBox, OpenError>
 where
     T: Transport + Send + 'static,
 {
@@ -269,7 +269,11 @@ pub fn identify<T: Transport>(transport: &mut T) -> Result<Identity, OpenError> 
 /// Asks what the box is, checks `config` against it, turns its inputs into
 /// plain analog inputs, drops events buffered from before and switches all
 /// lane power on.
-pub fn start<T>(mut transport: T, config: WiringConfig, timing: Timing) -> Result<UsbBox, OpenError>
+pub fn start<T>(
+    mut transport: T,
+    config: WiringConfig,
+    timing: Timing,
+) -> Result<LegacyUsbBox, OpenError>
 where
     T: Transport + Send + 'static,
 {
@@ -312,7 +316,11 @@ where
         shared: shared.clone(),
     };
     worker.drop_stale_events()?;
-    let controller = Arc::new(UsbBoxController::new(shared, identity, &worker.config));
+    let controller = Arc::new(LegacyUsbBoxController::new(
+        shared,
+        identity,
+        &worker.config,
+    ));
 
     let (passes, passes_rx) = mpsc::channel();
     let (inputs, inputs_rx) = mpsc::channel();
@@ -320,7 +328,7 @@ where
         .name("legacy-usb-box".into())
         .spawn(move || worker.run(&passes, &inputs))
         .map_err(OpenError::Io)?;
-    Ok(UsbBox {
+    Ok(LegacyUsbBox {
         connection: Connection {
             controller: controller.clone(),
             events: passes_rx,
@@ -334,9 +342,9 @@ where
 ///
 /// A relay switched with [`set_power`](LegacyHandle::set_power) switches
 /// with the next poll.
-pub type UsbBoxController = LegacyHandle<Identity>;
+pub type LegacyUsbBoxController = LegacyHandle<Identity>;
 
-impl UsbBoxController {
+impl LegacyUsbBoxController {
     /// What the box said about itself.
     pub fn identity(&self) -> Identity {
         self.device()

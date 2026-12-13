@@ -157,8 +157,8 @@ pub trait LegacyDevice: Copy + Send + Sync + 'static {
 /// The handle of a legacy controller: its clock, its lane power relays,
 /// its outputs and the latest state of its inputs, kept up to date by the
 /// connection's reader thread. `D` is what the controller said about
-/// itself; [`LegacyController`](crate::due::LegacyController) and
-/// [`UsbBoxController`](crate::usbbox::UsbBoxController) name the two
+/// itself; [`LegacyDueController`](crate::due::LegacyDueController) and
+/// [`LegacyUsbBoxController`](crate::usbbox::LegacyUsbBoxController) name the two
 /// kinds and add their own getters and how soon their outputs switch.
 pub struct LegacyHandle<D> {
     shared: Arc<Shared>,

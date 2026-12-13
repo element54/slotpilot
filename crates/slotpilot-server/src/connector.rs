@@ -711,8 +711,8 @@ pub struct Opened {
     pub osrp: Option<Arc<osrp::OsrpController>>,
 }
 
-impl From<due::Legacy> for Opened {
-    fn from(legacy: due::Legacy) -> Opened {
+impl From<due::LegacyDue> for Opened {
+    fn from(legacy: due::LegacyDue) -> Opened {
         let controller = legacy.controller;
         Opened {
             connection: legacy.connection,
@@ -724,8 +724,8 @@ impl From<due::Legacy> for Opened {
     }
 }
 
-impl From<usbbox::UsbBox> for Opened {
-    fn from(usb_box: usbbox::UsbBox) -> Opened {
+impl From<usbbox::LegacyUsbBox> for Opened {
+    fn from(usb_box: usbbox::LegacyUsbBox) -> Opened {
         let controller = usb_box.controller;
         Opened {
             // A box whose firmware does not know its number is number 1.
@@ -978,7 +978,7 @@ pub fn hardware_opener(
 }
 
 /// An Arduino Due controller whose events go to `log`.
-fn logged_due(legacy: due::Legacy, log: &ControllerLog) -> Opened {
+fn logged_due(legacy: due::LegacyDue, log: &ControllerLog) -> Opened {
     let board = legacy.controller.board();
     log.note(&format!(
         "connected: {} inputs, {} outputs, firmware {}",
@@ -997,7 +997,7 @@ fn logged_due(legacy: due::Legacy, log: &ControllerLog) -> Opened {
         events: log.relay(legacy.connection.events),
         controller: legacy.connection.controller,
     };
-    Opened::from(due::Legacy {
+    Opened::from(due::LegacyDue {
         connection,
         controller: legacy.controller,
         inputs: std::sync::mpsc::channel().1,
@@ -1027,7 +1027,7 @@ fn logged_osrp(device: osrp::Osrp, log: &ControllerLog) -> Opened {
 }
 
 /// A USB box whose events go to `log`.
-fn logged_usb_box(usb_box: usbbox::UsbBox, log: &ControllerLog) -> Opened {
+fn logged_usb_box(usb_box: usbbox::LegacyUsbBox, log: &ControllerLog) -> Opened {
     let identity = usb_box.controller.identity();
     log.note(&format!(
         "connected: box {}, {:?}, firmware {}",
@@ -1045,7 +1045,7 @@ fn logged_usb_box(usb_box: usbbox::UsbBox, log: &ControllerLog) -> Opened {
         events: log.relay(usb_box.connection.events),
         controller: usb_box.connection.controller,
     };
-    Opened::from(usbbox::UsbBox {
+    Opened::from(usbbox::LegacyUsbBox {
         connection,
         controller: usb_box.controller,
         inputs: std::sync::mpsc::channel().1,

@@ -20,8 +20,8 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use slotpilot_cc::{Connection, Controller, ControllerInfo, TrackEvent};
 use slotpilot_cc_legacy::{
-    due::{Legacy, LegacyController},
-    usbbox::{UsbBox, UsbBoxController},
+    due::{LegacyDue, LegacyDueController},
+    usbbox::{LegacyUsbBox, LegacyUsbBoxController},
 };
 use slotpilot_cc_osrp::{Osrp, OsrpController};
 use slotpilot_cc_sim::{SIMULATOR_LANES, SimOptions, Simulator};
@@ -362,8 +362,8 @@ pub struct TestStatus {
 /// A legacy controller with the controls a test needs.
 #[derive(Clone)]
 pub enum Hardware {
-    Due(Arc<LegacyController>),
-    UsbBox(Arc<UsbBoxController>),
+    Due(Arc<LegacyDueController>),
+    UsbBox(Arc<LegacyUsbBoxController>),
     Osrp(Arc<OsrpController>),
 }
 
@@ -518,8 +518,8 @@ pub struct Opened {
     pub inputs: Receiver<InputEvent>,
 }
 
-impl From<Legacy> for Opened {
-    fn from(legacy: Legacy) -> Opened {
+impl From<LegacyDue> for Opened {
+    fn from(legacy: LegacyDue) -> Opened {
         Opened {
             connection: legacy.connection,
             hardware: Hardware::Due(legacy.controller),
@@ -528,8 +528,8 @@ impl From<Legacy> for Opened {
     }
 }
 
-impl From<UsbBox> for Opened {
-    fn from(usb_box: UsbBox) -> Opened {
+impl From<LegacyUsbBox> for Opened {
+    fn from(usb_box: LegacyUsbBox) -> Opened {
         Opened {
             connection: usb_box.connection,
             hardware: Hardware::UsbBox(usb_box.controller),

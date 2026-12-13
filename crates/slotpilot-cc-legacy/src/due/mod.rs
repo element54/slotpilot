@@ -7,7 +7,7 @@
 //! - the shared [`tracker`](slotpilot_cc_wiring::tracker) turns the controller's input
 //!   changes into passes and button presses on the controller clock.
 //! - [`start`] and [`open`] run the connection on a thread of its own and
-//!   hand out a [`Legacy`]: the common [`Connection`] plus the events and
+//!   hand out a [`LegacyDue`]: the common [`Connection`] plus the events and
 //!   controls specific to this controller.
 
 #[cfg(any(test, feature = "fake"))]
@@ -45,12 +45,12 @@ const NAME: &str = "Legacy Arduino Due";
 const MAX_STALE_RECORDS: usize = 64;
 
 /// An open connection to the legacy controller.
-pub struct Legacy {
+pub struct LegacyDue {
     /// Passes and freed sensors on the controller clock, as every connector
     /// delivers them.
     pub connection: Connection,
     /// The same controller as in `connection`, with its extra controls.
-    pub controller: Arc<LegacyController>,
+    pub controller: Arc<LegacyDueController>,
     /// Everything else the controller reports: sensors freed, refuel
     /// points reached and left, chaos buttons pressed and released, raw
     /// input changes and lost events. Passes are only in `connection`;
@@ -99,7 +99,7 @@ impl From<io::Error> for OpenError {
 
 /// Opens the controller on the serial port `path` (e.g. `/dev/ttyACM0` or
 /// `COM3`). Blocks for a few seconds while the board starts up.
-pub fn open(path: &str, config: WiringConfig) -> Result<Legacy, OpenError> {
+pub fn open(path: &str, config: WiringConfig) -> Result<LegacyDue, OpenError> {
     start(open_port(path)?, config, Timing::default())
 }
 
@@ -119,7 +119,7 @@ pub fn open_port(path: &str) -> Result<Box<dyn serialport::SerialPort>, OpenErro
 /// `config` against it, switches to analog mode, turns off the controller's
 /// own chaos handling (chaos is handled by the race logic), drops events
 /// buffered from before and switches all lane power on.
-pub fn start<P>(port: P, config: WiringConfig, timing: Timing) -> Result<Legacy, OpenError>
+pub fn start<P>(port: P, config: WiringConfig, timing: Timing) -> Result<LegacyDue, OpenError>
 where
     P: Read + Write + Send + 'static,
 {
@@ -156,7 +156,7 @@ where
         tracker.now().unwrap_or(Timestamp::from_millis(0)),
         legacy_inputs(tracker.inputs().unwrap_or(0)),
     ));
-    let controller = Arc::new(LegacyController::new(
+    let controller = Arc::new(LegacyDueController::new(
         shared.clone(),
         Identity { board, firmware },
         &config,
@@ -178,7 +178,7 @@ where
         .name("legacy-controller".into())
         .spawn(move || worker.run(&passes, &inputs))
         .map_err(OpenError::Io)?;
-    Ok(Legacy {
+    Ok(LegacyDue {
         connection: Connection {
             controller: controller.clone(),
             events: passes_rx,
@@ -246,9 +246,9 @@ impl LegacyDevice for Identity {
 /// milliseconds. An open input reads 1 in
 /// [`inputs`](LegacyHandle::inputs); an output set in
 /// [`outputs`](LegacyHandle::outputs) is high.
-pub type LegacyController = LegacyHandle<Identity>;
+pub type LegacyDueController = LegacyHandle<Identity>;
 
-impl LegacyController {
+impl LegacyDueController {
     /// The board configuration the controller reported.
     pub fn board(&self) -> Board {
         self.device().board
