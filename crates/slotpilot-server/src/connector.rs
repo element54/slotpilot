@@ -302,14 +302,16 @@ fn wanted_device(track: &TrackProfile, profile: &DeviceProfile) -> Wanted {
             }
             LaneRefuel::Sensor { .. } | LaneRefuel::Zone { .. } => None,
         };
+        // Every timing point keeps its place, `None` where it is not on
+        // this device, so the sectors keep their numbers.
         let mut timing_points = Vec::with_capacity(lane.timing_points.len());
         for point in &lane.timing_points {
             match point.sensor {
-                Some(pin) => timing_points.extend(here(pin)),
+                Some(pin) => timing_points.push(here(pin)),
                 None if main => {
                     return refuse(format!("lane {number} has a timing point without a sensor"));
                 }
-                None => {}
+                None => timing_points.push(None),
             }
         }
         let speed_trap = match lane.speed_trap {
@@ -2146,7 +2148,10 @@ pub(crate) mod tests {
         let Wanted::Hardware { config, .. } = wanted(&track) else {
             panic!("hardware expected");
         };
-        assert_eq!(config.lanes[0].timing_points[0].number, 10);
+        assert_eq!(
+            config.lanes[0].timing_points[0].map(|pin| pin.number),
+            Some(10)
+        );
         assert!(matches!(
             config.lanes[0].speed_trap,
             Some(SpeedTrapInputs { entry, exit }) if entry.number == 11 && exit.number == 12

@@ -122,7 +122,8 @@ pub struct Tracker {
     /// By lane.
     refuel: Vec<Option<RefuelInputs>>,
     /// By lane.
-    timing_points: Vec<Vec<Input>>,
+    /// By lane, by timing point; `None` for one on another device.
+    timing_points: Vec<Vec<Option<Input>>>,
     /// By lane.
     speed_traps: Vec<Option<SpeedTrapInputs>>,
     /// By lane: when the car passed the first sensor of the speed trap,
@@ -253,7 +254,9 @@ impl Tracker {
             events.extend(event);
         }
         for (lane, points) in self.timing_points.iter().enumerate() {
-            for (index, _) in edges(points).into_iter().filter(|(_, active)| *active) {
+            // Numbered by position, also past points on another device.
+            let here = points.iter().enumerate();
+            for (index, _) in here.filter(|(_, point)| point.and_then(changed) == Some(true)) {
                 events.push(InputEvent::TimingPoint {
                     lane,
                     point: index + 1,
@@ -602,7 +605,7 @@ mod tests {
     /// trap on inputs 5 and 6.
     fn timing_tracker() -> Tracker {
         let config = WiringConfig::new(vec![LaneConfig {
-            timing_points: vec![low(3), low(4)],
+            timing_points: vec![Some(low(3)), Some(low(4))],
             speed_trap: Some(SpeedTrapInputs {
                 entry: low(5),
                 exit: low(6),
@@ -610,6 +613,25 @@ mod tests {
             ..LaneConfig::new(low(1), None)
         }]);
         Tracker::new(&config, ControllerClock::new(config.tick))
+    }
+
+    #[test]
+    fn timing_points_on_another_device_keep_the_numbers_of_the_rest() {
+        // Point 1 and 3 are on another device; point 2 on input 4 here.
+        let config = WiringConfig::new(vec![LaneConfig {
+            timing_points: vec![None, Some(low(4)), None],
+            ..LaneConfig::new(low(1), None)
+        }]);
+        let mut tracker = Tracker::new(&config, ControllerClock::new(config.tick));
+        tracker.sample(&record(0, 100, IDLE));
+        assert_eq!(
+            without_raw(tracker.sample(&record(1, 400, IDLE & !0b1000))),
+            vec![InputEvent::TimingPoint {
+                lane: 0,
+                point: 2,
+                at: ms(400)
+            }]
+        );
     }
 
     #[test]

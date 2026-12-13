@@ -65,8 +65,10 @@ pub struct LaneConfig {
     /// The lane's refuel point apart from start/finish, if it has one.
     pub refuel: Option<RefuelInputs>,
     /// The timing points between start/finish and start/finish, in the
-    /// direction of travel: entry `n - 1` is timing point `n`.
-    pub timing_points: Vec<Input>,
+    /// direction of travel: entry `n - 1` is timing point `n`, `None` for
+    /// one that is not on this controller (the track has it on another
+    /// device), so the others keep their numbers.
+    pub timing_points: Vec<Option<Input>>,
     /// The lane's speed trap, if it has one of its own.
     pub speed_trap: Option<SpeedTrapInputs>,
 }
@@ -88,7 +90,7 @@ impl LaneConfig {
         self.sensor
             .into_iter()
             .chain(self.refuel.into_iter().flat_map(|r| r.inputs()))
-            .chain(self.timing_points.iter().copied())
+            .chain(self.timing_points.iter().flatten().copied())
             .chain(self.speed_trap.into_iter().flat_map(|t| [t.entry, t.exit]))
     }
 }
@@ -222,7 +224,10 @@ impl WiringConfig {
                 !light.red.is_empty() || light.green.is_some() || light.yellow.is_some()
             }),
             own_start_lights: false,
-            sectors: self.lanes.iter().any(|lane| !lane.timing_points.is_empty()),
+            sectors: self
+                .lanes
+                .iter()
+                .any(|lane| lane.timing_points.iter().any(Option::is_some)),
             speed_trap: self.lanes.iter().any(|lane| lane.speed_trap.is_some()),
             refuel_points: self.lanes.iter().any(|lane| lane.refuel.is_some()),
             chaos: !self.chaos_buttons.is_empty(),
@@ -406,8 +411,14 @@ mod tests {
                 chaos: true,
             }
         );
+        let elsewhere = WiringConfig::new(vec![LaneConfig {
+            timing_points: vec![None],
+            ..lane(1, None)
+        }]);
+        assert!(!elsewhere.features().sectors, "no timing point here");
+        assert_eq!(elsewhere.lanes[0].inputs().count(), 1);
         let timed = WiringConfig::new(vec![LaneConfig {
-            timing_points: vec![low(7)],
+            timing_points: vec![None, Some(low(7))],
             speed_trap: Some(SpeedTrapInputs {
                 entry: low(8),
                 exit: low(9),
@@ -421,9 +432,9 @@ mod tests {
     #[test]
     fn rejects_timing_points_and_traps_the_board_does_not_have() {
         let mut config = WiringConfig::new(vec![lane(1, None)]);
-        config.lanes[0].timing_points = vec![low(2), low(17)];
+        config.lanes[0].timing_points = vec![Some(low(2)), None, Some(low(17))];
         assert_eq!(config.validate(16, 0), Err(ConfigError::NoSuchInput(17)));
-        config.lanes[0].timing_points = vec![low(2)];
+        config.lanes[0].timing_points = vec![Some(low(2)), None];
         config.lanes[0].speed_trap = Some(SpeedTrapInputs {
             entry: low(3),
             exit: low(20),
