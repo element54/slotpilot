@@ -1825,13 +1825,20 @@ export function raceProblems(form: RaceForm): Problem[] {
 }
 
 /** The tabs of the track profile form; chaos buttons without a lane and
- * start lights at the controller only where there is hardware. */
-export type TrackTab = 'general' | 'controller' | 'lanes' | 'chaos' | 'lights';
+ * start lights only where a device has inputs and outputs to wire (any
+ * but the simulator). */
+export type TrackTab = 'general' | 'devices' | 'lanes' | 'chaos' | 'lights';
 
-export function trackTabs(controller: ControllerFile['kind']): TrackTab[] {
-  return controller === 'simulator'
-    ? ['general', 'controller', 'lanes']
-    : ['general', 'controller', 'lanes', 'chaos', 'lights'];
+export function trackTabs(form: Pick<TrackForm, 'devices'>): TrackTab[] {
+  return hasWiredDevice(form)
+    ? ['general', 'devices', 'lanes', 'chaos', 'lights']
+    : ['general', 'devices', 'lanes'];
+}
+
+/** Whether a device of the track has pins to wire: any but the
+ * simulator, which plays its sensors, buttons and lamps itself. */
+export function hasWiredDevice(form: Pick<TrackForm, 'devices'>): boolean {
+  return form.devices.some((device) => device.kind !== 'simulator');
 }
 
 /** Which of the rows that only some lanes need the lane table shows:

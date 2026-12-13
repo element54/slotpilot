@@ -2,7 +2,15 @@
 // controller is for, and what the levels the controller reports mean.
 
 import type { components } from './api-types';
-import type { DeviceForm, InputFile, LampFile, LaneFile, Level, TrackFile } from './profiles';
+import type {
+  DeviceForm,
+  InputFile,
+  LampFile,
+  LaneFile,
+  Level,
+  TrackFile,
+  TrackForm,
+} from './profiles';
 import { validBoxNumber } from './controllerConnection';
 import { isOsrp, validUid } from './osrp';
 
@@ -297,6 +305,22 @@ export function pinsQuery(
     return { device: uid };
   }
   return byTrack;
+}
+
+/** What to ask the service for the pins of each device of a track profile
+ * in the editor, by device id (`pinsQuery`; the saved profile `id` counts
+ * for the main device only, the one device the service connects so far);
+ * devices with nothing to ask are left out. */
+export function pinQueries(
+  form: Pick<TrackForm, 'devices'>,
+  id: string | null,
+): Record<string, { track: string } | { device: string }> {
+  return Object.fromEntries(
+    form.devices.flatMap((device) => {
+      const query = pinsQuery(device, device.main ? id : null);
+      return query === null ? [] : [[device.id, query]];
+    }),
+  );
 }
 
 /** What the editor says beside a pin number: the device's name for it,

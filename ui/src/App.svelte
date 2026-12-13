@@ -640,6 +640,8 @@
           onopen={openEditor}
           onclose={closeEditor}
           onloginchange={recheckLogin}
+          chosenTrack={snapshot?.track.id ?? null}
+          devices={status?.devices}
         />
       {/key}
     {:else}

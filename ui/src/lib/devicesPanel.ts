@@ -10,10 +10,11 @@ import { OSRP_TCP_PORT } from './osrp';
 import { MAX_DEVICES, type DeviceForm, type TrackForm } from './profiles';
 
 /** A device's connection as the service reports it, as a dot: green
- * (connected), yellow (connecting, or connected with a warning) or red
- * (failed); `label` says it in words, for the tooltip and screen readers. */
+ * (connected), yellow (connecting, or connected with a warning), red
+ * (failed) or grey (not connected); `label` says it in words, for the
+ * tooltip and screen readers. */
 export interface DeviceStatus {
-  level: 'ok' | 'warn' | 'error';
+  level: 'ok' | 'warn' | 'error' | 'off';
   label: string;
 }
 

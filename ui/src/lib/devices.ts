@@ -12,6 +12,7 @@ import {
   newDeviceForm,
   type DeviceForm,
   type OnFailure,
+  type TrackFile,
   type TrackForm,
 } from './profiles';
 
@@ -138,4 +139,19 @@ export function deviceChoices(form: Pick<TrackForm, 'devices'>): DeviceChoice[] 
 export function deviceName(form: Pick<TrackForm, 'devices'>, device: string): string {
   const found = form.devices.find((d) => d.id === device);
   return found ? found.name.trim() || found.id : device;
+}
+
+/** How the list of track profiles names a profile's devices: the main
+ * device (else the first) by name and kind, and how many others there
+ * are; `null` for a profile without devices. */
+export function devicesSummary(
+  file: Pick<TrackFile, 'devices'>,
+): { name: string; kind: ConnectionKind; others: number } | null {
+  const main = file.devices.find((device) => device.main) ?? file.devices[0];
+  if (!main) return null;
+  return {
+    name: main.name.trim() || main.id,
+    kind: main.connection.kind,
+    others: file.devices.length - 1,
+  };
 }

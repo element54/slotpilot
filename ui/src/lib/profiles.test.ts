@@ -1435,14 +1435,16 @@ describe('timing points and speed traps', () => {
 });
 
 describe('trackTabs', () => {
-  it('leaves out chaos buttons and start lights for the simulator', () => {
-    expect(trackTabs('simulator')).toEqual(['general', 'controller', 'lanes']);
+  it('leaves out chaos buttons and start lights with only the simulator', () => {
+    expect(trackTabs(newTrackForm())).toEqual(['general', 'devices', 'lanes']);
   });
 
-  it('has every tab for hardware', () => {
-    expect(trackTabs('legacy_usb_box')).toEqual([
+  it('has every tab once any device has pins to wire', () => {
+    const form = newTrackForm();
+    const relays = newDeviceForm('relays', 'Relays', 'osrp_tcp');
+    expect(trackTabs({ devices: [...form.devices, relays] })).toEqual([
       'general',
-      'controller',
+      'devices',
       'lanes',
       'chaos',
       'lights',

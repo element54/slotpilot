@@ -8,9 +8,12 @@
   import PinInput from './PinInput.svelte';
   import { pinOptions } from './lib/pinChoice';
   import { type Api, type KnownPins, failureText } from './lib/api';
-  import { pinHint, pinsQuery } from './lib/wiring';
-  import ControllerConnectionFields from './ControllerConnectionFields.svelte';
-  import { isOsrp } from './lib/osrp';
+  import { pinHint, pinQueries } from './lib/wiring';
+  import DevicesPanel from './DevicesPanel.svelte';
+  import OccupancyPanel from './OccupancyPanel.svelte';
+  import { deviceStatuses } from './lib/deviceStatus';
+  import { devicesSummary } from './lib/devices';
+  import type { DeviceStatus } from './lib/protocol';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { sameEditor, type Editor } from './lib/menu';
   import type { Column } from './lib/table';
@@ -22,9 +25,6 @@
     type ProfileImport,
   } from './lib/transfer';
   import {
-    OSRP_WATCHDOG_MAX_S,
-    OSRP_WATCHDOG_MIN_S,
-    OSRP_WATCHDOG_S,
     MAX_LANES,
     REFUEL_KINDS,
     MAX_TIMING_POINTS,
@@ -49,6 +49,8 @@
     trackFormFrom,
     trackProblems,
     trackTabs,
+    hasWiredDevice,
+    mainDevice,
     type LaneForm,
     type TrackTab,
     type RaceTab,
@@ -59,6 +61,7 @@
     type Profile,
     type RaceFile,
     type RaceForm,
+    type SeenDevicePins,
     type TrackFile,
     type TrackForm,
   } from './lib/profiles';
@@ -91,9 +94,26 @@
     onclose: () => void;
     /** Called when the login may have changed, e.g. it expired. */
     onloginchange: () => void;
+    /** The id of the track profile chosen for the session, whose devices
+     * `devices` reports. */
+    chosenTrack?: string | null;
+    /** The devices of the chosen track profile as the service reports
+     * them; shown for the profile edited if it is the chosen one. */
+    devices?: DeviceStatus[];
   }
 
-  let { api, t, language, kind, editor, onopen, onclose, onloginchange }: Props = $props();
+  let {
+    api,
+    t,
+    language,
+    kind,
+    editor,
+    onopen,
+    onclose,
+    onloginchange,
+    chosenTrack = null,
+    devices = [],
+  }: Props = $props();
 
   let tracks = $state<Profile<TrackFile>[]>([]);
   let races = $state<Profile<RaceFile>[]>([]);
@@ -104,73 +124,64 @@
   let track = $state<TrackForm>(newTrackForm());
   let trackTab = $state<TrackTab>('general');
   let raceTab = $state<RaceTab>('general');
-  // Stopgap until the devices tab: the form edits the main device (the
-  // first if none is marked) as "the controller".
-  const mainIndex = $derived(
-    Math.max(
-      0,
-      track.devices.findIndex((device) => device.main),
-    ),
-  );
-  const main = $derived(track.devices[mainIndex]);
-  const trackTabList = $derived(trackTabs(main.kind));
-  // A tab the chosen controller does not have (chaos buttons, start
-  // lights with the simulator) gives way to the first.
+  const trackTabList = $derived(trackTabs(track));
+  // A tab the track has no use for (chaos buttons, start lights with only
+  // the simulator) gives way to the first.
   $effect(() => {
     if (!trackTabList.includes(trackTab)) trackTab = 'general';
   });
   /** Whether saving was tried, so the form shows its problems. */
   let trackTried = $state(false);
 
-  /** The pins the track's device named when it was last connected, so
-   * the fields can show their names; `null` while unknown. */
-  let knownPins = $state<KnownPins | null>(null);
-  const pinsKey = $derived.by(() => {
-    if (kind !== 'tracks') return null;
-    const query = pinsQuery(main, editingTrack);
-    return query === null ? null : JSON.stringify(query);
-  });
+  /** The pins each device of the track named when it was last connected,
+   * by device id, so the fields can show their names; a device missing
+   * has none known (yet). */
+  let knownPins = $state<Record<string, KnownPins>>({});
+  const pinsKey = $derived(
+    kind === 'tracks' ? JSON.stringify(pinQueries(track, editingTrack)) : '{}',
+  );
   $effect(() => {
-    const key = pinsKey;
-    knownPins = null;
-    if (key === null) return;
+    const queries = JSON.parse(pinsKey) as Record<string, { track: string } | { device: string }>;
+    knownPins = {};
     let current = true;
-    api
-      .knownPins(JSON.parse(key) as { track: string } | { device: string })
-      .then((known) => {
-        if (current) knownPins = known;
-      })
-      .catch(() => {
-        // Without them the fields show numbers only.
-      });
+    for (const [device, query] of Object.entries(queries)) {
+      api
+        .knownPins(query)
+        .then((known) => {
+          if (current && known !== null) knownPins = { ...knownPins, [device]: known };
+        })
+        .catch(() => {
+          // Without them the fields show numbers only.
+        });
+    }
     return () => {
       current = false;
     };
   });
-  const devicePins = $derived(knownPins?.pins ?? []);
-  /** What is wrong with the track form: errors keep it from being saved,
-   * warnings (pins the device lacked when last seen) do not. */
-  const trackIssues = $derived(
-    trackProblems(
-      track,
-      knownPins === null
-        ? {}
-        : {
-            [main.id]: {
-              pins: knownPins.pins,
-              seen: formatWhen(knownPins.seen_at_s * 1000, language),
-            },
-          },
+  /** The pins last seen of each device, with when, for the fields and the
+   * problems. */
+  const seen = $derived<SeenDevicePins>(
+    Object.fromEntries(
+      Object.entries(knownPins).map(([device, known]) => [
+        device,
+        { pins: known.pins, seen: formatWhen(known.seen_at_s * 1000, language) },
+      ]),
     ),
   );
+  /** What is wrong with the track form: errors keep it from being saved,
+   * warnings (pins a device lacked when last seen) do not. */
+  const trackIssues = $derived(trackProblems(track, seen));
   const trackErrors = $derived(blocking(trackIssues));
   const trackWarnings = $derived(trackIssues.filter((problem) => problem.warning));
-  /** How many inputs and outputs the legacy controller had when last seen. */
-  const knownCounts = $derived({
-    inputs: devicePins.filter((pin) => pin.input).length,
-    outputs: devicePins.filter((pin) => pin.output).length,
-  });
-  /** The pins the fields offer in their lists, by direction. */
+  /** The devices' connections as the service reports them, only for the
+   * profile chosen for the session (others are not connected). */
+  const trackStatus = $derived(
+    editingTrack !== null && editingTrack === chosenTrack ? deviceStatuses(devices, t) : undefined,
+  );
+  // Until the pin fields name their device: the main device's pins.
+  const main = $derived(mainDevice(track) ?? track.devices[0]);
+  const mainIndex = $derived(track.devices.indexOf(main));
+  const devicePins = $derived(knownPins[main.id]?.pins ?? []);
   const pinChoices = $derived({
     input: pinOptions(main.kind, devicePins, 'input'),
     output: pinOptions(main.kind, devicePins, 'output'),
@@ -232,9 +243,9 @@
       numeric: true,
     },
     {
-      id: 'controller',
-      label: t('profiles.controller'),
-      sort: (row) => controllerName(row.profile),
+      id: 'devices',
+      label: t('profiles.tab.devices'),
+      sort: (row) => devicesText(row.profile),
     },
     { id: 'actions', label: '' },
   ]);
@@ -246,10 +257,17 @@
     { id: 'actions', label: '' },
   ]);
 
-  function controllerName(file: TrackFile): string {
-    // Stopgap until the devices tab: the kind of the main device.
-    const main = file.devices.find((device) => device.main) ?? file.devices[0];
-    return t(`profiles.controller.${main?.connection.kind ?? 'simulator'}`);
+  /** The main device by name and kind, and how many others there are. */
+  function devicesText(file: TrackFile): string {
+    const summary = devicesSummary(file);
+    if (summary === null) return '';
+    const main = t('profiles.devices.summary', {
+      name: summary.name,
+      kind: t(`profiles.controller.${summary.kind}`),
+    });
+    return summary.others === 0
+      ? main
+      : t('profiles.devices.summary_more', { main, count: summary.others });
   }
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
@@ -473,7 +491,7 @@
   <!-- One column per lane, one row per setting; rows only some lanes
        need show as soon as one does. -->
   {@const rows = laneRows(track.lanes)}
-  {@const wired = main.kind !== 'simulator'}
+  {@const wired = hasWiredDevice(track)}
   <div class="table-frame">
     <table class="lane-table">
       <thead>
@@ -923,8 +941,8 @@
             <span class="muted">{fileName(existing)}</span>
           {:else if column.id === 'lanes'}
             {existing.profile.lanes.length}
-          {:else if column.id === 'controller'}
-            {controllerName(existing.profile)}
+          {:else if column.id === 'devices'}
+            {devicesText(existing.profile)}
           {:else}
             {@render rowActions(existing, () => deleteTrack(existing))}
           {/if}
@@ -982,70 +1000,20 @@
               <option value="before_line">{t('profiles.grid.before_line')}</option>
             </select>
           </label>
-        {:else if trackTab === 'controller'}
-          <ControllerConnectionFields
+        {:else if trackTab === 'devices'}
+          <DevicesPanel
             {api}
             {t}
-            bind:kind={track.devices[mainIndex].kind}
-            bind:port={track.devices[mainIndex].port}
-            bind:tcpBy={track.devices[mainIndex].tcpBy}
-            bind:host={track.devices[mainIndex].host}
-            bind:tcpPort={track.devices[mainIndex].tcpPort}
-            bind:uid={track.devices[mainIndex].uid}
-            bind:boxNumber={track.devices[mainIndex].boxNumber}
-            label={t('profiles.controller')}
-            kindName={(kind) => t(`profiles.controller.${kind}`)}
+            {language}
+            bind:track
+            known={knownPins}
+            status={trackStatus}
             {onloginchange}
           />
-          {#if main.kind === 'simulator'}
-            <label class="check">
-              <input type="checkbox" bind:checked={track.devices[mainIndex].simHalts} />
-              <span>{t('profiles.sim_halts')}</span>
-            </label>
-            <p class="hint">{t('profiles.sim_halts_hint')}</p>
-            <label class="check">
-              <input type="checkbox" bind:checked={track.devices[mainIndex].simOwnLights} />
-              <span>{t('profiles.sim_own_lights')}</span>
-            </label>
-            <p class="hint">{t('profiles.sim_own_lights_hint')}</p>
-          {/if}
-          {#if isOsrp(main.kind)}
-            <label class="narrow">
-              <span>{t('profiles.watchdog')}</span>
-              <input
-                type="number"
-                min={OSRP_WATCHDOG_MIN_S}
-                max={OSRP_WATCHDOG_MAX_S}
-                step="0.1"
-                placeholder={String(OSRP_WATCHDOG_S)}
-                value={main.watchdogS ?? ''}
-                oninput={(e) => (track.devices[mainIndex].watchdogS = numberOf(e.currentTarget))}
-              />
-            </label>
-            <p class="hint">{t('profiles.watchdog_hint')}</p>
-            {#if knownPins}
-              <p class="hint">
-                {t('profiles.pins_known', {
-                  device: knownPins.device_id,
-                  date: formatWhen(knownPins.seen_at_s * 1000, language),
-                })}
-              </p>
-            {:else}
-              <p class="hint">{t('profiles.pins_unknown')}</p>
-            {/if}
-          {/if}
-          {#if main.kind === 'legacy_arduino_due' || main.kind === 'legacy_usb_box'}
-            {#if knownPins}
-              <p class="hint">
-                {t('profiles.legacy_pins_known', {
-                  ...knownCounts,
-                  date: formatWhen(knownPins.seen_at_s * 1000, language),
-                })}
-              </p>
-            {:else}
-              <p class="hint">{t('profiles.legacy_pins_unknown')}</p>
-            {/if}
-          {/if}
+          <section class="occupancy">
+            <h3 class="subhead">{t('profiles.occupancy.title')}</h3>
+            <OccupancyPanel {t} {track} {seen} />
+          </section>
         {:else if trackTab === 'lanes'}
           {@render laneTable()}
         {:else if trackTab === 'chaos'}

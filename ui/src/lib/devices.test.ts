@@ -4,6 +4,7 @@ import {
   deviceChoices,
   deviceIdFrom,
   deviceName,
+  devicesSummary,
   proposedMain,
   proposedOnFailure,
   removeDevice,
@@ -159,5 +160,32 @@ describe('deviceChoices', () => {
     ]);
     expect(deviceName(form, 'relay-board')).toBe('Relay board');
     expect(deviceName(form, 'gone')).toBe('gone');
+  });
+});
+
+describe('devicesSummary', () => {
+  it('names the main device and counts the others', () => {
+    const due = {
+      id: 'due',
+      name: 'Due',
+      connection: { kind: 'legacy_arduino_due' as const, port: 'COM3' },
+    };
+    const relays = {
+      id: 'relays',
+      name: ' ',
+      main: true,
+      connection: { kind: 'osrp_tcp' as const, uid: 'F00D' },
+    };
+    expect(devicesSummary({ devices: [due, relays] })).toEqual({
+      name: 'relays',
+      kind: 'osrp_tcp',
+      others: 1,
+    });
+    expect(devicesSummary({ devices: [due] })).toEqual({
+      name: 'Due',
+      kind: 'legacy_arduino_due',
+      others: 0,
+    });
+    expect(devicesSummary({ devices: [] })).toBeNull();
   });
 });

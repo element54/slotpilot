@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DeviceForm, TrackFile } from './profiles';
+import { newDeviceForm, type DeviceForm, type TrackFile } from './profiles';
 import {
   changedInputs,
   featureList,
@@ -9,6 +9,7 @@ import {
   lightStates,
   pinCells,
   pinHint,
+  pinQueries,
   pinsQuery,
   pinLabel,
   pinText,
@@ -340,6 +341,20 @@ describe('pins in the track profile editor', () => {
     });
     expect(pinsQuery(form('legacy_usb_box'), 'club')).toEqual({ track: 'club' });
     expect(pinsQuery(form('legacy_usb_box', { boxNumber: 0 }), null)).toBeNull();
+  });
+
+  it('asks for the pins of each device, by the saved track for the main device only', () => {
+    const devices = [
+      { ...newDeviceForm('due', 'Due', 'legacy_arduino_due'), main: true },
+      { ...newDeviceForm('relays', 'Relays', 'osrp_tcp'), uid: 'F00D' },
+      newDeviceForm('lights', 'Lights', 'osrp_serial'),
+      newDeviceForm('sim', 'Simulator', 'simulator'),
+    ];
+    expect(pinQueries({ devices }, 'club')).toEqual({
+      due: { track: 'club' },
+      relays: { device: 'F00D' },
+    });
+    expect(pinQueries({ devices }, null)).toEqual({ relays: { device: 'F00D' } });
   });
 
   it('names the pin typed, or says the device has no such pin', () => {
