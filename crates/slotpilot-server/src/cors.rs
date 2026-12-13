@@ -47,6 +47,7 @@ const PUBLIC_READS: &[&str] = &[
     "/api/run",
     "/api/drivers/{id}/photo",
     "/api/cars/{id}/photo",
+    "/api/tracks/{id}/logo",
     "/api/speech",
     "/api/speech/voices",
     "/api/qr",
@@ -382,6 +383,24 @@ mod tests {
         assert!(!matches("/api/results/{id}", "/api/results/abc/penalties"));
         assert!(!matches("/api/drivers/{id}/photo", "/api/drivers/7"));
         assert!(!matches("/api/run", "/api/runs"));
+    }
+
+    #[test]
+    fn track_logos_are_public_but_not_the_track_profiles() {
+        let read = |method: Method, path: &str| {
+            let request = Request::builder()
+                .method(method)
+                .uri(path)
+                .body(Body::empty())
+                .unwrap();
+            is_public_read(&request)
+        };
+        assert!(read(Method::GET, "/api/tracks/home/logo"));
+        assert!(read(Method::HEAD, "/api/tracks/home%20track/logo"));
+        assert!(!read(Method::PUT, "/api/tracks/home/logo"));
+        assert!(!read(Method::DELETE, "/api/tracks/home/logo"));
+        assert!(!read(Method::GET, "/api/tracks/home"));
+        assert!(!read(Method::GET, "/api/tracks/home/export.json"));
     }
 
     #[tokio::test]

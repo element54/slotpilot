@@ -430,7 +430,7 @@ const SVG_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src
 /// A photo read (on a blocking thread) as the answer: the image with its
 /// type, cacheable since its address carries a version; an SVG image
 /// with a policy that keeps it from running or loading anything.
-fn photo_response(
+pub(crate) fn photo_response(
     photo: Result<std::io::Result<Option<Photo>>, tokio::task::JoinError>,
     unknown: ErrorCode,
 ) -> Response {
@@ -470,7 +470,7 @@ fn photo_response(
 }
 
 /// The body of a photo upload, or why it was refused.
-fn photo_body(body: Result<Bytes, BytesRejection>) -> Result<Bytes, ApiError> {
+pub(crate) fn photo_body(body: Result<Bytes, BytesRejection>) -> Result<Bytes, ApiError> {
     body.map_err(|rejection| {
         ApiError::Code(if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
             ErrorCode::PhotoTooLarge
@@ -481,7 +481,7 @@ fn photo_body(body: Result<Bytes, BytesRejection>) -> Result<Bytes, ApiError> {
 }
 
 /// Why a photo was not saved, as the browser sees it.
-fn photo_error(error: PhotoError) -> ApiError {
+pub(crate) fn photo_error(error: PhotoError) -> ApiError {
     ApiError::Code(match error {
         PhotoError::UnsupportedType | PhotoError::Unreadable => ErrorCode::UnsupportedPhoto,
         PhotoError::Svg(_) => ErrorCode::InvalidSvg,

@@ -8260,6 +8260,13 @@
             "description": "The profile's id: its file name without `.json`.",
             "type": "string"
           },
+          "logo": {
+            "description": "Where the track's logo is served, with a version that changes with\nevery new logo; `null` without a logo.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "profile": {
             "$ref": "#/components/schemas/TrackProfile",
             "description": "The profile's file content."
@@ -8267,7 +8274,8 @@
         },
         "required": [
           "id",
-          "profile"
+          "profile",
+          "logo"
         ],
         "type": "object"
       },
@@ -24025,6 +24033,17 @@
       "post": {
         "description": "Its id is made from its name. Track profiles describe the hardware, so only administrators edit them.\n\nRole: administrator.",
         "operationId": "createTrackProfile",
+        "parameters": [
+          {
+            "description": "The id of a track profile whose logo the new one gets, e.g. when copying it",
+            "in": "query",
+            "name": "logo_from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -24071,7 +24090,7 @@
                 }
               }
             },
-            "description": "Not JSON (`bad_request`), or not a valid track profile (`invalid_profile`)"
+            "description": "Not JSON or a `logo_from` that cannot be an id (`bad_request`), or not a valid track profile (`invalid_profile`)"
           },
           "401": {
             "content": {
@@ -24141,7 +24160,7 @@
     },
     "/api/tracks/import": {
       "post": {
-        "description": "A profile file under the id it had, as a new profile or, with\n`replace`, replacing the one with that id. Track profiles describe the hardware, so only administrators edit them.\n\nRole: administrator.",
+        "description": "A profile file under the id it had, as a new profile or, with\n`replace`, replacing the one with that id. A logo in the file (`logo`,\nas a download carries it) is stored as an uploaded one; replacing a\nprofile with a file without a logo deletes its logo. Track profiles describe the hardware, so only administrators edit them.\n\nRole: administrator.",
         "operationId": "importTrackProfile",
         "requestBody": {
           "content": {
@@ -24198,7 +24217,7 @@
                 }
               }
             },
-            "description": "Not the expected JSON or an id that cannot be a file name (`bad_request`), or not a valid track profile (`invalid_profile`)"
+            "description": "Not the expected JSON or an id that cannot be a file name (`bad_request`), or not a valid track profile or its logo no image of its type (`invalid_profile`)"
           },
           "401": {
             "content": {
@@ -24299,6 +24318,31 @@
               }
             },
             "description": "A track profile with that id exists, and `replace` is not set (`profile_exists`)"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "too_large"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Larger than a profile with the largest logo (`too_large`)"
           }
         },
         "security": [
@@ -24717,6 +24761,481 @@
           "profiles"
         ],
         "x-stability": "stable"
+      }
+    },
+    "/api/tracks/{id}/export.json": {
+      "get": {
+        "description": "The profile's file with its logo embedded (`logo`), if it has one, as\nthe import takes it.\n\nRole: race control.",
+        "operationId": "exportTrackProfile",
+        "parameters": [
+          {
+            "description": "The profile's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackProfile"
+                }
+              }
+            },
+            "description": "The file, to download",
+            "headers": {
+              "Content-Disposition": {
+                "description": "The file name",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_profile"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No usable track profile with that id (`unknown_profile`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Download a track profile",
+        "tags": [
+          "profiles"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/tracks/{id}/logo": {
+      "delete": {
+        "description": "Track profiles describe the hardware, so only administrators edit them.\n\nRole: administrator.",
+        "operationId": "deleteTrackLogo",
+        "parameters": [
+          {
+            "description": "The profile's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted, or there was none"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_profile"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No usable track profile with that id (`unknown_profile`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete a track profile's logo",
+        "tags": [
+          "profiles"
+        ],
+        "x-stability": "experimental"
+      },
+      "get": {
+        "description": "For everyone, since race views are to show it without a login. The\naddress the profile's `logo` gives carries a version, so it may be\ncached.\n\nRole: none.",
+        "operationId": "getTrackLogo",
+        "parameters": [
+          {
+            "description": "The profile's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The logo's version, as the profile's `logo` gives it; ignored",
+            "in": "query",
+            "name": "v",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {},
+              "image/png": {},
+              "image/svg+xml": {},
+              "image/webp": {}
+            },
+            "description": "The logo; an SVG image with a `Content-Security-Policy` that keeps it from running or loading anything"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_profile"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such track profile, or no logo (`unknown_profile`)"
+          }
+        },
+        "summary": "A track profile's logo",
+        "tags": [
+          "profiles"
+        ],
+        "x-stability": "experimental"
+      },
+      "put": {
+        "description": "The request body is the image, as for a driver's photo: JPEG, PNG, WebP\nor SVG, up to 25 MiB, stored upright, without metadata and at most 1024\npixels wide and high, or as SVG with only what draws. Track profiles\ndescribe the hardware, so only administrators edit them.\n\nRole: administrator.",
+        "operationId": "uploadTrackLogo",
+        "parameters": [
+          {
+            "description": "The profile's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "image/jpeg": {},
+            "image/png": {},
+            "image/svg+xml": {},
+            "image/webp": {}
+          },
+          "description": "The image"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedTrackProfile"
+                }
+              }
+            },
+            "description": "The track profile with the new logo"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_profile"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No usable track profile with that id (`unknown_profile`)"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "photo_too_large"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Larger than 25 MiB (`photo_too_large`)"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unsupported_photo",
+                            "invalid_svg"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No JPEG, PNG, WebP or SVG image the service can read (`unsupported_photo`), or an SVG image it cannot make safe (`invalid_svg`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Replace a track profile's logo",
+        "tags": [
+          "profiles"
+        ],
+        "x-stability": "experimental"
       }
     },
     "/api/users": {

@@ -2216,7 +2216,9 @@ export interface paths {
     /**
      * Import a track profile
      * @description A profile file under the id it had, as a new profile or, with
-     *     `replace`, replacing the one with that id. Track profiles describe the hardware, so only administrators edit them.
+     *     `replace`, replacing the one with that id. A logo in the file (`logo`,
+     *     as a download carries it) is stored as an uploaded one; replacing a
+     *     profile with a file without a logo deletes its logo. Track profiles describe the hardware, so only administrators edit them.
      *
      *     Role: administrator.
      */
@@ -2255,6 +2257,68 @@ export interface paths {
      *     Role: administrator.
      */
     delete: operations['deleteTrackProfile'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/tracks/{id}/export.json': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download a track profile
+     * @description The profile's file with its logo embedded (`logo`), if it has one, as
+     *     the import takes it.
+     *
+     *     Role: race control.
+     */
+    get: operations['exportTrackProfile'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/tracks/{id}/logo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A track profile's logo
+     * @description For everyone, since race views are to show it without a login. The
+     *     address the profile's `logo` gives carries a version, so it may be
+     *     cached.
+     *
+     *     Role: none.
+     */
+    get: operations['getTrackLogo'];
+    /**
+     * Replace a track profile's logo
+     * @description The request body is the image, as for a driver's photo: JPEG, PNG, WebP
+     *     or SVG, up to 25 MiB, stored upright, without metadata and at most 1024
+     *     pixels wide and high, or as SVG with only what draws. Track profiles
+     *     describe the hardware, so only administrators edit them.
+     *
+     *     Role: administrator.
+     */
+    put: operations['uploadTrackLogo'];
+    post?: never;
+    /**
+     * Delete a track profile's logo
+     * @description Track profiles describe the hardware, so only administrators edit them.
+     *
+     *     Role: administrator.
+     */
+    delete: operations['deleteTrackLogo'];
     options?: never;
     head?: never;
     patch?: never;
@@ -5369,6 +5433,11 @@ export interface components {
     SavedTrackProfile: {
       /** @description The profile's id: its file name without `.json`. */
       id: string;
+      /**
+       * @description Where the track's logo is served, with a version that changes with
+       *     every new logo; `null` without a logo.
+       */
+      logo: string | null;
       /** @description The profile's file content. */
       profile: components['schemas']['TrackProfile'];
     };
@@ -13546,7 +13615,10 @@ export interface operations {
   };
   createTrackProfile: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description The id of a track profile whose logo the new one gets, e.g. when copying it */
+        logo_from?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -13567,7 +13639,7 @@ export interface operations {
           'application/json': components['schemas']['SavedTrackProfile'];
         };
       };
-      /** @description Not JSON (`bad_request`), or not a valid track profile (`invalid_profile`) */
+      /** @description Not JSON or a `logo_from` that cannot be an id (`bad_request`), or not a valid track profile (`invalid_profile`) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -13639,7 +13711,7 @@ export interface operations {
           'application/json': components['schemas']['SavedTrackProfile'];
         };
       };
-      /** @description Not the expected JSON or an id that cannot be a file name (`bad_request`), or not a valid track profile (`invalid_profile`) */
+      /** @description Not the expected JSON or an id that cannot be a file name (`bad_request`), or not a valid track profile or its logo no image of its type (`invalid_profile`) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -13699,6 +13771,18 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'profile_exists';
+          };
+        };
+      };
+      /** @description Larger than a profile with the largest logo (`too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'too_large';
           };
         };
       };
@@ -13912,6 +13996,265 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'profile_in_use' | 'last_profile';
+          };
+        };
+      };
+    };
+  };
+  exportTrackProfile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The profile's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The file, to download */
+      200: {
+        headers: {
+          /** @description The file name */
+          'Content-Disposition'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TrackProfile'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No usable track profile with that id (`unknown_profile`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_profile';
+          };
+        };
+      };
+    };
+  };
+  getTrackLogo: {
+    parameters: {
+      query?: {
+        /** @description The logo's version, as the profile's `logo` gives it; ignored */
+        v?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The profile's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The logo; an SVG image with a `Content-Security-Policy` that keeps it from running or loading anything */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'image/jpeg': unknown;
+          'image/png': unknown;
+          'image/svg+xml': unknown;
+          'image/webp': unknown;
+        };
+      };
+      /** @description No such track profile, or no logo (`unknown_profile`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_profile';
+          };
+        };
+      };
+    };
+  };
+  uploadTrackLogo: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The profile's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    /** @description The image */
+    requestBody?: {
+      content: {
+        'image/jpeg': unknown;
+        'image/png': unknown;
+        'image/svg+xml': unknown;
+        'image/webp': unknown;
+      };
+    };
+    responses: {
+      /** @description The track profile with the new logo */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SavedTrackProfile'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No usable track profile with that id (`unknown_profile`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_profile';
+          };
+        };
+      };
+      /** @description Larger than 25 MiB (`photo_too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'photo_too_large';
+          };
+        };
+      };
+      /** @description No JPEG, PNG, WebP or SVG image the service can read (`unsupported_photo`), or an SVG image it cannot make safe (`invalid_svg`) */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unsupported_photo' | 'invalid_svg';
+          };
+        };
+      };
+    };
+  };
+  deleteTrackLogo: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The profile's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted, or there was none */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No usable track profile with that id (`unknown_profile`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_profile';
           };
         };
       };

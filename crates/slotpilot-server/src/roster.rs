@@ -219,7 +219,10 @@ pub enum EntrantError {
 
 /// When the photo of `owner` was last written, as its version; `None`
 /// without a photo.
-fn photo_version<Id: PhotoOwner + Clone>(photos: &Photos<Id>, owner: Id) -> Option<u128> {
+pub(crate) fn photo_version<Id: PhotoOwner + Clone>(
+    photos: &Photos<Id>,
+    owner: Id,
+) -> Option<u128> {
     let file = match photos.find(owner.clone()) {
         Ok(file) => file?,
         Err(error) => {

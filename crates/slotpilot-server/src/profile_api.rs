@@ -12,27 +12,46 @@
 //! with the id to keep (from its file name): `{"id": …, "profile": …,
 //! "replace": false}`. Without `replace`, an existing id is refused with
 //! `profile_exists`, so the browser can ask whether to skip or replace it.
+//!
+//! A track profile may have a logo, a file of its own beside the profile
+//! (`tracks/<id>.logo.<ext>`): `GET /api/tracks/{id}/logo` serves it to
+//! everyone (race views are to show it), administrators replace (`PUT`) and
+//! delete it, and track profiles carry its versioned address as `logo`.
+//! `GET /api/tracks/{id}/export.json` gives the profile file with the logo
+//! embedded, which an import stores as the logo again; a new track profile
+//! made as a copy takes the original's logo with `?logo_from=<id>`.
+
+use std::fmt::Write as _;
 
 use axum::Json;
-use axum::extract::rejection::JsonRejection;
-use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::body::Bytes;
+use axum::extract::rejection::{BytesRejection, JsonRejection};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware;
+use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use slotpilot_store::photo_image::prepare;
 use slotpilot_store::{
-    ProfileDir, ProfileError, ProfileKind, Profiles, RaceProfile, Role, SaveError, TrackProfile,
-    is_safe_id,
+    MAX_PHOTO_BYTES, ProfileDir, ProfileError, ProfileKind, Profiles, RaceProfile, Role, SaveError,
+    TrackLogo, TrackProfile, is_safe_id,
 };
 
 use utoipa::ToSchema;
-use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
 use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::app::{App, Chosen};
 use crate::auth::Auth;
 use crate::openapi::{NeedsLogin, RaceProfileFormat, TrackProfileFormat};
+use crate::roster::photo_version;
+use crate::roster_api::{photo_body, photo_error, photo_response};
+
+/// The largest track profile file imported: room for a logo of the
+/// largest size uploaded, Base64-encoded, and the profile.
+const MAX_TRACK_IMPORT_BYTES: usize = MAX_PHOTO_BYTES / 3 * 4 + 1024 * 1024;
 
 /// What the handlers need: the login check and the service state.
 #[derive(Clone)]
@@ -51,8 +70,15 @@ pub fn router(state: ProfileState) -> OpenApiRouter {
 pub(crate) fn routes() -> OpenApiRouter<ProfileState> {
     OpenApiRouter::new()
         .routes(routes!(list_tracks, create_track))
-        .routes(routes!(import_track))
+        // Room for a logo, Base64-encoded.
+        .routes(routes!(import_track).layer(DefaultBodyLimit::max(MAX_TRACK_IMPORT_BYTES)))
         .routes(routes!(track, update_track, delete_track))
+        .routes(routes!(export_track))
+        // Room for the largest image; bigger ones are refused below.
+        .routes(
+            routes!(track_logo, upload_track_logo, delete_track_logo)
+                .layer(DefaultBodyLimit::max(MAX_PHOTO_BYTES + 1)),
+        )
         .routes(routes!(list_races, create_race))
         .routes(routes!(import_race))
         .routes(routes!(race, update_race, delete_race))
@@ -72,6 +98,24 @@ trait Kind: Sized + Send + 'static {
     fn create(dir: &ProfileDir, profile: &Self) -> Result<Self, SaveError>;
     fn update(dir: &ProfileDir, profile: &Self) -> Result<Self, SaveError>;
     fn chosen(chosen: &Chosen) -> &str;
+    /// Where the profile's logo is served, for kinds with logos: `Some(None)`
+    /// for a profile without one.
+    fn logo(_dir: &ProfileDir, _id: &str) -> Option<Option<String>> {
+        None
+    }
+    /// The logo an imported file carries, made ready to store; `None`
+    /// without one.
+    fn imported_logo(_file: &Value) -> Result<Option<Vec<u8>>, ApiError> {
+        Ok(None)
+    }
+    /// Gives an imported profile the logo of its file, or none.
+    fn set_logo(_dir: &ProfileDir, _id: &str, _logo: Option<Vec<u8>>) -> Result<(), ApiError> {
+        Ok(())
+    }
+    /// Gives the new profile `to` the logo of `from`.
+    fn copy_logo(_dir: &ProfileDir, _from: &str, _to: &str) -> Result<(), ApiError> {
+        Ok(())
+    }
 }
 
 impl Kind for TrackProfile {
@@ -104,6 +148,49 @@ impl Kind for TrackProfile {
     fn chosen(chosen: &Chosen) -> &str {
         &chosen.track
     }
+    fn logo(dir: &ProfileDir, id: &str) -> Option<Option<String>> {
+        let address = TrackLogo::of(id).and_then(|owner| {
+            photo_version(&dir.track_logos(), owner).map(|version| logo_url(id, version))
+        });
+        Some(address)
+    }
+    fn imported_logo(file: &Value) -> Result<Option<Vec<u8>>, ApiError> {
+        let invalid = |_| ApiError::Code(ErrorCode::InvalidProfile);
+        TrackProfile::exported_logo(&file.to_string())
+            .map_err(invalid)?
+            .map(|bytes| {
+                prepare(&bytes)
+                    .map(|(_, prepared)| prepared.into_owned())
+                    .map_err(|_| ApiError::Code(ErrorCode::InvalidProfile))
+            })
+            .transpose()
+    }
+    fn set_logo(dir: &ProfileDir, id: &str, logo: Option<Vec<u8>>) -> Result<(), ApiError> {
+        let owner = TrackLogo::of(id).ok_or(ApiError::Code(ErrorCode::BadRequest))?;
+        let logos = dir.track_logos();
+        match logo {
+            Some(bytes) => logos.save(owner, &bytes).map(drop).map_err(photo_error),
+            None => logos.remove(owner).map_err(internal),
+        }
+    }
+    fn copy_logo(dir: &ProfileDir, from: &str, to: &str) -> Result<(), ApiError> {
+        dir.copy_track_logo(from, to).map_err(internal)
+    }
+}
+
+/// Where the logo of the track profile `id` is served: the id
+/// percent-encoded as a path segment, and the logo's version, which
+/// changes with every new logo so browsers never show a cached old one.
+fn logo_url(id: &str, version: u128) -> String {
+    let mut segment = String::new();
+    for byte in id.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            segment.push(char::from(byte));
+        } else {
+            let _ = write!(segment, "%{byte:02X}");
+        }
+    }
+    format!("/api/tracks/{segment}/logo?v={version}")
 }
 
 impl Kind for RaceProfile {
@@ -138,19 +225,31 @@ impl Kind for RaceProfile {
     }
 }
 
-/// A profile with its id; `profile` is the file content.
+/// A profile with its id; `profile` is the file content. A track profile
+/// also has `logo`, its logo's address or `null`.
 #[derive(Debug, Serialize)]
 struct ProfileDto {
     id: String,
     profile: Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    logo: Option<Option<String>>,
 }
 
-fn dto<K: Kind>(profile: &K) -> ProfileDto {
+fn dto<K: Kind>(profile: &K, dir: &ProfileDir) -> ProfileDto {
     ProfileDto {
         id: profile.id().to_owned(),
         // The file is JSON written by serde_json.
         profile: serde_json::from_str(&profile.to_json()).expect("profile files are JSON"),
+        logo: K::logo(dir, profile.id()),
     }
+}
+
+/// The usable profile `id` of a kind.
+fn find<K: Kind>(dir: &ProfileDir, id: &str) -> Result<K, ApiError> {
+    K::all(dir.load())
+        .into_iter()
+        .find(|profile| profile.id() == id)
+        .ok_or(ApiError::Code(ErrorCode::UnknownProfile))
 }
 
 fn internal(error: impl std::fmt::Display) -> ApiError {
@@ -198,8 +297,11 @@ async fn list<K: Kind>(
     headers: HeaderMap,
 ) -> ApiResult<Json<Vec<ProfileDto>>> {
     run(&state, &headers, Role::RaceControl, |app| {
-        let profiles = K::all(app.profile_dir().load());
-        Ok(Json(profiles.iter().map(dto).collect()))
+        let dir = app.profile_dir();
+        let profiles = K::all(dir.load());
+        Ok(Json(
+            profiles.iter().map(|profile| dto(profile, dir)).collect(),
+        ))
     })
     .await
 }
@@ -210,28 +312,34 @@ async fn one<K: Kind>(
     Path(id): Path<String>,
 ) -> ApiResult<Json<ProfileDto>> {
     run(&state, &headers, Role::RaceControl, move |app| {
-        K::all(app.profile_dir().load())
-            .iter()
-            .find(|profile| profile.id() == id)
-            .map(|profile| Json(dto(profile)))
-            .ok_or(ApiError::Code(ErrorCode::UnknownProfile))
+        let dir = app.profile_dir();
+        let profile: K = find(dir, &id)?;
+        Ok(Json(dto(&profile, dir)))
     })
     .await
 }
 
-/// Creates a profile; its id is made from its name.
+/// Creates a profile; its id is made from its name. With `logo_from`, it
+/// gets the logo of that profile.
 async fn create<K: Kind>(
     State(state): State<ProfileState>,
     headers: HeaderMap,
+    logo_from: Option<String>,
     body: Result<Json<Value>, JsonRejection>,
 ) -> ApiResult<(StatusCode, Json<ProfileDto>)> {
     let Json(body) = body?;
+    if logo_from.as_deref().is_some_and(|id| !is_safe_id(id)) {
+        return Err(ApiError::Code(ErrorCode::BadRequest));
+    }
     run(&state, &headers, K::EDIT_ROLE, move |app| {
         let mut profile: K = parse("new", &body)?;
         app.change_profiles(|dir, _| {
             profile.set_id(dir.free_id(K::KIND, profile.name()));
             let created = K::create(dir, &profile).map_err(save_error)?;
-            Ok((StatusCode::CREATED, Json(dto(&created))))
+            if let Some(from) = &logo_from {
+                K::copy_logo(dir, from, created.id())?;
+            }
+            Ok((StatusCode::CREATED, Json(dto(&created, dir))))
         })
     })
     .await
@@ -248,7 +356,7 @@ async fn update<K: Kind>(
         let profile: K = parse(&id, &body)?;
         app.change_profiles(|dir, _| {
             let updated = K::update(dir, &profile).map_err(save_error)?;
-            Ok(Json(dto(&updated)))
+            Ok(Json(dto(&updated, dir)))
         })
     })
     .await
@@ -278,14 +386,16 @@ async fn import<K: Kind>(
             return Err(ApiError::Code(ErrorCode::BadRequest));
         }
         let profile: K = parse(&body.id, &body.profile)?;
+        let logo = K::imported_logo(&body.profile)?;
         app.change_profiles(|dir, _| {
-            if body.replace {
-                let updated = K::update(dir, &profile).map_err(save_error)?;
-                Ok((StatusCode::OK, Json(dto(&updated))))
+            let (status, saved) = if body.replace {
+                (StatusCode::OK, K::update(dir, &profile))
             } else {
-                let created = K::create(dir, &profile).map_err(save_error)?;
-                Ok((StatusCode::CREATED, Json(dto(&created))))
-            }
+                (StatusCode::CREATED, K::create(dir, &profile))
+            };
+            let saved = saved.map_err(save_error)?;
+            K::set_logo(dir, saved.id(), logo)?;
+            Ok((status, Json(dto(&saved, dir))))
         })
     })
     .await
@@ -321,6 +431,16 @@ struct SavedTrackProfile {
     id: String,
     /// The profile's file content.
     profile: TrackProfileFormat,
+    /// Where the track's logo is served, with a version that changes with
+    /// every new logo; `null` without a logo.
+    #[schema(required = true)]
+    logo: Option<String>,
+}
+
+/// What a new track profile takes along.
+#[derive(Debug, Deserialize)]
+struct CreateTrackQuery {
+    logo_from: Option<String>,
 }
 
 /// A track profile file to import under the id it had.
@@ -395,10 +515,14 @@ async fn track(
     tag = "profiles",
     operation_id = "createTrackProfile",
     extensions(("x-stability" = json!("stable"))),
+    params(("logo_from" = Option<String>, Query, description = "The id of a track profile \
+                                                               whose logo the new one gets, \
+                                                               e.g. when copying it")),
     request_body(content = TrackProfileFormat, description = "The profile's file content"),
     responses(
         (status = CREATED, description = "The new track profile", body = SavedTrackProfile),
-        (status = BAD_REQUEST, description = "Not JSON (`bad_request`), or not a valid track profile \
+        (status = BAD_REQUEST, description = "Not JSON or a `logo_from` that cannot be an id \
+                                              (`bad_request`), or not a valid track profile \
                                               (`invalid_profile`)"),
         NeedsLogin,
     )
@@ -406,9 +530,10 @@ async fn track(
 async fn create_track(
     state: State<ProfileState>,
     headers: HeaderMap,
+    Query(query): Query<CreateTrackQuery>,
     body: Result<Json<Value>, JsonRejection>,
 ) -> ApiResult<(StatusCode, Json<ProfileDto>)> {
-    create::<TrackProfile>(state, headers, body).await
+    create::<TrackProfile>(state, headers, query.logo_from, body).await
 }
 
 /// Change a track profile
@@ -445,7 +570,9 @@ async fn update_track(
 /// Import a track profile
 ///
 /// A profile file under the id it had, as a new profile or, with
-/// `replace`, replacing the one with that id. Track profiles describe the hardware, so only administrators edit them.
+/// `replace`, replacing the one with that id. A logo in the file (`logo`,
+/// as a download carries it) is stored as an uploaded one; replacing a
+/// profile with a file without a logo deletes its logo. Track profiles describe the hardware, so only administrators edit them.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -460,11 +587,14 @@ async fn update_track(
         (status = CREATED, description = "Created", body = SavedTrackProfile),
         (status = BAD_REQUEST, description = "Not the expected JSON or an id that cannot be a \
                                               file name (`bad_request`), or not a valid \
-                                              track profile (`invalid_profile`)"),
+                                              track profile or its logo no image \
+                                              of its type (`invalid_profile`)"),
         (status = NOT_FOUND, description = "No track profile with that id to replace \
                                             (`unknown_profile`)"),
         (status = CONFLICT, description = "A track profile with that id exists, and `replace` is not \
                                            set (`profile_exists`)"),
+        (status = PAYLOAD_TOO_LARGE, description = "Larger than a profile with the largest \
+                                                    logo (`too_large`)"),
         NeedsLogin,
     )
 )]
@@ -502,6 +632,174 @@ async fn delete_track(
     id: Path<String>,
 ) -> ApiResult<StatusCode> {
     delete::<TrackProfile>(state, headers, id).await
+}
+
+/// Download a track profile
+///
+/// The profile's file with its logo embedded (`logo`), if it has one, as
+/// the import takes it.
+///
+/// Role: race control.
+#[utoipa::path(
+    get,
+    path = "/api/tracks/{id}/export.json",
+    tag = "profiles",
+    operation_id = "exportTrackProfile",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = String, Path, description = "The profile's id")),
+    responses(
+        (status = OK, description = "The file, to download", content_type = "application/json",
+         body = TrackProfileFormat,
+         headers(("Content-Disposition" = String, description = "The file name"))),
+        (status = NOT_FOUND, description = "No usable track profile with that id (`unknown_profile`)"),
+        NeedsLogin,
+    )
+)]
+async fn export_track(
+    State(state): State<ProfileState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    run(&state, &headers, Role::RaceControl, move |app| {
+        let dir = app.profile_dir();
+        let profile: TrackProfile = find(dir, &id)?;
+        let logo = match TrackLogo::of(&id) {
+            Some(owner) => dir.track_logos().read(owner).map_err(internal)?,
+            None => None,
+        };
+        let mut response = profile.to_export_json(logo.as_ref()).into_response();
+        let headers = response.headers_mut();
+        headers.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        // Ids that are no plain text go without a name; browsers name the
+        // file themselves.
+        if let Ok(value) = HeaderValue::from_str(&format!("attachment; filename=\"{id}.json\"")) {
+            headers.insert(header::CONTENT_DISPOSITION, value);
+        }
+        Ok(response)
+    })
+    .await
+}
+
+/// A track profile's logo
+///
+/// For everyone, since race views are to show it without a login. The
+/// address the profile's `logo` gives carries a version, so it may be
+/// cached.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/tracks/{id}/logo",
+    tag = "profiles",
+    operation_id = "getTrackLogo",
+    extensions(("x-stability" = json!("experimental"))),
+    params(
+        ("id" = String, Path, description = "The profile's id"),
+        ("v" = Option<String>, Query, description = "The logo's version, as the profile's \
+                                                     `logo` gives it; ignored"),
+    ),
+    responses(
+        (status = OK, description = "The logo; an SVG image with a `Content-Security-Policy` \
+                                       that keeps it from running or loading anything",
+         content(("image/jpeg"), ("image/png"), ("image/webp"), ("image/svg+xml"))),
+        (status = NOT_FOUND, description = "No such track profile, or no logo \
+                                            (`unknown_profile`)"),
+    )
+)]
+async fn track_logo(State(state): State<ProfileState>, Path(id): Path<String>) -> Response {
+    let app = state.app.clone();
+    let logo = tokio::task::spawn_blocking(move || match TrackLogo::of(&id) {
+        Some(owner) => app.profile_dir().track_logos().read(owner),
+        None => Ok(None),
+    })
+    .await;
+    photo_response(logo, ErrorCode::UnknownProfile)
+}
+
+/// Replace a track profile's logo
+///
+/// The request body is the image, as for a driver's photo: JPEG, PNG, WebP
+/// or SVG, up to 25 MiB, stored upright, without metadata and at most 1024
+/// pixels wide and high, or as SVG with only what draws. Track profiles
+/// describe the hardware, so only administrators edit them.
+///
+/// Role: administrator.
+#[utoipa::path(
+    put,
+    path = "/api/tracks/{id}/logo",
+    tag = "profiles",
+    operation_id = "uploadTrackLogo",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = String, Path, description = "The profile's id")),
+    request_body(
+        description = "The image",
+        content(("image/jpeg"), ("image/png"), ("image/webp"), ("image/svg+xml"))
+    ),
+    responses(
+        (status = OK, description = "The track profile with the new logo", body = SavedTrackProfile),
+        (status = NOT_FOUND, description = "No usable track profile with that id \
+                                            (`unknown_profile`)"),
+        (status = PAYLOAD_TOO_LARGE, description = "Larger than 25 MiB (`photo_too_large`)"),
+        (status = UNSUPPORTED_MEDIA_TYPE, description = "No JPEG, PNG, WebP or SVG image the \
+                                                         service can read \
+                                                         (`unsupported_photo`), or an SVG \
+                                                         image it cannot make safe \
+                                                         (`invalid_svg`)"),
+        NeedsLogin,
+    )
+)]
+async fn upload_track_logo(
+    State(state): State<ProfileState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Result<Bytes, BytesRejection>,
+) -> ApiResult<Json<ProfileDto>> {
+    let body = photo_body(body)?;
+    run(&state, &headers, Role::Admin, move |app| {
+        let dir = app.profile_dir();
+        let profile: TrackProfile = find(dir, &id)?;
+        let owner = TrackLogo::of(&id).ok_or(ApiError::Code(ErrorCode::UnknownProfile))?;
+        dir.track_logos().save(owner, &body).map_err(photo_error)?;
+        Ok(Json(dto(&profile, dir)))
+    })
+    .await
+}
+
+/// Delete a track profile's logo
+///
+/// Track profiles describe the hardware, so only administrators edit them.
+///
+/// Role: administrator.
+#[utoipa::path(
+    delete,
+    path = "/api/tracks/{id}/logo",
+    tag = "profiles",
+    operation_id = "deleteTrackLogo",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = String, Path, description = "The profile's id")),
+    responses(
+        (status = NO_CONTENT, description = "Deleted, or there was none"),
+        (status = NOT_FOUND, description = "No usable track profile with that id \
+                                            (`unknown_profile`)"),
+        NeedsLogin,
+    )
+)]
+async fn delete_track_logo(
+    State(state): State<ProfileState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    run(&state, &headers, Role::Admin, move |app| {
+        let dir = app.profile_dir();
+        let _: TrackProfile = find(dir, &id)?;
+        let owner = TrackLogo::of(&id).ok_or(ApiError::Code(ErrorCode::UnknownProfile))?;
+        dir.track_logos().remove(owner).map_err(internal)?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
 }
 
 /// A race profile with its id.
@@ -599,7 +897,7 @@ async fn create_race(
     headers: HeaderMap,
     body: Result<Json<Value>, JsonRejection>,
 ) -> ApiResult<(StatusCode, Json<ProfileDto>)> {
-    create::<RaceProfile>(state, headers, body).await
+    create::<RaceProfile>(state, headers, None, body).await
 }
 
 /// Change a race profile
@@ -709,6 +1007,7 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
+    use crate::roster::tests::PNG;
     use crate::test_support;
 
     use crate::app::tests::{app, snapshot, status as live_status};
@@ -782,7 +1081,32 @@ mod tests {
             self.send(As::User(&self.race_control), method, path, body)
                 .await
         }
+
+        /// A request with a raw body and the whole answer.
+        async fn raw(
+            &self,
+            who: As<'_>,
+            method: Method,
+            path: &str,
+            body: &[u8],
+        ) -> test_support::Reply {
+            let token = match who {
+                As::Nobody => None,
+                As::User(token) => Some(token),
+            };
+            let request = test_support::request(method, path, token)
+                .header(header::CONTENT_TYPE, "application/octet-stream")
+                .body(Body::from(body.to_vec()))
+                .unwrap();
+            test_support::send(&self.service, request).await
+        }
     }
+
+    /// `PNG`, Base64-encoded.
+    const PNG_BASE64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+
+    const SVG: &[u8] =
+        br#"<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><circle r="4"/></svg>"#;
 
     #[tokio::test]
     async fn answers_match_the_specification() {
@@ -807,6 +1131,279 @@ mod tests {
             .await;
         assert_eq!(imported.status, StatusCode::CREATED);
         assert_matches(schema("SavedRaceProfile"), &imported.json);
+
+        let uploaded = f
+            .raw(
+                As::User(&f.admin),
+                Method::PUT,
+                "/api/tracks/standard/logo",
+                PNG,
+            )
+            .await;
+        assert_matches(schema("SavedTrackProfile"), &uploaded.json());
+        let tracks = f.staff(Method::GET, "/api/tracks", None).await.json;
+        let standard = tracks
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == "standard");
+        assert!(standard.unwrap()["logo"].is_string(), "{tracks}");
+        assert_matches(list("SavedTrackProfile"), &tracks);
+        let exported = f
+            .raw(
+                As::User(&f.race_control),
+                Method::GET,
+                "/api/tracks/standard/export.json",
+                b"",
+            )
+            .await;
+        assert_matches(schema("TrackProfile"), &exported.json());
+        let import = json!({"id": "logo", "profile": exported.json()});
+        assert_matches(schema("TrackProfileImport"), &import);
+        let imported = f
+            .admin(Method::POST, "/api/tracks/import", Some(import))
+            .await;
+        assert_eq!(imported.status, StatusCode::CREATED);
+        assert_matches(schema("SavedTrackProfile"), &imported.json);
+    }
+
+    #[tokio::test]
+    async fn track_logos_are_uploaded_by_administrators_and_shown_to_everyone() {
+        let f = fixture();
+        let path = "/api/tracks/standard/logo";
+        let reply = f.raw(As::Nobody, Method::PUT, path, PNG).await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        let reply = f
+            .raw(As::User(&f.race_control), Method::PUT, path, PNG)
+            .await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN);
+        let reply = f
+            .raw(As::User(&f.admin), Method::PUT, path, b"GIF89a")
+            .await;
+        assert_eq!(reply.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert_eq!(reply.json(), json!({"error": "unsupported_photo"}));
+        let reply = f
+            .raw(
+                As::User(&f.admin),
+                Method::PUT,
+                "/api/tracks/nope/logo",
+                PNG,
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+        assert_eq!(reply.json(), json!({"error": "unknown_profile"}));
+        let reply = f
+            .raw(As::User(&f.admin), Method::GET, "/api/tracks/standard", b"")
+            .await;
+        assert_eq!(reply.json()["logo"], Value::Null);
+
+        let reply = f.raw(As::User(&f.admin), Method::PUT, path, PNG).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.json()["id"], "standard");
+        let logo = reply.json()["logo"].as_str().unwrap().to_owned();
+        assert!(logo.starts_with("/api/tracks/standard/logo?v="), "{logo}");
+        assert!(f.folder.path().join("tracks/standard.logo.png").is_file());
+        let reply = f.staff(Method::GET, "/api/tracks/standard", None).await;
+        assert_eq!(reply.json["logo"], logo.as_str());
+        // The profile file itself holds no logo.
+        assert!(reply.json["profile"].get("logo").is_none());
+
+        // Shown without a login, as drivers' photos.
+        let reply = f.raw(As::Nobody, Method::GET, &logo, b"").await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.headers[header::CONTENT_TYPE], "image/png");
+        assert_eq!(reply.headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+        assert!(!reply.headers.contains_key(header::CONTENT_SECURITY_POLICY));
+        assert_eq!(reply.bytes, PNG);
+
+        // A drawing is made safe and served with a strict policy.
+        let reply = f.raw(As::User(&f.admin), Method::PUT, path, SVG).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let reply = f.raw(As::Nobody, Method::GET, path, b"").await;
+        assert_eq!(reply.headers[header::CONTENT_TYPE], "image/svg+xml");
+        let policy = reply.headers[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap();
+        assert!(policy.starts_with("default-src 'none'"), "{policy}");
+        assert_eq!(
+            String::from_utf8(reply.bytes.to_vec()).unwrap(),
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"><circle r=\"4\"/></svg>\n"
+        );
+        assert!(!f.folder.path().join("tracks/standard.logo.png").exists());
+
+        let reply = f
+            .raw(As::User(&f.race_control), Method::DELETE, path, b"")
+            .await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN);
+        let reply = f.raw(As::User(&f.admin), Method::DELETE, path, b"").await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+        let reply = f.raw(As::Nobody, Method::GET, path, b"").await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+        assert_eq!(reply.json(), json!({"error": "unknown_profile"}));
+        let reply = f
+            .raw(
+                As::User(&f.admin),
+                Method::DELETE,
+                "/api/tracks/nope/logo",
+                b"",
+            )
+            .await;
+        assert_eq!(reply.json(), json!({"error": "unknown_profile"}));
+    }
+
+    #[tokio::test]
+    async fn ids_with_spaces_have_their_logo_at_an_encoded_address() {
+        let f = fixture();
+        let body = json!({"id": "home track", "profile": track("Home")});
+        f.admin(Method::POST, "/api/tracks/import", Some(body))
+            .await;
+        let reply = f
+            .raw(
+                As::User(&f.admin),
+                Method::PUT,
+                "/api/tracks/home%20track/logo",
+                PNG,
+            )
+            .await;
+        let logo = reply.json()["logo"].as_str().unwrap().to_owned();
+        assert!(
+            logo.starts_with("/api/tracks/home%20track/logo?v="),
+            "{logo}"
+        );
+        let reply = f.raw(As::Nobody, Method::GET, &logo, b"").await;
+        assert_eq!(reply.bytes, PNG);
+    }
+
+    #[tokio::test]
+    async fn deleting_a_track_profile_deletes_its_logo_and_a_copy_takes_it_along() {
+        let f = fixture();
+        f.raw(
+            As::User(&f.admin),
+            Method::PUT,
+            "/api/tracks/standard/logo",
+            PNG,
+        )
+        .await;
+        let reply = f
+            .admin(
+                Method::POST,
+                "/api/tracks?logo_from=standard",
+                Some(track("Copy")),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::CREATED);
+        assert_eq!(reply.json["id"], "copy");
+        assert!(reply.json["logo"].is_string(), "{}", reply.json);
+        assert_eq!(
+            std::fs::read(f.folder.path().join("tracks/copy.logo.png")).unwrap(),
+            PNG
+        );
+        let reply = f
+            .admin(
+                Method::POST,
+                "/api/tracks?logo_from=..%2Fx",
+                Some(track("Other")),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+
+        let reply = f.admin(Method::DELETE, "/api/tracks/copy", None).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+        assert!(!f.folder.path().join("tracks/copy.logo.png").exists());
+        assert!(f.folder.path().join("tracks/standard.logo.png").exists());
+    }
+
+    #[tokio::test]
+    async fn an_exported_track_profile_carries_its_logo_and_imports_with_it() {
+        let f = fixture();
+        let path = "/api/tracks/standard/export.json";
+        let reply = f.raw(As::Nobody, Method::GET, path, b"").await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        let reply = f
+            .raw(As::User(&f.race_control), Method::GET, path, b"")
+            .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert!(reply.json().get("logo").is_none(), "none without a logo");
+        let reply = f
+            .raw(
+                As::User(&f.race_control),
+                Method::GET,
+                "/api/tracks/nope/export.json",
+                b"",
+            )
+            .await;
+        assert_eq!(reply.json(), json!({"error": "unknown_profile"}));
+
+        f.raw(
+            As::User(&f.admin),
+            Method::PUT,
+            "/api/tracks/standard/logo",
+            PNG,
+        )
+        .await;
+        let reply = f
+            .raw(As::User(&f.race_control), Method::GET, path, b"")
+            .await;
+        assert_eq!(reply.headers[header::CONTENT_TYPE], "application/json");
+        assert_eq!(
+            reply.headers[header::CONTENT_DISPOSITION],
+            "attachment; filename=\"standard.json\""
+        );
+        let exported = reply.json();
+        assert_eq!(
+            exported["logo"],
+            json!({"type": "image/png", "data": PNG_BASE64})
+        );
+        assert_eq!(exported["name"], "2 lanes");
+
+        // Imported as a new profile: the logo becomes a file, the profile
+        // file holds none.
+        let body = json!({"id": "club", "profile": exported});
+        let reply = f
+            .admin(Method::POST, "/api/tracks/import", Some(body))
+            .await;
+        assert_eq!(reply.status, StatusCode::CREATED);
+        assert!(reply.json["logo"].is_string());
+        assert!(reply.json["profile"].get("logo").is_none());
+        assert_eq!(
+            std::fs::read(f.folder.path().join("tracks/club.logo.png")).unwrap(),
+            PNG
+        );
+        let file = std::fs::read_to_string(f.folder.path().join("tracks/club.json")).unwrap();
+        assert!(!file.contains("logo"), "{file}");
+
+        // Replaced by a file with a drawing, then by one without a logo.
+        let mut svg = exported.clone();
+        svg["logo"] = json!({
+            "type": "image/svg+xml",
+            "data": "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=",
+        });
+        let body = json!({"id": "club", "profile": svg, "replace": true});
+        let reply = f
+            .admin(Method::POST, "/api/tracks/import", Some(body))
+            .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert!(f.folder.path().join("tracks/club.logo.svg").is_file());
+        assert!(!f.folder.path().join("tracks/club.logo.png").exists());
+        let mut plain = exported.clone();
+        plain.as_object_mut().unwrap().remove("logo");
+        let body = json!({"id": "club", "profile": plain, "replace": true});
+        let reply = f
+            .admin(Method::POST, "/api/tracks/import", Some(body))
+            .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.json["logo"], Value::Null);
+        assert!(!f.folder.path().join("tracks/club.logo.svg").exists());
+
+        // A logo that is no image of its type makes the file invalid.
+        let mut broken = exported;
+        broken["logo"]["type"] = json!("image/jpeg");
+        let body = json!({"id": "broken", "profile": broken});
+        let reply = f
+            .admin(Method::POST, "/api/tracks/import", Some(body))
+            .await;
+        assert_eq!(reply.json, json!({"error": "invalid_profile"}));
+        assert!(!f.folder.path().join("tracks/broken.json").exists());
     }
 
     fn track(name: &str) -> Value {
