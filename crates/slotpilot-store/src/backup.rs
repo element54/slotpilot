@@ -483,6 +483,8 @@ mod tests {
         db.create_driver(&input(driver, "ABC")).unwrap();
         fs::create_dir_all(dir.join("photos")).unwrap();
         fs::write(dir.join("photos/1.png"), crate::photos::tests::png()).unwrap();
+        fs::create_dir_all(dir.join("photos/cars")).unwrap();
+        fs::write(dir.join("photos/cars/1.svg"), b"<svg/>").unwrap();
         fs::create_dir_all(dir.join("voices/de")).unwrap();
         fs::write(dir.join("voices/de/thorsten.onnx"), b"model").unwrap();
         fs::write(dir.join("voices/de/thorsten.onnx.json"), b"{}").unwrap();
@@ -552,6 +554,7 @@ mod tests {
                 .any(|n| n.starts_with("races/") && n.ends_with(".json"))
         );
         assert!(names.contains(&"photos/1.png".to_owned()));
+        assert!(names.contains(&"photos/cars/1.svg".to_owned()));
         assert!(names.contains(&"voices/de/thorsten.onnx".to_owned()));
         assert!(names.contains(&"voices/de/thorsten.onnx.json".to_owned()));
         assert!(!names.iter().any(|n| n.starts_with("speech-cache")));
@@ -607,6 +610,7 @@ mod tests {
         let drivers: Vec<_> = db.drivers().unwrap().into_iter().map(|d| d.name).collect();
         assert_eq!(drivers, ["Anna"]);
         assert!(target.path().join("photos/1.png").is_file());
+        assert!(target.path().join("photos/cars/1.svg").is_file());
         assert!(
             !target.path().join("photos/9.png").exists(),
             "replaced completely"

@@ -10767,7 +10767,7 @@
     },
     "/api/backup": {
       "get": {
-        "description": "Everything in one ZIP file, named after when it was made: the\ndatabase, track and race profiles, driver photos and voices.\n\nRole: administrator.",
+        "description": "Everything in one ZIP file, named after when it was made: the\ndatabase, track and race profiles, driver photos, car images and voices.\n\nRole: administrator.",
         "operationId": "downloadBackup",
         "responses": {
           "200": {

@@ -97,7 +97,7 @@ async fn admin<T: Send + 'static>(
 /// Download a backup
 ///
 /// Everything in one ZIP file, named after when it was made: the
-/// database, track and race profiles, driver photos and voices.
+/// database, track and race profiles, driver photos, car images and voices.
 ///
 /// Role: administrator.
 #[utoipa::path(

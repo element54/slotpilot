@@ -1658,7 +1658,7 @@ const en: Record<keyof typeof de, Message> = {
   'backup.title': 'Backup',
   'backup.download_title': 'Back up',
   'backup.download_hint':
-    'One ZIP file with the database (users, drivers, cars, results, settings, presets), the track and race profiles, the driver photos and the voices.',
+    'One ZIP file with the database (users, drivers, cars, results, settings, presets), the track and race profiles, the driver photos, the car images and the voices.',
   'backup.download': 'Download backup',
   'backup.restore_title': 'Restore',
   'backup.restore_hint':

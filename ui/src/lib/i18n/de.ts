@@ -1679,7 +1679,7 @@ const de = {
   'backup.title': 'Datensicherung',
   'backup.download_title': 'Sichern',
   'backup.download_hint':
-    'Eine ZIP-Datei mit der Datenbank (Benutzer, Fahrer, Autos, Ergebnisse, Einstellungen, Voreinstellungen), den Strecken- und Rennprofilen, den Fahrerfotos und den Stimmen.',
+    'Eine ZIP-Datei mit der Datenbank (Benutzer, Fahrer, Autos, Ergebnisse, Einstellungen, Voreinstellungen), den Strecken- und Rennprofilen, den Fahrerfotos, den Fahrzeugbildern und den Stimmen.',
   'backup.download': 'Sicherung herunterladen',
   'backup.restore_title': 'Wiederherstellen',
   'backup.restore_hint':

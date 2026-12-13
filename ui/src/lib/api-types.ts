@@ -57,7 +57,7 @@ export interface paths {
     /**
      * Download a backup
      * @description Everything in one ZIP file, named after when it was made: the
-     *     database, track and race profiles, driver photos and voices.
+     *     database, track and race profiles, driver photos, car images and voices.
      *
      *     Role: administrator.
      */
