@@ -478,6 +478,10 @@ impl ControllerChoice {
 }
 
 /// An electrical level on an input or output.
+///
+/// The file format's pin types (`Level`, [`InputPin`], [`OutputPin`]) are
+/// kept apart from the runtime ones in `slotpilot-cc-wiring` on purpose:
+/// these carry serde, those do not; the server maps one to the other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Level {

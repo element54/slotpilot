@@ -23,12 +23,9 @@ pub use crate::osrp_ble::OsrpBluetooth;
 pub use crate::osrp_net::OsrpNetwork;
 use slotpilot_cc_sim::{SimOptions, Simulator};
 use slotpilot_cc_wiring::{
-    ChaosButton, Input, LaneConfig, Level, Output, RefuelInputs, SpeedTrapInputs,
-    StartLightOutputs, Tap, WiringConfig,
+    ChaosButton, LaneConfig, RefuelInputs, SpeedTrapInputs, StartLightOutputs, Tap, WiringConfig,
 };
-use slotpilot_store::{
-    ChaosKind, ControllerChoice, InputPin, LaneRefuel, OutputPin, SpeedTrap, TrackProfile,
-};
+use slotpilot_store::{ChaosKind, ControllerChoice, LaneRefuel, SpeedTrap, TrackProfile};
 
 use crate::controller_log::ControllerLog;
 use crate::protocol::{ControllerDto, ControllerError, ControllerState};
@@ -213,13 +210,15 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
         };
         let refuel = match lane.refuel {
             LaneRefuel::StartFinish | LaneRefuel::Nowhere => None,
-            LaneRefuel::Sensor { sensor: Some(pin) } => Some(RefuelInputs::Sensor(input(pin))),
+            LaneRefuel::Sensor { sensor: Some(pin) } => {
+                Some(RefuelInputs::Sensor(pins::input(pin)))
+            }
             LaneRefuel::Zone {
                 entry: Some(entry),
                 exit: Some(exit),
             } => Some(RefuelInputs::Zone {
-                entry: input(entry),
-                exit: input(exit),
+                entry: pins::input(entry),
+                exit: pins::input(exit),
             }),
             LaneRefuel::Sensor { .. } | LaneRefuel::Zone { .. } => {
                 return unusable(format!("lane {number} has no inputs for its refuel point"));
@@ -230,7 +229,7 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
             let Some(pin) = point.sensor else {
                 return unusable(format!("lane {number} has a timing point without a sensor"));
             };
-            timing_points.push(input(pin));
+            timing_points.push(pins::input(pin));
         }
         let speed_trap = match lane.speed_trap {
             None | Some(SpeedTrap::Sector { .. }) => None,
@@ -239,16 +238,16 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
                 exit: Some(exit),
                 ..
             }) => Some(SpeedTrapInputs {
-                entry: input(entry),
-                exit: input(exit),
+                entry: pins::input(entry),
+                exit: pins::input(exit),
             }),
             Some(SpeedTrap::Sensors { .. }) => {
                 return unusable(format!("lane {number} has no inputs for its speed trap"));
             }
         };
         lanes.push(LaneConfig {
-            sensor: input(sensor),
-            power: lane.power.map(output),
+            sensor: pins::input(sensor),
+            power: lane.power.map(pins::output),
             refuel,
             timing_points,
             speed_trap,
@@ -261,22 +260,22 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
         .enumerate()
         .filter_map(|(lane, profile)| {
             profile.chaos_button.map(|button| ChaosButton {
-                input: input(button.pin()),
+                input: pins::input(button.pin()),
                 lane: Some(lane),
                 switch: button.kind == ChaosKind::Switch,
             })
         })
         .chain(track.chaos_buttons.iter().map(|button| ChaosButton {
-            input: input(button.pin()),
+            input: pins::input(button.pin()),
             lane: None,
             switch: button.kind == ChaosKind::Switch,
         }))
         .collect();
     if let Some(lights) = &track.start_lights {
         config.start_lights = StartLightOutputs {
-            red: lights.red.iter().copied().map(output).collect(),
-            green: lights.green.map(output),
-            yellow: lights.yellow.map(output),
+            red: lights.red.iter().copied().map(pins::output).collect(),
+            green: lights.green.map(pins::output),
+            yellow: lights.yellow.map(pins::output),
         };
     }
     Wanted::Legacy {
@@ -286,24 +285,35 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
     }
 }
 
-fn level(level: slotpilot_store::Level) -> Level {
-    match level {
-        slotpilot_store::Level::Low => Level::Low,
-        slotpilot_store::Level::High => Level::High,
-    }
-}
+/// Turns the pins of a stored track profile into the wiring's runtime
+/// pins. The two sets of types are kept apart on purpose: the store's
+/// (`Level`, `InputPin`, `OutputPin`) are the file format, with serde; the
+/// wiring's (`Level`, `Input`, `Output`) are what the connectors run on,
+/// without serde. Neither crate depends on the other, so no `From` impl can
+/// join them; these functions do it in one place.
+mod pins {
+    use slotpilot_cc_wiring::{Input, Level, Output};
+    use slotpilot_store::{InputPin, OutputPin};
 
-fn input(pin: InputPin) -> Input {
-    Input {
-        number: pin.input,
-        active: level(pin.active),
+    pub(super) fn level(level: slotpilot_store::Level) -> Level {
+        match level {
+            slotpilot_store::Level::Low => Level::Low,
+            slotpilot_store::Level::High => Level::High,
+        }
     }
-}
 
-fn output(pin: OutputPin) -> Output {
-    Output {
-        number: pin.output,
-        on: level(pin.on),
+    pub(super) fn input(pin: InputPin) -> Input {
+        Input {
+            number: pin.input,
+            active: level(pin.active),
+        }
+    }
+
+    pub(super) fn output(pin: OutputPin) -> Output {
+        Output {
+            number: pin.output,
+            on: level(pin.on),
+        }
     }
 }
 
@@ -1282,9 +1292,10 @@ pub(crate) mod tests {
     use slotpilot_cc_legacy::due::{OpenError, Timing, start};
     use slotpilot_cc_legacy::usbbox;
     use slotpilot_cc_legacy::usbbox::fake::{FakeBox, FakeBoxState};
+    use slotpilot_cc_wiring::{Input, Level, Output};
     use slotpilot_store::{
-        ChaosInput, Grid, LaneProfile, MAX_INPUT, MAX_OUTPUT, OSRP_WATCHDOG_MS,
-        OSRP_WATCHDOG_RANGE, SimulatorOptions, StartLightWiring,
+        ChaosInput, Grid, InputPin, LaneProfile, MAX_INPUT, MAX_OUTPUT, OSRP_WATCHDOG_MS,
+        OSRP_WATCHDOG_RANGE, OutputPin, SimulatorOptions, StartLightWiring,
     };
 
     use super::*;

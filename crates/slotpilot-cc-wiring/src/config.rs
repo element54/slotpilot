@@ -8,6 +8,10 @@ use slotpilot_cc::{Features, Lights};
 pub use slotpilot_core::MAX_LANES;
 
 /// An electrical level on an input or output pin.
+///
+/// The runtime pin types (`Level`, [`Input`], [`Output`]) are kept apart
+/// from the file format's in `slotpilot-store` on purpose: these have no
+/// serde and no file format to follow; the server maps one to the other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
     /// Pulled to ground; reads as 0.
