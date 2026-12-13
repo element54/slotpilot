@@ -923,9 +923,14 @@ pub fn hardware_opener(
     Box::new(move |device, config, watchdog, session| {
         log.note(&format!("opening {device:?}"));
         let opened = match device {
-            Device::LegacyDue(port) => due::open_port(port)
+            Device::LegacyDue(path) => due::open_port(path)
                 .and_then(|port| {
-                    due::start(Tap::new(port, log.sink()), config, due::Timing::default())
+                    due::start_at(
+                        path,
+                        Tap::new(port, log.sink()),
+                        config,
+                        due::Timing::default(),
+                    )
                 })
                 .map(|legacy| logged_legacy_due(legacy, &log))
                 .map_err(Failure::from),

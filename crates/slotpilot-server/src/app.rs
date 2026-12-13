@@ -1580,6 +1580,58 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_pins_of_a_legacy_controller_are_known_after_it_connected() {
+        use slotpilot_cc_legacy::{due, usbbox};
+        use slotpilot_cc_wiring::WiringConfig;
+        let (app, _events, _folder) = app();
+        // A USB box with 12 inputs and 4 outputs, box number 3.
+        let (fake, state) = usbbox::fake::FakeBox::new();
+        {
+            let mut state = state.lock().unwrap();
+            state.kind = 11;
+            state.box_number = 3;
+        }
+        let timing = usbbox::Timing {
+            idle_poll: std::time::Duration::from_millis(1),
+            max_missed: 3,
+        };
+        let usb_box = usbbox::start(fake, WiringConfig::new(vec![]), timing).unwrap();
+        app.attach(usb_box.controller.clone());
+        let known = app.known_pins(Some("standard"), None).unwrap();
+        assert_eq!(known.device_id, "legacy-usb-box:3");
+        assert_eq!(known.pins.len(), 12);
+        let outputs: Vec<u8> = known
+            .pins
+            .iter()
+            .filter(|pin| pin.output)
+            .map(|pin| pin.number)
+            .collect();
+        assert_eq!(outputs, [1, 2, 3, 4]);
+        assert!(
+            known
+                .pins
+                .iter()
+                .all(|pin| pin.input && pin.label.is_empty())
+        );
+        assert_eq!(app.known_pins(None, Some("legacy-usb-box:3")), Some(known));
+        // The Arduino Due with 47 inputs, by its port; the track now uses it.
+        let (board, state) = due::fake::FakeBoard::new();
+        state.lock().unwrap().board = [0x0E, 0x0E];
+        let legacy = due::start_at(
+            "/dev/ttyACM0",
+            board,
+            WiringConfig::new(vec![]),
+            due::Timing::default(),
+        )
+        .unwrap();
+        app.attach(legacy.controller.clone());
+        let known = app.known_pins(Some("standard"), None).unwrap();
+        assert_eq!(known.device_id, "legacy-due:/dev/ttyACM0");
+        assert_eq!(known.pins.len(), 47);
+        assert!(known.pins.iter().all(|pin| pin.input && !pin.output));
+    }
+
+    #[test]
     fn diagnostics_carry_the_names_of_the_pins() {
         let (app, _events, _folder) = app();
         app.attach(Arc::new(NamedPins));

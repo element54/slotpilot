@@ -15006,7 +15006,7 @@
             }
           },
           {
-            "description": "A device's own id, e.g. an OSRP device's uid; before `track`.",
+            "description": "A device's id, e.g. an OSRP device's uid, `legacy-due:<port>` or\n`legacy-usb-box:<box number>`; before `track`.",
             "in": "query",
             "name": "device",
             "required": false,

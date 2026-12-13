@@ -8553,7 +8553,10 @@ export interface operations {
       query?: {
         /** @description A track profile's id: the device it connected to last. */
         track?: string;
-        /** @description A device's own id, e.g. an OSRP device's uid; before `track`. */
+        /**
+         * @description A device's id, e.g. an OSRP device's uid, `legacy-due:<port>` or
+         *     `legacy-usb-box:<box number>`; before `track`.
+         */
         device?: string;
       };
       header?: never;

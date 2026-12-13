@@ -571,8 +571,10 @@ pub fn hardware_test_opener(network: OsrpNetwork, bluetooth: OsrpBluetooth) -> T
             })
             .map(|(device, _)| Opened::from(device))
         }
-        Device::LegacyDue(port) => due::open_port(port)
-            .and_then(|port| due::start(Tap::new(port, sink), config, due::Timing::default()))
+        Device::LegacyDue(path) => due::open_port(path)
+            .and_then(|port| {
+                due::start_at(path, Tap::new(port, sink), config, due::Timing::default())
+            })
             .map(Opened::from)
             .map_err(Failure::from),
         Device::LegacyUsbBox(number) => {
