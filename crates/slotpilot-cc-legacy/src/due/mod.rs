@@ -21,7 +21,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use slotpilot_cc::{Connection, TrackEvent};
+use slotpilot_cc::{ClockSample, Connection, TrackEvent};
 use slotpilot_core::Timestamp;
 
 pub use link::Timing;
@@ -39,6 +39,11 @@ use slotpilot_cc_wiring::{ConfigError, InputEvent, WiringConfig};
 
 /// The controller's name in the log.
 const NAME: &str = "Legacy Arduino Due";
+
+/// Half a tick of the controller's clock, which counts whole
+/// milliseconds: a poll answered at tick `n` was read, on average, half way
+/// through it.
+const HALF_TICK: Duration = Duration::from_micros(500);
 
 /// Most records fetched at start to empty the controller's event buffer;
 /// it holds 30.
@@ -346,18 +351,27 @@ impl<P: Read + Write> Worker<P> {
         Ended::Closed
     }
 
-    /// Sends the outputs if due and fetches one record.
+    /// Sends the outputs if due and fetches one record, which is also a
+    /// clock sample: the controller's time when it was polled.
     fn poll(
         &mut self,
         passes: &Sender<TrackEvent>,
         inputs: &Sender<InputEvent>,
     ) -> io::Result<Poll> {
         self.send_outputs()?;
+        let sent = Instant::now();
         let record = self.link.next_event()?;
+        let received = Instant::now();
         let events = self.tracker.sample(&record.sample());
         if let Some(now) = self.tracker.now() {
             self.shared.set_now(now);
         }
+        let polled = self.tracker.timestamp(record.polled_at);
+        self.shared.sampled(ClockSample {
+            sent,
+            device: Timestamp::from_duration(polled.since_origin() + HALF_TICK),
+            received,
+        });
         self.shared.set_inputs(record.inputs);
         if !forward(events, &self.config, passes, inputs) {
             return Ok(Poll::Closed);
@@ -806,6 +820,33 @@ mod tests {
             legacy.connection.events.try_recv(),
             Ok(TrackEvent::Pass { .. })
         ));
+    }
+
+    #[test]
+    fn every_poll_is_a_clock_sample_of_the_polled_time() {
+        let (board, state) = fake();
+        lock(&state).now = 5_000_000;
+        let legacy = start(board, config(), timing()).unwrap();
+        wait_for(&state, |s| s.polls.len() > 10);
+        let sample = legacy.connection.controller.clock_sample().unwrap();
+        assert!(sample.sent <= sample.received);
+        // The clock counts whole milliseconds: the poll was read in the
+        // middle of one.
+        let polled = lock(&state)
+            .polls
+            .iter()
+            .find(|(_, ms)| {
+                Timestamp::from_duration(Duration::from_micros(u64::from(*ms) * 1_000 + 500))
+                    == sample.device
+            })
+            .copied()
+            .expect("a poll answered with the sample's time");
+        assert!(sample.sent <= polled.0 && polled.0 <= sample.received);
+        // Taken: the next one comes with the next poll.
+        let taken = lock(&state).polls.len();
+        wait_for(&state, |s| s.polls.len() > taken + 2);
+        let next = legacy.connection.controller.clock_sample().unwrap();
+        assert!(next.device > sample.device);
     }
 
     #[test]

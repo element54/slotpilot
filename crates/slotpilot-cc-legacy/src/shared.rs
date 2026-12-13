@@ -6,7 +6,9 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use slotpilot_cc::{Controller, ControllerInfo, Io, Lights, PinName, TrackEvent};
+use slotpilot_cc::{
+    BestSample, ClockSample, Controller, ControllerInfo, Io, Lights, PinName, TrackEvent,
+};
 use slotpilot_cc_wiring::{Ended, InputEvent, Inputs, LaneConfig, WiringConfig, track_event};
 use slotpilot_core::Timestamp;
 
@@ -28,6 +30,8 @@ pub(crate) struct Shared {
     direct_outputs: Mutex<Option<u16>>,
     /// Why the reader thread stopped, once it has.
     ended: Mutex<Option<Ended>>,
+    /// The narrowest clock sample since the service last took one.
+    samples: BestSample,
 }
 
 impl Shared {
@@ -41,6 +45,7 @@ impl Shared {
             lights: Mutex::new(Lights::default()),
             direct_outputs: Mutex::new(None),
             ended: Mutex::new(None),
+            samples: BestSample::new(),
         };
         shared.set_now(now);
         shared
@@ -53,6 +58,21 @@ impl Shared {
 
     pub(crate) fn now(&self) -> Timestamp {
         Timestamp::from_duration(Duration::from_nanos(self.now_nanos.load(Ordering::Relaxed)))
+    }
+
+    /// Keeps `sample` if it is the narrowest since the service last took
+    /// one.
+    pub(crate) fn sampled(&self, sample: ClockSample) {
+        tracing::trace!(
+            "clock sample: {:?} within {:?}",
+            sample.device,
+            sample.round_trip()
+        );
+        self.samples.offer(sample);
+    }
+
+    pub(crate) fn take_sample(&self) -> Option<ClockSample> {
+        self.samples.take()
     }
 
     pub(crate) fn set_inputs(&self, inputs: u64) {
@@ -282,6 +302,12 @@ impl<D: LegacyDevice> Controller for LegacyHandle<D> {
 
     fn info(&self) -> ControllerInfo {
         self.info.clone()
+    }
+
+    /// The narrowest of the polls since the last call that told the
+    /// controller's time.
+    fn clock_sample(&self) -> Option<ClockSample> {
+        self.shared.take_sample()
     }
 }
 

@@ -4,6 +4,7 @@
 use std::collections::VecDeque;
 use std::io::{self, ErrorKind};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use super::Transport;
 use super::protocol::{Record, poll_answer};
@@ -38,6 +39,12 @@ pub struct FakeBoxState {
     pub requests: Vec<Vec<u8>>,
     /// Output masks received with polls, in order.
     pub outputs: Vec<u16>,
+    /// Poll answers end without the record of the current time, as if
+    /// events were always left in the buffer.
+    pub without_time: bool,
+    /// Every poll answered: when, and the box time it answered with if
+    /// the answer ended with the record of the current time.
+    pub polls: Vec<(Instant, Option<u32>)>,
     sequence: u8,
 }
 
@@ -89,7 +96,9 @@ impl FakeBoxState {
                     self.inputs = record.inputs;
                     records.push(record);
                 }
-                if self.buffer.is_empty() {
+                let time = (self.buffer.is_empty() && !self.without_time).then_some(self.now);
+                self.polls.push((Instant::now(), time));
+                if time.is_some() {
                     records.push(Record {
                         sequence: 0,
                         digital: 0,
@@ -124,6 +133,8 @@ impl FakeBox {
             skip: 0,
             requests: Vec::new(),
             outputs: Vec::new(),
+            without_time: false,
+            polls: Vec::new(),
             sequence: 0,
         }));
         (FakeBox(state.clone()), state)

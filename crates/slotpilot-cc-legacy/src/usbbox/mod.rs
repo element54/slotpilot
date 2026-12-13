@@ -14,7 +14,10 @@
 //!
 //! Each poll sends the outputs and fetches the buffered input events, each
 //! stamped by the box clock (46,875 ticks a second); the answer ends with a
-//! record of the current time once the buffer is empty.
+//! record of the current time once the buffer is empty. Such a poll is
+//! also a clock sample, from before the request to after the answer;
+//! since the box serves its endpoints every 32 ms, its round trip is
+//! some 32 to 64 ms.
 
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
@@ -25,9 +28,9 @@ use std::io::{self, ErrorKind};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use slotpilot_cc::{Connection, TrackEvent};
+use slotpilot_cc::{ClockSample, Connection, TrackEvent};
 use slotpilot_core::Timestamp;
 
 use crate::shared::{Shared, forward, legacy_inputs};
@@ -376,7 +379,7 @@ impl<T: Transport> Worker<T> {
     /// final state, so events from before the start are not reported.
     fn drop_stale_events(&mut self) -> Result<(), OpenError> {
         for _ in 0..MAX_STALE_POLLS {
-            let records = self.poll_records()?;
+            let (records, _, _) = self.poll_records()?;
             for record in records.iter().filter(|record| record.is_event()) {
                 self.sequence.next(record.sequence);
             }
@@ -388,8 +391,9 @@ impl<T: Transport> Worker<T> {
         Err(OpenError::Io(ErrorKind::InvalidData.into()))
     }
 
-    /// Sends the outputs and returns the records of the answer.
-    fn poll_records(&mut self) -> io::Result<Vec<Record>> {
+    /// Sends the outputs and returns the records of the answer, with the
+    /// host time before the request and after the answer.
+    fn poll_records(&mut self) -> io::Result<(Vec<Record>, Instant, Instant)> {
         let outputs = if self.kind.outputs() > 0 {
             self.shared.wanted_outputs(&self.config)
         } else {
@@ -399,9 +403,13 @@ impl<T: Transport> Worker<T> {
             outputs,
             bytes: self.kind.output_bytes(),
         };
+        let sent = Instant::now();
         let answer = self.transport.transfer(&command.encode())?;
+        let received = Instant::now();
         self.shared.sent_outputs(outputs);
-        protocol::parse_poll(&answer).map_err(|e| io::Error::new(ErrorKind::InvalidData, e))
+        let records =
+            protocol::parse_poll(&answer).map_err(|e| io::Error::new(ErrorKind::InvalidData, e))?;
+        Ok((records, sent, received))
     }
 
     /// Feeds records to the tracker and returns what they report.
@@ -440,8 +448,8 @@ impl<T: Transport> Worker<T> {
         let mut missed = 0;
         // The worker holds one reference; the controller handle the other.
         while Arc::strong_count(&self.shared) > 1 {
-            let records = match self.poll_records() {
-                Ok(records) => records,
+            let (records, sent, received) = match self.poll_records() {
+                Ok(polled) => polled,
                 Err(e) if e.kind() == ErrorKind::TimedOut => {
                     missed += 1;
                     tracing::debug!("{NAME}: no answer ({missed} in a row)");
@@ -455,6 +463,15 @@ impl<T: Transport> Worker<T> {
             missed = 0;
             let more = records.last().is_some_and(Record::is_event);
             let events = self.take(&records);
+            // Only an answer that ends with the current time tells when
+            // the box answered.
+            if let Some(now) = records.last().filter(|record| !record.is_event()) {
+                self.shared.sampled(ClockSample {
+                    sent,
+                    device: self.tracker.timestamp(now.time),
+                    received,
+                });
+            }
             if !forward(events, &self.config, passes, inputs) {
                 return Ended::Closed;
             }
@@ -470,7 +487,6 @@ impl<T: Transport> Worker<T> {
 mod tests {
     use std::collections::VecDeque;
     use std::sync::{Mutex, MutexGuard};
-    use std::time::Instant;
 
     use super::*;
     use crate::PowerError;
@@ -956,6 +972,38 @@ mod tests {
         let later = usb_box.connection.controller.now();
         assert!(later > first);
         assert!(later <= at(lock(&state).now));
+    }
+
+    #[test]
+    fn polls_ending_with_the_box_time_are_clock_samples() {
+        let (fake, state) = FakeBox::new();
+        lock(&state).now = 46_875 * 60;
+        let usb_box = start(fake, config(), timing()).unwrap();
+        let controller = usb_box.connection.controller.clone();
+        wait_for(&state, |s| s.polls.len() > 10);
+        let sample = controller.clock_sample().unwrap();
+        assert!(sample.sent <= sample.received);
+        let polled = lock(&state)
+            .polls
+            .iter()
+            .find(|(_, time)| time.map(at) == Some(sample.device))
+            .copied()
+            .expect("a poll answered with the sample's time");
+        assert!(sample.sent <= polled.0 && polled.0 <= sample.received);
+
+        // Without the record of the current time, a poll is no sample.
+        lock(&state).without_time = true;
+        let polls = lock(&state).polls.len();
+        wait_for(&state, |s| s.polls.len() > polls + 2);
+        controller.clock_sample();
+        let polls = lock(&state).polls.len();
+        wait_for(&state, |s| s.polls.len() > polls + 5);
+        assert_eq!(controller.clock_sample(), None);
+
+        lock(&state).without_time = false;
+        let polls = lock(&state).polls.len();
+        wait_for(&state, |s| s.polls.len() > polls + 2);
+        assert!(controller.clock_sample().unwrap().device > sample.device);
     }
 
     #[test]

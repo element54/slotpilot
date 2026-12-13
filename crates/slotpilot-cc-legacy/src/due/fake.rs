@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::io::{self, ErrorKind, Read, Write};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::protocol::EventRecord;
 use super::protocol::record_bytes;
@@ -39,6 +39,8 @@ pub struct FakeState {
     pub outputs: Vec<u16>,
     /// Parameter of the last chaos logic command.
     pub chaos_logic: Option<u8>,
+    /// Every poll answered: when, and the controller time it answered.
+    pub polls: Vec<(Instant, u32)>,
     sequence: u8,
     received: Vec<u8>,
     sending: VecDeque<u8>,
@@ -79,6 +81,7 @@ impl FakeState {
             }
             b't' => {
                 self.now = self.now.wrapping_add(1);
+                self.polls.push((Instant::now(), self.now));
                 let record = match self.buffer.pop_front() {
                     Some((at, inputs)) => {
                         self.sequence = self.sequence.checked_add(1).unwrap_or(1);
@@ -125,6 +128,7 @@ impl FakeBoard {
             commands: Vec::new(),
             outputs: Vec::new(),
             chaos_logic: None,
+            polls: Vec::new(),
             sequence: 0,
             received: Vec::new(),
             sending: VecDeque::new(),
