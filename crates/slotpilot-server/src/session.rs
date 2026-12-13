@@ -277,6 +277,8 @@ pub struct Session {
     /// without a lane); as each device reported them since it connected.
     /// A lost device's stay on until it connects again.
     chaos_switches: Vec<(DeviceId, Option<usize>)>,
+    /// When the last pause began, which cut the track power.
+    paused_at: Option<Timestamp>,
     /// Whether a chaos switch made the pause under way, so switching the
     /// last one off resumes.
     switch_paused: bool,
@@ -332,6 +334,10 @@ pub struct SetupChoices {
     pub draw: Vec<i64>,
     pub qualifying_result: Option<Vec<i64>>,
 }
+
+/// How long after a pause began the cars may still roll over
+/// start/finish without making a false start of the resume.
+const ROLL_OUT: Duration = Duration::from_secs(2);
 
 /// A command that waits for the start lights.
 struct Countdown {
@@ -458,6 +464,7 @@ impl Session {
             pending_penalties: Vec::new(),
             correction_at: HashMap::new(),
             chaos_switches: Vec::new(),
+            paused_at: None,
             switch_paused: false,
             track_record: None,
         })
@@ -2827,12 +2834,18 @@ impl Session {
     /// A car passed start/finish on `lane` at `at`: a false start while
     /// the service's own start lights count down, unless they just went
     /// out. A controller with start lights of its own says so itself.
+    ///
+    /// A countdown to resume may begin while the cars still roll out, e.g.
+    /// after a chaos switch that was on only for a moment: within
+    /// [`ROLL_OUT`] of the pause a pass is none.
     fn false_start(&mut self, lane: usize, at: Timestamp) {
-        if self
-            .countdown
-            .as_ref()
-            .is_some_and(|c| matches!(c.lights, Sequence::Own(_)))
-        {
+        let rolling_out = self
+            .paused_at
+            .and_then(|paused| at.since(paused))
+            .is_some_and(|since| since < ROLL_OUT);
+        if self.countdown.as_ref().is_some_and(|c| {
+            matches!(c.lights, Sequence::Own(_)) && !(c.command == Command::Resume && rolling_out)
+        }) {
             self.judge_false_start(lane, at);
         }
     }
@@ -2933,13 +2946,16 @@ impl Session {
             _ => None,
         };
         self.apply_command(command, now)?;
-        if self.snapshot_at(now).state != before {
+        let after = self.snapshot_at(now).state;
+        if (before, after) == (RaceStatus::Running, RaceStatus::Paused) {
+            self.paused_at = Some(now);
+        }
+        if after != before {
             // No sector spans a pause or a start.
             self.timing.interrupt();
             self.pits.interrupt();
         }
         if self.run.is_some() {
-            let after = self.snapshot_at(now).state;
             match (before, after) {
                 (RaceStatus::Running, RaceStatus::Paused) => {
                     let moment = self.moment(now);
@@ -7940,6 +7956,29 @@ mod tests {
         let mut journal = Vec::new();
         journal_of(&mut setup, &mut journal);
         assert!(journal.is_empty());
+    }
+
+    #[test]
+    fn a_car_rolling_out_after_the_pause_makes_no_false_start() {
+        let mut setup = with_lights(FalseStart::Abort);
+        setup.command_at(0, Command::Start).unwrap();
+        tick_at(&mut setup, 4_200);
+        setup.command_at(10_000, Command::Pause).unwrap();
+        setup.command_at(10_100, Command::Resume).unwrap();
+        setup.session.take_announcements();
+        setup.pass(1, 11_999);
+        assert!(setup.session.counting_down());
+        assert_eq!(setup.session.take_announcements(), []);
+        // From 2 s after the pause on, a car that moves is early.
+        setup.pass(0, 12_000);
+        assert!(!setup.session.counting_down());
+        assert_eq!(
+            setup.session.take_announcements(),
+            [AnnouncementDto::FalseStart {
+                lane: 0,
+                aborted: true
+            }]
+        );
     }
 
     #[test]
