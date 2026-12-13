@@ -4,8 +4,8 @@
   // for and its level, the levels of every input and output, inputs that
   // change although the profile does not use them), what the levels mean
   // for each lane and start light, and the lanes' relays switched by hand
-  // in setup. Only the main device is connected so far, so only its
-  // levels show. Administrators only.
+  // in setup, each on a relay whose device is connected. The levels of
+  // every connected device show. Administrators only.
   import { type Api, type DeviceDiagnostics, type TrackDiagnostics, failureText } from './lib/api';
   import { controllerKindKey, controllerNotice } from './lib/controller';
   import { deviceLevel, deviceStateText } from './lib/deviceStatus';
@@ -26,6 +26,7 @@
     lightStates,
     refuelStates,
     timingStates,
+    type LevelsByDevice,
     type LightKind,
     type PinUse,
   } from './lib/wiring';
@@ -95,8 +96,6 @@
   $effect(() => poll(ask, POLL_MS));
 
   const devices = $derived(diagnostics?.devices ?? []);
-  /** The main device, whose clock times the race. */
-  const main = $derived(devices.find((entry) => entry.device.main) ?? null);
   /** Which device sections were opened or closed, by device id; the main
    * device's is open at first. */
   let opened = $state<Record<string, boolean>>({});
@@ -118,13 +117,21 @@
         : [],
     ),
   );
-  const mainIo = $derived(main?.io ?? NO_IO);
-  const mainId = $derived(main?.device.id ?? '');
-  const states = $derived(track && main?.io ? laneStates(track, mainId, main.io) : null);
+  /** The levels of every device that reports them, by id. */
+  const levels = $derived<LevelsByDevice>(
+    Object.fromEntries(devices.flatMap((entry) => (entry.io ? [[entry.device.id, entry.io]] : []))),
+  );
+  const states = $derived(track ? laneStates(track, levels) : null);
   /** The inputs of each lane's refuel point, with their state if known. */
-  const refuelling = $derived(track ? refuelStates(track, mainId, mainIo) : null);
+  const refuelling = $derived(track ? refuelStates(track, levels) : null);
   /** The inputs of each lane's timing points and speed trap. */
-  const timing = $derived(track ? timingStates(track, mainId, mainIo) : null);
+  const timing = $derived(track ? timingStates(track, levels) : null);
+  /** Whether a relay on `device` can be switched now: in setup (the
+   * service says), with its own device connected. */
+  const switchable = (device: string) =>
+    diagnostics !== null &&
+    diagnostics.can_switch &&
+    devices.some((entry) => entry.device.id === device && entry.device.state === 'connected');
 
   const laneName = (lane: number) => track?.lanes[lane]?.name || laneNumber(t, lane + 1);
   const deviceName = (entry: DeviceDiagnostics) => entry.device.name.trim() || entry.device.id;
@@ -442,7 +449,7 @@
                 <span class="state-badge" class:running={state?.power}>
                   {yesNo(state?.power ?? null, 'wiring.on', 'wiring.off')}
                 </span>
-                {#if diagnostics.can_switch}
+                {#if switchable(lane.power.device)}
                   <button onclick={() => switchPower(index, !diagnostics!.power[index])}>
                     {t(diagnostics.power[index] ? 'wiring.switch_off' : 'wiring.switch_on')}
                   </button>
@@ -455,7 +462,7 @@
         </div>
       {/each}
     </section>
-    {#if track.lanes.some((lane) => lane.power) && !diagnostics.can_switch}
+    {#if track.lanes.some((lane) => lane.power && !switchable(lane.power.device))}
       <p class="muted">{t('wiring.switch_hint')}</p>
     {/if}
     {#if lights.length > 0}

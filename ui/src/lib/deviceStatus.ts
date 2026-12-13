@@ -78,16 +78,17 @@ function shownName(device: Pick<DeviceStatus, 'name' | 'id'>): string {
 }
 
 /** The devices of the track not connected, by name in the list's order:
- * `blocking` those a run cannot start without (the main device, and
- * those that pause the run when they fail), `missing` those it goes on
- * without (those that only warn). Under test or in a state this UI does
- * not know counts as not connected. */
+ * `blocking` those a run cannot start without (the main device, those
+ * that pause the run when they fail, and those whose wiring was refused),
+ * `missing` those it goes on without (those that only warn). Under test
+ * or in a state this UI does not know counts as not connected. */
 export function missingDevices(devices: readonly DeviceStatus[]): {
   blocking: string[];
   missing: string[];
 } {
   const absent = devices.filter((device) => device.state !== 'connected');
-  const blocks = (device: DeviceStatus) => device.main || device.on_failure !== 'warn';
+  const blocks = (device: DeviceStatus) =>
+    device.main || device.on_failure !== 'warn' || device.error === 'wiring';
   return {
     blocking: absent.filter(blocks).map(shownName),
     missing: absent.filter((device) => !blocks(device)).map(shownName),

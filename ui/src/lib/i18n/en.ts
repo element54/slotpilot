@@ -1497,10 +1497,10 @@ const en: Record<keyof typeof de, Message> = {
   'wiring.feature.refuel_points': 'refuel points',
   'wiring.feature.chaos': 'chaos buttons',
   'wiring.board_io': '{inputs} inputs, {outputs} outputs',
-  'wiring.clock': 'Controller clock',
+  'wiring.clock': 'Device clock',
   'wiring.no_io_simulator':
     'The simulator has no inputs or outputs. Choose a track profile with the Legacy Arduino Due or the Legacy USB-Box in setup.',
-  'wiring.no_io': 'Inputs and outputs appear once the controller is connected.',
+  'wiring.no_io': 'Inputs and outputs appear once the device is connected.',
   'wiring.sensor': 'Start/finish sensor',
   'wiring.chaos': 'Chaos button',
   'wiring.power': 'Track power relay',
@@ -1516,7 +1516,7 @@ const en: Record<keyof typeof de, Message> = {
   'wiring.switch_on': 'Switch on',
   'wiring.switch_off': 'Switch off',
   'wiring.switch_hint':
-    'Relays can only be switched in setup with the controller connected. The start hands the track power back to the race.',
+    'Relays can only be switched in setup with their device connected. The start hands the track power back to the race.',
   'wiring.inputs': 'Inputs',
   'wiring.outputs': 'Outputs',
   'wiring.legend':

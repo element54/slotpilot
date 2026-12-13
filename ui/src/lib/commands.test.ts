@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { chaosSwitchNotice, commandLabel, commandsFor, needsController } from './commands';
+import {
+  chaosSwitchNotice,
+  commandBlockedBy,
+  commandLabel,
+  commandsFor,
+  needsController,
+} from './commands';
 import { translate } from './i18n';
 
 describe('commandsFor', () => {
@@ -127,6 +133,21 @@ describe('needsController', () => {
     ] as const) {
       expect(needsController(command)).toBe(false);
     }
+  });
+});
+
+describe('commandBlockedBy', () => {
+  const devices = 'A run cannot start until these devices are connected: Relays.';
+  const switches = 'Chaos switch on: Ben.';
+
+  it('gives the notice that holds starting and resuming back, the devices first', () => {
+    expect(commandBlockedBy('start', [devices, switches])).toBe(devices);
+    expect(commandBlockedBy('resume', [null, switches])).toBe(switches);
+  });
+
+  it('holds back nothing without a notice, nor commands that always work', () => {
+    expect(commandBlockedBy('start', [null, null])).toBeNull();
+    expect(commandBlockedBy('pause', [devices, switches])).toBeNull();
   });
 });
 

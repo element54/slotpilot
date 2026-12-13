@@ -109,15 +109,18 @@ export function lightStates(
   });
 }
 
-/** The level of input `pin` of `device` in `io`, as active or not; `null`
- * for no pin, a pin on another device or one the device does not report. */
+/** The levels each device reports, by device id; a device without
+ * levels (not connected, or one that reports none) is left out. */
+export type LevelsByDevice = Partial<Record<string, IoLevels>>;
+
+/** The level of input `pin` in its device's levels, as active or not;
+ * `null` for no pin, or one whose device does not report it. */
 function inputActive(
   pin: { device: string; input: number; active: Level } | undefined,
-  device: string,
-  io: IoLevels,
+  levels: LevelsByDevice,
 ): boolean | null {
-  if (!pin || pin.device !== device) return null;
-  const level = io.inputs[pin.input - 1];
+  if (!pin) return null;
+  const level = levels[pin.device]?.inputs[pin.input - 1];
   return level === undefined ? null : isActive(level, pin.active);
 }
 
@@ -164,12 +167,11 @@ function timingInputs(lane: LaneFile): TimingInput[] {
 }
 
 /** The inputs of each lane's timing points and speed trap and whether
- * each is active (a car passing it), by the levels of `device`; `null`
- * where the input is on another device or `device` does not report it. */
+ * each is active (a car passing it), by the levels of its device; `null`
+ * where its device does not report it. */
 export function timingStates(
   track: TrackFile,
-  device: string,
-  io: IoLevels,
+  levels: LevelsByDevice,
 ): {
   kind: TimingInput['kind'];
   point: number | null;
@@ -183,7 +185,7 @@ export function timingStates(
       point,
       device: pin.device,
       input: pin.input,
-      active: inputActive(pin, device, io),
+      active: inputActive(pin, levels),
     })),
   );
 }
@@ -193,20 +195,19 @@ export function isActive(high: boolean, active: Level): boolean {
   return high === (active === 'high');
 }
 
-/** What the levels of `device` mean for each lane: car on the sensor,
- * chaos button pressed, power on; `null` where the lane has no such pin,
- * it is on another device or `device` does not report it. */
+/** What the levels of the devices mean for each lane: car on the sensor,
+ * chaos button pressed, power on; `null` where the lane has no such pin
+ * or its device does not report it. */
 export function laneStates(
   track: TrackFile,
-  device: string,
-  io: IoLevels,
+  levels: LevelsByDevice,
 ): { sensor: boolean | null; chaos: boolean | null; power: boolean | null }[] {
   return track.lanes.map((lane) => {
-    const power = lane.power?.device === device ? lane.power : undefined;
-    const level = power ? io.outputs[power.output - 1] : undefined;
+    const power = lane.power;
+    const level = power ? levels[power.device]?.outputs[power.output - 1] : undefined;
     return {
-      sensor: inputActive(lane.sensor, device, io),
-      chaos: inputActive(lane.chaos_button, device, io),
+      sensor: inputActive(lane.sensor, levels),
+      chaos: inputActive(lane.chaos_button, levels),
       power: level === undefined || !power ? null : isActive(level, power.on),
     };
   });
@@ -214,19 +215,17 @@ export function laneStates(
 
 /** The inputs of each lane's refuel point and whether each is active
  * (a car over the refuel sensor, or passing the zone's entry or exit), by
- * the levels of `device`; `null` where the input is on another device or
- * `device` does not report it. */
+ * the levels of its device; `null` where its device does not report it. */
 export function refuelStates(
   track: TrackFile,
-  device: string,
-  io: IoLevels,
+  levels: LevelsByDevice,
 ): { kind: RefuelInput; device: string; input: number; active: boolean | null }[][] {
   return track.lanes.map((lane) =>
     refuelInputs(lane).map(({ kind, pin }) => ({
       kind,
       device: pin.device,
       input: pin.input,
-      active: inputActive(pin, device, io),
+      active: inputActive(pin, levels),
     })),
   );
 }

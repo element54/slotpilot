@@ -53,11 +53,23 @@ export function commandLabel(
   return `action.${command}`;
 }
 
-/** Whether a command needs the controller connected: the service refuses
- * to start or resume without it (e.g. while it reconnects or a connector
- * test has the port), while pausing, ending and discarding always work. */
+/** Whether a command needs the devices connected: the service refuses to
+ * start or resume without the main device and those that pause on
+ * failure (e.g. while one reconnects or a connector test has the port),
+ * while pausing, ending and discarding always work. */
 export function needsController(command: RaceCommand): boolean {
   return command === 'start' || command === 'resume';
+}
+
+/** Why race control cannot give a command now: the first of the notices
+ * that hold starting and resuming back (devices not connected, chaos
+ * switches on), as the button's tooltip; `null` when it can. */
+export function commandBlockedBy(
+  command: RaceCommand,
+  notices: readonly (string | null)[],
+): string | null {
+  if (!needsController(command)) return null;
+  return notices.find((notice) => notice !== null) ?? null;
 }
 
 /** What race control's notice says while chaos switches are on (`lane`

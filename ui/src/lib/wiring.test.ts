@@ -60,7 +60,7 @@ describe('isActive', () => {
 describe('laneStates', () => {
   it('reads sensor, chaos button and relay of each lane', () => {
     const io = { inputs: inputs(32, [1, 5]), outputs: [false, false, true, false] };
-    expect(laneStates(track, 'due', io)).toEqual([
+    expect(laneStates(track, { due: io })).toEqual([
       { sensor: true, chaos: true, power: true },
       { sensor: true, chaos: null, power: null },
     ]);
@@ -68,7 +68,7 @@ describe('laneStates', () => {
 
   it('knows nothing of pins the controller does not have', () => {
     const io = { inputs: inputs(1), outputs: [] };
-    expect(laneStates(track, 'due', io)).toEqual([
+    expect(laneStates(track, { due: io })).toEqual([
       { sensor: false, chaos: null, power: null },
       { sensor: null, chaos: null, power: null },
     ]);
@@ -103,7 +103,7 @@ describe('timing points and speed traps', () => {
   it('say which inputs are active', () => {
     const inputs = Array.from({ length: 16 }, () => true);
     inputs[9] = false;
-    const states = timingStates(timed, 'due', { inputs, outputs: [] });
+    const states = timingStates(timed, { due: { inputs, outputs: [] } });
     expect(states[0]).toEqual([
       { kind: 'timing_point', point: 1, device: 'due', input: 10, active: true },
       { kind: 'trap_entry', point: null, device: 'due', input: 11, active: true },
@@ -218,8 +218,22 @@ describe('pins on several devices', () => {
 
   it('are unknown in the levels of another device', () => {
     const io = { inputs: inputs(32, [1]), outputs: [true, true, true] };
-    expect(laneStates(split, 'due', io)[0]).toEqual({ sensor: true, chaos: false, power: null });
-    expect(laneStates(split, 'relays', io)[0]).toEqual({ sensor: null, chaos: null, power: true });
+    expect(laneStates(split, { due: io })[0]).toEqual({ sensor: true, chaos: false, power: null });
+    expect(laneStates(split, { relays: io })[0]).toEqual({
+      sensor: null,
+      chaos: null,
+      power: true,
+    });
+  });
+
+  it('are read from the levels of their own device', () => {
+    const due = { inputs: inputs(32, [1]), outputs: [false, false, false] };
+    const relays = { inputs: [], outputs: [false, false, true] };
+    expect(laneStates(split, { due, relays })[0]).toEqual({
+      sensor: true,
+      chaos: false,
+      power: true,
+    });
   });
 });
 
@@ -262,15 +276,15 @@ describe('refuel points', () => {
 
   it('reads the refuel inputs of each lane', () => {
     const io = { inputs: inputs(32, [9, 11]), outputs: [] };
-    expect(refuelStates(refuelling, 'due', io)).toEqual([
+    expect(refuelStates(refuelling, { due: io })).toEqual([
       [{ kind: 'refuel', device: 'due', input: 9, active: true }],
       [
         { kind: 'refuel_entry', device: 'due', input: 10, active: false },
         { kind: 'refuel_exit', device: 'due', input: 11, active: false },
       ],
     ]);
-    expect(refuelStates(track, 'due', io)).toEqual([[], []]);
-    expect(refuelStates(refuelling, 'due', { inputs: [], outputs: [] })[0]).toEqual([
+    expect(refuelStates(track, { due: io })).toEqual([[], []]);
+    expect(refuelStates(refuelling, { due: { inputs: [], outputs: [] } })[0]).toEqual([
       { kind: 'refuel', device: 'due', input: 9, active: null },
     ]);
   });

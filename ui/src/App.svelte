@@ -36,7 +36,7 @@
   import { Api, type Car, type Driver, type Me, type Team } from './lib/api';
   import { changeBadge, type Assignment } from './lib/teams';
   import { announcementText } from './lib/announcements';
-  import { chaosSwitchNotice, commandLabel, commandsFor, needsController } from './lib/commands';
+  import { chaosSwitchNotice, commandBlockedBy, commandLabel, commandsFor } from './lib/commands';
   import { commandIcon } from './lib/icons';
   import Menu from '@lucide/svelte/icons/menu';
   import Play from '@lucide/svelte/icons/play';
@@ -67,7 +67,7 @@
   import { PrepareSender, prepareItems } from './lib/prepare';
   import { chaosKey, sectorKey, SimKeys } from './lib/simkeys';
   import { connected, controllerNotice, mainDevice, simulated } from './lib/controller';
-  import { deviceLabel, deviceLevel } from './lib/deviceStatus';
+  import { deviceLabel, deviceLevel, missingDevicesNotices } from './lib/deviceStatus';
   import { deviceTestFrom } from './lib/connectorTest';
   import { keysOf, shortcutFor, usesKey, type ShortcutKey } from './lib/shortcuts';
   import { gapLabel, sessionTitle } from './lib/session';
@@ -282,13 +282,18 @@
     });
   });
   const laneCount = $derived(snapshot?.track.lanes.length ?? 0);
+  /** The devices not connected: those a run cannot start or resume
+   * without, and those it goes on without. */
+  const deviceNotices = $derived(missingDevicesNotices(devices, t));
+  /** What race control is told while chaos switches are on. */
+  const switchNotice = $derived(chaosSwitchNotice(snapshot?.chaos_switches ?? [], lane, t));
+  /** Why a command is held back now (devices not connected, chaos
+   * switches on), as the notices above say; `null` when it is not. */
+  const blockedBy = (command: Command) =>
+    commandBlockedBy(command, [deviceNotices.blocking, switchNotice]);
+  const blocked = (command: Command) => blockedBy(command) !== null;
   /** Simulated passes and chaos buttons, only while the simulator is the
    * controller. */
-  /** Commands held back while the controller is not connected; the
-   * notice above says why. */
-  const blocked = (command: Command) =>
-    needsController(command) &&
-    (!connected(controller) || (snapshot?.chaos_switches.length ?? 0) > 0);
   const canSimulate = $derived(can(role, 'simulate') && simulated(controller));
   /** Whether the race is, or will be, driven in heats. */
   const heats = $derived(snapshot?.kind === 'race' && snapshot.meeting !== null);
@@ -520,9 +525,14 @@
       <p class="notice" role="alert">{t(`error.${connection.error}`)}</p>
     {/if}
     {#if snapshot && can(role, 'control_race')}
-      {@const switchNotice = chaosSwitchNotice(snapshot.chaos_switches, lane, t)}
       {#if switchNotice}
         <p class="notice failed" role="alert">{switchNotice}</p>
+      {/if}
+      {#if deviceNotices.blocking}
+        <p class="notice failed" role="alert">{deviceNotices.blocking}</p>
+      {/if}
+      {#if deviceNotices.missing}
+        <p class="notice" role="status">{deviceNotices.missing}</p>
       {/if}
       {#each devices as device (device.id)}
         {@const notice = controllerNotice(device, t)}
@@ -865,6 +875,7 @@
               <button
                 class="command command-{command}"
                 disabled={blocked(command)}
+                title={blockedBy(command) ?? undefined}
                 onclick={() => give(command)}
               >
                 <span class="command-label">

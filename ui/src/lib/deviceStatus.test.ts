@@ -132,6 +132,13 @@ describe('missingDevices', () => {
       ]),
     ).toEqual({ blocking: ['Due'], missing: ['Relays'] });
   });
+
+  it('counts a device whose wiring was refused as blocking, even one that only warns', () => {
+    expect(missingDevices([due, { ...relays, state: 'failed', error: 'wiring' }])).toEqual({
+      blocking: ['Relays'],
+      missing: [],
+    });
+  });
 });
 
 describe('missingDevicesNotices', () => {

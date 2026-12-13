@@ -1512,10 +1512,10 @@ const de = {
   'wiring.feature.refuel_points': 'Tankpunkte',
   'wiring.feature.chaos': 'Chaos-Taster',
   'wiring.board_io': '{inputs} Eingänge, {outputs} Ausgänge',
-  'wiring.clock': 'Uhr der Zentrale',
+  'wiring.clock': 'Uhr des Geräts',
   'wiring.no_io_simulator':
     'Der Simulator hat keine Ein- und Ausgänge. Wähle in der Einrichtung ein Bahnprofil mit dem Legacy Arduino Due oder der Legacy USB-Box.',
-  'wiring.no_io': 'Ein- und Ausgänge erscheinen, sobald die Zentrale verbunden ist.',
+  'wiring.no_io': 'Ein- und Ausgänge erscheinen, sobald das Gerät verbunden ist.',
   'wiring.sensor': 'Start/Ziel-Sensor',
   'wiring.chaos': 'Chaos-Taster',
   'wiring.power': 'Fahrstrom-Relais',
@@ -1531,7 +1531,7 @@ const de = {
   'wiring.switch_on': 'Einschalten',
   'wiring.switch_off': 'Ausschalten',
   'wiring.switch_hint':
-    'Relais lassen sich nur in der Einrichtung und mit verbundener Zentrale schalten. Beim Start übernimmt das Rennen den Fahrstrom wieder.',
+    'Relais lassen sich nur in der Einrichtung und mit verbundenem Gerät schalten. Beim Start übernimmt das Rennen den Fahrstrom wieder.',
   'wiring.inputs': 'Eingänge',
   'wiring.outputs': 'Ausgänge',
   'wiring.legend':
