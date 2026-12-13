@@ -1,11 +1,13 @@
 <script lang="ts">
-  // Naming an OSRP device on the network: by its uid (picked from the
-  // devices found by mDNS, or typed in) or at a fixed address.
+  // Naming an OSRP device on the network: by its uid or at a fixed
+  // address, each typed in or picked from the devices found by mDNS
+  // (combo boxes, the list fetched again every 2 s and when it opens).
+  import ComboBox from './ComboBox.svelte';
   import type { Api, OsrpDevice } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
-  import { OSRP_TCP_PORT, deviceAddress, deviceName, sortDevices } from './lib/osrp';
+  import { OSRP_TCP_PORT, sortDevices } from './lib/osrp';
+  import { hostPort, tcpHostOptions, tcpUidOptions } from './lib/osrpChoice';
   import { poll } from './lib/poll';
-  import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 
   interface Props {
     api: Api;
@@ -44,10 +46,12 @@
 
   $effect(() => poll(load, POLL_MS));
 
-  function use(device: OsrpDevice) {
-    tcpBy = 'uid';
-    uid = device.uid;
-  }
+  const id = $props.id();
+
+  /** What the lists show while they have no entries. */
+  const note = $derived(
+    unavailable ? t('osrp.unavailable') : devices === null ? t('osrp.searching') : t('osrp.none'),
+  );
 </script>
 
 <label>
@@ -58,22 +62,38 @@
   </select>
 </label>
 {#if tcpBy === 'uid'}
-  <label>
-    <span>{t('profiles.uid')}</span>
-    <input bind:value={uid} spellcheck="false" autocomplete="off" {disabled} />
-  </label>
+  <div class="combo-labelled">
+    <label for="{id}-uid">{t('profiles.uid')}</label>
+    <ComboBox
+      bind:value={uid}
+      id="{id}-uid"
+      options={(query) => (devices === null ? null : tcpUidOptions(devices, query))}
+      {note}
+      filters
+      listLabel={t('osrp.found')}
+      buttonLabel={t('osrp.show')}
+      {disabled}
+      onopen={() => void load()}
+    />
+  </div>
   <p class="hint">{t('profiles.uid_hint')}</p>
 {:else}
-  <label>
-    <span>{t('profiles.host')}</span>
-    <input
+  <div class="combo-labelled">
+    <label for="{id}-host">{t('profiles.host')}</label>
+    <ComboBox
       bind:value={host}
+      id="{id}-host"
+      options={(query) => (devices === null ? null : tcpHostOptions(devices, query))}
+      {note}
+      filters
+      listLabel={t('osrp.found')}
+      buttonLabel={t('osrp.show')}
       placeholder={t('profiles.host_hint')}
-      spellcheck="false"
-      autocomplete="off"
       {disabled}
+      onopen={() => void load()}
+      onpick={(option) => (tcpPort = hostPort(devices ?? [], option.value))}
     />
-  </label>
+  </div>
   <label class="narrow">
     <span>{t('profiles.tcp_port')}</span>
     <input
@@ -91,34 +111,3 @@
     />
   </label>
 {/if}
-<div class="device-list">
-  <p class="note">
-    {t('osrp.found')}
-    <button type="button" class="again" onclick={() => void load()}>
-      <RefreshCw />{t('osrp.search_again')}
-    </button>
-  </p>
-  {#if unavailable}
-    <p class="note">{t('osrp.unavailable')}</p>
-  {:else if devices === null}
-    <p class="note">{t('osrp.searching')}</p>
-  {:else if devices.length === 0}
-    <p class="note">{t('osrp.none')}</p>
-  {:else}
-    <ul>
-      {#each devices as device (device.uid)}
-        <li class:chosen={tcpBy === 'uid' && device.uid === uid.trim().toUpperCase()}>
-          <span>
-            <strong>{deviceName(device)}</strong>
-            <span class="note">
-              {device.uid} · {deviceAddress(device)}{#if device.board}
-                · {device.board}{/if}{#if device.firmware}
-                · {device.firmware}{/if}
-            </span>
-          </span>
-          <button type="button" {disabled} onclick={() => use(device)}>{t('osrp.use')}</button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-</div>

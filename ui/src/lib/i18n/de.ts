@@ -536,8 +536,8 @@ const de = {
   'osrp.found': 'Gefundene Geräte',
   'osrp.searching': 'Suche Geräte im Netzwerk …',
   'osrp.none': 'Noch kein Gerät gefunden.',
-  'osrp.search_again': 'Neu suchen',
   'osrp.use': 'Übernehmen',
+  'osrp.show': 'Gefundene Geräte anzeigen',
   'osrp.unavailable': 'Die Suche im Netzwerk ist nicht möglich.',
   'ble.uid_hint':
     'Die feste Kennung des Geräts, wie es sie nach dem Verbinden nennt: aus den Geräten in der Nähe übernehmen oder eintippen.',

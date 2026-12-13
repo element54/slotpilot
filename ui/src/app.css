@@ -349,6 +349,15 @@ a.button.primary {
   white-space: normal;
 }
 
+/* A combo box with its label above, laid out like a field whose label
+   wraps its input (the list must stay outside the label, so its entries
+   are not read as the field's name). */
+.combo-labelled {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 /* A second line of an entry, e.g. where a device is. */
 .combo-list .combo-detail {
   display: block;

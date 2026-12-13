@@ -525,8 +525,8 @@ const en: Record<keyof typeof de, Message> = {
   'osrp.found': 'Devices found',
   'osrp.searching': 'Looking for devices on the network …',
   'osrp.none': 'No device found yet.',
-  'osrp.search_again': 'Search again',
   'osrp.use': 'Use',
+  'osrp.show': 'Show the devices found',
   'osrp.unavailable': 'Searching the network is not possible.',
   'ble.uid_hint':
     'The device’s fixed id, as it answers once connected: pick it from the devices nearby or type it in.',
