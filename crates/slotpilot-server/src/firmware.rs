@@ -321,7 +321,6 @@ struct Kept {
     versions: Versions,
     /// The device found that is updated (its link), `None` for the track
     /// profile's.
-    #[serde(default)]
     target: Option<String>,
 }
 

@@ -189,9 +189,8 @@ export function presetSettings(settings: ViewSettings): Record<string, unknown> 
   };
 }
 
-/** The view settings of a stored preset. Presets may come from an older or
- * newer SlotPilot: missing or unknown values get their defaults, unknown
- * fields are ignored. */
+/** The view settings of a stored preset: missing or unknown values get their
+ * defaults, unknown fields are ignored. */
 export function viewFromPreset(stored: unknown): ViewSettings {
   const value = (typeof stored === 'object' && stored !== null ? stored : {}) as Record<
     string,

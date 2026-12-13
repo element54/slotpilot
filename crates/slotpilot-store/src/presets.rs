@@ -3,7 +3,7 @@
 //!
 //! The settings belong to the browser UI. They are kept as a JSON object
 //! that the store does not interpret, so the UI can add settings later
-//! without a new migration; old presets simply lack the new fields.
+//! without a new migration.
 
 use rusqlite::{OptionalExtension, Row, params};
 use serde_json::{Map, Value};
