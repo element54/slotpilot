@@ -4,22 +4,21 @@
 //! a [`Controller`] of its own; the group is not one, it hands every
 //! switch to all of them.
 //!
-//! For now a group holds exactly one device, the main one.
+//! Devices go by the ids the track profile gives them. For now a group
+//! holds exactly one device, the main one.
 
 use std::sync::Arc;
 
 use slotpilot_cc::{Controller, Drive, Features, Lights, TrackEvent};
 use slotpilot_core::Timestamp;
+pub use slotpilot_store::DeviceId;
 
-/// A device of the track, as the track profile names it.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct DeviceId(String);
-
-impl DeviceId {
-    /// The main device, whose clock the race runs on.
-    pub fn main() -> Self {
-        Self("main".into())
-    }
+/// The id the simulator has while it stands in before the chosen track
+/// profile is wanted, e.g. on starting: the id the default track profile
+/// gives its simulator. Once a track is chosen, its main device's id is
+/// used, also for the simulator standing in during a connector test.
+pub fn stand_in() -> DeviceId {
+    DeviceId::new("simulator").expect("a device id")
 }
 
 /// Puts the times of a device's clock on the main device's clock. For now
@@ -95,7 +94,7 @@ impl DeviceGroup {
     pub fn single(id: DeviceId, controller: Arc<dyn Controller>) -> Self {
         Self {
             members: vec![Member {
-                id: id.clone(),
+                id,
                 controller,
                 clock: ClockMap,
             }],
@@ -140,6 +139,19 @@ impl DeviceGroup {
         for member in &self.members {
             member.controller.set_lights(lights);
         }
+    }
+
+    /// The track's main device is now `id`, e.g. after another track
+    /// profile was chosen: the main device takes the id and keeps its
+    /// controller until the device is attached; the other devices leave,
+    /// as they belong to the track before.
+    pub fn set_main(&mut self, id: DeviceId) {
+        let main = self.main;
+        self.members.retain(|member| member.id == main);
+        if let Some(member) = self.members.first_mut() {
+            member.id = id;
+        }
+        self.main = id;
     }
 
     /// Takes `controller` as device `id` from now on, e.g. after
@@ -226,13 +238,17 @@ mod tests {
         }
     }
 
+    fn main_id() -> DeviceId {
+        DeviceId::new("due").unwrap()
+    }
+
     fn other() -> DeviceId {
-        DeviceId("lights".into())
+        DeviceId::new("lights").unwrap()
     }
 
     #[test]
     fn the_group_runs_on_the_main_device_clock() {
-        let mut group = DeviceGroup::single(DeviceId::main(), Fake::at(1_000));
+        let mut group = DeviceGroup::single(main_id(), Fake::at(1_000));
         group.attach(other(), Fake::at(5_000));
         assert_eq!(group.now(), Timestamp::from_millis(1_000));
         assert_eq!(group.main().now(), Timestamp::from_millis(1_000));
@@ -244,14 +260,14 @@ mod tests {
             own_start_lights: true,
             ..Default::default()
         });
-        let group = DeviceGroup::single(DeviceId::main(), main);
+        let group = DeviceGroup::single(main_id(), main);
         assert!(group.features().own_start_lights);
     }
 
     #[test]
     fn switches_go_to_every_device() {
         let (main, lights) = (Fake::at(0), Fake::at(0));
-        let mut group = DeviceGroup::single(DeviceId::main(), main.clone());
+        let mut group = DeviceGroup::single(main_id(), main.clone());
         group.attach(other(), lights.clone());
         group.set_power(&[true, false]);
         group.set_drive(Drive::Halted);
@@ -266,10 +282,10 @@ mod tests {
 
     #[test]
     fn attaching_says_whether_it_is_the_main_device() {
-        let mut group = DeviceGroup::single(DeviceId::main(), Fake::at(1_000));
+        let mut group = DeviceGroup::single(main_id(), Fake::at(1_000));
         assert!(!group.attach(other(), Fake::at(5_000)));
         assert_eq!(group.now(), Timestamp::from_millis(1_000));
-        assert!(group.attach(DeviceId::main(), Fake::at(200)));
+        assert!(group.attach(main_id(), Fake::at(200)));
         assert_eq!(group.now(), Timestamp::from_millis(200));
         // Attached again, a device replaces its controller.
         let lights = Fake::at(0);
@@ -279,8 +295,24 @@ mod tests {
     }
 
     #[test]
+    fn a_new_main_device_keeps_the_controller_and_drops_the_others() {
+        let (main, lights) = (Fake::at(1_000), Fake::at(0));
+        let mut group = DeviceGroup::single(main_id(), main.clone());
+        group.attach(other(), lights.clone());
+        let relays = DeviceId::new("relays").unwrap();
+        group.set_main(relays);
+        assert_eq!(group.now(), Timestamp::from_millis(1_000));
+        group.set_drive(Drive::Free);
+        assert_eq!(main.told(), ["drive Free"]);
+        assert!(lights.told().is_empty());
+        // Attached under its new id, the main device is replaced.
+        assert!(group.attach(relays, Fake::at(200)));
+        assert_eq!(group.now(), Timestamp::from_millis(200));
+    }
+
+    #[test]
     fn race_events_keep_their_times_for_now() {
-        let mut group = DeviceGroup::single(DeviceId::main(), Fake::at(0));
+        let mut group = DeviceGroup::single(main_id(), Fake::at(0));
         group.attach(other(), Fake::at(5_000));
         let at = Timestamp::from_millis(1_234);
         let trap = TrackEvent::SpeedTrap {
@@ -289,7 +321,7 @@ mod tests {
             at,
         };
         let pass = TrackEvent::Pass { lane: 0, at };
-        assert_eq!(group.race_event(&DeviceId::main(), pass), pass);
+        assert_eq!(group.race_event(&main_id(), pass), pass);
         assert_eq!(group.race_event(&other(), trap), trap);
     }
 }

@@ -404,14 +404,16 @@ struct Recovery {
 
 impl Session {
     /// A session in setup, with the first profile of each list chosen.
+    /// The main device of `devices` takes the id of the chosen track's.
     pub fn new(
-        devices: DeviceGroup,
+        mut devices: DeviceGroup,
         tracks: Vec<TrackProfile>,
         races: Vec<RaceProfile>,
     ) -> Result<Self, SessionError> {
         let (Some(track), Some(race_profile)) = (tracks.first(), races.first()) else {
             return Err(SessionError::NoProfiles);
         };
+        devices.set_main(track.main_device().id);
         Ok(Self {
             track: track.clone(),
             race_profile: race_profile.clone(),
@@ -549,7 +551,7 @@ impl Session {
             return Err(SessionError::NotAllowed);
         };
         let broken = |_| SessionError::NoProfiles;
-        self.track = TrackProfile::from_json(track_id, track).map_err(broken)?;
+        self.set_track(TrackProfile::from_json(track_id, track).map_err(broken)?);
         if *kind == SessionKind::Mini {
             // A mini race's profile has no name, which a profile file must.
             let mut file: serde_json::Value =
@@ -2417,7 +2419,8 @@ impl Session {
             self.forget_pending();
         }
         self.restart_next &= id == self.track.id;
-        self.track = find(&self.tracks, id, |p| &p.id)?.clone();
+        let track = find(&self.tracks, id, |p| &p.id)?.clone();
+        self.set_track(track);
         Ok(())
     }
 
@@ -2443,9 +2446,10 @@ impl Session {
         let (Some(first_track), Some(first_race)) = (tracks.first(), races.first()) else {
             return Err(SessionError::NoProfiles);
         };
-        self.track = find(&tracks, &self.track.id, |p| &p.id)
+        let track = find(&tracks, &self.track.id, |p| &p.id)
             .unwrap_or(first_track)
             .clone();
+        self.set_track(track);
         self.race_profile = find(&races, &self.race_profile.id, |p| &p.id)
             .unwrap_or(first_race)
             .clone();
@@ -2459,11 +2463,23 @@ impl Session {
         &self.devices
     }
 
+    /// The chosen track profile is `track` from now on; the devices go by
+    /// its ids.
+    fn set_track(&mut self, track: TrackProfile) {
+        self.devices.set_main(track.main_device().id);
+        self.track = track;
+    }
+
     /// Takes the events and time of `controller` as device `id` from now
     /// on, e.g. after reconnecting. For the main device the race clock
     /// goes on from where it is, since the new controller's clock may
-    /// show anything.
-    pub fn attach_device(&mut self, id: DeviceId, controller: Arc<dyn Controller>) {
+    /// show anything. A device the chosen track profile does not have,
+    /// e.g. one of the track chosen before, is not taken (`false`).
+    pub fn attach_device(&mut self, id: DeviceId, controller: Arc<dyn Controller>) -> bool {
+        if self.track.device(id).is_none() {
+            tracing::debug!("device \"{id}\" is not one of the chosen track's; not attached");
+            return false;
+        }
         let session_at = self.now();
         let controller_at = controller.now();
         if self.devices.attach(id, controller) {
@@ -2477,6 +2493,7 @@ impl Session {
         if self.run.is_some() {
             self.log_event(ResultEventKind::ConnectionRestored, None, session_at, true);
         }
+        true
     }
 
     /// The connection to the controller broke: pauses what runs or counts
@@ -2533,7 +2550,7 @@ impl Session {
     ) -> Result<(), SessionError> {
         self.ensure_setup()?;
         if let Ok(track) = find(&self.tracks, &choices.track, |p| &p.id) {
-            self.track = track.clone();
+            self.set_track(track.clone());
         }
         if let Ok(race) = find(&self.races, &choices.race, |p| &p.id) {
             self.race_profile = race.clone();
@@ -5862,6 +5879,27 @@ mod tests {
     }
 
     #[test]
+    fn the_devices_go_by_the_ids_of_the_chosen_track() {
+        let (_sim, connection) = Simulator::new(2);
+        let mut due = track_profile("b", 2);
+        let due_id = slotpilot_store::DeviceId::new("due").unwrap();
+        due.devices[0].id = due_id;
+        let mut session = Session::new(
+            main_device(connection.controller),
+            vec![track_profile("a", 2), due],
+            vec![race_profile("r", RaceMode::Laps(1))],
+        )
+        .unwrap();
+        let simulator = slotpilot_store::DeviceId::new("simulator").unwrap();
+        let (_, other) = Simulator::new(2);
+        assert!(session.attach_device(simulator, other.controller.clone()));
+        session.select_track("b").unwrap();
+        // A device of the track chosen before is not taken any more.
+        assert!(!session.attach_device(simulator, other.controller.clone()));
+        assert!(session.attach_device(due_id, other.controller));
+    }
+
+    #[test]
     fn a_new_session_waits_for_the_start_and_lists_every_lane() {
         let setup = Setup::new(RaceMode::Laps(10));
         let snapshot = setup.session.snapshot();
@@ -7273,7 +7311,7 @@ mod tests {
 
     /// A device group of `controller` alone, the main device.
     fn main_device(controller: Arc<dyn Controller>) -> DeviceGroup {
-        DeviceGroup::single(DeviceId::main(), controller)
+        DeviceGroup::single(crate::devices::stand_in(), controller)
     }
 
     /// A controller that tells the time and can do nothing else.
@@ -7462,9 +7500,8 @@ mod tests {
         let mut setup = Setup::new(RaceMode::Laps(10));
         switch(&mut setup, 0, true, 1_000);
         let (_sim, connection) = Simulator::new(2);
-        setup
-            .session
-            .attach_device(DeviceId::main(), connection.controller);
+        let main = setup.session.track().main_device().id;
+        setup.session.attach_device(main, connection.controller);
         assert_eq!(setup.session.snapshot().chaos_switches, []);
     }
 
@@ -7477,9 +7514,8 @@ mod tests {
         let time = Arc::new(Mutex::new(Duration::from_millis(200)));
         let reader = time.clone();
         let (sim, connection) = Simulator::with_clock(8, Arc::new(move || *reader.lock().unwrap()));
-        setup
-            .session
-            .attach_device(DeviceId::main(), connection.controller);
+        let main = setup.session.track().main_device().id;
+        setup.session.attach_device(main, connection.controller);
         assert_eq!(setup.session.snapshot().elapsed_ms, 5_000);
         *time.lock().unwrap() = Duration::from_millis(1_200);
         assert_eq!(setup.session.snapshot().elapsed_ms, 6_000);
@@ -8747,9 +8783,8 @@ mod tests {
         setup.at(5_000);
         setup.session.connection_lost();
         let (_, connection) = Simulator::new(8);
-        setup
-            .session
-            .attach_device(DeviceId::main(), connection.controller);
+        let main = setup.session.track().main_device().id;
+        setup.session.attach_device(main, connection.controller);
         let kinds: Vec<_> = log_of(&setup).iter().map(|e| e.0).collect();
         use ResultEventKind as K;
         assert_eq!(

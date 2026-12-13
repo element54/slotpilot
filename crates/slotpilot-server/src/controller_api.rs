@@ -2549,11 +2549,14 @@ mod tests {
             .await;
         assert_eq!(links(&found), all, "the one without a uid cannot be opened");
         // The service connects to its device on COM3: the list is the same.
-        f.app.link().want(crate::connector::Wanted::Hardware {
-            device: Device::Osrp("COM3".into()),
-            config: WiringConfig::new(Vec::new()),
-            watchdog: None,
-        });
+        f.app.link().want(
+            crate::devices::stand_in(),
+            crate::connector::Wanted::Hardware {
+                device: Device::Osrp("COM3".into()),
+                config: WiringConfig::new(Vec::new()),
+                watchdog: None,
+            },
+        );
         let (_, found) = f
             .send(Some(&f.admin), Method::GET, "/api/controller/devices", None)
             .await;

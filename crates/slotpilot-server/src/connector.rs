@@ -463,6 +463,8 @@ enum State {
 }
 
 struct Inner {
+    /// The track profile's id of the wanted device.
+    device: DeviceId,
     wanted: Wanted,
     /// What was found on connecting that the profile may leave out.
     found: Found,
@@ -487,11 +489,13 @@ pub struct Link {
 }
 
 impl Default for Link {
-    /// The simulator, which is always there.
+    /// The simulator, which is always there, under the id it has while it
+    /// stands in ([`crate::devices::stand_in`]).
     fn default() -> Link {
         Link {
             inner: Arc::new((
                 Mutex::new(Inner {
+                    device: crate::devices::stand_in(),
                     wanted: Wanted::Simulator(SimOptions::default()),
                     found: Found::default(),
                     osrp: None,
@@ -511,10 +515,13 @@ impl Link {
         self.inner.0.lock_or_recover()
     }
 
-    /// Asks for another controller; nothing happens if it is the one
-    /// wanted already.
-    pub fn want(&self, wanted: Wanted) {
+    /// Asks for another controller, device `device` of the track. If it
+    /// is the one wanted already, it stays connected and only goes by
+    /// `device` from now on (the session renames its device the same way
+    /// when another track is chosen).
+    pub fn want(&self, device: DeviceId, wanted: Wanted) {
         let mut inner = self.lock();
+        inner.device = device;
         if inner.wanted == wanted {
             return;
         }
@@ -604,12 +611,12 @@ impl Link {
         }
     }
 
-    /// What to connect now; `None` once stopped. A connector test
-    /// suspends whatever is wanted.
-    fn current(&self) -> Option<(Option<Wanted>, u64)> {
+    /// Which device to connect now and what it is; `None` once stopped.
+    /// A connector test suspends whatever is wanted.
+    fn current(&self) -> Option<(DeviceId, Option<Wanted>, u64)> {
         let inner = self.lock();
         let wanted = (!inner.suspended).then(|| inner.wanted.clone());
-        (!inner.stopped).then(|| (wanted, inner.generation))
+        (!inner.stopped).then(|| (inner.device, wanted, inner.generation))
     }
 
     fn is_current(&self, generation: u64) -> bool {
@@ -1095,12 +1102,11 @@ fn logged_legacy_usb_box(usb_box: usbbox::LegacyUsbBox, log: &ControllerLog) -> 
     })
 }
 
-/// Keeps the connection to the wanted controller, device `id` of the
-/// track, until `link` is stopped. `sim` and `simulator` are the
+/// Keeps the connection to the wanted controller, under the id the link
+/// gives its device, until `link` is stopped. `sim` and `simulator` are the
 /// simulator and its connection, used whenever it is wanted; `retry` is
 /// how long to wait after a failure.
 pub fn run(
-    id: &DeviceId,
     link: &Link,
     target: &impl Target,
     sim: &Simulator,
@@ -1110,7 +1116,8 @@ pub fn run(
 ) {
     // A failure is logged once, not on every retry.
     let mut last_failure: Option<(Device, Failure)> = None;
-    while let Some((wanted, generation)) = link.current() {
+    while let Some((id, wanted, generation)) = link.current() {
+        let id = &id;
         let Some(wanted) = wanted else {
             // A connector test has the port: hand the session the
             // simulator, so that the controller it had closes.
@@ -1824,7 +1831,7 @@ pub(crate) mod tests {
             uid: "F00D".into(),
             watchdog_ms: OSRP_WATCHDOG_MS,
         };
-        harness.link.want(wanted(&track));
+        harness.link.want(track.main_device().id, wanted(&track));
         harness.wait_for(Link::connected);
         let status = harness.link.status();
         assert_eq!(status.kind, ControllerKind::OsrpBle);
@@ -1864,7 +1871,7 @@ pub(crate) mod tests {
             uid: "F00D".into(),
             watchdog_ms: OSRP_WATCHDOG_MS,
         };
-        harness.link.want(wanted(&track));
+        harness.link.want(track.main_device().id, wanted(&track));
         harness.wait_for(|link| link.status().state == ControllerState::Failed);
         let status = harness.link.status();
         assert_eq!(status.error, Some(ControllerError::NotPaired));
@@ -1880,7 +1887,7 @@ pub(crate) mod tests {
             ),
             mpsc::channel().1,
         );
-        harness.link.want(wanted(&track));
+        harness.link.want(track.main_device().id, wanted(&track));
         harness.wait_for(|link| link.status().state == ControllerState::Failed);
         assert_eq!(
             harness.link.status().error,
@@ -1904,7 +1911,7 @@ pub(crate) mod tests {
             },
             watchdog_ms: OSRP_WATCHDOG_MS,
         };
-        harness.link.want(wanted(&track));
+        harness.link.want(track.main_device().id, wanted(&track));
         harness.wait_for(Link::connected);
         let status = harness.link.status();
         assert_eq!(status.kind, ControllerKind::OsrpTcp);
@@ -1928,7 +1935,7 @@ pub(crate) mod tests {
             },
             watchdog_ms: OSRP_WATCHDOG_MS,
         };
-        harness.link.want(wanted(&track));
+        harness.link.want(track.main_device().id, wanted(&track));
         harness.wait_for(|link| link.status().state == ControllerState::Failed);
         let status = harness.link.status();
         assert_eq!(status.error, Some(ControllerError::Unreachable));
@@ -1951,7 +1958,7 @@ pub(crate) mod tests {
             },
             watchdog_ms: OSRP_WATCHDOG_MS,
         };
-        harness.link.want(wanted(&track));
+        harness.link.want(track.main_device().id, wanted(&track));
         harness.until(|report| matches!(report, Report::Attached));
         harness.until(|report| matches!(report, Report::Changed));
         {
@@ -1993,7 +2000,7 @@ pub(crate) mod tests {
             watchdog_ms: OSRP_WATCHDOG_MS,
         };
         let link = Link::default();
-        link.want(wanted(&track));
+        link.want(track.main_device().id, wanted(&track));
         let status = link.status();
         assert_eq!(status.kind, ControllerKind::OsrpTcp);
         assert_eq!(status.uid.as_deref(), Some("7C1F"));
@@ -2010,7 +2017,7 @@ pub(crate) mod tests {
             port: "/dev/ttyACM1".into(),
             watchdog_ms: 3_250,
         };
-        harness.link.want(wanted(&track));
+        harness.link.want(track.main_device().id, wanted(&track));
         let fake = devices.recv_timeout(WAIT).unwrap();
         harness.wait_for(Link::connected);
         let status = harness.link.status();
@@ -2036,7 +2043,7 @@ pub(crate) mod tests {
             port: "small".into(),
             watchdog_ms: OSRP_WATCHDOG_MS,
         };
-        harness.link.want(wanted(&track));
+        harness.link.want(track.main_device().id, wanted(&track));
         harness.wait_for(|link| link.status().state == ControllerState::Failed);
         assert_eq!(harness.link.status().error, Some(ControllerError::Wiring));
     }
@@ -2158,7 +2165,6 @@ pub(crate) mod tests {
             let thread = thread::spawn(move || {
                 let target = Recorder(Mutex::new(sender), Mutex::new(None), thread_kept);
                 run(
-                    &DeviceId::main(),
                     &thread_link,
                     &target,
                     &thread_sim,
@@ -2210,6 +2216,31 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_link_names_the_wanted_device_by_its_track_profile_id() {
+        let link = Link::default();
+        let (id, _, generation) = link.current().unwrap();
+        assert_eq!(id, crate::devices::stand_in());
+        // The same controller under another id stays connected.
+        let sim = slotpilot_store::DeviceId::new("sim").unwrap();
+        link.want(sim, Wanted::Simulator(SimOptions::default()));
+        assert_eq!(
+            link.current().unwrap(),
+            (
+                sim,
+                Some(Wanted::Simulator(SimOptions::default())),
+                generation
+            )
+        );
+        assert!(link.connected());
+        // Another one is connected anew, under its id.
+        let track = legacy_due_track("/dev/ttyACM0");
+        link.want(due(), wanted(&track));
+        let (id, _, next) = link.current().unwrap();
+        assert_eq!((id, next), (due(), generation + 1));
+        assert!(!link.connected());
+    }
+
+    #[test]
     fn starts_with_the_simulator_and_reads_its_events() {
         let harness = Harness::new();
         assert!(matches!(harness.next(), Report::Attached));
@@ -2227,7 +2258,9 @@ pub(crate) mod tests {
     fn connects_the_legacy_due_and_passes_its_events_on() {
         let harness = Harness::new();
         harness.until(|report| matches!(report, Report::Changed));
-        harness.link.want(wanted(&legacy_due_track("/dev/ttyACM0")));
+        harness
+            .link
+            .want(due(), wanted(&legacy_due_track("/dev/ttyACM0")));
         assert_eq!(harness.link.status().state, ControllerState::Connecting);
         let board = harness.boards.recv_timeout(WAIT).unwrap();
         harness.until(|report| matches!(report, Report::Attached));
@@ -2252,7 +2285,10 @@ pub(crate) mod tests {
         ));
 
         // The simulator again.
-        harness.link.want(Wanted::Simulator(SimOptions::default()));
+        harness.link.want(
+            crate::devices::stand_in(),
+            Wanted::Simulator(SimOptions::default()),
+        );
         harness.until(|report| matches!(report, Report::Attached));
         harness.wait_for(Link::connected);
         assert!(harness.link.simulated());
@@ -2265,7 +2301,7 @@ pub(crate) mod tests {
         harness.until(|report| matches!(report, Report::Changed));
         let mut track = legacy_due_track("");
         track.main_device_mut().connection = ControllerChoice::LegacyUsbBox { box_number: None };
-        harness.link.want(wanted(&track));
+        harness.link.want(track.main_device().id, wanted(&track));
         // Without a number, the box's own shows once it is connected.
         assert_eq!(harness.link.status().box_number, None);
         let fake = boxes.recv_timeout(WAIT).unwrap();
@@ -2286,7 +2322,7 @@ pub(crate) mod tests {
         track.main_device_mut().connection = ControllerChoice::LegacyUsbBox {
             box_number: Some(2),
         };
-        harness.link.want(wanted(&track));
+        harness.link.want(track.main_device().id, wanted(&track));
         harness.wait_for(|link| link.status().state == ControllerState::Failed);
         let status = harness.link.status();
         assert_eq!(status.error, Some(ControllerError::NotFound));
@@ -2297,7 +2333,9 @@ pub(crate) mod tests {
     fn shows_why_a_controller_cannot_be_opened_and_tries_again() {
         let harness = Harness::new();
         harness.until(|report| matches!(report, Report::Changed));
-        harness.link.want(wanted(&legacy_due_track("missing")));
+        harness
+            .link
+            .want(due(), wanted(&legacy_due_track("missing")));
         harness.until(|report| matches!(report, Report::Changed));
         let status = harness.link.status();
         assert_eq!(status.state, ControllerState::Failed);
@@ -2312,7 +2350,9 @@ pub(crate) mod tests {
     fn reports_a_lost_connection_and_reconnects() {
         let harness = Harness::new();
         harness.until(|report| matches!(report, Report::Changed));
-        harness.link.want(wanted(&legacy_due_track("/dev/ttyACM0")));
+        harness
+            .link
+            .want(due(), wanted(&legacy_due_track("/dev/ttyACM0")));
         let board = harness.boards.recv_timeout(WAIT).unwrap();
         harness.wait_for(Link::connected);
         board.lock().unwrap().unplugged = true;
@@ -2332,7 +2372,9 @@ pub(crate) mod tests {
     fn a_connector_test_takes_the_port_until_it_is_over() {
         let harness = Harness::new();
         harness.until(|report| matches!(report, Report::Changed));
-        harness.link.want(wanted(&legacy_due_track("/dev/ttyACM0")));
+        harness
+            .link
+            .want(due(), wanted(&legacy_due_track("/dev/ttyACM0")));
         let board = harness.boards.recv_timeout(WAIT).unwrap();
         harness.wait_for(Link::connected);
 
@@ -2348,11 +2390,16 @@ pub(crate) mod tests {
             thread::sleep(Duration::from_millis(2));
         }
         // Another track chosen meanwhile waits for the end of the test.
-        harness.link.want(Wanted::Simulator(SimOptions::default()));
+        harness.link.want(
+            crate::devices::stand_in(),
+            Wanted::Simulator(SimOptions::default()),
+        );
         thread::sleep(Duration::from_millis(30));
         assert_eq!(harness.link.status().state, ControllerState::Testing);
 
-        harness.link.want(wanted(&legacy_due_track("/dev/ttyACM0")));
+        harness
+            .link
+            .want(due(), wanted(&legacy_due_track("/dev/ttyACM0")));
         harness.link.suspend(false);
         harness.boards.recv_timeout(WAIT).unwrap();
         harness.wait_for(Link::connected);
@@ -2364,7 +2411,7 @@ pub(crate) mod tests {
         harness.until(|report| matches!(report, Report::Changed));
         let mut track = legacy_due_track("/dev/ttyACM0");
         track.lanes[1].sensor = None;
-        harness.link.want(wanted(&track));
+        harness.link.want(track.main_device().id, wanted(&track));
         harness.until(|report| matches!(report, Report::Changed));
         let status = harness.link.status();
         assert_eq!(status.error, Some(ControllerError::Wiring));
@@ -2382,7 +2429,7 @@ pub(crate) mod tests {
             port: "/dev/ttyACM1".into(),
             watchdog_ms: 3_250,
         };
-        harness.link.want(wanted(&track));
+        harness.link.want(track.main_device().id, wanted(&track));
         let fake = devices.recv_timeout(WAIT).unwrap();
         harness.wait_for(Link::connected);
         assert!(harness.link.osrp().is_some());
@@ -2407,7 +2454,10 @@ pub(crate) mod tests {
         let (opener, devices) = fake_osrp_opener();
         let harness = Harness::with(opener, mpsc::channel().1);
         let fake = osrp_connected(&harness, &devices);
-        harness.link.want(Wanted::Simulator(SimOptions::default()));
+        harness.link.want(
+            crate::devices::stand_in(),
+            Wanted::Simulator(SimOptions::default()),
+        );
         harness.wait_for(|link| link.simulated() && link.connected());
         assert!(harness.link.osrp().is_none());
         session_ended(&fake);
@@ -2482,7 +2532,9 @@ pub(crate) mod tests {
             Some(kept),
         );
         harness.until(|report| matches!(report, Report::Changed));
-        harness.link.want(wanted(&osrp_track("/dev/ttyACM1")));
+        harness
+            .link
+            .want(due(), wanted(&osrp_track("/dev/ttyACM1")));
         harness.wait_for(Link::connected);
         assert_eq!(
             fake.lock()
@@ -2501,7 +2553,9 @@ pub(crate) mod tests {
             ("serial:/dev/ttyACM1", now)
         );
         // Another device wanted: the session is left with BYE and forgotten.
-        harness.link.want(wanted(&osrp_track("/dev/ttyACM2")));
+        harness
+            .link
+            .want(due(), wanted(&osrp_track("/dev/ttyACM2")));
         let until = Instant::now() + WAIT;
         while harness
             .kept
@@ -2529,7 +2583,9 @@ pub(crate) mod tests {
             Some(kept),
         );
         harness.until(|report| matches!(report, Report::Changed));
-        harness.link.want(wanted(&osrp_track("/dev/ttyACM1")));
+        harness
+            .link
+            .want(due(), wanted(&osrp_track("/dev/ttyACM1")));
         harness.wait_for(Link::connected);
         assert!(
             fake.lock()
@@ -2552,7 +2608,7 @@ pub(crate) mod tests {
             port: "/dev/ttyACM1".into(),
             watchdog_ms: 3_000,
         };
-        harness.link.want(wanted(&track));
+        harness.link.want(track.main_device().id, wanted(&track));
         harness.wait_for(Link::held_elsewhere);
         assert!(fake.lock().unwrap().received_starting("HELLO").is_empty());
         // Free again: the next try connects.
@@ -2570,7 +2626,7 @@ pub(crate) mod tests {
             port: "/dev/ttyACM1".into(),
             watchdog_ms: 3_000,
         };
-        harness.link.want(wanted(&track));
+        harness.link.want(track.main_device().id, wanted(&track));
         harness.until(|report| matches!(report, Report::Attached));
         harness.wait_for(Link::connected);
         // The wiring is edited: the same device is wanted with another
@@ -2579,7 +2635,7 @@ pub(crate) mod tests {
             port: "/dev/ttyACM1".into(),
             watchdog_ms: 4_000,
         };
-        harness.link.want(wanted(&track));
+        harness.link.want(track.main_device().id, wanted(&track));
         // Connected again in time, not refused as held by the old session.
         harness.wait_for(Link::connected);
         assert!(harness.link.osrp().is_some());

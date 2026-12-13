@@ -701,7 +701,9 @@ impl App {
         let (snapshot, events, results, journal, choices, devices, counting_down, waits) = {
             let mut session = self.session();
             // A track chosen or changed in setup may name another controller.
-            self.link.want(connector::wanted(session.track()));
+            let track = session.track();
+            self.link
+                .want(track.main_device().id, connector::wanted(track));
             (
                 session.snapshot(),
                 session.take_announcements(),
@@ -999,8 +1001,9 @@ impl App {
     /// Hands a track event of the main device to the race.
     #[cfg(test)]
     pub(crate) fn main_event(&self, event: TrackEvent) {
+        let device = self.session().track().main_device().id;
         self.track_event(DeviceEvent {
-            device: &DeviceId::main(),
+            device: &device,
             event,
         });
     }
@@ -1267,7 +1270,9 @@ impl Target for App {
         let info = controller.info();
         let track = {
             let mut session = self.session();
-            session.attach_device(device.clone(), controller);
+            if !session.attach_device(*device, controller) {
+                return;
+            }
             session.track().id.clone()
         };
         self.remember_pins(&info, Some(&track));
@@ -1531,13 +1536,18 @@ pub(crate) mod tests {
         profile_dir.create_defaults().unwrap();
         let profiles = profile_dir.load();
         let (sim, connection) = Simulator::new(SIMULATOR_LANES);
-        let devices = DeviceGroup::single(DeviceId::main(), connection.controller);
+        let devices = DeviceGroup::single(crate::devices::stand_in(), connection.controller);
         let session = Session::new(devices, profiles.tracks, profiles.races).unwrap();
         let roster = Roster::new(db, Photos::new(folder.path()));
         (
             App::new(session, sim, profile_dir, roster),
             connection.events,
         )
+    }
+
+    /// The id of the chosen track's main device.
+    fn main_id(app: &App) -> DeviceId {
+        app.session().track().main_device().id
     }
 
     /// A controller that names its pins, as an OSRP device does.
@@ -1583,14 +1593,14 @@ pub(crate) mod tests {
     fn the_pins_of_a_device_are_known_after_it_connected() {
         let (app, _events, _folder) = app();
         assert_eq!(app.known_pins(Some("standard"), None), None);
-        app.attach(&DeviceId::main(), Arc::new(NamedPins));
+        app.attach(&main_id(&app), Arc::new(NamedPins));
         let by_track = app.known_pins(Some("standard"), None).unwrap();
         assert_eq!(by_track.device_id, "F00D");
         assert_eq!(by_track.pins[0].label, "DI1");
         assert_eq!(app.known_pins(None, Some("F00D")), Some(by_track));
         assert_eq!(app.known_pins(None, Some("BEEF")), None);
         // The simulator names none and changes nothing.
-        app.attach(&DeviceId::main(), Simulator::new(2).1.controller);
+        app.attach(&main_id(&app), Simulator::new(2).1.controller);
         assert!(app.known_pins(Some("standard"), None).is_some());
     }
 
@@ -1611,7 +1621,7 @@ pub(crate) mod tests {
             max_missed: 3,
         };
         let usb_box = usbbox::start(fake, WiringConfig::new(vec![]), timing).unwrap();
-        app.attach(&DeviceId::main(), usb_box.controller.clone());
+        app.attach(&main_id(&app), usb_box.controller.clone());
         let known = app.known_pins(Some("standard"), None).unwrap();
         assert_eq!(known.device_id, "legacy-usb-box:3");
         assert_eq!(known.pins.len(), 12);
@@ -1639,7 +1649,7 @@ pub(crate) mod tests {
             due::Timing::default(),
         )
         .unwrap();
-        app.attach(&DeviceId::main(), legacy.controller.clone());
+        app.attach(&main_id(&app), legacy.controller.clone());
         let known = app.known_pins(Some("standard"), None).unwrap();
         assert_eq!(known.device_id, "legacy-due:/dev/ttyACM0");
         assert_eq!(known.pins.len(), 47);
@@ -1649,7 +1659,7 @@ pub(crate) mod tests {
     #[test]
     fn diagnostics_carry_the_names_of_the_pins() {
         let (app, _events, _folder) = app();
-        app.attach(&DeviceId::main(), Arc::new(NamedPins));
+        app.attach(&main_id(&app), Arc::new(NamedPins));
         let info = app.diagnostics().info.unwrap();
         assert_eq!(info.device_id.as_deref(), Some("F00D"));
         assert_eq!(info.pins[0].label, "DI1");
@@ -1776,7 +1786,6 @@ pub(crate) mod tests {
         let thread_app = app.clone();
         let thread = std::thread::spawn(move || {
             crate::connector::run(
-                &DeviceId::main(),
                 thread_app.link(),
                 &thread_app,
                 &sim,
@@ -2460,7 +2469,6 @@ pub(crate) mod tests {
         let thread_app = app.clone();
         let thread = std::thread::spawn(move || {
             crate::connector::run(
-                &DeviceId::main(),
                 thread_app.link(),
                 &thread_app,
                 &sim,

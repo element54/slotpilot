@@ -95,7 +95,7 @@ use crate::cli::Command;
 use crate::command_api::CommandState;
 use crate::connector_test::{ConnectorTest, TestTiming};
 use crate::controller_log::ControllerLog;
-use crate::devices::{DeviceGroup, DeviceId};
+use crate::devices::DeviceGroup;
 use crate::diag_api::DiagState;
 use crate::preset_api::PresetState;
 use crate::profile_api::ProfileState;
@@ -273,7 +273,7 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
     // until the one the chosen track names is connected.
     let (sim, connection) = Simulator::new(SIMULATOR_LANES);
     let session = Session::new(
-        DeviceGroup::single(DeviceId::main(), connection.controller.clone()),
+        DeviceGroup::single(devices::stand_in(), connection.controller.clone()),
         profiles.tracks,
         profiles.races,
     )
@@ -310,7 +310,6 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
         .name("controller".into())
         .spawn(move || {
             connector::run(
-                &DeviceId::main(),
                 link_app.link(),
                 &link_app,
                 &sim,
