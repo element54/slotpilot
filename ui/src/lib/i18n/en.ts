@@ -666,6 +666,17 @@ const en: Record<keyof typeof de, Message> = {
     '{device}: input {input} is not on the device (last seen {date}).',
   'profiles.occupancy.warning.output_missing':
     '{device}: output {output} is not on the device (last seen {date}).',
+  'profiles.occupancy.title': 'Pin use',
+  'profiles.occupancy.hint':
+    'What each pin of the devices is used for. Change it in the tabs of the tasks.',
+  'profiles.occupancy.device_pin': 'Device · pin',
+  'profiles.occupancy.pin': 'Pin',
+  'profiles.occupancy.use': 'Direction',
+  'profiles.occupancy.input': 'Input',
+  'profiles.occupancy.output': 'Output',
+  'profiles.occupancy.purposes': 'Used for',
+  'profiles.occupancy.twice': 'used twice',
+  'profiles.occupancy.unused': '{device}: not in use',
   'profiles.occupancy.sensor': 'Lane {lane}: start/finish sensor',
   'profiles.occupancy.power': 'Lane {lane}: power relay',
   'profiles.occupancy.chaos': 'Lane {lane}: chaos button',

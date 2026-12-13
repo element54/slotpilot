@@ -679,6 +679,17 @@ const de = {
     '{device}: Eingang {input} gibt es am Gerät nicht (zuletzt gesehen {date}).',
   'profiles.occupancy.warning.output_missing':
     '{device}: Ausgang {output} gibt es am Gerät nicht (zuletzt gesehen {date}).',
+  'profiles.occupancy.title': 'Belegung',
+  'profiles.occupancy.hint':
+    'Wofür jeder Pin der Geräte genutzt wird. Geändert wird in den Tabs der Aufgaben.',
+  'profiles.occupancy.device_pin': 'Gerät · Pin',
+  'profiles.occupancy.pin': 'Pin',
+  'profiles.occupancy.use': 'Richtung',
+  'profiles.occupancy.input': 'Eingang',
+  'profiles.occupancy.output': 'Ausgang',
+  'profiles.occupancy.purposes': 'Genutzt für',
+  'profiles.occupancy.twice': 'doppelt belegt',
+  'profiles.occupancy.unused': '{device}: nicht belegt',
   'profiles.occupancy.sensor': 'Spur {lane}: Sensor Start/Ziel',
   'profiles.occupancy.power': 'Spur {lane}: Fahrstrom-Relais',
   'profiles.occupancy.chaos': 'Spur {lane}: Chaos-Taster',

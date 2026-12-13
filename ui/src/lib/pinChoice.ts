@@ -105,6 +105,23 @@ export function devicePinOptions(
   });
 }
 
+/** How a field shows its pin: as the list does (`Due · E3`), by number
+ * for a pin the list does not offer (`Due · 7`), by the device's id for
+ * a device the form lacks; empty for no pin or text that names none. */
+export function devicePinFieldText(
+  form: Pick<TrackForm, 'devices'>,
+  options: DevicePinOption[],
+  pin: { device: string; number: number | null },
+): string {
+  const { device, number } = pin;
+  if (number === null || !Number.isInteger(number)) return '';
+  const offered = options.find((option) => option.device === device && option.number === number);
+  if (offered) return offered.text;
+  const found = form.devices.find((d) => d.id === device);
+  const name = found ? found.name.trim() || found.id : device;
+  return devicePinText(name, { number, label: null });
+}
+
 /** The device pins whose text holds every word typed (in any case; `·`
  * counts as a space) or whose number begins with what was typed; all of
  * them while nothing is typed. */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  devicePinFieldText,
   devicePinFromText,
   devicePinOptions,
   devicePinText,
@@ -207,5 +208,32 @@ describe('pins of every device', () => {
       device: 'box',
       number: NaN,
     });
+  });
+
+  it('show a field’s pin as the list does, with the device’s name', () => {
+    const options = devicePinOptions(form, seen, 'input');
+    const text = (device: string, number: number | null) =>
+      devicePinFieldText(form, options, { device, number });
+    expect(text('esp', 5)).toBe('ESP32 Kurve · DI2');
+    expect(text('box', 3)).toBe('Box · 3');
+    // Pins the list does not offer still show by number.
+    expect(text('simulator', 7)).toBe('Simulator · 7');
+    expect(text('esp', 99)).toBe('ESP32 Kurve · 99');
+    // A device the form lacks shows by its id.
+    expect(text('gone', 2)).toBe('gone · 2');
+    expect(text('esp', null)).toBe('');
+    expect(text('esp', NaN)).toBe('');
+  });
+
+  it('read back from the text they show', () => {
+    const options = devicePinOptions(form, seen, 'input');
+    for (const pin of [
+      { device: 'esp', number: 40 },
+      { device: 'box', number: 16 },
+      { device: 'simulator', number: 2 },
+    ]) {
+      const shown = devicePinFieldText(form, options, pin);
+      expect(devicePinFromText(shown, form, options, 'esp')).toEqual(pin);
+    }
   });
 });
