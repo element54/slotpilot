@@ -409,7 +409,7 @@ struct GivePenalty {
     #[serde(default)]
     driver: Option<i64>,
     /// What it takes: a time above 0, laps above 0, a stop-and-go with a
-    /// replacement time of 0 or more (times in milliseconds), or
+    /// replacement time above 0 (times in milliseconds), or
     /// disqualification.
     penalty: ResultPenaltyKind,
     /// What it is for, e.g. the name of the catalog entry.
@@ -487,12 +487,7 @@ async fn give_penalty(
     let Ok(Json(body)) = body else {
         return Err(ApiError::Code(ErrorCode::BadRequest));
     };
-    let nothing = match body.penalty {
-        ResultPenaltyKind::Time { time_ms } => time_ms == 0,
-        ResultPenaltyKind::Laps { laps } => laps == 0,
-        ResultPenaltyKind::StopAndGo { .. } | ResultPenaltyKind::Disqualified {} => false,
-    };
-    if nothing {
+    if body.penalty.is_nothing() {
         return Err(ApiError::Code(ErrorCode::BadRequest));
     }
     let name = body
@@ -1226,6 +1221,22 @@ mod tests {
             )
             .await;
         assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        // The result schema takes a replacement only above 0, like the
+        // race profile's `replacement_s`.
+        let zero = json!({"kind": "stop_and_go", "replacement_ms": 0});
+        let reply = f
+            .post(
+                &path,
+                true,
+                json!({"lane": 1, "driver": 7, "penalty": zero}),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        let saved = f
+            .call(Method::GET, &format!("/api/results/{id}"), false)
+            .await;
+        // Nothing given: the result keeps no penalties.
+        assert_eq!(saved.json()["result"]["penalties"], Value::Null);
         let reply = f
             .post(
                 "/api/results/99/penalties",

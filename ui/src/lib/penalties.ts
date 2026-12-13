@@ -123,18 +123,28 @@ export function resultPenaltyFromInput(
   return penalty === null ? null : resultPenaltyOf(penalty, replacementS);
 }
 
+/** A stop-and-go's replacement of `seconds` (as typed) in whole
+ * milliseconds; `null` unless above 0, as the race profile's
+ * `replacement_s` and the result schema's `replacement_ms` require (one
+ * not served would otherwise cost nothing). */
+export function replacementMs(seconds: number): number | null {
+  if (!Number.isFinite(seconds)) return null;
+  const ms = Math.round(seconds * 1000);
+  return ms >= 1 ? ms : null;
+}
+
 /** `penalty` for a saved result: a stop-and-go can no longer be served
  * and is replaced at once by `replacementS` seconds; `null` for a
- * replacement that is no number of seconds. */
+ * replacement that is not above 0 (see `replacementMs`). */
 export function resultPenaltyOf(penalty: Penalty, replacementS: number): ResultPenaltyKind | null {
   switch (penalty.kind) {
     case 'time':
     case 'laps':
       return penalty;
-    case 'stop_and_go':
-      return Number.isFinite(replacementS) && replacementS >= 0
-        ? { kind: 'stop_and_go', replacement_ms: Math.round(replacementS * 1000) }
-        : null;
+    case 'stop_and_go': {
+      const replacement_ms = replacementMs(replacementS);
+      return replacement_ms === null ? null : { kind: 'stop_and_go', replacement_ms };
+    }
     case 'disqualified':
       return { kind: 'disqualified' };
   }

@@ -7,6 +7,7 @@ import {
   penaltyKindsFor,
   penaltyText,
   catalogOf,
+  replacementMs,
   replacementOf,
   resultPenaltyFromInput,
   resultPenaltyKinds,
@@ -170,6 +171,27 @@ describe('resultPenaltyOf', () => {
       replacement_ms: 2_345,
     });
     expect(resultPenaltyOf({ kind: 'stop_and_go' }, -1)).toBeNull();
+  });
+
+  it('refuses a stop-and-go whose replacement is not above 0, as the result schema does', () => {
+    expect(resultPenaltyOf({ kind: 'stop_and_go' }, 0)).toBeNull();
+    // Rounds to 0 ms.
+    expect(resultPenaltyOf({ kind: 'stop_and_go' }, 0.0004)).toBeNull();
+    expect(resultPenaltyOf({ kind: 'stop_and_go' }, 0.001)).toEqual({
+      kind: 'stop_and_go',
+      replacement_ms: 1,
+    });
+  });
+});
+
+describe('replacementMs', () => {
+  it('takes seconds above 0 in whole milliseconds, as the race profile does', () => {
+    expect(replacementMs(20)).toBe(20_000);
+    expect(replacementMs(0.1 + 0.2)).toBe(300);
+    expect(replacementMs(0)).toBeNull();
+    expect(replacementMs(-5)).toBeNull();
+    expect(replacementMs(Number.NaN)).toBeNull();
+    expect(replacementMs(Number.POSITIVE_INFINITY)).toBeNull();
   });
 });
 

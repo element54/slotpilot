@@ -3,7 +3,7 @@
   // freely. Race control (PenaltyPanel) and saved results use it alike.
   import { confirmDialog } from './lib/confirm';
   import type { MessageKey, Params } from './lib/i18n';
-  import { penaltyFromInput, penaltyText, type PenaltyKind } from './lib/penalties';
+  import { penaltyFromInput, penaltyText, replacementMs, type PenaltyKind } from './lib/penalties';
   import type { Penalty } from './lib/protocol';
   import Gavel from '@lucide/svelte/icons/gavel';
 
@@ -42,7 +42,13 @@
     if (!kinds.includes(kind)) kind = kinds[0] ?? 'disqualified';
   });
 
-  const free = $derived(penaltyFromInput(kind, value));
+  /** A stop-and-go needs a replacement above 0 in a saved result. */
+  const replacementOk = $derived(replacement === undefined || replacementMs(replacement) !== null);
+  const givable = (penalty: Penalty) => penalty.kind !== 'stop_and_go' || replacementOk;
+  const free = $derived.by(() => {
+    const penalty = penaltyFromInput(kind, value);
+    return penalty !== null && givable(penalty) ? penalty : null;
+  });
   const allowed = $derived(catalog.filter((named) => kinds.includes(named.penalty.kind)));
 
   async function give(penalty: Penalty, name: string | null) {
@@ -79,7 +85,7 @@
       {#each allowed as named, index (index)}
         <button
           type="button"
-          disabled={target === null}
+          disabled={target === null || !givable(named.penalty)}
           title={penaltyText(named.penalty, t)}
           onclick={() => give(named.penalty, named.name)}
         >
@@ -107,7 +113,13 @@
     {:else if kind === 'stop_and_go' && replacement !== undefined}
       <label class="amount">
         <span>{t('results.penalty_replacement')}</span>
-        <input type="number" min="0" step="0.1" bind:value={replacement} />
+        <input
+          type="number"
+          min="0.1"
+          step="0.1"
+          aria-invalid={!replacementOk}
+          bind:value={replacement}
+        />
         <span>{t('penalties.unit_seconds')}</span>
       </label>
     {/if}

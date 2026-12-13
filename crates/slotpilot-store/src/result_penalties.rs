@@ -26,6 +26,21 @@ pub enum ResultPenaltyKind {
     Disqualified {},
 }
 
+impl ResultPenaltyKind {
+    /// Whether it takes nothing, which the result schema refuses: a time,
+    /// laps or a stop-and-go's replacement of 0. A stop-and-go needs a
+    /// replacement above 0 as the race profile's `replacement_s` does, or
+    /// one not served would cost nothing.
+    pub fn is_nothing(self) -> bool {
+        match self {
+            Self::Time { time_ms } => time_ms == 0,
+            Self::Laps { laps } => laps == 0,
+            Self::StopAndGo { replacement_ms } => replacement_ms == 0,
+            Self::Disqualified {} => false,
+        }
+    }
+}
+
 /// Where a penalty stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema), schema(as = PenaltyStatus))]
@@ -342,6 +357,26 @@ fn round_ms(seconds: f64) -> f64 {
 mod tests {
     use super::*;
     use crate::results::tests::sample;
+
+    #[test]
+    fn a_penalty_of_nothing_is_one_without_time_laps_or_replacement() {
+        use ResultPenaltyKind::*;
+        for nothing in [
+            Time { time_ms: 0 },
+            Laps { laps: 0 },
+            StopAndGo { replacement_ms: 0 },
+        ] {
+            assert!(nothing.is_nothing(), "{nothing:?}");
+        }
+        for something in [
+            Time { time_ms: 1 },
+            Laps { laps: 1 },
+            StopAndGo { replacement_ms: 1 },
+            Disqualified {},
+        ] {
+            assert!(!something.is_nothing(), "{something:?}");
+        }
+    }
 
     /// The sample's second entry: lane 1, no driver.
     const SECOND: PenaltyTarget = PenaltyTarget {

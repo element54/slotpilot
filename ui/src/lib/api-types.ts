@@ -3677,7 +3677,7 @@ export interface components {
       name?: string | null;
       /**
        * @description What it takes: a time above 0, laps above 0, a stop-and-go with a
-       *     replacement time of 0 or more (times in milliseconds), or
+       *     replacement time above 0 (times in milliseconds), or
        *     disqualification.
        */
       penalty: components['schemas']['ResultPenaltyKind'];

@@ -3851,7 +3851,7 @@
           },
           "penalty": {
             "$ref": "#/components/schemas/ResultPenaltyKind",
-            "description": "What it takes: a time above 0, laps above 0, a stop-and-go with a\nreplacement time of 0 or more (times in milliseconds), or\ndisqualification."
+            "description": "What it takes: a time above 0, laps above 0, a stop-and-go with a\nreplacement time above 0 (times in milliseconds), or\ndisqualification."
           }
         },
         "required": [
