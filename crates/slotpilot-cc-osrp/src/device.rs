@@ -34,7 +34,7 @@ use slotpilot_cc_wiring::{
 use slotpilot_core::Timestamp;
 
 use crate::auth::{self, Action, Key};
-use crate::cfg::cfg_id;
+use crate::cfg::{DEFAULT_WATCHDOG_MS, MAX_WATCHDOG_MS, MIN_WATCHDOG_MS, cfg_id};
 use crate::line::{Kind, Line, LineError, MAX_LINE};
 use crate::message::{
     Command, Event, FromDevice, Hello, Info, MAJOR, MAX_PIN, Pin, Pull, Reply, field, level_line,
@@ -49,11 +49,6 @@ pub const BAUD_RATE: u32 = 115_200;
 pub const SENSOR_DEBOUNCE_US: u32 = 500;
 /// Debounce of chaos buttons and switches, in µs.
 pub const BUTTON_DEBOUNCE_US: u32 = 20_000;
-/// The shortest watchdog time a device takes, in ms.
-pub const MIN_WATCHDOG_MS: u32 = 1_500;
-/// The longest watchdog time, in ms: a device takes no longer one, so
-/// its watchdog strikes before its session expires (section 4.6).
-pub const MAX_WATCHDOG_MS: u32 = 60_000;
 /// How long the host waits after the device entered the safe state before
 /// it sets the outputs again, so the race can stop first.
 const SAFE_SETTLE: Duration = Duration::from_millis(500);
@@ -97,7 +92,7 @@ impl Default for Timing {
             keepalive: Duration::from_millis(500),
             release_after: Duration::from_secs(1),
             resume_within: Duration::from_secs(5),
-            watchdog: Duration::from_secs(2),
+            watchdog: Duration::from_millis(u64::from(DEFAULT_WATCHDOG_MS)),
         }
     }
 }

@@ -78,7 +78,9 @@ export const REFUEL_KINDS: readonly RefuelKind[] = ['start_finish', 'sensor', 'z
 export type ControllerFile = NonNullable<TrackFile['controller']>;
 
 /** An OSRP device's watchdog time unless the track profile says
- * otherwise, and the range it may have, in seconds. */
+ * otherwise, and the range it may have, in seconds: those of the store
+ * (Rust, `OSRP_WATCHDOG_MS` and `OSRP_WATCHDOG_RANGE`), tested against
+ * the track schema's `osrpWatchdog`. */
 export const OSRP_WATCHDOG_S = 2;
 export const OSRP_WATCHDOG_MIN_S = 1.5;
 export const OSRP_WATCHDOG_MAX_S = 60;

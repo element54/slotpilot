@@ -1266,12 +1266,27 @@ pub(crate) mod tests {
     use slotpilot_cc_legacy::usbbox;
     use slotpilot_cc_legacy::usbbox::fake::{FakeBox, FakeBoxState};
     use slotpilot_store::{
-        ChaosInput, Grid, LaneProfile, OSRP_WATCHDOG_MS, SimulatorOptions, StartLightWiring,
+        ChaosInput, Grid, LaneProfile, OSRP_WATCHDOG_MS, OSRP_WATCHDOG_RANGE, SimulatorOptions,
+        StartLightWiring,
     };
 
     use super::*;
 
     const WAIT: Duration = Duration::from_secs(3);
+
+    #[test]
+    fn track_profiles_take_the_watchdog_times_osrp_devices_take() {
+        // The store cannot depend on the connector, so it keeps its own.
+        assert_eq!(OSRP_WATCHDOG_MS, osrp::cfg::DEFAULT_WATCHDOG_MS);
+        assert_eq!(
+            OSRP_WATCHDOG_RANGE,
+            osrp::cfg::MIN_WATCHDOG_MS..=osrp::cfg::MAX_WATCHDOG_MS
+        );
+        assert_eq!(
+            osrp_timing(None).watchdog,
+            Duration::from_millis(u64::from(OSRP_WATCHDOG_MS))
+        );
+    }
 
     /// What the connection thread reported, in order.
     #[derive(Debug)]

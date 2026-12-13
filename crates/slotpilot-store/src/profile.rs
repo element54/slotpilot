@@ -220,19 +220,29 @@ pub enum ControllerChoice {
 pub const OSRP_TCP_PORT: u16 = 7350;
 
 /// How long an OSRP device waits without a word from the service before
-/// it cuts the track power, unless the track profile says otherwise.
+/// it cuts the track power, unless the track profile says otherwise. The
+/// same as `slotpilot_cc_osrp::cfg::DEFAULT_WATCHDOG_MS`, which this crate
+/// cannot depend on (the server tests that they agree); the track schema
+/// and the UI are tested against this one and the range below.
 pub const OSRP_WATCHDOG_MS: u32 = 2_000;
 
-/// The watchdog times a track profile may choose, in ms: OSRP devices take
-/// no less than 1.5 s.
-const OSRP_WATCHDOG_RANGE: std::ops::RangeInclusive<u32> = 1_500..=60_000;
+/// The watchdog times a track profile may choose, in ms: those an OSRP
+/// device takes (`MIN_WATCHDOG_MS` and `MAX_WATCHDOG_MS` of
+/// `slotpilot_cc_osrp::cfg`).
+pub const OSRP_WATCHDOG_RANGE: std::ops::RangeInclusive<u32> = 1_500..=60_000;
 
 /// The watchdog time of a track profile's `watchdog_s`, in whole ms.
 fn osrp_watchdog(seconds: Option<f64>) -> Result<u32, String> {
     let Some(seconds) = seconds else {
         return Ok(OSRP_WATCHDOG_MS);
     };
-    let wrong = || "the watchdog time must be 1.5 to 60 s".to_owned();
+    let wrong = || {
+        format!(
+            "the watchdog time must be {} to {} s",
+            f64::from(*OSRP_WATCHDOG_RANGE.start()) / 1000.0,
+            f64::from(*OSRP_WATCHDOG_RANGE.end()) / 1000.0
+        )
+    };
     let ms = (seconds * 1000.0).round();
     if !ms.is_finite() || !(0.0..=f64::from(u32::MAX)).contains(&ms) {
         return Err(wrong());

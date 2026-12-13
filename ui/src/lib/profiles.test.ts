@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import trackSchema from '../../../schemas/slotpilot.track.v1.schema.json';
 import {
   MAX_LANES,
+  OSRP_WATCHDOG_MAX_S,
+  OSRP_WATCHDOG_MIN_S,
+  OSRP_WATCHDOG_S,
   addChaosButton,
   addLane,
   addTimingPoint,
@@ -261,6 +265,14 @@ describe('track wiring', () => {
     form.lanes[0].power.number = 1;
     form.lanes[0].sensor.number = 65;
     expect(trackProblems(form)).toHaveLength(1);
+  });
+
+  it('takes the watchdog times the track schema states, as the service has them', () => {
+    expect(trackSchema.$defs.osrpWatchdog).toMatchObject({
+      default: OSRP_WATCHDOG_S,
+      minimum: OSRP_WATCHDOG_MIN_S,
+      maximum: OSRP_WATCHDOG_MAX_S,
+    });
   });
 
   it('reads and writes the watchdog time of an OSRP device', () => {

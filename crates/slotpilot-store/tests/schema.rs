@@ -10,7 +10,9 @@
 use std::fs;
 
 use serde_json::{Value, json};
-use slotpilot_store::{OSRP_TCP_PORT, ProfileDir, RaceProfile, TrackProfile};
+use slotpilot_store::{
+    OSRP_TCP_PORT, OSRP_WATCHDOG_MS, OSRP_WATCHDOG_RANGE, ProfileDir, RaceProfile, TrackProfile,
+};
 
 const TRACK_SCHEMA: &str = include_str!("../../../schemas/slotpilot.track.v1.schema.json");
 const RACE_SCHEMA: &str = include_str!("../../../schemas/slotpilot.race.v1.schema.json");
@@ -1681,4 +1683,18 @@ fn the_track_schema_states_the_usual_osrp_port() {
         at_address["properties"]["port"]["default"],
         json!(OSRP_TCP_PORT)
     );
+}
+
+#[test]
+fn the_track_schema_states_the_parsers_osrp_watchdog() {
+    let schema: Value = serde_json::from_str(TRACK_SCHEMA).unwrap();
+    let watchdog = &schema["$defs"]["osrpWatchdog"];
+    let seconds = |ms: u32| json!(f64::from(ms) / 1000.0);
+    for (key, ms) in [
+        ("default", OSRP_WATCHDOG_MS),
+        ("minimum", *OSRP_WATCHDOG_RANGE.start()),
+        ("maximum", *OSRP_WATCHDOG_RANGE.end()),
+    ] {
+        assert_eq!(watchdog[key].as_f64(), seconds(ms).as_f64(), "{key}");
+    }
 }

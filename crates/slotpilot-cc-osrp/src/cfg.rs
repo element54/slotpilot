@@ -9,7 +9,15 @@ use std::collections::BTreeMap;
 use sha2::{Digest, Sha256};
 
 /// The watchdog time a device has unless configured otherwise, in ms.
-pub const DEFAULT_WATCHDOG_MS: u32 = 2000;
+/// These three are the protocol's; the store keeps the same for track
+/// profiles (`OSRP_WATCHDOG_MS`, `OSRP_WATCHDOG_RANGE`), which cannot
+/// depend on this crate, and the server tests that they agree.
+pub const DEFAULT_WATCHDOG_MS: u32 = 2_000;
+/// The shortest watchdog time a device takes, in ms.
+pub const MIN_WATCHDOG_MS: u32 = 1_500;
+/// The longest watchdog time, in ms: a device takes no longer one, so
+/// its watchdog strikes before its session expires (section 4.6).
+pub const MAX_WATCHDOG_MS: u32 = 60_000;
 
 /// The id of the configuration whose lines are `lines`, each the words of
 /// a configuration line after `CFG` (e.g. `["IN", "4", "pull=up"]`), in

@@ -5723,7 +5723,10 @@ export interface components {
     };
     /** @enum {unknown} */
     TrackProfileLevel: 'low' | 'high';
-    /** @description Seconds without a word from SlotPilot before the OSRP device cuts the track power; sent to the device, so both use the same. A break shorter than it does not interrupt a race; a longer one pauses it from the cut on. Default 2, 1.5 to 60; whole milliseconds count. */
+    /**
+     * @description Seconds without a word from SlotPilot before the OSRP device cuts the track power; sent to the device, so both use the same. A break shorter than it does not interrupt a race; a longer one pauses it from the cut on. Default 2, 1.5 to 60; whole milliseconds count.
+     * @default 2
+     */
     TrackProfileOsrpWatchdog: number;
     TrackProfileOutput: {
       /** @description The level that switches the load on. */
