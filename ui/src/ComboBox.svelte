@@ -32,6 +32,10 @@
     ariaLabel?: string;
     placeholder?: string;
     disabled?: boolean;
+    /** Whether what was typed is wrong (marked like any invalid field). */
+    invalid?: boolean;
+    /** The id of a text describing the field, e.g. what is wrong with it. */
+    describedBy?: string;
     /** Names or free text, not codes: the page's own font instead of
      * monospace (always so with `pick`). */
     prose?: boolean;
@@ -69,6 +73,8 @@
     ariaLabel,
     placeholder,
     disabled = false,
+    invalid = false,
+    describedBy,
     prose = false,
     hasList = true,
     filters = false,
@@ -223,6 +229,8 @@
       {placeholder}
       {disabled}
       aria-label={ariaLabel}
+      aria-invalid={invalid || undefined}
+      aria-describedby={describedBy}
       spellcheck="false"
       autocomplete="off"
       role="combobox"

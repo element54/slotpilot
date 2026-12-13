@@ -308,6 +308,10 @@ a.button.primary {
   font-family: var(--font-mono);
 }
 
+.combo-field input[aria-invalid='true'] {
+  border-color: var(--button-danger);
+}
+
 .combo-list {
   position: fixed;
   z-index: 50;
@@ -454,7 +458,8 @@ code {
   gap: 12px;
 }
 
-.form label {
+.form label,
+.form .combo-labelled {
   flex: 1;
   min-width: 0;
 }

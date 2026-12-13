@@ -5,7 +5,7 @@
   import ComboBox from './ComboBox.svelte';
   import DataTable from './DataTable.svelte';
   import ScaleInput from './ScaleInput.svelte';
-  import { formatScale } from './lib/scale';
+  import { formatScale, scaleProblem } from './lib/scale';
   import { carClasses, carMakers, carModels, matchingValues } from './lib/carChoice';
   import type { ComboOption } from './lib/combo';
   import {
@@ -85,6 +85,8 @@
 
   let editingCar = $state<number | null>(null);
   let car = $state<CarInput>(emptyCar());
+  /** Whether saving the car was tried, so its scale's problem shows. */
+  let carTried = $state(false);
 
   /** What the car form suggests for maker and class: the values the cars
    * already use (the models follow the maker typed, in the field). */
@@ -297,6 +299,7 @@
   /** Fills the car form with `existing` (`null`: a new car). */
   function fillCar(existing: Car | null) {
     editingCar = existing?.id ?? null;
+    carTried = false;
     if (existing === null) {
       car = emptyCar();
     } else {
@@ -319,6 +322,9 @@
 
   async function saveCar(event: SubmitEvent) {
     event.preventDefault();
+    carTried = true;
+    // A scale that is not valid would go as `null` (NaN in JSON) and be lost.
+    if (scaleProblem(car.scale)) return;
     const input = cleanCar(car);
     const id = editingCar;
     const saved = await change(() =>
@@ -563,10 +569,17 @@
       </label>
     </div>
     <div class="pair">
-      <label>
-        <span>{t('car.scale')}</span>
-        <ScaleInput {t} id="car-scale" bind:value={car.scale} {cars} placeholder="1:32" />
-      </label>
+      <div class="combo-labelled">
+        <label for="car-scale">{t('car.scale')}</label>
+        <ScaleInput
+          {t}
+          id="car-scale"
+          bind:value={car.scale}
+          {cars}
+          placeholder="1:32"
+          checked={carTried}
+        />
+      </div>
       <label>
         <span>{t('car.class')}</span>
         <ComboBox

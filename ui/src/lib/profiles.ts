@@ -8,7 +8,7 @@ import type { components } from './api-types';
 import type { MessageKey, Params } from './i18n';
 import { controllerFile, hasPort, validBoxNumber } from './controllerConnection';
 import { isOsrp, validHost, validTcpPort, validUid } from './osrp';
-import { MAX_SCALE, validScale } from './scale';
+import { scaleProblem } from './scale';
 
 export const MAX_LANES = 16;
 /** The most lanes a track the simulator runs can have, as many as it offers
@@ -1490,9 +1490,8 @@ function lengthProblem(mode: 'laps' | 'time', laps: NumberField, durationMin: Nu
 export function raceProblems(form: RaceForm): Problem[] {
   const problems: Problem[] = [];
   if (!form.name.trim()) problems.push({ key: 'profiles.problem.name' });
-  if (form.scale !== null && !validScale(form.scale)) {
-    problems.push({ key: 'profiles.problem.scale', params: { max: MAX_SCALE } });
-  }
+  const scale = scaleProblem(form.scale);
+  if (scale) problems.push(scale);
   if (lengthProblem(form.mode, form.laps, form.durationMin)) {
     problems.push({
       key: form.mode === 'laps' ? 'profiles.problem.laps' : 'profiles.problem.duration',

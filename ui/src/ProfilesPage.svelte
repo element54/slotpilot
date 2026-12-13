@@ -1111,16 +1111,17 @@
             <span>{t('profiles.name')}</span>
             <input bind:value={race.name} autocomplete="off" />
           </label>
-          <label>
-            <span>{t('profiles.scale')}</span>
+          <div class="combo-labelled">
+            <label for="race-scale">{t('profiles.scale')}</label>
             <ScaleInput
               {t}
               id="race-scale"
               bind:value={race.scale}
               placeholder={t('profiles.scale_hint')}
               loadCars={() => api.cars()}
+              checked={raceTried}
             />
-          </label>
+          </div>
         {:else if raceTab === 'race'}
           <fieldset>
             <legend>{t('kind.race')}</legend>

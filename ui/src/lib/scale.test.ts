@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatScale, offeredScales, scaleFromText, validScale } from './scale';
+import { formatScale, offeredScales, scaleFromText, scaleProblem, validScale } from './scale';
 
 describe('scale', () => {
   it('accepts whole denominators from 1 to 1000', () => {
@@ -9,6 +9,29 @@ describe('scale', () => {
 
   it('is written as 1:n', () => {
     expect(formatScale(32)).toBe('1:32');
+  });
+});
+
+describe('scaleProblem', () => {
+  const problem = { key: 'scale.invalid', params: { max: 1000 } };
+
+  it('accepts no scale and whole ones from 1 to 1000', () => {
+    for (const scale of [null, 1, 32, 1000]) expect(scaleProblem(scale)).toBeNull();
+  });
+
+  it('rejects the rest, text that is no number too', () => {
+    for (const scale of [0, -32, 1001, 24.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(scaleProblem(scale)).toEqual(problem);
+    }
+  });
+
+  it('judges what is typed: 32 and 1:32, empty, or else a problem', () => {
+    expect(scaleProblem(scaleFromText('32'))).toBeNull();
+    expect(scaleProblem(scaleFromText('1:32'))).toBeNull();
+    expect(scaleProblem(scaleFromText(''))).toBeNull();
+    for (const text of ['abc', '1:', '32a', '1:0', '1:2000', '24.5']) {
+      expect(scaleProblem(scaleFromText(text))).toEqual(problem);
+    }
   });
 });
 

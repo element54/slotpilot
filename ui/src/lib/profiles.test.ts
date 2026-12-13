@@ -537,11 +537,9 @@ describe('race profiles', () => {
 
   it('need a whole scale from 1 to 1000', () => {
     const form = raceFormFrom(raceFile);
-    for (const scale of [0, 1001, 24.5]) {
+    for (const scale of [0, 1001, 24.5, Number.NaN]) {
       form.scale = scale;
-      expect(raceProblems(form)).toEqual([
-        { key: 'profiles.problem.scale', params: { max: 1000 } },
-      ]);
+      expect(raceProblems(form)).toEqual([{ key: 'scale.invalid', params: { max: 1000 } }]);
     }
     form.scale = 43;
     expect(raceProblems(form)).toEqual([]);
