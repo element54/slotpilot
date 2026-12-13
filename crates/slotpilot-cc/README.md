@@ -43,7 +43,10 @@ connection to each, through its connector, with that device's wiring: every
 lane of the track, with only the pins on that device (a lane may have no
 start/finish sensor there). Track power, drive and start lights go to every
 device, and each switches what is wired to it. The main device's clock is
-the race clock; events of the others count, for now, as of their arrival.
+the race clock; the others' times are put on it through the host's clock,
+matched from the clock samples of both devices (below). Until a device's
+clock is matched, or if it gives no samples, its events count as of their
+arrival, so a device that may carry lap sensors should give samples.
 
 A controller that can be asked for its time helps to match its clock to
 the host's: `clock_sample` hands out the narrowest `ClockSample` taken since

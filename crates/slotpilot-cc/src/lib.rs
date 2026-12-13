@@ -26,7 +26,9 @@
 //! devices), with only the pins on that device, so a lane may have no
 //! start/finish sensor there. A connector only ever sees its own device.
 //! The track profile names one main device, whose clock is the race clock;
-//! events of the others count, for now, as of when they arrive.
+//! the times of the others' events are put on it through the host's clock,
+//! matched from clock samples (see below), and count as of when they
+//! arrive until then, or for good from a device that gives none.
 //! [`Controller::set_power`], [`Controller::set_drive`] and
 //! [`Controller::set_lights`] go to every device, and each switches what is
 //! wired to it.
