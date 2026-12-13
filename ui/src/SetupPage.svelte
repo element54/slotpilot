@@ -4,16 +4,12 @@
   import AuthForm from './AuthForm.svelte';
   import Logo from './Logo.svelte';
   import { Api } from './lib/api';
-  import { detectLanguage, translate, type MessageKey, type Params } from './lib/i18n';
-  import { initialTheme } from './lib/theme';
+  import { translate, type MessageKey, type Params } from './lib/i18n';
+  import { browserLanguage, browserTheme, showPageIn } from './lib/look';
 
   const api = new Api();
-  const language = detectLanguage(localStorage.getItem('language'), navigator.languages);
-  document.documentElement.lang = language;
-  document.documentElement.dataset.theme = initialTheme(
-    localStorage.getItem('theme'),
-    window.matchMedia('(prefers-color-scheme: dark)').matches,
-  );
+  const language = browserLanguage();
+  showPageIn(language, browserTheme());
 
   const t = (key: MessageKey, params?: Params) => translate(language, key, params);
 </script>

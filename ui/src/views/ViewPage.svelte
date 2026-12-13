@@ -13,13 +13,8 @@
   import { announcementText } from '../lib/announcements';
   import { Api, voicesFor, type Me } from '../lib/api';
   import { Connection, serviceUrl } from '../lib/connection.svelte';
-  import {
-    detectLanguage,
-    translate,
-    type Language,
-    type MessageKey,
-    type Params,
-  } from '../lib/i18n';
+  import { translate, type Language, type MessageKey, type Params } from '../lib/i18n';
+  import { browserLanguage, browserTheme, showPageIn } from '../lib/look';
   import { laneLabel, laneSpokenLabel } from '../lib/lanes';
   import { roleOf } from '../lib/permissions';
   import type { Announcement, StartLights } from '../lib/protocol';
@@ -36,7 +31,7 @@
   } from '../lib/speech';
   import { isCountingDown, lightsSize, lightsTone } from '../lib/startLights';
   import { lightsBeep, toneClip } from '../lib/tones';
-  import { initialTheme, type Theme } from '../lib/theme';
+  import type { Theme } from '../lib/theme';
   import { appendLog, isForLanes, startsAnew, type LogEntry } from '../lib/views/events';
   import { PHONE_LANES_KEY, phoneButtons, phoneLanes, rememberedLanes } from '../lib/views/phone';
   import { toggleLane, viewUrl, type Design, type ViewSettings } from '../lib/views/route';
@@ -78,20 +73,9 @@
     if (design !== settings.design) change({ design });
   }
 
-  const language = $derived(
-    settings.language ?? detectLanguage(localStorage.getItem('language'), navigator.languages),
-  );
-  const theme = $derived(
-    settings.theme ??
-      initialTheme(
-        localStorage.getItem('theme'),
-        window.matchMedia('(prefers-color-scheme: dark)').matches,
-      ),
-  );
-  $effect(() => {
-    document.documentElement.lang = language;
-    document.documentElement.dataset.theme = theme;
-  });
+  const language = $derived(settings.language ?? browserLanguage());
+  const theme = $derived(settings.theme ?? browserTheme());
+  $effect(() => showPageIn(language, theme));
 
   const t = (key: MessageKey, params?: Params) => translate(language, key, params);
 

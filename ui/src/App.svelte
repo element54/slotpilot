@@ -45,13 +45,8 @@
   import StartLightsPanel from './StartLightsPanel.svelte';
   import { Connection, serviceUrl } from './lib/connection.svelte';
   import { formatLapTime, formatRaceClock, formatWhen } from './lib/format';
-  import {
-    detectLanguage,
-    translate,
-    type Language,
-    type MessageKey,
-    type Params,
-  } from './lib/i18n';
+  import { translate, type Language, type MessageKey, type Params } from './lib/i18n';
+  import { browserLanguage, browserTheme } from './lib/look';
   import { laneLabel, laneName } from './lib/lanes';
   import { penaltyBadges } from './lib/penalties';
   import { pitBadge } from './lib/pits';
@@ -78,7 +73,7 @@
     type SessionKind,
     type Snapshot,
   } from './lib/protocol';
-  import { initialTheme, type Theme } from './lib/theme';
+  import type { Theme } from './lib/theme';
   import { displayName } from './lib/probe';
   import { CHOOSER_URL } from './lib/views/route';
 
@@ -225,15 +220,8 @@
     if (connection.error === 'unauthorized') void refreshLogin();
   });
 
-  let language = $state<Language>(
-    detectLanguage(localStorage.getItem('language'), navigator.languages),
-  );
-  let theme = $state<Theme>(
-    initialTheme(
-      localStorage.getItem('theme'),
-      window.matchMedia('(prefers-color-scheme: dark)').matches,
-    ),
-  );
+  let language = $state<Language>(browserLanguage());
+  let theme = $state<Theme>(browserTheme());
 
   $effect(() => {
     document.documentElement.lang = language;

@@ -16,16 +16,10 @@
   } from '../lib/api';
   import { Connection, serviceUrl } from '../lib/connection.svelte';
   import { browserSynth, speechHint } from '../lib/speech';
-  import {
-    detectLanguage,
-    languages,
-    translate,
-    type Language,
-    type MessageKey,
-    type Params,
-  } from '../lib/i18n';
+  import { languages, translate, type Language, type MessageKey, type Params } from '../lib/i18n';
+  import { browserLanguage, browserTheme, showPageIn } from '../lib/look';
   import { laneLabel } from '../lib/lanes';
-  import { initialTheme, type Theme } from '../lib/theme';
+  import type { Theme } from '../lib/theme';
   import {
     designs,
     MAX_LANES,
@@ -46,12 +40,8 @@
   let { initial }: { initial: ViewDraft } = $props();
 
   // The page itself uses this browser's language and theme.
-  const uiLanguage = detectLanguage(localStorage.getItem('language'), navigator.languages);
-  document.documentElement.lang = uiLanguage;
-  document.documentElement.dataset.theme = initialTheme(
-    localStorage.getItem('theme'),
-    window.matchMedia('(prefers-color-scheme: dark)').matches,
-  );
+  const uiLanguage = browserLanguage();
+  showPageIn(uiLanguage, browserTheme());
   const t = (key: MessageKey, params?: Params) => translate(uiLanguage, key, params);
 
   const connection = new Connection(serviceUrl(window.location));

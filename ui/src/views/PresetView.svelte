@@ -2,8 +2,8 @@
   // Opens a preset saved in the service (`/preset/<slug>`) as a race view.
   // Needs no login. A display that starts before the service keeps trying.
   import { Api, ApiError } from '../lib/api';
-  import { detectLanguage, translate, type MessageKey, type Params } from '../lib/i18n';
-  import { initialTheme } from '../lib/theme';
+  import { translate, type MessageKey, type Params } from '../lib/i18n';
+  import { browserLanguage, browserTheme, showPageIn } from '../lib/look';
   import { viewFromPreset, type ViewSettings } from '../lib/views/route';
   import ViewPage from './ViewPage.svelte';
 
@@ -12,13 +12,9 @@
   const RETRY_MS = 3_000;
 
   // Until the preset is there, the page uses this browser's settings.
-  const language = detectLanguage(localStorage.getItem('language'), navigator.languages);
+  const language = browserLanguage();
   const t = (key: MessageKey, params?: Params) => translate(language, key, params);
-  document.documentElement.lang = language;
-  document.documentElement.dataset.theme = initialTheme(
-    localStorage.getItem('theme'),
-    window.matchMedia('(prefers-color-scheme: dark)').matches,
-  );
+  showPageIn(language, browserTheme());
 
   const api = new Api();
   let settings = $state<ViewSettings | null>(null);
