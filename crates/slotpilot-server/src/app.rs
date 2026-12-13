@@ -25,10 +25,10 @@ use crate::journal::{JournalChange, JournalEntry};
 use crate::latency::{self, DisplayLatency, Latency, Measurement};
 use serde::Serialize;
 
-use crate::devices::{DeviceEvent, DeviceGroup, DeviceId, device_list};
+use crate::devices::{DeviceEvent, DeviceGroup, DeviceId, device_list, has_timing_inputs};
 use crate::protocol::{
-    ClientMessage, ControllerError, DeviceDto, DeviceState, EntrantInput, ErrorCode, ProfileRef,
-    RaceStatus, ServerMessage, Snapshot, SpeechDto, Status,
+    ClientMessage, ControllerError, DeviceClock, DeviceDto, DeviceState, EntrantInput, ErrorCode,
+    ProfileRef, RaceStatus, ServerMessage, Snapshot, SpeechDto, Status,
 };
 use crate::roster::{EntrantError, Roster};
 use crate::session::{Command, ResultChange, Session, SessionError, SetupChoices};
@@ -711,18 +711,27 @@ impl App {
     /// Whether a run may start or go on as far as the devices go: the main
     /// device, every device whose failure pauses the race and every device
     /// refused for its wiring is connected (and not under a connector
-    /// test). A device that only warns may be missing.
+    /// test), and no device connected with timing inputs still has its
+    /// clock matched to the main device's. A device that only warns may be
+    /// missing.
     fn devices_ready(&self) -> bool {
-        let devices = self.session().track().devices.clone();
-        devices.iter().all(|device| {
+        let (track, group) = {
+            let session = self.session();
+            (session.track().clone(), session.devices().clone())
+        };
+        track.devices.iter().all(|device| {
             let Some(link) = self.links.get(&device.id) else {
                 return false;
             };
             let status = link.status();
+            let connected = status.state == DeviceState::Connected;
             let needed = device.main
                 || device.on_failure == OnFailure::Pause
                 || status.error == Some(ControllerError::Wiring);
-            !needed || status.state == DeviceState::Connected
+            let syncing = connected
+                && group.clock(&device.id).0 == DeviceClock::Syncing
+                && has_timing_inputs(&track, device.id);
+            (!needed || connected) && !syncing
         })
     }
 
@@ -2323,6 +2332,42 @@ pub(crate) mod tests {
             app.handle(r#"{"type":"start"}"#, STAFF),
             Err(ErrorCode::NotConnected)
         );
+        app.links().stop();
+    }
+
+    #[test]
+    fn start_waits_until_devices_with_timing_inputs_are_synced() {
+        let (app, _events, folder) = app();
+        // Lane 2's sensor is on the relays' board.
+        let track = THREE_DUES_TRACK.replacen(
+            r#""sensor": {"device": "due", "input": 2"#,
+            r#""sensor": {"device": "relays", "input": 2"#,
+            1,
+        );
+        fs::write(folder.path().join("tracks/three.json"), track).unwrap();
+        app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"select_track","id":"three"}"#, STAFF)
+            .unwrap();
+        let boards = spawn_fake_dues(&app);
+        boards_by_port(&boards, 3);
+        let connected = wait_for_status(&app, all_connected);
+        assert_eq!(connected["devices"][1]["timing_inputs"], true);
+        assert_eq!(connected["devices"][1]["clock"], "syncing");
+        assert_eq!(
+            app.handle(r#"{"type":"start"}"#, STAFF),
+            Err(ErrorCode::NotConnected)
+        );
+        // The lights' device has no timing inputs, so its clock does not
+        // hold the start.
+        assert_eq!(connected["devices"][2]["timing_inputs"], false);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while status(&app)["devices"][1]["clock"] != "synced" {
+            assert!(Instant::now() < deadline, "not synced: {}", status(&app));
+            app.sync_clocks();
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(status(&app)["devices"][1]["accuracy_ms"].as_u64().is_some());
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
         app.links().stop();
     }
 
