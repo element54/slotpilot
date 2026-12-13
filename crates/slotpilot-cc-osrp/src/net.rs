@@ -4,9 +4,7 @@ use std::io;
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
-use slotpilot_cc_wiring::WiringConfig;
-
-use crate::device::{OpenError, Osrp, Timing, start_resuming};
+use crate::device::OpenError;
 
 /// How long one attempt to connect to an address may take.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
@@ -39,30 +37,31 @@ pub fn connect_host(host: &str, port: u16) -> Result<TcpStream, OpenError> {
     connect(&addresses)
 }
 
-/// Opens the device at `host` and `port` and sets it up for `config`.
-/// After a break it connects again and goes on.
-pub fn open_tcp(host: &str, port: u16, config: WiringConfig) -> Result<Osrp, OpenError> {
-    let again = host.to_owned();
-    let osrp = start_resuming(
-        connect_host(host, port)?,
-        Box::new(move || connect_host(&again, port)),
-        config,
-        Timing::default(),
-        None,
-    )?;
-    osrp.controller.set_transport(crate::Transport::Tcp);
-    Ok(osrp)
-}
-
 #[cfg(test)]
 mod tests {
     use std::net::TcpListener;
 
     use slotpilot_cc::TrackEvent;
-    use slotpilot_cc_wiring::{Input, LaneConfig, Level};
+    use slotpilot_cc_wiring::{Input, LaneConfig, Level, WiringConfig};
 
     use super::*;
+    use crate::device::{Osrp, Timing, start_resuming};
     use crate::fake::listening;
+
+    /// Opens the device at `host` and `port` and sets it up for `config`.
+    /// After a break it connects again and goes on.
+    fn open_tcp(host: &str, port: u16, config: WiringConfig) -> Result<Osrp, OpenError> {
+        let again = host.to_owned();
+        let osrp = start_resuming(
+            connect_host(host, port)?,
+            Box::new(move || connect_host(&again, port)),
+            config,
+            Timing::default(),
+            None,
+        )?;
+        osrp.controller.set_transport(crate::Transport::Tcp);
+        Ok(osrp)
+    }
 
     fn config() -> WiringConfig {
         WiringConfig::new(vec![LaneConfig::new(

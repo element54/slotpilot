@@ -1681,6 +1681,7 @@ impl OsrpController {
     }
 
     /// Whether the device offers proofs (`auth=hmac` in `HELLO`).
+    #[cfg(test)]
     pub fn offers_hmac(&self) -> bool {
         self.hello()
             .auth

@@ -8,7 +8,7 @@
 //! and the texts must survive that. They are not part of the exported
 //! `slotpilot.result` file either; they belong to the printout.
 
-use rusqlite::{OptionalExtension, params};
+use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, DbError};
@@ -104,7 +104,10 @@ pub(crate) fn parse_texts(json: Option<String>) -> Option<CertificateTexts> {
 impl Database {
     /// The certificate texts of result `id`; `None` if none were set or
     /// there is no such result.
+    #[cfg(test)]
     pub fn result_certificate(&self, id: ResultId) -> Result<Option<CertificateTexts>, DbError> {
+        use rusqlite::OptionalExtension;
+
         let json: Option<Option<String>> = self
             .conn()
             .query_row(

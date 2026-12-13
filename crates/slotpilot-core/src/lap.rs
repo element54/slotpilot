@@ -125,6 +125,7 @@ impl LaneTimer {
     }
 
     /// When lap `lap` (counting from 1) was completed.
+    #[cfg(test)]
     pub fn lap_completed_at(&self, lap: usize) -> Option<Timestamp> {
         let index = lap.checked_sub(1)?;
         self.lap_ends.get(index).copied()

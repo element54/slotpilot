@@ -42,7 +42,8 @@ pub struct DriverInput {
 /// last word, uppercased, as in "Max Verstappen" → "VER". If the last word
 /// is too short, the letters of the whole name are used. `None` if the
 /// name has fewer than 3 letters and digits.
-pub fn suggest_short_name(name: &str) -> Option<String> {
+#[cfg(test)]
+fn suggest_short_name(name: &str) -> Option<String> {
     let letters = |text: &str| -> String {
         text.chars()
             .filter(|c| c.is_alphanumeric())

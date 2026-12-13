@@ -55,7 +55,7 @@ pub use cars::{Car, CarId, CarInput};
 pub use certificates::{CertificateDesign, CertificateTexts, MAX_CERTIFICATE_TEXT_CHARS};
 pub use db::{Database, DbError};
 pub use device_pins::{DevicePin, KnownDevice};
-pub use drivers::{Driver, DriverId, DriverInput, suggest_short_name};
+pub use drivers::{Driver, DriverId, DriverInput};
 pub use lanes::LaneAssignment;
 pub use photo_image::MAX_PHOTO_EDGE;
 pub use photos::{ImageType, MAX_PHOTO_BYTES, Photo, PhotoError, PhotoFile, Photos};

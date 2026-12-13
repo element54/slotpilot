@@ -41,4 +41,4 @@ pub use settings::Setting;
 #[cfg(target_os = "linux")]
 use dbus as _;
 pub use discovery::{Discovery, Found};
-pub use net::{connect, connect_host, open_tcp};
+pub use net::{connect, connect_host};

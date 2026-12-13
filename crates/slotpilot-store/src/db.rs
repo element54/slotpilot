@@ -190,6 +190,7 @@ impl Database {
     }
 
     /// The schema version: the number of migrations applied.
+    #[cfg(test)]
     pub fn schema_version(&self) -> Result<i64, DbError> {
         Ok(self
             .conn
