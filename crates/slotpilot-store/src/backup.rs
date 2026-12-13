@@ -483,6 +483,11 @@ mod tests {
         db.create_driver(&input(driver, "ABC")).unwrap();
         fs::create_dir_all(dir.join("photos")).unwrap();
         fs::write(dir.join("photos/1.png"), crate::photos::tests::png()).unwrap();
+        fs::write(
+            dir.join("tracks/standard.logo.png"),
+            crate::photos::tests::png(),
+        )
+        .unwrap();
         fs::create_dir_all(dir.join("photos/cars")).unwrap();
         fs::write(dir.join("photos/cars/1.svg"), b"<svg/>").unwrap();
         fs::create_dir_all(dir.join("voices/de")).unwrap();
@@ -555,6 +560,7 @@ mod tests {
         );
         assert!(names.contains(&"photos/1.png".to_owned()));
         assert!(names.contains(&"photos/cars/1.svg".to_owned()));
+        assert!(names.contains(&"tracks/standard.logo.png".to_owned()));
         assert!(names.contains(&"voices/de/thorsten.onnx".to_owned()));
         assert!(names.contains(&"voices/de/thorsten.onnx.json".to_owned()));
         assert!(!names.iter().any(|n| n.starts_with("speech-cache")));
@@ -596,6 +602,7 @@ mod tests {
         let zip = backup_of(source.path(), &db);
         let (target, target_db) = data_folder("Bert");
         drop(target_db);
+        fs::remove_file(target.path().join("tracks/standard.logo.png")).unwrap();
         fs::write(
             target.path().join("photos/9.png"),
             crate::photos::tests::png(),
@@ -611,6 +618,7 @@ mod tests {
         assert_eq!(drivers, ["Anna"]);
         assert!(target.path().join("photos/1.png").is_file());
         assert!(target.path().join("photos/cars/1.svg").is_file());
+        assert!(target.path().join("tracks/standard.logo.png").is_file());
         assert!(
             !target.path().join("photos/9.png").exists(),
             "replaced completely"

@@ -13,6 +13,7 @@ use slotpilot_core::{
 };
 
 use crate::atomic_file::{write_atomic, write_atomic_new};
+use crate::photos::{Photos, TrackLogo, TrackLogos};
 use crate::profile::{
     ControllerChoice, DeviceId, DeviceProfile, Grid, LaneProfile, PracticeSettings, ProfileError,
     QualifyingSettings, RaceProfile, TrackProfile,
@@ -238,12 +239,39 @@ impl ProfileDir {
         self.save_race(profile, Overwrite::Existing)
     }
 
-    /// Deletes the profile file `<id>.json` of `kind`.
+    /// Deletes the profile file `<id>.json` of `kind`, and a track
+    /// profile's logo with it.
     pub fn delete(&self, kind: ProfileKind, id: &str) -> Result<(), SaveError> {
         match fs::remove_file(self.path(kind, id)?) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Err(SaveError::NotFound),
-            result => Ok(result?),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Err(SaveError::NotFound);
+            }
+            result => result?,
         }
+        if let (ProfileKind::Track, Some(logo)) = (kind, TrackLogo::of(id)) {
+            self.track_logos().remove(logo)?;
+        }
+        Ok(())
+    }
+
+    /// The logos of the track profiles, beside them in `tracks/`.
+    pub fn track_logos(&self) -> TrackLogos {
+        Photos::track_logos(&self.root)
+    }
+
+    /// Whether a file of the profile `id` of `kind` exists (it may still be
+    /// unusable).
+    pub fn exists(&self, kind: ProfileKind, id: &str) -> bool {
+        self.path(kind, id).is_ok_and(|path| path.is_file())
+    }
+
+    /// Gives the track profile `to` the logo of `from`, or none if `from`
+    /// has none, e.g. for a copy of a profile.
+    pub fn copy_track_logo(&self, from: &str, to: &str) -> Result<(), SaveError> {
+        let (Some(from), Some(to)) = (TrackLogo::of(from), TrackLogo::of(to)) else {
+            return Err(SaveError::InvalidId);
+        };
+        Ok(self.track_logos().copy(from, to)?)
     }
 
     /// An id for a new profile called `name` that no file of `kind` has
@@ -688,6 +716,71 @@ mod tests {
             dir.delete(ProfileKind::Track, "laps-10"),
             Err(SaveError::NotFound)
         ));
+    }
+
+    fn png() -> Vec<u8> {
+        crate::photos::tests::png()
+    }
+
+    #[test]
+    fn deleting_a_track_profile_deletes_its_logo() {
+        let (root, dir) = dir_with_defaults();
+        let mut track = default_tracks().remove(0);
+        track.id = "club".into();
+        dir.create_track(&track).unwrap();
+        let logos = dir.track_logos();
+        logos.save(TrackLogo::of("club").unwrap(), &png()).unwrap();
+        logos
+            .save(TrackLogo::of("standard").unwrap(), &png())
+            .unwrap();
+        assert_eq!(
+            files(root.path(), "tracks"),
+            [
+                "club.json",
+                "club.logo.png",
+                "standard.json",
+                "standard.logo.png"
+            ]
+        );
+        // The loader reads only the profiles.
+        let profiles = dir.load();
+        assert_eq!(profiles.tracks.len(), 2);
+        assert!(profiles.problems.is_empty(), "{:?}", profiles.problems);
+
+        dir.delete(ProfileKind::Track, "club").unwrap();
+        assert_eq!(
+            files(root.path(), "tracks"),
+            ["standard.json", "standard.logo.png"]
+        );
+    }
+
+    #[test]
+    fn a_copied_track_profile_gets_the_logo_of_the_original() {
+        let (root, dir) = dir_with_defaults();
+        let mut track = default_tracks().remove(0);
+        track.id = "copy".into();
+        dir.create_track(&track).unwrap();
+        dir.track_logos()
+            .save(TrackLogo::of("standard").unwrap(), &png())
+            .unwrap();
+        dir.copy_track_logo("standard", "copy").unwrap();
+        assert_eq!(
+            fs::read(root.path().join("tracks/copy.logo.png")).unwrap(),
+            png()
+        );
+        assert!(root.path().join("tracks/standard.logo.png").is_file());
+        assert!(matches!(
+            dir.copy_track_logo("../x", "copy"),
+            Err(SaveError::InvalidId)
+        ));
+    }
+
+    #[test]
+    fn whether_a_profile_exists() {
+        let (_root, dir) = dir_with_defaults();
+        assert!(dir.exists(ProfileKind::Track, "standard"));
+        assert!(!dir.exists(ProfileKind::Race, "standard"));
+        assert!(!dir.exists(ProfileKind::Track, "../tracks/standard"));
     }
 
     #[test]

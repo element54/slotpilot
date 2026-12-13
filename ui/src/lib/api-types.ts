@@ -5901,6 +5901,8 @@ export interface components {
       grid: 'before_line' | 'past_line';
       /** @description The lanes in order: the first is lane 1. */
       lanes: components['schemas']['TrackProfileLane'][];
+      /** @description The track's logo, only in a profile downloaded from the service (export) and read when one is imported. The profile files in <data dir>/tracks/ never hold it; the service keeps the logo as a file of its own beside the profile. */
+      logo?: components['schemas']['TrackProfileLogo'];
       /** @description Shown when choosing the profile. Must not be blank. */
       name: string;
       /** @constant */
@@ -6052,6 +6054,13 @@ export interface components {
     };
     /** @enum {unknown} */
     TrackProfileLevel: 'low' | 'high';
+    /** @description A JPEG, PNG, WebP or SVG image of at most 25 MiB, of the type named. On import it is stored as an uploaded logo: a raster image upright, without metadata and at most 1024 pixels wide and high; an SVG image with only its harmless parts (no scripts, event attributes, foreign objects or references outside the image); one that cannot be read is refused. */
+    TrackProfileLogo: {
+      /** @description The image, Base64-encoded (standard alphabet, with padding). */
+      data: string;
+      /** @enum {unknown} */
+      type: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/svg+xml';
+    };
     /**
      * @description Seconds without a word from SlotPilot before the OSRP device cuts the track power; sent to the device, so both use the same. A break shorter than it does not interrupt a race; a longer one pauses it from the cut on. Default 2, 1.5 to 60; whole milliseconds count.
      * @default 2

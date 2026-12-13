@@ -7,6 +7,8 @@
 use std::fmt;
 use std::time::Duration;
 
+use crate::photos::Photo;
+use crate::roster_file::RosterPhoto;
 use crate::scale::{SCALES, valid_scale};
 use serde::{Deserialize, Serialize};
 use slotpilot_core::device_id::normalize_uid;
@@ -1110,6 +1112,11 @@ impl TrackProfile {
             other => other?,
         };
         let name = required_name(&file.name)?;
+        // Only exported files carry a logo; it is checked, not kept.
+        if let Some(logo) = &file.logo {
+            logo.bytes()
+                .map_err(|why| invalid(format!("logo: {why}")))?;
+        }
         if file.lanes.is_empty() || file.lanes.len() > MAX_LANES {
             return Err(ProfileError::Invalid(format!(
                 "a track has 1 to {MAX_LANES} lanes, not {}",
@@ -1174,7 +1181,35 @@ impl TrackProfile {
 
     /// The profile as a JSON file.
     pub fn to_json(&self) -> String {
-        write(&TrackFile {
+        write(&self.file())
+    }
+
+    /// The profile as an exported file: its file with the logo embedded,
+    /// if it has one. The profile files themselves never hold a logo; it
+    /// is a file of its own beside them ([`crate::TrackLogos`]).
+    pub fn to_export_json(&self, logo: Option<&Photo>) -> String {
+        let mut file = self.file();
+        file.logo = logo.map(|logo| RosterPhoto::new(logo.image_type, &logo.bytes));
+        write(&file)
+    }
+
+    /// The logo embedded in an exported track profile file, checked to be
+    /// an image of the type it names; `None` without one.
+    pub fn exported_logo(json: &str) -> Result<Option<Vec<u8>>, ProfileError> {
+        #[derive(Deserialize)]
+        struct WithLogo {
+            #[serde(default, deserialize_with = "present")]
+            logo: Option<RosterPhoto>,
+        }
+        let file: WithLogo =
+            serde_json::from_str(json).map_err(|error| ProfileError::Json(error.to_string()))?;
+        file.logo
+            .map(|logo| logo.bytes().map_err(|why| invalid(format!("logo: {why}"))))
+            .transpose()
+    }
+
+    fn file(&self) -> TrackFile {
+        TrackFile {
             format: TRACK_FORMAT.to_owned(),
             version: TRACK_FORMAT_VERSION,
             name: self.name.clone(),
@@ -1203,7 +1238,8 @@ impl TrackProfile {
                 })
                 .collect(),
             chaos_buttons: self.chaos_buttons.clone(),
-        })
+            logo: None,
+        }
     }
 
     /// The main device, whose clock times the race.
@@ -1497,6 +1533,13 @@ struct TrackFile {
     lanes: Vec<LaneFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     chaos_buttons: Vec<ChaosInput>,
+    /// The logo, only in exported files; never `null`.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    logo: Option<RosterPhoto>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -2978,6 +3021,15 @@ fn write(file: &impl Serialize) -> String {
     json
 }
 
+/// An optional field that, if present, holds a value (not `null`).
+fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
 fn invalid(message: impl Into<String>) -> ProfileError {
     ProfileError::Invalid(message.into())
 }
@@ -3053,6 +3105,47 @@ mod tests {
 
     fn invalid(result: Result<impl fmt::Debug, ProfileError>) -> bool {
         matches!(result, Err(ProfileError::Invalid(_)))
+    }
+
+    fn logo() -> Photo {
+        Photo {
+            image_type: crate::ImageType::Png,
+            bytes: crate::photos::tests::png(),
+        }
+    }
+
+    #[test]
+    fn an_exported_track_profile_carries_its_logo_and_reads_back_without_it() {
+        let profile = track(track_json()).unwrap();
+        let exported = profile.to_export_json(Some(&logo()));
+        let value: Value = serde_json::from_str(&exported).unwrap();
+        assert_eq!(value["logo"]["type"], "image/png");
+        assert!(value["logo"]["data"].is_string());
+        assert_eq!(TrackProfile::from_json("home", &exported).unwrap(), profile);
+        assert_eq!(
+            TrackProfile::exported_logo(&exported).unwrap(),
+            Some(logo().bytes)
+        );
+        assert!(!profile.to_json().contains("logo"));
+        assert_eq!(profile.to_export_json(None), profile.to_json());
+        assert_eq!(
+            TrackProfile::exported_logo(&profile.to_json()).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn a_logo_that_is_no_image_of_its_type_is_refused() {
+        for logo in [
+            json!({"type": "image/jpeg", "data": "iVBORw0KGgo="}),
+            json!({"type": "image/png", "data": "not base64!"}),
+            json!({"type": "image/gif", "data": ""}),
+        ] {
+            let mut value = track_json();
+            value["logo"] = logo;
+            assert!(invalid(track(value.clone())), "{value}");
+            assert!(invalid(TrackProfile::exported_logo(&value.to_string())));
+        }
     }
 
     #[test]

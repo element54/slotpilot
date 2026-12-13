@@ -159,7 +159,7 @@ pub fn same_name(a: &str, b: &str) -> bool {
 }
 
 impl RosterPhoto {
-    fn new(image_type: ImageType, bytes: &[u8]) -> Self {
+    pub(crate) fn new(image_type: ImageType, bytes: &[u8]) -> Self {
         RosterPhoto {
             mime: image_type.content_type().to_owned(),
             data: BASE64.encode(bytes),
@@ -516,15 +516,13 @@ fn write_photos<Id: PhotoOwner>(
     owner: &str,
 ) {
     for (id, photo) in new_photos {
+        let key = id.photo_key();
         let saved = match photo {
             Some(bytes) => photos.save(id, &bytes).map(drop),
             None => photos.remove(id).map_err(crate::PhotoError::Io),
         };
         if let Err(error) = saved {
-            tracing::error!(
-                "cannot write the photo of {owner} {}: {error}",
-                id.photo_key()
-            );
+            tracing::error!("cannot write the photo of {owner} {key}: {error}");
         }
     }
 }

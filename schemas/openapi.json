@@ -9834,6 +9834,10 @@
             "minItems": 1,
             "type": "array"
           },
+          "logo": {
+            "$ref": "#/components/schemas/TrackProfileLogo",
+            "description": "The track's logo, only in a profile downloaded from the service (export) and read when one is imported. The profile files in <data dir>/tracks/ never hold it; the service keeps the logo as a file of its own beside the profile."
+          },
           "name": {
             "description": "Shown when choosing the profile. Must not be blank.",
             "pattern": "\\S",
@@ -10229,6 +10233,30 @@
           "low",
           "high"
         ]
+      },
+      "TrackProfileLogo": {
+        "additionalProperties": false,
+        "description": "A JPEG, PNG, WebP or SVG image of at most 25 MiB, of the type named. On import it is stored as an uploaded logo: a raster image upright, without metadata and at most 1024 pixels wide and high; an SVG image with only its harmless parts (no scripts, event attributes, foreign objects or references outside the image); one that cannot be read is refused.",
+        "properties": {
+          "data": {
+            "description": "The image, Base64-encoded (standard alphabet, with padding).",
+            "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "image/svg+xml"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "type": "object"
       },
       "TrackProfileOsrpWatchdog": {
         "default": 2,

@@ -9,9 +9,10 @@
 //! within its range and used once, lane power only on devices that pause
 //! the race when they fail; see
 //! `only_the_parser_checks_devices_against_each_other_and_their_pins`).
-//! No other sample here relies on either. For drivers files, only the parser checks
-//! that a photo decodes to an image of its type and size, and that a short
-//! name stays 3 characters when uppercased.
+//! No other sample here relies on either. For drivers files (and the logo
+//! of an exported track profile), only the parser checks that a photo
+//! decodes to an image of its type and size, and that a short name stays 3
+//! characters when uppercased.
 
 use std::fs;
 
@@ -172,6 +173,53 @@ fn written_profiles_match_the_schemas() {
         &serde_json::from_str(&track_profile.to_json()).unwrap(),
         true,
     );
+}
+
+#[test]
+fn exported_track_profiles_match_the_schema() {
+    let profile = TrackProfile::from_json("x", &track_sample().to_string()).unwrap();
+    for (image_type, data) in [
+        (slotpilot_store::ImageType::Png, PNG_BASE64),
+        (slotpilot_store::ImageType::Svg, SVG_BASE64),
+    ] {
+        let logo = slotpilot_store::Photo {
+            image_type,
+            bytes: base64::engine::Engine::decode(&base64::engine::general_purpose::STANDARD, data)
+                .unwrap(),
+        };
+        let exported = profile.to_export_json(Some(&logo));
+        track().agree(&serde_json::from_str(&exported).unwrap(), true);
+    }
+}
+
+#[test]
+fn schema_and_parser_agree_on_logos() {
+    let kind = track();
+    let base = set(
+        &track_sample(),
+        "logo",
+        json!({"type": "image/png", "data": PNG_BASE64}),
+    );
+    kind.agree(&base, true);
+    kind.agree(
+        &set(
+            &base,
+            "logo",
+            json!({"type": "image/svg+xml", "data": SVG_BASE64}),
+        ),
+        true,
+    );
+    for invalid in [
+        set(&base, "logo", json!(null)),
+        set(&base, "logo", json!("logo.png")),
+        set(&base, "logo/type", json!("image/gif")),
+        set(&base, "logo/data", json!("not base64!")),
+        without(&base, "logo/data"),
+        without(&base, "logo/type"),
+        set(&base, "logo/extra", json!(1)),
+    ] {
+        kind.agree(&invalid, false);
+    }
 }
 
 #[test]

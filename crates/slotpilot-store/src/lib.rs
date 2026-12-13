@@ -9,7 +9,8 @@
 //! - API tokens for programs, stored by the hash of their secret
 //!   ([`ApiToken`]);
 //! - presets of race views in the database ([`Preset`]);
-//! - driver and car photos as files in `photos/` ([`Photos`]);
+//! - driver and car photos as files in `photos/` ([`Photos`]), and the
+//!   logos of track profiles beside them in `tracks/` ([`TrackLogos`]);
 //! - drivers and cars exported to and imported from a file each
 //!   ([`DriversFile`], [`CarsFile`]);
 //! - results of finished runs in the database, exported as JSON and CSV
@@ -61,6 +62,7 @@ pub use lanes::LaneAssignment;
 pub use photo_image::MAX_PHOTO_EDGE;
 pub use photos::{
     CarPhotos, ImageType, MAX_PHOTO_BYTES, Photo, PhotoError, PhotoFile, PhotoOwner, Photos,
+    TrackLogo, TrackLogos,
 };
 pub use presets::{MAX_PRESET_NAME_CHARS, MAX_PRESET_SETTINGS_BYTES, Preset, PresetInput};
 pub use profile::{

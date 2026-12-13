@@ -1,6 +1,8 @@
 //! Driver and car photos: files in `<data dir>/photos/` (drivers) and
 //! `<data dir>/photos/cars/` (cars), one per driver or car, named after
-//! its id with the extension of the image type, e.g. `7.jpg`.
+//! its id with the extension of the image type, e.g. `7.jpg`. Track
+//! profile logos are the same kind of file beside the profile, in
+//! `<data dir>/tracks/`, named `<profile id>.logo.<extension>`.
 
 use std::fmt;
 use std::fs;
@@ -13,6 +15,7 @@ use crate::atomic_file::write_atomic;
 use crate::cars::CarId;
 use crate::drivers::DriverId;
 use crate::photo_image::prepare;
+use crate::profile_dir::{TRACKS, is_safe_id};
 use crate::svg::SvgError;
 
 /// The largest photo accepted: 25 MiB, enough for a phone's camera. It is
@@ -25,21 +28,41 @@ pub const PHOTOS_FOLDER: &str = "photos";
 /// The folder of the car photos in the photo folder.
 pub const CAR_PHOTOS_FOLDER: &str = "cars";
 
-/// What a photo belongs to: a driver or a car, by id.
-pub trait PhotoOwner: Copy {
-    /// The id, as the photo's file name.
-    fn photo_key(self) -> i64;
+/// What a photo belongs to: a driver, a car or a track profile, by id.
+pub trait PhotoOwner {
+    /// The photo's file name without the extension.
+    fn photo_key(&self) -> String;
 }
 
 impl PhotoOwner for DriverId {
-    fn photo_key(self) -> i64 {
-        self.0
+    fn photo_key(&self) -> String {
+        self.0.to_string()
     }
 }
 
 impl PhotoOwner for CarId {
-    fn photo_key(self) -> i64 {
-        self.0
+    fn photo_key(&self) -> String {
+        self.0.to_string()
+    }
+}
+
+/// A track profile as the owner of its logo, by the profile's id. Its
+/// logo is `<id>.logo.<extension>` beside the profile's `<id>.json`, which
+/// the profile loader, reading only `.json` files, leaves alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackLogo(String);
+
+impl TrackLogo {
+    /// The logo of the track profile `id`; `None` for an id that cannot
+    /// be a profile's file name ([`is_safe_id`]).
+    pub fn of(id: &str) -> Option<Self> {
+        is_safe_id(id).then(|| TrackLogo(id.to_owned()))
+    }
+}
+
+impl PhotoOwner for TrackLogo {
+    fn photo_key(&self) -> String {
+        format!("{}.logo", self.0)
     }
 }
 
@@ -52,6 +75,9 @@ pub struct Photos<Id = DriverId> {
 
 /// The car photos in a data folder.
 pub type CarPhotos = Photos<CarId>;
+
+/// The logos of the track profiles in a data folder.
+pub type TrackLogos = Photos<TrackLogo>;
 
 /// The image types accepted for photos, told apart by their first bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -147,6 +173,15 @@ impl Photos<DriverId> {
         }
     }
 
+    /// The track profile logos in `<data_dir>/tracks/`, beside the
+    /// profiles (so a backup of the profiles holds them too).
+    pub fn track_logos(data_dir: &Path) -> TrackLogos {
+        Photos {
+            folder: data_dir.join(TRACKS),
+            owner: PhantomData,
+        }
+    }
+
     /// The car photos, in the folder `cars/` of this one (so a backup of
     /// the photo folder holds them too).
     pub fn cars(&self) -> CarPhotos {
@@ -173,11 +208,27 @@ impl<Id: PhotoOwner> Photos<Id> {
             return Err(PhotoError::TooLarge);
         }
         let (image_type, bytes) = prepare(bytes)?;
-        write_atomic(&self.path(driver, image_type), &bytes)?;
-        for other in ImageType::ALL.into_iter().filter(|&t| t != image_type) {
-            remove_if_present(&self.path(driver, other))?;
-        }
+        self.write(&driver, image_type, &bytes)?;
         Ok(image_type)
+    }
+
+    /// Writes `bytes` as the photo of `owner`, which then has no photo of
+    /// another type.
+    fn write(&self, owner: &Id, image_type: ImageType, bytes: &[u8]) -> io::Result<()> {
+        write_atomic(&self.path(owner, image_type), bytes)?;
+        for other in ImageType::ALL.into_iter().filter(|&t| t != image_type) {
+            remove_if_present(&self.path(owner, other))?;
+        }
+        Ok(())
+    }
+
+    /// Gives `to` the photo of `from` as it is stored, or no photo if
+    /// `from` has none.
+    pub fn copy(&self, from: Id, to: Id) -> io::Result<()> {
+        match self.read(from)? {
+            Some(photo) => self.write(&to, photo.image_type, &photo.bytes),
+            None => self.remove(to),
+        }
     }
 
     /// Where the photo of `driver` is, if there is one.
@@ -186,7 +237,7 @@ impl<Id: PhotoOwner> Photos<Id> {
         // there may be two; the newer one is the photo.
         let mut newest: Option<(SystemTime, PhotoFile)> = None;
         for image_type in ImageType::ALL {
-            let path = self.path(driver, image_type);
+            let path = self.path(&driver, image_type);
             let modified = match fs::metadata(&path) {
                 Ok(metadata) => metadata.modified()?,
                 Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
@@ -218,12 +269,12 @@ impl<Id: PhotoOwner> Photos<Id> {
     /// Deletes the photo of `driver`. No photo is not an error.
     pub fn remove(&self, driver: Id) -> io::Result<()> {
         for image_type in ImageType::ALL {
-            remove_if_present(&self.path(driver, image_type))?;
+            remove_if_present(&self.path(&driver, image_type))?;
         }
         Ok(())
     }
 
-    fn path(&self, driver: Id, image_type: ImageType) -> PathBuf {
+    fn path(&self, driver: &Id, image_type: ImageType) -> PathBuf {
         self.folder
             .join(format!("{}.{}", driver.photo_key(), image_type.extension()))
     }
@@ -474,6 +525,61 @@ pub(crate) mod tests {
         cars.remove(CarId(1)).unwrap();
         assert_eq!(cars.find(CarId(1)).unwrap(), None);
         assert!(drivers.find(DriverId(1)).unwrap().is_some());
+    }
+
+    #[test]
+    fn track_logos_lie_beside_the_profiles_named_after_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let logos = Photos::track_logos(dir.path());
+        let home = TrackLogo::of("home track").unwrap();
+        assert_eq!(logos.save(home.clone(), &png()).unwrap(), ImageType::Png);
+        assert_eq!(
+            logos.find(home.clone()).unwrap().unwrap().path,
+            dir.path().join("tracks").join("home track.logo.png")
+        );
+        logos.save(home.clone(), SVG).unwrap();
+        assert_eq!(
+            logos.find(home.clone()).unwrap().unwrap().path,
+            dir.path().join("tracks").join("home track.logo.svg")
+        );
+        logos.remove(home.clone()).unwrap();
+        assert_eq!(logos.find(home).unwrap(), None);
+    }
+
+    #[test]
+    fn ids_that_cannot_be_file_names_have_no_logo() {
+        for id in ["", "../x", "a/b", ".hidden", "CON"] {
+            assert_eq!(TrackLogo::of(id), None, "{id}");
+        }
+    }
+
+    #[test]
+    fn a_copy_takes_the_photo_as_stored_or_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let logos = Photos::track_logos(dir.path());
+        let (a, b, c) = (
+            TrackLogo::of("a").unwrap(),
+            TrackLogo::of("b").unwrap(),
+            TrackLogo::of("c").unwrap(),
+        );
+        logos.save(a.clone(), SVG).unwrap();
+        logos.save(b.clone(), &png()).unwrap();
+        logos.copy(a.clone(), b.clone()).unwrap();
+        assert_eq!(
+            logos.read(b.clone()).unwrap(),
+            logos.read(a.clone()).unwrap()
+        );
+        assert_eq!(
+            logos.find(b.clone()).unwrap().unwrap().image_type,
+            ImageType::Svg
+        );
+        assert!(
+            !dir.path().join("tracks/b.logo.png").exists(),
+            "the older logo is gone"
+        );
+        logos.copy(c, b.clone()).unwrap();
+        assert_eq!(logos.find(b).unwrap(), None);
+        assert!(logos.find(a).unwrap().is_some());
     }
 
     #[test]

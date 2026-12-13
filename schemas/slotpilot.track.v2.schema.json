@@ -59,9 +59,27 @@
       "description": "Chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the race like the lanes' buttons.",
       "type": "array",
       "items": { "$ref": "#/$defs/chaosInput" }
+    },
+    "logo": {
+      "description": "The track's logo, only in a profile downloaded from the service (export) and read when one is imported. The profile files in <data dir>/tracks/ never hold it; the service keeps the logo as a file of its own beside the profile.",
+      "$ref": "#/$defs/logo"
     }
   },
   "$defs": {
+    "logo": {
+      "description": "A JPEG, PNG, WebP or SVG image of at most 25 MiB, of the type named. On import it is stored as an uploaded logo: a raster image upright, without metadata and at most 1024 pixels wide and high; an SVG image with only its harmless parts (no scripts, event attributes, foreign objects or references outside the image); one that cannot be read is refused.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "data"],
+      "properties": {
+        "type": { "enum": ["image/jpeg", "image/png", "image/webp", "image/svg+xml"] },
+        "data": {
+          "description": "The image, Base64-encoded (standard alphabet, with padding).",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]*={0,2}$"
+        }
+      }
+    },
     "deviceId": {
       "description": "A device's id: 1 to 32 characters, lower-case letters, digits, '-' and '_', starting with a letter or digit. Made from the name when the device is added and not changed afterwards; pins refer to the device by it.",
       "type": "string",
