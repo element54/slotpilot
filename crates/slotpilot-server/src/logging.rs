@@ -1,16 +1,22 @@
 //! The log: on the console warnings and errors always, more with `-v`, or
 //! what `RUST_LOG` says; with `--log-dir` also in a file per day, as
-//! detailed as `--log-level` says.
+//! detailed as `--log-level` says. The last [`LOG_LINES`] lines the console
+//! shows are also kept in memory ([`LogBuffer`]) for the service page.
 
-use std::io::IsTerminal;
+use std::collections::VecDeque;
+use std::io::{IsTerminal, Write};
 use std::path::Path;
 use std::str::FromStr;
+use std::sync::{Arc, Mutex};
+
+use slotpilot_core::LockExt;
 
 use tracing::Subscriber;
 use tracing::level_filters::LevelFilter;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 use tracing_subscriber::Layer;
 use tracing_subscriber::filter::Targets;
+use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -108,21 +114,126 @@ impl FileLog {
     }
 }
 
-/// Starts the log: on the console (stderr), and in `file` if given.
-pub fn init(verbosity: u8, file: Option<FileLog>) {
+/// How many lines [`LogBuffer`] keeps.
+pub const LOG_LINES: usize = 200;
+
+/// A line of the log kept in memory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LogLine {
+    /// Counts up with every line, so a reader sees which are new.
+    pub seq: u64,
+    /// The line as the console shows it, without colours.
+    pub text: String,
+}
+
+#[derive(Default)]
+struct Ring {
+    lines: VecDeque<LogLine>,
+    next: u64,
+}
+
+/// The last [`LOG_LINES`] lines of the log, in memory; shared by the layer
+/// that writes them and the service page that reads them.
+#[derive(Clone, Default)]
+pub struct LogBuffer {
+    ring: Arc<Mutex<Ring>>,
+}
+
+impl LogBuffer {
+    /// The lines kept, the oldest first.
+    pub fn lines(&self) -> Vec<LogLine> {
+        self.ring.lock_or_recover().lines.iter().cloned().collect()
+    }
+
+    /// The lines kept as text, each ended by a line break.
+    pub fn text(&self) -> String {
+        self.lines()
+            .into_iter()
+            .flat_map(|line| [line.text, "\n".to_owned()])
+            .collect()
+    }
+
+    pub(crate) fn push(&self, text: &str) {
+        let mut ring = self.ring.lock_or_recover();
+        for line in text.lines().filter(|line| !line.trim().is_empty()) {
+            if ring.lines.len() == LOG_LINES {
+                ring.lines.pop_front();
+            }
+            let seq = ring.next;
+            ring.next += 1;
+            ring.lines.push_back(LogLine {
+                seq,
+                text: line.trim_end().to_owned(),
+            });
+        }
+    }
+
+    /// The layer that keeps what `targets` lets through.
+    pub fn layer<S>(&self, targets: Targets) -> Box<dyn Layer<S> + Send + Sync>
+    where
+        S: Subscriber + for<'a> LookupSpan<'a>,
+    {
+        tracing_subscriber::fmt::layer()
+            .with_writer(self.clone())
+            .with_ansi(false)
+            .with_filter(targets)
+            .boxed()
+    }
+}
+
+/// Collects what is written for one event, kept when it is done.
+pub struct BufferWriter {
+    buffer: LogBuffer,
+    bytes: Vec<u8>,
+}
+
+impl Write for BufferWriter {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.bytes.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Drop for BufferWriter {
+    fn drop(&mut self) {
+        self.buffer.push(&String::from_utf8_lossy(&self.bytes));
+    }
+}
+
+impl<'a> MakeWriter<'a> for LogBuffer {
+    type Writer = BufferWriter;
+
+    fn make_writer(&'a self) -> BufferWriter {
+        BufferWriter {
+            buffer: self.clone(),
+            bytes: Vec::new(),
+        }
+    }
+}
+
+/// Starts the log: on the console (stderr), and in `file` if given. Gives
+/// the buffer that keeps the last lines the console shows.
+pub fn init(verbosity: u8, file: Option<FileLog>) -> LogBuffer {
     let rust_log = std::env::var("RUST_LOG").ok();
     let (targets, problem) = choose(verbosity, rust_log.as_deref());
+    let buffer = LogBuffer::default();
     let console = tracing_subscriber::fmt::layer()
         .with_writer(std::io::stderr)
         .with_ansi(std::io::stderr().is_terminal())
-        .with_filter(targets);
+        .with_filter(targets.clone());
     tracing_subscriber::registry()
         .with(console)
+        .with(buffer.layer(targets))
         .with(file.map(FileLog::layer))
         .init();
     if let Some(problem) = problem {
         tracing::warn!("{problem}");
     }
+    buffer
 }
 
 #[cfg(test)]
@@ -210,6 +321,46 @@ mod tests {
         assert!(!text.contains("left out"), "{text}");
         // No colour codes in a file.
         assert!(!text.contains('\u{1b}'), "{text}");
+    }
+
+    #[test]
+    fn the_buffer_keeps_the_last_lines_the_console_shows() {
+        let buffer = LogBuffer::default();
+        let subscriber = tracing_subscriber::registry().with(buffer.layer(filter(0)));
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::info!(target: "slotpilot_server::test", "not on the console");
+            for n in 0..LOG_LINES + 5 {
+                tracing::warn!(target: "slotpilot_server::test", "line {n}");
+            }
+        });
+        let lines = buffer.lines();
+        assert_eq!(lines.len(), LOG_LINES);
+        assert!(lines[0].text.ends_with("line 5"), "{}", lines[0].text);
+        let last = &lines[LOG_LINES - 1];
+        assert!(last.text.contains("WARN"), "{}", last.text);
+        assert!(last.text.ends_with(&format!("line {}", LOG_LINES + 4)));
+        // Numbered on, so a page sees which are new; no colour codes.
+        assert_eq!(last.seq, lines[0].seq + LOG_LINES as u64 - 1);
+        assert!(lines.iter().all(|line| !line.text.contains('\u{1b}')));
+        assert!(
+            lines
+                .iter()
+                .all(|line| !line.text.contains("not on the console"))
+        );
+    }
+
+    #[test]
+    fn a_message_of_several_lines_is_kept_line_by_line() {
+        let buffer = LogBuffer::default();
+        let subscriber = tracing_subscriber::registry().with(buffer.layer(filter(0)));
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::error!(target: "slotpilot_server::test", "first\nsecond");
+        });
+        let texts: Vec<String> = buffer.lines().into_iter().map(|line| line.text).collect();
+        assert_eq!(texts.len(), 2, "{texts:?}");
+        assert!(texts[0].ends_with("first"));
+        assert_eq!(texts[1], "second");
+        assert_eq!(buffer.text(), format!("{}\n{}\n", texts[0], texts[1]));
     }
 
     #[test]

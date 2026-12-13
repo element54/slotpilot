@@ -1541,6 +1541,123 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/service': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * How the service runs
+     * @description Version, commit, start time and uptime, address, data and log folders,
+     *     system, memory use, and whether a run is under way.
+     *
+     *     Role: administrator.
+     */
+    get: operations['getServiceStatus'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/service/log': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The last lines of the log
+     * @description What the console showed last, at most 200 lines, at the console's level
+     *     (`-v`, `RUST_LOG`).
+     *
+     *     Role: administrator.
+     */
+    get: operations['getServiceLog'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/service/log.txt': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download the last lines of the log
+     * @description The same lines as `GET /api/service/log`, as a text file.
+     *
+     *     Role: administrator.
+     */
+    get: operations['downloadServiceLog'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/service/restart': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Restart the service
+     * @description Answers at once, then shuts down gracefully (a run under way is
+     *     interrupted: it is offered for recovery after the restart) and starts
+     *     again: with `SLOTPILOT_SUPERVISED=1` it ends with exit code 75 and the
+     *     supervisor starts it; otherwise it starts itself again with the same
+     *     arguments. `GET /api/about` answers again once it is back.
+     *
+     *     Role: administrator.
+     */
+    post: operations['restartService'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/service/stop': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Stop the service
+     * @description Answers at once, then shuts down gracefully and ends (exit code 0). It
+     *     cannot be started again from the browser.
+     *
+     *     Role: administrator.
+     */
+    post: operations['stopService'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/settings': {
     parameters: {
       query?: never;
@@ -3412,6 +3529,7 @@ export interface components {
      *     - `download_running` (409): A voice download runs already.
      *     - `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).
      *     - `voice_too_large` (413): The voice is larger than the service accepts.
+     *     - `shutting_down` (409): The service stops or restarts already.
      *     - `too_large` (413): The request body is larger than the service accepts.
      *     - `not_found` (404): No such endpoint.
      *     - `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.
@@ -3511,6 +3629,7 @@ export interface components {
       | 'download_running'
       | 'invalid_voice'
       | 'voice_too_large'
+      | 'shutting_down'
       | 'too_large'
       | 'not_found'
       | 'method_not_allowed'
@@ -5254,6 +5373,57 @@ export interface components {
           /** @enum {string} */
           type: 'error';
         };
+    /** @description The last lines of the service's log, as the console shows them. */
+    ServiceLog: {
+      /** @description The oldest first; at most 200. */
+      lines: components['schemas']['ServiceLogLine'][];
+    };
+    /** @description A line of the service's log. */
+    ServiceLogLine: {
+      /**
+       * Format: int64
+       * @description Counts up with every line logged since the start.
+       */
+      seq: number;
+      text: string;
+    };
+    /** @description How the service runs. */
+    ServiceStatus: {
+      /** @description The address it listens on, e.g. `0.0.0.0:8080`. */
+      address: string;
+      /** @description The processor architecture, e.g. `x86_64`, `aarch64`. */
+      arch: string;
+      /**
+       * @description Whether a run is under way or the start lights count down, so that
+       *     stopping would interrupt it.
+       */
+      busy: boolean;
+      /** @description The short id of the commit it was built from, if known. */
+      commit: string | null;
+      /** @description The data folder: profiles, database, photos, voices. */
+      data_dir: string;
+      /** @description The folder of the log files, if it logs to files (`--log-dir`). */
+      log_dir: string | null;
+      /**
+       * Format: int64
+       * @description The memory the service holds (resident set size) in bytes, if the
+       *     system tells.
+       */
+      memory_bytes: number | null;
+      /** @description The operating system, e.g. `linux`, `windows`, `macos`. */
+      os: string;
+      /** @description When it started, in UTC (RFC 3339). */
+      started_at: string;
+      /** @description Whether a supervisor restarts the service (`SLOTPILOT_SUPERVISED=1`). */
+      supervised: boolean;
+      /**
+       * Format: int64
+       * @description How long it has been running, in whole seconds.
+       */
+      uptime_s: number;
+      /** @description The version of the service (SemVer). */
+      version: string;
+    };
     /**
      * @description What runs: practice, qualifying, a race, or a mini race (a race set
      *     up without a race profile).
@@ -11216,6 +11386,261 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'no_run';
+          };
+        };
+      };
+    };
+  };
+  getServiceStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description How the service runs */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ServiceStatus'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  getServiceLog: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The lines */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ServiceLog'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  downloadServiceLog: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The lines, one per line */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'text/plain': string;
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  restartService: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The service restarts */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description It stops or restarts already (`shutting_down`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'shutting_down';
+          };
+        };
+      };
+    };
+  };
+  stopService: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The service stops */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description It stops or restarts already (`shutting_down`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'shutting_down';
           };
         };
       };

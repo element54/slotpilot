@@ -159,6 +159,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   download_running: true,
   invalid_voice: true,
   voice_too_large: true,
+  shutting_down: true,
   too_large: true,
   not_found: true,
   method_not_allowed: true,

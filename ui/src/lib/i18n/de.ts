@@ -1630,6 +1630,7 @@ const de = {
   'api_error.invalid_voice':
     'Das ist keine Piper-Stimme: nötig sind das Modell (.onnx) und seine Konfiguration (.onnx.json).',
   'api_error.voice_too_large': 'Die Stimme ist zu groß.',
+  'api_error.shutting_down': 'Der Dienst wird bereits beendet oder neu gestartet.',
   'api_error.run_under_way': 'Der Lauf ist noch in der Rennleitung; Strafen und Korrekturen dort.',
   'backup.title': 'Datensicherung',
   'backup.download_title': 'Sichern',

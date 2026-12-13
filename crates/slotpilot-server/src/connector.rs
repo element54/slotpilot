@@ -587,8 +587,9 @@ impl Link {
             && matches!(&inner.state, State::Failed(failure) if failure.error == ControllerError::Held)
     }
 
-    /// Ends the thread that keeps the connection, at the end of a test.
-    #[cfg(test)]
+    /// Ends the thread that keeps the connection, which closes the
+    /// controller (an OSRP device's session with `BYE`): when the service
+    /// shuts down, and at the end of a test.
     pub fn stop(&self) {
         let mut inner = self.lock();
         inner.stopped = true;

@@ -454,6 +454,8 @@ error_codes! {
     InvalidVoice = BAD_REQUEST,
     /// The voice is larger than the service accepts.
     VoiceTooLarge = PAYLOAD_TOO_LARGE,
+    /// The service stops or restarts already.
+    ShuttingDown = CONFLICT,
     /// The request body is larger than the service accepts.
     TooLarge = PAYLOAD_TOO_LARGE,
     /// No such endpoint.

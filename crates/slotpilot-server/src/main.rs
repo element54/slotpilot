@@ -18,6 +18,9 @@
 //! also to a file per day (see `logging.rs`). Once it listens, it opens a
 //! browser as the browser settings say, unless `--no-browser` is given
 //! (see `browser.rs`).
+//!
+//! Ctrl-C, `SIGTERM` and the service page stop it gracefully; the service
+//! page also restarts it (see `shutdown.rs`).
 
 mod about_api;
 mod api;
@@ -59,7 +62,9 @@ mod roster;
 mod roster_api;
 mod run_api;
 mod run_log;
+mod service_api;
 mod session;
+mod shutdown;
 mod speech;
 mod speech_api;
 mod speech_prepare;
@@ -71,6 +76,7 @@ mod ui;
 mod voice_api;
 mod voice_install;
 
+use std::future::IntoFuture;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -117,6 +123,9 @@ const LIVE_INTERVAL: Duration = Duration::from_millis(100);
 /// How often the start lights on the controller are brought up to date, so
 /// that they go out within milliseconds of the start.
 const LIGHTS_INTERVAL: Duration = Duration::from_millis(10);
+/// How long a shutdown waits for the answers under way and for the
+/// controller to close.
+const SHUTDOWN_WAIT: Duration = Duration::from_secs(5);
 
 /// Where the profiles live: `SLOTPILOT_DATA_DIR`, else the system's
 /// configuration folder.
@@ -172,12 +181,13 @@ fn main() {
                         std::process::exit(1);
                     })
             });
-            logging::init(cli.verbosity, file);
+            let logs = logging::init(cli.verbosity, file);
             if let Some(folder) = &cli.log_dir {
                 // Always shown, so that it can be found later.
                 println!("log files: {}", folder.display());
             }
-            serve(cli.controller_log, !cli.no_browser);
+            let action = serve(cli.controller_log, !cli.no_browser, logs, cli.log_dir);
+            end(action);
         }
     }
 }
@@ -231,13 +241,49 @@ fn controller_log(folder: Option<PathBuf>) -> Option<ControllerLog> {
     }
 }
 
+/// Ends the process after the service shut down for `action`: a restart
+/// is left to a supervisor, else the service starts itself again.
+fn end(action: shutdown::Action) -> ! {
+    let supervised = shutdown::supervised(std::env::var(shutdown::SUPERVISED_VAR).ok().as_deref());
+    let exit = shutdown::plan(action, supervised, cfg!(unix));
+    match exit {
+        shutdown::Exit::Code(shutdown::EXIT_RESTART) => {
+            println!(
+                "restarting: exit code {} for the supervisor",
+                shutdown::EXIT_RESTART
+            )
+        }
+        shutdown::Exit::Code(_) => println!("stopped"),
+        shutdown::Exit::Exec | shutdown::Exit::Spawn => println!("restarting…"),
+    }
+    let error = shutdown::perform(exit, std::env::args_os().skip(1).collect());
+    fail(format!("cannot restart: {error}"));
+}
+
+/// Runs the service until it is asked to stop or restart, then shuts it
+/// down gracefully and says which was asked for.
 #[tokio::main]
-async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
+async fn serve(
+    controller_log_folder: Option<PathBuf>,
+    open_browser: bool,
+    logs: logging::LogBuffer,
+    log_dir: Option<PathBuf>,
+) -> shutdown::Action {
+    let started_at = std::time::SystemTime::now();
+    let started_instant = std::time::Instant::now();
+    let shutdown = shutdown::Shutdown::default();
+    shutdown.on_signals();
     let controller_log = controller_log(controller_log_folder);
     let addr: SocketAddr = std::env::var("SLOTPILOT_ADDR")
         .unwrap_or_else(|_| DEFAULT_ADDR.to_owned())
         .parse()
         .expect("SLOTPILOT_ADDR is a socket address such as 0.0.0.0:8080");
+    // Bound early: a copy that restarts this one waits here until the old
+    // listener is closed.
+    let listener = shutdown::bind_retrying(addr, shutdown::BIND_RETRY)
+        .await
+        .unwrap_or_else(|error| fail(format!("cannot listen on {addr}: {error}")));
+    let addr = listener.local_addr().unwrap_or(addr);
     let ui = ui::choose(
         std::env::var_os("SLOTPILOT_UI_DIR").map(PathBuf::from),
         ui::has_app::<ui::BuiltUi>(),
@@ -306,7 +352,7 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
     let link_app = app.clone();
     let link_network = osrp_network.clone();
     let link_bluetooth = osrp_bluetooth.clone();
-    std::thread::Builder::new()
+    let controller_thread = std::thread::Builder::new()
         .name("controller".into())
         .spawn(move || {
             connector::run(
@@ -422,6 +468,23 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
             }),
             osrp: osrp_network.clone(),
             bluetooth: osrp_bluetooth,
+        }))
+        .merge(service_api::router(service_api::ServiceState {
+            auth: auth.clone(),
+            started: Arc::new(service_api::Started {
+                at: started_at,
+                instant: started_instant,
+                address: addr.to_string(),
+                data_dir: app.data_dir().to_owned(),
+                log_dir,
+            }),
+            logs,
+            shutdown: shutdown.clone(),
+            busy: {
+                let app = app.clone();
+                Arc::new(move || !app.in_setup())
+            },
+            memory: Arc::new(service_api::resident_memory),
         }));
     let http = Router::new()
         .merge(openapi::serve(described))
@@ -439,9 +502,6 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
             json_errors::json(http),
             cors_auth,
         )));
-    let listener = tokio::net::TcpListener::bind(addr)
-        .await
-        .unwrap_or_else(|error| panic!("cannot listen on {addr}: {error}"));
     // Always shown, so that whoever started it knows where to open it.
     println!(
         "slotpilot {} listening on http://{addr}",
@@ -451,7 +511,43 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
         browser::open_at_start(addr, &db);
     }
     let service = router.into_make_service_with_connect_info::<SocketAddr>();
-    axum::serve(listener, service).await.expect("server runs");
+    let server = axum::serve(listener, service).with_graceful_shutdown({
+        let shutdown = shutdown.clone();
+        async move {
+            shutdown.requested().await;
+        }
+    });
+    // Boxed, so that it (and the listener in it) can be dropped early.
+    let mut server = Box::pin(server.into_future());
+    tokio::select! {
+        result = &mut server => {
+            if let Err(error) = result {
+                fail(format!("the server failed: {error}"));
+            }
+        }
+        _ = shutdown.requested() => {
+            // Answers under way go out; connections that stay open (the
+            // WebSockets) are not waited for long.
+            if tokio::time::timeout(SHUTDOWN_WAIT, &mut server).await.is_err() {
+                tracing::debug!("connections still open at the shutdown");
+            }
+        }
+    }
+    // The listener closes here, so the port is free for the next copy.
+    drop(server);
+    let action = shutdown.asked().unwrap_or(shutdown::Action::Stop);
+    tracing::info!("shutting down: {action:?}");
+    // The controller is closed (an OSRP device gets `BYE`) by the thread
+    // that keeps the connection, once it is stopped.
+    app.link().stop();
+    let until = std::time::Instant::now() + SHUTDOWN_WAIT;
+    while !controller_thread.is_finished() && std::time::Instant::now() < until {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    if !controller_thread.is_finished() {
+        tracing::warn!("the controller connection did not close in time");
+    }
+    action
 }
 
 async fn websocket(

@@ -1609,6 +1609,7 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.invalid_voice':
     'This is no Piper voice: it takes the model (.onnx) and its config (.onnx.json).',
   'api_error.voice_too_large': 'The voice is too large.',
+  'api_error.shutting_down': 'The service is stopping or restarting already.',
   'api_error.run_under_way':
     'The run is still in race control; give penalties and correct laps there.',
   'backup.title': 'Backup',

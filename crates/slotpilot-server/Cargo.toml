@@ -40,6 +40,7 @@ tracing-subscriber.workspace = true
 tracing-appender.workspace = true
 ureq.workspace = true
 md-5.workspace = true
+memory-stats.workspace = true
 utoipa.workspace = true
 utoipa-axum.workspace = true
 utoipa-swagger-ui.workspace = true
