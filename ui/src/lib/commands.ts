@@ -72,6 +72,20 @@ export function commandBlockedBy(
   return notices.find((notice) => notice !== null) ?? null;
 }
 
+/** The badge of the run's state in race control's header: its text and
+ * look. In setup and between runs, `devicesBlocking` (devices keep the
+ * start back) says not connected rather than ready. */
+export function stateBadge(
+  state: RaceStatus,
+  devicesBlocking: boolean,
+): { key: MessageKey; look: 'running' | 'paused' | null } {
+  if (devicesBlocking && (state === 'setup' || state === 'between_runs')) {
+    return { key: 'devices.state.off', look: 'paused' };
+  }
+  const look = state === 'running' || state === 'paused' ? state : null;
+  return { key: `status.${state}`, look };
+}
+
 /** What race control's notice says while chaos switches are on (`lane`
  * names a lane counted from 0; `null` in `switches` is one without a
  * lane); `null` while none is. Starting and resuming wait for them. */

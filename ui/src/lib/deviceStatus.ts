@@ -77,6 +77,13 @@ function shownName(device: Pick<DeviceStatus, 'name' | 'id'>): string {
   return device.name.trim() || device.id;
 }
 
+/** Whether a run cannot start or resume while `device` is not connected:
+ * the main device, one that pauses the run when it fails, and one whose
+ * wiring was refused. */
+export function blocksStart(device: Pick<DeviceStatus, 'main' | 'on_failure' | 'error'>): boolean {
+  return device.main || device.on_failure !== 'warn' || device.error === 'wiring';
+}
+
 /** The devices of the track not connected, by name in the list's order:
  * `blocking` those a run cannot start without (the main device, those
  * that pause the run when they fail, and those whose wiring was refused),
@@ -87,11 +94,9 @@ export function missingDevices(devices: readonly DeviceStatus[]): {
   missing: string[];
 } {
   const absent = devices.filter((device) => device.state !== 'connected');
-  const blocks = (device: DeviceStatus) =>
-    device.main || device.on_failure !== 'warn' || device.error === 'wiring';
   return {
-    blocking: absent.filter(blocks).map(shownName),
-    missing: absent.filter((device) => !blocks(device)).map(shownName),
+    blocking: absent.filter(blocksStart).map(shownName),
+    missing: absent.filter((device) => !blocksStart(device)).map(shownName),
   };
 }
 

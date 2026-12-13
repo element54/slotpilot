@@ -5,6 +5,7 @@ import {
   deviceLevel,
   deviceStateText,
   deviceStatuses,
+  blocksStart,
   missingDevices,
   missingDevicesNotices,
 } from './deviceStatus';
@@ -138,6 +139,15 @@ describe('missingDevices', () => {
       blocking: ['Relays'],
       missing: [],
     });
+  });
+});
+
+describe('blocksStart', () => {
+  it('holds the start for the main device, pausing devices and refused wiring', () => {
+    expect(blocksStart({ ...due, on_failure: 'warn' })).toBe(true);
+    expect(blocksStart({ ...relays, on_failure: 'pause' })).toBe(true);
+    expect(blocksStart({ ...relays, error: 'wiring' })).toBe(true);
+    expect(blocksStart(relays)).toBe(false);
   });
 });
 

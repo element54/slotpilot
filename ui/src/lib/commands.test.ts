@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   chaosSwitchNotice,
   commandBlockedBy,
+  stateBadge,
   commandLabel,
   commandsFor,
   needsController,
@@ -148,6 +149,20 @@ describe('commandBlockedBy', () => {
   it('holds back nothing without a notice, nor commands that always work', () => {
     expect(commandBlockedBy('start', [null, null])).toBeNull();
     expect(commandBlockedBy('pause', [devices, switches])).toBeNull();
+  });
+});
+
+describe('stateBadge', () => {
+  it('says the state of the run', () => {
+    expect(stateBadge('setup', false)).toEqual({ key: 'status.setup', look: null });
+    expect(stateBadge('running', true)).toEqual({ key: 'status.running', look: 'running' });
+    expect(stateBadge('paused', true)).toEqual({ key: 'status.paused', look: 'paused' });
+  });
+
+  it('says not connected instead of ready while devices keep the start back', () => {
+    expect(stateBadge('setup', true)).toEqual({ key: 'devices.state.off', look: 'paused' });
+    expect(stateBadge('between_runs', true)).toEqual({ key: 'devices.state.off', look: 'paused' });
+    expect(stateBadge('over', true)).toEqual({ key: 'status.over', look: null });
   });
 });
 

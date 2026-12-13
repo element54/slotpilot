@@ -36,7 +36,13 @@
   import { Api, type Car, type Driver, type Me, type Team } from './lib/api';
   import { changeBadge, type Assignment } from './lib/teams';
   import { announcementText } from './lib/announcements';
-  import { chaosSwitchNotice, commandBlockedBy, commandLabel, commandsFor } from './lib/commands';
+  import {
+    chaosSwitchNotice,
+    commandBlockedBy,
+    commandLabel,
+    commandsFor,
+    stateBadge,
+  } from './lib/commands';
   import { commandIcon } from './lib/icons';
   import Menu from '@lucide/svelte/icons/menu';
   import Play from '@lucide/svelte/icons/play';
@@ -67,7 +73,7 @@
   import { PrepareSender, prepareItems } from './lib/prepare';
   import { chaosKey, sectorKey, SimKeys } from './lib/simkeys';
   import { connected, controllerNotice, mainDevice, simulated } from './lib/controller';
-  import { deviceLabel, deviceLevel, missingDevicesNotices } from './lib/deviceStatus';
+  import { blocksStart, deviceLabel, deviceLevel, missingDevicesNotices } from './lib/deviceStatus';
   import { deviceTestFrom } from './lib/connectorTest';
   import { keysOf, shortcutFor, usesKey, type ShortcutKey } from './lib/shortcuts';
   import { gapLabel, sessionTitle } from './lib/session';
@@ -484,12 +490,13 @@
         <div class="mode">
           {snapshot.track.name} · {sessionTitle(snapshot, t)}
         </div>
+        {@const badge = stateBadge(snapshot.state, deviceNotices.blocking !== null)}
         <div
           class="state-badge"
-          class:running={snapshot.state === 'running'}
-          class:paused={snapshot.state === 'paused'}
+          class:running={badge.look === 'running'}
+          class:paused={badge.look === 'paused'}
         >
-          {t(`status.${snapshot.state}`)}
+          {t(badge.key)}
         </div>
         {#if can(role, 'control_race') && snapshot.track.power_relays && connected(controller)}
           <div class="power" class:power-on={snapshot.track_power}>
@@ -537,7 +544,9 @@
       {#each devices as device (device.id)}
         {@const notice = controllerNotice(device, t)}
         {#if notice}
-          <p class="notice" class:failed={notice.alert} role={notice.alert ? 'alert' : 'status'}>
+          <!-- A device the run goes on without is only warned of. -->
+          {@const alert = notice.alert && blocksStart(device)}
+          <p class="notice" class:failed={alert} role={alert ? 'alert' : 'status'}>
             {#if devices.length > 1}<strong>{device.name}:</strong>{/if}
             {notice.text}
             {#if notice.detail}<small class="detail">{notice.detail}</small>{/if}
