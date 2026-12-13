@@ -2034,30 +2034,9 @@
     gap: 6px;
   }
 
-  .pin-hint {
-    color: var(--muted);
-    font-size: var(--text-xs);
-  }
-
-  .pin-hint.missing {
-    color: var(--fuel-empty);
-  }
-
   /* Profile forms use the whole width of the page. */
   .panel.editor.full,
   p.over-editor {
     max-width: none;
-  }
-
-  .pin-table tbody th {
-    color: inherit;
-  }
-
-  .pin-table td small {
-    display: block;
-  }
-
-  .pin-table :global(.combo) {
-    width: 130px;
   }
 </style>

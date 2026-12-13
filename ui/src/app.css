@@ -629,6 +629,31 @@ ul.warning {
   }
 }
 
+/* A table of controller pins in the track profile editor (lamps, chaos
+   buttons): the row heading in the text colour, the pin's field narrow,
+   and a hint below it (the device's name for the pin, or that the device
+   lacks it). */
+.pin-table tbody th {
+  color: inherit;
+}
+
+.pin-table td small {
+  display: block;
+}
+
+.pin-table .combo {
+  width: 130px;
+}
+
+.pin-hint {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.pin-hint.missing {
+  color: var(--fuel-empty);
+}
+
 /* Buttons in a row are smaller. */
 .table-frame td .row-actions {
   display: flex;

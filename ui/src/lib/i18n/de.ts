@@ -705,6 +705,17 @@ const de = {
   'profiles.occupancy.light_yellow': 'Startampel {light}: Gelb',
   'profiles.lights.add': 'Startampel hinzufügen',
   'profiles.lights.remove': 'Startampel entfernen',
+  'profiles.lights.hint':
+    'Startampeln an den Geräten; alle zeigen dasselbe wie die Ampel auf dem Bildschirm. Die Lampen sind Ausgänge des Geräts ihrer Ampel. Bei weniger als fünf Roten bleibt die letzte bis zum Start an. Leer: keine Lampe.',
+  'profiles.lights.title': 'Startampel {number} · {device}',
+  'profiles.lights.kind.outputs': 'Lampen an Ausgängen',
+  'profiles.lights.lamps': 'Lampen von Startampel {number}',
+  'profiles.lights.none': 'Noch keine Startampel angeschlossen.',
+  'profiles.lights.device': 'Gerät der neuen Startampel',
+  'profiles.lights.no_device':
+    'Startampeln brauchen ein Gerät mit Ausgängen; der Simulator hat keine.',
+  'profiles.lights.full':
+    'Alle Geräte zusammen haben schon die höchstens möglichen {max} Startampeln.',
   'profiles.lights.problem.count': 'Alle Geräte zusammen haben höchstens {max} Startampeln.',
   'profiles.lights.problem.no_lamp': 'Startampel {number}: Mindestens eine Lampe anschließen.',
   'profiles.lights.problem.output': 'Startampel {number}: Ausgänge an {device} sind 1 bis {max}.',
