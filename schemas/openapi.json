@@ -2221,7 +2221,7 @@
         "type": "object"
       },
       "ControllerKind": {
-        "description": "What kind of controller it is, named as a track profile's `controller`\nnames it in `kind`.",
+        "description": "What kind of controller it is, named as a track profile's device names\nit in its connection's `kind`.",
         "enum": [
           "simulator",
           "legacy_arduino_due",

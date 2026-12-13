@@ -394,8 +394,8 @@ pub enum ControllerChoice {
     OsrpBle { uid: String, watchdog_ms: u32 },
 }
 
-/// What kind of controller it is, named as a track profile's `controller`
-/// names it in `kind`.
+/// What kind of controller it is, named as a track profile's device names
+/// it in its connection's `kind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
@@ -556,8 +556,8 @@ pub struct SimulatorOptions {
 impl TryFrom<ControllerFile> for ControllerChoice {
     type Error = String;
 
-    /// The controller a track profile's `controller` names, checked as
-    /// when the profile is read.
+    /// The controller a track profile's device names as its `connection`,
+    /// checked as when the profile is read.
     fn try_from(file: ControllerFile) -> Result<Self, String> {
         Ok(match file {
             ControllerFile::Simulator {

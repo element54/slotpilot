@@ -2909,8 +2909,8 @@ export interface components {
       pins: components['schemas']['PinNameDto'][];
     };
     /**
-     * @description What kind of controller it is, named as a track profile's `controller`
-     *     names it in `kind`.
+     * @description What kind of controller it is, named as a track profile's device names
+     *     it in its connection's `kind`.
      * @enum {string}
      */
     ControllerKind:
