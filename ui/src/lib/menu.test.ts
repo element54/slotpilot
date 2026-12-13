@@ -72,7 +72,7 @@ describe('menuFor', () => {
       ],
       // The OSRP devices page is for administrators only: race control sees
       // no admin section.
-      ['race_control', ['drivers', 'teams', 'cars', 'race_profiles']],
+      ['race_control', ['drivers', 'teams', 'cars', 'race_profiles', 'command_log']],
     ]);
   });
 
@@ -94,7 +94,7 @@ describe('menuFor', () => {
           'view:chaos',
         ],
       ],
-      ['race_control', ['drivers', 'teams', 'cars', 'race_profiles']],
+      ['race_control', ['drivers', 'teams', 'cars', 'race_profiles', 'command_log']],
       [
         'admin',
         [
@@ -170,6 +170,8 @@ describe('pageAllowed', () => {
     expect(pageAllowed('users', 'race_control')).toBe(false);
     expect(pageAllowed('track_profiles', 'admin')).toBe(true);
     expect(pageAllowed('users', 'admin')).toBe(true);
+    expect(pageAllowed('command_log', null)).toBe(false);
+    expect(pageAllowed('command_log', 'race_control')).toBe(true);
     expect(pageAllowed('api_tokens', 'race_control')).toBe(false);
     expect(pageAllowed('api_tokens', 'admin')).toBe(true);
     expect(pageAllowed('track_test', 'race_control')).toBe(false);
@@ -398,6 +400,7 @@ describe('isWidePage', () => {
     for (const page of [
       'results',
       'log',
+      'command_log',
       'drivers',
       'teams',
       'cars',

@@ -4,6 +4,7 @@
   // start lights, the track power and the connections to the devices.
   // It shows the run under way, fetched again as it goes on, or a saved
   // result; filtered by kind, lane and, with several, device.
+  import { giverText } from './lib/commandLog';
   import { entryName, teamDrivers } from './lib/teams';
   import DataTable from './DataTable.svelte';
   import { ApiError, apiErrorText, resultEventsUrl, type Api, type RaceResult } from './lib/api';
@@ -161,6 +162,11 @@
     },
     { id: 'event', label: t('log.column.event'), sort: (row) => label(row.event) },
     {
+      id: 'by',
+      label: t('log.column.by'),
+      sort: (row) => giverText(row.event.by, t) || null,
+    },
+    {
       id: 'detail',
       label: t('log.column.detail'),
       sort: (row) => passDetail(row.event, t) || null,
@@ -280,6 +286,8 @@
           {/if}
         {:else if column.id === 'event'}
           {label(event)}
+        {:else if column.id === 'by'}
+          {giverText(event.by, t)}
         {:else}
           {passDetail(event, t)}
         {/if}

@@ -32,6 +32,7 @@
   } from './lib/results';
   import { formatWhen } from './lib/format';
   import { formatLogClock, logUrl, printedEvents } from './lib/eventLog';
+  import { giverText } from './lib/commandLog';
   import { analysisUrl, eventLabel } from './lib/analysis';
   import {
     catalogOf,
@@ -625,6 +626,7 @@
                       teamDrivers(open?.result.entries ?? []),
                     )}
                   </td>
+                  <td class="muted">{giverText(event.by, t)}</td>
                 </tr>
               {/each}
             </tbody>

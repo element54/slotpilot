@@ -10,6 +10,7 @@ describe('can', () => {
     expect(can(null, 'manage_backups')).toBe(false);
     expect(can(null, 'manage_service')).toBe(false);
     expect(can(null, 'manage_settings')).toBe(false);
+    expect(can(null, 'view_command_log')).toBe(false);
     expect(can(null, 'manage_roster')).toBe(false);
     expect(can(null, 'edit_race_profiles')).toBe(false);
     expect(can(null, 'edit_track_profiles')).toBe(false);
@@ -27,6 +28,7 @@ describe('can', () => {
     expect(can('race_control', 'manage_backups')).toBe(false);
     expect(can('race_control', 'manage_service')).toBe(false);
     expect(can('race_control', 'manage_settings')).toBe(false);
+    expect(can('race_control', 'view_command_log')).toBe(true);
     expect(can('race_control', 'manage_roster')).toBe(true);
     expect(can('race_control', 'edit_race_profiles')).toBe(true);
     expect(can('race_control', 'edit_track_profiles')).toBe(false);

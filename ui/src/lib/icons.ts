@@ -13,6 +13,7 @@ import ChartLine from '@lucide/svelte/icons/chart-line';
 import ChevronsRight from '@lucide/svelte/icons/chevrons-right';
 import CircleGauge from '@lucide/svelte/icons/circle-gauge';
 import Clock3 from '@lucide/svelte/icons/clock-3';
+import ClipboardList from '@lucide/svelte/icons/clipboard-list';
 import Columns3 from '@lucide/svelte/icons/columns-3';
 import DatabaseBackup from '@lucide/svelte/icons/database-backup';
 import ServerCog from '@lucide/svelte/icons/server-cog';
@@ -63,6 +64,7 @@ export const pageIcons: Record<Page, LucideIcon> = {
   teams: UsersRound,
   cars: Car,
   race_profiles: SlidersHorizontal,
+  command_log: ClipboardList,
   track_profiles: Route,
   osrp_devices: CircuitBoard,
   users: Users,

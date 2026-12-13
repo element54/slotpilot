@@ -5,7 +5,7 @@
 // token_api.rs (administrators, logged in as a user), roster_api.rs (drivers,
 // cars, teams), preset_api.rs, `EDIT_ROLE` in profile_api.rs, result_api.rs,
 // diag_api.rs, controller_api.rs, backup_api.rs, service_api.rs, browser.rs,
-// speech_settings_api.rs and voice_api.rs.
+// speech_settings_api.rs, voice_api.rs and command_log_api.rs.
 
 import type { Me, Role } from './api';
 
@@ -34,6 +34,8 @@ export type Action =
   | 'give_penalties'
   /** Correct laps and lap times and take corrections back. */
   | 'correct_laps'
+  /** Read who gave which command of race control. */
+  | 'view_command_log'
   /** Test the wiring of the track and connectors to track controllers. */
   | 'test_wiring'
   /** The controller page: see the OSRP devices (of the chosen track
@@ -45,7 +47,8 @@ export type Action =
   | 'manage_backups'
   /** See how the service runs and its log, restart and stop it. */
   | 'manage_service'
-  /** Change the settings of browsers and of the speech output. */
+  /** Change the settings of browsers, of the speech output and of how
+   * long the log of commands is kept. */
   | 'manage_settings'
   /** Send the announcements the service prepares ahead. */
   | 'prepare_speech'
@@ -68,6 +71,7 @@ const needs: Record<Action, Role | null> = {
   edit_certificates: 'race_control',
   give_penalties: 'race_control',
   correct_laps: 'race_control',
+  view_command_log: 'race_control',
   test_wiring: 'admin',
   manage_controller: 'admin',
   manage_backups: 'admin',

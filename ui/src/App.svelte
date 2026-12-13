@@ -16,6 +16,7 @@
   import RecordsPage from './RecordsPage.svelte';
   import ProfilesPage from './ProfilesPage.svelte';
   import ResultsPage from './ResultsPage.svelte';
+  import CommandLogPage from './CommandLogPage.svelte';
   import EventLogPage from './EventLogPage.svelte';
   import { analysisUrl } from './lib/analysis';
   import { resultFromSearch, logUrl } from './lib/eventLog';
@@ -634,6 +635,8 @@
         onclose={closeEditor}
         onloginchange={recheckLogin}
       />
+    {:else if page === 'command_log' && me?.state === 'logged_in'}
+      <CommandLogPage {api} {t} {language} {role} onloginchange={recheckLogin} />
     {:else if page === 'login_settings' && me?.state === 'logged_in'}
       <LoginSettingsPage {api} {t} onloginchange={recheckLogin} />
     {:else if (page === 'drivers' || page === 'cars') && me?.state === 'logged_in'}

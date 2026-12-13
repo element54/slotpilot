@@ -303,6 +303,17 @@ export type GivePenalty = Schemas['GivePenalty'];
 /** Something that happened during a run; times in seconds. */
 export type ResultEvent = Schemas['RaceResultEvent'];
 
+/** Who gave a command: a user, or a program with an API token. */
+export type CommandGiver = Schemas['CommandGiver'];
+export type CommandRun = Schemas['CommandRun'];
+export type LoggedCommand = Schemas['LoggedCommand'];
+/** An entry of the log of race control's commands. */
+export type CommandLogEntry = Schemas['CommandLogEntry'];
+export type CommandLogPage = Schemas['CommandLogPage'];
+
+/** The longest the log of commands is kept, in days, short of forever. */
+export const MAX_KEEP_DAYS = 3650;
+
 /** What became of a pass at start/finish. Counted: `started` (timing
  * starts), `lap`, `finished`, `penalty` (on an empty tank, with a penalty);
  * the others are not counted. */
@@ -462,6 +473,34 @@ export class Api {
 
   revokeToken(id: number): Promise<void> {
     return this.#request('DELETE', `/api/tokens/${id}`);
+  }
+
+  /** Race control's commands, newest first: the latest, or those before
+   * entry `before`. Race control and administrators. */
+  commandLog(before?: number): Promise<CommandLogPage> {
+    const query = before === undefined ? '' : `?before=${before}`;
+    return this.#request('GET', `/api/command-log${query}`);
+  }
+
+  /** How many days the log of commands is kept; `null`: for good.
+   * Administrators only. */
+  async commandLogKeepDays(): Promise<number | null> {
+    const settings: Schemas['CommandLogSettings'] = await this.#request(
+      'GET',
+      '/api/settings/command-log',
+    );
+    return settings.keep_days;
+  }
+
+  /** Changes how long the log is kept and removes older entries at once;
+   * answers it as saved. */
+  async setCommandLogKeepDays(days: number | null): Promise<number | null> {
+    const settings: Schemas['CommandLogSettings'] = await this.#request(
+      'PUT',
+      '/api/settings/command-log',
+      { keep_days: days } satisfies Schemas['CommandLogSettings'],
+    );
+    return settings.keep_days;
   }
 
   /** The web addresses whose pages may call every endpoint with an API
