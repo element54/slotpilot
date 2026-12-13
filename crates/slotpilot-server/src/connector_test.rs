@@ -27,6 +27,7 @@ use slotpilot_cc_legacy::{
     usbbox::{LegacyUsbBox, LegacyUsbBoxController},
 };
 use slotpilot_cc_osrp::{Osrp, OsrpController};
+use slotpilot_cc_rpigpio::{RpiGpio, RpiGpioController};
 use slotpilot_cc_sim::{SIMULATOR_LANES, SimOptions, Simulator};
 use slotpilot_cc_wiring::{InputEvent, Inputs, PinMode, PinSetup, Pull, Traffic, WiringConfig};
 use slotpilot_core::{CondvarExt, LockExt};
@@ -99,6 +100,10 @@ impl TestSpec {
                 device: Device::LegacyUsbBox(number),
                 ..
             } => (None, *number),
+            TestSpec::Hardware {
+                device: Device::RpiGpio,
+                ..
+            } => (None, None),
             TestSpec::Simulator { .. } => (None, None),
         }
     }
@@ -355,8 +360,8 @@ pub struct TestStatus {
     /// The pins the controller names, once connected; empty if it names
     /// none.
     pub pins: Vec<PinNameDto>,
-    /// Every pin of a device whose pins the test sets up (OSRP), once
-    /// connected; empty for the legacy controllers, whose pins are what
+    /// Every pin of a device whose pins the test sets up (an OSRP device
+    /// or the Raspberry Pi's own pins), once connected; empty for the legacy controllers, whose pins are what
     /// they are, and the simulator.
     pub pin_setup: Vec<TestPin>,
     /// Whether the outputs are set directly.
@@ -376,6 +381,7 @@ pub enum Hardware {
     LegacyDue(Arc<LegacyDueController>),
     LegacyUsbBox(Arc<LegacyUsbBoxController>),
     Osrp(Arc<OsrpController>),
+    RpiGpio(Arc<RpiGpioController>),
 }
 
 impl Hardware {
@@ -384,6 +390,7 @@ impl Hardware {
             Hardware::LegacyDue(due) => due.board().inputs(),
             Hardware::LegacyUsbBox(usb_box) => usb_box.identity().kind.inputs(),
             Hardware::Osrp(device) => pin_count(device.info().inputs),
+            Hardware::RpiGpio(gpio) => pin_count(gpio.info().inputs),
         }
     }
 
@@ -393,6 +400,7 @@ impl Hardware {
             Hardware::LegacyUsbBox(usb_box) => usb_box.identity().kind.outputs(),
             // As its `io` gives them: up to the highest output pin.
             Hardware::Osrp(device) => pin_count(device.info().outputs),
+            Hardware::RpiGpio(gpio) => pin_count(gpio.info().outputs),
         }
     }
 
@@ -401,6 +409,7 @@ impl Hardware {
             Hardware::LegacyDue(due) => Inputs::from(due.inputs()),
             Hardware::LegacyUsbBox(usb_box) => Inputs::from(usb_box.inputs()),
             Hardware::Osrp(device) => device.inputs(),
+            Hardware::RpiGpio(gpio) => gpio.inputs(),
         }
     }
 
@@ -410,14 +419,15 @@ impl Hardware {
             Hardware::LegacyDue(due) => due.ended(),
             Hardware::LegacyUsbBox(usb_box) => usb_box.ended(),
             Hardware::Osrp(device) => device.ended(),
+            Hardware::RpiGpio(gpio) => gpio.ended(),
         }
         .map(|ended| ended.to_string())
     }
 
     /// Sets every output directly (`outputs[n - 1]` for output `n`, high)
-    /// or hands them back (`None`). An OSRP device can set only the outputs
-    /// configured: those the test's wiring sets up as spare (output-only
-    /// pins); switching another one on is `Unsupported`.
+    /// or hands them back (`None`). Where the test sets up the pins, only
+    /// those that are outputs can be set; switching another one on is
+    /// `Unsupported`.
     fn set_outputs(&self, outputs: Option<&[bool]>) -> Result<(), TestError> {
         let mask = || {
             outputs.map(|outputs| {
@@ -432,40 +442,35 @@ impl Hardware {
             Hardware::LegacyDue(due) => due.set_outputs(mask()),
             Hardware::LegacyUsbBox(usb_box) => usb_box.set_outputs(mask()),
             Hardware::Osrp(device) => {
-                let Some(outputs) = outputs else {
-                    device.set_outputs(None);
-                    return Ok(());
-                };
-                let configured: Vec<u8> = device
-                    .setup()
-                    .iter()
-                    .filter(|(_, mode)| **mode == slotpilot_cc_wiring::PinMode::Output)
-                    .map(|(&pin, _)| pin)
-                    .collect();
-                let unknown = outputs.iter().enumerate().any(|(index, high)| {
-                    *high && !configured.iter().any(|&pin| usize::from(pin) == index + 1)
-                });
-                if unknown {
-                    return Err(TestError::Unsupported);
-                }
-                let levels = configured
-                    .iter()
-                    .map(|&pin| (pin, outputs.get(usize::from(pin) - 1) == Some(&true)))
-                    .collect();
-                device.set_outputs(Some(levels));
+                let levels = outputs.map(|outputs| pin_levels(device.setup(), outputs));
+                device.set_outputs(levels.transpose()?);
+            }
+            Hardware::RpiGpio(gpio) => {
+                let levels = outputs.map(|outputs| pin_levels(gpio.setup(), outputs));
+                let levels = levels.transpose()?;
+                gpio.set_outputs(levels.map(|levels| levels.into_iter().collect()));
             }
         }
         Ok(())
     }
 
+    /// What each pin is set up as; `None` for the legacy controllers, whose
+    /// pins are what they are.
+    fn setup(&self) -> Option<&BTreeMap<u8, PinMode>> {
+        match self {
+            Hardware::LegacyDue(_) | Hardware::LegacyUsbBox(_) => None,
+            Hardware::Osrp(device) => Some(device.setup()),
+            Hardware::RpiGpio(gpio) => Some(gpio.setup()),
+        }
+    }
+
     /// Each pin with what it can be and is set up as; empty for the legacy
     /// controllers.
     fn pin_setup(&self) -> Vec<TestPin> {
-        let Hardware::Osrp(device) = self else {
+        let Some(setup) = self.setup() else {
             return Vec::new();
         };
-        let setup = device.setup();
-        device
+        self.controller()
             .info()
             .pins
             .into_iter()
@@ -492,7 +497,7 @@ impl Hardware {
     /// The box number of a USB box; 1 if its firmware does not know it.
     fn box_number(&self) -> Option<u8> {
         match self {
-            Hardware::LegacyDue(_) | Hardware::Osrp(_) => None,
+            Hardware::LegacyDue(_) | Hardware::Osrp(_) | Hardware::RpiGpio(_) => None,
             Hardware::LegacyUsbBox(usb_box) => Some(usb_box.identity().box_number.unwrap_or(1)),
         }
     }
@@ -502,8 +507,29 @@ impl Hardware {
             Hardware::LegacyDue(due) => due.clone(),
             Hardware::LegacyUsbBox(usb_box) => usb_box.clone(),
             Hardware::Osrp(device) => device.clone(),
+            Hardware::RpiGpio(gpio) => gpio.clone(),
         }
     }
+}
+
+/// The level of every pin `setup` makes an output, as `outputs` says
+/// (`outputs[n - 1]` for pin `n`); `Unsupported` if another one is to be
+/// high.
+fn pin_levels(
+    setup: &BTreeMap<u8, PinMode>,
+    outputs: &[bool],
+) -> Result<Vec<(u8, bool)>, TestError> {
+    let high = |pin: u8| outputs.get(usize::from(pin) - 1) == Some(&true);
+    let levels: Vec<(u8, bool)> = setup
+        .iter()
+        .filter(|(_, mode)| **mode == PinMode::Output)
+        .map(|(&pin, _)| (pin, high(pin)))
+        .collect();
+    let set = levels.iter().filter(|(_, high)| *high).count();
+    if set < outputs.iter().filter(|high| **high).count() {
+        return Err(TestError::Unsupported);
+    }
+    Ok(levels)
 }
 
 /// A pin count as the controller info gives it, at most 128.
@@ -527,6 +553,16 @@ pub struct Opened {
     pub hardware: Hardware,
     /// Everything else the controller reports.
     pub inputs: Receiver<InputEvent>,
+}
+
+impl From<RpiGpio> for Opened {
+    fn from(gpio: RpiGpio) -> Opened {
+        Opened {
+            connection: gpio.connection,
+            hardware: Hardware::RpiGpio(gpio.controller),
+            inputs: gpio.inputs,
+        }
+    }
 }
 
 impl From<LegacyDue> for Opened {
@@ -600,6 +636,10 @@ pub fn hardware_test_opener(network: OsrpNetwork, bluetooth: OsrpBluetooth) -> T
                     crate::connector::osrp_timing(watchdog),
                 )
             })
+            .map(Opened::from)
+            .map_err(Failure::from),
+        // Nothing goes over a wire here, so there are no bytes to log.
+        Device::RpiGpio => slotpilot_cc_rpigpio::open(config)
             .map(Opened::from)
             .map_err(Failure::from),
     })
@@ -735,6 +775,7 @@ impl ConnectorTest {
                 Device::OsrpTcp(_) => true,
                 Device::OsrpBle(uid) => !uid.trim().is_empty(),
                 Device::LegacyUsbBox(number) => *number != Some(0),
+                Device::RpiGpio => true,
             },
         };
         if !valid {
@@ -858,20 +899,21 @@ impl ConnectorTest {
         Ok(())
     }
 
-    /// Sets up the pins of the OSRP device under test as chosen (a pin not
+    /// Sets up the pins of the device under test as chosen (a pin not
     /// given is off) and opens the connection again with them. `Invalid`
     /// for a pin the device lacks or one it cannot set up so; `Unsupported`
     /// for a controller whose pins are what they are.
     pub fn set_pins(&self, choices: &[PinChoice]) -> Result<(), TestError> {
         let mut inner = self.lock();
-        let Some(Hardware::Osrp(device)) = inner.hardware.clone() else {
+        let Some(device) = (inner.hardware.as_ref()).filter(|device| device.setup().is_some())
+        else {
             return Err(if inner.state.active() {
                 TestError::Unsupported
             } else {
                 TestError::NotRunning
             });
         };
-        let pins = device.info().pins;
+        let pins = device.controller().info().pins;
         let mut chosen = BTreeMap::new();
         for choice in choices {
             let pin = pins
@@ -1087,7 +1129,7 @@ impl ConnectorTest {
                 Ok(opened) => break opened,
                 // The service's own connection may still hold the device.
                 Err(Failure {
-                    error: ControllerError::Port | ControllerError::Io,
+                    error: ControllerError::Port | ControllerError::Io | ControllerError::GpioInUse,
                     ..
                 }) if Instant::now() < deadline && self.should_stop().is_none() => {
                     thread::sleep(Duration::from_millis(100));
@@ -1402,6 +1444,12 @@ pub(crate) mod tests {
                     let number = number.unwrap_or_default();
                     return Err(slotpilot_cc_legacy::usbbox::OpenError::NoSuchBox(number).into());
                 }
+                Device::RpiGpio => {
+                    let pi = slotpilot_cc_rpigpio::fake::FakePi::running();
+                    return slotpilot_cc_rpigpio::start(&pi, config)
+                        .map(Opened::from)
+                        .map_err(Failure::from);
+                }
                 Device::Osrp(_) | Device::OsrpTcp(_) | Device::OsrpBle(_) => {
                     let (fake, state) = slotpilot_cc_osrp::fake::FakeDevice::new();
                     // Two relays, which can only be outputs, beside pins
@@ -1677,6 +1725,85 @@ pub(crate) mod tests {
         // Nothing is logged after the end.
         let last = test.status(0).entries.last().unwrap().item.clone();
         assert_eq!(last, LogItem::Stopped { idle: false });
+    }
+
+    #[test]
+    fn the_raspberry_pis_pins_are_set_up_and_tested() {
+        let pi = slotpilot_cc_rpigpio::fake::FakePi::running();
+        // A pin another program has is left to it.
+        pi.take(18, "pwm");
+        let header = pi.clone();
+        let opener: TestOpener = Arc::new(move |_, config, _, _| {
+            slotpilot_cc_rpigpio::start(&header, config)
+                .map(Opened::from)
+                .map_err(Failure::from)
+        });
+        let test = ConnectorTest::new(
+            Links::default(),
+            opener,
+            TestTiming {
+                idle_stop: WAIT,
+                port_retry: Duration::ZERO,
+            },
+        );
+        let spec = TestSpec::Hardware {
+            device: Device::RpiGpio,
+            watchdog: None,
+        };
+        test.start(spec, false, None).unwrap();
+        let status = wait_for(&test, |s| s.state == TestState::Connected);
+        assert_eq!(status.kind, Some(ControllerKind::RpiGpio));
+        assert_eq!((status.port, status.box_number), (None, None));
+        let mode = |status: &TestStatus, number| {
+            let pins = &status.pin_setup;
+            pins.iter().find(|pin| pin.number == number).unwrap().mode
+        };
+        let status = test.status(0);
+        assert_eq!(status.pin_setup.len(), 26);
+        assert_eq!(mode(&status, 4), PinModeDto::Input);
+        // Not those in use, nor those that may have another job.
+        assert_eq!(mode(&status, 18), PinModeDto::Off);
+        assert_eq!(mode(&status, 14), PinModeDto::Off);
+
+        pi.set(4, false);
+        wait_for(&test, |s| {
+            has(s, |item| {
+                matches!(item, LogItem::Inputs { changed, .. }
+                        if changed == &[PinLevel { input: 4, high: false }])
+            })
+        });
+
+        let choose = |number, mode, pull| PinChoice { number, mode, pull };
+        let no_pull_down = choose(2, PinModeDto::Input, PullDto::Down);
+        assert_eq!(test.set_pins(&[no_pull_down]), Err(TestError::Invalid));
+        test.set_pins(&[choose(22, PinModeDto::Output, PullDto::None)])
+            .unwrap();
+        let status = wait_for(&test, |s| {
+            s.state == TestState::Connected && mode(s, 22) == PinModeDto::Output
+        });
+        let count = status.io.unwrap().outputs.len();
+        let only = |pin: usize| (1..=count).map(|n| n == pin).collect::<Vec<_>>();
+        assert_eq!(test.set_outputs(Some(only(4))), Err(TestError::Unsupported));
+        test.set_outputs(Some(only(22))).unwrap();
+        assert_eq!(pi.output(22), Some(true));
+        test.stop().unwrap();
+        assert_eq!(pi.output(22), Some(false), "off after the test");
+
+        // A pin in use is named.
+        let spec = TestSpec::Hardware {
+            device: Device::RpiGpio,
+            watchdog: None,
+        };
+        test.start(spec, false, None).unwrap();
+        wait_for(&test, |s| s.state == TestState::Connected);
+        test.set_pins(&[choose(18, PinModeDto::Output, PullDto::None)])
+            .unwrap();
+        let status = wait_for(&test, |s| s.state == TestState::Failed);
+        assert!(has(&status, |item| matches!(
+            item,
+            LogItem::Failed { error: ControllerError::GpioInUse, detail: Some(detail) }
+                if detail.contains("GPIO 18") && detail.contains("pwm")
+        )));
     }
 
     #[test]

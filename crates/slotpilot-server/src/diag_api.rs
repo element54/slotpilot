@@ -45,6 +45,7 @@ pub(crate) fn routes() -> OpenApiRouter<DiagState> {
         .routes(routes!(track))
         .routes(routes!(power))
         .routes(routes!(ports))
+        .routes(routes!(host))
         .routes(routes!(osrp_devices))
         .routes(routes!(ble_search, ble_search_start))
         .routes(routes!(known_pins))
@@ -283,6 +284,39 @@ async fn ports(
     admin(&state, &headers, |_| {
         let ports = listed_ports(serial::ports(), &serial::by_id_links());
         Ok(Json(ports.iter().map(SerialPortDto::of).collect()))
+    })
+    .await
+}
+
+/// What the service machine has that a device kind needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = ServiceHost)]
+pub struct HostDto {
+    /// It is a Raspberry Pi, so a track may be wired to its own GPIO pins
+    /// (`rpi_gpio`). Elsewhere such a track profile can be edited, but not
+    /// connected.
+    pub rpi_gpio: bool,
+}
+
+/// What the service machine offers
+///
+/// Which kinds of device that are part of the machine itself the service
+/// could connect to here.
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/diagnostics/host",
+    tag = "diagnostics",
+    operation_id = "getServiceHost",
+    extensions(("x-stability" = json!("experimental"))),
+    responses((status = OK, description = "What it offers", body = HostDto), NeedsLogin)
+)]
+async fn host(State(state): State<DiagState>, headers: HeaderMap) -> ApiResult<Json<HostDto>> {
+    admin(&state, &headers, |_| {
+        Ok(Json(HostDto {
+            rpi_gpio: slotpilot_cc_rpigpio::available(),
+        }))
     })
     .await
 }
@@ -1471,6 +1505,7 @@ mod tests {
         let staff = Some(f.race_control.as_str());
         for (method, path) in [
             (Method::GET, "/api/diagnostics/ports"),
+            (Method::GET, "/api/diagnostics/host"),
             (Method::GET, "/api/diagnostics/connector"),
             (Method::DELETE, "/api/diagnostics/connector"),
         ] {

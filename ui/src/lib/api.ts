@@ -176,6 +176,7 @@ export type BleDevice = Schemas['BleDevice'];
 /** A serial port of the service machine, with what its USB descriptors
  * say. */
 export type SerialPort = Schemas['SerialPort'];
+export type ServiceHost = Schemas['ServiceHost'];
 export type UsbDevice = Schemas['UsbDevice'];
 
 /** A track profile's `controller`: the kind of controller and how it is
@@ -1072,6 +1073,12 @@ export class Api {
   /** Restarts the OSRP device. Administrators, in setup only. */
   restartController(device: string | null = null): Promise<void> {
     return this.#request('POST', withDevice('/api/controller/restart', device));
+  }
+
+  /** Which devices that are part of the machine itself the service could
+   * connect to: whether it runs on a Raspberry Pi with its GPIO pins. */
+  serviceHost(): Promise<ServiceHost> {
+    return this.#request('GET', '/api/diagnostics/host');
   }
 
   /** The serial ports of the service machine (USB first), each with what

@@ -121,6 +121,7 @@ impl Shutdown {
                 terminated().await;
                 if asked {
                     tracing::warn!("asked again to stop: ending at once");
+                    slotpilot_cc_rpigpio::make_safe();
                     std::process::exit(130);
                 }
                 asked = true;
@@ -175,6 +176,9 @@ pub async fn bind_retrying(
 /// Ends the process as `exit` says, starting it again with `args` (without
 /// the program) where it says so. Returns only if that failed.
 pub fn perform(exit: Exit, args: Vec<OsString>) -> std::io::Error {
+    // The machine's own pins keep their levels past the process; normally
+    // their connection is closed by now.
+    slotpilot_cc_rpigpio::make_safe();
     match exit {
         Exit::Code(code) => std::process::exit(code),
         Exit::Exec => exec(args),

@@ -22,6 +22,14 @@ const pins: PinName[] = [
 ];
 
 describe('pinOptions', () => {
+  it("offers the Raspberry Pi's pins, seen or not", () => {
+    const own = pinOptions('rpi_gpio', [], 'output') ?? [];
+    expect(own).toHaveLength(26);
+    expect(own[0]).toEqual({ number: 2, label: 'GPIO2' });
+    expect(pinOptions('rpi_gpio', pins, 'input')).toEqual(own);
+    expect(pinFromText('gpio17', own)).toBe(17);
+  });
+
   it('lists the pins a device names for the direction, by number', () => {
     expect(pinOptions('osrp_serial', pins, 'input')).toEqual([
       { number: 4, label: 'DI1' },

@@ -4,6 +4,7 @@
 // used more than once.
 
 import type { MessageKey, Params } from './i18n';
+import { gpioLabel } from './rpiGpio';
 import type { DeviceForm, LaneForm, PinForm, SeenDevicePins, TrackForm } from './profiles';
 
 /** What a pin is for. Lanes, chaos buttons without a lane, start lights
@@ -122,7 +123,8 @@ export interface DeviceOccupancy {
 /** What each device's wired pins are for, device by device in the form's
  * order; pins not wired, text naming no pin and pins on a device the
  * track does not have are left out (the profile's problems report them).
- * `seen` gives the pins' names where a device's pins are known. */
+ * `seen` gives the pins' names where a device's pins are known. A pin of
+ * the Raspberry Pi that is both an input and an output is used twice too. */
 export function occupancy(form: TrackForm, seen: SeenDevicePins = {}): DeviceOccupancy[] {
   const pins = trackPins(form);
   return form.devices.map((device) => {
@@ -138,7 +140,10 @@ export function occupancy(form: TrackForm, seen: SeenDevicePins = {}): DeviceOcc
         entry.purposes.push(pin.purpose);
         entry.twice = true;
       } else {
-        const label = known.find((p) => p.number === pin.number)?.label || null;
+        const label =
+          device.kind === 'rpi_gpio'
+            ? gpioLabel(pin.number)
+            : known.find((p) => p.number === pin.number)?.label || null;
         byPin.set(key, {
           use: pin.use,
           number: pin.number,
@@ -146,6 +151,12 @@ export function occupancy(form: TrackForm, seen: SeenDevicePins = {}): DeviceOcc
           purposes: [pin.purpose],
           twice: false,
         });
+      }
+    }
+    if (device.kind === 'rpi_gpio') {
+      for (const entry of byPin.values()) {
+        const other = entry.use === 'input' ? 'output' : 'input';
+        entry.twice ||= byPin.has(`${other}:${entry.number}`);
       }
     }
     const sorted = [...byPin.values()].sort(

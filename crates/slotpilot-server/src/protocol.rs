@@ -707,6 +707,15 @@ pub enum ControllerError {
     /// Another host holds the OSRP device: the service does not take it
     /// over on its own and tries again.
     Held,
+    /// The service does not run on a Raspberry Pi, or its system shows no
+    /// GPIO pins.
+    GpioMissing,
+    /// The service may not open the device file of the GPIO pins, e.g. its
+    /// user is not in the group `gpio`.
+    GpioAccess,
+    /// Another program or a driver uses a GPIO pin of the wiring; the
+    /// detail names it.
+    GpioInUse,
 }
 
 /// Which start lights are on.

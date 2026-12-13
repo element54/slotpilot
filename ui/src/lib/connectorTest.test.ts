@@ -305,6 +305,20 @@ describe('logLine for the USB box', () => {
   });
 });
 
+describe("logLine for the Raspberry Pi's pins", () => {
+  it('names them instead of a port', () => {
+    const entry = {
+      kind: 'connecting',
+      seq: 0,
+      since_start_ms: 0,
+      controller: 'rpi_gpio',
+      port: null,
+      box_number: null,
+    } as const;
+    expect(logLine(entry, t).text).toContain('Raspberry Pi GPIO');
+  });
+});
+
 describe('logText', () => {
   it('writes one line per entry for the download', () => {
     const text = logText(

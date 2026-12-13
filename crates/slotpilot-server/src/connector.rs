@@ -1,6 +1,7 @@
 //! The connections to the devices the chosen track profile names: the
-//! simulator, the legacy controller on a serial port, the legacy USB box or
-//! an OSRP device on a serial port, on the network or over Bluetooth LE.
+//! simulator, the legacy controller on a serial port, the legacy USB box, an
+//! OSRP device on a serial port, on the network or over Bluetooth LE, or the
+//! GPIO pins of the Raspberry Pi the service runs on.
 //!
 //! Each device has a [`Link`] of its own, kept in [`Links`], and a thread
 //! ([`run`]) that opens its controller, hands its events to the service and
@@ -16,6 +17,7 @@ use std::time::{Duration, Instant};
 use slotpilot_cc::{Connection, Controller, TrackEvent};
 use slotpilot_cc_legacy::{due, usbbox};
 use slotpilot_cc_osrp as osrp;
+use slotpilot_cc_rpigpio as rpigpio;
 use slotpilot_core::LockExt;
 use slotpilot_store::{ControllerKind, OsrpTarget};
 
@@ -53,6 +55,8 @@ pub enum Device {
     OsrpTcp(OsrpTarget),
     /// The OSRP device with this uid over Bluetooth LE.
     OsrpBle(String),
+    /// The GPIO pins of the Raspberry Pi the service runs on.
+    RpiGpio,
 }
 
 impl Device {
@@ -64,6 +68,7 @@ impl Device {
             Device::Osrp(_) => ControllerKind::OsrpSerial,
             Device::OsrpTcp(_) => ControllerKind::OsrpTcp,
             Device::OsrpBle(_) => ControllerKind::OsrpBle,
+            Device::RpiGpio => ControllerKind::RpiGpio,
         }
     }
 
@@ -71,7 +76,9 @@ impl Device {
     pub fn port(&self) -> Option<&str> {
         match self {
             Device::LegacyDue(port) | Device::Osrp(port) => Some(port),
-            Device::LegacyUsbBox(_) | Device::OsrpTcp(_) | Device::OsrpBle(_) => None,
+            Device::LegacyUsbBox(_) | Device::OsrpTcp(_) | Device::OsrpBle(_) | Device::RpiGpio => {
+                None
+            }
         }
     }
 
@@ -94,14 +101,14 @@ impl Device {
 
     /// How the device is named, to keep a session with it: `serial:<port>`,
     /// `tcp:<uid>` or `tcp:<host>:<port>` (an IPv6 address in brackets),
-    /// `ble:<uid>`; `None` for a legacy
-    /// controller, which has no session.
+    /// `ble:<uid>`; `None` for a legacy controller and the Raspberry Pi's
+    /// own pins, which have no session.
     pub fn link(&self) -> Option<String> {
         match self {
             Device::Osrp(port) => Some(format!("serial:{port}")),
             Device::OsrpTcp(target) => Some(format!("tcp:{target}")),
             Device::OsrpBle(uid) => Some(format!("ble:{uid}")),
-            Device::LegacyDue(_) | Device::LegacyUsbBox(_) => None,
+            Device::LegacyDue(_) | Device::LegacyUsbBox(_) | Device::RpiGpio => None,
         }
     }
 
@@ -236,6 +243,7 @@ impl Attach {
             ControllerChoice::OsrpBle { uid, watchdog_ms } => {
                 (Device::OsrpBle(uid.clone()), watchdog(watchdog_ms))
             }
+            ControllerChoice::RpiGpio => (Device::RpiGpio, None),
         };
         Attach::Device { device, watchdog }
     }
@@ -478,6 +486,26 @@ impl From<usbbox::OpenError> for Failure {
     }
 }
 
+impl From<rpigpio::OpenError> for Failure {
+    fn from(error: rpigpio::OpenError) -> Failure {
+        use rpigpio::OpenError;
+        let code = match &error {
+            OpenError::NotAvailable | OpenError::NoChip => ControllerError::GpioMissing,
+            OpenError::Access(_) => ControllerError::GpioAccess,
+            OpenError::InUse { .. } => ControllerError::GpioInUse,
+            OpenError::Twice(_) | OpenError::NoPullDown(_) | OpenError::Config(_) => {
+                ControllerError::Wiring
+            }
+            OpenError::Io(_) => ControllerError::Io,
+        };
+        Failure {
+            error: code,
+            detail: Some(error.to_string()),
+            kept: None,
+        }
+    }
+}
+
 impl From<osrp::OpenError> for Failure {
     fn from(error: osrp::OpenError) -> Failure {
         use osrp::{BleError, OpenError};
@@ -690,8 +718,9 @@ impl Link {
     /// Whether the connection of this link may be `device`, so that a
     /// connector test of `device` must have it closed: the same serial
     /// port, the same USB box (or a box without a number on either side,
-    /// which may be any), or an OSRP device with the same uid or address,
-    /// as the profile names it or as found on connecting. Never for the
+    /// which may be any), an OSRP device with the same uid or address, as
+    /// the profile names it or as found on connecting, or the Raspberry
+    /// Pi's own pins. Never for the
     /// simulator, which has no connection to share.
     fn may_be(&self, device: &Device) -> bool {
         let inner = self.lock();
@@ -727,7 +756,8 @@ impl Link {
                 .chain(found_address)
                 .any(|own| own.eq_ignore_ascii_case(&address))
         });
-        same_port || same_box || same_uid || same_address
+        let same_pins = (own, device) == (&Device::RpiGpio, &Device::RpiGpio);
+        same_port || same_box || same_uid || same_address || same_pins
     }
 
     /// The device the chosen track profile names, if it names one.
@@ -1152,6 +1182,21 @@ impl From<osrp::Osrp> for Opened {
     }
 }
 
+impl From<rpigpio::RpiGpio> for Opened {
+    fn from(gpio: rpigpio::RpiGpio) -> Opened {
+        let controller = gpio.controller;
+        let closed = controller.clone();
+        Opened {
+            connection: gpio.connection,
+            box_number: None,
+            address: None,
+            osrp: None,
+            ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
+            close: Box::new(move || closed.close()),
+        }
+    }
+}
+
 /// Opens a wired controller with its wiring and, for an OSRP device, its
 /// watchdog time and the id of a session to go on with.
 pub type Opener = Box<
@@ -1315,6 +1360,9 @@ pub fn hardware_opener(
                     .map(Opened::from)
                     .map_err(Failure::from)
             }
+            Device::RpiGpio => rpigpio::open(config)
+                .map(Opened::from)
+                .map_err(Failure::from),
         });
     };
     Box::new(move |device, config, watchdog, session| {
@@ -1374,6 +1422,9 @@ pub fn hardware_opener(
                     ..logged_osrp(device, &log)
                 }
             }),
+            Device::RpiGpio => rpigpio::open(config)
+                .map(|gpio| logged_rpi_gpio(gpio, &log))
+                .map_err(Failure::from),
         };
         if let Err(failure) = &opened {
             let detail = failure.detail.as_deref().unwrap_or("");
@@ -1454,6 +1505,24 @@ fn logged_legacy_usb_box(usb_box: usbbox::LegacyUsbBox, log: &ControllerLog) -> 
     Opened::from(usbbox::LegacyUsbBox {
         connection,
         controller: usb_box.controller,
+        inputs: std::sync::mpsc::channel().1,
+    })
+}
+
+/// The Raspberry Pi's own pins, whose events go to `log`.
+fn logged_rpi_gpio(gpio: rpigpio::RpiGpio, log: &ControllerLog) -> Opened {
+    log.note(&format!("connected: {:?}", gpio.controller.setup()));
+    let controller = gpio.controller.clone();
+    log.watch(gpio.inputs, move || {
+        controller.ended().map(|ended| ended.to_string())
+    });
+    let connection = Connection {
+        events: log.relay(gpio.connection.events),
+        controller: log.controller(gpio.connection.controller),
+    };
+    Opened::from(rpigpio::RpiGpio {
+        connection,
+        controller: gpio.controller,
         inputs: std::sync::mpsc::channel().1,
     })
 }
@@ -2881,7 +2950,9 @@ pub(crate) mod tests {
             {"id": "uid", "name": "Uid", "on_failure": "warn",
              "connection": {"kind": "osrp_tcp", "uid": "7C1F"}},
             {"id": "ble", "name": "Ble", "on_failure": "warn",
-             "connection": {"kind": "osrp_ble", "uid": "BEEF"}}
+             "connection": {"kind": "osrp_ble", "uid": "BEEF"}},
+            {"id": "gpio", "name": "Gpio", "on_failure": "warn",
+             "connection": {"kind": "rpi_gpio"}}
         ],
         "lanes": [
             {"color": "#3b82f6", "min_lap_s": 0.05,
@@ -2927,6 +2998,7 @@ pub(crate) mod tests {
             (Device::OsrpTcp(OsrpTarget::Uid("7C1F".into())), vec!["uid"]),
             // The same device, whichever way it is reached.
             (Device::OsrpBle("7c1f".into()), vec!["uid"]),
+            (Device::RpiGpio, vec!["gpio"]),
             (Device::OsrpTcp(OsrpTarget::Uid("BEEF".into())), vec!["ble"]),
         ];
         for (device, expected) in cases {
@@ -3075,6 +3147,88 @@ pub(crate) mod tests {
         let status = harness.link.status();
         assert_eq!(status.error, Some(ControllerError::NotFound));
         assert_eq!(status.box_number, Some(2));
+    }
+
+    /// `legacy_due_track` on the Raspberry Pi's own pins, each ten higher.
+    fn gpio_track() -> TrackProfile {
+        let mut track = legacy_due_track("");
+        track.main_device_mut().connection = ControllerChoice::RpiGpio;
+        for lane in &mut track.lanes {
+            for pin in lane.sensor.iter_mut() {
+                pin.input += 10;
+            }
+            for pin in lane.power.iter_mut() {
+                pin.output += 20;
+            }
+            for button in lane.chaos_button.iter_mut() {
+                button.input += 10;
+            }
+        }
+        for button in &mut track.chaos_buttons {
+            button.input += 10;
+        }
+        track
+    }
+
+    #[test]
+    fn connects_the_raspberry_pis_own_pins() {
+        let pi = rpigpio::fake::FakePi::running();
+        let header = pi.clone();
+        let opener: Opener = Box::new(move |device, config, watchdog, _| {
+            assert_eq!((device, watchdog), (&Device::RpiGpio, None));
+            rpigpio::start(&header, config)
+                .map(Opened::from)
+                .map_err(Failure::from)
+        });
+        let harness = Harness::with(opener, mpsc::channel().1);
+        harness.until(|report| matches!(report, Report::Changed));
+        let track = gpio_track();
+        let sensor = track.lanes[0].sensor.unwrap();
+        harness.link.want(track.main_device().id, wanted(&track));
+        harness.wait_for(Link::connected);
+        let status = harness.link.status();
+        assert_eq!(status.kind, ControllerKind::RpiGpio);
+        assert_eq!((status.port, status.uid), (None, None));
+        pi.set(sensor.input, sensor.active == slotpilot_store::Level::High);
+        assert!(matches!(
+            harness.until(|report| matches!(report, Report::Event(TrackEvent::Pass { .. }))),
+            Report::Event(TrackEvent::Pass { lane: 0, .. })
+        ));
+        harness.link.stop();
+        let deadline = Instant::now() + WAIT;
+        while !pi.is_free() {
+            assert!(Instant::now() < deadline, "the pins stay taken");
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn the_raspberry_pis_pins_say_why_they_cannot_be_used() {
+        use rpigpio::OpenError;
+        let in_use = OpenError::InUse {
+            pin: 8,
+            by: "spi0 CS0".into(),
+        };
+        for (error, code) in [
+            (OpenError::NotAvailable, ControllerError::GpioMissing),
+            (OpenError::NoChip, ControllerError::GpioMissing),
+            (
+                OpenError::Access("/dev/gpiochip0".into()),
+                ControllerError::GpioAccess,
+            ),
+            (in_use, ControllerError::GpioInUse),
+            (OpenError::Twice(4), ControllerError::Wiring),
+        ] {
+            let detail = error.to_string();
+            let failure = Failure::from(error);
+            assert_eq!(failure.error, code);
+            assert_eq!(failure.detail, Some(detail));
+        }
+    }
+
+    #[test]
+    fn the_store_offers_the_pins_the_connector_has() {
+        assert_eq!(slotpilot_store::RPI_GPIO_PINS, rpigpio::PINS);
     }
 
     #[test]

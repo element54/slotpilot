@@ -8,6 +8,7 @@ import type {
   ConnectorTestStatus,
   TrackController,
 } from './api';
+import { controllerKindKey } from './controller';
 import { connectionKinds, controllerFile, type ConnectionForm } from './controllerConnection';
 import { pageUrl } from './menu';
 import { DEVICE_ID, connectionFormFrom } from './profiles';
@@ -237,6 +238,10 @@ export function logLine(entry: ConnectorLogEntry, t: Translate, pins: PinName[] 
             : t('controller.connecting_box', { box: entry.box_number }),
           'info',
         );
+      }
+      if (entry.controller === 'rpi_gpio') {
+        const device = t(controllerKindKey(entry.controller));
+        return line(t('controller.connecting_kind', { device }), 'info');
       }
       if (entry.port !== null)
         return line(t('connector_test.log.connecting', { port: entry.port }), 'info');

@@ -80,7 +80,7 @@ pub use profile::{
     MAX_TIMING_POINTS, MeetingFormatFile, MiniLength, MiniRace, NamedPenalty, OSRP_TCP_PORT,
     OSRP_WATCHDOG_MS, OSRP_WATCHDOG_RANGE, OnFailure, OsrpTarget, OutputPin, PenaltySettings,
     PitExcess, PitLimit, PitMinimum, PitStopSettings, PracticeSettings, ProfileError,
-    QualifyingSettings, QualifyingStyle, RaceProfile, RuleBreach, SIMULATOR_LANES,
+    QualifyingSettings, QualifyingStyle, RPI_GPIO_PINS, RaceProfile, RuleBreach, SIMULATOR_LANES,
     SimulatorOptions, SpeedTrap, StartLight, StartLightSettings, TRACK_FORMAT_VERSION, TimingPoint,
     TrackProfile,
 };

@@ -332,6 +332,12 @@ const en: Record<keyof typeof de, Message> = {
     'no device with this uid answers over Bluetooth. Switch it on and bring it closer; a device never paired with this computer must be paired in the operating system first. During a run SlotPilot does not search, it only reconnects where the device was.',
   'controller.error.held':
     'another computer holds the controller; SlotPilot does not take it over on its own and keeps trying until it is free.',
+  'controller.error.gpio_missing':
+    'the service does not run on a Raspberry Pi, or its system shows no GPIO pins.',
+  'controller.error.gpio_access':
+    "the service may not use the GPIO pins; its user must be in the group “gpio” (sudo usermod -aG gpio followed by the user's name, then restart the service).",
+  'controller.error.gpio_in_use':
+    'another program or a function of the Raspberry Pi (e.g. SPI, I2C or the serial console) already uses a pin of the wiring.',
   'state.loading': 'Loading …',
   'action.ok': 'OK',
   'action.delete': 'Delete',
@@ -526,6 +532,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.controller.osrp_serial': 'OSRP (serial)',
   'profiles.controller.osrp_tcp': 'OSRP (network)',
   'profiles.controller.osrp_ble': 'OSRP (Bluetooth LE)',
+  'profiles.controller.rpi_gpio': 'Raspberry Pi GPIO',
   'profiles.tcp_by': 'Find the device',
   'profiles.tcp_by.uid': 'On the network by its uid (recommended)',
   'profiles.tcp_by.address': 'At a fixed address',
@@ -573,6 +580,12 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.watchdog': 'Watchdog (s)',
   'profiles.watchdog_hint':
     'How long the controller hears nothing from SlotPilot before it cuts the track power. SlotPilot sends the value to the controller. A shorter break in the connection does not interrupt the race; a longer one pauses it from the cut on. 1.5 to 60 s; empty: 2 s.',
+  'profiles.gpio_hint':
+    'The pins of the Raspberry Pi SlotPilot runs on, by their GPIO (BCM) number, not by their place on the header. They take 3.3 V at most. Some may have another job: GPIO 2 and 3 (I2C, with a fixed pull-up), 7 to 11 (SPI), 14 and 15 (serial console).',
+  'profiles.gpio_power_hint':
+    'Nothing watches over SlotPilot here: it switches the outputs off when it stops, but if it is killed or the Pi hangs, the track power may stay on. Keep a way to cut the track power by hand.',
+  'profiles.gpio_elsewhere':
+    'SlotPilot does not run on a Raspberry Pi here: the track profile can be edited, but this device cannot be connected.',
   'profiles.sensor': 'Start/finish sensor',
   'profiles.power': 'Track power relay',
   'profiles.lamp': 'Lamp',
@@ -654,6 +667,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.devices.connection': 'Connection',
   'profiles.devices.connection_none': '–',
   'profiles.devices.box': 'Box {number}',
+  'profiles.devices.gpio_pins': 'GPIO 2–27',
   'profiles.devices.main': 'Main device',
   'profiles.devices.main_no_clock':
     'Without a clock of its own the device cannot be the main device.',
@@ -697,6 +711,12 @@ const en: Record<keyof typeof de, Message> = {
     '{device} is a Legacy USB-Box and not the main device: its times are matched to the main device’s clock only to about ±30 ms.',
   'profiles.devices.warning.chaos_warn':
     '{device} has chaos inputs but only warns when it fails; “Pause the run” is safer.',
+  'profiles.devices.warning.gpio_i2c':
+    '{device}: GPIO {pins} also serves I2C and has a fixed pull-up to 3.3 V. Use it only with I2C switched off, and as an input only for a contact that is active when low.',
+  'profiles.devices.warning.gpio_spi':
+    '{device}: GPIO {pins} also serves SPI. Use it only with SPI switched off on the Raspberry Pi.',
+  'profiles.devices.warning.gpio_serial':
+    '{device}: GPIO {pins} also serves the serial console. Use it only with the serial port switched off on the Raspberry Pi.',
   'profiles.devices.warning.chaos_relay': {
     one: 'Lane {lanes}: chaos input and power are on different devices; a link between them in hardware only works within one device.',
     other:
@@ -716,8 +736,11 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.devices.problem.lane_output': 'Lane {number}: outputs on {device} are 1 to {max}.',
   'profiles.devices.problem.chaos_input':
     'Chaos button without a lane: inputs on {device} are 1 to {max}.',
+  'profiles.devices.problem.gpio_pin':
+    '{device}: there is no GPIO {pin} for the track; GPIO {min} to {max} can be used.',
   'profiles.occupancy.problem.input_twice': '{device}: input {input} is used twice.',
   'profiles.occupancy.problem.output_twice': '{device}: output {output} is used twice.',
+  'profiles.occupancy.problem.both_ways': '{device}: GPIO {pin} is used as input and as output.',
   'profiles.occupancy.warning.input_missing':
     '{device}: input {input} is not on the device (last seen {date}).',
   'profiles.occupancy.warning.output_missing':
@@ -1554,6 +1577,7 @@ const en: Record<keyof typeof de, Message> = {
   'wiring.kind.osrp_serial': 'OSRP device (serial)',
   'wiring.kind.osrp_tcp': 'OSRP device (network)',
   'wiring.kind.osrp_ble': 'OSRP device (Bluetooth LE)',
+  'wiring.kind.rpi_gpio': 'Raspberry Pi GPIO',
   'wiring.device_kind': 'Kind',
   'wiring.level': 'Level',
   'wiring.state': 'Connection',

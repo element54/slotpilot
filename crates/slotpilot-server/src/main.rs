@@ -155,8 +155,19 @@ fn data_dir() -> PathBuf {
         .join(name)
 }
 
+/// Switches off the machine's own pins when dropped, so also when the
+/// service panics: they keep their levels past the process.
+struct SafePins;
+
+impl Drop for SafePins {
+    fn drop(&mut self) {
+        slotpilot_cc_rpigpio::make_safe();
+    }
+}
+
 fn fail(message: String) -> ! {
     tracing::error!("{message}");
+    slotpilot_cc_rpigpio::make_safe();
     std::process::exit(1);
 }
 
@@ -198,6 +209,7 @@ fn main() {
                 // Always shown, so that it can be found later.
                 println!("log files: {}", folder.display());
             }
+            let _safe = SafePins;
             let action = serve(cli.controller_log, !cli.no_browser, logs, cli.log_dir);
             end(action);
         }

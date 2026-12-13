@@ -2,7 +2,8 @@
   // Testing a connector by hand: choose one and type in its settings,
   // connect, and follow what it reports (input changes, raw bytes if
   // wanted) in a table of its pins: an OSRP device's pins set up as
-  // chosen, a legacy controller's as they are; switch outputs, press the
+  // chosen, the Raspberry Pi's own likewise, a legacy controller's as they
+  // are; switch outputs, press the
   // simulator's buttons. Administrators only, in setup only.
   import { tick, untrack } from 'svelte';
   import {
@@ -26,11 +27,7 @@
     type PinRow,
   } from './lib/connectorTest';
   import { controllerKindKey } from './lib/controller';
-  import {
-    connectionKinds,
-    connectionValid,
-    type ConnectionKind,
-  } from './lib/controllerConnection';
+  import { connectionValid, offeredKinds, type ConnectionKind } from './lib/controllerConnection';
   import ControllerConnectionFields from './ControllerConnectionFields.svelte';
   import { formatRaceClock } from './lib/format';
   import type { PinName } from './lib/wiring';
@@ -81,6 +78,17 @@
     namesDevice({ kind, port, tcpBy, host, tcpPort, uid, boxNumber }, handed),
   );
 
+  /** Whether the service runs on a Raspberry Pi, whose own pins may then be
+   * chosen; `null` until it has said so. */
+  let onPi = $state<boolean | null>(null);
+  void (async () => {
+    try {
+      onPi = (await api.serviceHost()).rpi_gpio;
+    } catch {
+      // Not known: the pins are not offered.
+    }
+  })();
+
   let status = $state<ConnectorTestStatus | null>(null);
   let log = $state<ConnectorLogEntry[]>([]);
   let next = 0;
@@ -91,7 +99,10 @@
   const running = $derived(status?.state === 'connecting' || status?.state === 'connected');
   const connected = $derived(status?.state === 'connected');
   /** The kinds offered: the simulator last, as it needs no hardware. */
-  const kinds = [...connectionKinds.filter((each) => each !== 'simulator'), 'simulator'] as const;
+  const kinds = $derived([
+    ...offeredKinds(onPi === true, kind).filter((each) => each !== 'simulator'),
+    'simulator' as const,
+  ]);
   const settingsValid = $derived(
     kind === 'simulator'
       ? simLanes >= 1 && simLanes <= SIMULATOR_LANES
@@ -251,6 +262,7 @@
         {kinds}
         label={t('connector_test.kind')}
         disabled={running}
+        {onPi}
         {onloginchange}
       />
       {#if kind === 'simulator'}

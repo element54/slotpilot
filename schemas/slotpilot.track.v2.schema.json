@@ -45,6 +45,19 @@
           },
           "minContains": 0,
           "maxContains": 1
+        },
+        {
+          "description": "At most one device on the Raspberry Pi's own pins.",
+          "contains": {
+            "properties": {
+              "connection": {
+                "required": ["kind"],
+                "properties": { "kind": { "const": "rpi_gpio" } }
+              }
+            }
+          },
+          "minContains": 0,
+          "maxContains": 1
         }
       ]
     },
@@ -276,6 +289,15 @@
               "pattern": "^\\s*([0-9A-Fa-f]{2}){1,8}\\s*$"
             },
             "watchdog_s": { "$ref": "#/$defs/osrpWatchdog" }
+          }
+        },
+        {
+          "description": "The GPIO pins of the Raspberry Pi the service runs on. Inputs and outputs are GPIO (BCM) numbers, 2 to 27 (checked by the service), each used as an input or an output.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "rpi_gpio" }
           }
         }
       ]
@@ -514,7 +536,8 @@
                         "legacy_usb_box",
                         "osrp_serial",
                         "osrp_tcp",
-                        "osrp_ble"
+                        "osrp_ble",
+                        "rpi_gpio"
                       ]
                     }
                   }

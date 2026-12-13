@@ -5,6 +5,7 @@
 
 import type { ConnectionKind } from './controllerConnection';
 import { isOsrp } from './osrp';
+import { gpioLabel, RPI_GPIO_FIRST, RPI_GPIO_LAST } from './rpiGpio';
 import { pinLimits, type SeenDevicePins, type TrackForm } from './profiles';
 import type { PinName } from './wiring';
 
@@ -19,7 +20,8 @@ export interface PinOption {
  * named for that direction when it was last connected (an OSRP device's
  * with their names, a legacy controller's numbers alone); without them,
  * nothing for an OSRP device (nobody knows which it has) and the numbers
- * 1 to the limit for a legacy controller; nothing for the simulator,
+ * 1 to the limit for a legacy controller; the Raspberry Pi's pins, always
+ * the same, whether seen or not; nothing for the simulator,
  * nor for a direction the device has no pin for. */
 export function pinOptions(
   controller: ConnectionKind,
@@ -27,6 +29,12 @@ export function pinOptions(
   use: 'input' | 'output',
 ): PinOption[] | null {
   if (controller === 'simulator') return null;
+  if (controller === 'rpi_gpio') {
+    return Array.from({ length: RPI_GPIO_LAST - RPI_GPIO_FIRST + 1 }, (_, index) => ({
+      number: RPI_GPIO_FIRST + index,
+      label: gpioLabel(RPI_GPIO_FIRST + index),
+    }));
+  }
   const known = pins
     .filter((pin) => pin[use])
     .map((pin) => ({ number: pin.number, label: pin.label === '' ? null : pin.label }))

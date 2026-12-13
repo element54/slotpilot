@@ -68,6 +68,17 @@
 
   const id = $props.id();
 
+  /** Whether the service runs on a Raspberry Pi, whose own pins may then be
+   * chosen; `null` until it has said so. */
+  let onPi = $state<boolean | null>(null);
+  void (async () => {
+    try {
+      onPi = (await api.serviceHost()).rpi_gpio;
+    } catch {
+      // Not known: the pins are not offered.
+    }
+  })();
+
   /** The device whose settings show below the table, as last chosen. */
   let chosen = $state<string | null>(null);
   const shownId = $derived(shownDevice(track, chosen));
@@ -79,7 +90,7 @@
 
   let addKind = $state<ConnectionKind>('osrp_serial');
   let addName = $state('');
-  const addKinds = $derived(addableKinds(track));
+  const addKinds = $derived(addableKinds(track, onPi === true));
   const kindToAdd = $derived(addKinds.includes(addKind) ? addKind : addKinds[0]);
 
   const kindName = (kind: ConnectionKind) => t(`profiles.controller.${kind}`);
@@ -222,9 +233,10 @@
       bind:tcpPort={track.devices[shownIndex].tcpPort}
       bind:uid={track.devices[shownIndex].uid}
       bind:boxNumber={track.devices[shownIndex].boxNumber}
-      kinds={kindsFor(track, shown.id)}
+      kinds={kindsFor(track, shown.id, onPi === true)}
       label={t('profiles.devices.kind')}
       {kindName}
+      {onPi}
       {onloginchange}
     />
     {#if shown.kind === 'simulator'}

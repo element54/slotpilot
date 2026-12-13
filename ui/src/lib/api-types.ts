@@ -746,6 +746,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/diagnostics/host': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What the service machine offers
+     * @description Which kinds of device that are part of the machine itself the service
+     *     could connect to here.
+     *
+     *     Role: administrator.
+     */
+    get: operations['getServiceHost'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/diagnostics/latency': {
     parameters: {
       query?: never;
@@ -3291,7 +3314,10 @@ export interface components {
       | 'bluetooth_unavailable'
       | 'not_paired'
       | 'not_in_range'
-      | 'held';
+      | 'held'
+      | 'gpio_missing'
+      | 'gpio_access'
+      | 'gpio_in_use';
     /** @description What a controller is and can do, as it says. */
     ControllerInfoDto: {
       /** @description The device's own id, e.g. an OSRP device's uid. */
@@ -3314,7 +3340,8 @@ export interface components {
       | 'legacy_usb_box'
       | 'osrp_serial'
       | 'osrp_tcp'
-      | 'osrp_ble';
+      | 'osrp_ble'
+      | 'rpi_gpio';
     /** @description The name to give the OSRP device. */
     ControllerName: {
       /**
@@ -5720,6 +5747,15 @@ export interface components {
           /** @enum {string} */
           type: 'error';
         };
+    /** @description What the service machine has that a device kind needs. */
+    ServiceHost: {
+      /**
+       * @description It is a Raspberry Pi, so a track may be wired to its own GPIO pins
+       *     (`rpi_gpio`). Elsewhere such a track profile can be edited, but not
+       *     connected.
+       */
+      rpi_gpio: boolean;
+    };
     /** @description The last lines of the service's log, as the console shows them. */
     ServiceLog: {
       /** @description The oldest first; at most 200. */
@@ -6146,8 +6182,8 @@ export interface components {
        */
       next: number;
       /**
-       * @description Every pin of a device whose pins the test sets up (OSRP), once
-       *     connected; empty for the legacy controllers, whose pins are what
+       * @description Every pin of a device whose pins the test sets up (an OSRP device
+       *     or the Raspberry Pi's own pins), once connected; empty for the legacy controllers, whose pins are what
        *     they are, and the simulator.
        */
       pin_setup: components['schemas']['TestPin'][];
@@ -6197,7 +6233,7 @@ export interface components {
       /** @description Chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the race like the lanes' buttons. */
       chaos_buttons?: components['schemas']['TrackProfileChaosInput'][];
       /** @description The devices the track is wired to, e.g. a controller with the lane sensors and a relay board for the track power. Exactly one is the main device, whose clock times the race; at most one is the simulator. Ids and names must be unique and no two devices may have the same connection: the same serial port, USB box number (or two USB boxes without one), OSRP uid, or TCP host and port (checked by the service). */
-      devices: components['schemas']['TrackProfileDevice'][] & (unknown & unknown);
+      devices: components['schemas']['TrackProfileDevice'][] & (unknown & unknown & unknown);
       /** @constant */
       format: 'slotpilot.track';
       /**
@@ -6281,6 +6317,10 @@ export interface components {
           /** @description The device's uid (1 to 32 hex digits), as it answers HELLO. */
           uid: string;
           watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
+        }
+      | {
+          /** @constant */
+          kind: 'rpi_gpio';
         };
     /** @description A device the track is wired to: how the service connects to it, and the start lights on its outputs. */
     TrackProfileDevice: {
@@ -9313,6 +9353,53 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'test_not_running' | 'unsupported';
+          };
+        };
+      };
+    };
+  };
+  getServiceHost: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description What it offers */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ServiceHost'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
           };
         };
       };

@@ -609,10 +609,20 @@ fn wired_sample() -> Value {
 fn written_wiring_matches_the_schema() {
     let mut on_usb_box = wired_sample();
     on_usb_box["devices"][0]["connection"] = json!({"kind": "legacy_usb_box", "box_number": 3});
-    for sample in [wired_sample(), on_usb_box] {
+    // On the Raspberry Pi's own pins, from GPIO 4 on.
+    let mut on_gpio = wired_sample();
+    on_gpio["devices"][0]["connection"] = json!({"kind": "rpi_gpio"});
+    for lane in 0..2 {
+        on_gpio["lanes"][lane]["sensor"]["input"] = json!(lane + 4);
+        on_gpio["lanes"][lane]["power"]["output"] = json!(lane + 22);
+        on_gpio["lanes"][lane]["chaos_button"]["input"] = json!(lane + 16);
+    }
+    for sample in [wired_sample(), on_usb_box, on_gpio.clone()] {
         let profile = TrackProfile::from_json("x", &sample.to_string()).unwrap();
         track().agree(&serde_json::from_str(&profile.to_json()).unwrap(), true);
     }
+    // As the main device it needs a sensor on every lane, as all hardware.
+    track().agree(&without(&on_gpio, "lanes/0/sensor"), false);
 }
 
 #[test]
@@ -1913,6 +1923,7 @@ fn schema_and_parser_agree_on_devices() {
         set(&two, "devices/1/id", json!("0-relay_board")),
         set(&two, "devices/1/id", json!("x".repeat(32))),
         set(&two, "devices/1/connection", json!({"kind": "simulator"})),
+        set(&two, "devices/1/connection", json!({"kind": "rpi_gpio"})),
         set(
             &set(&two, "devices/0/main", json!(false)),
             "devices/1/main",
@@ -1956,6 +1967,16 @@ fn schema_and_parser_agree_on_devices() {
             &set(&two, "devices/0/connection", json!({"kind": "simulator"})),
             "devices/1/connection",
             json!({"kind": "simulator"}),
+        ),
+        set(
+            &set(&two, "devices/0/connection", json!({"kind": "rpi_gpio"})),
+            "devices/1/connection",
+            json!({"kind": "rpi_gpio"}),
+        ),
+        set(
+            &two,
+            "devices/1/connection",
+            json!({"kind": "rpi_gpio", "port": "/dev/gpiochip0"}),
         ),
         // Every pin names a device.
         without(&two, "lanes/0/sensor/device"),

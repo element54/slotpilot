@@ -51,6 +51,10 @@ const LEGACY_DUE_MAX_OUTPUT: u8 = 16;
 /// No USB box has more than 16 inputs or 16 outputs; which of them a box
 /// has is checked when connecting.
 const LEGACY_USB_BOX_MAX_PINS: u8 = 16;
+/// The pins of a Raspberry Pi's header a track profile may name, by GPIO
+/// (BCM) number. The same as `slotpilot_cc_rpigpio::PINS`, which this crate
+/// cannot depend on (the server tests that they agree).
+pub const RPI_GPIO_PINS: std::ops::RangeInclusive<u8> = 2..=27;
 
 /// A track profile, checked and ready to use.
 #[derive(Debug, Clone, PartialEq)]
@@ -395,6 +399,8 @@ pub enum ControllerChoice {
     /// as above. It must be paired with the computer in the operating
     /// system first.
     OsrpBle { uid: String, watchdog_ms: u32 },
+    /// The GPIO pins of the Raspberry Pi the service runs on.
+    RpiGpio,
 }
 
 /// What kind of controller it is, named as a track profile's device names
@@ -415,6 +421,8 @@ pub enum ControllerKind {
     OsrpTcp,
     /// A device that speaks OSRP over Bluetooth LE.
     OsrpBle,
+    /// The GPIO pins of the Raspberry Pi the service runs on.
+    RpiGpio,
 }
 
 /// The port an OSRP device listens on unless configured otherwise
@@ -608,6 +616,7 @@ impl TryFrom<ControllerFile> for ControllerChoice {
                 uid: normalize_uid(&uid).ok_or_else(|| UID_RULE.to_owned())?,
                 watchdog_ms: osrp_watchdog(watchdog_s)?,
             },
+            ControllerFile::RpiGpio {} => ControllerChoice::RpiGpio,
         })
     }
 }
@@ -622,6 +631,7 @@ impl ControllerChoice {
             ControllerChoice::OsrpSerial { .. } => ControllerKind::OsrpSerial,
             ControllerChoice::OsrpTcp { .. } => ControllerKind::OsrpTcp,
             ControllerChoice::OsrpBle { .. } => ControllerKind::OsrpBle,
+            ControllerChoice::RpiGpio => ControllerKind::RpiGpio,
         }
     }
 
@@ -641,24 +651,27 @@ impl ControllerChoice {
                 | ControllerChoice::OsrpSerial { .. }
                 | ControllerChoice::OsrpTcp { .. }
                 | ControllerChoice::OsrpBle { .. }
+                | ControllerChoice::RpiGpio
         )
     }
 
-    /// The highest input number the controller may have.
-    fn max_input(&self) -> u8 {
+    /// The input numbers the controller may have.
+    fn inputs(&self) -> std::ops::RangeInclusive<u8> {
         match self {
-            ControllerChoice::LegacyUsbBox { .. } => LEGACY_USB_BOX_MAX_PINS,
-            ControllerChoice::LegacyDue { .. } => LEGACY_DUE_MAX_INPUT,
-            _ => MAX_INPUT,
+            ControllerChoice::LegacyUsbBox { .. } => 1..=LEGACY_USB_BOX_MAX_PINS,
+            ControllerChoice::LegacyDue { .. } => 1..=LEGACY_DUE_MAX_INPUT,
+            ControllerChoice::RpiGpio => RPI_GPIO_PINS,
+            _ => 1..=MAX_INPUT,
         }
     }
 
-    /// The highest output number the controller may have.
-    fn max_output(&self) -> u8 {
+    /// The output numbers the controller may have.
+    fn outputs(&self) -> std::ops::RangeInclusive<u8> {
         match self {
-            ControllerChoice::LegacyUsbBox { .. } => LEGACY_USB_BOX_MAX_PINS,
-            ControllerChoice::LegacyDue { .. } => LEGACY_DUE_MAX_OUTPUT,
-            _ => MAX_OUTPUT,
+            ControllerChoice::LegacyUsbBox { .. } => 1..=LEGACY_USB_BOX_MAX_PINS,
+            ControllerChoice::LegacyDue { .. } => 1..=LEGACY_DUE_MAX_OUTPUT,
+            ControllerChoice::RpiGpio => RPI_GPIO_PINS,
+            _ => 1..=MAX_OUTPUT,
         }
     }
 }
@@ -1639,7 +1652,9 @@ enum ControllerFile {
         own_start_lights: bool,
     },
     #[serde(rename = "legacy_arduino_due")]
-    LegacyDue { port: String },
+    LegacyDue {
+        port: String,
+    },
     LegacyUsbBox {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         box_number: Option<u8>,
@@ -1665,6 +1680,7 @@ enum ControllerFile {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         watchdog_s: Option<f64>,
     },
+    RpiGpio {},
 }
 
 impl ControllerFile {
@@ -1707,6 +1723,7 @@ impl ControllerFile {
                 uid: uid.clone(),
                 watchdog_s: osrp_watchdog_s(*watchdog_ms),
             },
+            ControllerChoice::RpiGpio => ControllerFile::RpiGpio {},
         }
     }
 }
@@ -1955,7 +1972,8 @@ fn check_devices(files: Vec<DeviceFile>) -> Result<Vec<DeviceProfile>, ProfileEr
 /// of a track may have them: the same serial port (named as
 /// [`same_serial_port`] compares), the same USB box number or two USB
 /// boxes without one, the same OSRP uid (over TCP or Bluetooth LE) or the
-/// same TCP host and port. Two simulators are refused on their own.
+/// same TCP host and port, or both the Raspberry Pi's own pins. Two
+/// simulators are refused on their own.
 fn same_connection(a: &ControllerChoice, b: &ControllerChoice) -> bool {
     use ControllerChoice::*;
     fn port(choice: &ControllerChoice) -> Option<&str> {
@@ -1982,6 +2000,7 @@ fn same_connection(a: &ControllerChoice, b: &ControllerChoice) -> bool {
     }
     match (a, b) {
         (LegacyUsbBox { box_number: a }, LegacyUsbBox { box_number: b }) => a == b,
+        (RpiGpio, RpiGpio) => true,
         (
             OsrpTcp {
                 target: OsrpTarget::Address { host: a, port: p },
@@ -2051,11 +2070,13 @@ fn check_wiring(
     let mut inputs: Vec<(DeviceId, u8)> = Vec::new();
     let mut outputs: Vec<(DeviceId, u8)> = Vec::new();
     let mut use_input = |pin: InputPin, what: &str| {
-        let max = device(pin.device, what)?.connection.max_input();
-        if !(1..=max).contains(&pin.input) {
+        let range = device(pin.device, what)?.connection.inputs();
+        if !range.contains(&pin.input) {
             return Err(invalid(format!(
-                "{what}: inputs of device \"{}\" are 1 to {max}",
-                pin.device
+                "{what}: inputs of device \"{}\" are {} to {}",
+                pin.device,
+                range.start(),
+                range.end()
             )));
         }
         if inputs.contains(&(pin.device, pin.input)) {
@@ -2068,10 +2089,12 @@ fn check_wiring(
         Ok(())
     };
     let mut use_output = |id: DeviceId, output: u8, what: &str| {
-        let max = device(id, what)?.connection.max_output();
-        if !(1..=max).contains(&output) {
+        let range = device(id, what)?.connection.outputs();
+        if !range.contains(&output) {
             return Err(invalid(format!(
-                "{what}: outputs of device \"{id}\" are 1 to {max}"
+                "{what}: outputs of device \"{id}\" are {} to {}",
+                range.start(),
+                range.end()
             )));
         }
         if outputs.contains(&(id, output)) {
@@ -2139,6 +2162,18 @@ fn check_wiring(
             for (what, lamp) in light.outputs() {
                 use_output(device.id, lamp.output, what)?;
             }
+        }
+    }
+    // Where input n and output n are the same pin, whatever the device
+    // itself would say about it (an OSRP device is asked when connecting).
+    for device in devices {
+        let both = |(id, pin): &&(DeviceId, u8)| *id == device.id && inputs.contains(&(*id, *pin));
+        if device.connection == ControllerChoice::RpiGpio
+            && let Some((id, pin)) = outputs.iter().find(both)
+        {
+            return Err(invalid(format!(
+                "pin {pin} of device \"{id}\" is used as an input and an output"
+            )));
         }
     }
     for lane in lanes {
@@ -3612,6 +3647,65 @@ mod tests {
         let mut value = wired_track_json();
         value["lanes"][0]["power"]["output"] = json!(17);
         assert!(invalid(track(value)));
+    }
+
+    /// A track on the Raspberry Pi's own pins.
+    fn gpio_track_json() -> Value {
+        let mut value = wired_track_json();
+        value["devices"][0]["connection"] = json!({"kind": "rpi_gpio"});
+        let mut pin = 4;
+        let mut next = || {
+            pin += 1;
+            json!(pin)
+        };
+        for lane in value["lanes"].as_array_mut().unwrap() {
+            lane["sensor"]["input"] = next();
+            lane["power"]["output"] = next();
+            lane["chaos_button"]["input"] = next();
+        }
+        value
+    }
+
+    #[test]
+    fn reads_a_track_on_the_raspberry_pis_pins() {
+        let value = gpio_track_json();
+        let profile = track(value.clone()).unwrap();
+        let connection = &profile.main_device().connection;
+        assert_eq!(*connection, ControllerChoice::RpiGpio);
+        assert_eq!(connection.kind(), ControllerKind::RpiGpio);
+        assert!(connection.is_hardware() && connection.has_clock());
+        let written: Value = serde_json::from_str(&profile.to_json()).unwrap();
+        assert_eq!(
+            written["devices"][0]["connection"],
+            json!({"kind": "rpi_gpio"})
+        );
+        assert_eq!(
+            TrackProfile::from_json("home", &profile.to_json()),
+            Ok(profile)
+        );
+
+        // GPIO 2 to 27, each for one thing.
+        for (pin, fits) in [(1, false), (2, true), (27, true), (28, false)] {
+            let mut value = value.clone();
+            value["lanes"][0]["sensor"]["input"] = json!(pin);
+            assert_eq!(track(value).is_ok(), fits, "input {pin}");
+            let mut value = gpio_track_json();
+            value["lanes"][0]["power"]["output"] = json!(pin);
+            assert_eq!(track(value).is_ok(), fits, "output {pin}");
+        }
+        let mut both = value.clone();
+        both["lanes"][1]["power"]["output"] = both["lanes"][0]["sensor"]["input"].clone();
+        assert!(track(both).is_err());
+
+        // A Raspberry Pi has one header.
+        let mut two = value.clone();
+        let second = json!({"id": "more", "name": "More", "connection": {"kind": "rpi_gpio"}});
+        two["devices"].as_array_mut().unwrap().push(second);
+        assert!(track(two).is_err());
+
+        let mut value = value;
+        value["devices"][0]["connection"] = json!({"kind": "rpi_gpio", "port": "x"});
+        assert!(track(value).is_err());
     }
 
     #[test]

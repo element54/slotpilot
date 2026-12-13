@@ -2335,6 +2335,7 @@ dependencies = [
  "slotpilot-cc",
  "slotpilot-cc-legacy",
  "slotpilot-cc-osrp",
+ "slotpilot-cc-rpigpio",
  "slotpilot-cc-sim",
  "slotpilot-cc-wiring",
  "slotpilot-core",

@@ -24,7 +24,15 @@ export const connectionKinds = Object.keys({
   osrp_serial: true,
   osrp_tcp: true,
   osrp_ble: true,
+  rpi_gpio: true,
 } satisfies Record<ConnectionKind, true>) as readonly ConnectionKind[];
+
+/** The kinds offered where a device is chosen, in their order: the
+ * Raspberry Pi's own pins only if the service runs on one (`onPi`), or if
+ * they are `chosen` already, e.g. in a track profile made elsewhere. */
+export function offeredKinds(onPi: boolean, chosen: ConnectionKind | null): ConnectionKind[] {
+  return connectionKinds.filter((kind) => kind !== 'rpi_gpio' || onPi || chosen === 'rpi_gpio');
+}
 
 /** The kinds that speak OSRP, in the order they are offered. */
 export const osrpKinds = connectionKinds.filter(isOsrp);
@@ -54,6 +62,7 @@ export function validBoxNumber(box: number | null): boolean {
 export function connectionValid(form: ConnectionForm): boolean {
   switch (form.kind) {
     case 'simulator':
+    case 'rpi_gpio':
       return true;
     case 'legacy_usb_box':
       return validBoxNumber(form.boxNumber);
@@ -73,6 +82,8 @@ export function controllerFile(form: ConnectionForm): TrackController {
   switch (form.kind) {
     case 'simulator':
       return { kind: 'simulator' };
+    case 'rpi_gpio':
+      return { kind: 'rpi_gpio' };
     case 'legacy_arduino_due':
       return { kind: 'legacy_arduino_due', port: form.port.trim() };
     case 'osrp_serial':

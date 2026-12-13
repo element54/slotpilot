@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   type ConnectionForm,
+  connectionKinds,
   connectionValid,
   controllerFile,
   deviceLink,
   hasPort,
+  offeredKinds,
   osrpKinds,
   validBoxNumber,
 } from './controllerConnection';
@@ -43,6 +45,12 @@ describe('controllerConnection', () => {
 
   it('offers the OSRP kinds apart', () => {
     expect(osrpKinds).toEqual(['osrp_serial', 'osrp_tcp', 'osrp_ble']);
+  });
+
+  it("offers the Raspberry Pi's pins only on one, or if chosen already", () => {
+    expect(offeredKinds(true, null)).toEqual(connectionKinds);
+    expect(offeredKinds(false, 'simulator')).not.toContain('rpi_gpio');
+    expect(offeredKinds(false, 'rpi_gpio')).toEqual(connectionKinds);
   });
 
   it('knows which kinds are found by their port', () => {

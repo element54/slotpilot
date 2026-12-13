@@ -315,8 +315,8 @@ export function pinText(pins: PinName[], number: number): string {
  * device's uid, the Legacy Arduino Due's port as `legacy-due:<port>`, the
  * USB box's number as `legacy-usb-box:<number>`), else the device the
  * saved profile `id` connected to last (pass `null` for any device but
- * the main one, the only one connected so far); `null` for the simulator
- * or a profile not saved yet. */
+ * the main one, the only one connected so far); `null` for the simulator,
+ * the Raspberry Pi's pins (known without asking) or a profile not saved yet. */
 export function pinsQuery(
   form: Pick<DeviceForm, 'kind' | 'tcpBy' | 'uid' | 'port' | 'boxNumber'>,
   id: string | null,
@@ -324,6 +324,7 @@ export function pinsQuery(
   const byTrack = id === null ? null : { track: id };
   switch (form.kind) {
     case 'simulator':
+    case 'rpi_gpio':
       return null;
     case 'legacy_arduino_due': {
       const port = form.port.trim();

@@ -2413,7 +2413,10 @@
           "bluetooth_unavailable",
           "not_paired",
           "not_in_range",
-          "held"
+          "held",
+          "gpio_missing",
+          "gpio_access",
+          "gpio_in_use"
         ],
         "type": "string"
       },
@@ -2476,7 +2479,8 @@
           "legacy_usb_box",
           "osrp_serial",
           "osrp_tcp",
-          "osrp_ble"
+          "osrp_ble",
+          "rpi_gpio"
         ],
         "type": "string"
       },
@@ -8832,6 +8836,19 @@
           }
         ]
       },
+      "ServiceHost": {
+        "description": "What the service machine has that a device kind needs.",
+        "properties": {
+          "rpi_gpio": {
+            "description": "It is a Raspberry Pi, so a track may be wired to its own GPIO pins\n(`rpi_gpio`). Elsewhere such a track profile can be edited, but not\nconnected.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "rpi_gpio"
+        ],
+        "type": "object"
+      },
       "ServiceLog": {
         "description": "The last lines of the service's log, as the console shows them.",
         "properties": {
@@ -9923,7 +9940,7 @@
             "type": "integer"
           },
           "pin_setup": {
-            "description": "Every pin of a device whose pins the test sets up (OSRP), once\nconnected; empty for the legacy controllers, whose pins are what\nthey are, and the simulator.",
+            "description": "Every pin of a device whose pins the test sets up (an OSRP device\nor the Raspberry Pi's own pins), once connected; empty for the legacy controllers, whose pins are what\nthey are, and the simulator.",
             "items": {
               "$ref": "#/components/schemas/TestPin"
             },
@@ -10048,7 +10065,8 @@
                               "legacy_usb_box",
                               "osrp_serial",
                               "osrp_tcp",
-                              "osrp_ble"
+                              "osrp_ble",
+                              "rpi_gpio"
                             ]
                           }
                         },
@@ -10213,6 +10231,25 @@
                   }
                 },
                 "description": "At most one simulator.",
+                "maxContains": 1,
+                "minContains": 0
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "connection": {
+                      "properties": {
+                        "kind": {
+                          "const": "rpi_gpio"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    }
+                  }
+                },
+                "description": "At most one device on the Raspberry Pi's own pins.",
                 "maxContains": 1,
                 "minContains": 0
               }
@@ -10451,6 +10488,19 @@
             "required": [
               "kind",
               "uid"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The GPIO pins of the Raspberry Pi the service runs on. Inputs and outputs are GPIO (BCM) numbers, 2 to 27 (checked by the service), each used as an input or an output.",
+            "properties": {
+              "kind": {
+                "const": "rpi_gpio"
+              }
+            },
+            "required": [
+              "kind"
             ],
             "type": "object"
           }
@@ -16067,6 +16117,87 @@
           }
         ],
         "summary": "Press something on the simulator under test",
+        "tags": [
+          "diagnostics"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/diagnostics/host": {
+      "get": {
+        "description": "Which kinds of device that are part of the machine itself the service\ncould connect to here.\n\nRole: administrator.",
+        "operationId": "getServiceHost",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceHost"
+                }
+              }
+            },
+            "description": "What it offers"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "What the service machine offers",
         "tags": [
           "diagnostics"
         ],

@@ -406,6 +406,7 @@ describe('track devices', () => {
           'osrp_serial',
           'osrp_tcp',
           'osrp_ble',
+          'rpi_gpio',
         ] as const
       ).every(hasClock),
     ).toBe(true);
@@ -513,6 +514,53 @@ describe('devices connected side by side', () => {
     expect(trackProblems(form)).toEqual([]);
     form.devices[1].boxNumber = 2;
     expect(trackProblems(form)).toEqual([clash]);
+  });
+
+  it("take the Raspberry Pi's own pins once, GPIO 2 to 27, each for one thing", () => {
+    const form = twoDevices();
+    form.devices[1].kind = 'rpi_gpio';
+    form.lanes[0].chaos.number = null;
+    form.chaosButtons = [];
+    const power = form.lanes[0].power;
+    const relays = (number: number) => ({ device: 'relays', number, level: 'high' as const });
+    form.lanes[0].power = relays(17);
+    form.lanes[1].power = relays(18);
+    expect(trackProblems(form)).toEqual([]);
+    // Pins that may have another job are a warning only.
+    form.lanes[0].power = relays(2);
+    form.lanes[1].power = relays(15);
+    expect(trackProblems(form)).toEqual([
+      {
+        key: 'profiles.devices.warning.gpio_i2c',
+        params: { device: 'Relays', pins: '2' },
+        warning: true,
+      },
+      {
+        key: 'profiles.devices.warning.gpio_serial',
+        params: { device: 'Relays', pins: '15' },
+        warning: true,
+      },
+    ]);
+    form.lanes[0].power = relays(1);
+    form.lanes[1].power = relays(28);
+    const params = { device: 'Relays', min: 2, max: 27 };
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.devices.problem.gpio_pin', params: { ...params, pin: 1 } },
+      { key: 'profiles.devices.problem.gpio_pin', params: { ...params, pin: 28 } },
+    ]);
+    form.lanes[0].power = relays(17);
+    form.lanes[1].power = relays(18);
+    form.chaosButtons = [{ device: 'relays', number: 17, level: 'low', switch: false }];
+    expect(blocking(trackProblems(form))).toEqual([
+      { key: 'profiles.occupancy.problem.both_ways', params: { device: 'Relays', pin: 17 } },
+    ]);
+    form.chaosButtons = [];
+    form.lanes[0].power = power;
+    form.devices[0].kind = 'rpi_gpio';
+    expect(trackProblems(form)).toContainEqual({
+      key: 'profiles.devices.problem.same_connection',
+      params: { device: 'Relays', other: 'Due' },
+    });
   });
 
   it('refuse the same OSRP device twice, by uid or by address', () => {

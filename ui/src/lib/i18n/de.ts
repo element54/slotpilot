@@ -339,6 +339,12 @@ const de = {
     'Kein Gerät mit dieser uid antwortet über Bluetooth. Einschalten und näher heranbringen; ein Gerät, das nie mit diesem Rechner gekoppelt war, muss zuerst im Betriebssystem gekoppelt werden. Während eines Laufs sucht SlotPilot nicht, sondern verbindet sich nur dort neu, wo das Gerät war.',
   'controller.error.held':
     'Ein anderer Rechner hält die Zentrale. SlotPilot übernimmt sie nicht von selbst und versucht es weiter, bis sie frei ist.',
+  'controller.error.gpio_missing':
+    'Der Dienst läuft nicht auf einem Raspberry Pi, oder dessen System zeigt keine GPIO-Pins.',
+  'controller.error.gpio_access':
+    'Der Dienst darf die GPIO-Pins nicht nutzen; sein Benutzer muss in der Gruppe „gpio“ sein (sudo usermod -aG gpio und dahinter der Benutzername, dann den Dienst neu starten).',
+  'controller.error.gpio_in_use':
+    'Ein anderes Programm oder eine Funktion des Raspberry Pi (z. B. SPI, I2C oder die serielle Konsole) nutzt schon einen Pin der Verdrahtung.',
   'state.loading': 'Wird geladen …',
   'action.ok': 'OK',
   'action.delete': 'Löschen',
@@ -536,6 +542,7 @@ const de = {
   'profiles.controller.osrp_serial': 'OSRP (seriell)',
   'profiles.controller.osrp_tcp': 'OSRP (Netzwerk)',
   'profiles.controller.osrp_ble': 'OSRP (Bluetooth LE)',
+  'profiles.controller.rpi_gpio': 'Raspberry Pi GPIO',
   'profiles.tcp_by': 'Gerät finden',
   'profiles.tcp_by.uid': 'Im Netzwerk an seiner uid (empfohlen)',
   'profiles.tcp_by.address': 'An einer festen Adresse',
@@ -584,6 +591,12 @@ const de = {
   'profiles.watchdog': 'Watchdog (s)',
   'profiles.watchdog_hint':
     'So lange hört die Zentrale nichts von SlotPilot, bevor sie den Fahrstrom abschaltet. SlotPilot überträgt den Wert an die Zentrale. Ein kürzerer Verbindungsabbruch unterbricht das Rennen nicht, ein längerer pausiert es ab dem Abschalten. 1,5 bis 60 s, leer: 2 s.',
+  'profiles.gpio_hint':
+    'Die Pins des Raspberry Pi, auf dem SlotPilot läuft, nach ihrer GPIO-Nummer (BCM), nicht nach dem Platz auf der Stiftleiste. Sie vertragen höchstens 3,3 V. Einige haben vielleicht schon eine andere Aufgabe: GPIO 2 und 3 (I2C, mit festem Pull-up), 7 bis 11 (SPI), 14 und 15 (serielle Konsole).',
+  'profiles.gpio_power_hint':
+    'Hier wacht nichts über SlotPilot: Beim Beenden schaltet es die Ausgänge ab, aber wenn es hart abgebrochen wird oder der Pi hängt, kann der Fahrstrom anbleiben. Es sollte immer eine Möglichkeit geben, den Fahrstrom von Hand zu trennen.',
+  'profiles.gpio_elsewhere':
+    'SlotPilot läuft hier nicht auf einem Raspberry Pi: Das Bahnprofil lässt sich bearbeiten, aber dieses Gerät nicht verbinden.',
   'profiles.sensor': 'Sensor Start/Ziel',
   'profiles.power': 'Fahrstrom-Relais',
   'profiles.lamp': 'Lampe',
@@ -665,6 +678,7 @@ const de = {
   'profiles.devices.connection': 'Anschluss',
   'profiles.devices.connection_none': '–',
   'profiles.devices.box': 'Box {number}',
+  'profiles.devices.gpio_pins': 'GPIO 2–27',
   'profiles.devices.main': 'Hauptgerät',
   'profiles.devices.main_no_clock': 'Ohne eigene Uhr kann das Gerät nicht Hauptgerät sein.',
   'profiles.devices.on_failure': 'Bei Ausfall',
@@ -707,6 +721,12 @@ const de = {
     '{device} ist eine Legacy USB-Box und nicht das Hauptgerät: Ihre Zeiten werden nur auf etwa ±30 ms an die Uhr des Hauptgeräts angeglichen.',
   'profiles.devices.warning.chaos_warn':
     '{device} hat Chaos-Eingänge, warnt bei Ausfall aber nur; „Lauf pausieren“ ist sicherer.',
+  'profiles.devices.warning.gpio_i2c':
+    '{device}: GPIO {pins} dient auch I2C und hat einen festen Pull-up auf 3,3 V. Nur nutzen, wenn I2C ausgeschaltet ist, und als Eingang nur für einen Kontakt, der bei Low aktiv ist.',
+  'profiles.devices.warning.gpio_spi':
+    '{device}: GPIO {pins} dient auch SPI. Nur nutzen, wenn SPI am Raspberry Pi ausgeschaltet ist.',
+  'profiles.devices.warning.gpio_serial':
+    '{device}: GPIO {pins} dient auch der seriellen Konsole. Nur nutzen, wenn die serielle Schnittstelle am Raspberry Pi ausgeschaltet ist.',
   'profiles.devices.warning.chaos_relay': {
     one: 'Spur {lanes}: Chaos-Eingang und Spurstrom liegen an verschiedenen Geräten; eine Verknüpfung in der Hardware geht nur innerhalb eines Geräts.',
     other:
@@ -726,8 +746,12 @@ const de = {
   'profiles.devices.problem.lane_output': 'Spur {number}: Ausgänge an {device} sind 1 bis {max}.',
   'profiles.devices.problem.chaos_input':
     'Chaos-Taster ohne Spur: Eingänge an {device} sind 1 bis {max}.',
+  'profiles.devices.problem.gpio_pin':
+    '{device}: GPIO {pin} gibt es für die Bahn nicht; nutzbar sind GPIO {min} bis {max}.',
   'profiles.occupancy.problem.input_twice': '{device}: Eingang {input} ist doppelt belegt.',
   'profiles.occupancy.problem.output_twice': '{device}: Ausgang {output} ist doppelt belegt.',
+  'profiles.occupancy.problem.both_ways':
+    '{device}: GPIO {pin} ist als Eingang und als Ausgang belegt.',
   'profiles.occupancy.warning.input_missing':
     '{device}: Eingang {input} gibt es am Gerät nicht (zuletzt gesehen {date}).',
   'profiles.occupancy.warning.output_missing':
@@ -1570,6 +1594,7 @@ const de = {
   'wiring.kind.osrp_serial': 'OSRP-Gerät (seriell)',
   'wiring.kind.osrp_tcp': 'OSRP-Gerät (Netzwerk)',
   'wiring.kind.osrp_ble': 'OSRP-Gerät (Bluetooth LE)',
+  'wiring.kind.rpi_gpio': 'Raspberry Pi GPIO',
   'wiring.device_kind': 'Art',
   'wiring.level': 'Pegel',
   'wiring.state': 'Verbindung',

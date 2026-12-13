@@ -19,26 +19,44 @@ function twoDevices(): TrackForm {
 
 describe('kindsFor', () => {
   it('offers every kind to the only device', () => {
-    expect(kindsFor(newTrackForm(), 'simulator')).toEqual(connectionKinds);
+    expect(kindsFor(newTrackForm(), 'simulator', true)).toEqual(connectionKinds);
   });
 
   it('offers no simulator to a device when another one is the simulator', () => {
-    const kinds = kindsFor(twoDevices(), 'relays');
+    const kinds = kindsFor(twoDevices(), 'relays', true);
     expect(kinds).not.toContain('simulator');
     expect(kinds).toContain('osrp_serial');
   });
 
   it('keeps offering a device its own kind', () => {
-    expect(kindsFor(twoDevices(), 'simulator')).toContain('simulator');
+    expect(kindsFor(twoDevices(), 'simulator', true)).toContain('simulator');
+  });
+
+  it("offers the Raspberry Pi's pins only on one, to one device", () => {
+    const form = twoDevices();
+    expect(kindsFor(form, 'relays', false)).not.toContain('rpi_gpio');
+    expect(kindsFor(form, 'relays', true)).toContain('rpi_gpio');
+    form.devices[1].kind = 'rpi_gpio';
+    // A track profile made elsewhere keeps its device.
+    expect(kindsFor(form, 'relays', false)).toContain('rpi_gpio');
+    expect(kindsFor(form, 'simulator', true)).not.toContain('rpi_gpio');
   });
 });
 
 describe('addableKinds', () => {
   it('leaves out the simulator while the track has one', () => {
-    expect(addableKinds(newTrackForm())).not.toContain('simulator');
+    expect(addableKinds(newTrackForm(), true)).not.toContain('simulator');
     const form = newTrackForm();
     form.devices = [{ ...newDeviceForm('due', 'Due', 'legacy_arduino_due'), main: true }];
-    expect(addableKinds(form)).toContain('simulator');
+    expect(addableKinds(form, true)).toContain('simulator');
+  });
+
+  it("has the Raspberry Pi's pins once, if the service runs on one", () => {
+    const form = newTrackForm();
+    expect(addableKinds(form, false)).not.toContain('rpi_gpio');
+    expect(addableKinds(form, true)).toContain('rpi_gpio');
+    form.devices.push(newDeviceForm('pi', 'Pi', 'rpi_gpio'));
+    expect(addableKinds(form, true)).not.toContain('rpi_gpio');
   });
 });
 

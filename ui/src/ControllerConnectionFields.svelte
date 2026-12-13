@@ -1,7 +1,8 @@
 <script lang="ts">
   // How a controller is reached: its kind, then the fields of that kind (a
   // serial port, an OSRP device on the network by uid or address, one over
-  // Bluetooth LE by uid, a USB box's number; the simulator has none). One
+  // Bluetooth LE by uid, a USB box's number; the simulator has none, the
+  // Raspberry Pi's own pins only what to know about them). One
   // look wherever a controller is chosen: the track profile editor, the
   // connector test and the OSRP devices page. What each page adds of its
   // own (the simulator's options, a watchdog time) goes after it.
@@ -36,6 +37,9 @@
     /** How a kind is named in the choice. */
     kindName?: (kind: ConnectionKind) => string;
     disabled?: boolean;
+    /** Whether the service runs on a Raspberry Pi (`null`: not known), for
+     * the hint that its pins cannot be connected elsewhere. */
+    onPi?: boolean | null;
     /** Called when the login may have changed, e.g. it expired. */
     onloginchange?: () => void;
   }
@@ -54,6 +58,7 @@
     label,
     kindName = (each) => t(controllerKindKey(each)),
     disabled = false,
+    onPi = null,
     onloginchange = () => {},
   }: Props = $props();
 </script>
@@ -99,4 +104,10 @@
     />
   </label>
   <p class="hint">{t('profiles.box_number_hint')}</p>
+{:else if kind === 'rpi_gpio'}
+  {#if onPi === false}
+    <p class="hint">{t('profiles.gpio_elsewhere')}</p>
+  {/if}
+  <p class="hint">{t('profiles.gpio_hint')}</p>
+  <p class="hint">{t('profiles.gpio_power_hint')}</p>
 {/if}

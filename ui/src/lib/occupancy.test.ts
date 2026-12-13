@@ -109,6 +109,23 @@ describe('occupancy', () => {
   });
 });
 
+describe("the Raspberry Pi's pins", () => {
+  it('have their names, and are used twice as input and output', () => {
+    const form = wired();
+    form.devices[1].kind = 'rpi_gpio';
+    form.lanes[0].power.number = 3;
+    const entry = occupancy(form)[1];
+    expect(entry.pins.map((pin) => [pin.use, pin.label, pin.twice])).toEqual([
+      ['input', 'GPIO3', true],
+      ['output', 'GPIO2', false],
+      ['output', 'GPIO3', true],
+      ['output', 'GPIO4', false],
+      ['output', 'GPIO5', false],
+    ]);
+    expect(entry.twice).toBe(true);
+  });
+});
+
 describe('purposeText', () => {
   it('names each purpose with its lane, button or light', () => {
     expect(purposeText({ kind: 'sensor', lane: 2 })).toEqual({

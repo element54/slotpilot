@@ -3,7 +3,7 @@
 // connection reads in a row, adding a device with its failure behaviour
 // proposed, and the device whose settings show below the table.
 
-import { connectionKinds, hasPort, type ConnectionKind } from './controllerConnection';
+import { hasPort, offeredKinds, type ConnectionKind } from './controllerConnection';
 import { addDevice, hasClock, proposedOnFailure } from './devices';
 import type { MessageKey, Params } from './i18n';
 import { OSRP_TCP_PORT } from './osrp';
@@ -22,27 +22,40 @@ export interface DeviceStatus {
  * none to show. */
 export type DeviceStatuses = Readonly<Partial<Record<string, DeviceStatus>>>;
 
-/** Whether another device than `device` is the simulator. */
-function otherSimulator(form: Pick<TrackForm, 'devices'>, device: string | null): boolean {
-  return form.devices.some((d) => d.id !== device && d.kind === 'simulator');
+/** The kinds a track has at most one device of. */
+const SINGLE: ReadonlySet<ConnectionKind> = new Set<ConnectionKind>(['simulator', 'rpi_gpio']);
+
+/** Whether another device than `device` is the only one a track may have
+ * of `kind`. */
+function taken(
+  form: Pick<TrackForm, 'devices'>,
+  device: string | null,
+  kind: ConnectionKind,
+): boolean {
+  return SINGLE.has(kind) && form.devices.some((d) => d.id !== device && d.kind === kind);
 }
 
 /** The kinds the device with the id `device` may be switched to, in the
  * usual order: no simulator if another device is one (a track has at most
- * one), and only kinds with a clock for the main device. Its own kind is
- * always offered. */
-export function kindsFor(form: Pick<TrackForm, 'devices'>, device: string): ConnectionKind[] {
+ * one), the Raspberry Pi's own pins likewise and only if the service runs
+ * on one (`onPi`), and only kinds with a clock for the main device. Its
+ * own kind is always offered. */
+export function kindsFor(
+  form: Pick<TrackForm, 'devices'>,
+  device: string,
+  onPi: boolean,
+): ConnectionKind[] {
   const own = form.devices.find((d) => d.id === device);
-  return connectionKinds.filter(
-    (kind) =>
-      kind === own?.kind ||
-      ((kind !== 'simulator' || !otherSimulator(form, device)) && (!own?.main || hasClock(kind))),
+  return offeredKinds(onPi, own?.kind ?? null).filter(
+    (kind) => kind === own?.kind || (!taken(form, device, kind) && (!own?.main || hasClock(kind))),
   );
 }
 
-/** The kinds a device may be added as: no simulator if the track has one. */
-export function addableKinds(form: Pick<TrackForm, 'devices'>): ConnectionKind[] {
-  return connectionKinds.filter((kind) => kind !== 'simulator' || !otherSimulator(form, null));
+/** The kinds a device may be added as: no simulator if the track has one,
+ * the Raspberry Pi's own pins likewise and only if the service runs on one
+ * (`onPi`). */
+export function addableKinds(form: Pick<TrackForm, 'devices'>, onPi: boolean): ConnectionKind[] {
+  return offeredKinds(onPi, null).filter((kind) => !taken(form, null, kind));
 }
 
 /** Whether another device may be added (at most `MAX_DEVICES`). */
@@ -81,7 +94,7 @@ export function addProposedDevice(
 }
 
 /** How a device's connection reads in its row: the serial port, the
- * network address or uid, the box number; `null` for the simulator and
+ * network address or uid, the box number, the Raspberry Pi's pins; `null` for the simulator and
  * for fields still empty. */
 export function connectionSummary(
   device: DeviceForm,
@@ -89,6 +102,8 @@ export function connectionSummary(
   switch (device.kind) {
     case 'simulator':
       return null;
+    case 'rpi_gpio':
+      return { key: 'profiles.devices.gpio_pins' };
     case 'legacy_usb_box':
       return device.boxNumber === null
         ? { key: 'profiles.box_number_auto' }

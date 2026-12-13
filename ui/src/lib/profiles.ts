@@ -15,6 +15,7 @@ import {
 } from './controllerConnection';
 import { trackPins, type PinPurpose } from './occupancy';
 import { OSRP_TCP_PORT, isOsrp, validHost, validTcpPort, validUid } from './osrp';
+import { RPI_GPIO_FIRST, RPI_GPIO_LAST, gpioJobs, isGpioPin } from './rpiGpio';
 import { scaleProblem } from './scale';
 import type { PinName } from './wiring';
 
@@ -44,6 +45,8 @@ export function pinLimits(controller: ControllerFile['kind']): { input: number; 
       return { input: USB_BOX_MAX_PIN, output: USB_BOX_MAX_PIN };
     case 'legacy_arduino_due':
       return { input: LEGACY_MAX_INPUT, output: LEGACY_MAX_OUTPUT };
+    case 'rpi_gpio':
+      return { input: RPI_GPIO_LAST, output: RPI_GPIO_LAST };
     default:
       return { input: MAX_INPUT, output: MAX_OUTPUT };
   }
@@ -988,6 +991,7 @@ const CLOCKS = {
   osrp_serial: true,
   osrp_tcp: true,
   osrp_ble: true,
+  rpi_gpio: true,
 } satisfies Record<ConnectionKind, boolean>;
 
 /** What a device id must look like, as the track schema states. */
@@ -1039,13 +1043,15 @@ function deviceProblems(form: TrackForm): Problem[] {
 
 /** What a device connects through, as far as two devices could clash on
  * it: the serial port, the USB box's number (any box when none is set),
- * the OSRP uid (by Bluetooth or the network alike) or the network address
- * with its port; `null` for the simulator (reported apart) and for fields
+ * the OSRP uid (by Bluetooth or the network alike), the network address
+ * with its port or the Raspberry Pi's own pins; `null` for the simulator (reported apart) and for fields
  * still empty. */
 function connectionTarget(device: DeviceForm): string | null {
   switch (device.kind) {
     case 'simulator':
       return null;
+    case 'rpi_gpio':
+      return 'gpio';
     case 'legacy_usb_box':
       return `box:${device.boxNumber ?? 'any'}`;
     case 'osrp_ble':
@@ -1281,6 +1287,13 @@ function wiringProblems(form: TrackForm, seen: SeenDevicePins): Problem[] {
     }
     const max = pinLimits(device.kind)[pin.use];
     const name = device.name.trim() || device.id;
+    if (device.kind === 'rpi_gpio' && !isGpioPin(pin.number)) {
+      problems.push({
+        key: 'profiles.devices.problem.gpio_pin',
+        params: { device: name, pin: pin.number, min: RPI_GPIO_FIRST, max: RPI_GPIO_LAST },
+      });
+      continue;
+    }
     if (!(Number.isInteger(pin.number) && pin.number >= 1 && pin.number <= max)) {
       problems.push(rangeProblem(pin.purpose, name, max));
       continue;
@@ -1307,6 +1320,7 @@ function wiringProblems(form: TrackForm, seen: SeenDevicePins): Problem[] {
     }
   }
   if (unnamed) problems.push({ key: 'profiles.problem.pin_name' });
+  problems.push(...gpioProblems(form));
   for (const device of form.devices) {
     const date = seen[device.id]?.seen ?? '';
     const name = device.name.trim() || device.id;
@@ -1331,6 +1345,35 @@ function wiringProblems(form: TrackForm, seen: SeenDevicePins): Problem[] {
     }
   }
   return problems;
+}
+
+/** What only the Raspberry Pi's own pins can have wrong: one that is to be
+ * both an input and an output, and, as warnings, those that may have a
+ * second job on the Pi. */
+function gpioProblems(form: TrackForm): Problem[] {
+  return form.devices
+    .filter((device) => device.kind === 'rpi_gpio')
+    .flatMap((device) => {
+      const name = device.name.trim() || device.id;
+      const pins = (use: 'input' | 'output') =>
+        trackPins(form)
+          .filter((pin) => pin.device === device.id && pin.use === use)
+          .flatMap((pin) => (pin.number !== null && isGpioPin(pin.number) ? [pin.number] : []));
+      const inputs = pins('input');
+      const outputs = pins('output');
+      const both = [...new Set(inputs)].filter((pin) => outputs.includes(pin));
+      return [
+        ...both.map((pin) => ({
+          key: 'profiles.occupancy.problem.both_ways' as const,
+          params: { device: name, pin },
+        })),
+        ...gpioJobs([...inputs, ...outputs]).map(({ job, pins: shared }) => ({
+          key: `profiles.devices.warning.gpio_${job}` as const,
+          params: { device: name, pins: shared.join(', ') },
+          warning: true as const,
+        })),
+      ];
+    });
 }
 
 /** The problem of a pin outside its device's range, by what it is for. */
