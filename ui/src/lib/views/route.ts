@@ -31,8 +31,9 @@ export type Design = (typeof designs)[number];
 /** The designs the arrow keys and swipes step through, in a circle. */
 export const rotation: readonly Design[] = designs.filter((design) => design !== 'chaos');
 
-/** Whether a design shows lanes, and so has lanes, speeds, sound and the
- * winner screen to choose; the chaos button shows only the race's state. */
+/** Whether a design shows lanes, and so has lanes, speeds, sound, the
+ * start lights and the winner screen to choose; the chaos button shows
+ * only the race's state. */
 export function showsLanes(design: Design): boolean {
   return design !== 'chaos';
 }
@@ -59,6 +60,9 @@ export interface ViewSettings {
   /** Whether the winner screen covers the design once a race or a
    * qualifying is over. */
   winner: boolean;
+  /** Whether the start lights show over the design; their tones follow
+   * `tones` alone. */
+  lights: boolean;
 }
 
 /** View settings while they are being chosen: the design may be missing. */
@@ -127,6 +131,7 @@ export function parseRoute(pathname: string, search: string): Route {
     tones: parseTones(params.get('tones')),
     speed: speedFrom(params.get('speed')),
     winner: params.get('winner') !== 'off',
+    lights: params.get('lights') !== 'off',
   };
   if (!isDesign(design)) return { page: 'chooser', settings: { design: null, ...rest } };
   return { page: 'view', settings: { design, ...rest } };
@@ -165,6 +170,7 @@ export function viewUrl(settings: ViewSettings): string {
   if (tones !== null) parts.push(`tones=${tones}`);
   if (settings.speed !== defaultSpeed) parts.push(`speed=${settings.speed}`);
   if (!settings.winner) parts.push('winner=off');
+  if (!settings.lights) parts.push('lights=off');
   const path = `${CHOOSER_URL}/${settings.design}`;
   return parts.length === 0 ? path : `${path}?${parts.join('&')}`;
 }
@@ -187,6 +193,7 @@ export function presetSettings(settings: ViewSettings): Record<string, unknown> 
     tones: [...settings.tones],
     speed: settings.speed,
     winner: settings.winner,
+    lights: settings.lights,
   };
 }
 
@@ -220,5 +227,6 @@ export function viewFromPreset(stored: unknown): ViewSettings {
     tones: Array.isArray(value.tones) ? tonesFrom(value.tones) : [...defaultTones],
     speed: speedFrom(value.speed),
     winner: value.winner !== false,
+    lights: value.lights !== false,
   };
 }

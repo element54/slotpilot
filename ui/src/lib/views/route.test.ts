@@ -21,6 +21,7 @@ const quiet = {
   tones: [...defaultTones],
   speed: 'scale' as const,
   winner: true,
+  lights: true,
 };
 
 describe('parseLanes', () => {
@@ -143,6 +144,7 @@ describe('parseRoute', () => {
         tones: [...defaultTones],
         speed: 'scale',
         winner: true,
+        lights: true,
       },
     });
   });
@@ -174,6 +176,23 @@ describe('parseRoute', () => {
     expect(winner('?winner=off')).toBe(false);
     expect(winner('?winner=on')).toBe(true);
     expect(winner('?winner=nope')).toBe(true);
+  });
+
+  it('shows the start lights unless the link says lights=off', () => {
+    const lights = (search: string) => {
+      const route = parseRoute('/view/tv', search);
+      return route.page === 'view' && route.settings.lights;
+    };
+    expect(lights('')).toBe(true);
+    expect(lights('?lights=off')).toBe(false);
+    expect(lights('?lights=on')).toBe(true);
+    expect(lights('?lights=nope')).toBe(true);
+  });
+
+  it('keeps the start light tones when the lights are hidden', () => {
+    const route = parseRoute('/view/tv', '?sound=on&tones=start_lights&lights=off');
+    expect(route.page === 'view' && route.settings.tones).toEqual(['start_lights']);
+    expect(route.page === 'view' && route.settings.lights).toBe(false);
   });
 
   it('takes the start light tones from tones, not from say', () => {
@@ -243,6 +262,7 @@ describe('viewUrl', () => {
       tones: ['lap_completed', 'fuel_low'],
       speed: 'real',
       winner: false,
+      lights: false,
     };
     const url = new URL(viewUrl(settings), 'http://track');
     expect(parseRoute(url.pathname, url.search)).toEqual({ page: 'view', settings });
@@ -257,6 +277,7 @@ describe('viewUrl', () => {
       tones: [...defaultTones],
       speed: 'scale' as const,
       winner: true,
+      lights: true,
     };
     expect(viewUrl(sound)).toBe('/view/tv?sound=on');
     expect(viewUrl({ ...sound, say: [] })).toBe('/view/tv?sound=on&say=');
@@ -264,6 +285,7 @@ describe('viewUrl', () => {
     expect(viewUrl({ ...sound, tones: ['final_lap'] })).toBe('/view/tv?sound=on&tones=final_lap');
     expect(viewUrl({ ...sound, speed: 'off' })).toBe('/view/tv?sound=on&speed=off');
     expect(viewUrl({ ...sound, winner: false })).toBe('/view/tv?sound=on&winner=off');
+    expect(viewUrl({ ...sound, lights: false })).toBe('/view/tv?sound=on&lights=off');
   });
 });
 
@@ -278,6 +300,7 @@ describe('presets', () => {
     tones: ['lap_completed', 'final_lap'],
     speed: 'off',
     winner: false,
+    lights: false,
   };
 
   it('links to a preset by its slug', () => {
@@ -310,6 +333,7 @@ describe('presets', () => {
         tones: ['race_resumed', 'fuel_low', 'bogus'],
         speed: 'fast',
         winner: 'no',
+        lights: 'no',
         later: { anything: true },
       }),
     ).toEqual({
@@ -322,7 +346,14 @@ describe('presets', () => {
       tones: ['fuel_low'],
       speed: 'scale',
       winner: true,
+      lights: true,
     });
     expect(viewFromPreset(null).design).toBe('tv');
+  });
+
+  it('shows the start lights of a preset saved before the option, hides them when it says so', () => {
+    expect(viewFromPreset({ design: 'tv', winner: true }).lights).toBe(true);
+    expect(viewFromPreset({ design: 'tv', lights: false }).lights).toBe(false);
+    expect(presetSettings({ ...settings, lights: true }).lights).toBe(true);
   });
 });

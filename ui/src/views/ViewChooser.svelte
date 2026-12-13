@@ -61,6 +61,7 @@
   let tones = $state<ToneKind[]>(start.tones);
   let speed = $state<SpeedMode>(start.speed);
   let winner = $state(start.winner);
+  let lights = $state(start.lights);
 
   const settings: ViewSettings = $derived({
     design,
@@ -72,6 +73,7 @@
     tones,
     speed,
     winner,
+    lights,
   });
   const chosen = (lane: number) => lanes === null || lanes.includes(lane);
   const address = $derived(viewUrl(settings));
@@ -136,6 +138,7 @@
     tones = loaded.tones;
     speed = loaded.speed;
     winner = loaded.winner;
+    lights = loaded.lights;
     current = preset;
     presetName = preset.name;
     presetError = null;
@@ -272,6 +275,10 @@
     <label class="check">
       <input type="checkbox" bind:checked={winner} />
       {t('view.winner_screen')}
+    </label>
+    <label class="check">
+      <input type="checkbox" bind:checked={lights} />
+      {t('view.start_lights')}
     </label>
 
     <fieldset>

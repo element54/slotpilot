@@ -831,6 +831,7 @@ const en: Record<keyof typeof de, Message> = {
   'view.speed.real': 'model',
   'view.speed.scale': 'scaled up',
   'view.winner_screen': 'Winner screen after races and qualifying',
+  'view.start_lights': 'Start lights on the display',
   'winner.title': 'Winner',
   'winner.pole': 'Pole position',
   'winner.standings': 'Final standings',

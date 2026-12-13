@@ -844,6 +844,7 @@ const de = {
   'view.speed.real': 'Modell',
   'view.speed.scale': 'hochgerechnet (Maßstab)',
   'view.winner_screen': 'Siegerbildschirm nach Rennen und Qualifying',
+  'view.start_lights': 'Startampel auf der Anzeige',
   'winner.title': 'Sieger',
   'winner.pole': 'Pole-Position',
   'winner.standings': 'Endstand',
