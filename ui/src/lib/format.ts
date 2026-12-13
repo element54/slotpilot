@@ -1,7 +1,8 @@
 // Formatting of times for the race views. Times use a dot as decimal
 // separator in every language, as is usual in racing.
 
-const pad = (value: number, length = 2) => String(value).padStart(length, '0');
+/** `value` with leading zeros to `length` digits. */
+export const pad = (value: number, length = 2) => String(value).padStart(length, '0');
 
 /** A lap time: `4.000` below a minute, `1:04.321` from a minute; `–` if none. */
 export function formatLapTime(ms: number | null): string {

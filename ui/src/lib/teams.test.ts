@@ -10,6 +10,7 @@ import {
   choiceOf,
   choose,
   crewOf,
+  driverName,
   entryName,
   isTeam,
   lapDriver,
@@ -45,6 +46,14 @@ const teams: Team[] = [
 ];
 
 const single: Assignment = { driver: 1, car: 9, team: null, co_drivers: [] };
+
+describe('driverName', () => {
+  it('names a driver of the list by id, a dash if not there', () => {
+    const drivers = [driver(1), driver(2)];
+    expect(driverName(drivers, 2)).toBe(drivers[1].name);
+    expect(driverName(drivers, 9)).toBe('–');
+  });
+});
 
 describe('assignmentOf', () => {
   it('reads a single driver and a team from the snapshot', () => {

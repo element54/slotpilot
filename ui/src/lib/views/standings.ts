@@ -10,6 +10,8 @@ import {
   type Standing,
   type StopAndGo,
 } from '../protocol';
+import type { Translate } from '../i18n';
+import { gapLabel } from '../session';
 
 export interface ViewRow {
   lane: number;
@@ -108,4 +110,12 @@ export function viewRows(
     above = standing;
   });
   return rows;
+}
+
+/** How a row stands in a race: leading, else its gap to the leader; empty
+ * outside a race, before its first lap or without a gap. */
+export function raceGapText(kind: SessionKind, row: ViewRow, t: Translate): string {
+  if (kind !== 'race' || row.laps === 0) return '';
+  if (row.position === 1) return t('view.leads');
+  return gapLabel(row.gap, t);
 }

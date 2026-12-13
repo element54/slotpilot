@@ -129,3 +129,12 @@ export function heatStatus(meeting: Meeting, index: number, state: RaceStatus): 
 export function entrantOf(meeting: Meeting, id: number): Entrant | undefined {
   return meeting.entrants.find((entrant) => entrant.driver.id === id);
 }
+
+/** The heat on show in a race in heats: the current one, else the last
+ * one driven; `null` without a race in heats or before any heat. */
+export function shownHeat(meeting: Meeting | null): number | null {
+  if (meeting === null) return null;
+  if (meeting.current_heat !== null) return meeting.current_heat;
+  const index = meeting.heats.findLastIndex((heat) => heat.driven);
+  return index < 0 ? null : index;
+}

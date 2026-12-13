@@ -6,6 +6,7 @@
   import RevocableList from './RevocableList.svelte';
   import { confirmDialog } from './lib/confirm';
   import type { MessageKey, Params } from './lib/i18n';
+  import { shownHeat } from './lib/meeting';
   import { penaltiesOfHeat, penaltyKindsFor, penaltyText } from './lib/penalties';
   import type { ClientMessage, Penalty, PenaltyRules, Snapshot } from './lib/protocol';
 
@@ -31,15 +32,7 @@
     snapshot.standings.map((standing) => ({ id: standing.lane, label: name(standing.lane) })),
   );
   /** The heat penalties go to: the one on show. */
-  const heat = $derived(
-    snapshot.meeting === null ? null : (snapshot.meeting.current_heat ?? lastDrivenHeat()),
-  );
-
-  function lastDrivenHeat(): number | null {
-    const heats = snapshot.meeting?.heats ?? [];
-    for (let index = heats.length - 1; index >= 0; index--) if (heats[index].driven) return index;
-    return null;
-  }
+  const heat = $derived(shownHeat(snapshot.meeting));
 
   function give(row: number, penalty: Penalty, named: string | null) {
     send({

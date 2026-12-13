@@ -25,9 +25,11 @@
   import {
     defaultVoice,
     formatSize,
+    languageName,
     missingVoice,
     speechTabs,
     toggleKindIn,
+    voiceLabel,
     voiceLanguages,
     withVoice,
     type SpeechTab,
@@ -136,14 +138,6 @@
     }
   }
 
-  function languageName(language: string): string {
-    return language === 'de' || language === 'en' ? t(`language.${language}`) : language;
-  }
-
-  function voiceLabel(voice: Voice): string {
-    return voice.engine === 'espeak-ng' ? 'eSpeak NG' : voice.id;
-  }
-
   /** The default choice of `language`, naming the voice that speaks then. */
   function defaultLabel(language: string): string {
     const voice = defaultVoice(voices, language);
@@ -191,7 +185,7 @@
     {
       id: 'language',
       label: t('speech_settings.language'),
-      sort: (row) => languageName(row.language),
+      sort: (row) => languageName(row.language, t),
     },
     {
       id: 'voice',
@@ -360,7 +354,7 @@
           {#if missing !== null}
             <div class="row missing">
               <p class="warning">
-                {languageName(language)}: {t('speech_settings.missing', { voice: missing })}
+                {languageName(language, t)}: {t('speech_settings.missing', { voice: missing })}
               </p>
               <button type="button" onclick={() => setVoice(language, null)}>
                 {defaultLabel(language)}
@@ -388,7 +382,7 @@
                 onchange={() => setVoice(row.language, row.voice?.id ?? null)}
               />
             {:else if column.id === 'language'}
-              {languageName(row.language)}
+              {languageName(row.language, t)}
             {:else if column.id === 'voice'}
               {#if row.voice === null}
                 {defaultLabel(row.language)}

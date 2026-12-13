@@ -6,6 +6,12 @@ export function laneNumber(t: Translate, number: number): string {
   return t('lane.name', { number });
 }
 
+/** Whether `lane` is among `lanes` (`null`: all); `lane` `null`, the
+ * whole race, is always shown. */
+export function laneShown(lane: number | null, lanes: readonly number[] | null): boolean {
+  return lane === null || lanes === null || lanes.includes(lane);
+}
+
 /** The lane's name from the track profile, or its number for lanes
  * without one. */
 export function laneName(lanes: Lane[], index: number, t: Translate): string {

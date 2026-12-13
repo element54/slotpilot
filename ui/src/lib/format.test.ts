@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { formatClock, formatLapTime, formatRaceClock, formatWhen } from './format';
+import { formatClock, formatLapTime, formatRaceClock, formatWhen, pad } from './format';
+
+describe('pad', () => {
+  it('fills with leading zeros', () => {
+    expect(pad(5)).toBe('05');
+    expect(pad(5, 3)).toBe('005');
+    expect(pad(1234, 3)).toBe('1234');
+  });
+});
 
 describe('formatClock', () => {
   it('shows minutes and whole seconds, rounded down', () => {

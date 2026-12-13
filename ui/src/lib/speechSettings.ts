@@ -9,7 +9,7 @@ import {
   type Voice,
   type VoiceDownload,
 } from './api';
-import { languages } from './i18n';
+import { languages, type Translate } from './i18n';
 import { serverKinds } from './views/say';
 
 /** The tabs of the page, in order. */
@@ -97,4 +97,15 @@ export function uploadPair(files: readonly File[]): { model: File; config: File 
   const config = files.find((file) => file.name.endsWith('.onnx.json'));
   if (model === undefined || config === undefined) return null;
   return config.name === `${model.name}.json` ? { model, config } : null;
+}
+
+/** A language as the page names it: the languages of the UI by name,
+ * others by their code. */
+export function languageName(code: string, t: Translate): string {
+  return code === 'de' || code === 'en' ? t(`language.${code}`) : code;
+}
+
+/** A voice as the page names it: a Piper voice by its id. */
+export function voiceLabel(voice: Voice): string {
+  return voice.engine === 'espeak-ng' ? 'eSpeak NG' : voice.id;
 }

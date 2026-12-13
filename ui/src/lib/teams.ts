@@ -143,3 +143,8 @@ export function lapsPerDriver(entry: ResultEntry): { driver: ResultDriver; laps:
     laps: (entry.lap_drivers ?? []).filter((id) => id === driver.id).length,
   }));
 }
+
+/** The name of driver `id` among `drivers`; `–` if not there. */
+export function driverName(drivers: readonly { id: number; name: string }[], id: number): string {
+  return drivers.find((driver) => driver.id === id)?.name ?? '–';
+}

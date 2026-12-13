@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Standing } from '../protocol';
-import { fastestLap, gapBetween, shownLanes, viewRows } from './standings';
+import { translate, type MessageKey, type Params } from '../i18n';
+import { fastestLap, gapBetween, raceGapText, shownLanes, viewRows } from './standings';
 
 function standing(lane: number, laps: number, rest: Partial<Standing> = {}): Standing {
   return {
@@ -171,5 +172,20 @@ describe('viewRows', () => {
       next_change: null,
       laps_deducted: 1,
     });
+  });
+});
+
+describe('raceGapText', () => {
+  const t = (key: MessageKey, params?: Params) => translate('en', key, params);
+  const rows = viewRows(standings, null, 'race');
+
+  it('says who leads and how far the others are behind', () => {
+    expect(raceGapText('race', rows[0], t)).toBe(t('view.leads'));
+    expect(raceGapText('race', rows[1], t)).toBe('+0.700');
+  });
+
+  it('is empty outside a race and before the first lap', () => {
+    expect(raceGapText('practice', rows[1], t)).toBe('');
+    expect(raceGapText('race', { ...rows[1], laps: 0 }, t)).toBe('');
   });
 });

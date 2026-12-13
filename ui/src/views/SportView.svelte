@@ -9,7 +9,7 @@
   import { formatLapTime } from '../lib/format';
   import { laneLabel, laneName } from '../lib/lanes';
   import type { ViewProps } from '../lib/views/props';
-  import { gapLabel, sessionTitle } from '../lib/session';
+  import { sessionTitle } from '../lib/session';
   import { clockText, raceClock } from '../lib/views/clock';
   import { lapTarget } from '../lib/views/cockpit';
   import { arcPath, dialPoint, ticksPath } from '../lib/views/dial';
@@ -27,7 +27,7 @@
     type Band,
   } from '../lib/views/sport';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
-  import { fastestLap, viewRows, type ViewRow } from '../lib/views/standings';
+  import { fastestLap, raceGapText, viewRows } from '../lib/views/standings';
 
   let { snapshot, lanes, speed, t }: ViewProps = $props();
 
@@ -60,12 +60,6 @@
   const FY = 125;
   const fuelArc = arcPath(FX, FY, 100, -90, 90);
   const fuelTicks = ticksPath(FX, FY, 84, 96, -90, 90, 4);
-
-  function gapText(entry: ViewRow): string {
-    if (snapshot.kind !== 'race' || entry.laps === 0) return '';
-    if (entry.position === 1) return t('view.leads');
-    return gapLabel(entry.gap, t);
-  }
 </script>
 
 <div class="sport">
@@ -196,7 +190,7 @@
                   {t('sport.best')}
                   <b class="mono best">{formatLapTime(best)}</b>
                 </span>
-                <span>{entry ? gapText(entry) : ''}</span>
+                <span>{entry ? raceGapText(snapshot.kind, entry, t) : ''}</span>
               </div>
             </div>
           </div>

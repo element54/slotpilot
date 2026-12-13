@@ -13,7 +13,13 @@
     failureText,
   } from './lib/api';
   import type { Language, MessageKey, Params } from './lib/i18n';
-  import { downloadPercent, formatSize, uiCatalog, uploadPair } from './lib/speechSettings';
+  import {
+    downloadPercent,
+    formatSize,
+    languageName,
+    uiCatalog,
+    uploadPair,
+  } from './lib/speechSettings';
   import type { Column } from './lib/table';
   import { poll } from './lib/poll';
   import Download from '@lucide/svelte/icons/download';
@@ -43,9 +49,6 @@
   let message = $state<{ text: string; ok: boolean } | null>(null);
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
-
-  const languageName = (code: string) =>
-    code === 'de' || code === 'en' ? t(`language.${code}`) : code;
 
   async function refresh() {
     try {
@@ -129,7 +132,11 @@
   const running = $derived(download?.state === 'running');
 
   const installedColumns = $derived<Column<InstalledVoice>[]>([
-    { id: 'language', label: t('speech_settings.language'), sort: (v) => languageName(v.language) },
+    {
+      id: 'language',
+      label: t('speech_settings.language'),
+      sort: (v) => languageName(v.language, t),
+    },
     { id: 'voice', label: t('speech_settings.voice'), sort: (v) => v.id },
     { id: 'size', label: t('voice_install.size'), sort: (v) => v.size_bytes, numeric: true },
     { id: 'actions', label: '' },
@@ -181,7 +188,7 @@
 >
   {#snippet cell(voice, column)}
     {#if column.id === 'language'}
-      {languageName(voice.language)}
+      {languageName(voice.language, t)}
     {:else if column.id === 'voice'}
       <span class="mono">{voice.id}</span>
     {:else if column.id === 'size'}
@@ -213,7 +220,7 @@
   >
     {#snippet cell(voice, column)}
       {#if column.id === 'language'}
-        {languageName(voice.language)}{voice.locale ? ` (${voice.locale})` : ''}
+        {languageName(voice.language, t)}{voice.locale ? ` (${voice.locale})` : ''}
       {:else if column.id === 'voice'}
         <span class="mono">{voice.id}</span>
       {:else if column.id === 'quality'}

@@ -11,12 +11,12 @@
   import { pitBadge } from '../lib/pits';
   import { changeBadge } from '../lib/teams';
   import type { LogViewProps } from '../lib/views/props';
-  import { gapLabel, sessionTitle } from '../lib/session';
+  import { sessionTitle } from '../lib/session';
   import { clockText, raceClock } from '../lib/views/clock';
   import type { LogEntry } from '../lib/views/events';
   import { gridColumns } from '../lib/views/layout';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
-  import { fastestLap, viewRows, type ViewRow } from '../lib/views/standings';
+  import { fastestLap, raceGapText, viewRows } from '../lib/views/standings';
 
   let { snapshot, lanes, speed, log, t }: LogViewProps = $props();
 
@@ -40,12 +40,6 @@
     const timer = setTimeout(() => (latest = null), EVENT_SHOWN_MS);
     return () => clearTimeout(timer);
   });
-
-  function gapText(entry: ViewRow): string {
-    if (snapshot.kind !== 'race' || entry.laps === 0) return '–';
-    if (entry.position === 1) return t('view.leads');
-    return gapLabel(entry.gap, t) || '–';
-  }
 </script>
 
 <div class="tv">
@@ -129,7 +123,7 @@
             </div>
             <div class="tile">
               <div class="label">{t('view.gap')}</div>
-              <div class="value mono">{entry ? gapText(entry) : '–'}</div>
+              <div class="value mono">{(entry && raceGapText(snapshot.kind, entry, t)) || '–'}</div>
               {#if entry && entry.penalty_ms > 0}
                 <div class="penalty">
                   {t('standing.penalty', { time: formatLapTime(entry.penalty_ms) })}

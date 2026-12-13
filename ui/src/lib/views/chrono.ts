@@ -7,6 +7,7 @@
 // hand is for watching only; every time written down comes from the track
 // controller.
 
+import { pad } from '../format';
 import type { Snapshot } from '../protocol';
 
 /** Round times one turn of the dial may take, in seconds. */
@@ -46,8 +47,6 @@ export function lapHandAngle(laps: number, target: number | null): number {
   if (target !== null && target > 0) return Math.min(1, laps / target) * 360;
   return ((laps % LAPS_PER_TURN) / LAPS_PER_TURN) * 360;
 }
-
-const pad = (value: number, length = 2) => String(value).padStart(length, '0');
 
 /** The lap under way in hundredths: `4.37`, `1:04.00`; `–` if unknown. */
 export function formatRunning(ms: number | null): string {

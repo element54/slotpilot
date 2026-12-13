@@ -12,6 +12,7 @@ import {
   moveEntrant,
   removeEntrant,
   setCar,
+  shownHeat,
   teamEntrant,
 } from './meeting';
 import { translate } from './i18n';
@@ -111,6 +112,15 @@ describe('heats', () => {
     expect(heatStatus(plan, 1, 'paused')).toBe('driving');
     expect(heatStatus(plan, 2, 'running')).toBe('planned');
     expect(heatStatus(meeting(heats, null), 1, 'over')).toBe('planned');
+  });
+
+  it('shows the current heat, else the last one driven', () => {
+    expect(shownHeat(meeting(heats, 2))).toBe(2);
+    expect(
+      shownHeat(meeting([heat('heats', true), heat('heats', true), heat('final')], null)),
+    ).toBe(1);
+    expect(shownHeat(meeting([heat('heats'), heat('final')], null))).toBeNull();
+    expect(shownHeat(null)).toBeNull();
   });
 
   it('finds the entrant of a driver', () => {

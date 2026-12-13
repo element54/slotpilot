@@ -9,6 +9,7 @@
   import { correctionsOfHeat, correctionText, revocableCorrections } from './lib/corrections';
   import { formatLapTime } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
+  import { shownHeat } from './lib/meeting';
   import type { ClientMessage, Correction, Snapshot } from './lib/protocol';
 
   let {
@@ -29,15 +30,7 @@
     snapshot.standings.map((standing) => ({ id: standing.lane, label: name(standing.lane) })),
   );
   /** The heat corrections go to: the one on show. */
-  const heat = $derived(
-    snapshot.meeting === null ? null : (snapshot.meeting.current_heat ?? lastDrivenHeat()),
-  );
-
-  function lastDrivenHeat(): number | null {
-    const heats = snapshot.meeting?.heats ?? [];
-    for (let index = heats.length - 1; index >= 0; index--) if (heats[index].driven) return index;
-    return null;
-  }
+  const heat = $derived(shownHeat(snapshot.meeting));
 
   /** The last laps of standings row `row`, to find the lap to correct. */
   function recent(row: number): string | null {

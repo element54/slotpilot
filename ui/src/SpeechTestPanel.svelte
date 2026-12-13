@@ -9,7 +9,7 @@
   import { languages, type Language, type MessageKey, type Params } from './lib/i18n';
   import type { SpeechOutput } from './lib/protocol';
   import { browserClip, browserSynth, MAX_TEXT_CHARS, type Clip } from './lib/speech';
-  import { defaultVoice } from './lib/speechSettings';
+  import { defaultVoice, voiceLabel } from './lib/speechSettings';
   import { sampleTexts, spokenSeconds } from './lib/speechTest';
   import IconButton from './IconButton.svelte';
   import Play from '@lucide/svelte/icons/play';
@@ -50,10 +50,6 @@
   const samples = $derived(sampleTexts(spoken, short));
   const languageVoices = $derived(voicesFor(voices, spoken));
   const voice = $derived(picked === undefined ? (chosen[spoken] ?? null) : picked);
-
-  function voiceLabel(voice: Voice): string {
-    return voice.engine === 'espeak-ng' ? 'eSpeak NG' : voice.id;
-  }
 
   const defaultLabel = $derived.by(() => {
     const voice = defaultVoice(voices, spoken);

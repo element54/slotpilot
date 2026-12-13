@@ -9,6 +9,7 @@
     choiceOf,
     choose,
     crewOf,
+    driverName,
     isTeam,
     removeDriver,
     startWith,
@@ -33,7 +34,6 @@
 
   const assignment = $derived(assignmentOf(lane));
   const crew = $derived(crewOf(assignment));
-  const driverName = (id: number) => drivers.find((d) => d.id === id)?.name ?? '–';
   const idOf = (value: string) => (value === '' ? null : Number(value));
 </script>
 
@@ -78,7 +78,7 @@
         <ol>
           {#each crew as member, index (member)}
             <li>
-              <span>{driverName(member)}</span>
+              <span>{driverName(drivers, member)}</span>
               {#if index === 0}
                 <span class="starts">{t('setup.starts')}</span>
               {:else}

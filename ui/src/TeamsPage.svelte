@@ -8,6 +8,7 @@
   import { suggestShortName } from './lib/lanes';
   import { sameEditor, type Editor } from './lib/menu';
   import type { Column } from './lib/table';
+  import { driverName } from './lib/teams';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
@@ -73,15 +74,13 @@
     ready = true;
   });
 
-  const driverName = (id: number) => drivers.find((d) => d.id === id)?.name ?? '–';
-
   const columns = $derived<Column<Team>[]>([
     { id: 'name', label: t('driver.name'), sort: (row) => row.name },
     { id: 'short_name', label: t('roster.short_name'), sort: (row) => row.short_name },
     {
       id: 'members',
       label: t('teams.members'),
-      sort: (row) => row.members.map(driverName).join(', '),
+      sort: (row) => row.members.map((id) => driverName(drivers, id)).join(', '),
     },
     { id: 'actions', label: '' },
   ]);
@@ -182,7 +181,7 @@
         {:else if column.id === 'short_name'}
           {existing.short_name}
         {:else if column.id === 'members'}
-          {existing.members.map(driverName).join(', ')}
+          {existing.members.map((id) => driverName(drivers, id)).join(', ')}
         {:else}
           <div class="row-actions">
             <IconButton
@@ -232,7 +231,7 @@
       <ol class="members">
         {#each team.members as member, index (member)}
           <li>
-            <span class="name">{driverName(member)}</span>
+            <span class="name">{driverName(drivers, member)}</span>
             <IconButton
               icon={ArrowUp}
               label={t('teams.move_up')}

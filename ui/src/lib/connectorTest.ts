@@ -4,6 +4,7 @@
 
 import type { ConnectorLogEntry, ConnectorTestStatus } from './api';
 import type { components } from './api-types';
+import { pad } from './format';
 import { pinText, type PinName } from './wiring';
 import type { Translate } from './i18n';
 import { laneNumber } from './lanes';
@@ -136,8 +137,7 @@ interface LogLine {
 function clockText(ms: number): string {
   const minutes = Math.floor(ms / 60_000);
   const seconds = Math.floor((ms % 60_000) / 1_000);
-  const pad = (value: number, width: number) => String(value).padStart(width, '0');
-  return `${pad(minutes, 2)}:${pad(seconds, 2)}.${pad(ms % 1_000, 3)}`;
+  return `${pad(minutes)}:${pad(seconds)}.${pad(ms % 1_000, 3)}`;
 }
 
 /** One log entry as a line. */

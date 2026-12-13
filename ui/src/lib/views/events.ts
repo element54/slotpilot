@@ -1,6 +1,7 @@
 // Race events in a race view: a view shows the events of its lanes and
 // the events of the race as a whole.
 
+import { laneShown } from '../lanes';
 import type { Announcement } from '../protocol';
 
 /** The lane an event is about, or `null` for an event of the whole race. */
@@ -10,8 +11,7 @@ export function eventLane(event: Announcement): number | null {
 
 /** Whether a view of `lanes` (`null`: all) shows `event`. */
 export function isForLanes(event: Announcement, lanes: number[] | null): boolean {
-  const lane = eventLane(event);
-  return lane === null || lanes === null || lanes.includes(lane);
+  return laneShown(eventLane(event), lanes);
 }
 
 /** Whether `event` begins a new session, so that the log starts empty. */

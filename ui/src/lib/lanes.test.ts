@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { translate, type MessageKey, type Params } from './i18n';
-import { laneLabel, laneName, laneNumber, laneSpokenLabel, suggestShortName } from './lanes';
+import {
+  laneLabel,
+  laneName,
+  laneNumber,
+  laneShown,
+  laneSpokenLabel,
+  suggestShortName,
+} from './lanes';
 import type { Lane } from './protocol';
 
 const lanes: Lane[] = [
@@ -32,6 +39,15 @@ const t = (key: MessageKey, params?: Params) => translate('en', key, params);
 describe('laneNumber', () => {
   it('names a lane by its number', () => {
     expect(laneNumber(t, 3)).toBe('Lane 3');
+  });
+});
+
+describe('laneShown', () => {
+  it('shows a lane chosen, every lane without a choice, and the whole race', () => {
+    expect(laneShown(1, [0, 1])).toBe(true);
+    expect(laneShown(2, [0, 1])).toBe(false);
+    expect(laneShown(2, null)).toBe(true);
+    expect(laneShown(null, [0])).toBe(true);
   });
 });
 

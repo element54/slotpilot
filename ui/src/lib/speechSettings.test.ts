@@ -4,13 +4,16 @@ import {
   defaultVoice,
   downloadPercent,
   formatSize,
+  languageName,
   missingVoice,
   toggleKindIn,
   uiCatalog,
   uploadPair,
+  voiceLabel,
   voiceLanguages,
   withVoice,
 } from './speechSettings';
+import { translate, type MessageKey, type Params } from './i18n';
 
 const voices: Voice[] = [
   { id: 'de_DE-kerstin-low', language: 'de', engine: 'piper' },
@@ -18,6 +21,21 @@ const voices: Voice[] = [
   { id: 'fr_FR-siwis-medium', language: 'fr', engine: 'piper' },
   { id: 'espeak-ng', language: null, engine: 'espeak-ng' },
 ];
+
+describe('languageName', () => {
+  it('names the languages of the UI, else gives the code', () => {
+    const t = (key: MessageKey, params?: Params) => translate('en', key, params);
+    expect(languageName('de', t)).toBe(translate('en', 'language.de'));
+    expect(languageName('fr', t)).toBe('fr');
+  });
+});
+
+describe('voiceLabel', () => {
+  it('names a Piper voice by its id, eSpeak NG by its name', () => {
+    expect(voiceLabel(voices[0])).toBe('de_DE-kerstin-low');
+    expect(voiceLabel(voices[3])).toBe('eSpeak NG');
+  });
+});
 
 describe('voiceLanguages', () => {
   it('lists the languages of the UI, then those with Piper voices', () => {

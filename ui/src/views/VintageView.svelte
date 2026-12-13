@@ -8,13 +8,13 @@
   import { formatClock, formatLapTime } from '../lib/format';
   import { laneLabel, laneNumber } from '../lib/lanes';
   import type { ViewProps } from '../lib/views/props';
-  import { gapLabel, sessionTitle } from '../lib/session';
+  import { sessionTitle } from '../lib/session';
   import { raceClock } from '../lib/views/clock';
   import { lapTarget } from '../lib/views/cockpit';
   import { arcPath, dialPoint, ticksPath } from '../lib/views/dial';
   import { lapDigits } from '../lib/views/sport';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
-  import { fastestLap, viewRows, type ViewRow } from '../lib/views/standings';
+  import { fastestLap, raceGapText, viewRows } from '../lib/views/standings';
   import {
     METER_END,
     clockFace,
@@ -56,11 +56,6 @@
       return { text, x, y };
     }),
   );
-
-  function placeText(entry: ViewRow): string {
-    if (snapshot.kind !== 'race' || entry.laps === 0) return '';
-    return entry.position === 1 ? t('view.leads') : gapLabel(entry.gap, t);
-  }
 
   const clockValue = $derived(
     clock.laps !== null
@@ -107,7 +102,11 @@
               <div class="place">
                 {#if ranked && entry}
                   {t('vintage.place')} <b>{entry.position}</b>
-                  {#if placeText(entry)}· {placeText(entry)}{/if}
+                  {#if raceGapText(snapshot.kind, entry, t)}· {raceGapText(
+                      snapshot.kind,
+                      entry,
+                      t,
+                    )}{/if}
                 {/if}
               </div>
             </div>

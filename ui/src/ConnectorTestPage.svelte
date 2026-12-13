@@ -24,7 +24,7 @@
     type PinRow,
   } from './lib/connectorTest';
   import { controllerKindKey } from './lib/controller';
-  import { connectionValid } from './lib/controllerConnection';
+  import { connectionKinds, connectionValid } from './lib/controllerConnection';
   import { tcpTarget } from './lib/osrp';
   import ControllerConnectionFields from './ControllerConnectionFields.svelte';
   import { formatRaceClock } from './lib/format';
@@ -72,14 +72,7 @@
   const running = $derived(status?.state === 'connecting' || status?.state === 'connected');
   const connected = $derived(status?.state === 'connected');
   /** The kinds offered: the simulator last, as it needs no hardware. */
-  const kinds = [
-    'legacy_arduino_due',
-    'legacy_usb_box',
-    'osrp_serial',
-    'osrp_tcp',
-    'osrp_ble',
-    'simulator',
-  ] as const;
+  const kinds = [...connectionKinds.filter((each) => each !== 'simulator'), 'simulator'] as const;
   const settingsValid = $derived(
     kind === 'simulator'
       ? simLanes >= 1 && simLanes <= 8

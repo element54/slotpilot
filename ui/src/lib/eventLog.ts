@@ -3,7 +3,7 @@
 // filtered for the log page and shortened for print.
 
 import type { PassStatus, ResultEvent } from './api';
-import { formatLapTime } from './format';
+import { formatLapTime, pad } from './format';
 import type { Translate } from './i18n';
 import { isForLanes } from './analysis';
 
@@ -104,8 +104,6 @@ export function logLanes(events: ResultEvent[]): number[] {
   const lanes = new Set(events.flatMap((event) => (event.lane === null ? [] : [event.lane - 1])));
   return [...lanes].sort((a, b) => a - b);
 }
-
-const pad = (value: number, length = 2) => String(value).padStart(length, '0');
 
 /** The race clock to the millisecond, e.g. `01:05.100`, or `1:02:05.000`
  * from an hour; before the start with a minus, e.g. `−00:04.200`. */

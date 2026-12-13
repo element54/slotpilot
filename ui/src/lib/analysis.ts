@@ -15,6 +15,7 @@ import { formatModelSpeed } from './timing';
 import type { Params, Translate } from './i18n';
 import { resultCorrectionText } from './corrections';
 import { resultPenaltyText } from './penalties';
+import { laneShown } from './lanes';
 import { pageUrl } from './menu';
 import type { Snapshot } from './protocol';
 
@@ -230,8 +231,7 @@ export function shownEvents(events: ResultEvent[], lanes: number[] | null): Resu
 
 /** Whether `event` is about one of `lanes` (`null`: all) or the whole race. */
 export function isForLanes(event: ResultEvent, lanes: number[] | null): boolean {
-  const lane = eventLane(event);
-  return lane === null || lanes === null || lanes.includes(lane);
+  return laneShown(eventLane(event), lanes);
 }
 
 /** Seconds of standing still, with one decimal. */
