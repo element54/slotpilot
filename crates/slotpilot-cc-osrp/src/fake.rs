@@ -26,6 +26,8 @@ use config::Config;
 
 /// How far the fake clock moves on each read without news, in µs.
 const IDLE_STEP_US: u64 = 1_000;
+/// How long an event stays unacknowledged before it is sent again, in µs.
+const RESEND_AFTER_US: u64 = 1_000_000;
 /// Idle reads between two ticks.
 const TICK_EVERY: u32 = 5;
 
@@ -180,6 +182,14 @@ pub struct FakeState {
     pub events: Vec<(u32, Vec<String>)>,
     /// The highest event acknowledged.
     pub acked: u32,
+    /// How many events the buffer holds (section 4.4).
+    pub buffer: usize,
+    /// Events dropped for a full buffer and not yet reported by `LOST`.
+    dropped: u32,
+    /// The highest event sent so far.
+    highest_sent: u32,
+    /// When the second before sending events again began (section 4.4).
+    resend_since: u64,
     /// Event lines not to send (counted down), to make a gap.
     pub skip_events: usize,
     /// Event lines to send with a wrong checksum (counted down).
@@ -475,10 +485,24 @@ impl FakeState {
         ]);
     }
 
-    /// Queues any event.
+    /// Buffers any event, or drops and counts it when the buffer is full:
+    /// its last place is kept for `SAFE`, and `LOST` for those dropped
+    /// comes first once there is room (section 4.4).
     pub fn push_event(&mut self, words: Vec<String>) {
-        let seq = self.events.len() as u32 + 1;
-        self.events.push((seq, words));
+        if words.first().is_some_and(|word| word == "SAFE") {
+            if self.buffered() < self.buffer {
+                self.number_event(words);
+            } else {
+                self.dropped += 1;
+            }
+            return;
+        }
+        self.buffer_lost();
+        if self.dropped == 0 && self.buffered() + 1 < self.buffer {
+            self.number_event(words);
+        } else {
+            self.dropped += 1;
+        }
     }
 
     /// The last event number given.
@@ -555,8 +579,8 @@ impl FakeState {
             return;
         }
         match line.kind {
-            Kind::Ack => self.acked = self.acked.max(id),
-            Kind::Nack => self.cursor = id,
+            Kind::Ack => self.acknowledge(id),
+            Kind::Nack => self.nack(id),
             Kind::Command => self.command(id, &words),
             _ => {}
         }
@@ -1002,33 +1026,7 @@ impl FakeState {
                 self.ok(id, &[]);
             }
             "CFG" => self.configure(id, &words[1..]),
-            "START" => {
-                // From beyond the last counts as the next event, from one
-                // acknowledged as the first not acknowledged (section 4.4).
-                let mut from: u32 = field(words, "from")
-                    .and_then(|f| f.parse().ok())
-                    .unwrap_or(1);
-                from = from.min(self.last() + 1).max(self.acked + 1);
-                let oldest = self.forgotten + 1;
-                let lost = oldest.saturating_sub(from);
-                from = from.max(oldest);
-                // It acknowledges every event before it.
-                self.acked = self.acked.max(from - 1);
-                for (pin, level) in self.inputs.clone() {
-                    self.reply(
-                        id,
-                        vec!["LEVEL".into(), pin.to_string(), level_text(level).into()],
-                    );
-                }
-                let fields = if lost > 0 {
-                    vec![format!("lost={lost}")]
-                } else {
-                    Vec::new()
-                };
-                self.ok(id, &fields);
-                self.started = true;
-                self.cursor = from;
-            }
+            "START" => self.start(id, words),
             "OUT" => self.out(id, words),
             "IO" => {
                 // Every configured pin by ascending number (section 4.5).
@@ -1248,6 +1246,8 @@ impl FakeState {
         self.boot = format!("{}1", self.boot);
         self.events.clear();
         self.acked = 0;
+        self.dropped = 0;
+        self.highest_sent = 0;
         self.cursor = 1;
         self.forgotten = 0;
         self.session = None;
@@ -1509,6 +1509,98 @@ impl FakeState {
         }
     }
 
+    /// `START from=<s>` (section 4.4).
+    fn start(&mut self, id: u32, words: &[String]) {
+        let given: Vec<&str> = words[1..]
+            .iter()
+            .filter_map(|word| word.strip_prefix("from="))
+            .collect();
+        let from = match given.as_slice() {
+            [from] => crate::message::number::<u32>(from).filter(|from| *from >= 1),
+            _ => None,
+        };
+        let Some(mut from) = from else {
+            return self.err(id, "bad_args");
+        };
+        // From beyond the last counts as the next event, from one
+        // acknowledged as the first not acknowledged.
+        from = from.min(self.last() + 1).max(self.acked + 1);
+        let oldest = self.forgotten + 1;
+        let mut lost = oldest.saturating_sub(from);
+        from = from.max(oldest);
+        // It acknowledges every event before it.
+        self.acknowledge(from - 1);
+        // The events dropped and not yet reported, and those the LOST
+        // events from `from` on report.
+        lost += self.dropped;
+        for (seq, words) in &self.events {
+            if *seq >= from && words.first().is_some_and(|word| word == "LOST") {
+                lost += words
+                    .get(1)
+                    .and_then(|n| n.parse::<u32>().ok())
+                    .unwrap_or(0);
+            }
+        }
+        for (pin, level) in self.inputs.clone() {
+            self.reply(
+                id,
+                vec!["LEVEL".into(), pin.to_string(), level_text(level).into()],
+            );
+        }
+        let fields = if lost > 0 {
+            vec![format!("lost={lost}")]
+        } else {
+            Vec::new()
+        };
+        self.ok(id, &fields);
+        self.started = true;
+        self.cursor = from;
+        self.resend_since = self.now;
+    }
+
+    /// `A<s>`: every event up to `s`, or the last given, is acknowledged
+    /// and leaves the buffer; with room again, `LOST` is buffered.
+    fn acknowledge(&mut self, seq: u32) {
+        let seq = seq.min(self.last());
+        if seq <= self.acked {
+            return;
+        }
+        self.acked = seq;
+        self.resend_since = self.now;
+        self.cursor = self.cursor.max(seq + 1);
+        self.buffer_lost();
+    }
+
+    /// `N<s>`: sends again from `s` at once, unless `s` was acknowledged,
+    /// is beyond the last event or comes before `START`.
+    fn nack(&mut self, seq: u32) {
+        if self.started && seq > self.acked && seq <= self.last() {
+            self.cursor = self.cursor.min(seq);
+            self.resend_since = self.now;
+        }
+    }
+
+    /// Events in the buffer: given and not acknowledged.
+    fn buffered(&self) -> usize {
+        (self.last() - self.acked) as usize
+    }
+
+    /// Buffers `LOST` for the events dropped, if there is room besides the
+    /// place kept for `SAFE` (section 4.4).
+    fn buffer_lost(&mut self) {
+        if self.dropped == 0 || self.buffered() + 1 >= self.buffer {
+            return;
+        }
+        let at = self.now;
+        let count = std::mem::take(&mut self.dropped);
+        self.number_event(vec!["LOST".into(), count.to_string(), at.to_string()]);
+    }
+
+    fn number_event(&mut self, words: Vec<String>) {
+        let seq = self.last() + 1;
+        self.events.push((seq, words));
+    }
+
     /// Sends the next event due, else now and then a tick.
     fn produce(&mut self) {
         if self.silent {
@@ -1521,9 +1613,26 @@ impl FakeState {
         if !self.sending().is_empty() {
             return;
         }
+        // Events unacknowledged for a whole second go again from the first
+        // unacknowledged one.
+        if self.started
+            && self.acked + 1 < self.cursor
+            && self.now.saturating_sub(self.resend_since) >= RESEND_AFTER_US
+        {
+            self.cursor = self.acked + 1;
+            self.resend_since = self.now;
+        }
         if self.started && self.cursor as usize <= self.events.len() {
             let (seq, words) = self.events[self.cursor as usize - 1].clone();
             self.cursor += 1;
+            if seq > self.highest_sent {
+                // Sent first while all before it were acknowledged: the
+                // second before sending again begins now.
+                if self.acked + 1 == seq {
+                    self.resend_since = self.now;
+                }
+                self.highest_sent = seq;
+            }
             if self.skip_events > 0 {
                 self.skip_events -= 1;
                 return;
@@ -1718,6 +1827,10 @@ impl FakeDevice {
             received: Vec::new(),
             events: Vec::new(),
             acked: 0,
+            buffer: 256,
+            dropped: 0,
+            highest_sent: 0,
+            resend_since: 0,
             skip_events: 0,
             corrupt_events: 0,
             unsigned_events: 0,

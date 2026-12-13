@@ -20,24 +20,12 @@ use crate::message::parse_level;
 /// purpose, as a fake for host tests.
 const SKIPPED: &[(&str, &str)] = &[
     (
-        "buffer.txt",
-        "keeps every event: no full buffer, LOST events or place kept for SAFE (section 4.4)",
-    ),
-    (
         "repeat.txt",
         "carries out a command sent again instead of answering it as before (section 2)",
     ),
     (
-        "resend.txt",
-        "sends no events again after a second without acknowledgement (section 4.4)",
-    ),
-    (
         "resume.txt",
         "does not check the form of resume= (section 4.1)",
-    ),
-    (
-        "start.txt",
-        "N sends acknowledged events again and starts no resend timer (section 4.4)",
     ),
 ];
 
@@ -241,8 +229,7 @@ impl Player {
                         fake.update_chunk = chunk.parse().unwrap();
                         fake.caps.push(format!("update max={max}"));
                     }
-                    // Its buffer holds every event.
-                    "buffer" => {}
+                    "buffer" => fake.buffer = value.parse().unwrap(),
                     other => panic!("{}: @device {other} unknown", self.name),
                 }
             }
