@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import trackSchema from '../../../schemas/slotpilot.track.v1.schema.json';
 import {
+  MAX_INPUT,
   MAX_LANES,
+  MAX_OUTPUT,
   OSRP_WATCHDOG_MAX_S,
   OSRP_WATCHDOG_MIN_S,
   OSRP_WATCHDOG_S,
@@ -10,6 +12,7 @@ import {
   addTimingPoint,
   laneRows,
   RACE_TABS,
+  RED_LIGHTS,
   newRaceForm,
   newTrackForm,
   raceFormFrom,
@@ -273,6 +276,13 @@ describe('track wiring', () => {
       minimum: OSRP_WATCHDOG_MIN_S,
       maximum: OSRP_WATCHDOG_MAX_S,
     });
+  });
+
+  it('takes the highest pin and the number of red lights the track schema states', () => {
+    expect(trackSchema.$defs.input.properties.input.maximum).toBe(MAX_INPUT);
+    expect(trackSchema.$defs.chaosInput.properties.input.maximum).toBe(MAX_INPUT);
+    expect(trackSchema.$defs.output.properties.output.maximum).toBe(MAX_OUTPUT);
+    expect(trackSchema.properties.start_lights.properties.red.maxItems).toBe(RED_LIGHTS);
   });
 
   it('reads and writes the watchdog time of an OSRP device', () => {

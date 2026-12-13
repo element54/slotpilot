@@ -17,13 +17,12 @@ type Schemas = components['schemas'];
 export type Grid = TrackFile['grid'];
 
 /** The highest input and output numbers a track profile may name. */
-const MAX_INPUT = 128;
-const MAX_OUTPUT = 128;
+export const MAX_INPUT = 128;
+export const MAX_OUTPUT = 128;
 /** The Legacy Arduino Due has no input above 64. */
 const LEGACY_MAX_INPUT = 64;
 /** The legacy controllers have no output above 16. */
 const LEGACY_MAX_OUTPUT = 16;
-/** No USB box has more than 16 inputs or outputs. */
 const USB_BOX_MAX_PIN = 16;
 export { MAX_BOX_NUMBER, hasPort } from './controllerConnection';
 
@@ -85,7 +84,7 @@ export const OSRP_WATCHDOG_MAX_S = 60;
 export type TrackFile = Schemas['TrackProfile'];
 
 /** The most red lights start lights have. */
-const RED_LIGHTS = 5;
+export const RED_LIGHTS = 5;
 
 /** Start lights wired to the controller; each lamp optional, at least one
  * needed. */
