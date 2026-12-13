@@ -1,0 +1,74 @@
+{
+  "format": "slotpilot.track",
+  "version": 2,
+  "name": "Club track",
+  "grid": "past_line",
+  "devices": [
+    {
+      "id": "due",
+      "name": "Arduino Due",
+      "main": true,
+      "connection": { "kind": "legacy_arduino_due", "port": "/dev/ttyACM0" },
+      "start_lights": [
+        {
+          "kind": "outputs",
+          "red": [
+            { "output": 1, "on": "high" },
+            { "output": 2, "on": "high" },
+            { "output": 3, "on": "high" },
+            { "output": 4, "on": "high" },
+            { "output": 5, "on": "high" }
+          ],
+          "green": { "output": 6, "on": "high" },
+          "yellow": { "output": 7, "on": "high" },
+          "yellow_blinks": false
+        }
+      ]
+    },
+    {
+      "id": "relays",
+      "name": "Relay board",
+      "on_failure": "warn",
+      "connection": { "kind": "osrp_tcp", "host": "192.168.1.20", "port": 7350, "watchdog_s": 2 }
+    }
+  ],
+  "lanes": [
+    {
+      "name": "Red",
+      "color": "#ef4444",
+      "min_lap_s": 1.5,
+      "length_cm": 1250,
+      "sensor": { "device": "due", "input": 1, "active": "low" },
+      "power": { "device": "relays", "output": 1, "on": "high" },
+      "chaos_button": { "device": "due", "input": 9, "active": "low" },
+      "refuel": {
+        "kind": "zone",
+        "entry": { "device": "due", "input": 3, "active": "low" },
+        "exit": { "device": "due", "input": 4, "active": "low" }
+      },
+      "timing_points": [
+        { "sensor": { "device": "due", "input": 5, "active": "low" } },
+        { "sensor": { "device": "due", "input": 6, "active": "low" } }
+      ],
+      "speed_trap": { "kind": "sector", "sector": 2, "length_cm": 300 }
+    },
+    {
+      "name": "Blue",
+      "color": "#3b82f6",
+      "min_lap_s": 1.5,
+      "length_cm": 1310,
+      "sensor": { "device": "due", "input": 2, "active": "low" },
+      "power": { "device": "relays", "output": 2, "on": "high" },
+      "chaos_button": { "device": "due", "input": 10, "active": "low", "kind": "switch" },
+      "refuel": { "kind": "sensor", "sensor": { "device": "due", "input": 11, "active": "low" } },
+      "timing_points": [{ "sensor": { "device": "due", "input": 7, "active": "low" } }],
+      "speed_trap": {
+        "kind": "sensors",
+        "entry": { "device": "relays", "input": 1, "active": "low" },
+        "exit": { "device": "relays", "input": 2, "active": "low" },
+        "distance_cm": 50
+      }
+    }
+  ],
+  "chaos_buttons": [{ "device": "relays", "input": 3, "active": "low" }]
+}

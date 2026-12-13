@@ -1,0 +1,565 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SlotPilot track profile, format version 2",
+  "description": "Everything about the track: lanes, minimum lap time per lane, grid position, the devices the track is wired to and how. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. Every input and output names the device it is on. The service also checks what this schema cannot: device ids and names are unique; every pin names a device of the list and lies within that device's range (a Legacy USB-Box has no input or output above 16, a Legacy Arduino Due no output above 16); no input or output of a device is used twice; and all devices together have at most 16 start lights.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "name", "grid", "devices", "lanes"],
+  "properties": {
+    "format": { "const": "slotpilot.track" },
+    "version": { "const": 2 },
+    "name": {
+      "description": "Shown when choosing the profile. Must not be blank.",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "grid": {
+      "description": "Where the cars stand at the start: just before start/finish (the first pass only starts timing) or just past it (the first pass completes lap 1).",
+      "enum": ["before_line", "past_line"]
+    },
+    "devices": {
+      "description": "The devices the track is wired to, e.g. a controller with the lane sensors and a relay board for the track power. Exactly one is the main device, whose clock times the race; at most one is the simulator. Ids and names must be unique (checked by the service).",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": { "$ref": "#/$defs/device" },
+      "allOf": [
+        {
+          "description": "Exactly one main device.",
+          "contains": {
+            "required": ["main"],
+            "properties": { "main": { "const": true } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "description": "At most one simulator.",
+          "contains": {
+            "properties": {
+              "connection": {
+                "required": ["kind"],
+                "properties": { "kind": { "const": "simulator" } }
+              }
+            }
+          },
+          "minContains": 0,
+          "maxContains": 1
+        }
+      ]
+    },
+    "lanes": {
+      "description": "The lanes in order: the first is lane 1.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": { "$ref": "#/$defs/lane" }
+    },
+    "chaos_buttons": {
+      "description": "Chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the race like the lanes' buttons.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/chaosInput" }
+    }
+  },
+  "$defs": {
+    "deviceId": {
+      "description": "A device's id: 1 to 32 characters, lower-case letters, digits, '-' and '_', starting with a letter or digit. Made from the name when the device is added and not changed afterwards; pins refer to the device by it.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$"
+    },
+    "device": {
+      "description": "A device the track is wired to: how the service connects to it, and the start lights on its outputs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "connection"],
+      "properties": {
+        "id": {
+          "description": "Unique among the profile's devices (checked by the service).",
+          "$ref": "#/$defs/deviceId"
+        },
+        "name": {
+          "description": "Shown in the UI. Must not be blank, and unique among the profile's devices (checked by the service).",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "main": {
+          "description": "Whether this is the main device, whose clock times the race. Exactly one device of the profile is, and it must have a clock (checked by the service; every connection kind so far has one). Missing: false.",
+          "type": "boolean",
+          "default": false
+        },
+        "on_failure": {
+          "description": "What happens when the connection to this device fails during a race: pause pauses the race, warn only warns race control. Without effect on the main device, whose failure always pauses the race. Missing: pause.",
+          "enum": ["pause", "warn"],
+          "default": "pause"
+        },
+        "connection": {
+          "description": "How the service connects to the device.",
+          "$ref": "#/$defs/controller"
+        },
+        "start_lights": {
+          "description": "Start lights on this device, switched in step with the start lights on screen. All devices together have at most 16 (checked by the service). Missing or empty: none on this device; without any, the start lights show on screen only.",
+          "type": "array",
+          "default": [],
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/startLight" }
+        }
+      }
+    },
+    "startLight": {
+      "description": "A start light, told apart by kind.",
+      "oneOf": [{ "$ref": "#/$defs/startLightOutputs" }]
+    },
+    "startLightOutputs": {
+      "description": "A start light of lamps on the device's outputs. Each lamp is optional, but at least one is needed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "allOf": [
+        {
+          "anyOf": [
+            { "required": ["red"] },
+            { "required": ["green"] },
+            { "required": ["yellow"] }
+          ]
+        }
+      ],
+      "properties": {
+        "kind": { "const": "outputs" },
+        "red": {
+          "description": "The red lights in the order they come on, one per second during the countdown; all go out at the start. With fewer than five, the last stays on until the start. Missing: none.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/lampOutput" }
+        },
+        "green": {
+          "description": "On for a few seconds after the start.",
+          "$ref": "#/$defs/lampOutput"
+        },
+        "yellow": {
+          "description": "On during a pause or chaos.",
+          "$ref": "#/$defs/lampOutput"
+        },
+        "yellow_blinks": {
+          "description": "Whether yellow flashes once a second rather than staying on. Missing: it flashes.",
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "controller": {
+      "description": "How the service connects to a device: the simulator (passes from the keyboard), the Legacy Arduino Due on a serial port, the Legacy USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "simulator" },
+            "halts": {
+              "description": "Plays a controller that stops all cars at once, as a digital system does, instead of switching a relay per lane. Missing: false.",
+              "type": "boolean"
+            },
+            "own_start_lights": {
+              "description": "Plays a controller that runs start lights of its own and reports them (red lights, lights out, false starts), as a digital system may, instead of the service timing them. Missing: false.",
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "port"],
+          "properties": {
+            "kind": { "const": "legacy_arduino_due" },
+            "port": {
+              "description": "The serial port, e.g. /dev/ttyACM0 or COM3. Must not be blank.",
+              "type": "string",
+              "pattern": "\\S"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "legacy_usb_box" },
+            "box_number": {
+              "description": "The box number, as set in the box. Missing: the only Legacy USB-Box plugged in, whatever its number; needed only with several boxes.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 255
+            }
+          }
+        },
+        {
+          "description": "A device that speaks OSRP, the Open Slot Racing Protocol; input and output numbers are its pin numbers.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "port"],
+          "properties": {
+            "kind": { "const": "osrp_serial" },
+            "port": {
+              "description": "The serial port, e.g. /dev/ttyACM0 or COM3. Must not be blank.",
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "watchdog_s": { "$ref": "#/$defs/osrpWatchdog" }
+          }
+        },
+        {
+          "description": "A device that speaks OSRP over TCP at an address. Inputs and outputs are its pin numbers.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "host"],
+          "properties": {
+            "kind": { "const": "osrp_tcp" },
+            "host": {
+              "description": "Host name or address, e.g. 192.168.1.20 or osrp-7c1f0a93d2e4.local.",
+              "type": "string",
+              "pattern": "^\\s*\\S+\\s*$"
+            },
+            "port": {
+              "description": "Default 7350.",
+              "type": "integer",
+              "default": 7350,
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "watchdog_s": { "$ref": "#/$defs/osrpWatchdog" }
+          }
+        },
+        {
+          "description": "A device that speaks OSRP over TCP, found by mDNS by its uid wherever it is. Inputs and outputs are its pin numbers.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "uid"],
+          "properties": {
+            "kind": { "const": "osrp_tcp" },
+            "uid": {
+              "description": "The device's uid (1 to 32 hex digits).",
+              "type": "string",
+              "pattern": "^\\s*([0-9A-Fa-f]{2}){1,8}\\s*$"
+            },
+            "watchdog_s": { "$ref": "#/$defs/osrpWatchdog" }
+          }
+        },
+        {
+          "description": "A device that speaks OSRP over Bluetooth LE, found by its uid among the devices nearby. It must be paired with the computer in the operating system's Bluetooth settings first. Inputs and outputs are its pin numbers.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "uid"],
+          "properties": {
+            "kind": { "const": "osrp_ble" },
+            "uid": {
+              "description": "The device's uid (1 to 32 hex digits), as it answers HELLO.",
+              "type": "string",
+              "pattern": "^\\s*([0-9A-Fa-f]{2}){1,8}\\s*$"
+            },
+            "watchdog_s": { "$ref": "#/$defs/osrpWatchdog" }
+          }
+        }
+      ]
+    },
+    "osrpWatchdog": {
+      "description": "Seconds without a word from SlotPilot before the OSRP device cuts the track power; sent to the device, so both use the same. A break shorter than it does not interrupt a race; a longer one pauses it from the cut on. Default 2, 1.5 to 60; whole milliseconds count.",
+      "type": "number",
+      "default": 2,
+      "minimum": 1.5,
+      "maximum": 60
+    },
+    "lane": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["color", "min_lap_s"],
+      "properties": {
+        "name": {
+          "description": "Missing, null or blank: the lane is shown by its number, in the UI language.",
+          "type": ["string", "null"]
+        },
+        "color": {
+          "description": "#rrggbb",
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "min_lap_s": {
+          "description": "The shortest lap that counts, in seconds; quicker passes on this lane are ignored.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "length_cm": {
+          "description": "The length of one lap on this lane in whole centimetres, for speeds. Missing: unknown.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "sensor": {
+          "description": "The start/finish sensor, which is also the refuel point unless refuel says otherwise.",
+          "$ref": "#/$defs/input"
+        },
+        "power": {
+          "description": "The relay that switches the lane's track power.",
+          "$ref": "#/$defs/output"
+        },
+        "chaos_button": {
+          "description": "The driver's chaos button, which pauses the race.",
+          "$ref": "#/$defs/chaosInput"
+        },
+        "refuel": {
+          "description": "Where the car refuels. Missing: over the start/finish sensor.",
+          "$ref": "#/$defs/refuel"
+        },
+        "timing_points": {
+          "description": "Timing points between start/finish and start/finish in the direction of travel; timing point n ends sector n, and the last sector ends at start/finish. Missing: none.",
+          "type": "array",
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/timingPoint" }
+        },
+        "speed_trap": {
+          "description": "How the lane's top speed is measured. Missing: it is not.",
+          "$ref": "#/$defs/speedTrap"
+        }
+      }
+    },
+    "timingPoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "sensor": { "$ref": "#/$defs/input" } }
+    },
+    "speedTrap": {
+      "oneOf": [
+        {
+          "description": "Two sensors of its own, distance_cm apart; the speed is the distance over the time between them.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "distance_cm"],
+          "properties": {
+            "kind": { "const": "sensors" },
+            "entry": { "$ref": "#/$defs/input" },
+            "exit": { "$ref": "#/$defs/input" },
+            "distance_cm": { "type": "integer", "minimum": 1, "maximum": 4294967295 }
+          }
+        },
+        {
+          "description": "One of the lane's sectors (counting from 1; the lane needs timing points), length_cm long; the speed is its length over the sector time.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "sector", "length_cm"],
+          "properties": {
+            "kind": { "const": "sector" },
+            "sector": { "type": "integer", "minimum": 1, "maximum": 9 },
+            "length_cm": { "type": "integer", "minimum": 1, "maximum": 4294967295 }
+          }
+        }
+      ]
+    },
+    "refuel": {
+      "oneOf": [
+        {
+          "description": "Over the start/finish sensor, while the car stands on it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "start_finish" } }
+        },
+        {
+          "description": "Over a refuel sensor of its own, while the car stands on it; start/finish only counts laps.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "sensor" }, "sensor": { "$ref": "#/$defs/input" } }
+        },
+        {
+          "description": "In a refuel zone, from passing its entry sensor until passing its exit sensor.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "zone" },
+            "entry": { "$ref": "#/$defs/input" },
+            "exit": { "$ref": "#/$defs/input" }
+          }
+        },
+        {
+          "description": "Nowhere: the lane does not refuel.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "none" } }
+        }
+      ]
+    },
+    "level": { "enum": ["low", "high"] },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["device", "input", "active"],
+      "properties": {
+        "device": {
+          "description": "The id of the device the input is on; it must be one of the profile's devices (checked by the service).",
+          "$ref": "#/$defs/deviceId"
+        },
+        "input": {
+          "description": "Input number on that device, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each input of a device is used once.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        },
+        "active": {
+          "description": "The level at which the input counts as active, e.g. low for a sensor that pulls it to ground while a car is over it.",
+          "$ref": "#/$defs/level"
+        }
+      }
+    },
+    "chaosInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["device", "input", "active"],
+      "properties": {
+        "device": {
+          "description": "The id of the device the input is on; it must be one of the profile's devices (checked by the service).",
+          "$ref": "#/$defs/deviceId"
+        },
+        "input": {
+          "description": "Input number on that device, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each input of a device is used once.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        },
+        "active": {
+          "description": "The level at which the input counts as active: pressed, or switched on.",
+          "$ref": "#/$defs/level"
+        },
+        "kind": {
+          "description": "button: pressing it pauses what runs and race control resumes. switch: switching it on pauses what runs; switching it off resumes as race control would, once no switch is on and a switch made the pause; race control cannot start or resume while one is on. Missing: button.",
+          "enum": ["button", "switch"]
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["device", "output", "on"],
+      "properties": {
+        "device": {
+          "description": "The id of the device the output is on; it must be one of the profile's devices (checked by the service).",
+          "$ref": "#/$defs/deviceId"
+        },
+        "output": {
+          "description": "Output number on that device, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each output of a device is used once.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        },
+        "on": {
+          "description": "The level that switches the load on.",
+          "$ref": "#/$defs/level"
+        }
+      }
+    },
+    "lampOutput": {
+      "description": "An output of the device the start light belongs to.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["output", "on"],
+      "properties": {
+        "output": {
+          "description": "Output number, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each output of a device is used once, also across the lanes' power relays.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        },
+        "on": {
+          "description": "The level that switches the lamp on.",
+          "$ref": "#/$defs/level"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "description": "A main device other than the simulator needs a sensor on every lane, and the inputs of every refuel sensor and zone, timing point and speed trap.",
+      "if": {
+        "properties": {
+          "devices": {
+            "contains": {
+              "required": ["main", "connection"],
+              "properties": {
+                "main": { "const": true },
+                "connection": {
+                  "required": ["kind"],
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "legacy_arduino_due",
+                        "legacy_usb_box",
+                        "osrp_serial",
+                        "osrp_tcp",
+                        "osrp_ble"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "lanes": {
+            "items": {
+              "required": ["sensor"],
+              "properties": {
+                "refuel": {
+                  "if": {
+                    "properties": { "kind": { "const": "sensor" } }
+                  },
+                  "then": { "required": ["sensor"] },
+                  "else": {
+                    "if": {
+                      "properties": { "kind": { "const": "zone" } }
+                    },
+                    "then": { "required": ["entry", "exit"] }
+                  }
+                },
+                "timing_points": {
+                  "items": { "required": ["sensor"] }
+                },
+                "speed_trap": {
+                  "if": {
+                    "properties": { "kind": { "const": "sensors" } }
+                  },
+                  "then": { "required": ["entry", "exit"] }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "With the simulator as the main device, the track has at most the simulator's 8 lanes.",
+      "if": {
+        "properties": {
+          "devices": {
+            "contains": {
+              "required": ["main", "connection"],
+              "properties": {
+                "main": { "const": true },
+                "connection": {
+                  "required": ["kind"],
+                  "properties": { "kind": { "const": "simulator" } }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": { "lanes": { "maxItems": 8 } }
+      }
+    }
+  ]
+}
