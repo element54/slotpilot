@@ -5058,7 +5058,7 @@ export interface components {
       at_s: number;
       /** @description Only for correction and correction_revoked: the id of the correction in corrections. */
       correction?: number;
-      /** @description The device of the track profile the event is about, e.g. one whose connection was lost or restored: its id and its name when the run was driven. */
+      /** @description The device of the track profile the event is about, e.g. one whose connection was lost or restored, or the one that reported a pass, a speed or a refuel point: its id and its name when the run was driven. */
       device?: {
         id: string;
         name: string;
@@ -5122,7 +5122,7 @@ export interface components {
       /** @description The lap it belongs to, counting from 1: for a lane's event the lane's laps so far (the lap under way for its final lap and a false start); for a pause and the end of the time the lap under way of the leader. */
       lap: number;
       /**
-       * @description Only for a pass: what became of it. started: timing starts; lap: a lap counted; finished: the lane's last lap counted; penalty: a lap counted with a penalty for an empty tank. Not counted: too_soon (under the minimum lap time), out_of_order (earlier than the last counted pass), paused, after_finish (the lane had finished), over (the run was over), empty_tank, not_in_run (nobody drives on the lane), between_runs (between two qualifying runs or heats), disqualified (the driver was disqualified).
+       * @description Only for a pass (at start/finish, or at a timing point that was ignored): what became of it. started: timing starts; lap: a lap counted; finished: the lane's last lap counted; penalty: a lap counted with a penalty for an empty tank. Not counted: too_soon (under the minimum lap time), out_of_order (earlier than the last counted pass; a timing point earlier than the last pass, reported late by its device), paused, after_finish (the lane had finished), over (the run was over), empty_tank, not_in_run (nobody drives on the lane), between_runs (between two qualifying runs or heats), disqualified (the driver was disqualified).
        * @enum {unknown}
        */
       pass?:

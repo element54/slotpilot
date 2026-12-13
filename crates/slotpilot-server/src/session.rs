@@ -617,51 +617,71 @@ impl Session {
                     // It was accepted then, so it is again.
                     let _ = self.command_at(*command, at);
                 }
-                JournalEntry::Pass { lane, at_ms } => {
+                JournalEntry::Pass {
+                    lane,
+                    at_ms,
+                    device,
+                } => {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);
-                    self.apply_event(TrackEvent::Pass { lane: *lane, at });
+                    self.apply_event(TrackEvent::Pass { lane: *lane, at }, *device);
                 }
-                JournalEntry::Leave { lane, at_ms } => {
+                JournalEntry::Leave {
+                    lane,
+                    at_ms,
+                    device,
+                } => {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);
-                    self.apply_event(TrackEvent::Leave { lane: *lane, at });
+                    self.apply_event(TrackEvent::Leave { lane: *lane, at }, *device);
                 }
                 JournalEntry::Sector {
                     lane,
                     sector,
                     at_ms,
+                    device,
                 } => {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);
-                    self.apply_event(TrackEvent::Sector {
+                    let event = TrackEvent::Sector {
                         lane: *lane,
                         sector: *sector,
                         at,
-                    });
+                    };
+                    self.apply_event(event, *device);
                 }
                 JournalEntry::SpeedTrap {
                     lane,
                     entered_ms,
                     at_ms,
+                    device,
                 } => {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);
-                    self.apply_event(TrackEvent::SpeedTrap {
+                    let event = TrackEvent::SpeedTrap {
                         lane: *lane,
                         entered: Timestamp::from_millis(*entered_ms),
                         at,
-                    });
+                    };
+                    self.apply_event(event, *device);
                 }
-                JournalEntry::RefuelEnter { lane, at_ms } => {
+                JournalEntry::RefuelEnter {
+                    lane,
+                    at_ms,
+                    device,
+                } => {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);
-                    self.apply_event(TrackEvent::RefuelEnter { lane: *lane, at });
+                    self.apply_event(TrackEvent::RefuelEnter { lane: *lane, at }, *device);
                 }
-                JournalEntry::RefuelExit { lane, at_ms } => {
+                JournalEntry::RefuelExit {
+                    lane,
+                    at_ms,
+                    device,
+                } => {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);
-                    self.apply_event(TrackEvent::RefuelExit { lane: *lane, at });
+                    self.apply_event(TrackEvent::RefuelExit { lane: *lane, at }, *device);
                 }
                 JournalEntry::Chaos {
                     lane,
@@ -3341,32 +3361,39 @@ impl Session {
         }
         self.check_power(at, false);
         if self.heat.is_some() {
+            let device = Some(device);
             self.journal(match event {
                 TrackEvent::Pass { lane, at } => JournalEntry::Pass {
                     lane,
                     at_ms: at.as_millis(),
+                    device,
                 },
                 TrackEvent::Leave { lane, at } => JournalEntry::Leave {
                     lane,
                     at_ms: at.as_millis(),
+                    device,
                 },
                 TrackEvent::Sector { lane, sector, at } => JournalEntry::Sector {
                     lane,
                     sector,
                     at_ms: at.as_millis(),
+                    device,
                 },
                 TrackEvent::SpeedTrap { lane, entered, at } => JournalEntry::SpeedTrap {
                     lane,
                     entered_ms: entered.as_millis(),
                     at_ms: at.as_millis(),
+                    device,
                 },
                 TrackEvent::RefuelEnter { lane, at } => JournalEntry::RefuelEnter {
                     lane,
                     at_ms: at.as_millis(),
+                    device,
                 },
                 TrackEvent::RefuelExit { lane, at } => JournalEntry::RefuelExit {
                     lane,
                     at_ms: at.as_millis(),
+                    device,
                 },
                 TrackEvent::Chaos { .. }
                 | TrackEvent::ChaosSwitch { .. }
@@ -3376,7 +3403,7 @@ impl Session {
                 | TrackEvent::FalseStart { .. } => return,
             });
         }
-        self.apply_event(event);
+        self.apply_event(event, Some(device));
     }
 
     /// The controller's own start lights show `red` red lights.
@@ -3531,13 +3558,26 @@ impl Session {
         measured: Vec<Measured>,
         moment: &Moment,
     ) {
+        self.measured_by(lane, driver, measured, None, moment);
+    }
+
+    /// Logs what was measured as [`Self::measured`] does; a speed as
+    /// timed by `device`, which timed both sensors of its trap.
+    fn measured_by(
+        &mut self,
+        lane: usize,
+        driver: lap_timing::Driver,
+        measured: Vec<Measured>,
+        device: Option<ResultDevice>,
+        moment: &Moment,
+    ) {
         for measure in measured {
             match measure {
                 Measured::Sector { lap, sector, time } => {
                     self.log.sector_time(lane, lap, sector, time, moment);
                 }
                 Measured::Speed { lap, mm_per_s } => {
-                    self.log.speed(lane, lap, mm_per_s, moment);
+                    self.log.speed(lane, lap, mm_per_s, device.clone(), moment);
                     // Named as other race events: in qualifying by the
                     // lane whose driver it is.
                     if self.timing.beats_best_speed(driver.0, mm_per_s) {
@@ -3572,8 +3612,11 @@ impl Session {
         }
     }
 
-    /// Applies an event from the track at its time on the race clock.
-    fn apply_event(&mut self, event: TrackEvent) {
+    /// Applies an event from the track at its time on the race clock, as
+    /// `device` reported it (`None` in journals written before passes
+    /// named their device).
+    fn apply_event(&mut self, event: TrackEvent, device: Option<DeviceId>) {
+        let device = device.and_then(|id| self.result_device(id));
         match event {
             TrackEvent::Pass { lane, at } => {
                 let mut ended = None;
@@ -3622,9 +3665,10 @@ impl Session {
                     {
                         status = PassStatus::Penalty;
                     }
-                    self.log.passed(lane, status, lap, &moment);
+                    self.log.passed(lane, status, lap, device.clone(), &moment);
                     if self.refuel_place(lane) == Some(RefuelPlace::StartFinish) {
-                        self.log.arrived(lane, RefuelPlace::StartFinish, &moment);
+                        self.log
+                            .arrived(lane, RefuelPlace::StartFinish, device, &moment);
                     }
                     let drives_on = matches!(
                         status,
@@ -3674,7 +3718,8 @@ impl Session {
                 self.observe(at);
                 if self.refuel_place(lane) == Some(RefuelPlace::StartFinish) {
                     let moment = self.moment(at);
-                    self.log.departed(lane, RefuelPlace::StartFinish, &moment);
+                    self.log
+                        .departed(lane, RefuelPlace::StartFinish, device, &moment);
                 }
             }
             TrackEvent::Sector { lane, sector, at } => {
@@ -3687,7 +3732,13 @@ impl Session {
                     return;
                 }
                 let moment = self.moment(at);
-                self.log.sector(lane, sector, &moment);
+                // Reported late by its device, after a later pass.
+                let behind = self.timing.is_behind(lane, at);
+                let ignored = behind.then_some(PassStatus::OutOfOrder);
+                self.log.sector(lane, sector, ignored, device, &moment);
+                if behind {
+                    return;
+                }
                 if let Some((driver, laps)) = self.driving(lane) {
                     let measured = self.timing.timing_point(lane, sector, at, driver, laps + 1);
                     self.measured(lane, driver, measured, &moment);
@@ -3704,7 +3755,8 @@ impl Session {
                 if let Some((driver, laps)) = self.driving(lane) {
                     let moment = self.moment(at);
                     let measured = self.timing.speed_trap(lane, entered, at, driver, laps + 1);
-                    self.measured(lane, driver, measured.into_iter().collect(), &moment);
+                    let measured = measured.into_iter().collect();
+                    self.measured_by(lane, driver, measured, device, &moment);
                 }
             }
             TrackEvent::RefuelEnter { lane, at } | TrackEvent::RefuelExit { lane, at } => {
@@ -3732,9 +3784,9 @@ impl Session {
                 self.observe(at);
                 let moment = self.moment(at);
                 if entered {
-                    self.log.arrived(lane, place, &moment);
+                    self.log.arrived(lane, place, device, &moment);
                 } else {
-                    self.log.departed(lane, place, &moment);
+                    self.log.departed(lane, place, device, &moment);
                 }
             }
             // Handled before, as a command.
@@ -7137,18 +7189,22 @@ mod tests {
                 ..
             }
         ));
+        // Events of the main device name it too.
+        let main = Some(setup.session.track().main_device().id);
         assert_eq!(
             journal[3],
             JournalEntry::Pass {
                 lane: 0,
-                at_ms: 4_000
+                at_ms: 4_000,
+                device: main
             }
         );
         assert_eq!(
             journal[4],
             JournalEntry::Leave {
                 lane: 0,
-                at_ms: 4_200
+                at_ms: 4_200,
+                device: main
             }
         );
         assert_eq!(setup.session.journal_clock(), Some(4_200));
@@ -9184,6 +9240,7 @@ mod tests {
         before.command_at(0, Command::Start).unwrap();
         chaos(&mut before, 1, 1_000);
         before.command_at(2_000, Command::Resume).unwrap();
+        before.pass(0, 2_500);
         before.at(3_000);
         before.session.connection_lost();
         journal_of(&mut before, &mut journal);
@@ -9209,6 +9266,7 @@ mod tests {
                 .iter()
                 .all(|(_, device)| device.is_none())
         );
+        assert_eq!(device_events(&after, K::Pass), [(Some(1), None)]);
     }
 
     #[test]
@@ -9377,7 +9435,8 @@ mod tests {
             entry,
             JournalEntry::RefuelEnter {
                 lane: 0,
-                at_ms: 5_000
+                at_ms: 5_000,
+                ..
             }
         )));
 
@@ -9426,7 +9485,8 @@ mod tests {
             JournalEntry::Sector {
                 lane: 0,
                 sector: 2,
-                at_ms: 3_200
+                at_ms: 3_200,
+                ..
             }
         )));
 
@@ -9653,6 +9713,232 @@ mod tests {
         setup.command_at(5_000, Command::Pause).unwrap();
         setup.trap(0, 50, 5_500);
         assert_eq!(speeds(&mut setup), []);
+    }
+
+    // --- Timing inputs on several devices -------------------------------------
+
+    /// The timed track of a main device and a second one, `sectors`, whose
+    /// timing points and refuel zone the tests pass; lane 2 refuels in a
+    /// zone. Both connected, the second played by a simulator.
+    fn timed_devices() -> (Setup, DeviceId, Simulator) {
+        let mut track = timed_track();
+        track.lanes[1].refuel = slotpilot_store::LaneRefuel::Zone {
+            entry: None,
+            exit: None,
+        };
+        let sectors = DeviceId::new("sectors").unwrap();
+        track.devices.push(DeviceProfile::new(
+            sectors,
+            "Sector board",
+            slotpilot_store::ControllerChoice::OsrpSerial {
+                port: "/dev/ttyUSB1".into(),
+                watchdog_ms: 2_000,
+            },
+        ));
+        let mut setup = Setup::with(vec![track], vec![race_profile("r", RaceMode::Laps(10))]);
+        let (sim, connection) = Simulator::new(2);
+        assert!(setup.session.attach_device(sectors, connection.controller));
+        (setup, sectors, sim)
+    }
+
+    impl Setup {
+        /// Device `device` reports `event`, its time on the race clock.
+        fn reported_by(&mut self, device: DeviceId, event: TrackEvent) {
+            self.session.device_event(&device, event);
+        }
+
+        /// The car on `lane` passes timing point `point` at `millis`, as
+        /// device `device` reports it.
+        fn device_sector(&mut self, device: DeviceId, lane: usize, point: usize, millis: u64) {
+            self.reported_by(
+                device,
+                TrackEvent::Sector {
+                    lane,
+                    sector: point,
+                    at: Timestamp::from_millis(millis),
+                },
+            );
+        }
+    }
+
+    #[test]
+    fn passes_name_their_device_and_a_recovered_run_logs_them_alike() {
+        let (mut before, sectors, _sim) = timed_devices();
+        let main = before.session.track().main_device().id;
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        before.pass(0, 2_000);
+        before.at(3_500);
+        before.device_sector(sectors, 0, 1, 3_500);
+        before.trap(0, 125, 4_000);
+        before.at(5_000);
+        before.device_sector(sectors, 0, 2, 5_000);
+        before.pass(0, 6_200);
+        before.leave(0, 6_300);
+        before.at(7_000);
+        before.reported_by(
+            sectors,
+            TrackEvent::RefuelEnter {
+                lane: 1,
+                at: Timestamp::from_millis(7_000),
+            },
+        );
+        before.at(7_500);
+        before.reported_by(
+            sectors,
+            TrackEvent::RefuelExit {
+                lane: 1,
+                at: Timestamp::from_millis(7_500),
+            },
+        );
+        use ResultEventKind as K;
+        let simulator = named(main, "Simulator");
+        let board = named(sectors, "Sector board");
+        assert_eq!(
+            device_events(&before, K::Pass),
+            [(Some(1), simulator.clone()), (Some(1), simulator.clone())]
+        );
+        assert_eq!(
+            device_events(&before, K::Sector),
+            [(Some(1), board.clone()), (Some(1), board.clone())]
+        );
+        assert_eq!(device_events(&before, K::Speed), [(Some(1), simulator)]);
+        assert_eq!(
+            device_events(&before, K::RefuelEnter),
+            [(Some(2), board.clone())]
+        );
+        assert_eq!(device_events(&before, K::RefuelExit), [(Some(2), board)]);
+        // A sector time spans two timing points, perhaps of two devices.
+        assert!(
+            device_events(&before, K::SectorTime)
+                .iter()
+                .all(|(_, device)| device.is_none())
+        );
+        journal_of(&mut before, &mut journal);
+        assert!(journal.contains(&JournalEntry::Pass {
+            lane: 0,
+            at_ms: 2_000,
+            device: Some(main)
+        }));
+        assert!(journal.contains(&JournalEntry::Sector {
+            lane: 0,
+            sector: 1,
+            at_ms: 3_500,
+            device: Some(sectors)
+        }));
+        assert!(journal.contains(&JournalEntry::RefuelExit {
+            lane: 1,
+            at_ms: 7_500,
+            device: Some(sectors)
+        }));
+        let (_, expected) = before.session.run_result().unwrap();
+
+        let (mut after, _, _sim) = timed_devices();
+        after.session.offer_recovery(journal, Some(7_500));
+        after.session.recover().unwrap();
+        let (_, result) = after.session.run_result().unwrap();
+        assert_eq!(result.events[..expected.events.len()], expected.events[..]);
+        assert_eq!(timing_of(&result, 1), timing_of(&expected, 1));
+        assert_eq!(
+            timing_of(&result, 1)[0].sectors_s,
+            [Some(1.5), Some(1.5), Some(1.2)]
+        );
+    }
+
+    #[test]
+    fn a_timing_point_earlier_than_the_last_pass_is_ignored_and_logged() {
+        let (mut before, sectors, _sim) = timed_devices();
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        before.pass(0, 2_000);
+        before.at(3_500);
+        before.device_sector(sectors, 0, 1, 3_500);
+        before.pass(0, 6_000);
+        // Point 2 at 5 s arrives after start/finish at 6 s.
+        before.at(6_050);
+        before.device_sector(sectors, 0, 2, 5_000);
+        // Without it the lap since 6 s would get a last sector from 5 s.
+        before.pass(0, 10_000);
+        let logged = |setup: &Setup| {
+            let (_, result) = setup.session.run_result().unwrap();
+            result
+                .events
+                .iter()
+                .filter(|e| matches!(e.kind, ResultEventKind::Sector))
+                .map(|e| (e.at_s, e.sector, e.pass, e.device.clone()))
+                .collect::<Vec<_>>()
+        };
+        let board = named(sectors, "Sector board");
+        let expected = [
+            (3.5, Some(1), None, board.clone()),
+            (5.0, Some(2), Some(PassStatus::OutOfOrder), board),
+        ];
+        assert_eq!(logged(&before), expected);
+        let check = |setup: &Setup| {
+            let (_, result) = setup.session.run_result().unwrap();
+            assert_eq!(
+                timing_of(&result, 1),
+                [slotpilot_store::ResultLapTiming {
+                    lap: 2,
+                    sectors_s: vec![Some(1.5)],
+                    top_speed_m_s: None,
+                }]
+            );
+        };
+        check(&before);
+        journal_of(&mut before, &mut journal);
+
+        let (mut after, _, _sim) = timed_devices();
+        after.session.offer_recovery(journal, Some(10_000));
+        after.session.recover().unwrap();
+        assert_eq!(logged(&after), expected);
+        check(&after);
+    }
+
+    #[test]
+    fn a_time_a_little_ahead_of_the_main_device_is_harmless() {
+        let (mut before, sectors, _sim) = timed_devices();
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        before.pass(0, 2_000);
+        // The main device's clock reads 3 s, the other device's time maps
+        // to 3.2 s, e.g. as the main device ticks only every 250 ms.
+        before.at(3_000);
+        before.device_sector(sectors, 0, 1, 3_200);
+        let snapshot = before.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Running);
+        assert_eq!(snapshot.elapsed_ms, 3_000);
+        before.sector(0, 2, 4_000);
+        before.pass(0, 5_000);
+        let check = |setup: &Setup| {
+            let (_, result) = setup.session.run_result().unwrap();
+            assert_eq!(
+                timing_of(&result, 1),
+                [slotpilot_store::ResultLapTiming {
+                    lap: 2,
+                    sectors_s: vec![Some(1.2), Some(0.8), Some(1.0)],
+                    top_speed_m_s: None,
+                }]
+            );
+        };
+        check(&before);
+        // A crash just after it: the journal is ahead of the clock saved.
+        journal_of(&mut before, &mut journal);
+        let journal: Vec<_> = journal
+            .into_iter()
+            .take_while(|entry| !matches!(entry, JournalEntry::Sector { sector: 2, .. }))
+            .collect();
+        let (mut after, _, _sim) = timed_devices();
+        after.session.offer_recovery(journal, Some(3_000));
+        after.session.recover().unwrap();
+        let snapshot = after.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Paused);
+        assert_eq!(snapshot.elapsed_ms, 3_200);
+        // No sector spans the crash.
+        after.command_at(500, Command::Resume).unwrap();
+        after.sector(0, 2, 1_300);
+        let (_, result) = after.session.run_result().unwrap();
+        assert_eq!(timing_of(&result, 1)[0].sectors_s, [Some(1.2)]);
     }
 
     // --- Penalties -----------------------------------------------------------

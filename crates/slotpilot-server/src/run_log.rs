@@ -401,29 +401,43 @@ impl RunLog {
         }
     }
 
-    /// A car passed start/finish on track lane `lane`; `pass` is what
-    /// became of the pass and `lap` the lap time it counted, if any.
+    /// A car passed start/finish on track lane `lane`, as `device`
+    /// reported it; `pass` is what became of the pass and `lap` the lap
+    /// time it counted, if any.
     pub fn passed(
         &mut self,
         lane: usize,
         pass: PassStatus,
         lap: Option<Duration>,
+        device: Option<ResultDevice>,
         moment: &Moment,
     ) {
         let event = ResultEvent {
             lane: Some(lane + 1),
             time_s: lap.map(seconds),
             pass: Some(pass),
+            device,
             ..Self::event(ResultEventKind::Pass, moment, moment.laps_of(lane))
         };
         self.push(moment, false, event);
     }
 
-    /// A car passed timing point `sector` on track lane `lane`.
-    pub fn sector(&mut self, lane: usize, sector: usize, moment: &Moment) {
+    /// A car passed timing point `sector` on track lane `lane`, as
+    /// `device` reported it; `pass` only for a pass ignored, e.g. one
+    /// earlier than the last at start/finish.
+    pub fn sector(
+        &mut self,
+        lane: usize,
+        sector: usize,
+        pass: Option<PassStatus>,
+        device: Option<ResultDevice>,
+        moment: &Moment,
+    ) {
         let event = ResultEvent {
             lane: Some(lane + 1),
             sector: Some(sector),
+            pass,
+            device,
             ..Self::event(ResultEventKind::Sector, moment, moment.laps_of(lane))
         };
         self.push(moment, false, event);
@@ -448,11 +462,19 @@ impl RunLog {
     }
 
     /// The car on track lane `lane` went at `mm_per_s` through its speed
-    /// trap on lap `lap`.
-    pub fn speed(&mut self, lane: usize, lap: usize, mm_per_s: u32, moment: &Moment) {
+    /// trap on lap `lap`; `device` timed a trap of sensors.
+    pub fn speed(
+        &mut self,
+        lane: usize,
+        lap: usize,
+        mm_per_s: u32,
+        device: Option<ResultDevice>,
+        moment: &Moment,
+    ) {
         let event = ResultEvent {
             lane: Some(lane + 1),
             speed_m_s: Some(f64::from(mm_per_s) / 1_000.0),
+            device,
             ..Self::event(ResultEventKind::Speed, moment, lap)
         };
         self.push(moment, false, event);
@@ -473,10 +495,17 @@ impl RunLog {
     /// The car on track lane `lane` reached its refuel point, at `place`,
     /// where it may refuel. A refuel point apart from start/finish is
     /// logged; at start/finish the pass is. Each pass at start/finish
-    /// begins a stop; elsewhere a stop under way goes on.
-    pub fn arrived(&mut self, lane: usize, place: RefuelPlace, moment: &Moment) {
+    /// begins a stop; elsewhere a stop under way goes on. `device`
+    /// reported it.
+    pub fn arrived(
+        &mut self,
+        lane: usize,
+        place: RefuelPlace,
+        device: Option<ResultDevice>,
+        moment: &Moment,
+    ) {
         if place != RefuelPlace::StartFinish {
-            self.push_refuel_point(lane, ResultEventKind::RefuelEnter, place, moment);
+            self.push_refuel_point(lane, ResultEventKind::RefuelEnter, place, device, moment);
         }
         if self.stops.len() <= lane {
             self.stops.resize(lane + 1, None);
@@ -494,10 +523,17 @@ impl RunLog {
     }
 
     /// The car on track lane `lane` left its refuel point at `place`: a
-    /// refuelling stop if its tank filled up meanwhile.
-    pub fn departed(&mut self, lane: usize, place: RefuelPlace, moment: &Moment) {
+    /// refuelling stop if its tank filled up meanwhile. `device`
+    /// reported it.
+    pub fn departed(
+        &mut self,
+        lane: usize,
+        place: RefuelPlace,
+        device: Option<ResultDevice>,
+        moment: &Moment,
+    ) {
         if place != RefuelPlace::StartFinish {
-            self.push_refuel_point(lane, ResultEventKind::RefuelExit, place, moment);
+            self.push_refuel_point(lane, ResultEventKind::RefuelExit, place, device, moment);
         }
         let Some(stop) = self.stops.get_mut(lane).and_then(Option::take) else {
             return;
@@ -520,11 +556,13 @@ impl RunLog {
         lane: usize,
         kind: ResultEventKind,
         place: RefuelPlace,
+        device: Option<ResultDevice>,
         moment: &Moment,
     ) {
         let event = ResultEvent {
             lane: Some(lane + 1),
             place: Some(place),
+            device,
             ..Self::event(kind, moment, moment.laps_of(lane))
         };
         self.push(moment, false, event);
@@ -685,17 +723,17 @@ mod tests {
             ..moment(at_ms, &[laps])
         };
         let start_finish = RefuelPlace::StartFinish;
-        log.passed(0, PassStatus::Lap, None, &with_fuel(20_000, 4, 10));
-        log.arrived(0, start_finish, &with_fuel(20_000, 4, 10));
-        log.departed(0, start_finish, &with_fuel(21_800, 4, 30));
+        log.passed(0, PassStatus::Lap, None, None, &with_fuel(20_000, 4, 10));
+        log.arrived(0, start_finish, None, &with_fuel(20_000, 4, 10));
+        log.departed(0, start_finish, None, &with_fuel(21_800, 4, 30));
         // Through without stopping.
-        log.passed(0, PassStatus::Lap, None, &with_fuel(26_000, 5, 25));
-        log.arrived(0, start_finish, &with_fuel(26_000, 5, 25));
-        log.departed(0, start_finish, &with_fuel(26_050, 5, 25));
+        log.passed(0, PassStatus::Lap, None, None, &with_fuel(26_000, 5, 25));
+        log.arrived(0, start_finish, None, &with_fuel(26_000, 5, 25));
+        log.departed(0, start_finish, None, &with_fuel(26_050, 5, 25));
         // Without fuel nothing is refuelled.
-        log.passed(1, PassStatus::Lap, None, &moment(26_000, &[5, 5]));
-        log.arrived(1, start_finish, &moment(26_000, &[5, 5]));
-        log.departed(1, start_finish, &moment(28_000, &[5, 5]));
+        log.passed(1, PassStatus::Lap, None, None, &moment(26_000, &[5, 5]));
+        log.arrived(1, start_finish, None, &moment(26_000, &[5, 5]));
+        log.departed(1, start_finish, None, &moment(28_000, &[5, 5]));
         let events: Vec<_> = log
             .events(None)
             .into_iter()
@@ -718,12 +756,12 @@ mod tests {
             ..moment(at_ms, &[laps])
         };
         let zone = RefuelPlace::Zone;
-        log.arrived(0, zone, &with_fuel(20_000, 4, 10));
+        log.arrived(0, zone, None, &with_fuel(20_000, 4, 10));
         // A bouncing entry sensor does not start the stop again.
-        log.arrived(0, zone, &with_fuel(20_100, 4, 10));
+        log.arrived(0, zone, None, &with_fuel(20_100, 4, 10));
         // Start/finish inside the zone.
-        log.passed(0, PassStatus::Lap, None, &with_fuel(21_000, 5, 5));
-        log.departed(0, zone, &with_fuel(24_000, 5, 40));
+        log.passed(0, PassStatus::Lap, None, None, &with_fuel(21_000, 5, 5));
+        log.departed(0, zone, None, &with_fuel(24_000, 5, 40));
         let events: Vec<_> = log
             .events(None)
             .into_iter()
@@ -762,14 +800,15 @@ mod tests {
     #[test]
     fn every_pass_is_kept_with_what_became_of_it() {
         let mut log = RunLog::default();
-        log.passed(0, PassStatus::Started, None, &moment(1_000, &[0, 0]));
+        log.passed(0, PassStatus::Started, None, None, &moment(1_000, &[0, 0]));
         log.passed(
             0,
             PassStatus::Lap,
             Some(Duration::from_millis(4_321)),
+            None,
             &moment(5_321, &[1, 0]),
         );
-        log.passed(1, PassStatus::TooSoon, None, &moment(5_400, &[1, 0]));
+        log.passed(1, PassStatus::TooSoon, None, None, &moment(5_400, &[1, 0]));
         let events = log.events(None);
         let passes: Vec<_> = events
             .iter()

@@ -2,9 +2,11 @@
 //! run after a crash of the service. A run begins with `Begin`, which holds
 //! the profiles and drivers as they were at the start, so that edits made
 //! since do not change the run; then every race control command and every
-//! event from the track follows, with its time on the race clock. Replaying
-//! them in order gives the same run again, because the race logic depends
-//! on nothing else. The database keeps each entry as JSON.
+//! event from the track follows, with its time on the race clock (an
+//! event's time mapped from its device's clock) and the device that
+//! reported it. Replaying them in order gives the same run again, because
+//! the race logic depends on nothing else. The database keeps each entry
+//! as JSON.
 
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{PenaltySource, ResultEventKind};
@@ -33,10 +35,7 @@ pub enum JournalEntry {
     },
     /// A run got this id, for its results, at `utc`; a restart begins a
     /// new run.
-    Run {
-        id: String,
-        utc: String,
-    },
+    Run { id: String, utc: String },
     /// Race control gave `command` at `at_ms` on the race clock, at `utc`.
     Command {
         command: Command,
@@ -46,16 +45,28 @@ pub enum JournalEntry {
     Pass {
         lane: usize,
         at_ms: u64,
+        /// The device that reported it; `None` in journals written
+        /// before passes named their device.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        device: Option<DeviceId>,
     },
     Leave {
         lane: usize,
         at_ms: u64,
+        /// The device that reported it; `None` in journals written
+        /// before passes named their device.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        device: Option<DeviceId>,
     },
     /// A car on `lane` passed timing point `sector`.
     Sector {
         lane: usize,
         sector: usize,
         at_ms: u64,
+        /// The device that reported it; `None` in journals written
+        /// before passes named their device.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        device: Option<DeviceId>,
     },
     /// A car on `lane` went through its speed trap from `entered_ms` to
     /// `at_ms`.
@@ -63,16 +74,28 @@ pub enum JournalEntry {
         lane: usize,
         entered_ms: u64,
         at_ms: u64,
+        /// The device that reported it; `None` in journals written
+        /// before passes named their device.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        device: Option<DeviceId>,
     },
     /// The car on `lane` reached its refuel point apart from start/finish.
     RefuelEnter {
         lane: usize,
         at_ms: u64,
+        /// The device that reported it; `None` in journals written
+        /// before passes named their device.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        device: Option<DeviceId>,
     },
     /// The car on `lane` left its refuel point apart from start/finish.
     RefuelExit {
         lane: usize,
         at_ms: u64,
+        /// The device that reported it; `None` in journals written
+        /// before passes named their device.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        device: Option<DeviceId>,
     },
     /// The pause just before was made by the chaos button of `lane`, or of
     /// none, on `device`; recorded for the race events of the run.
@@ -200,6 +223,75 @@ mod tests {
                 device: None
             }
         );
+    }
+
+    #[test]
+    fn passes_name_their_device_and_old_ones_are_still_read() {
+        let entry = JournalEntry::Sector {
+            lane: 1,
+            sector: 2,
+            at_ms: 4_000,
+            device: Some(DeviceId::new("sectors").unwrap()),
+        };
+        let json = serde_json::to_string(&entry).unwrap();
+        assert_eq!(
+            json,
+            r#"{"type":"sector","lane":1,"sector":2,"at_ms":4000,"device":"sectors"}"#
+        );
+        assert_eq!(serde_json::from_str::<JournalEntry>(&json).unwrap(), entry);
+        let old = [
+            r#"{"type":"pass","lane":0,"at_ms":1000}"#,
+            r#"{"type":"leave","lane":0,"at_ms":1000}"#,
+            r#"{"type":"sector","lane":0,"sector":1,"at_ms":1000}"#,
+            r#"{"type":"speed_trap","lane":0,"entered_ms":900,"at_ms":1000}"#,
+            r#"{"type":"refuel_enter","lane":0,"at_ms":1000}"#,
+            r#"{"type":"refuel_exit","lane":0,"at_ms":1000}"#,
+        ];
+        let read: Vec<JournalEntry> = old
+            .iter()
+            .map(|json| serde_json::from_str(json).unwrap())
+            .collect();
+        assert_eq!(
+            read,
+            [
+                JournalEntry::Pass {
+                    lane: 0,
+                    at_ms: 1_000,
+                    device: None
+                },
+                JournalEntry::Leave {
+                    lane: 0,
+                    at_ms: 1_000,
+                    device: None
+                },
+                JournalEntry::Sector {
+                    lane: 0,
+                    sector: 1,
+                    at_ms: 1_000,
+                    device: None
+                },
+                JournalEntry::SpeedTrap {
+                    lane: 0,
+                    entered_ms: 900,
+                    at_ms: 1_000,
+                    device: None
+                },
+                JournalEntry::RefuelEnter {
+                    lane: 0,
+                    at_ms: 1_000,
+                    device: None
+                },
+                JournalEntry::RefuelExit {
+                    lane: 0,
+                    at_ms: 1_000,
+                    device: None
+                },
+            ]
+        );
+        // Written again as they were.
+        for (entry, json) in read.iter().zip(old) {
+            assert_eq!(serde_json::to_string(entry).unwrap(), json);
+        }
     }
 
     #[test]

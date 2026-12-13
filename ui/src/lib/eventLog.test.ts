@@ -153,6 +153,12 @@ describe('passDetail', () => {
     expect(passDetail(pass(4.1, 1, 'too_soon'), t)).toBe('not counted: under the minimum lap time');
     expect(passDetail(event('start', 0), t)).toBe('');
   });
+
+  it('says a timing point was ignored, reported late by its device', () => {
+    const late: ResultEvent = { ...event('sector', 5, 1), sector: 2, pass: 'out_of_order' };
+    expect(passDetail(late, t)).toBe('not counted: earlier than the last pass');
+    expect(passDetail({ ...late, pass: undefined }, t)).toBe('');
+  });
 });
 
 describe('printedEvents', () => {

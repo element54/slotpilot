@@ -4,7 +4,10 @@
 //! start/finish to timing point 1, sector `n` ends at timing point `n`,
 //! and the last sector ends at start/finish. A sector is timed only when
 //! the car passed the point before it in turn; a missed timing point, a
-//! pause or the start of a run leaves the sectors it spans untimed.
+//! pause or the start of a run leaves the sectors it spans untimed. Times
+//! are on the race clock, mapped from the clock of the device that timed
+//! each point; a point earlier than where the car was last seen (reported
+//! late by another device) is ignored.
 //!
 //! A lane's top speed comes from its speed trap: two sensors a known
 //! distance apart, or one of its sectors with a known length.
@@ -115,8 +118,19 @@ impl LapTiming {
         self.best_speed.remove(&Some(heat));
     }
 
+    /// Whether `at` lies before where the car on `lane` was last seen: a
+    /// timing point another device reported only after a later pass.
+    pub fn is_behind(&self, lane: usize, at: Timestamp) -> bool {
+        self.marks
+            .get(lane)
+            .copied()
+            .flatten()
+            .is_some_and(|mark| at < mark.at)
+    }
+
     /// The car on `lane` passed timing point `point` at `at`, driving lap
-    /// `lap` for `driver`.
+    /// `lap` for `driver`. A point behind the last mark is ignored, else
+    /// it would time a sector a lap too long.
     pub fn timing_point(
         &mut self,
         lane: usize,
@@ -125,7 +139,10 @@ impl LapTiming {
         driver: Driver,
         lap: usize,
     ) -> Vec<Measured> {
-        if point == 0 || point > self.points.get(lane).copied().unwrap_or(0) {
+        if point == 0
+            || point > self.points.get(lane).copied().unwrap_or(0)
+            || self.is_behind(lane, at)
+        {
             return Vec::new();
         }
         let before = self.marks[lane].replace(Mark { point, at });
@@ -390,6 +407,30 @@ mod tests {
         timing.interrupt();
         assert_eq!(timing.timing_point(0, 1, ms(2_000), LANE0, 1), vec![]);
         assert_eq!(timing.timing_point(0, 2, ms(3_000), LANE0, 1).len(), 1);
+    }
+
+    #[test]
+    fn a_point_earlier_than_the_last_mark_is_ignored() {
+        let mut timing = timing();
+        timing.start_finish(0, ms(1_000), LANE0, None, true);
+        timing.timing_point(0, 1, ms(2_500), LANE0, 1);
+        assert!(!timing.is_behind(0, ms(4_000)));
+        // Start/finish at 5 s arrives before point 2 at 4 s, which another
+        // device timed: point 2 belongs to the lap just ended.
+        timing.start_finish(0, ms(5_000), LANE0, None, true);
+        assert!(timing.is_behind(0, ms(4_000)));
+        assert_eq!(timing.timing_point(0, 2, ms(4_000), LANE0, 2), vec![]);
+        // The lap goes on from start/finish: no sector a lap too long.
+        assert_eq!(
+            timing.timing_point(0, 1, ms(6_000), LANE0, 2),
+            vec![Measured::Sector {
+                lap: 2,
+                sector: 1,
+                time: secs(1_000)
+            }]
+        );
+        assert!(!timing.is_behind(1, ms(0)));
+        assert!(!timing.is_behind(7, ms(0)));
     }
 
     #[test]

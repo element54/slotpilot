@@ -377,7 +377,8 @@ pub enum ResultEventKind {
     CorrectionRevoked,
 }
 
-/// What became of a pass at start/finish.
+/// What became of a pass at start/finish (or of an ignored one at a
+/// timing point).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PassStatus {
@@ -392,7 +393,8 @@ pub enum PassStatus {
     Penalty,
     /// Not counted: sooner than the minimum lap time after the last pass.
     TooSoon,
-    /// Not counted: earlier than the last counted pass.
+    /// Not counted: earlier than the last counted pass. A timing point
+    /// earlier than the last pass, reported late by its device.
     OutOfOrder,
     /// Not counted: the run was paused.
     Paused,
@@ -446,7 +448,8 @@ pub struct ResultEvent {
     pub duration_s: Option<f64>,
     /// The position a lane finished in.
     pub position: Option<usize>,
-    /// What became of a pass; only for a pass.
+    /// What became of a pass; only for a pass at start/finish, or at a
+    /// timing point that was ignored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pass: Option<PassStatus>,
     /// Where a car refuelled or reached and left its refuel point; only
@@ -474,7 +477,7 @@ pub struct ResultEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub driver: Option<i64>,
     /// The device of the track profile an event is about, e.g. one whose
-    /// connection was lost or restored.
+    /// connection was lost or restored, or the one that reported a pass.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<ResultDevice>,
 }
