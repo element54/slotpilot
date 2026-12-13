@@ -2625,7 +2625,7 @@
         "type": "object"
       },
       "DeviceDiagnosticsDto": {
-        "description": "A device of the track profile as the page for testing it shows it. Only\na connected device has a clock, levels and information; in this version\nthat is only ever the main device.",
+        "description": "A device of the track profile as the page for testing it shows it. Only\na connected device has a clock, levels and information.",
         "properties": {
           "clock_ms": {
             "description": "The device's clock, in ms.",

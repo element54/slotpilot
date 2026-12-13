@@ -3307,8 +3307,7 @@ export interface components {
     };
     /**
      * @description A device of the track profile as the page for testing it shows it. Only
-     *     a connected device has a clock, levels and information; in this version
-     *     that is only ever the main device.
+     *     a connected device has a clock, levels and information.
      */
     DeviceDiagnosticsDto: {
       /**

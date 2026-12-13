@@ -16,6 +16,20 @@
 //! The simulator (`slotpilot-cc-sim`) is the reference connector: it needs
 //! no hardware and implements everything below in a few lines.
 //!
+//! # Several devices
+//!
+//! A track may be wired to several devices, e.g. a controller with the lap
+//! sensors and a relay board for the track power. The service opens a
+//! connection to each, each through its own connector and with that
+//! device's wiring: every lane of the track (so lanes count alike on all
+//! devices), with only the pins on that device, so a lane may have no
+//! start/finish sensor there. A connector only ever sees its own device.
+//! The track profile names one main device, whose clock is the race clock;
+//! events of the others count, for now, as of when they arrive.
+//! [`Controller::set_power`], [`Controller::set_drive`] and
+//! [`Controller::set_lights`] go to every device, and each switches what is
+//! wired to it.
+//!
 //! # The controller clock
 //!
 //! Lap times are measured on the controller's clock, never on the clock of
@@ -115,9 +129,10 @@
 //! When the device is unplugged or stops answering, the connector stops
 //! its thread and drops the sending end of the channel, so
 //! [`Connection::events`] ends (`recv` returns an error). That is the only
-//! signal the service needs: it pauses a race that runs, shows the
-//! controller as lost in race control and tries to open the device again
-//! every few seconds, which gives a new [`Connection`]. A connector should
+//! signal the service needs: it pauses a race that runs (for a device other
+//! than the main one only if the track profile says so, else it logs the
+//! loss), shows the device as lost in race control and tries to open it
+//! again every few seconds, which gives a new [`Connection`]. A connector should
 //! therefore:
 //!
 //! - make opening fail cleanly (an error, no panic) while the device is
@@ -127,7 +142,8 @@
 //! - not retry on its own behind the service's back.
 //!
 //! The service also drops a connection and opens another one when race
-//! control chooses a track profile that names another controller.
+//! control chooses a track profile that connects the device otherwise; a
+//! device with the same connection stays connected.
 //!
 //! # Track power
 //!
@@ -157,8 +173,9 @@
 //! does the timing, including a flashing yellow, and calls it whenever a
 //! light changes (up to a hundred times a second while lights change, so
 //! the start shows within milliseconds) and once for each new connection.
-//! A connector switches the outputs its wiring gives the lamps; one
-//! without start lights ignores it, which is the default.
+//! A connector switches the outputs its wiring gives the lamps (a device
+//! may carry several start lights, all showing the same); one without
+//! start lights ignores it, which is the default.
 //!
 //! A controller may instead run start lights of its own, timed by
 //! itself, and hold the cars until they go out (e.g. a digital system):
@@ -181,15 +198,17 @@
 //! buttons) only if the controller has it; the page that tests the
 //! wiring lists them. It is asked often and must answer from what the
 //! connector already knows; the default knows nothing and has no
-//! features.
+//! features. With several devices the track has a feature if any device
+//! has it, except start lights of its own and timing, which only the main
+//! device's count.
 //!
 //! # Plugging a connector into the service
 //!
 //! A connector is a library crate depending on this one. To let a track
-//! profile choose it, the service maps the profile's `controller` setting
-//! to a connector and opens it (see `connector.rs` in `slotpilot-server`);
-//! a new kind of controller is added there and in the track profile
-//! format.
+//! profile choose it, the service maps a device's `connection` in the
+//! track profile to a connector and opens it (see `connector.rs` in
+//! `slotpilot-server`); a new kind of controller is added there and in the
+//! track profile format.
 
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;

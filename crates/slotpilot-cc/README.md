@@ -20,7 +20,8 @@ A connector opens the device and returns a `Connection`:
   stamped with the time it happened on the **controller's
   clock** (a `Timestamp`, 1 ms resolution).
   The channel ends when the device is lost; the service then pauses a
-  running race and opens the device again every few seconds.
+  running race (or only logs it, for a device the track profile lets
+  warn) and opens the device again every few seconds.
 - `controller`: an `Arc<dyn Controller>` with `now()` (the controller's
   clock, which stamps every race control command), `set_power` (track power
   per lane), `set_drive` (whether cars may drive, wait for the start
@@ -34,6 +35,14 @@ A connector opens the device and returns a `Connection`:
   race control shows only what the controller has) and `io` (input and
   output levels for testing the wiring). It is called from
   several threads and must never block on the device.
+
+A track may be wired to several devices, e.g. a controller with the lap
+sensors and a relay board for the track power. The service opens a
+connection to each, through its connector, with that device's wiring: every
+lane of the track, with only the pins on that device (a lane may have no
+start/finish sensor there). Track power, drive and start lights go to every
+device, and each switches what is wired to it. The main device's clock is
+the race clock; events of the others count, for now, as of their arrival.
 
 Lanes count from 0; a lane is whatever the controller tells cars apart by
 (the lane on an analog track, the car's id on a digital system). Events of
@@ -143,8 +152,9 @@ assert_eq!(
 assert!(connection.controller.now() >= Timestamp::from_millis(6100));
 ```
 
-To let a track profile choose a new connector, the service maps the
-profile's `controller` setting to it in `slotpilot-server`'s `connector.rs`.
+To let a track profile choose a new connector, the service maps a device's
+`connection` in the track profile to it in `slotpilot-server`'s
+`connector.rs`.
 
 ## License
 

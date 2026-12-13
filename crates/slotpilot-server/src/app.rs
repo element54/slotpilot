@@ -93,8 +93,7 @@ pub struct Diagnostics {
 }
 
 /// A device of the track profile as the page for testing it shows it. Only
-/// a connected device has a clock, levels and information; in this version
-/// that is only ever the main device.
+/// a connected device has a clock, levels and information.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct DeviceDiagnosticsDto {
     pub device: DeviceDto,

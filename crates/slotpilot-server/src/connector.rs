@@ -1,12 +1,12 @@
-//! The connection to the track controller that the chosen track profile
-//! names: the simulator, the legacy controller on a serial port, the
-//! legacy USB box or an OSRP device on a serial port, on the network or
-//! over Bluetooth LE.
+//! The connections to the devices the chosen track profile names: the
+//! simulator, the legacy controller on a serial port, the legacy USB box or
+//! an OSRP device on a serial port, on the network or over Bluetooth LE.
 //!
-//! A thread of its own ([`run`]) opens the controller, hands its events to
-//! the service and opens it again when the profile asks for another one or
-//! the connection breaks. [`Link`] tells it what is wanted and keeps what
-//! state the connection is in, for race control.
+//! Each device has a [`Link`] of its own, kept in [`Links`], and a thread
+//! ([`run`]) that opens its controller, hands its events to the service and
+//! opens it again when the profile asks for another one or the connection
+//! breaks. The link tells the thread what is wanted and keeps what state
+//! the connection is in, for race control.
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
