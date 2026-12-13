@@ -230,6 +230,16 @@ describe('track wiring', () => {
     expect(trackProblems(form)).toEqual([]);
   });
 
+  it('reports text in pin fields that names no pin once, not as out of range', () => {
+    const form = trackFormFrom(wiredFile);
+    form.lanes[0].sensor.number = NaN;
+    form.chaosButtons[0].number = NaN;
+    form.startLights.green.number = NaN;
+    expect(trackProblems(form)).toEqual([{ key: 'profiles.problem.pin_name' }]);
+    form.controller = 'simulator';
+    expect(trackProblems(form)).toEqual([{ key: 'profiles.problem.pin_name' }]);
+  });
+
   it('reads and writes the USB box with its box number', () => {
     const onBox: TrackFile = {
       ...wiredFile,

@@ -293,5 +293,7 @@ describe('pins in the track profile editor', () => {
     expect(pinHint(pins, 7, 'output')).toEqual({ missing: true });
     expect(pinHint(pins, null, 'input')).toBeNull();
     expect(pinHint([], 4, 'input')).toBeNull();
+    expect(pinHint(pins, NaN, 'input')).toEqual({ missing: true });
+    expect(pinHint([], NaN, 'input')).toEqual({ missing: true });
   });
 });

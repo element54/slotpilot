@@ -504,6 +504,8 @@ const de = {
   'profiles.problem.input': 'Spur {number}: Eingänge sind 1 bis {max}.',
   'profiles.problem.output': 'Spur {number}: Ausgänge sind 1 bis {max}.',
   'profiles.problem.light_output': 'Startampel: Ausgänge sind 1 bis {max}.',
+  'profiles.problem.pin_name':
+    'Ein Pin-Feld enthält weder eine Nummer noch einen Pin-Namen, den das Gerät kennt: Nummer eingeben oder den Pin aus der Liste wählen.',
   'profiles.problem.input_twice': 'Eingang {input} ist doppelt belegt.',
   'profiles.problem.output_twice': 'Ausgang {output} ist doppelt belegt.',
   'profiles.controller': 'Zentrale',

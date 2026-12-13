@@ -161,7 +161,8 @@ export interface Profile<File> {
 type NumberField = number | null;
 
 /** An input or output as the form edits it; `number` is `null` while
- * nothing is wired. */
+ * nothing is wired and `NaN` while the field holds text that names no
+ * pin (`pinFromText`), which `trackProblems` reports. */
 export interface PinForm {
   number: NumberField;
   level: Level;
@@ -820,6 +821,13 @@ function wiringProblems(form: TrackForm): Problem[] {
   }
   const inputs = new Set<number>();
   const outputs = new Set<number>();
+  /** Whether a pin field holds a number (empty and text that names no
+   * pin, `NaN`, are not). */
+  const wired = (number: NumberField): number is number => number !== null && !Number.isNaN(number);
+  let unnamed = false;
+  const named = (number: NumberField) => {
+    if (number !== null && Number.isNaN(number)) unnamed = true;
+  };
   const inRange = (value: number, max: number) =>
     Number.isInteger(value) && value >= 1 && value <= max;
   /** Takes an input in range; false if it is out of range. */
@@ -875,26 +883,31 @@ function wiringProblems(form: TrackForm): Problem[] {
       }
     }
     for (const pin of [lane.sensor, lane.chaos, ...refuel, ...timingPins(lane)]) {
-      if (pin.number !== null && !useInput(pin.number)) {
+      named(pin.number);
+      if (wired(pin.number) && !useInput(pin.number)) {
         problems.push({ key: 'profiles.problem.input', params: { number, max: limits.input } });
       }
     }
     const output = lane.power.number;
-    if (output !== null && !useOutput(output)) {
+    named(output);
+    if (wired(output) && !useOutput(output)) {
       problems.push({ key: 'profiles.problem.output', params: { number, max: limits.output } });
     }
   });
   for (const pin of form.chaosButtons) {
-    if (pin.number !== null && !useInput(pin.number)) {
+    named(pin.number);
+    if (wired(pin.number) && !useInput(pin.number)) {
       problems.push({ key: 'profiles.problem.chaos_input', params: { max: limits.input } });
     }
   }
   const lights = form.startLights;
   for (const pin of [...lights.red, lights.green, lights.yellow]) {
-    if (pin.number !== null && !useOutput(pin.number)) {
+    named(pin.number);
+    if (wired(pin.number) && !useOutput(pin.number)) {
       problems.push({ key: 'profiles.problem.light_output', params: { max: limits.output } });
     }
   }
+  if (unnamed) problems.push({ key: 'profiles.problem.pin_name' });
   return problems;
 }
 

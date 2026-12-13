@@ -282,13 +282,15 @@ export function pinsQuery(
 }
 
 /** What the editor says beside a pin number: the device's name for it,
- * or that the device has no such pin for this use; `null` while nothing
- * is typed or the pins are unknown. */
+ * or that the device has no such pin for this use (also for text that
+ * names no pin, `NaN`); `null` while nothing is typed or the pins are
+ * unknown. */
 export function pinHint(
   pins: PinName[],
   number: number | null,
   use: 'input' | 'output',
 ): { label: string } | { missing: true } | null {
+  if (number !== null && Number.isNaN(number)) return { missing: true };
   if (number === null || pins.length === 0) return null;
   const pin = pins.find((pin) => pin.number === number && pin[use]);
   return pin ? { label: pin.label } : { missing: true };

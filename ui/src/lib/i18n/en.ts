@@ -494,6 +494,8 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.problem.input': 'Lane {number}: inputs are 1 to {max}.',
   'profiles.problem.output': 'Lane {number}: outputs are 1 to {max}.',
   'profiles.problem.light_output': 'Start lights: outputs are 1 to {max}.',
+  'profiles.problem.pin_name':
+    'A pin field holds neither a number nor a pin name the device knows: enter the number or pick the pin from the list.',
   'profiles.problem.input_twice': 'Input {input} is used twice.',
   'profiles.problem.output_twice': 'Output {output} is used twice.',
   'profiles.controller': 'Controller',
