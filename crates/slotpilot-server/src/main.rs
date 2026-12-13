@@ -30,6 +30,7 @@ mod backup_api;
 mod browser;
 mod bytes;
 mod cli;
+mod clock_sync;
 mod command_api;
 mod compression;
 mod connector;
