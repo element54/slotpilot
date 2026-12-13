@@ -630,6 +630,12 @@ const en: Record<keyof typeof de, Message> = {
     'The names of the pins come from device {device}, last connected on {date}.',
   'profiles.pins_unknown':
     'The names of the pins show here once the device has been connected (with this track profile or in the connector test).',
+  'profiles.legacy_pins_known':
+    'When last connected on {date}, the controller had {inputs} inputs and {outputs} outputs.',
+  'profiles.legacy_pins_unknown':
+    'Which inputs and outputs the controller has is known once it has been connected (with this track profile or in the connector test).',
+  'profiles.warning.input_missing': 'Input {input} is not on the device (last seen {date}).',
+  'profiles.warning.output_missing': 'Output {output} is not on the device (last seen {date}).',
   'profiles.level.active': 'active when',
   'profiles.level.on': 'on when',
   'profiles.level.low': 'Low',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TrackFile } from './profiles';
+import type { TrackFile, TrackForm } from './profiles';
 import {
   changedInputs,
   featureList,
@@ -257,6 +257,20 @@ describe('named pins', () => {
     expect(pinText(pins, 7)).toBe('7');
     expect(pinText([], 4)).toBe('4');
   });
+
+  it('shows the numbered pins of a legacy controller without names', () => {
+    const legacy: PinName[] = [
+      { number: 1, label: '', input: true, output: true },
+      { number: 2, label: '', input: true, output: false },
+    ];
+    expect(pinCells([false, true, true], legacy, 'input')).toEqual([
+      { number: 1, high: false, label: null },
+      { number: 2, high: true, label: null },
+    ]);
+    expect(pinCells([true], legacy, 'output')).toEqual([{ number: 1, high: true, label: null }]);
+    expect(pinLabel(legacy, 1)).toBeNull();
+    expect(pinText(legacy, 2)).toBe('2');
+  });
 });
 
 describe('pins in the track profile editor', () => {
@@ -265,26 +279,35 @@ describe('pins in the track profile editor', () => {
     { number: 49, label: 'RELAY1', input: false, output: true },
   ];
 
+  const form = (
+    controller: TrackForm['controller'],
+    fields: Partial<Pick<TrackForm, 'tcpBy' | 'uid' | 'port' | 'boxNumber'>> = {},
+  ) => ({ controller, tcpBy: 'uid' as const, uid: '', port: '', boxNumber: null, ...fields });
+
   it('asks for a device by its uid, else for the device the track used last', () => {
-    expect(pinsQuery({ controller: 'osrp_tcp', tcpBy: 'uid', uid: ' F00D ' }, 'club')).toEqual({
-      device: 'F00D',
-    });
-    expect(pinsQuery({ controller: 'osrp_tcp', tcpBy: 'address', uid: 'F00D' }, 'club')).toEqual({
+    expect(pinsQuery(form('osrp_tcp', { uid: ' F00D ' }), 'club')).toEqual({ device: 'F00D' });
+    expect(pinsQuery(form('osrp_tcp', { tcpBy: 'address', uid: 'F00D' }), 'club')).toEqual({
       track: 'club',
     });
-    expect(pinsQuery({ controller: 'osrp_serial', tcpBy: 'uid', uid: '' }, 'club')).toEqual({
-      track: 'club',
-    });
-    expect(pinsQuery({ controller: 'osrp_serial', tcpBy: 'uid', uid: '' }, null)).toBeNull();
-    expect(pinsQuery({ controller: 'osrp_ble', tcpBy: 'address', uid: 'f00d' }, 'club')).toEqual({
+    expect(pinsQuery(form('osrp_serial'), 'club')).toEqual({ track: 'club' });
+    expect(pinsQuery(form('osrp_serial'), null)).toBeNull();
+    expect(pinsQuery(form('osrp_ble', { tcpBy: 'address', uid: 'f00d' }), 'club')).toEqual({
       device: 'f00d',
     });
-    expect(pinsQuery({ controller: 'osrp_ble', tcpBy: 'uid', uid: '' }, 'club')).toEqual({
-      track: 'club',
+    expect(pinsQuery(form('osrp_ble'), 'club')).toEqual({ track: 'club' });
+    expect(pinsQuery(form('simulator'), 'club')).toBeNull();
+  });
+
+  it('asks for a legacy controller by its port or box number, else by the track', () => {
+    expect(pinsQuery(form('legacy_arduino_due', { port: ' COM3 ' }), null)).toEqual({
+      device: 'legacy-due:COM3',
     });
-    expect(
-      pinsQuery({ controller: 'legacy_usb_box', tcpBy: 'uid', uid: 'F00D' }, 'club'),
-    ).toBeNull();
+    expect(pinsQuery(form('legacy_arduino_due'), 'club')).toEqual({ track: 'club' });
+    expect(pinsQuery(form('legacy_usb_box', { boxNumber: 2 }), 'club')).toEqual({
+      device: 'legacy-usb-box:2',
+    });
+    expect(pinsQuery(form('legacy_usb_box'), 'club')).toEqual({ track: 'club' });
+    expect(pinsQuery(form('legacy_usb_box', { boxNumber: 0 }), null)).toBeNull();
   });
 
   it('names the pin typed, or says the device has no such pin', () => {
@@ -295,5 +318,15 @@ describe('pins in the track profile editor', () => {
     expect(pinHint([], 4, 'input')).toBeNull();
     expect(pinHint(pins, NaN, 'input')).toEqual({ missing: true });
     expect(pinHint([], NaN, 'input')).toEqual({ missing: true });
+  });
+
+  it('says nothing beside a legacy pin the device has, only of one it lacks', () => {
+    const legacy: PinName[] = [
+      { number: 1, label: '', input: true, output: true },
+      { number: 2, label: '', input: true, output: false },
+    ];
+    expect(pinHint(legacy, 1, 'output')).toBeNull();
+    expect(pinHint(legacy, 2, 'output')).toEqual({ missing: true });
+    expect(pinHint(legacy, 3, 'input')).toEqual({ missing: true });
   });
 });

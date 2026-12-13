@@ -32,8 +32,36 @@ describe('pinOptions', () => {
     expect(box).toHaveLength(16);
     expect(box?.[0]).toEqual({ number: 1, label: null });
     expect(box?.[15]).toEqual({ number: 16, label: null });
-    expect(pinOptions('legacy_arduino_due', pins, 'input')).toHaveLength(64);
+    expect(pinOptions('legacy_arduino_due', [], 'input')).toHaveLength(64);
     expect(pinOptions('legacy_arduino_due', [], 'output')).toHaveLength(16);
+  });
+
+  it('lists exactly the numbers a legacy controller had when last connected', () => {
+    // A USB box with 12 inputs and 4 outputs.
+    const box: PinName[] = Array.from({ length: 12 }, (_, index) => ({
+      number: index + 1,
+      label: '',
+      input: true,
+      output: index < 4,
+    }));
+    const inputs = pinOptions('legacy_usb_box', box, 'input');
+    expect(inputs).toHaveLength(12);
+    expect(inputs?.[11]).toEqual({ number: 12, label: null });
+    expect(pinOptions('legacy_usb_box', box, 'output')).toEqual([
+      { number: 1, label: null },
+      { number: 2, label: null },
+      { number: 3, label: null },
+      { number: 4, label: null },
+    ]);
+    // The Due with 47 inputs has no outputs at all.
+    const due: PinName[] = Array.from({ length: 47 }, (_, index) => ({
+      number: index + 1,
+      label: '',
+      input: true,
+      output: false,
+    }));
+    expect(pinOptions('legacy_arduino_due', due, 'input')).toHaveLength(47);
+    expect(pinOptions('legacy_arduino_due', due, 'output')).toBeNull();
   });
 
   it('has no list for the simulator', () => {

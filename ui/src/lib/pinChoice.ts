@@ -13,23 +13,24 @@ export interface PinOption {
   label: string | null;
 }
 
-/** The pins a field for an input or output offers: those an OSRP device
- * named for that direction (`null` while none are known, as then nobody
- * knows which it has), the numbers 1 to the limit of a controller that
- * names none, nothing for the simulator. */
+/** The pins a field for an input or output offers: those the device
+ * named for that direction when it was last connected (an OSRP device's
+ * with their names, a legacy controller's numbers alone); without them,
+ * nothing for an OSRP device (nobody knows which it has) and the numbers
+ * 1 to the limit for a legacy controller; nothing for the simulator,
+ * nor for a direction the device has no pin for. */
 export function pinOptions(
   controller: TrackForm['controller'],
   pins: PinName[],
   use: 'input' | 'output',
 ): PinOption[] | null {
   if (controller === 'simulator') return null;
-  if (isOsrp(controller)) {
-    const named = pins
-      .filter((pin) => pin[use])
-      .map((pin) => ({ number: pin.number, label: pin.label }))
-      .sort((a, b) => a.number - b.number);
-    return named.length > 0 ? named : null;
-  }
+  const known = pins
+    .filter((pin) => pin[use])
+    .map((pin) => ({ number: pin.number, label: pin.label === '' ? null : pin.label }))
+    .sort((a, b) => a.number - b.number);
+  if (isOsrp(controller)) return known.length > 0 ? known : null;
+  if (pins.length > 0) return known.length > 0 ? known : null;
   return Array.from({ length: pinLimits(controller)[use] }, (_, index) => ({
     number: index + 1,
     label: null,

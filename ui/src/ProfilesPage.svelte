@@ -35,6 +35,7 @@
     RACE_TABS,
     removeTimingPoint,
     addLane,
+    blocking,
     newRaceForm,
     newTrackForm,
     raceFileFrom,
@@ -108,7 +109,6 @@
   });
   /** Whether saving was tried, so the form shows its problems. */
   let trackTried = $state(false);
-  const trackIssues = $derived(trackProblems(track));
 
   /** The pins the track's device named when it was last connected, so
    * the fields can show their names; `null` while unknown. */
@@ -136,6 +136,23 @@
     };
   });
   const devicePins = $derived(knownPins?.pins ?? []);
+  /** What is wrong with the track form: errors keep it from being saved,
+   * warnings (pins the device lacked when last seen) do not. */
+  const trackIssues = $derived(
+    trackProblems(
+      track,
+      knownPins === null
+        ? null
+        : { pins: knownPins.pins, seen: formatWhen(knownPins.seen_at_s * 1000, language) },
+    ),
+  );
+  const trackErrors = $derived(blocking(trackIssues));
+  const trackWarnings = $derived(trackIssues.filter((problem) => problem.warning));
+  /** How many inputs and outputs the legacy controller had when last seen. */
+  const knownCounts = $derived({
+    inputs: devicePins.filter((pin) => pin.input).length,
+    outputs: devicePins.filter((pin) => pin.output).length,
+  });
   /** The pins the fields offer in their lists, by direction. */
   const pinChoices = $derived({
     input: pinOptions(track.controller, devicePins, 'input'),
@@ -259,7 +276,7 @@
   async function saveTrack(event: SubmitEvent) {
     event.preventDefault();
     trackTried = true;
-    if (trackIssues.length > 0) return;
+    if (trackErrors.length > 0) return;
     const file = trackFileFrom(track);
     const id = editingTrack;
     const saved = await change(() =>
@@ -998,6 +1015,18 @@
               <p class="hint">{t('profiles.pins_unknown')}</p>
             {/if}
           {/if}
+          {#if track.controller === 'legacy_arduino_due' || track.controller === 'legacy_usb_box'}
+            {#if knownPins}
+              <p class="hint">
+                {t('profiles.legacy_pins_known', {
+                  ...knownCounts,
+                  date: formatWhen(knownPins.seen_at_s * 1000, language),
+                })}
+              </p>
+            {:else}
+              <p class="hint">{t('profiles.legacy_pins_unknown')}</p>
+            {/if}
+          {/if}
         {:else if trackTab === 'lanes'}
           {@render laneTable()}
         {:else if trackTab === 'chaos'}
@@ -1080,9 +1109,16 @@
         {/if}
       </div>
     </Tabs>
-    {#if trackTried && trackIssues.length > 0}
+    {#if trackTried && trackErrors.length > 0}
       <ul class="error" role="alert">
-        {#each trackIssues as problem, index (index)}
+        {#each trackErrors as problem, index (index)}
+          <li>{problemText(problem)}</li>
+        {/each}
+      </ul>
+    {/if}
+    {#if trackWarnings.length > 0}
+      <ul class="warning">
+        {#each trackWarnings as problem, index (index)}
           <li>{problemText(problem)}</li>
         {/each}
       </ul>

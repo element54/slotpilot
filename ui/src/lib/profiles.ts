@@ -9,6 +9,7 @@ import type { MessageKey, Params } from './i18n';
 import { controllerFile, hasPort, validBoxNumber } from './controllerConnection';
 import { isOsrp, validHost, validTcpPort, validUid } from './osrp';
 import { scaleProblem } from './scale';
+import type { PinName } from './wiring';
 
 export const MAX_LANES = 16;
 /** The most lanes a track the simulator runs can have, as many as it offers
@@ -343,10 +344,24 @@ export interface RaceForm {
   changeMinShare: ChangeRuleForm;
 }
 
-/** What is wrong with a form, as a text in the UI language. */
+/** What is wrong with a form, as a text in the UI language. A warning
+ * is shown but does not keep the form from being saved. */
 export interface Problem {
   key: MessageKey;
   params?: Params;
+  warning?: true;
+}
+
+/** The problems that keep a form from being saved: all but warnings. */
+export function blocking(problems: Problem[]): Problem[] {
+  return problems.filter((problem) => !problem.warning);
+}
+
+/** The pins of the device a track profile uses, as last seen when it was
+ * connected (`seen`: when, as shown). */
+export interface SeenPins {
+  pins: PinName[];
+  seen: string;
 }
 
 /** Lane colours offered for new lanes, one per lane. */
@@ -765,7 +780,10 @@ export function removeLane(form: TrackForm, index: number): TrackForm {
   return { ...form, lanes: form.lanes.filter((_, i) => i !== index) };
 }
 
-export function trackProblems(form: TrackForm): Problem[] {
+/** What is wrong with a track form; with `device`, also warnings of
+ * pins the device lacked when it was last connected (it may have changed
+ * since, so they do not keep the profile from being saved). */
+export function trackProblems(form: TrackForm, device: SeenPins | null = null): Problem[] {
   const problems: Problem[] = [];
   if (!form.name.trim()) problems.push({ key: 'profiles.problem.name' });
   if (form.lanes.length < 1 || form.lanes.length > MAX_LANES) {
@@ -785,14 +803,15 @@ export function trackProblems(form: TrackForm): Problem[] {
       problems.push({ key: 'profiles.problem.length', params: { number } });
     }
   });
-  problems.push(...wiringProblems(form));
+  problems.push(...wiringProblems(form, device));
   return problems;
 }
 
 /** Inputs and outputs in range and used once each; real hardware needs
  * a sensor on every lane and the inputs of every refuel point, the legacy
- * controller a port and the USB box a box number. */
-function wiringProblems(form: TrackForm): Problem[] {
+ * controller a port and the USB box a box number. Pins in range that
+ * `device` lacked for their use are warnings. */
+function wiringProblems(form: TrackForm, device: SeenPins | null): Problem[] {
   const problems: Problem[] = [];
   const legacy = form.controller !== 'simulator';
   const limits = pinLimits(form.controller);
@@ -830,10 +849,17 @@ function wiringProblems(form: TrackForm): Problem[] {
   };
   const inRange = (value: number, max: number) =>
     Number.isInteger(value) && value >= 1 && value <= max;
+  /** The pins in range the device lacks, by use. */
+  const missing = { input: new Set<number>(), output: new Set<number>() };
+  const onDevice = (number: number, use: 'input' | 'output') => {
+    if (device === null || device.pins.length === 0) return;
+    if (!device.pins.some((pin) => pin.number === number && pin[use])) missing[use].add(number);
+  };
   /** Takes an input in range; false if it is out of range. */
   /** Takes an output in range; false if it is out of range. */
   const useOutput = (output: number): boolean => {
     if (!inRange(output, limits.output)) return false;
+    onDevice(output, 'output');
     if (outputs.has(output)) {
       problems.push({ key: 'profiles.problem.output_twice', params: { output } });
     } else {
@@ -843,6 +869,7 @@ function wiringProblems(form: TrackForm): Problem[] {
   };
   const useInput = (input: number): boolean => {
     if (!inRange(input, limits.input)) return false;
+    onDevice(input, 'input');
     if (inputs.has(input)) {
       problems.push({ key: 'profiles.problem.input_twice', params: { input } });
     } else {
@@ -908,6 +935,22 @@ function wiringProblems(form: TrackForm): Problem[] {
     }
   }
   if (unnamed) problems.push({ key: 'profiles.problem.pin_name' });
+  const seen = device?.seen ?? '';
+  const sorted = (numbers: Set<number>) => [...numbers].sort((a, b) => a - b);
+  for (const input of sorted(missing.input)) {
+    problems.push({
+      key: 'profiles.warning.input_missing',
+      params: { input, date: seen },
+      warning: true,
+    });
+  }
+  for (const output of sorted(missing.output)) {
+    problems.push({
+      key: 'profiles.warning.output_missing',
+      params: { output, date: seen },
+      warning: true,
+    });
+  }
   return problems;
 }
 

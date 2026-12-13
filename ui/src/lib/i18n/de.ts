@@ -641,6 +641,14 @@ const de = {
     'Die Namen der Pins kommen von Gerät {device}, zuletzt verbunden am {date}.',
   'profiles.pins_unknown':
     'Die Namen der Pins erscheinen hier, sobald das Gerät einmal verbunden war (mit diesem Bahnprofil oder im Verbindungstest).',
+  'profiles.legacy_pins_known':
+    'Beim letzten Verbinden am {date} hatte die Zentrale {inputs} Eingänge und {outputs} Ausgänge.',
+  'profiles.legacy_pins_unknown':
+    'Welche Eingänge und Ausgänge die Zentrale hat, ist bekannt, sobald sie einmal verbunden war (mit diesem Bahnprofil oder im Verbindungstest).',
+  'profiles.warning.input_missing':
+    'Eingang {input} gibt es am Gerät nicht (zuletzt gesehen {date}).',
+  'profiles.warning.output_missing':
+    'Ausgang {output} gibt es am Gerät nicht (zuletzt gesehen {date}).',
   'profiles.level.active': 'aktiv bei',
   'profiles.level.on': 'an bei',
   'profiles.level.low': 'Low',

@@ -24,6 +24,7 @@ import {
   removeTimingPoint,
   trackFileFrom,
   trackFormFrom,
+  blocking,
   trackProblems,
   trackTabs,
   type RaceFile,
@@ -238,6 +239,44 @@ describe('track wiring', () => {
     expect(trackProblems(form)).toEqual([{ key: 'profiles.problem.pin_name' }]);
     form.controller = 'simulator';
     expect(trackProblems(form)).toEqual([{ key: 'profiles.problem.pin_name' }]);
+  });
+
+  it('warns of pins the device lacked when last seen, without keeping it from being saved', () => {
+    const form = trackFormFrom({ ...wiredFile, controller: { kind: 'legacy_usb_box' } });
+    // As a USB box with 16 inputs and no outputs, but only 1 to 3 given.
+    const pins = [1, 2, 3].map((number) => ({ number, label: '', input: true, output: false }));
+    const device = { pins, seen: '12/12/2026' };
+    const warnings = [
+      {
+        key: 'profiles.warning.input_missing',
+        params: { input: 7, date: '12/12/2026' },
+        warning: true,
+      },
+      {
+        key: 'profiles.warning.input_missing',
+        params: { input: 8, date: '12/12/2026' },
+        warning: true,
+      },
+      {
+        key: 'profiles.warning.output_missing',
+        params: { output: 1, date: '12/12/2026' },
+        warning: true,
+      },
+    ];
+    expect(trackProblems(form, device)).toEqual(warnings);
+    expect(blocking(trackProblems(form, device))).toEqual([]);
+    // Unknown pins warn of nothing.
+    expect(trackProblems(form, null)).toEqual([]);
+    expect(trackProblems(form, { pins: [], seen: '' })).toEqual([]);
+    // A pin used twice warns once; one out of range is an error, not a warning.
+    form.chaosButtons[1].number = 7;
+    form.lanes[1].sensor.number = 40;
+    const problems = trackProblems(form, device);
+    expect(blocking(problems)).toEqual([
+      { key: 'profiles.problem.input', params: { number: 2, max: 16 } },
+      { key: 'profiles.problem.input_twice', params: { input: 7 } },
+    ]);
+    expect(problems.filter((problem) => problem.warning)).toEqual([warnings[0], warnings[2]]);
   });
 
   it('reads and writes the USB box with its box number', () => {

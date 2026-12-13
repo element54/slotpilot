@@ -3,6 +3,7 @@
 
 import type { components } from './api-types';
 import type { InputFile, LaneFile, Level, OutputFile, TrackFile, TrackForm } from './profiles';
+import { validBoxNumber } from './controllerConnection';
 import { isOsrp, validUid } from './osrp';
 
 type Schemas = components['schemas'];
@@ -237,8 +238,8 @@ interface PinCell {
 }
 
 /** The inputs or outputs to show: every number `levels` covers, or, if
- * the controller names its pins, only those it offers for that use, with
- * their names. */
+ * the controller lists its pins, only those it offers for that use, with
+ * their names, if any. */
 export function pinCells(levels: boolean[], pins: PinName[], use: 'input' | 'output'): PinCell[] {
   if (pins.length === 0) {
     return levels.map((high, index) => ({ number: index + 1, high, label: null }));
@@ -248,13 +249,14 @@ export function pinCells(levels: boolean[], pins: PinName[], use: 'input' | 'out
     .map((pin) => ({
       number: pin.number,
       high: levels[pin.number - 1] ?? false,
-      label: pin.label,
+      label: pin.label === '' ? null : pin.label,
     }));
 }
 
-/** The name the controller gives pin `number`, if any. */
+/** The name the controller gives pin `number`, if any (a legacy
+ * controller's pins have none, an empty label). */
 export function pinLabel(pins: PinName[], number: number): string | null {
-  return pins.find((pin) => pin.number === number)?.label ?? null;
+  return pins.find((pin) => pin.number === number)?.label || null;
 }
 
 /** A pin's number with its name, if it has one: `4 (DI1)`. */
@@ -264,13 +266,28 @@ export function pinText(pins: PinName[], number: number): string {
 }
 
 /** What to ask the service for the pins of the device a track profile in
- * the editor uses: the device by its uid if the profile names one, else
- * the device the saved profile `id` connected to last; `null` for
- * controllers that name no pins or a profile not saved yet. */
+ * the editor uses: the device by its id if the profile names it (an OSRP
+ * device's uid, the Legacy Arduino Due's port as `legacy-due:<port>`, the
+ * USB box's number as `legacy-usb-box:<number>`), else the device the
+ * saved profile `id` connected to last; `null` for the simulator or a
+ * profile not saved yet. */
 export function pinsQuery(
-  form: Pick<TrackForm, 'controller' | 'tcpBy' | 'uid'>,
+  form: Pick<TrackForm, 'controller' | 'tcpBy' | 'uid' | 'port' | 'boxNumber'>,
   id: string | null,
 ): { track: string } | { device: string } | null {
+  const byTrack = id === null ? null : { track: id };
+  switch (form.controller) {
+    case 'simulator':
+      return null;
+    case 'legacy_arduino_due': {
+      const port = form.port.trim();
+      return port === '' ? byTrack : { device: `legacy-due:${port}` };
+    }
+    case 'legacy_usb_box': {
+      const box = form.boxNumber;
+      return box !== null && validBoxNumber(box) ? { device: `legacy-usb-box:${box}` } : byTrack;
+    }
+  }
   if (!isOsrp(form.controller)) return null;
   const uid = form.uid.trim();
   const byUid =
@@ -278,13 +295,13 @@ export function pinsQuery(
   if (byUid && validUid(uid)) {
     return { device: uid };
   }
-  return id === null ? null : { track: id };
+  return byTrack;
 }
 
 /** What the editor says beside a pin number: the device's name for it,
  * or that the device has no such pin for this use (also for text that
- * names no pin, `NaN`); `null` while nothing is typed or the pins are
- * unknown. */
+ * names no pin, `NaN`); `null` while nothing is typed, the pins are
+ * unknown or the pin has no name. */
 export function pinHint(
   pins: PinName[],
   number: number | null,
@@ -293,5 +310,6 @@ export function pinHint(
   if (number !== null && Number.isNaN(number)) return { missing: true };
   if (number === null || pins.length === 0) return null;
   const pin = pins.find((pin) => pin.number === number && pin[use]);
-  return pin ? { label: pin.label } : { missing: true };
+  if (!pin) return { missing: true };
+  return pin.label === '' ? null : { label: pin.label };
 }

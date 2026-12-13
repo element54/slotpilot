@@ -460,9 +460,4 @@
   .muted {
     margin: 0;
   }
-
-  .warning {
-    margin: 0;
-    color: var(--fuel-low);
-  }
 </style>

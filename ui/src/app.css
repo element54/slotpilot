@@ -548,6 +548,17 @@ ul.error {
   padding-left: 32px;
 }
 
+/* Something to heed that keeps nothing from going on, e.g. a form's
+   warnings, which do not keep it from being saved. */
+.warning {
+  margin: 0;
+  color: var(--fuel-low);
+}
+
+ul.warning {
+  padding-left: 32px;
+}
+
 /* Every table of the UI looks the same: DataTable.svelte and the tables in
    forms put their <table> in a .table-frame. */
 .table-frame {
