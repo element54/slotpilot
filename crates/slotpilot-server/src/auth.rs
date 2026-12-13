@@ -16,6 +16,7 @@ use argon2::Argon2;
 use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use sha2::{Digest, Sha256};
+use slotpilot_core::LockExt;
 use slotpilot_store::{ApiToken, Database, DbError, NewApiToken, Role, User, UserError};
 
 use crate::bytes::{hex, random_bytes};
@@ -296,12 +297,6 @@ pub(crate) fn unix_now() -> i64 {
         })
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
 impl Auth {
     /// Auth on a database of its own, for tests.
     #[cfg(test)]
@@ -328,7 +323,7 @@ impl Auth {
     }
 
     fn db(&self) -> MutexGuard<'_, Database> {
-        lock(&self.db)
+        self.db.lock_or_recover()
     }
 
     /// The time now, in Unix seconds.
@@ -423,7 +418,8 @@ impl Auth {
     }
 
     pub fn login(&self, name: &str, password: &str, client: IpAddr) -> Result<Login, AuthError> {
-        lock(&self.throttle)
+        self.throttle
+            .lock_or_recover()
             .attempt(client, Instant::now())
             .map_err(AuthError::TooManyAttempts)?;
         let user = self.db().user_by_name(name.trim())?;
@@ -435,7 +431,7 @@ impl Auth {
         let matches = verify_password(password, hash.as_deref().unwrap_or(dummy_hash()));
         match user {
             Some(user) if matches && hash.is_some() => {
-                lock(&self.throttle).succeeded(client);
+                self.throttle.lock_or_recover().succeeded(client);
                 self.start_session(user)
             }
             _ => Err(AuthError::WrongCredentials),
@@ -478,7 +474,8 @@ impl Auth {
             return Err(AuthError::LoginOnly);
         };
         check_new_password(new)?;
-        lock(&self.throttle)
+        self.throttle
+            .lock_or_recover()
             .attempt(client, Instant::now())
             .map_err(AuthError::TooManyAttempts)?;
         let hash = self
@@ -488,7 +485,7 @@ impl Auth {
         if !verify_password(current, &hash) {
             return Err(AuthError::WrongCredentials);
         }
-        lock(&self.throttle).succeeded(client);
+        self.throttle.lock_or_recover().succeeded(client);
         let hash = hash_password(new);
         let mut db = self.db();
         db.set_password_hash(user.id, &hash)?;

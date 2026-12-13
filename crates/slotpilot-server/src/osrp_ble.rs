@@ -8,12 +8,13 @@
 //! before, and never while a run is under way (`scan_allowed`). Pairing is
 //! left to the operating system.
 
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 
 use serde::Serialize;
 use slotpilot_cc_osrp::ble::{BleTiming, Central, Nearby, Reached, ScanAllowed, btle};
 use slotpilot_cc_osrp::{BleError, BleStream, Bluetooth, Info, OpenError, Search};
+use slotpilot_core::LockExt;
 
 /// The search for devices nearby and the connections to them, shared by
 /// the service's connection, the connector test and the search a page
@@ -65,13 +66,13 @@ impl OsrpBluetooth {
         if let Some(bluetooth) = self.inner.bluetooth.get() {
             bluetooth.set_scan_allowed(allowed.clone());
         }
-        *lock(&self.inner.scan_allowed) = Some(allowed);
+        *self.inner.scan_allowed.lock_or_recover() = Some(allowed);
     }
 
     fn bluetooth(&self) -> &Bluetooth {
         self.inner.bluetooth.get_or_init(|| {
             let bluetooth = Bluetooth::new((self.inner.make)(), self.inner.timing);
-            if let Some(allowed) = lock(&self.inner.scan_allowed).clone() {
+            if let Some(allowed) = self.inner.scan_allowed.lock_or_recover().clone() {
                 bluetooth.set_scan_allowed(allowed);
             }
             bluetooth
@@ -89,14 +90,17 @@ impl OsrpBluetooth {
     /// Starts a search for devices nearby, unless one runs; refused (with
     /// `false`) while a scan is not allowed.
     pub fn start_search(&self) -> bool {
-        let allowed = lock(&self.inner.scan_allowed)
+        let allowed = self
+            .inner
+            .scan_allowed
+            .lock_or_recover()
             .clone()
             .is_none_or(|allowed| allowed());
         if !allowed {
             return false;
         }
         {
-            let mut search = lock(&self.inner.search);
+            let mut search = self.inner.search.lock_or_recover();
             if search.searching {
                 return true;
             }
@@ -107,7 +111,7 @@ impl OsrpBluetooth {
             .name("osrp-ble-search".into())
             .spawn(move || {
                 let found = this.bluetooth().nearby();
-                let mut search = lock(&this.inner.search);
+                let mut search = this.inner.search.lock_or_recover();
                 search.searching = false;
                 match found {
                     Ok(nearby) => {
@@ -121,21 +125,15 @@ impl OsrpBluetooth {
                 }
             });
         if started.is_err() {
-            lock(&self.inner.search).searching = false;
+            self.inner.search.lock_or_recover().searching = false;
         }
         true
     }
 
     /// The last search and whether one runs.
     pub fn search(&self) -> SearchDto {
-        lock(&self.inner.search).clone()
+        self.inner.search.lock_or_recover().clone()
     }
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// The search for OSRP devices over Bluetooth LE.

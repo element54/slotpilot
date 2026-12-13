@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use slotpilot_cc::{Connection, Controller, TrackEvent};
 use slotpilot_cc_legacy::{due, usbbox};
 use slotpilot_cc_osrp as osrp;
+use slotpilot_core::LockExt;
 use slotpilot_store::OsrpTarget;
 
 pub use crate::osrp_ble::OsrpBluetooth;
@@ -438,10 +439,7 @@ impl Default for Link {
 
 impl Link {
     fn lock(&self) -> MutexGuard<'_, Inner> {
-        self.inner
-            .0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.inner.0.lock_or_recover()
     }
 
     /// Asks for another controller; nothing happens if it is the one

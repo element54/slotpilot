@@ -19,6 +19,7 @@ use axum::extract::rejection::JsonRejection;
 use axum::http::HeaderMap;
 use axum::middleware;
 use serde::{Deserialize, Serialize};
+use slotpilot_core::LockExt;
 use slotpilot_store::{BrowserStart, Database, Role};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -79,7 +80,7 @@ fn open(url: String) {
 /// Opens what the browser settings ask for, once the service listens on
 /// `addr`.
 pub fn open_at_start(addr: SocketAddr, db: &Arc<Mutex<Database>>) {
-    let db = db.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let db = db.lock_or_recover();
     let start = match db.browser_start() {
         Ok(start) => start,
         Err(error) => {
@@ -178,7 +179,7 @@ async fn as_admin<T: Send + 'static>(
     let token = credential(headers);
     let result = tokio::task::spawn_blocking(move || {
         auth.require_role(token.as_deref(), Role::Admin)?;
-        let mut db = db.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut db = db.lock_or_recover();
         work(&mut db)
     })
     .await;

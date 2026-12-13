@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use slotpilot_cc_osrp::auth::Key;
 use slotpilot_cc_osrp::device::Guard;
 use slotpilot_cc_osrp::{OsrpController, RequestError, SettingsError, UpdateProgress, message};
+use slotpilot_core::LockExt;
 use slotpilot_store::Database;
 use utoipa::ToSchema;
 
@@ -398,15 +399,11 @@ impl UpdateJob {
 
 impl FirmwareUpdates {
     fn lock(&self) -> MutexGuard<'_, UpdateStatus> {
-        self.status
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.status.lock_or_recover()
     }
 
     fn progress(&self) -> MutexGuard<'_, Progress> {
-        self.progress
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.progress.lock_or_recover()
     }
 
     pub fn status(&self) -> UpdateStatus {
@@ -427,7 +424,7 @@ impl FirmwareUpdates {
     /// gone; one whose image was applied goes on (`resume`).
     pub fn new(running: Arc<AtomicBool>, db: Arc<Mutex<Database>>) -> FirmwareUpdates {
         let kept = {
-            let db = db.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let db = db.lock_or_recover();
             db.firmware_update().unwrap_or_else(|error| {
                 tracing::error!("{error}");
                 None
@@ -487,7 +484,7 @@ impl FirmwareUpdates {
             Ok(json) => json,
             Err(error) => return tracing::error!("{error}"),
         };
-        let mut db = db.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut db = db.lock_or_recover();
         if let Err(error) = db.set_firmware_update(&json) {
             tracing::error!("cannot keep the firmware update: {error}");
         }

@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use slotpilot_cc_osrp::{self as osrp, Discovery, Found, OpenError};
+use slotpilot_core::LockExt;
 use slotpilot_store::OsrpTarget;
 
 /// How long to wait for a device's announcement when it is not known yet.
@@ -22,10 +23,7 @@ pub struct OsrpNetwork {
 impl OsrpNetwork {
     /// The search, started on first use.
     fn discovery(&self) -> Result<Arc<Discovery>, String> {
-        let mut discovery = self
-            .discovery
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut discovery = self.discovery.lock_or_recover();
         if let Some(discovery) = discovery.as_ref() {
             return Ok(discovery.clone());
         }

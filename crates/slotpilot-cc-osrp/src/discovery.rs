@@ -4,12 +4,12 @@
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use mdns_sd::{ResolvedService, ServiceDaemon, ServiceEvent};
-use slotpilot_core::device_id::normalize_uid;
+use slotpilot_core::{CondvarExt, LockExt, device_id::normalize_uid};
 
 /// The service type devices announce.
 pub const SERVICE_TYPE: &str = "_osrp._tcp.local.";
@@ -161,7 +161,7 @@ impl Discovery {
                 // Ends when the daemon shuts down and closes the channel.
                 while let Ok(event) = events.recv() {
                     let (registry, changed) = &*shared;
-                    let mut registry = lock(registry);
+                    let mut registry = registry.lock_or_recover();
                     match event {
                         ServiceEvent::ServiceResolved(service) => {
                             let announcement = Announcement::of(&service);
@@ -183,23 +183,20 @@ impl Discovery {
 
     /// The devices found so far.
     pub fn devices(&self) -> Vec<Found> {
-        lock(&self.registry.0).devices()
+        self.registry.0.lock_or_recover().devices()
     }
 
     /// The device with `uid`, waiting up to `wait` for it to show.
     pub fn find(&self, uid: &str, wait: Duration) -> Option<Found> {
         let deadline = Instant::now() + wait;
         let (registry, changed) = &*self.registry;
-        let mut registry = lock(registry);
+        let mut registry = registry.lock_or_recover();
         loop {
             if let Some(found) = registry.find(uid) {
                 return Some(found);
             }
             let left = deadline.checked_duration_since(Instant::now())?;
-            registry = changed
-                .wait_timeout(registry, left)
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .0;
+            registry = changed.wait_timeout_or_recover(registry, left).0;
         }
     }
 }
@@ -208,12 +205,6 @@ impl Drop for Discovery {
     fn drop(&mut self) {
         let _ = self.daemon.shutdown();
     }
-}
-
-fn lock(registry: &Mutex<Registry>) -> MutexGuard<'_, Registry> {
-    registry
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 #[cfg(test)]

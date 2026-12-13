@@ -22,6 +22,7 @@ use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use futures_util::StreamExt;
 use serde::Serialize;
+use slotpilot_core::LockExt;
 use slotpilot_store::{BackupError, DbError, Limits, Role, utc_timestamp};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -93,10 +94,6 @@ async fn admin<T: Send + 'static>(
     .unwrap_or_else(|error| Err(internal(error)))
 }
 
-fn lock(busy: &Mutex<()>) -> std::sync::MutexGuard<'_, ()> {
-    busy.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
 /// Download a backup
 ///
 /// Everything in one ZIP file, named after when it was made: the
@@ -117,7 +114,7 @@ fn lock(busy: &Mutex<()>) -> std::sync::MutexGuard<'_, ()> {
 )]
 async fn download(State(state): State<BackupState>, headers: HeaderMap) -> ApiResult<Response> {
     let (file, length, name) = admin(&state, &headers, |state| {
-        let _busy = lock(&state.busy);
+        let _busy = state.busy.lock_or_recover();
         let now = SystemTime::now();
         // Unnamed, so it goes away by itself once sent.
         let file = tempfile::tempfile_in(state.app.data_dir()).map_err(internal)?;
@@ -221,7 +218,7 @@ async fn restore(
         file.write_all(&chunk).map_err(internal)?;
     }
     admin(&state, &headers, move |state| {
-        let _busy = lock(&state.busy);
+        let _busy = state.busy.lock_or_recover();
         restore_file(state, file)
     })
     .await

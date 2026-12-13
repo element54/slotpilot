@@ -12,6 +12,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use slotpilot_core::LockExt;
 use slotpilot_store::{Database, Invalid, Preset, PresetInput, RecordError};
 
 use utoipa::ToSchema;
@@ -140,7 +141,7 @@ async fn with_db<T: Send + 'static>(
         if staff_only {
             auth.require(token.as_deref())?;
         }
-        let db = db.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let db = db.lock_or_recover();
         work(&db)
     })
     .await;

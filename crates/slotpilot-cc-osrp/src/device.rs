@@ -32,7 +32,7 @@ use slotpilot_cc_wiring::tracker::{Sample, Tracker};
 use slotpilot_cc_wiring::{
     Ended, Input, InputEvent, Inputs, Level, PinMode, PinSetup, WiringConfig, track_event,
 };
-use slotpilot_core::Timestamp;
+use slotpilot_core::{LockExt, Timestamp};
 
 use crate::auth::{self, Action, Key};
 use crate::cfg::{DEFAULT_WATCHDOG_MS, MAX_WATCHDOG_MS, MIN_WATCHDOG_MS, cfg_id};
@@ -1444,9 +1444,7 @@ pub type Guard = Arc<dyn Fn() -> bool + Send + Sync>;
 
 impl Shared {
     fn lock(&self) -> MutexGuard<'_, State> {
-        self.state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.state.lock_or_recover()
     }
 }
 
@@ -1724,10 +1722,7 @@ impl OsrpController {
         if self.hello().auth.as_deref() != Some("hmac") {
             return Ok(None);
         }
-        let _one_by_one = self
-            .proving
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _one_by_one = self.proving.lock_or_recover();
         match self.nonce(guard) {
             Ok(_) => Ok(Some(true)),
             Err(SettingsError::Request(RequestError::Refused(code, _)))
@@ -1756,10 +1751,7 @@ impl OsrpController {
         guard: Option<Guard>,
         send: &mut dyn FnMut(Option<String>) -> Result<Response, RequestError>,
     ) -> Result<Response, SettingsError> {
-        let _one_by_one = self
-            .proving
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _one_by_one = self.proving.lock_or_recover();
         let mut again = true;
         loop {
             let nonce = match self.nonce(guard.clone()) {

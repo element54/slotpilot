@@ -37,6 +37,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use slotpilot_core::LockExt;
 
 use crate::bytes::hex;
 
@@ -390,11 +391,7 @@ impl Speech {
     /// removed: a voice of the same name may speak differently now. Waits
     /// for a synthesis under way.
     pub fn forget_cache(&self) {
-        let _engine = self
-            .inner
-            .engine_lock
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _engine = self.inner.engine_lock.lock_or_recover();
         match fs::remove_dir_all(&self.inner.cache_dir) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -545,10 +542,7 @@ impl Speech {
             return Err(SpeechError::Busy);
         }
         let _pending = Pending(&inner.pending);
-        let _engine = inner
-            .engine_lock
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _engine = inner.engine_lock.lock_or_recover();
         // Someone else may have asked for the same text meanwhile.
         if path.is_file() {
             return Ok(path);

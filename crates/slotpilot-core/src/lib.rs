@@ -14,6 +14,7 @@ pub mod qualifying;
 pub mod qualifying_announce;
 pub mod race;
 pub mod start_lights;
+pub mod sync;
 pub mod time;
 
 pub use announce::{Announcement, Announcer};
@@ -45,4 +46,5 @@ pub use race::{
     TrackSettings,
 };
 pub use start_lights::{Lights, StartLights};
+pub use sync::{CondvarExt, LockExt, RwLockExt};
 pub use time::Timestamp;

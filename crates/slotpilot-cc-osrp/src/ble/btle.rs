@@ -21,6 +21,7 @@ use btleplug::api::{
 };
 use btleplug::platform::{Adapter, Manager, Peripheral};
 use futures_util::StreamExt;
+use slotpilot_core::LockExt;
 use tokio::runtime::Runtime;
 
 use super::{
@@ -94,7 +95,7 @@ impl BtleCentral {
     /// The adapter, opened on first use; fails while there is none or it
     /// is switched off.
     fn adapter(&self) -> Result<Adapter, BleError> {
-        let mut adapter = self.adapter.lock().unwrap_or_else(|p| p.into_inner());
+        let mut adapter = self.adapter.lock_or_recover();
         if adapter.is_none() {
             let opened = block(async {
                 let manager = Manager::new().await?;
@@ -118,7 +119,7 @@ impl BtleCentral {
     }
 
     fn remember(&self, found: &[(Peripheral, Advertised)]) {
-        let mut peripherals = self.peripherals.lock().unwrap_or_else(|p| p.into_inner());
+        let mut peripherals = self.peripherals.lock_or_recover();
         for (peripheral, advertised) in found {
             peripherals.insert(advertised.id.clone(), peripheral.clone());
         }
@@ -216,8 +217,7 @@ impl Central for BtleCentral {
         self.adapter()?;
         let peripheral = self
             .peripherals
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
+            .lock_or_recover()
             .get(id)
             .cloned()
             .ok_or_else(|| BleError::Connect(format!("peripheral {id} is not known")))?;

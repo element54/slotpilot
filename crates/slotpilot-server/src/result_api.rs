@@ -16,6 +16,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
+use slotpilot_core::LockExt;
 use slotpilot_store::{
     CertificateDesign, CertificateTexts, Database, PenaltyTarget, RaceResult,
     ResultCorrectionError, ResultCorrectionKind, ResultDriver, ResultHeat, ResultId, ResultKind,
@@ -166,7 +167,7 @@ async fn with_db<T: Send + 'static>(
         if staff_only {
             auth.require(token.as_deref())?;
         }
-        let db = db.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let db = db.lock_or_recover();
         work(&db)
     })
     .await;
@@ -811,7 +812,7 @@ async fn set_certificate_settings(
     let token = credential(&headers);
     let result = tokio::task::spawn_blocking(move || {
         auth.require(token.as_deref())?;
-        let mut db = db.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut db = db.lock_or_recover();
         db.set_certificate_design(body.design).map_err(internal)?;
         Ok(Json(body))
     })

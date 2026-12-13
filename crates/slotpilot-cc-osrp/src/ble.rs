@@ -31,9 +31,10 @@ pub mod btle;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, ErrorKind, Read, Write};
-use std::sync::{Arc, Mutex, MutexGuard, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
+use slotpilot_core::{LockExt, RwLockExt};
 use uuid::Uuid;
 
 use crate::device::{OpenError, identify};
@@ -294,7 +295,7 @@ struct Held {
 
 impl Drop for Held {
     fn drop(&mut self) {
-        lock(&self.memory).in_use.remove(&self.id);
+        self.memory.lock_or_recover().in_use.remove(&self.id);
     }
 }
 
@@ -333,18 +334,11 @@ impl Bluetooth {
     /// Sets what says whether scanning is allowed now; it always is
     /// unless set.
     pub fn set_scan_allowed(&self, allowed: ScanAllowed) {
-        *self
-            .scan_allowed
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = allowed;
+        *self.scan_allowed.write_or_recover() = allowed;
     }
 
     fn may_scan(&self) -> bool {
-        let allowed = self
-            .scan_allowed
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone();
+        let allowed = self.scan_allowed.read_or_recover().clone();
         allowed()
     }
 
@@ -356,11 +350,11 @@ impl Bluetooth {
     /// never those that advertise another. Other devices are only asked
     /// `INFO`, which disturbs no race.
     pub fn connect(&self, uid: &str, search: Search) -> Result<BleStream, BleError> {
-        let _busy = self.busy.lock().unwrap_or_else(|p| p.into_inner());
+        let _busy = self.busy.lock_or_recover();
         let uid = uid.to_ascii_uppercase();
         let mut tried = BTreeSet::new();
         let mut refused = None;
-        let remembered = lock(&self.memory).by_uid.get(&uid).cloned();
+        let remembered = self.memory.lock_or_recover().by_uid.get(&uid).cloned();
         if let Some(id) = remembered {
             tried.insert(id.clone());
             match self.attempt(&id, &uid) {
@@ -389,7 +383,7 @@ impl Bluetooth {
                 });
                 found.sort_by_key(|found| found.uid.is_none());
                 for found in found {
-                    let busy = lock(&self.memory).in_use.contains(&found.id);
+                    let busy = self.memory.lock_or_recover().in_use.contains(&found.id);
                     if busy || !tried.insert(found.id.clone()) {
                         continue;
                     }
@@ -424,7 +418,7 @@ impl Bluetooth {
         if !info.uid.eq_ignore_ascii_case(uid) {
             return Attempt::Other;
         }
-        let mut memory = lock(&self.memory);
+        let mut memory = self.memory.lock_or_recover();
         memory.by_uid.insert(uid.to_owned(), id.to_owned());
         memory.in_use.insert(id.to_owned());
         stream._held = Some(Held {
@@ -441,7 +435,7 @@ impl Bluetooth {
             OpenError::Ble(e) => e,
             e => BleError::NoAnswer(e.to_string()),
         })?;
-        let mut memory = lock(&self.memory);
+        let mut memory = self.memory.lock_or_recover();
         memory.infos.insert(id.to_owned(), info.clone());
         memory
             .by_uid
@@ -456,12 +450,12 @@ impl Bluetooth {
         if !self.may_scan() {
             return Err(BleError::NotNow);
         }
-        let _busy = self.busy.lock().unwrap_or_else(|p| p.into_inner());
+        let _busy = self.busy.lock_or_recover();
         let found = self.central.peripherals(Some(self.timing.scan))?;
         let mut nearby = Vec::with_capacity(found.len());
         for Advertised { id, name, uid } in found {
             let in_use = {
-                let mut memory = lock(&self.memory);
+                let mut memory = self.memory.lock_or_recover();
                 if let Some(uid) = &uid {
                     memory.by_uid.insert(uid.to_ascii_uppercase(), id.clone());
                 }
@@ -484,14 +478,9 @@ impl Bluetooth {
     }
 }
 
-fn lock(memory: &Mutex<Memory>) -> MutexGuard<'_, Memory> {
-    memory
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
 #[cfg(test)]
 mod tests {
+    use std::sync::MutexGuard;
     use std::sync::atomic::Ordering;
     use std::thread;
     use std::time::Instant;

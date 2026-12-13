@@ -18,7 +18,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use slotpilot_cc::{Connection, Controller, ControllerInfo, Drive, Features, Lights, TrackEvent};
-use slotpilot_core::Timestamp;
+use slotpilot_core::{LockExt, Timestamp};
 
 /// The simulator's clock: time since the simulated controller started.
 pub type Clock = Arc<dyn Fn() -> Duration + Send + Sync>;
@@ -94,7 +94,7 @@ impl SimController {
         thread::spawn(move || {
             let mut red = 0;
             loop {
-                if lock(&state).countdown != generation {
+                if state.lock_or_recover().countdown != generation {
                     return;
                 }
                 let now = clock();
@@ -108,7 +108,7 @@ impl SimController {
                     }
                 }
                 if now >= go {
-                    let mut state = lock(&state);
+                    let mut state = state.lock_or_recover();
                     if state.countdown == generation {
                         state.counting = false;
                         let at = Timestamp::from_duration(go);
@@ -122,24 +122,20 @@ impl SimController {
     }
 }
 
-fn lock(state: &Mutex<SimState>) -> std::sync::MutexGuard<'_, SimState> {
-    state.lock().unwrap_or_else(|p| p.into_inner())
-}
-
 impl Controller for SimController {
     fn now(&self) -> Timestamp {
         Timestamp::from_duration((self.clock)())
     }
 
     fn set_power(&self, power: &[bool]) {
-        lock(&self.state).power = power.to_vec();
+        self.state.lock_or_recover().power = power.to_vec();
     }
 
     /// Keeps `drive`; with start lights of its own, a countdown begins
     /// them and anything else calls them off.
     fn set_drive(&self, drive: Drive) {
         let begin = {
-            let mut state = lock(&self.state);
+            let mut state = self.state.lock_or_recover();
             state.drive = Some(drive);
             if !state.options.own_start_lights {
                 return;
@@ -157,7 +153,7 @@ impl Controller for SimController {
     }
 
     fn set_lights(&self, lights: Lights) {
-        lock(&self.state).lights = lights;
+        self.state.lock_or_recover().lights = lights;
     }
 
     /// The simulator can do everything a track may have, so that all of
@@ -167,7 +163,7 @@ impl Controller for SimController {
         let SimOptions {
             halts,
             own_start_lights,
-        } = lock(&self.state).options;
+        } = self.state.lock_or_recover().options;
         ControllerInfo {
             features: Features {
                 lane_power: !halts,
@@ -217,7 +213,7 @@ impl Simulator {
     /// while its own start lights count down, also a false start.
     pub fn pass(&self, lane: usize) -> Result<(), SimError> {
         self.send(lane, |lane, at| TrackEvent::Pass { lane, at })?;
-        if lock(&self.state).counting {
+        if self.state.lock_or_recover().counting {
             self.send(lane, |lane, at| TrackEvent::FalseStart { lane, at })?;
         }
         Ok(())
@@ -300,23 +296,23 @@ impl Simulator {
     /// The track power as last switched, by lane; empty before the first
     /// switch.
     pub fn power(&self) -> Vec<bool> {
-        lock(&self.state).power.clone()
+        self.state.lock_or_recover().power.clone()
     }
 
     /// What the service last wanted of the cars; `None` until it says.
     pub fn drive(&self) -> Option<Drive> {
-        lock(&self.state).drive
+        self.state.lock_or_recover().drive
     }
 
     /// The start lights last shown; all off until the service shows any.
     pub fn lights(&self) -> Lights {
-        lock(&self.state).lights
+        self.state.lock_or_recover().lights
     }
 
     /// Plays another kind of controller from now on, e.g. as a track
     /// profile asks.
     pub fn configure(&self, options: SimOptions) {
-        lock(&self.state).options = options;
+        self.state.lock_or_recover().options = options;
     }
 
     fn send(

@@ -19,7 +19,7 @@ use std::time::SystemTime;
 
 use slotpilot_cc::TrackEvent;
 use slotpilot_cc_wiring::{InputEvent, Traffic};
-use slotpilot_core::Timestamp;
+use slotpilot_core::{LockExt, Timestamp};
 use slotpilot_store::utc_timestamp;
 
 use crate::bytes::spaced_hex;
@@ -149,7 +149,7 @@ impl ControllerLog {
 
     fn write(&self, line: &str) {
         let written = {
-            let mut file = self.inner.file.lock().unwrap_or_else(|e| e.into_inner());
+            let mut file = self.inner.file.lock_or_recover();
             writeln!(file, "{line}")
         };
         if let Err(error) = written

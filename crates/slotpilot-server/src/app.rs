@@ -12,6 +12,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use slotpilot_cc::{Controller, Drive, Lights, TrackEvent};
 use slotpilot_cc_sim::{SimError, Simulator};
+use slotpilot_core::LockExt;
 use slotpilot_store::{
     AtomicFile, BACKUPS_FOLDER, BackupError, CarId, Database, DevicePin, DriverId, Invalid,
     LaneAssignment, ProfileDir, Profiles, RecordError, Role, SpeechSettings, StagedRestore, TeamId,
@@ -310,12 +311,12 @@ impl App {
             tracing::error!("cannot read the speech settings: {error}");
             SpeechSettings::default()
         });
-        *lock(&self.speech) = settings;
+        *self.speech.lock_or_recover() = settings;
     }
 
     /// What the displays speak.
     pub fn speech_settings(&self) -> SpeechSettings {
-        lock(&self.speech).clone()
+        self.speech.lock_or_recover().clone()
     }
 
     /// Forgets voice `id` wherever it is chosen, once it was removed: its
@@ -337,7 +338,7 @@ impl App {
         settings: SpeechSettings,
     ) -> Result<(), slotpilot_store::DbError> {
         self.roster.db().set_speech_settings(&settings)?;
-        *lock(&self.speech) = settings;
+        *self.speech.lock_or_recover() = settings;
         self.publish();
         Ok(())
     }
@@ -374,10 +375,7 @@ impl App {
     /// Writes the setup choices if they changed since they were last
     /// written.
     fn store_choices(&self, choices: SetupChoices) {
-        let mut written = self
-            .choices_written
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut written = self.choices_written.lock_or_recover();
         if written.as_ref() == Some(&choices) {
             return;
         }
@@ -436,10 +434,7 @@ impl App {
     /// run continues from there after a crash.
     fn store_journal_clock(&self, clock_ms: Option<u64>) {
         let Some(clock_ms) = clock_ms else { return };
-        let mut written = self
-            .clock_written
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut written = self.clock_written.lock_or_recover();
         if written.is_some_and(|at| at.elapsed() < JOURNAL_CLOCK_EVERY) {
             return;
         }
@@ -541,8 +536,8 @@ impl App {
             if let Err(error) = session.set_profiles(profiles.tracks, profiles.races) {
                 tracing::error!("cannot use the restored profiles: {error:?}");
             }
-            *lock(&self.choices_written) = None;
-            *lock(&self.power_test) = None;
+            *self.choices_written.lock_or_recover() = None;
+            *self.power_test.lock_or_recover() = None;
             safety
         };
         self.load_speech_settings();
@@ -607,7 +602,7 @@ impl App {
         };
         if points > 0 {
             let point = {
-                let mut last = lock(&self.sim_points);
+                let mut last = self.sim_points.lock_or_recover();
                 let point = last[lane] % points + 1;
                 last[lane] = point;
                 point
@@ -628,9 +623,7 @@ impl App {
 
     fn session(&self) -> MutexGuard<'_, Session> {
         // A panic while holding the lock leaves the session usable; keep going.
-        self.session
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.session.lock_or_recover()
     }
 
     /// The messages for every browser, as JSON.
@@ -671,7 +664,7 @@ impl App {
     fn status(&self) -> Status {
         let controller = self.link.status();
         let speech = {
-            let speech = lock(&self.speech);
+            let speech = self.speech.lock_or_recover();
             SpeechDto {
                 output: speech.output,
                 muted: speech.muted.iter().cloned().collect(),
@@ -693,7 +686,7 @@ impl App {
     fn publish_status(&self) {
         let status = self.status_json();
         // Held while sending, so the browsers get the changes in order.
-        let mut sent = lock(&self.status_sent);
+        let mut sent = self.status_sent.lock_or_recover();
         if sent.as_ref() != Some(&status) {
             let _ = self.updates.send(status.clone());
             *sent = Some(status);
@@ -742,7 +735,7 @@ impl App {
     /// switched for a test while in setup.
     fn wanted_power(&self, snapshot: &Snapshot, waits_in_setup: bool) -> Vec<bool> {
         let lanes = snapshot.track.lanes.len();
-        let mut test = lock(&self.power_test);
+        let mut test = self.power_test.lock_or_recover();
         if !waits_in_setup || test.as_ref().is_some_and(|t| t.len() != lanes) {
             *test = None;
         }
@@ -755,7 +748,7 @@ impl App {
 
     /// Switches the track power of every lane, if it changed.
     fn switch_power(&self, controller: &dyn Controller, power: Vec<bool>) {
-        let mut switched = lock(&self.power_switched);
+        let mut switched = self.power_switched.lock_or_recover();
         if switched.as_ref() != Some(&power) {
             controller.set_power(&power);
             *switched = Some(power);
@@ -764,7 +757,7 @@ impl App {
 
     /// Tells the controller what the cars should do, if it changed.
     fn switch_drive(&self, controller: &dyn Controller, drive: Drive) {
-        let mut switched = lock(&self.drive_switched);
+        let mut switched = self.drive_switched.lock_or_recover();
         if *switched != Some(drive) {
             controller.set_drive(drive);
             *switched = Some(drive);
@@ -777,7 +770,7 @@ impl App {
     pub fn switch_lights(&self) {
         // Held while asking the session, so a later call never shows
         // older lights.
-        let mut switched = lock(&self.lights_switched);
+        let mut switched = self.lights_switched.lock_or_recover();
         let (lights, controller) = {
             let session = self.session();
             (session.lamps(), session.controller().clone())
@@ -819,14 +812,16 @@ impl App {
         };
         let connected = self.link.connected();
         let lanes = snapshot.track.lanes.len();
-        let power = lock(&self.power_switched)
+        let power = self
+            .power_switched
+            .lock_or_recover()
             .clone()
             .filter(|power| power.len() == lanes)
             .unwrap_or_else(|| vec![snapshot.track_power; lanes]);
         // One lock for both: a second in the same expression would wait
         // for the first forever.
         let (latency, latency_on) = {
-            let latency = lock(&self.latency);
+            let latency = self.latency.lock_or_recover();
             (latency.report(), latency.is_on())
         };
         Diagnostics {
@@ -850,7 +845,7 @@ impl App {
 
     /// Switches measuring how long passes take to show on or off.
     pub fn set_latency(&self, on: bool) {
-        lock(&self.latency).set_on(on);
+        self.latency.lock_or_recover().set_on(on);
         tracing::info!(
             "measuring how long passes take to show switched {}",
             if on { "on" } else { "off" }
@@ -859,13 +854,17 @@ impl App {
 
     /// Forgets how long passes took to show, e.g. to start afresh.
     pub fn clear_latency(&self) {
-        lock(&self.latency).clear();
+        self.latency.lock_or_recover().clear();
     }
 
     /// A browser drew the snapshot of probe `id`: measures and logs how
     /// long its pass took to show there.
     fn probe_ack(&self, id: u64, display: &str) {
-        let Some(measured) = lock(&self.latency).ack(id, display, Instant::now()) else {
+        let Some(measured) = self
+            .latency
+            .lock_or_recover()
+            .ack(id, display, Instant::now())
+        else {
             return;
         };
         let Measurement {
@@ -911,10 +910,10 @@ impl App {
                 Some(true) => {}
             }
             let lanes = session.track().lanes.len();
-            let mut test = lock(&self.power_test);
+            let mut test = self.power_test.lock_or_recover();
             let current = test
                 .clone()
-                .or_else(|| lock(&self.power_switched).clone())
+                .or_else(|| self.power_switched.lock_or_recover().clone())
                 .filter(|power| power.len() == lanes)
                 .unwrap_or_else(|| vec![true; lanes]);
             let mut power = current;
@@ -1010,7 +1009,7 @@ impl App {
         self.publish();
         if let Some((lane, age)) = pass {
             let id = {
-                let mut latency = lock(&self.latency);
+                let mut latency = self.latency.lock_or_recover();
                 latency
                     .is_on()
                     .then(|| latency.probe(lane, age, received, Instant::now()))
@@ -1071,7 +1070,7 @@ impl App {
                 return Ok(());
             }
             ClientMessage::SimPass { lane } => {
-                if let Some(point) = lock(&self.sim_points).get_mut(lane) {
+                if let Some(point) = self.sim_points.lock_or_recover().get_mut(lane) {
                     *point = 0;
                 }
                 // The pass comes back as a track event, which publishes it.
@@ -1260,9 +1259,9 @@ impl Target for App {
         self.remember_pins(&info, Some(&track));
         // The new controller does not know the power switched or the
         // lights shown before.
-        *lock(&self.power_switched) = None;
-        *lock(&self.drive_switched) = None;
-        *lock(&self.lights_switched) = None;
+        *self.power_switched.lock_or_recover() = None;
+        *self.drive_switched.lock_or_recover() = None;
+        *self.lights_switched.lock_or_recover() = None;
         self.publish();
     }
 
@@ -1350,13 +1349,6 @@ fn write_safety_backup(
             Err(refused) => return Err(refused.error.into()),
         }
     }
-}
-
-/// Locks `mutex`, also after another thread panicked while holding it.
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// What the cars should do: wait for the start lights while they count

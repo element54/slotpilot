@@ -6,13 +6,13 @@
 //! opened only in setup, without the race's wiring, and closed once the
 //! page stops using it or a run begins.
 
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::sync::{Arc, Mutex, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use slotpilot_cc_osrp::{self as osrp, Info, OpenError, OsrpController, Transport};
 use slotpilot_cc_wiring::serial;
-use slotpilot_core::device_id::normalize_uid;
+use slotpilot_core::{LockExt, device_id::normalize_uid};
 use slotpilot_store::OsrpTarget;
 
 use crate::connector::{OsrpBluetooth, OsrpNetwork};
@@ -232,12 +232,6 @@ pub struct Managed {
     pub address: Option<String>,
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
 impl Spares {
     /// Sessions over `reach`; a thread closes one nobody uses, one whose
     /// connection ended and one open when a run begins.
@@ -259,8 +253,8 @@ impl Spares {
     /// Sets what says whether a session may be open (in setup) and
     /// whether it must stay open (an update of the device runs).
     pub fn set_rules(&self, allowed: Check, busy: Check) {
-        *lock(&self.inner.allowed) = allowed;
-        *lock(&self.inner.busy) = busy;
+        *self.inner.allowed.lock_or_recover() = allowed;
+        *self.inner.busy.lock_or_recover() = busy;
     }
 
     pub fn reach(&self) -> &dyn Reach {
@@ -269,7 +263,7 @@ impl Spares {
 
     /// The device managed now, if its session is open.
     pub fn current(&self) -> Option<Managed> {
-        let session = lock(&self.inner.session);
+        let session = self.inner.session.lock_or_recover();
         let session = session.as_ref()?;
         session
             .device
@@ -286,7 +280,7 @@ impl Spares {
     /// The session with `target`: the one open, or a new one (which ends
     /// any other with `BYE`, so that device is free at once).
     pub fn open(&self, target: &SpareTarget) -> Result<Managed, OpenError> {
-        let mut session = lock(&self.inner.session);
+        let mut session = self.inner.session.lock_or_recover();
         if let Some(open) = session.as_mut()
             && open.target == *target
             && open.device.controller.ended().is_none()
@@ -301,7 +295,10 @@ impl Spares {
         if let Some(old) = session.take() {
             end(&self.inner, old);
         }
-        let lost = lock(&self.inner.lost)
+        let lost = self
+            .inner
+            .lost
+            .lock_or_recover()
             .clone()
             .filter(|(lost, _)| lost == target)
             .map(|(_, id)| id);
@@ -310,12 +307,12 @@ impl Spares {
             // Resumed, then cut short: the session goes on under its new
             // id, to go on with next time.
             Err(OpenError::Unfinished { session, error }) => {
-                *lock(&self.inner.lost) = Some((target.clone(), session));
+                *self.inner.lost.lock_or_recover() = Some((target.clone(), session));
                 return Err(*error);
             }
             Err(error) => return Err(error),
         };
-        *lock(&self.inner.lost) = None;
+        *self.inner.lost.lock_or_recover() = None;
         let hello = device.controller.hello();
         tracing::info!(
             "OSRP device {} ({}) on {}: a session to manage it",
@@ -346,9 +343,9 @@ fn reap(inner: &Weak<Inner>) {
         let Some(inner) = inner.upgrade() else {
             return;
         };
-        let allowed = lock(&inner.allowed).clone();
-        let busy = lock(&inner.busy).clone();
-        let mut session = lock(&inner.session);
+        let allowed = inner.allowed.lock_or_recover().clone();
+        let busy = inner.busy.lock_or_recover().clone();
+        let mut session = inner.session.lock_or_recover();
         let over = session.as_ref().is_some_and(|session| {
             session.device.controller.ended().is_some()
                 || (!busy() && (!allowed() || session.used.elapsed() >= IDLE))
@@ -370,7 +367,7 @@ fn end(inner: &Inner, session: Session) {
                 uid: controller.hello().uid,
                 session: id,
             };
-            *lock(&inner.lost) = Some((session.target.clone(), prior));
+            *inner.lost.lock_or_recover() = Some((session.target.clone(), prior));
         }
     } else {
         controller.close();
@@ -396,11 +393,15 @@ pub(crate) mod tests {
     impl FakeReach {
         fn find(&self, target: &SpareTarget) -> Result<Arc<Mutex<FakeState>>, OpenError> {
             let found = match target {
-                SpareTarget::Serial(port) => lock(&self.ports).get(port).cloned(),
-                SpareTarget::Tcp(OsrpTarget::Uid(uid)) => lock(&self.network).get(uid).cloned(),
-                SpareTarget::Tcp(OsrpTarget::Address { host, port }) => {
-                    lock(&self.network).get(&format!("{host}:{port}")).cloned()
+                SpareTarget::Serial(port) => self.ports.lock_or_recover().get(port).cloned(),
+                SpareTarget::Tcp(OsrpTarget::Uid(uid)) => {
+                    self.network.lock_or_recover().get(uid).cloned()
                 }
+                SpareTarget::Tcp(OsrpTarget::Address { host, port }) => self
+                    .network
+                    .lock_or_recover()
+                    .get(&format!("{host}:{port}"))
+                    .cloned(),
                 SpareTarget::Ble(_) => None,
             };
             found.ok_or(OpenError::NoAnswer)
@@ -409,11 +410,12 @@ pub(crate) mod tests {
 
     impl Reach for FakeReach {
         fn ports(&self) -> Vec<String> {
-            lock(&self.ports).keys().cloned().collect()
+            self.ports.lock_or_recover().keys().cloned().collect()
         }
 
         fn announced(&self) -> Vec<Announced> {
-            lock(&self.network)
+            self.network
+                .lock_or_recover()
                 .iter()
                 .map(|(uid, fake)| Announced {
                     uid: uid.clone(),
@@ -512,7 +514,10 @@ pub(crate) mod tests {
     fn a_session_is_kept_while_used_and_closed_when_a_run_begins_or_it_idles() {
         let reach = FakeReach::default();
         let fake = spare("5BA2");
-        lock(&reach.ports).insert("COM7".into(), fake.clone());
+        reach
+            .ports
+            .lock_or_recover()
+            .insert("COM7".into(), fake.clone());
         let spares = Spares::new(Arc::new(reach));
         let in_setup = Arc::new(AtomicBool::new(true));
         let allowed = in_setup.clone();
@@ -547,7 +552,10 @@ pub(crate) mod tests {
     fn a_session_whose_connection_broke_goes_on_rather_than_being_held() {
         let reach = FakeReach::default();
         let fake = spare("5BA2");
-        lock(&reach.ports).insert("COM7".into(), fake.clone());
+        reach
+            .ports
+            .lock_or_recover()
+            .insert("COM7".into(), fake.clone());
         let spares = Spares::new(Arc::new(reach));
         let target = SpareTarget::Serial("COM7".into());
         let first = spares.open(&target).unwrap();

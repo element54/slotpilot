@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::UNIX_EPOCH;
 
+use slotpilot_core::LockExt;
 use slotpilot_store::{Car, Database, DbError, Driver, Photos, Team};
 
 use crate::protocol::{CarRef, DriverRef, EntrantDto, EntrantInput, LaneEntry, TeamRef};
@@ -26,9 +27,7 @@ impl Roster {
 
     pub fn db(&self) -> MutexGuard<'_, Database> {
         // A panic while holding the lock leaves the database usable.
-        self.db
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.db.lock_or_recover()
     }
 
     pub fn photos(&self) -> &Photos {

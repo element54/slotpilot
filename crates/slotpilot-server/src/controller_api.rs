@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use slotpilot_cc_osrp::auth::Key;
 use slotpilot_cc_osrp::settings::{Kind, Setting};
 use slotpilot_cc_osrp::{OsrpController, RequestError, SettingsError, Transport, message};
+use slotpilot_core::LockExt;
 use slotpilot_store::{Database, OsrpTarget, Role};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
@@ -1095,10 +1096,7 @@ async fn set_name(
 
 /// The key kept for the device `uid`, if any.
 fn stored_key(state: &ControllerState, uid: &str) -> Result<Option<Key>, ApiError> {
-    let db = state
-        .db
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let db = state.db.lock_or_recover();
     let kept = db.device_key(uid).map_err(|error| {
         tracing::error!("{error}");
         ApiError::Code(ErrorCode::Internal)
@@ -1109,10 +1107,7 @@ fn stored_key(state: &ControllerState, uid: &str) -> Result<Option<Key>, ApiErro
 /// The keys the device `uid` may have: the kept one, then one on its way
 /// whose `KEY set` went unanswered.
 fn keys_of(state: &ControllerState, uid: &str) -> Result<Vec<Key>, ApiError> {
-    let db = state
-        .db
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let db = state.db.lock_or_recover();
     let internal = |error: slotpilot_store::DbError| {
         tracing::error!("{error}");
         ApiError::Code(ErrorCode::Internal)
@@ -1129,7 +1124,7 @@ fn keys_of(state: &ControllerState, uid: &str) -> Result<Vec<Key>, ApiError> {
 /// A key on its way that a command proved with it and answered `OK`
 /// showed to be the device's becomes the kept one.
 fn key_found(db: &Mutex<Database>, uid: &str, key: &Key) {
-    let db = db.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let db = db.lock_or_recover();
     let pending = db.pending_device_keys(uid).unwrap_or_default();
     if pending
         .iter()
@@ -1171,10 +1166,7 @@ fn with_keys<T>(
 
 fn keep_key(state: &ControllerState, uid: &str, key: &Key) -> Result<(), ApiError> {
     let now = unix_now();
-    let db = state
-        .db
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let db = state.db.lock_or_recover();
     db.set_device_key(uid, &key.to_hex(), now).map_err(|error| {
         tracing::error!("{error}");
         ApiError::Code(ErrorCode::Internal)
@@ -1268,10 +1260,7 @@ async fn set_key(
         // if the answer is lost, the device may have any of them, and the
         // next proof finds out which.
         {
-            let db = state
-                .db
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let db = state.db.lock_or_recover();
             db.add_pending_device_key(&uid, &new.to_hex(), unix_now())
                 .map_err(|error| {
                     tracing::error!("{error}");
@@ -1289,10 +1278,7 @@ async fn set_key(
                 break;
             }
         }
-        let db = state
-            .db
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let db = state.db.lock_or_recover();
         let stored = match &result {
             Ok(()) => db.confirm_device_key(&uid, &new.to_hex(), unix_now()),
             // Unknown whether it took it: both stay known.
@@ -1402,10 +1388,7 @@ async fn clear_key(
 }
 
 fn forget(state: &ControllerState, uid: &str) -> Result<(), ApiError> {
-    let db = state
-        .db
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let db = state.db.lock_or_recover();
     db.forget_device_key(uid)
         .and_then(|_| db.forget_pending_device_keys(uid))
         .map_err(|error| {

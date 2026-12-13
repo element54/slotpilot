@@ -26,6 +26,7 @@ use slotpilot_cc_legacy::{
 use slotpilot_cc_osrp::{Osrp, OsrpController};
 use slotpilot_cc_sim::Simulator;
 use slotpilot_cc_wiring::{InputEvent, Inputs, PinMode, PinSetup, Pull, Traffic, WiringConfig};
+use slotpilot_core::LockExt;
 
 use slotpilot_core::time::saturating_millis;
 
@@ -711,9 +712,7 @@ impl ConnectorTest {
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
-        self.inner
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.inner.lock_or_recover()
     }
 
     /// Starts a test of `spec`, logging raw bytes if `raw`.

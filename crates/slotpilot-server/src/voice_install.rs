@@ -18,12 +18,13 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use md5::{Digest, Md5};
 use serde::Serialize;
 use serde_json::Value;
+use slotpilot_core::LockExt;
 
 use slotpilot_store::AtomicFile;
 
@@ -308,7 +309,7 @@ struct Download {
 
 impl Download {
     fn status(&self) -> DownloadStatus {
-        let outcome = lock(&self.outcome).clone();
+        let outcome = self.outcome.lock_or_recover().clone();
         let (state, error, detail) = match outcome {
             None => (DownloadState::Running, None, None),
             Some(Ok(())) => (DownloadState::Done, None, None),
@@ -326,14 +327,8 @@ impl Download {
     }
 
     fn running(&self) -> bool {
-        lock(&self.outcome).is_none()
+        self.outcome.lock_or_recover().is_none()
     }
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Installs and removes Piper voices.
@@ -384,7 +379,7 @@ impl VoiceInstaller {
 
     /// The voices of the catalogue; read anew after an hour. Blocks.
     pub fn catalog(&self) -> Result<Arc<Vec<CatalogVoice>>, InstallError> {
-        let mut kept = lock(&self.inner.catalog);
+        let mut kept = self.inner.catalog.lock_or_recover();
         if let Some((read, voices)) = kept.as_ref()
             && read.elapsed() < CATALOG_KEPT
         {
@@ -428,7 +423,9 @@ impl VoiceInstaller {
 
     /// The download under way or the last one, if any.
     pub fn download_status(&self) -> Option<DownloadStatus> {
-        lock(&self.inner.download)
+        self.inner
+            .download
+            .lock_or_recover()
             .as_ref()
             .map(|download| download.status())
     }
@@ -443,7 +440,7 @@ impl VoiceInstaller {
             .cloned()
             .ok_or(InstallError::UnknownVoice)?;
         let download = {
-            let mut current = lock(&self.inner.download);
+            let mut current = self.inner.download.lock_or_recover();
             if current.as_ref().is_some_and(|download| download.running()) {
                 return Err(InstallError::DownloadRunning);
             }
@@ -472,7 +469,7 @@ impl VoiceInstaller {
                         tracing::warn!("voice {} not downloaded: {detail}", voice.id)
                     }
                 }
-                *lock(&thread.outcome) = Some(outcome);
+                *thread.outcome.lock_or_recover() = Some(outcome);
             })
             .map_err(InstallError::Io)?;
         Ok(download.status())
@@ -590,7 +587,10 @@ impl VoiceInstaller {
         if model_size > MAX_MODEL_BYTES || config.len() as u64 > MAX_CONFIG_BYTES {
             return Err(InstallError::TooLarge);
         }
-        if lock(&self.inner.download)
+        if self
+            .inner
+            .download
+            .lock_or_recover()
             .as_ref()
             .is_some_and(|download| download.running() && download.id == id)
         {
@@ -663,16 +663,18 @@ pub mod tests {
 
     impl Fetch for Arc<FakeFetch> {
         fn get(&self, url: &str) -> Result<Box<dyn Read + Send>, String> {
-            lock(&self.asked).push(url.to_owned());
-            let gate = lock(&self.gate).take();
+            self.asked.lock_or_recover().push(url.to_owned());
+            let gate = self.gate.lock_or_recover().take();
             if let Some((name, receiver)) = gate {
                 if url.ends_with(&name) {
                     receiver.recv().unwrap();
                 } else {
-                    *lock(&self.gate) = Some((name, receiver));
+                    *self.gate.lock_or_recover() = Some((name, receiver));
                 }
             }
-            let body = lock(&self.files)
+            let body = self
+                .files
+                .lock_or_recover()
                 .get(url)
                 .cloned()
                 .ok_or_else(|| format!("404 for {url}"))?;
@@ -708,7 +710,7 @@ pub mod tests {
         let fetch = Arc::new(FakeFetch::default());
         let id = "de_DE-thorsten-medium";
         let catalog = json!({ id: entry(id, "de", MODEL, CONFIG) });
-        let mut files = lock(&fetch.files);
+        let mut files = fetch.files.lock_or_recover();
         files.insert(
             format!("{BASE}voices.json"),
             catalog.to_string().into_bytes(),
@@ -773,7 +775,7 @@ pub mod tests {
         let (installer, _folder) = installer(fetch.clone());
         assert_eq!(installer.catalog().unwrap().len(), 1);
         assert_eq!(installer.catalog().unwrap().len(), 1);
-        assert_eq!(lock(&fetch.asked).len(), 1);
+        assert_eq!(fetch.asked.lock_or_recover().len(), 1);
     }
 
     #[test]
@@ -825,7 +827,10 @@ pub mod tests {
     fn a_damaged_download_leaves_nothing_behind() {
         let fetch = fake_fetch();
         let id = "de_DE-thorsten-medium";
-        lock(&fetch.files).insert(format!("{BASE}de/{id}/{id}.onnx"), b"other bytes!".to_vec());
+        fetch
+            .files
+            .lock_or_recover()
+            .insert(format!("{BASE}de/{id}/{id}.onnx"), b"other bytes!".to_vec());
         let (installer, folder) = installer(fetch);
         installer.start_download(id).unwrap();
         let status = wait_until_done(&installer);
@@ -840,7 +845,10 @@ pub mod tests {
     fn a_missing_file_fails_as_network() {
         let fetch = fake_fetch();
         let id = "de_DE-thorsten-medium";
-        lock(&fetch.files).remove(&format!("{BASE}de/{id}/{id}.onnx"));
+        fetch
+            .files
+            .lock_or_recover()
+            .remove(&format!("{BASE}de/{id}/{id}.onnx"));
         let (installer, _folder) = installer(fetch);
         installer.start_download(id).unwrap();
         let status = wait_until_done(&installer);
@@ -857,7 +865,7 @@ pub mod tests {
             Err(InstallError::UnknownVoice)
         ));
         let (release, gate) = mpsc::channel();
-        *lock(&fetch.gate) = Some((".onnx.json".into(), gate));
+        *fetch.gate.lock_or_recover() = Some((".onnx.json".into(), gate));
         installer.start_download("de_DE-thorsten-medium").unwrap();
         assert!(matches!(
             installer.start_download("de_DE-thorsten-medium"),

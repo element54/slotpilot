@@ -12,10 +12,11 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use slotpilot_core::LockExt;
 use slotpilot_store::write_atomic;
 
 use crate::speech::{Keep, Speech};
@@ -72,12 +73,6 @@ struct Inner {
     changed: Condvar,
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
 impl Preparer {
     /// Without a worker; `pass` does the work. The list is read from
     /// `data_dir`.
@@ -113,9 +108,9 @@ impl Preparer {
             .name("speech prepare".into())
             .spawn(move || {
                 loop {
-                    let generation = lock(&worker.inner.state).generation;
+                    let generation = worker.inner.state.lock_or_recover().generation;
                     worker.pass();
-                    let state = lock(&worker.inner.state);
+                    let state = worker.inner.state.lock_or_recover();
                     if state.generation == generation {
                         let _ = worker.inner.changed.wait_timeout(state, RECHECK);
                     }
@@ -131,7 +126,7 @@ impl Preparer {
         let mut seen = HashSet::new();
         items.retain(|item| seen.insert(item.clone()));
         items.truncate(MAX_PREPARED);
-        let mut state = lock(&self.inner.state);
+        let mut state = self.inner.state.lock_or_recover();
         if state.items == items {
             return Ok(false);
         }
@@ -145,7 +140,7 @@ impl Preparer {
 
     /// Switches the preparation on or off; off keeps what was prepared.
     pub fn set_enabled(&self, enabled: bool) {
-        let mut state = lock(&self.inner.state);
+        let mut state = self.inner.state.lock_or_recover();
         if state.enabled != enabled {
             state.enabled = enabled;
             state.status.enabled = enabled;
@@ -157,20 +152,20 @@ impl Preparer {
     /// Checks the prepared files again soon, e.g. after the cache was
     /// cleared or voices changed.
     pub fn wake(&self) {
-        let mut state = lock(&self.inner.state);
+        let mut state = self.inner.state.lock_or_recover();
         state.generation += 1;
         self.inner.changed.notify_all();
     }
 
     pub fn status(&self) -> PrepareStatus {
-        lock(&self.inner.state).status
+        self.inner.state.lock_or_recover().status
     }
 
     /// One round: deletes what is no longer wanted and prepares what is
     /// missing, stopping early if the list or the switch changes.
     pub fn pass(&self) {
         let (items, enabled, generation) = {
-            let state = lock(&self.inner.state);
+            let state = self.inner.state.lock_or_recover();
             (state.items.clone(), state.enabled, state.generation)
         };
         if !enabled {
@@ -226,11 +221,11 @@ impl Preparer {
     }
 
     fn outdated(&self, generation: u64) -> bool {
-        lock(&self.inner.state).generation != generation
+        self.inner.state.lock_or_recover().generation != generation
     }
 
     fn set_status(&self, generation: u64, total: usize, done: usize) {
-        let mut state = lock(&self.inner.state);
+        let mut state = self.inner.state.lock_or_recover();
         if state.generation == generation {
             state.status.total = total;
             state.status.done = done;
