@@ -129,7 +129,9 @@ export interface paths {
     };
     /**
      * Export the cars as CSV
-     * @description Role: race control.
+     * @description Every car, without images.
+     *
+     *     Role: race control.
      */
     get: operations['exportCarsCsv'];
     put?: never;
@@ -149,7 +151,7 @@ export interface paths {
     };
     /**
      * Export the cars as JSON
-     * @description Every car, as a `slotpilot.cars` file.
+     * @description Every car with its image, as a `slotpilot.cars` file.
      *
      *     Role: race control.
      */
@@ -201,9 +203,45 @@ export interface paths {
     post?: never;
     /**
      * Delete a car
-     * @description Role: race control.
+     * @description With its image; it leaves its lanes.
+     *
+     *     Role: race control.
      */
     delete: operations['deleteCar'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/cars/{id}/photo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A car's image
+     * @description For everyone, as drivers' photos. The address the car's `photo` gives
+     *     carries a version, so it may be cached.
+     *
+     *     Role: none.
+     */
+    get: operations['getCarPhoto'];
+    /**
+     * Replace a car's image
+     * @description The request body is the image, as for a driver's photo: JPEG, PNG, WebP
+     *     or SVG, up to 25 MiB, stored the same way.
+     *
+     *     Role: race control.
+     */
+    put: operations['uploadCarPhoto'];
+    post?: never;
+    /**
+     * Delete a car's image
+     * @description Role: race control.
+     */
+    delete: operations['deleteCarPhoto'];
     options?: never;
     head?: never;
     patch?: never;
@@ -2604,7 +2642,7 @@ export interface components {
       /** Format: int64 */
       files: number;
     };
-    /** @description A saved car. */
+    /** @description A car. */
     Car: {
       class: string | null;
       /** Format: int64 */
@@ -2612,6 +2650,8 @@ export interface components {
       maker: string | null;
       model: string | null;
       name: string;
+      /** @description Where the car's image is served, versioned; `None` without one. */
+      photo: string | null;
       /**
        * Format: int32
        * @description The denominator of 1:n.
@@ -2649,7 +2689,7 @@ export interface components {
     };
     /**
      * SlotPilot cars, format version 1
-     * @description Cars, to move them to another SlotPilot. Ids are not part of the file. On import, cars are matched by name, ignoring case and outer spaces. Texts are trimmed on import; empty optional texts count as not given.
+     * @description Cars with their images, to move them to another SlotPilot. Ids are not part of the file. On import, cars are matched by name, ignoring case and outer spaces. Texts are trimmed on import; empty optional texts count as not given.
      */
     CarsFile: {
       cars: components['schemas']['CarsFileCar'][];
@@ -2666,12 +2706,20 @@ export interface components {
       maker?: components['schemas']['CarsFileOptionalText'];
       model?: components['schemas']['CarsFileOptionalText'];
       name: components['schemas']['CarsFileName'];
+      photo?: null | components['schemas']['CarsFilePhoto'];
       /** @description The scale as the denominator of 1:n, e.g. 32 for 1:32. */
       scale?: number | null;
     };
     /** @description Not empty after trimming. */
     CarsFileName: string;
     CarsFileOptionalText: string | null;
+    /** @description The car's image: a JPEG, PNG, WebP or SVG image of at most 25 MiB, of the type named. An SVG image is stored with only its harmless parts (no scripts, event attributes, foreign objects or references outside the image); one that cannot be read as SVG is refused. */
+    CarsFilePhoto: {
+      /** @description The image, Base64-encoded (standard alphabet, with padding). */
+      data: string;
+      /** @enum {unknown} */
+      type: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/svg+xml';
+    };
     /**
      * @description Cars to import: the file and which clashing names to replace (each as
      *     in the file); other clashes are skipped. Names clash ignoring case and
@@ -6726,6 +6774,201 @@ export interface operations {
     requestBody?: never;
     responses: {
       /** @description Deleted */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such car (`unknown_car`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_car';
+          };
+        };
+      };
+    };
+  };
+  getCarPhoto: {
+    parameters: {
+      query?: {
+        /** @description The image's version, as the car's `photo` gives it; ignored */
+        v?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The car's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The image; an SVG image with a `Content-Security-Policy` that keeps it from running or loading anything */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'image/jpeg': unknown;
+          'image/png': unknown;
+          'image/svg+xml': unknown;
+          'image/webp': unknown;
+        };
+      };
+      /** @description No such car, or no image (`unknown_car`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_car';
+          };
+        };
+      };
+    };
+  };
+  uploadCarPhoto: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The car's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    /** @description The image */
+    requestBody?: {
+      content: {
+        'image/jpeg': unknown;
+        'image/png': unknown;
+        'image/svg+xml': unknown;
+        'image/webp': unknown;
+      };
+    };
+    responses: {
+      /** @description The car with the new image */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Car'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such car (`unknown_car`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_car';
+          };
+        };
+      };
+      /** @description Larger than 25 MiB (`photo_too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'photo_too_large';
+          };
+        };
+      };
+      /** @description No JPEG, PNG, WebP or SVG image the service can read (`unsupported_photo`), or an SVG image it cannot make safe (`invalid_svg`) */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unsupported_photo' | 'invalid_svg';
+          };
+        };
+      };
+    };
+  };
+  deleteCarPhoto: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The car's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted, or there was none */
       204: {
         headers: {
           [name: string]: unknown;

@@ -1520,7 +1520,8 @@ fn cars_sample() -> Value {
         "version": 1,
         "exported_at": "2026-12-06T18:30:00Z",
         "cars": [
-            {"name": "Porsche 911", "maker": "Carrera", "model": null, "scale": 32, "class": "GT3"},
+            {"name": "Porsche 911", "maker": "Carrera", "model": null, "scale": 32, "class": "GT3",
+             "photo": {"type": "image/png", "data": PNG_BASE64}},
             {"name": "BMW", "scale": null},
         ],
     })
@@ -1535,10 +1536,12 @@ fn written_drivers_and_cars_match_their_schemas() {
     let file = slotpilot_store::DriversFile::from_json(&drivers_sample().to_string()).unwrap();
     db.import_drivers(&file, &none, &photos).unwrap();
     let file = slotpilot_store::CarsFile::from_json(&cars_sample().to_string()).unwrap();
-    db.import_cars(&file, &none).unwrap();
+    db.import_cars(&file, &none, &photos.cars()).unwrap();
     let written = db.export_drivers(&photos, "2026-12-06T18:30:00Z").unwrap();
     drivers().agree(&serde_json::from_str(&written.to_json()).unwrap(), true);
-    let written = db.export_cars("2026-12-06T18:30:00Z").unwrap();
+    let written = db
+        .export_cars(&photos.cars(), "2026-12-06T18:30:00Z")
+        .unwrap();
     cars().agree(&serde_json::from_str(&written.to_json()).unwrap(), true);
 }
 
@@ -1586,6 +1589,15 @@ fn the_cars_schema_and_parser_agree() {
     kind.agree(&without(&base, "exported_at"), true);
     kind.agree(&set(&base, "cars", json!([])), true);
     kind.agree(&without(&base, "cars/1/scale"), true);
+    kind.agree(&set(&base, "cars/1/photo", json!(null)), true);
+    kind.agree(
+        &set(
+            &base,
+            "cars/1/photo",
+            json!({"type": "image/svg+xml", "data": SVG_BASE64}),
+        ),
+        true,
+    );
     for invalid in [
         set(&base, "format", json!("slotpilot.drivers")),
         set(&base, "version", json!(2)),
@@ -1598,6 +1610,10 @@ fn the_cars_schema_and_parser_agree() {
         set(&base, "cars/0/scale", json!(0)),
         set(&base, "cars/0/scale", json!(1001)),
         set(&base, "cars/0/colour", json!("red")),
+        set(&base, "cars/0/photo/type", json!("image/gif")),
+        set(&base, "cars/0/photo/data", json!("not base64!")),
+        without(&base, "cars/0/photo/data"),
+        set(&base, "cars/0/photo/extra", json!(1)),
     ] {
         kind.agree(&invalid, false);
     }

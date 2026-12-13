@@ -6,21 +6,24 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::UNIX_EPOCH;
 
 use slotpilot_core::LockExt;
-use slotpilot_store::{Car, Database, DbError, Driver, Photos, Team};
+use slotpilot_store::{Car, CarId, CarPhotos, Database, DbError, Driver, PhotoOwner, Photos, Team};
 
 use crate::protocol::{CarRef, DriverRef, EntrantDto, EntrantInput, LaneEntry, TeamRef};
 
-/// Shared access to drivers, cars, lane assignments and photos.
+/// Shared access to drivers, cars, lane assignments and photos (cars'
+/// images among them).
 #[derive(Clone)]
 pub struct Roster {
     db: Arc<Mutex<Database>>,
     photos: Arc<Photos>,
+    car_photos: Arc<CarPhotos>,
 }
 
 impl Roster {
     pub fn new(db: Arc<Mutex<Database>>, photos: Photos) -> Self {
         Self {
             db,
+            car_photos: Arc::new(photos.cars()),
             photos: Arc::new(photos),
         }
     }
@@ -34,6 +37,16 @@ impl Roster {
         &self.photos
     }
 
+    /// The cars' images.
+    pub fn car_photos(&self) -> &CarPhotos {
+        &self.car_photos
+    }
+
+    /// Where the car's image is served, versioned; `None` without one.
+    pub fn car_photo(&self, car: CarId) -> Option<String> {
+        photo_version(&self.car_photos, car).map(|v| car_photo_url(car.0, v))
+    }
+
     /// The driver as race views show them, with the address of their photo.
     pub fn driver_ref(&self, driver: &Driver) -> DriverRef {
         DriverRef {
@@ -41,33 +54,8 @@ impl Roster {
             name: driver.name.clone(),
             short_name: driver.short_name.clone(),
             spoken_name: driver.spoken_name.clone(),
-            photo: self
-                .photo_version(driver)
-                .map(|v| photo_url(driver.id.0, v)),
+            photo: photo_version(&self.photos, driver.id).map(|v| photo_url(driver.id.0, v)),
         }
-    }
-
-    /// When the driver's photo was last written, as its version; `None`
-    /// without a photo.
-    fn photo_version(&self, driver: &Driver) -> Option<u128> {
-        let file = match self.photos.find(driver.id) {
-            Ok(file) => file?,
-            Err(error) => {
-                tracing::warn!(
-                    "cannot look for the photo of driver {}: {error}",
-                    driver.id.0
-                );
-                return None;
-            }
-        };
-        let modified = std::fs::metadata(&file.path)
-            .and_then(|m| m.modified())
-            .ok();
-        Some(
-            modified
-                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                .map_or(0, |since| since.as_millis()),
-        )
     }
 
     /// The drivers and cars of `wanted`, as race views show them. Unknown
@@ -229,6 +217,35 @@ pub enum EntrantError {
     Db(String),
 }
 
+/// When the photo of `owner` was last written, as its version; `None`
+/// without a photo.
+fn photo_version<Id: PhotoOwner>(photos: &Photos<Id>, owner: Id) -> Option<u128> {
+    let file = match photos.find(owner) {
+        Ok(file) => file?,
+        Err(error) => {
+            tracing::warn!(
+                "cannot look for the photo {} in {}: {error}",
+                owner.photo_key(),
+                photos.folder().display()
+            );
+            return None;
+        }
+    };
+    let modified = std::fs::metadata(&file.path)
+        .and_then(|m| m.modified())
+        .ok();
+    Some(
+        modified
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .map_or(0, |since| since.as_millis()),
+    )
+}
+
+/// Where a car's image is served, versioned as a driver's photo.
+pub fn car_photo_url(car: i64, version: u128) -> String {
+    format!("/api/cars/{car}/photo?v={version}")
+}
+
 /// Where a driver's photo is served. The version changes with every new
 /// photo, so browsers don't show a cached old one.
 pub fn photo_url(driver: i64, version: u128) -> String {
@@ -294,6 +311,25 @@ pub mod tests {
                 spoken_name: None,
                 photo: None,
             }
+        );
+    }
+
+    #[test]
+    fn a_car_image_is_served_under_a_versioned_address() {
+        let (roster, _folder) = roster();
+        let car = roster
+            .db()
+            .create_car(&CarInput {
+                name: "GT3".into(),
+                ..CarInput::default()
+            })
+            .unwrap();
+        assert_eq!(roster.car_photo(car.id), None);
+        roster.car_photos().save(car.id, PNG).unwrap();
+        let image = roster.car_photo(car.id).unwrap();
+        assert!(
+            image.starts_with(&format!("/api/cars/{}/photo?v=", car.id.0)),
+            "{image}"
         );
     }
 

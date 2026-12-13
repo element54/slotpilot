@@ -46,6 +46,7 @@ const PUBLIC_READS: &[&str] = &[
     "/api/records",
     "/api/run",
     "/api/drivers/{id}/photo",
+    "/api/cars/{id}/photo",
     "/api/speech",
     "/api/speech/voices",
     "/api/qr",

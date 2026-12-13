@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SlotPilot cars, format version 1",
-  "description": "Cars, to move them to another SlotPilot. Ids are not part of the file. On import, cars are matched by name, ignoring case and outer spaces. Texts are trimmed on import; empty optional texts count as not given.",
+  "description": "Cars with their images, to move them to another SlotPilot. Ids are not part of the file. On import, cars are matched by name, ignoring case and outer spaces. Texts are trimmed on import; empty optional texts count as not given.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "version", "cars"],
@@ -29,7 +29,22 @@
           "description": "The scale as the denominator of 1:n, e.g. 32 for 1:32.",
           "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 1000 }, { "type": "null" }]
         },
-        "class": { "description": "Free text, e.g. GT3.", "$ref": "#/$defs/optional_text" }
+        "class": { "description": "Free text, e.g. GT3.", "$ref": "#/$defs/optional_text" },
+        "photo": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/photo" }] }
+      }
+    },
+    "photo": {
+      "description": "The car's image: a JPEG, PNG, WebP or SVG image of at most 25 MiB, of the type named. An SVG image is stored with only its harmless parts (no scripts, event attributes, foreign objects or references outside the image); one that cannot be read as SVG is refused.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "data"],
+      "properties": {
+        "type": { "enum": ["image/jpeg", "image/png", "image/webp", "image/svg+xml"] },
+        "data": {
+          "description": "The image, Base64-encoded (standard alphabet, with padding).",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]*={0,2}$"
+        }
       }
     }
   }

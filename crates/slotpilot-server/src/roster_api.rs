@@ -1,9 +1,9 @@
-//! The JSON HTTP API for drivers, teams, cars and driver photos under
-//! `/api/drivers`, `/api/teams` and `/api/cars`, for race control and
+//! The JSON HTTP API for drivers, teams, cars, driver photos and car images
+//! under `/api/drivers`, `/api/teams` and `/api/cars`, for race control and
 //! administrators,
 //! and their export and import, each kind on its own (a `slotpilot.drivers`
-//! file with photos or a `slotpilot.cars` file, or a CSV without photos).
-//! Photos are served to everyone, since race views show them without a
+//! or `slotpilot.cars` file with photos, or a CSV without photos).
+//! Photos and images are served to everyone, since race views show them without a
 //! login. `ui/src/lib/api.ts` mirrors it. After every change, the browsers
 //! get a new snapshot, so lanes show the new names at once.
 
@@ -57,6 +57,10 @@ pub(crate) fn routes() -> OpenApiRouter<RosterState> {
         .routes(routes!(update_team, delete_team))
         .routes(routes!(cars, create_car))
         .routes(routes!(update_car, delete_car))
+        .routes(
+            routes!(car_photo, upload_car_photo, delete_car_photo)
+                .layer(DefaultBodyLimit::max(MAX_PHOTO_BYTES + 1)),
+        )
         .routes(routes!(export_drivers_json))
         .routes(routes!(export_drivers_csv))
         // Room for many drivers with photos, Base64-encoded.
@@ -82,6 +86,26 @@ struct DriverDto {
     #[schema(required = true)]
     spoken_name: Option<String>,
     /// Where the photo is served, versioned; `None` without a photo.
+    #[schema(required = true)]
+    photo: Option<String>,
+}
+
+/// A car.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = Car)]
+struct CarDto {
+    id: i64,
+    name: String,
+    #[schema(required = true)]
+    maker: Option<String>,
+    #[schema(required = true)]
+    model: Option<String>,
+    /// The denominator of 1:n.
+    #[schema(required = true)]
+    scale: Option<u32>,
+    #[schema(required = true)]
+    class: Option<String>,
+    /// Where the car's image is served, versioned; `None` without one.
     #[schema(required = true)]
     photo: Option<String>,
 }
@@ -206,6 +230,26 @@ fn driver_dto(app: &App, driver: &Driver) -> DriverDto {
         spoken_name: driver.spoken_name.clone(),
         photo: shown.photo,
     }
+}
+
+fn car_dto(app: &App, car: Car) -> CarDto {
+    CarDto {
+        photo: app.roster().car_photo(car.id),
+        id: car.id.0,
+        name: car.name,
+        maker: car.maker,
+        model: car.model,
+        scale: car.scale,
+        class: car.class,
+    }
+}
+
+fn find_car(app: &App, id: CarId) -> Result<Car, ApiError> {
+    app.roster()
+        .db()
+        .car(id)
+        .map_err(|error| ApiError::Code(internal(error)))?
+        .ok_or(ApiError::Code(ErrorCode::UnknownCar))
 }
 
 fn find_driver(app: &App, id: DriverId) -> Result<Driver, ApiError> {
@@ -671,16 +715,21 @@ async fn delete_team(
     tag = "cars",
     operation_id = "listCars",
     extensions(("x-stability" = json!("stable"))),
-    responses((status = OK, description = "Every car", body = Vec<Car>), NeedsLogin)
+    responses((status = OK, description = "Every car", body = Vec<CarDto>), NeedsLogin)
 )]
-async fn cars(State(state): State<RosterState>, headers: HeaderMap) -> ApiResult<Json<Vec<Car>>> {
+async fn cars(
+    State(state): State<RosterState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Vec<CarDto>>> {
     staff(&state, &headers, Access::Read, |app| {
         let cars = app
             .roster()
             .db()
             .cars()
             .map_err(|error| ApiError::Code(internal(error)))?;
-        Ok(Json(cars))
+        Ok(Json(
+            cars.into_iter().map(|car| car_dto(app, car)).collect(),
+        ))
     })
     .await
 }
@@ -696,7 +745,7 @@ async fn cars(State(state): State<RosterState>, headers: HeaderMap) -> ApiResult
     extensions(("x-stability" = json!("stable"))),
     request_body = CarInput,
     responses(
-        (status = CREATED, description = "The new car", body = Car),
+        (status = CREATED, description = "The new car", body = CarDto),
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
                                               name (`empty_name`) or a scale out of range \
                                               (`invalid_scale`)"),
@@ -707,7 +756,7 @@ async fn create_car(
     State(state): State<RosterState>,
     headers: HeaderMap,
     body: Result<Json<CarInput>, JsonRejection>,
-) -> ApiResult<(StatusCode, Json<Car>)> {
+) -> ApiResult<(StatusCode, Json<CarDto>)> {
     let Json(body) = body?;
     staff(&state, &headers, Access::Change, move |app| {
         let car = app
@@ -715,7 +764,7 @@ async fn create_car(
             .db()
             .create_car(&body)
             .map_err(|e| record_error(e, ErrorCode::UnknownCar))?;
-        Ok((StatusCode::CREATED, Json(car)))
+        Ok((StatusCode::CREATED, Json(car_dto(app, car))))
     })
     .await
 }
@@ -732,7 +781,7 @@ async fn create_car(
     params(("id" = i64, Path, description = "The car's id")),
     request_body = CarInput,
     responses(
-        (status = OK, description = "The car as changed", body = Car),
+        (status = OK, description = "The car as changed", body = CarDto),
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
                                               name (`empty_name`) or a scale out of range \
                                               (`invalid_scale`)"),
@@ -745,7 +794,7 @@ async fn update_car(
     headers: HeaderMap,
     Path(id): Path<i64>,
     body: Result<Json<CarInput>, JsonRejection>,
-) -> ApiResult<Json<Car>> {
+) -> ApiResult<Json<CarDto>> {
     let Json(body) = body?;
     staff(&state, &headers, Access::Change, move |app| {
         let car = app
@@ -753,12 +802,14 @@ async fn update_car(
             .db()
             .update_car(CarId(id), &body)
             .map_err(|e| record_error(e, ErrorCode::UnknownCar))?;
-        Ok(Json(car))
+        Ok(Json(car_dto(app, car)))
     })
     .await
 }
 
 /// Delete a car
+///
+/// With its image; it leaves its lanes.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -780,10 +831,121 @@ async fn delete_car(
     Path(id): Path<i64>,
 ) -> ApiResult<StatusCode> {
     staff(&state, &headers, Access::Change, move |app| {
-        app.roster()
+        let roster = app.roster();
+        roster
             .db()
-            .delete_car(CarId(id))
+            .delete_car(CarId(id), roster.car_photos())
             .map_err(|e| record_error(e, ErrorCode::UnknownCar))?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+/// A car's image
+///
+/// For everyone, as drivers' photos. The address the car's `photo` gives
+/// carries a version, so it may be cached.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/cars/{id}/photo",
+    tag = "cars",
+    operation_id = "getCarPhoto",
+    extensions(("x-stability" = json!("stable"))),
+    params(
+        ("id" = i64, Path, description = "The car's id"),
+        ("v" = Option<String>, Query, description = "The image's version, as the car's \
+                                                     `photo` gives it; ignored"),
+    ),
+    responses(
+        (status = OK, description = "The image; an SVG image with a `Content-Security-Policy` \
+                                       that keeps it from running or loading anything",
+         content(("image/jpeg"), ("image/png"), ("image/webp"), ("image/svg+xml"))),
+        (status = NOT_FOUND, description = "No such car, or no image (`unknown_car`)"),
+    )
+)]
+async fn car_photo(State(state): State<RosterState>, Path(id): Path<i64>) -> Response {
+    let app = state.app.clone();
+    let photo =
+        tokio::task::spawn_blocking(move || app.roster().car_photos().read(CarId(id))).await;
+    photo_response(photo, ErrorCode::UnknownCar)
+}
+
+/// Replace a car's image
+///
+/// The request body is the image, as for a driver's photo: JPEG, PNG, WebP
+/// or SVG, up to 25 MiB, stored the same way.
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/cars/{id}/photo",
+    tag = "cars",
+    operation_id = "uploadCarPhoto",
+    extensions(("x-stability" = json!("stable"))),
+    params(("id" = i64, Path, description = "The car's id")),
+    request_body(
+        description = "The image",
+        content(("image/jpeg"), ("image/png"), ("image/webp"), ("image/svg+xml"))
+    ),
+    responses(
+        (status = OK, description = "The car with the new image", body = CarDto),
+        (status = NOT_FOUND, description = "No such car (`unknown_car`)"),
+        (status = PAYLOAD_TOO_LARGE, description = "Larger than 25 MiB (`photo_too_large`)"),
+        (status = UNSUPPORTED_MEDIA_TYPE, description = "No JPEG, PNG, WebP or SVG image the \
+                                                         service can read \
+                                                         (`unsupported_photo`), or an SVG \
+                                                         image it cannot make safe \
+                                                         (`invalid_svg`)"),
+        NeedsLogin,
+    )
+)]
+async fn upload_car_photo(
+    State(state): State<RosterState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Bytes, BytesRejection>,
+) -> ApiResult<Json<CarDto>> {
+    let body = photo_body(body)?;
+    staff(&state, &headers, Access::Change, move |app| {
+        let car = find_car(app, CarId(id))?;
+        app.roster()
+            .car_photos()
+            .save(car.id, &body)
+            .map_err(photo_error)?;
+        Ok(Json(car_dto(app, car)))
+    })
+    .await
+}
+
+/// Delete a car's image
+///
+/// Role: race control.
+#[utoipa::path(
+    delete,
+    path = "/api/cars/{id}/photo",
+    tag = "cars",
+    operation_id = "deleteCarPhoto",
+    extensions(("x-stability" = json!("stable"))),
+    params(("id" = i64, Path, description = "The car's id")),
+    responses(
+        (status = NO_CONTENT, description = "Deleted, or there was none"),
+        (status = NOT_FOUND, description = "No such car (`unknown_car`)"),
+        NeedsLogin,
+    )
+)]
+async fn delete_car_photo(
+    State(state): State<RosterState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    staff(&state, &headers, Access::Change, move |app| {
+        let car = find_car(app, CarId(id))?;
+        app.roster()
+            .car_photos()
+            .remove(car.id)
+            .map_err(|error| ApiError::Code(internal(error)))?;
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -826,8 +988,8 @@ fn download(kind: Kind, extension: &str, content_type: &'static str, body: Strin
     response
 }
 
-/// Every driver with their photo, or every car, as JSON (`csv`: false) or
-/// CSV.
+/// Every driver with their photo, or every car with its image, as JSON
+/// (`csv`: false) or CSV (without photos).
 fn export(app: &App, kind: Kind, csv: bool) -> Result<String, ApiError> {
     let roster = app.roster();
     let now = utc_timestamp(std::time::SystemTime::now());
@@ -839,14 +1001,14 @@ fn export(app: &App, kind: Kind, csv: bool) -> Result<String, ApiError> {
             if csv { file.to_csv() } else { file.to_json() }
         }
         Kind::Cars => {
-            let file = db.export_cars(&now).map_err(failed)?;
+            let file = db.export_cars(roster.car_photos(), &now).map_err(failed)?;
             if csv { file.to_csv() } else { file.to_json() }
         }
     })
 }
 
-/// Every driver with their photo, or every car, as a `slotpilot.drivers`
-/// or `slotpilot.cars` file.
+/// Every driver with their photo, or every car with its image, as a
+/// `slotpilot.drivers` or `slotpilot.cars` file.
 async fn export_json(
     State(state): State<RosterState>,
     headers: HeaderMap,
@@ -941,7 +1103,8 @@ async fn import(
             }
             Kind::Cars => {
                 let file = CarsFile::from_json(&json).map_err(refused)?;
-                db.import_cars(&file, &replace).map_err(failed)?
+                db.import_cars(&file, &replace, roster.car_photos())
+                    .map_err(failed)?
             }
         };
         Ok(Json(counts))
@@ -1025,7 +1188,7 @@ async fn import_drivers(
 
 /// Export the cars as JSON
 ///
-/// Every car, as a `slotpilot.cars` file.
+/// Every car with its image, as a `slotpilot.cars` file.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -1046,6 +1209,8 @@ async fn export_cars_json(state: State<RosterState>, headers: HeaderMap) -> ApiR
 }
 
 /// Export the cars as CSV
+///
+/// Every car, without images.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -1369,6 +1534,7 @@ mod tests {
         assert_eq!(reply.status, StatusCode::CREATED);
         let mut expected = car.clone();
         expected["id"] = json!(1);
+        expected["photo"] = json!(null);
         assert_eq!(reply.json(), expected);
 
         let reply = f
@@ -1377,7 +1543,7 @@ mod tests {
         assert_eq!(
             reply.json(),
             json!({"id": 1, "name": "BMW", "maker": null, "model": null, "scale": null,
-                   "class": null})
+                   "class": null, "photo": null})
         );
         assert_eq!(
             f.call(Method::GET, "/api/cars", None).await.json()[0]["name"],
@@ -1389,6 +1555,57 @@ mod tests {
             .call(Method::PUT, "/api/cars/1", Some(json!({"name": "X"})))
             .await;
         assert_eq!(reply.json(), json!({"error": "unknown_car"}));
+    }
+
+    #[tokio::test]
+    async fn car_images_are_uploaded_served_to_everyone_and_removed() {
+        let f = fixture();
+        f.call(Method::POST, "/api/cars", Some(json!({"name": "GT3"})))
+            .await;
+        let put = |path: &'static str, body: Vec<u8>| {
+            f.send(Method::PUT, path, true, "application/octet-stream", body)
+        };
+        let reply = put("/api/cars/1/photo", b"GIF89a".to_vec()).await;
+        assert_eq!(reply.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert_eq!(reply.json(), json!({"error": "unsupported_photo"}));
+        let reply = put("/api/cars/9/photo", PNG.to_vec()).await;
+        assert_eq!(reply.json(), json!({"error": "unknown_car"}));
+        let reply = put(
+            "/api/cars/1/photo",
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><foreignObject/><rect width="2"/></svg>"#
+                .to_vec(),
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let image = reply.json()["photo"].as_str().unwrap().to_owned();
+        assert!(image.starts_with("/api/cars/1/photo?v="), "{image}");
+        assert_eq!(
+            f.call(Method::GET, "/api/cars", None).await.json()[0]["photo"],
+            image.as_str()
+        );
+
+        // Shown without a login, as drivers' photos.
+        let reply = f.send(Method::GET, &image, false, "", Vec::new()).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.content_type.as_deref(), Some("image/svg+xml"));
+        assert!(reply.headers.contains_key(header::CONTENT_SECURITY_POLICY));
+        assert_eq!(
+            String::from_utf8(reply.bytes).unwrap(),
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"2\"/></svg>\n"
+        );
+
+        let reply = f.call(Method::DELETE, "/api/cars/1/photo", None).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+        let reply = f
+            .send(Method::GET, "/api/cars/1/photo", false, "", Vec::new())
+            .await;
+        assert_eq!(reply.json(), json!({"error": "unknown_car"}));
+
+        // Deleting the car takes its image along.
+        put("/api/cars/1/photo", PNG.to_vec()).await;
+        f.call(Method::DELETE, "/api/cars/1", None).await;
+        let folder = f.app.roster().car_photos().folder().to_owned();
+        assert_eq!(std::fs::read_dir(folder).unwrap().count(), 0);
     }
 
     #[tokio::test]
@@ -1561,6 +1778,18 @@ mod tests {
             )
             .await;
         assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        for method in [Method::PUT, Method::DELETE] {
+            let reply = f
+                .send(
+                    method,
+                    "/api/cars/1/photo",
+                    false,
+                    "image/png",
+                    PNG.to_vec(),
+                )
+                .await;
+            assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        }
     }
 
     #[tokio::test]
@@ -1616,6 +1845,14 @@ mod tests {
             Some(json!({"name": "GT3", "maker": "X", "scale": 32})),
         )
         .await;
+        f.send(
+            Method::PUT,
+            "/api/cars/1/photo",
+            true,
+            "image/png",
+            PNG.to_vec(),
+        )
+        .await;
 
         let reply = f.call(Method::GET, "/api/drivers/export.json", None).await;
         assert_eq!(reply.status, StatusCode::OK);
@@ -1630,6 +1867,7 @@ mod tests {
         assert_eq!(cars_file["format"], "slotpilot.cars");
         assert_eq!(cars_file.get("drivers"), None);
         assert_eq!(cars_file["cars"][0]["maker"], "X");
+        assert_eq!(cars_file["cars"][0]["photo"]["type"], "image/png");
 
         let reply = f.call(Method::GET, "/api/drivers/export.csv", None).await;
         assert_eq!(
@@ -1668,6 +1906,7 @@ mod tests {
         assert!(drivers[0]["photo"].is_string());
         let cars = other.call(Method::GET, "/api/cars", None).await.json();
         assert_eq!(cars[0]["name"], "GT3");
+        assert!(cars[0]["photo"].is_string());
     }
 
     #[tokio::test]

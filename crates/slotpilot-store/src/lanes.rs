@@ -300,7 +300,8 @@ mod tests {
             .unwrap();
 
         db.delete_driver(anna, &Photos::new(dir.path())).unwrap();
-        db.delete_car(blue).unwrap();
+        db.delete_car(blue, &Photos::new(dir.path()).cars())
+            .unwrap();
 
         let lanes = db.lane_assignments().unwrap();
         assert_eq!(lanes[0], assigned(None, Some(red)));

@@ -4,6 +4,7 @@ use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, DbError};
+use crate::photos::CarPhotos;
 use crate::record::{Invalid, RecordError, optional_text, required_name};
 use crate::scale::valid_scale;
 
@@ -13,21 +14,15 @@ use crate::scale::valid_scale;
 #[serde(transparent)]
 pub struct CarId(pub i64);
 
-/// A saved car.
+/// A saved car. Its image is a file kept by [`CarPhotos`].
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Car {
-    #[cfg_attr(feature = "openapi", schema(value_type = i64))]
     pub id: CarId,
     pub name: String,
-    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub maker: Option<String>,
-    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub model: Option<String>,
     /// The denominator of 1:n.
-    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub scale: Option<u32>,
-    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub class: Option<String>,
 }
 
@@ -167,15 +162,15 @@ impl Database {
         Ok(input.with_id(id))
     }
 
-    /// Deletes the car and takes it off any lane.
-    pub fn delete_car(&self, id: CarId) -> Result<(), RecordError> {
-        if self
-            .conn()
-            .execute("DELETE FROM cars WHERE id = ?1", [id.0])?
-            == 0
-        {
+    /// Deletes the car and its image, and takes it off any lane. If the
+    /// image cannot be deleted, the car is kept.
+    pub fn delete_car(&self, id: CarId, photos: &CarPhotos) -> Result<(), RecordError> {
+        if self.car(id)?.is_none() {
             return Err(RecordError::NotFound);
         }
+        photos.remove(id).map_err(RecordError::Io)?;
+        self.conn()
+            .execute("DELETE FROM cars WHERE id = ?1", [id.0])?;
         Ok(())
     }
 }
@@ -183,6 +178,22 @@ impl Database {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::photos::Photos;
+
+    #[test]
+    fn deleting_a_car_removes_it_and_its_image() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos = Photos::new(dir.path()).cars();
+        let db = Database::open_in_memory().unwrap();
+        let car = db.create_car(&named("Blue")).unwrap();
+        let other = db.create_car(&named("Green")).unwrap();
+        let png = crate::photos::tests::png();
+        photos.save(car.id, &png).unwrap();
+        photos.save(other.id, &png).unwrap();
+        db.delete_car(car.id, &photos).unwrap();
+        assert!(photos.find(car.id).unwrap().is_none());
+        assert!(photos.find(other.id).unwrap().is_some());
+    }
 
     fn named(name: &str) -> CarInput {
         CarInput {
@@ -299,15 +310,18 @@ mod tests {
         assert_eq!(db.car(CarId(9)).unwrap(), None);
         let update = db.update_car(CarId(9), &named("Blue"));
         assert!(matches!(update, Err(RecordError::NotFound)), "{update:?}");
-        let delete = db.delete_car(CarId(9));
+        let dir = tempfile::tempdir().unwrap();
+        let delete = db.delete_car(CarId(9), &Photos::new(dir.path()).cars());
         assert!(matches!(delete, Err(RecordError::NotFound)), "{delete:?}");
     }
 
     #[test]
     fn a_deleted_car_is_gone_and_its_id_not_reused() {
         let db = Database::open_in_memory().unwrap();
+        let dir = tempfile::tempdir().unwrap();
         let car = db.create_car(&named("Blue")).unwrap();
-        db.delete_car(car.id).unwrap();
+        db.delete_car(car.id, &Photos::new(dir.path()).cars())
+            .unwrap();
         assert_eq!(db.car(car.id).unwrap(), None);
         let next = db.create_car(&named("Green")).unwrap();
         assert_ne!(next.id, car.id);

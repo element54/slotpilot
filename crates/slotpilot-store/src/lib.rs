@@ -88,7 +88,7 @@ pub use results::{
 };
 pub use roster_file::{
     CARS_FORMAT, CarsFile, DRIVERS_FORMAT, DriversFile, ImportCounts, ImportError, ROSTER_VERSION,
-    Replace, RosterDriver, RosterFileError, RosterPhoto, same_name,
+    Replace, RosterCar, RosterDriver, RosterFileError, RosterPhoto, same_name,
 };
 pub use scale::{SCALES, valid_scale};
 pub use settings::{BrowserStart, SpeechOutput, SpeechSettings};

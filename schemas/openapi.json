@@ -934,7 +934,7 @@
         "type": "object"
       },
       "Car": {
-        "description": "A saved car.",
+        "description": "A car.",
         "properties": {
           "class": {
             "type": [
@@ -961,6 +961,13 @@
           "name": {
             "type": "string"
           },
+          "photo": {
+            "description": "Where the car's image is served, versioned; `None` without one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "scale": {
             "description": "The denominator of 1:n.",
             "format": "int32",
@@ -977,7 +984,8 @@
           "maker",
           "model",
           "scale",
-          "class"
+          "class",
+          "photo"
         ],
         "type": "object"
       },
@@ -1053,7 +1061,7 @@
       },
       "CarsFile": {
         "additionalProperties": false,
-        "description": "Cars, to move them to another SlotPilot. Ids are not part of the file. On import, cars are matched by name, ignoring case and outer spaces. Texts are trimmed on import; empty optional texts count as not given.",
+        "description": "Cars with their images, to move them to another SlotPilot. Ids are not part of the file. On import, cars are matched by name, ignoring case and outer spaces. Texts are trimmed on import; empty optional texts count as not given.",
         "properties": {
           "cars": {
             "items": {
@@ -1099,6 +1107,16 @@
           "name": {
             "$ref": "#/components/schemas/CarsFileName"
           },
+          "photo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CarsFilePhoto"
+              }
+            ]
+          },
           "scale": {
             "description": "The scale as the denominator of 1:n, e.g. 32 for 1:32.",
             "oneOf": [
@@ -1128,6 +1146,30 @@
           "string",
           "null"
         ]
+      },
+      "CarsFilePhoto": {
+        "additionalProperties": false,
+        "description": "The car's image: a JPEG, PNG, WebP or SVG image of at most 25 MiB, of the type named. An SVG image is stored with only its harmless parts (no scripts, event attributes, foreign objects or references outside the image); one that cannot be read as SVG is refused.",
+        "properties": {
+          "data": {
+            "description": "The image, Base64-encoded (standard alphabet, with padding).",
+            "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "image/svg+xml"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "type": "object"
       },
       "CarsImport": {
         "description": "Cars to import: the file and which clashing names to replace (each as\nin the file); other clashes are skipped. Names clash ignoring case and\nouter spaces.",
@@ -11174,7 +11216,7 @@
     },
     "/api/cars/export.csv": {
       "get": {
-        "description": "Role: race control.",
+        "description": "Every car, without images.\n\nRole: race control.",
         "operationId": "exportCarsCsv",
         "responses": {
           "200": {
@@ -11263,7 +11305,7 @@
     },
     "/api/cars/export.json": {
       "get": {
-        "description": "Every car, as a `slotpilot.cars` file.\n\nRole: race control.",
+        "description": "Every car with its image, as a `slotpilot.cars` file.\n\nRole: race control.",
         "operationId": "exportCarsJson",
         "responses": {
           "200": {
@@ -11469,7 +11511,7 @@
     },
     "/api/cars/{id}": {
       "delete": {
-        "description": "Role: race control.",
+        "description": "With its image; it leaves its lanes.\n\nRole: race control.",
         "operationId": "deleteCar",
         "parameters": [
           {
@@ -11725,6 +11767,359 @@
           }
         ],
         "summary": "Change a car",
+        "tags": [
+          "cars"
+        ],
+        "x-stability": "stable"
+      }
+    },
+    "/api/cars/{id}/photo": {
+      "delete": {
+        "description": "Role: race control.",
+        "operationId": "deleteCarPhoto",
+        "parameters": [
+          {
+            "description": "The car's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted, or there was none"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_car"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such car (`unknown_car`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete a car's image",
+        "tags": [
+          "cars"
+        ],
+        "x-stability": "stable"
+      },
+      "get": {
+        "description": "For everyone, as drivers' photos. The address the car's `photo` gives\ncarries a version, so it may be cached.\n\nRole: none.",
+        "operationId": "getCarPhoto",
+        "parameters": [
+          {
+            "description": "The car's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The image's version, as the car's `photo` gives it; ignored",
+            "in": "query",
+            "name": "v",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {},
+              "image/png": {},
+              "image/svg+xml": {},
+              "image/webp": {}
+            },
+            "description": "The image; an SVG image with a `Content-Security-Policy` that keeps it from running or loading anything"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_car"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such car, or no image (`unknown_car`)"
+          }
+        },
+        "summary": "A car's image",
+        "tags": [
+          "cars"
+        ],
+        "x-stability": "stable"
+      },
+      "put": {
+        "description": "The request body is the image, as for a driver's photo: JPEG, PNG, WebP\nor SVG, up to 25 MiB, stored the same way.\n\nRole: race control.",
+        "operationId": "uploadCarPhoto",
+        "parameters": [
+          {
+            "description": "The car's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "image/jpeg": {},
+            "image/png": {},
+            "image/svg+xml": {},
+            "image/webp": {}
+          },
+          "description": "The image"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Car"
+                }
+              }
+            },
+            "description": "The car with the new image"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_car"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such car (`unknown_car`)"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "photo_too_large"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Larger than 25 MiB (`photo_too_large`)"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unsupported_photo",
+                            "invalid_svg"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No JPEG, PNG, WebP or SVG image the service can read (`unsupported_photo`), or an SVG image it cannot make safe (`invalid_svg`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Replace a car's image",
         "tags": [
           "cars"
         ],

@@ -1,6 +1,6 @@
 //! Drivers and cars as files, to move them to another SlotPilot. Each kind
-//! has a format of its own: `slotpilot.drivers`, JSON with the photos
-//! embedded, and `slotpilot.cars` (described by
+//! has a format of its own: `slotpilot.drivers` and `slotpilot.cars`, JSON
+//! with the photos (a car's image) embedded (described by
 //! `schemas/slotpilot.drivers.v1.schema.json` and
 //! `schemas/slotpilot.cars.v1.schema.json`), plus a CSV each without
 //! photos for spreadsheets. Ids are not part of them: they mean nothing
@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use crate::cars::CarInput;
 use crate::db::{Database, DbError};
 use crate::drivers::{DriverId, DriverInput};
-use crate::photos::{ImageType, MAX_PHOTO_BYTES, Photos};
+use crate::photos::{CarPhotos, ImageType, MAX_PHOTO_BYTES, PhotoOwner, Photos};
 use crate::record::RecordError;
 
 /// The `format` of a drivers file.
@@ -52,7 +52,7 @@ pub struct CarsFile {
     /// When the file was written, in UTC.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exported_at: Option<String>,
-    pub cars: Vec<CarInput>,
+    pub cars: Vec<RosterCar>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,7 +66,24 @@ pub struct RosterDriver {
     pub photo: Option<RosterPhoto>,
 }
 
-/// A photo embedded in a drivers file.
+/// A car in a cars file: its fields as entered, and its image.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RosterCar {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maker: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub class: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<RosterPhoto>,
+}
+
+/// A photo embedded in a drivers or cars file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RosterPhoto {
@@ -193,6 +210,27 @@ impl RosterDriver {
     }
 }
 
+impl RosterCar {
+    pub fn input(&self) -> CarInput {
+        CarInput {
+            name: self.name.clone(),
+            maker: self.maker.clone(),
+            model: self.model.clone(),
+            scale: self.scale,
+            class: self.class.clone(),
+        }
+    }
+
+    /// Checks the car as if entered, and its image.
+    fn check(&self) -> Result<(), String> {
+        self.input().checked().map_err(|error| error.to_string())?;
+        if let Some(photo) = &self.photo {
+            photo.bytes()?;
+        }
+        Ok(())
+    }
+}
+
 /// Reads a file of `format`: the format and version are checked first, so
 /// a newer file is told apart from a broken one.
 fn read_file<T: DeserializeOwned>(json: &str, format: &str) -> Result<T, RosterFileError> {
@@ -249,12 +287,10 @@ impl DriversFile {
 }
 
 impl CarsFile {
-    /// Reads a cars file and checks every car.
+    /// Reads a cars file and checks every car and image.
     pub fn from_json(json: &str) -> Result<Self, RosterFileError> {
         let file: CarsFile = read_file(json, CARS_FORMAT)?;
-        check_entries(&file.cars, |car| {
-            car.checked().map(drop).map_err(|error| error.to_string())
-        })?;
+        check_entries(&file.cars, RosterCar::check)?;
         Ok(file)
     }
 
@@ -262,8 +298,8 @@ impl CarsFile {
         serde_json::to_string_pretty(self).expect("cars serialize")
     }
 
-    /// The cars as CSV for spreadsheets: a header row, then one row per
-    /// car.
+    /// The cars as CSV for spreadsheets, without images: a header row,
+    /// then one row per car.
     pub fn to_csv(&self) -> String {
         let text = |value: &Option<String>| value.clone().unwrap_or_default();
         let mut csv = crate::results::csv_row(
@@ -286,7 +322,7 @@ impl CarsFile {
 #[derive(Debug)]
 pub enum ImportError {
     Record(RecordError),
-    /// A driver's photo is not a usable image.
+    /// A driver's photo or a car's image is not a usable image.
     Photo(String),
 }
 
@@ -347,9 +383,27 @@ impl Database {
         })
     }
 
-    /// Every car, as a cars file.
-    pub fn export_cars(&self, exported_at: &str) -> Result<CarsFile, RecordError> {
-        let cars = self.cars()?.into_iter().map(CarInput::from).collect();
+    /// Every car with its image, as a cars file.
+    pub fn export_cars(
+        &self,
+        photos: &CarPhotos,
+        exported_at: &str,
+    ) -> Result<CarsFile, RecordError> {
+        let mut cars = Vec::new();
+        for car in self.cars()? {
+            let photo = photos
+                .read(car.id)
+                .map_err(RecordError::Io)?
+                .map(|photo| RosterPhoto::new(photo.image_type, &photo.bytes));
+            cars.push(RosterCar {
+                name: car.name,
+                maker: car.maker,
+                model: car.model,
+                scale: car.scale,
+                class: car.class,
+                photo,
+            });
+        }
         Ok(CarsFile {
             format: CARS_FORMAT.to_owned(),
             version: ROSTER_VERSION,
@@ -401,49 +455,77 @@ impl Database {
             new_photos.push((id, photo));
         }
         tx.commit()?;
-        for (id, photo) in new_photos {
-            let saved = match photo {
-                Some(bytes) => photos.save(id, &bytes).map(drop),
-                None => photos.remove(id).map_err(crate::PhotoError::Io),
-            };
-            if let Err(error) = saved {
-                tracing::error!("cannot write the photo of driver {}: {error}", id.0);
-            }
-        }
+        write_photos(photos, new_photos, "driver");
         Ok(counts)
     }
 
     /// Adds the cars of `file`, checked by [`CarsFile::from_json`]. One
     /// whose name exists already is replaced if `replace` names it, else
-    /// skipped. The database changes all at once or not at all.
+    /// skipped. A replaced car gets the image of the file, or none. The
+    /// database changes all at once or not at all; images are written
+    /// afterwards.
     pub fn import_cars(
         &self,
         file: &CarsFile,
         replace: &Replace,
+        photos: &CarPhotos,
     ) -> Result<ImportCounts, ImportError> {
         let mut counts = ImportCounts::default();
+        let mut new_photos = Vec::new();
         let tx = self.conn().unchecked_transaction()?;
         for car in &file.cars {
+            let input = car.input();
+            let photo = match &car.photo {
+                Some(photo) => Some(photo.bytes().map_err(ImportError::Photo)?),
+                None => None,
+            };
             let existing = self
                 .cars()?
                 .into_iter()
                 .filter(|known| same_name(&known.name, &car.name))
                 .map(|known| known.id)
                 .min();
-            match existing {
+            let id = match existing {
                 Some(id) if replace.contains(&car.name) => {
-                    self.update_car(id, car)?;
+                    self.update_car(id, &input)?;
                     counts.replaced += 1;
+                    id
                 }
-                Some(_) => counts.skipped += 1,
+                Some(_) => {
+                    counts.skipped += 1;
+                    continue;
+                }
                 None => {
-                    self.create_car(car)?;
                     counts.created += 1;
+                    self.create_car(&input)?.id
                 }
-            }
+            };
+            new_photos.push((id, photo));
         }
         tx.commit()?;
+        write_photos(photos, new_photos, "car");
         Ok(counts)
+    }
+}
+
+/// Writes the photos of an import (`None`: removes one); a photo that
+/// cannot be written is logged, since the records are in already.
+fn write_photos<Id: PhotoOwner>(
+    photos: &Photos<Id>,
+    new_photos: Vec<(Id, Option<Vec<u8>>)>,
+    owner: &str,
+) {
+    for (id, photo) in new_photos {
+        let saved = match photo {
+            Some(bytes) => photos.save(id, &bytes).map(drop),
+            None => photos.remove(id).map_err(crate::PhotoError::Io),
+        };
+        if let Err(error) = saved {
+            tracing::error!(
+                "cannot write the photo of {owner} {}: {error}",
+                id.photo_key()
+            );
+        }
     }
 }
 
@@ -482,7 +564,8 @@ mod tests {
             .unwrap();
         db.create_driver(&driver("Bert", "BER")).unwrap();
         photos.save(anna.id, &png()).unwrap();
-        db.create_car(&car("Porsche 911", Some("Carrera"))).unwrap();
+        let porsche = db.create_car(&car("Porsche 911", Some("Carrera"))).unwrap();
+        photos.cars().save(porsche.id, &png()).unwrap();
         (folder, photos, db)
     }
 
@@ -517,12 +600,17 @@ mod tests {
     }
 
     #[test]
-    fn a_cars_export_holds_every_car() {
-        let (_folder, _photos, db) = sample();
-        let file = db.export_cars("2026-12-06T18:30:00Z").unwrap();
+    fn a_cars_export_holds_every_car_with_its_image() {
+        let (_folder, photos, db) = sample();
+        let file = db
+            .export_cars(&photos.cars(), "2026-12-06T18:30:00Z")
+            .unwrap();
         assert_eq!(file.format, "slotpilot.cars");
         assert_eq!(file.cars.len(), 1);
         assert_eq!(file.cars[0].maker.as_deref(), Some("Carrera"));
+        let image = file.cars[0].photo.as_ref().unwrap();
+        assert_eq!(image.mime, "image/png");
+        assert_eq!(image.bytes().unwrap(), png());
         assert_eq!(CarsFile::from_json(&file.to_json()).unwrap(), file);
     }
 
@@ -538,7 +626,7 @@ mod tests {
                 "Bert,BER,",
             ]
         );
-        let cars = db.export_cars("x").unwrap();
+        let cars = db.export_cars(&photos.cars(), "x").unwrap();
         assert_eq!(
             lines(cars.to_csv()),
             ["name,maker,model,scale,class", "Porsche 911,Carrera,,,"]
@@ -634,6 +722,14 @@ mod tests {
             json!({"type": "image/png", "data": BASE64.encode(SVG)}),
             json!({"type": "image/svg+xml", "data": BASE64.encode(b"<svg>")}),
         ] {
+            let json = cars_json(json!([{"name": "GT3", "photo": photo}]));
+            assert!(
+                matches!(
+                    CarsFile::from_json(&json),
+                    Err(RosterFileError::Entry(0, _))
+                ),
+                "{photo}"
+            );
             let json = drivers_json(json!([{"name": "Anna", "short_name": "ANN", "photo": photo}]));
             assert!(
                 matches!(
@@ -683,7 +779,7 @@ mod tests {
     fn importing_into_an_empty_database_creates_everything_with_photos() {
         let (_folder, photos, db) = sample();
         let drivers = db.export_drivers(&photos, "x").unwrap();
-        let cars = db.export_cars("x").unwrap();
+        let cars = db.export_cars(&photos.cars(), "x").unwrap();
         let target_folder = tempfile::tempdir().unwrap();
         let target_photos = Photos::new(target_folder.path());
         let target = Database::open_in_memory().unwrap();
@@ -691,7 +787,9 @@ mod tests {
             .import_drivers(&drivers, &Replace::default(), &target_photos)
             .unwrap();
         assert_eq!(counts.created, 2);
-        let counts = target.import_cars(&cars, &Replace::default()).unwrap();
+        let counts = target
+            .import_cars(&cars, &Replace::default(), &target_photos.cars())
+            .unwrap();
         assert_eq!(counts.created, 1);
         let names: Vec<_> = target
             .drivers()
@@ -704,6 +802,11 @@ mod tests {
         assert_eq!(cars, ["Porsche 911"]);
         let anna = &target.drivers().unwrap()[0];
         assert_eq!(target_photos.read(anna.id).unwrap().unwrap().bytes, png());
+        let porsche = target.cars().unwrap()[0].id;
+        assert_eq!(
+            target_photos.cars().read(porsche).unwrap().unwrap().bytes,
+            png()
+        );
     }
 
     #[test]
@@ -742,14 +845,15 @@ mod tests {
 
     #[test]
     fn clashing_cars_are_skipped_unless_replaced() {
-        let (_folder, _photos, db) = sample();
+        let (_folder, photos, db) = sample();
+        let photos = photos.cars();
         let file = CarsFile::from_json(&cars_json(json!([
             {"name": "porsche 911", "maker": "Other"},
             {"name": "BMW"},
         ])))
         .unwrap();
         let counts = db
-            .import_cars(&file, &Replace::new(["Porsche 911"]))
+            .import_cars(&file, &Replace::new(["Porsche 911"]), &photos)
             .unwrap();
         assert_eq!(
             counts,
@@ -766,7 +870,11 @@ mod tests {
             .find(|c| same_name(&c.name, "Porsche 911"))
             .unwrap();
         assert_eq!(porsche.maker.as_deref(), Some("Other"));
-        let counts = db.import_cars(&file, &Replace::default()).unwrap();
+        assert!(
+            photos.find(porsche.id).unwrap().is_none(),
+            "the file had no image"
+        );
+        let counts = db.import_cars(&file, &Replace::default(), &photos).unwrap();
         assert_eq!(counts.skipped, 2);
     }
 }
