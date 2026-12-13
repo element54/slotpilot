@@ -25,7 +25,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use slotpilot_cc::{Connection, Controller, ControllerInfo, Io, Lights, PinName, TrackEvent};
+use slotpilot_cc::{
+    BestSample, ClockSample, Connection, Controller, ControllerInfo, Io, Lights, PinName,
+    TrackEvent,
+};
 use slotpilot_cc_wiring::clock::ControllerClock;
 use slotpilot_cc_wiring::serial;
 use slotpilot_cc_wiring::tracker::{Sample, Tracker};
@@ -72,6 +75,9 @@ pub struct Timing {
     pub silence: Duration,
     /// How long without sending before a `PING`.
     pub keepalive: Duration,
+    /// How long after a `PING` another goes out, also while other lines
+    /// keep the session, so its answer gives a clock sample.
+    pub clock_sample: Duration,
     /// How long an output held by a link stays held while the race still
     /// wants it on, e.g. after chaos in setup, which pauses nothing.
     pub release_after: Duration,
@@ -91,6 +97,7 @@ impl Default for Timing {
             startup_timeout: Duration::from_secs(5),
             silence: Duration::from_millis(1_500),
             keepalive: Duration::from_millis(500),
+            clock_sample: Duration::from_secs(1),
             release_after: Duration::from_secs(1),
             resume_within: Duration::from_secs(5),
             watchdog: Duration::from_millis(u64::from(DEFAULT_WATCHDOG_MS)),
@@ -608,6 +615,7 @@ where
             settings: None,
             transport: None,
         }),
+        samples: BestSample::new(),
     });
     let max_pin = |pick: fn(&Pin) -> bool| {
         pins.iter()
@@ -672,6 +680,8 @@ where
         link_levels,
         held: BTreeMap::new(),
         taken,
+        last_ping: None,
+        read_at: Instant::now(),
     };
     forward(first, &worker.config, &passes, &inputs);
     thread::Builder::new()
@@ -1330,6 +1340,8 @@ impl<P: Read + Write> Wire<P> {
 /// What the controller handle and the reader thread share.
 struct Shared {
     state: Mutex<State>,
+    /// The narrowest clock sample since the service last took one.
+    samples: BestSample,
 }
 
 struct State {
@@ -1497,6 +1509,12 @@ impl Controller for OsrpController {
 
     fn info(&self) -> ControllerInfo {
         self.info.clone()
+    }
+
+    /// The narrowest `PING` since the last call: sent at least once a
+    /// second, answered with the device time when it read the command.
+    fn clock_sample(&self) -> Option<ClockSample> {
+        self.shared.samples.take()
     }
 }
 
@@ -2133,6 +2151,8 @@ struct Pending {
     /// `APPLY`): sent again each second until then, not given up after
     /// `tries`.
     patient_until: Option<Instant>,
+    /// For a `PING` sent once only, when: its answer is a clock sample.
+    ping_sent: Option<Instant>,
 }
 
 /// The reader thread's state.
@@ -2183,6 +2203,10 @@ struct Worker<P> {
     held: BTreeMap<u8, Hold>,
     /// Hears the number of every event taken in, for tests.
     taken: Option<Sender<u32>>,
+    /// When the last `PING` went out, if one has.
+    last_ping: Option<Instant>,
+    /// When the lines being taken in were read.
+    read_at: Instant,
 }
 
 /// An output held by a link.
@@ -2322,6 +2346,9 @@ impl<P: Read + Write> Worker<P> {
                 Ok(read) => lines.extend(read),
                 Err(e) => return Ended::from(e).into(),
             }
+            // Lines of the backlog were read before: for them it is late,
+            // which only widens a clock sample.
+            self.read_at = Instant::now();
             for line in lines {
                 match line.map(FromDevice::from_line) {
                     Ok(Ok(message)) => {
@@ -2533,6 +2560,9 @@ impl<P: Read + Write> Worker<P> {
                     }
                     Reply::Ok(fields) => {
                         let pending = self.pending.take()?;
+                        if let Some(sent) = pending.ping_sent {
+                            self.clock_sampled(sent, &fields);
+                        }
                         if let Some(outputs) = &pending.outputs {
                             let mut state = self.shared.lock();
                             // The first OUT answered OK ends the safe state.
@@ -2577,6 +2607,26 @@ impl<P: Read + Write> Worker<P> {
             },
         }
         None
+    }
+
+    /// Takes the answer `fields` to a `PING` sent once at `sent` as a
+    /// clock sample: its time is the device clock when it read the command.
+    fn clock_sampled(&mut self, sent: Instant, fields: &[String]) {
+        let Some(time) = fields.first().and_then(|time| time.parse::<u64>().ok()) else {
+            return;
+        };
+        self.observe(time);
+        let sample = ClockSample {
+            sent,
+            device: self.tracker.timestamp(time as u32),
+            received: self.read_at,
+        };
+        tracing::trace!(
+            "{NAME}: clock sample {:?} within {:?}",
+            sample.device,
+            sample.round_trip()
+        );
+        self.shared.samples.offer(sample);
     }
 
     /// Notes the device time `at` (µs) as now, unless it is older.
@@ -2694,8 +2744,10 @@ impl<P: Read + Write> Worker<P> {
                     missed: pending.tries,
                 });
             }
-            // Sent again with its number (section 2).
+            // Sent again with its number (section 2); which of the two
+            // the answer is to is unknown, so it is no clock sample.
             pending.tries += 1;
+            pending.ping_sent = None;
             pending.sent_at = Instant::now();
             pending.data.sent_again();
             let line = pending.line.clone();
@@ -2764,7 +2816,11 @@ impl<P: Read + Write> Worker<P> {
         {
             patient_until = patience.map(|patience| Instant::now() + patience);
             (command, None, Some(reply))
-        } else if last_sent.elapsed() >= timing.keepalive {
+        } else if last_sent.elapsed() >= timing.keepalive
+            || self
+                .last_ping
+                .is_none_or(|at| at.elapsed() >= timing.clock_sample)
+        {
             (Command::Ping, None, None)
         } else {
             return Ok(());
@@ -2775,7 +2831,12 @@ impl<P: Read + Write> Worker<P> {
         };
         let id = self.wire.take_id();
         let line = command.line(id);
+        let sent_at = Instant::now();
         self.wire.send(&line)?;
+        let ping_sent = matches!(command, Command::Ping).then_some(sent_at);
+        if ping_sent.is_some() {
+            self.last_ping = ping_sent;
+        }
         // INFO is no line that counts (section 2): the keepalive goes on
         // as if it had not been sent, so the session stays held.
         if !matches!(command, Command::Info) {
@@ -2794,6 +2855,7 @@ impl<P: Read + Write> Worker<P> {
             reply,
             data: DataLines::default(),
             patient_until,
+            ping_sent,
         });
         Ok(())
     }
@@ -2828,6 +2890,7 @@ impl<P: Read + Write> Worker<P> {
                 reply: Some(job.reply),
                 data: DataLines::default(),
                 patient_until: None,
+                ping_sent: None,
             });
         }
         Ok(())
@@ -2966,6 +3029,7 @@ mod tests {
             startup_timeout: Duration::from_millis(300),
             silence: Duration::from_millis(300),
             keepalive: Duration::from_millis(30),
+            clock_sample: Duration::from_secs(1),
             release_after: Duration::from_millis(100),
             resume_within: Duration::from_millis(500),
             watchdog: Duration::from_secs(2),
@@ -3420,6 +3484,93 @@ mod tests {
         }
         let device_now = state(&fake).now;
         assert!(last <= at_us(device_now));
+    }
+
+    /// The answer to a `PING` that has `sample`'s device time, which must
+    /// lie between when it was sent and when its answer arrived.
+    fn assert_answered_within(fake: &Arc<Mutex<FakeState>>, sample: ClockSample) {
+        assert!(sample.sent <= sample.received);
+        let answered = state(fake)
+            .clock_answers
+            .iter()
+            .find(|(_, time)| at_us(*time) == sample.device)
+            .copied()
+            .expect("a PING answered with the sample's time");
+        assert!(sample.sent <= answered.0 && answered.0 <= sample.received);
+    }
+
+    #[test]
+    fn a_ping_every_second_gives_clock_samples_even_while_acks_flow() {
+        let (device, fake) = FakeDevice::new();
+        let timing = Timing {
+            // No keepalive: every PING is one for a clock sample.
+            keepalive: Duration::from_secs(10),
+            ..timing()
+        };
+        let osrp = start(device, config(), timing).unwrap();
+        // `TIME` was answered while setting up.
+        let before = state(&fake).clock_answers.len();
+        let started = Instant::now();
+        let mut level = Level::Low;
+        // Passes and leaves all the time, so acknowledgements flow.
+        while state(&fake).clock_answers.len() < before + 2 {
+            assert!(
+                started.elapsed() < Duration::from_millis(1_800),
+                "a PING at least once a second"
+            );
+            state(&fake).set_input(1, level);
+            level = if level == Level::Low {
+                Level::High
+            } else {
+                Level::Low
+            };
+            thread::sleep(Duration::from_millis(10));
+        }
+        let acks = state(&fake)
+            .received
+            .iter()
+            .filter(|line| line.starts_with('A'))
+            .count();
+        assert!(acks > 20, "{acks} acknowledgements");
+        while osrp.connection.events.try_recv().is_ok() {}
+        let sample = osrp.controller.clock_sample().expect("a clock sample");
+        assert_answered_within(&fake, sample);
+        assert_eq!(osrp.controller.clock_sample(), None, "taken");
+    }
+
+    #[test]
+    fn a_ping_sent_again_gives_no_clock_sample() {
+        let (device, fake) = FakeDevice::new();
+        state(&fake).mute.push("PING".into());
+        let timing = Timing {
+            response_timeout: Duration::from_millis(200),
+            keepalive: Duration::from_secs(10),
+            clock_sample: Duration::from_millis(600),
+            ..timing()
+        };
+        let osrp = start(device, config(), timing).unwrap();
+        // `TIME` was answered while setting up.
+        let before = state(&fake).clock_answers.len();
+        wait_until("a PING", || {
+            !state(&fake).received_starting("PING").is_empty()
+        });
+        state(&fake).mute.clear();
+        wait_until("a PING answered", || {
+            state(&fake).clock_answers.len() > before
+        });
+        thread::sleep(Duration::from_millis(50));
+        assert_eq!(state(&fake).received_starting("PING").len(), 2);
+        assert_eq!(osrp.controller.clock_sample(), None);
+        // The next one, sent once, does.
+        wait_until("a second PING answered", || {
+            state(&fake).clock_answers.len() > before + 1
+        });
+        wait_until("a clock sample", || {
+            osrp.controller
+                .clock_sample()
+                .inspect(|sample| assert_answered_within(&fake, *sample))
+                .is_some()
+        });
     }
 
     #[test]

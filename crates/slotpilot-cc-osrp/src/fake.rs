@@ -182,6 +182,8 @@ pub struct FakeState {
     pub held: BTreeMap<u8, Level>,
     /// Every line the host sent, as text without checksum.
     pub received: Vec<String>,
+    /// Every `PING` and `TIME` answered: when, and the time answered.
+    pub clock_answers: Vec<(Instant, u64)>,
     /// Every event: its number and words.
     pub events: Vec<(u32, Vec<String>)>,
     /// The highest event acknowledged.
@@ -1098,6 +1100,7 @@ impl FakeState {
                 self.ok(id, &[]);
             }
             "PING" | "TIME" => {
+                self.clock_answers.push((Instant::now(), self.now));
                 let now = self.now.to_string();
                 self.ok(id, &[now]);
             }
@@ -1880,6 +1883,7 @@ impl FakeDevice {
             wanted: BTreeMap::new(),
             held: BTreeMap::new(),
             received: Vec::new(),
+            clock_answers: Vec::new(),
             events: Vec::new(),
             acked: 0,
             buffer: 256,
