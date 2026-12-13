@@ -22,7 +22,11 @@ pub const TRACK_FORMAT: &str = "slotpilot.track";
 const UID_RULE: &str = "a uid is 2 to 16 hex digits, an even number of them";
 pub const RACE_FORMAT: &str = "slotpilot.race";
 pub const FORMAT_VERSION: u32 = 1;
-pub const MAX_LANES: usize = 8;
+pub use slotpilot_core::MAX_LANES;
+/// Most lanes a track run by the simulator can have: as many as the
+/// simulator offers, `slotpilot_cc_sim::SIMULATOR_LANES`, which this crate
+/// cannot depend on (the server tests that they agree).
+pub const SIMULATOR_LANES: usize = 8;
 
 /// The highest input number a track profile may name; whether the
 /// controller has it is checked when connecting. The highest pin OSRP
@@ -1489,6 +1493,12 @@ fn check_wiring(
 ) -> Result<(), ProfileError> {
     let mut inputs = Vec::new();
     let mut outputs = Vec::new();
+    if !controller.is_hardware() && lanes.len() > SIMULATOR_LANES {
+        return Err(invalid(format!(
+            "the simulator has at most {SIMULATOR_LANES} lanes, not {}",
+            lanes.len()
+        )));
+    }
     let max_input = controller.max_input();
     let max_output = controller.max_output();
     let mut use_input = |pin: InputPin, what: &str| {
@@ -2990,6 +3000,57 @@ mod tests {
         let mut newer = track_json();
         newer["version"] = json!(2);
         assert_eq!(track(newer), Err(ProfileError::UnsupportedVersion(2)));
+    }
+
+    /// `count` lanes, each with a sensor of its own, on `controller`.
+    fn track_with_lanes(count: usize, controller: Value) -> Value {
+        let mut value = track_json();
+        value["lanes"] = (1..=count)
+            .map(|input| {
+                json!({"color": "#3b82f6", "min_lap_s": 1, "sensor": {"input": input, "active": "low"}})
+            })
+            .collect();
+        value["controller"] = controller;
+        value
+    }
+
+    #[test]
+    fn a_track_has_1_to_max_lanes_lanes() {
+        let osrp = json!({"kind": "osrp_serial", "port": "COM3"});
+        assert_eq!(MAX_LANES, 16);
+        assert_eq!(
+            track(track_with_lanes(MAX_LANES, osrp.clone()))
+                .unwrap()
+                .lanes
+                .len(),
+            MAX_LANES
+        );
+        assert_eq!(
+            track(track_with_lanes(MAX_LANES + 1, osrp.clone())),
+            Err(ProfileError::Invalid(format!(
+                "a track has 1 to {MAX_LANES} lanes, not {}",
+                MAX_LANES + 1
+            )))
+        );
+        assert!(invalid(track(track_with_lanes(0, osrp))));
+    }
+
+    #[test]
+    fn the_simulator_runs_only_as_many_lanes_as_it_has() {
+        let simulator = json!({"kind": "simulator"});
+        assert!(track(track_with_lanes(SIMULATOR_LANES, simulator.clone())).is_ok());
+        let refused = Err(ProfileError::Invalid(format!(
+            "the simulator has at most {SIMULATOR_LANES} lanes, not {}",
+            SIMULATOR_LANES + 1
+        )));
+        assert_eq!(
+            track(track_with_lanes(SIMULATOR_LANES + 1, simulator)),
+            refused
+        );
+        // Without a controller section the simulator runs the track too.
+        let mut plain = track_with_lanes(SIMULATOR_LANES + 1, Value::Null);
+        plain.as_object_mut().unwrap().remove("controller");
+        assert_eq!(track(plain), refused);
     }
 
     #[test]

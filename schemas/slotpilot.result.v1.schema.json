@@ -143,7 +143,7 @@
           "description": "Counting from 1; null in the overall result of a race in heats.",
           "type": ["integer", "null"],
           "minimum": 1,
-          "maximum": 8
+          "maximum": 16
         },
         "driver": {
           "description": "As named when the run was driven; null for a lane nobody was assigned to.",
@@ -319,7 +319,7 @@
           "description": "The lane of the entry it is for, counting from 1.",
           "type": ["integer", "null"],
           "minimum": 1,
-          "maximum": 8
+          "maximum": 16
         },
         "driver": {
           "description": "The driver of the entry it is for, as in the entries.",
@@ -379,7 +379,7 @@
           "description": "The lane of the entry it is for, counting from 1; null in the overall result of a race in heats.",
           "type": ["integer", "null"],
           "minimum": 1,
-          "maximum": 8
+          "maximum": 16
         },
         "driver": {
           "description": "The driver of the entry it is for, as in the entries.",
@@ -507,7 +507,7 @@
           "description": "Counting from 1; null for an event of the whole race.",
           "type": ["integer", "null"],
           "minimum": 1,
-          "maximum": 8
+          "maximum": 16
         },
         "time_s": {
           "description": "The lap time of a personal best or fastest lap, or the time of a sector; null otherwise.",

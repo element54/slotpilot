@@ -5,6 +5,7 @@
 // `/preset/<slug>`. Everything else is race control.
 
 import { languages, type Language } from '../i18n';
+import { MAX_LANES } from '../profiles';
 import type { Theme } from '../theme';
 import { defaultSay, formatSay, parseSay, sayFrom, type SayKind } from './say';
 import { defaultTones, formatTones, parseTones, tonesFrom, type ToneKind } from './signals';
@@ -37,7 +38,7 @@ export function showsLanes(design: Design): boolean {
 }
 
 /** The most lanes a track can have. */
-export const MAX_LANES = 8;
+export { MAX_LANES };
 
 export interface ViewSettings {
   design: Design;

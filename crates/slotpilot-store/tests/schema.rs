@@ -12,8 +12,8 @@ use std::fs;
 
 use serde_json::{Value, json};
 use slotpilot_store::{
-    MAX_INPUT, MAX_OUTPUT, MAX_RED_LIGHTS, MAX_TIMING_POINTS, OSRP_TCP_PORT, OSRP_WATCHDOG_MS,
-    OSRP_WATCHDOG_RANGE, ProfileDir, RaceProfile, TrackProfile,
+    MAX_INPUT, MAX_LANES, MAX_OUTPUT, MAX_RED_LIGHTS, MAX_TIMING_POINTS, OSRP_TCP_PORT,
+    OSRP_WATCHDOG_MS, OSRP_WATCHDOG_RANGE, ProfileDir, RaceProfile, SIMULATOR_LANES, TrackProfile,
 };
 
 const TRACK_SCHEMA: &str = include_str!("../../../schemas/slotpilot.track.v1.schema.json");
@@ -170,12 +170,36 @@ fn schema_and_parser_agree_on_track_profiles() {
     let kind = track();
     let base = track_sample();
     let wired = wired_sample();
-    let nine_lanes = json!(vec![json!({"color": "#000000", "min_lap_s": 1}); 9]);
-    let eight_lanes = json!(vec![json!({"color": "#000000", "min_lap_s": 1}); 8]);
+    let lanes = |count: usize| json!(vec![json!({"color": "#000000", "min_lap_s": 1}); count]);
+    // Every lane with a sensor of its own, for a controller other than the
+    // simulator.
+    let wired_lanes = |count: usize| {
+        json!(
+            (1..=count)
+                .map(|input| json!({"color": "#000000", "min_lap_s": 1,
+                                    "sensor": {"input": input, "active": "low"}}))
+                .collect::<Vec<_>>()
+        )
+    };
+    let osrp = set(
+        &set(
+            &base,
+            "controller",
+            json!({"kind": "osrp_serial", "port": "COM3"}),
+        ),
+        "lanes",
+        wired_lanes(MAX_LANES),
+    );
     for valid in [
         base.clone(),
         set(&base, "grid", json!("before_line")),
-        set(&base, "lanes", eight_lanes),
+        set(&base, "lanes", lanes(SIMULATOR_LANES)),
+        set(
+            &set(&base, "controller", json!({"kind": "simulator"})),
+            "lanes",
+            lanes(SIMULATOR_LANES),
+        ),
+        osrp.clone(),
         set(&base, "lanes/0/name", Value::Null),
         set(&base, "lanes/0/name", json!("  ")),
         without(&base, "lanes/0/name"),
@@ -287,7 +311,13 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(&base, "name", json!(7)),
         set(&base, "grid", json!("on_line")),
         set(&base, "lanes", json!([])),
-        set(&base, "lanes", nine_lanes),
+        set(&base, "lanes", lanes(SIMULATOR_LANES + 1)),
+        set(
+            &set(&base, "controller", json!({"kind": "simulator"})),
+            "lanes",
+            lanes(SIMULATOR_LANES + 1),
+        ),
+        set(&osrp, "lanes", wired_lanes(MAX_LANES + 1)),
         set(&base, "lanes/0/color", json!("red")),
         set(&base, "lanes/0/color", json!("#12345")),
         set(&base, "lanes/0/color", json!("#1234567")),
@@ -539,7 +569,7 @@ fn schema_and_parser_agree_on_race_profiles() {
         set(
             &set(&base, "qualifying", one_at_a_time),
             "qualifying/lane",
-            json!(8),
+            json!(MAX_LANES),
         ),
         set(&base, "scale", json!(32)),
         set(&base, "scale", json!(1)),
@@ -602,7 +632,7 @@ fn schema_and_parser_agree_on_race_profiles() {
         set(
             &base,
             "qualifying",
-            json!({"format": "one_at_a_time", "lane": 9}),
+            json!({"format": "one_at_a_time", "lane": MAX_LANES + 1}),
         ),
         set(
             &base,
@@ -650,7 +680,7 @@ fn schema_and_parser_agree_on_meetings() {
                 "format": "heats_and_final",
                 "seeding": "spread",
                 "heat_rotation": "alternating",
-                "finalists": 8,
+                "finalists": MAX_LANES,
                 "final_rotation": "sequential",
             }),
         ),
@@ -696,7 +726,7 @@ fn schema_and_parser_agree_on_meetings() {
         set(
             &base,
             "meeting",
-            json!({"format": "heats_and_final", "seeding": "spread", "finalists": 9}),
+            json!({"format": "heats_and_final", "seeding": "spread", "finalists": MAX_LANES + 1}),
         ),
         set(
             &base,
@@ -1737,6 +1767,48 @@ fn the_track_schema_states_the_parsers_most_red_lights() {
     let schema: Value = serde_json::from_str(TRACK_SCHEMA).unwrap();
     let red = &schema["properties"]["start_lights"]["properties"]["red"]["maxItems"];
     assert_eq!(red.as_u64(), Some(MAX_RED_LIGHTS as u64));
+}
+
+#[test]
+fn the_schemas_state_the_parsers_most_lanes() {
+    let track: Value = serde_json::from_str(TRACK_SCHEMA).unwrap();
+    assert_eq!(
+        track["properties"]["lanes"]["maxItems"].as_u64(),
+        Some(MAX_LANES as u64)
+    );
+    let simulator = &track["allOf"][1]["then"]["properties"]["lanes"]["maxItems"];
+    assert_eq!(simulator.as_u64(), Some(SIMULATOR_LANES as u64));
+    let race: Value = serde_json::from_str(RACE_SCHEMA).unwrap();
+    for pointer in [
+        "/properties/qualifying/then/properties/lane/maximum",
+        "/properties/meeting/oneOf/2/properties/finalists/maximum",
+    ] {
+        let maximum = race.pointer(pointer).and_then(Value::as_u64);
+        assert_eq!(maximum, Some(MAX_LANES as u64), "{pointer}");
+    }
+    // Every lane a result names, counting from 1.
+    let result: Value = serde_json::from_str(RESULT_SCHEMA).unwrap();
+    let mut maxima = Vec::new();
+    lane_maxima(&result, &mut maxima);
+    assert_eq!(maxima.len(), 4);
+    assert!(
+        maxima.iter().all(|&most| most == MAX_LANES as u64),
+        "{maxima:?}"
+    );
+}
+
+/// The `maximum` of every property named `lane` in `schema`.
+fn lane_maxima(schema: &Value, maxima: &mut Vec<u64>) {
+    match schema {
+        Value::Object(map) => {
+            if let Some(most) = map.get("lane").and_then(|lane| lane["maximum"].as_u64()) {
+                maxima.push(most);
+            }
+            map.values().for_each(|value| lane_maxima(value, maxima));
+        }
+        Value::Array(items) => items.iter().for_each(|value| lane_maxima(value, maxima)),
+        _ => {}
+    }
 }
 
 #[test]

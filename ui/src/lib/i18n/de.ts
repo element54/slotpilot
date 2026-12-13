@@ -489,6 +489,7 @@ const de = {
   'profiles.problem.scale': 'Der Maßstab muss eine ganze Zahl von 1 bis {max} sein (1:n).',
   'profiles.problem.name': 'Der Name darf nicht leer sein.',
   'profiles.problem.lane_count': 'Eine Bahn hat 1 bis {max} Spuren.',
+  'profiles.problem.simulator_lanes': 'Der Simulator hat höchstens {max} Spuren.',
   'profiles.problem.color': 'Spur {number}: Die Farbe muss #rrggbb sein.',
   'profiles.problem.port': 'Die Zentrale braucht einen Anschluss (Port).',
   'profiles.problem.host': 'Das OSRP-Gerät braucht eine Adresse (Name oder IP, ohne Leerzeichen).',

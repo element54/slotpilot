@@ -24,7 +24,7 @@ use slotpilot_cc_legacy::{
     usbbox::{UsbBox, UsbBoxController},
 };
 use slotpilot_cc_osrp::{Osrp, OsrpController};
-use slotpilot_cc_sim::Simulator;
+use slotpilot_cc_sim::{SIMULATOR_LANES, Simulator};
 use slotpilot_cc_wiring::{InputEvent, Inputs, PinMode, PinSetup, Pull, Traffic, WiringConfig};
 use slotpilot_core::LockExt;
 
@@ -45,8 +45,9 @@ const POLL: Duration = Duration::from_millis(5);
 /// How long to wait at most for the legacy controller to close its port.
 const CLOSE_WAIT: Duration = Duration::from_secs(2);
 
-/// The most lanes a simulator test may have.
-pub const MAX_SIM_LANES: usize = 8;
+/// The most lanes a simulator test may have: as many as the simulator
+/// offers.
+pub const MAX_SIM_LANES: usize = SIMULATOR_LANES;
 
 /// What to test.
 #[derive(Debug, Clone, PartialEq, Eq)]

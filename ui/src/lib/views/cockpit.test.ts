@@ -183,6 +183,11 @@ describe('cockpitGrid', () => {
     expect(cockpitGrid(5)).toEqual({ columns: 2, rows: 3 });
     expect(cockpitGrid(8)).toEqual({ columns: 2, rows: 4 });
   });
+
+  it('uses four columns for more than eight lanes', () => {
+    expect(cockpitGrid(9)).toEqual({ columns: 4, rows: 3 });
+    expect(cockpitGrid(16)).toEqual({ columns: 4, rows: 4 });
+  });
 });
 
 describe('trackState', () => {

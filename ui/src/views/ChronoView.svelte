@@ -4,7 +4,7 @@
   // and the best lap is marked on the rim; small dials count the laps and
   // show the tank. All watches turn at the same pace, so that they
   // compare. Sizes follow the 1600 × 900 draft; each watch fills its share
-  // of the screen, so that 1 to 8 lanes fit.
+  // of the screen, so that 1 to 16 lanes fit.
   import { isRace } from '../lib/protocol';
   import { onMount } from 'svelte';
   import Logo from '../Logo.svelte';

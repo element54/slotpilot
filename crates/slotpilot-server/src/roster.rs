@@ -442,7 +442,7 @@ pub mod tests {
             .set_lane_assignment(1, &LaneAssignment::single(Some(anna.id), Some(car.id)))
             .unwrap();
         let entries = roster.lane_entries().unwrap();
-        assert_eq!(entries.len(), 8);
+        assert_eq!(entries.len(), slotpilot_store::MAX_LANES);
         assert_eq!(entries[0], LaneEntry::default());
         assert_eq!(entries[1].driver.as_ref().unwrap().name, "Anna Berg");
         assert_eq!(

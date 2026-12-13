@@ -1,7 +1,7 @@
 <script lang="ts">
   // The big-screen view: one large card per lane, in lane order. Sizes
   // follow the 1600 × 900 draft and scale with the screen; the cards scale
-  // with their own size, so that 1 to 8 lanes fit.
+  // with their own size, so that 1 to 16 lanes fit.
   import { isRace } from '../lib/protocol';
   import Logo from '../Logo.svelte';
   import FuelBar from '../FuelBar.svelte';

@@ -235,12 +235,39 @@ mod tests {
     }
 
     #[test]
-    fn there_are_only_8_lanes() {
+    fn there_are_only_max_lanes_lanes() {
         let db = Database::open_in_memory().unwrap();
         assert_eq!(
             invalid(db.set_lane_assignment(MAX_LANES, &LaneAssignment::default())),
             Invalid::Lane(MAX_LANES)
         );
+    }
+
+    #[test]
+    fn the_database_takes_every_lane_a_track_may_have() {
+        let db = Database::open_in_memory().unwrap();
+        let anna = driver(&db, "Anna");
+        let bea = driver(&db, "Bea");
+        let last = MAX_LANES - 1;
+        let crew = LaneAssignment {
+            co_drivers: vec![bea],
+            ..assigned(Some(anna), None)
+        };
+        db.set_lane_assignment(last, &crew).unwrap();
+        assert_eq!(db.lane_assignments().unwrap()[last], crew);
+        // The tables' CHECKs refuse the first lane beyond.
+        for table in ["lane_assignments", "lane_drivers"] {
+            let columns = if table == "lane_drivers" {
+                "(lane, position, driver_id) VALUES (?1, 0, 1)"
+            } else {
+                "(lane) VALUES (?1)"
+            };
+            let insert = format!("INSERT INTO {table} {columns}");
+            assert!(
+                db.conn().execute(&insert, [MAX_LANES as i64]).is_err(),
+                "{table}"
+            );
+        }
     }
 
     #[test]

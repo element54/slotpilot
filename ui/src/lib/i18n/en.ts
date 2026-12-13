@@ -479,6 +479,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.problem.scale': 'The scale must be a whole number from 1 to {max} (1:n).',
   'profiles.problem.name': 'The name must not be empty.',
   'profiles.problem.lane_count': 'A track has 1 to {max} lanes.',
+  'profiles.problem.simulator_lanes': 'The simulator has at most {max} lanes.',
   'profiles.problem.color': 'Lane {number}: the colour must be #rrggbb.',
   'profiles.problem.port': 'The controller needs a port.',
   'profiles.problem.host': 'The OSRP device needs an address (a name or IP, without spaces).',

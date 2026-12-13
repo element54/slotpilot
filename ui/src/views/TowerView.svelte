@@ -1,7 +1,8 @@
 <script lang="ts">
   // The timing tower: the standings as a table, leader first, with the
   // clock, the fastest lap and the race events beside it. Sizes follow the
-  // 1280 × 800 draft and scale with the screen; rows shrink to fit 8 lanes.
+  // 1280 × 800 draft and scale with the screen; rows shrink to fit 8 lanes, and
+  // more than 8 get dense rows (`denseRows`).
   import { isRace } from '../lib/protocol';
   import FuelBar from '../FuelBar.svelte';
   import { formatClock, formatLapTime } from '../lib/format';
@@ -12,6 +13,7 @@
   import type { LogViewProps } from '../lib/views/props';
   import { gapLabel, sessionTitle } from '../lib/session';
   import { clockText, raceClock } from '../lib/views/clock';
+  import { denseRows } from '../lib/views/layout';
   import { formatSpeed, lapSpeeds, showsSpeed } from '../lib/views/speed';
   import { fastestLap, viewRows } from '../lib/views/standings';
 
@@ -80,7 +82,7 @@
       {#if withFuel}<span>{t('column.fuel')}</span>{/if}
     </div>
 
-    <div class="rows">
+    <div class="rows" class:dense={denseRows(rows.length)}>
       {#each rows as entry (entry.lane)}
         {@const info = snapshot.track.lanes[entry.lane]}
         {@const speeds = lapSpeeds(snapshot, entry.lane, entry, speed)}
@@ -286,6 +288,29 @@
     background: var(--surface);
     border-radius: calc(10 * var(--v));
     font-size: calc(20 * var(--v));
+  }
+
+  /* Up to 16 rows: narrower gaps, rows that may shrink further and
+     smaller text. */
+  .rows.dense {
+    gap: calc(4 * var(--v));
+  }
+
+  .rows.dense .row {
+    flex-basis: calc(40 * var(--v));
+    min-height: calc(24 * var(--v));
+    border-radius: calc(6 * var(--v));
+    font-size: calc(15 * var(--v));
+  }
+
+  .rows.dense .position {
+    font-size: calc(18 * var(--v));
+  }
+
+  .rows.dense .badge {
+    width: calc(24 * var(--v));
+    height: calc(24 * var(--v));
+    border-radius: calc(5 * var(--v));
   }
 
   .position {

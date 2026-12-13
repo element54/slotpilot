@@ -8,6 +8,7 @@
   import { laneLabel, laneName } from '../lib/lanes';
   import type { ViewProps } from '../lib/views/props';
   import { lapDelta, lapTarget, recentLaps, trackState } from '../lib/views/cockpit';
+  import { laneColumns } from '../lib/views/layout';
   import { fastestLap, viewRows } from '../lib/views/standings';
   import DriverCards from './DriverCards.svelte';
   import LapCompare from './LapCompare.svelte';
@@ -23,7 +24,7 @@
   const track = $derived(trackState(snapshot));
 </script>
 
-<div class="columns-view" style:--columns={lanes.length}>
+<div class="columns-view" style:--columns={laneColumns(lanes.length)}>
   <div class="columns">
     {#each lanes as lane (lane)}
       {@const entry = rows.find((row) => row.lane === lane)}
@@ -104,6 +105,7 @@
     min-height: 0;
     display: grid;
     grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
     gap: min(1.5vw, 2vh);
   }
 

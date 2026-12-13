@@ -109,9 +109,9 @@ export function fuelHint(
 }
 
 /** How the panels share the screen: one lane per row up to two lanes,
- * then two columns. */
+ * then two columns, and four for more than eight lanes. */
 export function cockpitGrid(lanes: number): { columns: number; rows: number } {
-  const columns = lanes <= 2 ? 1 : 2;
+  const columns = lanes <= 2 ? 1 : lanes <= 8 ? 2 : 4;
   return { columns, rows: Math.max(1, Math.ceil(lanes / columns)) };
 }
 

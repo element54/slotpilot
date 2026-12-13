@@ -1292,6 +1292,15 @@ pub(crate) mod tests {
         assert_eq!(MAX_OUTPUT, osrp::message::MAX_PIN);
     }
 
+    #[test]
+    fn track_profiles_on_the_simulator_have_the_lanes_it_offers() {
+        // The store cannot depend on the simulator, so it keeps its own.
+        assert_eq!(
+            slotpilot_store::SIMULATOR_LANES,
+            slotpilot_cc_sim::SIMULATOR_LANES
+        );
+    }
+
     /// What the connection thread reported, in order.
     #[derive(Debug)]
     enum Report {

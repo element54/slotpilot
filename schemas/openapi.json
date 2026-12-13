@@ -6090,7 +6090,7 @@
                   },
                   "finalists": {
                     "description": "How many drivers reach the final, never more than the lanes or the drivers. Missing or null: one per lane.",
-                    "maximum": 8,
+                    "maximum": 16,
                     "minimum": 1,
                     "type": [
                       "integer",
@@ -6402,7 +6402,7 @@
             "then": {
               "properties": {
                 "lane": {
-                  "maximum": 8,
+                  "maximum": 16,
                   "minimum": 1,
                   "type": "integer"
                 }
@@ -6895,7 +6895,7 @@
           },
           "lane": {
             "description": "The lane of the entry it is for, counting from 1.",
-            "maximum": 8,
+            "maximum": 16,
             "minimum": 1,
             "type": [
               "integer",
@@ -7044,7 +7044,7 @@
           },
           "lane": {
             "description": "Counting from 1; null in the overall result of a race in heats.",
-            "maximum": 8,
+            "maximum": 16,
             "minimum": 1,
             "type": [
               "integer",
@@ -7281,7 +7281,7 @@
           },
           "lane": {
             "description": "Counting from 1; null for an event of the whole race.",
-            "maximum": 8,
+            "maximum": 16,
             "minimum": 1,
             "type": [
               "integer",
@@ -7413,7 +7413,7 @@
           },
           "lane": {
             "description": "The lane of the entry it is for, counting from 1; null in the overall result of a race in heats.",
-            "maximum": 8,
+            "maximum": 16,
             "minimum": 1,
             "type": [
               "integer",
@@ -9560,6 +9560,38 @@
                 }
               }
             }
+          },
+          {
+            "description": "The simulator, also when no controller is given, has 8 lanes.",
+            "if": {
+              "anyOf": [
+                {
+                  "not": {
+                    "required": [
+                      "controller"
+                    ]
+                  }
+                },
+                {
+                  "properties": {
+                    "controller": {
+                      "properties": {
+                        "kind": {
+                          "const": "simulator"
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            "then": {
+              "properties": {
+                "lanes": {
+                  "maxItems": 8
+                }
+              }
+            }
           }
         ],
         "description": "Everything about the track: lanes, minimum lap time per lane, grid position and how the track controller is wired. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. No input or output may be used twice, a Legacy USB-Box has no input or output above 16, and a Legacy Arduino Due no output above 16; the service checks that, this schema cannot.",
@@ -9742,7 +9774,7 @@
             "items": {
               "$ref": "#/components/schemas/TrackProfileLane"
             },
-            "maxItems": 8,
+            "maxItems": 16,
             "minItems": 1,
             "type": "array"
           },

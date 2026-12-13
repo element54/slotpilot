@@ -3,7 +3,7 @@
   // shows the last lap time (the personal best marked, good and slow laps
   // as coloured bands), a fuel gauge and the lap count on flip digits.
   // Sizes follow the 1600 × 900 draft; the cards scale with their own size,
-  // so that 1 to 8 lanes fit. All dials share one scale, so that their
+  // so that 1 to 16 lanes fit. All dials share one scale, so that their
   // needles compare.
   import Logo from '../Logo.svelte';
   import { formatLapTime } from '../lib/format';

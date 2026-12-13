@@ -4,7 +4,7 @@
   // meter and the laps on flip digits; beside them a race clock with the
   // time or laps done and the fastest lap. Sizes follow the 1600 × 900
   // draft; panels scale with their share of the screen, two columns of
-  // them from five lanes on.
+  // them from five lanes on, three from nine (`panelColumns`).
   import { formatClock, formatLapTime } from '../lib/format';
   import { laneLabel, laneNumber } from '../lib/lanes';
   import type { ViewProps } from '../lib/views/props';
@@ -12,6 +12,7 @@
   import { raceClock } from '../lib/views/clock';
   import { lapTarget } from '../lib/views/cockpit';
   import { arcPath, dialPoint, ticksPath } from '../lib/views/dial';
+  import { panelColumns } from '../lib/views/layout';
   import { lapDigits } from '../lib/views/sport';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
   import { fastestLap, raceGapText, viewRows } from '../lib/views/standings';
@@ -31,7 +32,7 @@
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
   const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length));
   const ranked = $derived(snapshot.state !== 'setup');
-  const columns = $derived(lanes.length > 4 ? 2 : 1);
+  const columns = $derived(panelColumns(lanes.length));
   const clock = $derived(raceClock(snapshot));
   const dial = $derived(clockFace(snapshot));
   const fastest = $derived(fastestLap(snapshot.standings));

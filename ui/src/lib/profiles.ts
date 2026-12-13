@@ -10,7 +10,10 @@ import { hasPort, validBoxNumber } from './controllerConnection';
 import { isOsrp, tcpTarget, validHost, validTcpPort, validUid } from './osrp';
 import { MAX_SCALE, validScale } from './scale';
 
-export const MAX_LANES = 8;
+export const MAX_LANES = 16;
+/** The most lanes a track the simulator runs can have, as many as it offers
+ * (also when the track names no controller). */
+export const SIMULATOR_LANES = 8;
 
 type Schemas = components['schemas'];
 
@@ -355,6 +358,14 @@ const laneColors: readonly string[] = [
   '#f97316',
   '#06b6d4',
   '#ec4899',
+  '#84cc16',
+  '#14b8a6',
+  '#1e3a8a',
+  '#92400e',
+  '#64748b',
+  '#7f1d1d',
+  '#166534',
+  '#5b21b6',
 ];
 
 const DEFAULT_MIN_LAP_S = 1.5;
@@ -751,7 +762,8 @@ export function removeChaosButton(form: TrackForm, index: number): TrackForm {
   return { ...form, chaosButtons: form.chaosButtons.filter((_, i) => i !== index) };
 }
 
-/** Adds a lane after the last, in a colour no lane has yet; at most 8. */
+/** Adds a lane after the last, in a colour no lane has yet; at most
+ * `MAX_LANES`. */
 export function addLane(form: TrackForm): TrackForm {
   if (form.lanes.length >= MAX_LANES) return form;
   const used = new Set(form.lanes.map((lane) => lane.color.toLowerCase()));
@@ -777,6 +789,8 @@ export function trackProblems(form: TrackForm): Problem[] {
   if (!form.name.trim()) problems.push({ key: 'profiles.problem.name' });
   if (form.lanes.length < 1 || form.lanes.length > MAX_LANES) {
     problems.push({ key: 'profiles.problem.lane_count', params: { max: MAX_LANES } });
+  } else if (form.controller === 'simulator' && form.lanes.length > SIMULATOR_LANES) {
+    problems.push({ key: 'profiles.problem.simulator_lanes', params: { max: SIMULATOR_LANES } });
   }
   form.lanes.forEach((lane, index) => {
     const number = index + 1;

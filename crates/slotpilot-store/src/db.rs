@@ -81,13 +81,13 @@ CREATE TABLE team_members (
 -- Who is on which lane: the driver who starts, the car, a saved team; the
 -- further drivers of a lane are in lane_drivers, in the order offered.
 CREATE TABLE lane_assignments (
-    lane INTEGER PRIMARY KEY CHECK (lane >= 0 AND lane < 8),
+    lane INTEGER PRIMARY KEY CHECK (lane >= 0 AND lane < 16),
     driver_id INTEGER REFERENCES drivers (id) ON DELETE SET NULL,
     car_id INTEGER REFERENCES cars (id) ON DELETE SET NULL,
     team_id INTEGER REFERENCES teams (id) ON DELETE SET NULL
 ) STRICT;
 CREATE TABLE lane_drivers (
-    lane INTEGER NOT NULL CHECK (lane >= 0 AND lane < 8),
+    lane INTEGER NOT NULL CHECK (lane >= 0 AND lane < 16),
     position INTEGER NOT NULL,
     driver_id INTEGER NOT NULL REFERENCES drivers (id) ON DELETE CASCADE,
     PRIMARY KEY (lane, driver_id)

@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
 use slotpilot_cc::{Controller, Drive, Lights, TrackEvent};
-use slotpilot_cc_sim::{SimError, Simulator};
+use slotpilot_cc_sim::{SIMULATOR_LANES, SimError, Simulator};
 use slotpilot_core::LockExt;
 use slotpilot_store::{
     AtomicFile, BACKUPS_FOLDER, BackupError, CarId, Database, DevicePin, DriverId, Invalid,
@@ -292,7 +292,7 @@ impl App {
             power_switched: Arc::default(),
             drive_switched: Arc::default(),
             latency: Arc::default(),
-            sim_points: Arc::new(Mutex::new(vec![0; 8])),
+            sim_points: Arc::new(Mutex::new(vec![0; SIMULATOR_LANES])),
             lights_switched: Arc::default(),
             power_test: Arc::default(),
             speech: Arc::default(),
@@ -603,9 +603,9 @@ impl App {
         if points > 0 {
             let point = {
                 let mut last = self.sim_points.lock_or_recover();
-                let point = last[lane] % points + 1;
-                last[lane] = point;
-                point
+                let last = last.get_mut(lane).ok_or(ErrorCode::UnknownLane)?;
+                *last = *last % points + 1;
+                *last
             };
             self.sim.sector(lane, point).map_err(sim_error)?;
         }
@@ -1516,7 +1516,7 @@ pub(crate) mod tests {
         let profile_dir = ProfileDir::new(folder.path());
         profile_dir.create_defaults().unwrap();
         let profiles = profile_dir.load();
-        let (sim, connection) = Simulator::new(8);
+        let (sim, connection) = Simulator::new(SIMULATOR_LANES);
         let session = Session::new(connection.controller, profiles.tracks, profiles.races).unwrap();
         let roster = Roster::new(db, Photos::new(folder.path()));
         (
@@ -1704,7 +1704,7 @@ pub(crate) mod tests {
     fn a_race_runs_on_the_legacy_controller_and_survives_a_lost_connection() {
         let (app, _events, folder) = app();
         let (opener, boards) = crate::connector::tests::fake_opener();
-        let (sim, simulator) = Simulator::new(8);
+        let (sim, simulator) = Simulator::new(SIMULATOR_LANES);
         let thread_app = app.clone();
         let thread = std::thread::spawn(move || {
             crate::connector::run(
@@ -2381,7 +2381,7 @@ pub(crate) mod tests {
     fn diagnostics_show_the_inputs_and_outputs_of_the_legacy_controller() {
         let (app, _events, folder) = app();
         let (opener, boards) = crate::connector::tests::fake_opener();
-        let (sim, simulator) = Simulator::new(8);
+        let (sim, simulator) = Simulator::new(SIMULATOR_LANES);
         let thread_app = app.clone();
         let thread = std::thread::spawn(move || {
             crate::connector::run(
@@ -2583,7 +2583,10 @@ pub(crate) mod tests {
         };
         assert_eq!(assign(0, Some(9), None), Err(ErrorCode::UnknownDriver));
         assert_eq!(assign(0, None, Some(9)), Err(ErrorCode::UnknownCar));
-        assert_eq!(assign(8, None, None), Err(ErrorCode::UnknownLane));
+        assert_eq!(
+            assign(slotpilot_store::MAX_LANES, None, None),
+            Err(ErrorCode::UnknownLane)
+        );
     }
 
     #[test]

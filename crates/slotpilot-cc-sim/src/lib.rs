@@ -44,6 +44,11 @@ pub struct SimOptions {
     pub own_start_lights: bool,
 }
 
+/// How many lanes the service's simulator offers; fewer than a track may
+/// have, which is enough to try things out and to test.
+pub const SIMULATOR_LANES: usize = 8;
+const _: () = assert!(SIMULATOR_LANES <= slotpilot_core::MAX_LANES);
+
 /// How far apart the simulator's own red lights come on.
 const LIGHT_INTERVAL: Duration = Duration::from_secs(1);
 /// How often the thread of the simulator's own start lights looks at the

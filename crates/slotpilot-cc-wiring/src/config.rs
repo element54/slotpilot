@@ -5,8 +5,7 @@ use std::time::Duration;
 
 use slotpilot_cc::{Features, Lights};
 
-/// Most lanes a track can have.
-pub const MAX_LANES: usize = 8;
+pub use slotpilot_core::MAX_LANES;
 
 /// An electrical level on an input or output pin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -592,9 +591,14 @@ mod tests {
     }
 
     #[test]
-    fn rejects_more_than_eight_lanes() {
-        let config = WiringConfig::new((1..=9).map(|n| lane(n, None)).collect());
-        assert_eq!(config.validate(32, 15), Err(ConfigError::TooManyLanes));
+    fn rejects_more_than_max_lanes_lanes() {
+        let lanes = |count: u8| WiringConfig::new((1..=count).map(|n| lane(n, None)).collect());
+        let most = MAX_LANES as u8;
+        assert_eq!(lanes(most).validate(32, 15), Ok(()));
+        assert_eq!(
+            lanes(most + 1).validate(32, 15),
+            Err(ConfigError::TooManyLanes)
+        );
     }
 
     #[test]

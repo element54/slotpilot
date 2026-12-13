@@ -31,6 +31,7 @@
   import type { PinName } from './lib/wiring';
   import type { MessageKey, Params } from './lib/i18n';
   import { laneNumber } from './lib/lanes';
+  import { SIMULATOR_LANES } from './lib/profiles';
   import { poll } from './lib/poll';
   import Download from '@lucide/svelte/icons/download';
   import Eraser from '@lucide/svelte/icons/eraser';
@@ -75,7 +76,7 @@
   const kinds = [...connectionKinds.filter((each) => each !== 'simulator'), 'simulator'] as const;
   const settingsValid = $derived(
     kind === 'simulator'
-      ? simLanes >= 1 && simLanes <= 8
+      ? simLanes >= 1 && simLanes <= SIMULATOR_LANES
       : connectionValid({ kind, port, tcpBy, host, tcpPort, uid, boxNumber }),
   );
   /** The names of the pins, kept after the test ends for the log. */
@@ -234,7 +235,7 @@
       {#if kind === 'simulator'}
         <label>
           <span>{t('connector_test.lanes')}</span>
-          <input type="number" min="1" max="8" bind:value={simLanes} />
+          <input type="number" min="1" max={SIMULATOR_LANES} bind:value={simLanes} />
         </label>
       {/if}
     </fieldset>

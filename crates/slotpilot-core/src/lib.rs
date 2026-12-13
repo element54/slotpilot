@@ -17,6 +17,10 @@ pub mod start_lights;
 pub mod sync;
 pub mod time;
 
+/// Most lanes a track can have: the one limit that track profiles, wiring
+/// configs, lane assignments and the file schemas share.
+pub const MAX_LANES: usize = 16;
+
 pub use announce::{Announcement, Announcer};
 pub use correction::{
     Correction, CorrectionBook, CorrectionError, CorrectionId, CorrectionRecord, TimedLap,

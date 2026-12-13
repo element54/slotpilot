@@ -81,8 +81,7 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::http::HeaderMap;
 use axum::response::Response;
 use axum::routing::get;
-use slotpilot_cc_sim::Simulator;
-use slotpilot_store::profile::MAX_LANES;
+use slotpilot_cc_sim::{SIMULATOR_LANES, Simulator};
 use slotpilot_store::{Database, Photos, ProfileDir, db};
 use utoipa_axum::router::OpenApiRouter;
 
@@ -267,10 +266,10 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
     report_problems(&profiles);
     tracing::info!("profiles: {}", profile_dir.root().display());
 
-    // The simulator offers every lane a track can have; the race ignores
-    // lanes its track does not have. It is the controller until the one
-    // the chosen track names is connected.
-    let (sim, connection) = Simulator::new(MAX_LANES);
+    // The simulator offers its lanes (a track it runs has no more); the
+    // race ignores lanes its track does not have. It is the controller
+    // until the one the chosen track names is connected.
+    let (sim, connection) = Simulator::new(SIMULATOR_LANES);
     let session = Session::new(
         connection.controller.clone(),
         profiles.tracks,

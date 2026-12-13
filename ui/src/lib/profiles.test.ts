@@ -13,6 +13,7 @@ import {
   laneRows,
   RACE_TABS,
   RED_LIGHTS,
+  SIMULATOR_LANES,
   newRaceForm,
   newTrackForm,
   raceFormFrom,
@@ -121,13 +122,39 @@ describe('track profiles', () => {
     expect(trackProblems(form)).toEqual([{ key: 'profiles.problem.name' }]);
   });
 
-  it('have 1 to 8 lanes', () => {
+  it('have 1 to 16 lanes', () => {
     let form = newTrackForm();
-    for (let i = 0; i < 10; i++) form = addLane(form);
+    for (let i = 0; i < MAX_LANES + 2; i++) form = addLane(form);
     expect(form.lanes).toHaveLength(MAX_LANES);
+    expect(MAX_LANES).toBe(16);
     expect(new Set(form.lanes.map((l) => l.color)).size).toBe(MAX_LANES);
-    for (let i = 0; i < 10; i++) form = removeLane(form, 0);
+    for (let i = 0; i < MAX_LANES + 2; i++) form = removeLane(form, 0);
     expect(form.lanes).toHaveLength(1);
+  });
+
+  it('keep the first eight lane colours', () => {
+    let form = newTrackForm();
+    for (let i = 0; i < 6; i++) form = addLane(form);
+    expect(form.lanes.map((lane) => lane.color)).toEqual([
+      '#3b82f6',
+      '#ef4444',
+      '#22c55e',
+      '#eab308',
+      '#a855f7',
+      '#f97316',
+      '#06b6d4',
+      '#ec4899',
+    ]);
+  });
+
+  it('run at most as many lanes on the simulator as it has', () => {
+    let form = { ...newTrackForm(), name: 'Big' };
+    for (let i = 0; i < SIMULATOR_LANES - 2; i++) form = addLane(form);
+    expect(trackProblems(form)).toEqual([]);
+    form = addLane(form);
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.simulator_lanes', params: { max: SIMULATOR_LANES } },
+    ]);
   });
 
   it('report every problem with the lane number', () => {
@@ -282,6 +309,11 @@ describe('track wiring', () => {
       minimum: OSRP_WATCHDOG_MIN_S,
       maximum: OSRP_WATCHDOG_MAX_S,
     });
+  });
+
+  it('takes the most lanes the track schema states, also on the simulator', () => {
+    expect(trackSchema.properties.lanes.maxItems).toBe(MAX_LANES);
+    expect(trackSchema.allOf[1].then.properties.lanes.maxItems).toBe(SIMULATOR_LANES);
   });
 
   it('takes the highest pin and the number of red lights the track schema states', () => {
@@ -560,7 +592,7 @@ describe('race profiles', () => {
     form.mode = 'laps';
     form.practiceLimited = true;
     form.qualifyingLaps = 2.5;
-    form.qualifyingLane = 9;
+    form.qualifyingLane = MAX_LANES + 1;
     expect(raceProblems(form)).toEqual([
       { key: 'profiles.problem.laps' },
       { key: 'profiles.problem.practice_limit' },
@@ -631,13 +663,13 @@ describe('races in heats', () => {
     const form = raceFormFrom(raceFile);
     form.meeting = 'heats_and_final';
     form.meetingFinalistsLimited = true;
-    for (const finalists of [0, 2.5, 9, null]) {
+    for (const finalists of [0, 2.5, MAX_LANES + 1, null]) {
       form.meetingFinalists = finalists;
       expect(raceProblems(form)).toEqual([
         { key: 'profiles.problem.finalists', params: { max: MAX_LANES } },
       ]);
     }
-    form.meetingFinalists = 8;
+    form.meetingFinalists = MAX_LANES;
     expect(raceProblems(form)).toEqual([]);
     form.meeting = 'rotation';
     form.meetingFinalists = 0;

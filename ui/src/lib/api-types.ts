@@ -5676,7 +5676,7 @@ export interface components {
       } & (unknown | unknown | unknown);
       /** @constant */
       version: 1;
-    } & unknown;
+    } & (unknown & unknown);
     TrackProfileChaosInput: {
       /** @description The level at which the input counts as active: pressed, or switched on. */
       active: components['schemas']['TrackProfileLevel'];

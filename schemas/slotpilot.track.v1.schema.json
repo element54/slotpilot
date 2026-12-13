@@ -21,7 +21,7 @@
       "description": "The lanes in order: the first is lane 1.",
       "type": "array",
       "minItems": 1,
-      "maxItems": 8,
+      "maxItems": 16,
       "items": { "$ref": "#/$defs/lane" }
     },
     "controller": {
@@ -421,6 +421,18 @@
             }
           }
         }
+      }
+    },
+    {
+      "description": "The simulator, also when no controller is given, has 8 lanes.",
+      "if": {
+        "anyOf": [
+          { "not": { "required": ["controller"] } },
+          { "properties": { "controller": { "properties": { "kind": { "const": "simulator" } } } } }
+        ]
+      },
+      "then": {
+        "properties": { "lanes": { "maxItems": 8 } }
       }
     }
   ]

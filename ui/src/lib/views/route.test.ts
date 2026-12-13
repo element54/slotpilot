@@ -29,7 +29,7 @@ describe('parseLanes', () => {
   });
 
   it('sorts, drops duplicates and ignores what is not a lane', () => {
-    expect(parseLanes('4, 2,x,2,0,9,-1,1.5,')).toEqual([1, 3]);
+    expect(parseLanes('4, 2,x,2,0,17,-1,1.5,')).toEqual([1, 3]);
   });
 
   it('means all lanes when nothing valid is given', () => {
@@ -38,8 +38,10 @@ describe('parseLanes', () => {
     expect(parseLanes('x,0')).toBeNull();
   });
 
-  it('accepts all eight lanes', () => {
+  it('accepts every lane a track may have, up to 16', () => {
     expect(parseLanes('1,2,3,4,5,6,7,8')).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(parseLanes('9,16')).toEqual([8, 15]);
+    expect(parseLanes('17')).toBeNull();
   });
 });
 
@@ -299,7 +301,7 @@ describe('presets', () => {
     expect(
       viewFromPreset({
         design: 'gauges',
-        lanes: [3, 'x', 9, -1, 3, 1.5, 0],
+        lanes: [3, 'x', 16, -1, 3, 1.5, 0],
         theme: 'pink',
         language: 'xx',
         sound: 'yes',
