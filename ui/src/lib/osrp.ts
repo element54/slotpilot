@@ -27,9 +27,10 @@ export interface TcpTargetForm {
   uid: string;
 }
 
-/** Whether `uid` can be a device's uid: 1 to 32 hex digits. */
+/** Whether `uid` can be a device's uid: 2 to 16 hex digits, an even number of them, as
+ * `normalize_uid` in the service takes it. */
 export function validUid(uid: string): boolean {
-  return /^[0-9A-Fa-f]{1,32}$/.test(uid.trim());
+  return /^([0-9A-Fa-f]{2}){1,8}$/.test(uid.trim());
 }
 
 export function validHost(host: string): boolean {

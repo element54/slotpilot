@@ -11,6 +11,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use slotpilot_cc_osrp::{self as osrp, Info, OpenError, OsrpController, Transport};
+use slotpilot_core::device_id::normalize_uid;
 use slotpilot_store::OsrpTarget;
 
 use crate::connector::{OsrpBluetooth, OsrpNetwork};
@@ -44,7 +45,7 @@ impl SpareTarget {
         Some(match kind {
             "serial" => SpareTarget::Serial(rest.to_owned()),
             "tcp" => SpareTarget::Tcp(tcp_target(rest)?),
-            "ble" => SpareTarget::Ble(rest.to_ascii_uppercase()),
+            "ble" => SpareTarget::Ble(normalize_uid(rest)?),
             _ => return None,
         })
     }
@@ -83,7 +84,7 @@ impl SpareTarget {
 /// or a host and port, the host of an IPv6 address in brackets.
 fn tcp_target(rest: &str) -> Option<OsrpTarget> {
     let Some((host, port)) = rest.rsplit_once(':') else {
-        return Some(OsrpTarget::Uid(rest.to_ascii_uppercase()));
+        return normalize_uid(rest).map(OsrpTarget::Uid);
     };
     let port: u16 = port.parse().ok().filter(|port| *port != 0)?;
     let host = host
@@ -161,7 +162,7 @@ impl Reach for HardwareReach {
                     .socket_addrs()
                     .first()
                     .map(|address| address.to_string()),
-                uid: found.uid.to_ascii_uppercase(),
+                uid: found.uid,
                 name: found.name,
                 board: found.board,
                 firmware: found.firmware,

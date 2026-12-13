@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use crate::scale::{SCALES, valid_scale};
 use serde::{Deserialize, Serialize};
+use slotpilot_core::device_id::normalize_uid;
 use slotpilot_core::{
     EmptyTank, FULL_TANK, FinishRule, FirstPass, FuelRules, GroupSeeding, LaneRotation,
     LaneSettings, MeetingFormat, MeetingRules, PauseRules, Penalty, PracticeEnd, PracticeRanking,
@@ -17,6 +18,8 @@ use slotpilot_core::{
 };
 
 pub const TRACK_FORMAT: &str = "slotpilot.track";
+/// What `normalize_uid` takes, as a track profile's error says it.
+const UID_RULE: &str = "a uid is 2 to 16 hex digits, an even number of them";
 pub const RACE_FORMAT: &str = "slotpilot.race";
 pub const FORMAT_VERSION: u32 = 1;
 pub const MAX_LANES: usize = 8;
@@ -271,13 +274,6 @@ pub enum OsrpTarget {
     /// The device with this uid (upper-case hex), found by mDNS wherever
     /// it is.
     Uid(String),
-}
-
-/// A device's uid as a track profile keeps it: hex digits, upper case.
-fn osrp_uid(uid: &str) -> Option<String> {
-    let uid = uid.trim();
-    (!uid.is_empty() && uid.len() <= 32 && uid.chars().all(|c| c.is_ascii_hexdigit()))
-        .then(|| uid.to_ascii_uppercase())
 }
 
 impl Default for ControllerChoice {
@@ -858,9 +854,7 @@ impl TrackProfile {
                         if port.is_some() {
                             return Err(invalid("a device found by its uid needs no port"));
                         }
-                        OsrpTarget::Uid(
-                            osrp_uid(&uid).ok_or_else(|| invalid("a uid is 1 to 32 hex digits"))?,
-                        )
+                        OsrpTarget::Uid(normalize_uid(&uid).ok_or_else(|| invalid(UID_RULE))?)
                     }
                     _ => {
                         return Err(invalid(
@@ -874,7 +868,7 @@ impl TrackProfile {
                 }
             }
             Some(ControllerFile::OsrpBle { uid, watchdog_s }) => ControllerChoice::OsrpBle {
-                uid: osrp_uid(&uid).ok_or_else(|| invalid("a uid is 1 to 32 hex digits"))?,
+                uid: normalize_uid(&uid).ok_or_else(|| invalid(UID_RULE))?,
                 watchdog_ms: osrp_watchdog(watchdog_s).map_err(invalid)?,
             },
         };

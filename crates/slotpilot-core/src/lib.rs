@@ -2,6 +2,7 @@
 
 pub mod announce;
 pub mod correction;
+pub mod device_id;
 pub mod fuel;
 pub mod heats;
 pub mod lap;

@@ -117,7 +117,7 @@
             "uid": {
               "description": "The device's uid (1 to 32 hex digits).",
               "type": "string",
-              "pattern": "^\\s*[0-9A-Fa-f]{1,32}\\s*$"
+              "pattern": "^\\s*([0-9A-Fa-f]{2}){1,8}\\s*$"
             },
             "watchdog_s": { "$ref": "#/$defs/osrpWatchdog" }
           }
@@ -132,7 +132,7 @@
             "uid": {
               "description": "The device's uid (1 to 32 hex digits), as it answers HELLO.",
               "type": "string",
-              "pattern": "^\\s*[0-9A-Fa-f]{1,32}\\s*$"
+              "pattern": "^\\s*([0-9A-Fa-f]{2}){1,8}\\s*$"
             },
             "watchdog_s": { "$ref": "#/$defs/osrpWatchdog" }
           }

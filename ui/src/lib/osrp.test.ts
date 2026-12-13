@@ -50,7 +50,9 @@ describe('OSRP devices on the network', () => {
     expect(tcpTarget(form)).toEqual({ uid: '7C1F' });
     expect(validUid('xyz')).toBe(false);
     expect(validUid('')).toBe(false);
-    expect(validUid('0'.repeat(33))).toBe(false);
+    expect(validUid('0'.repeat(18))).toBe(false);
+    expect(validUid('ABC')).toBe(false);
+    expect(validUid('0'.repeat(16))).toBe(true);
 
     const at: TcpTargetForm = { tcpBy: 'address', host: ' osc.local ', tcpPort: null, uid: '' };
     expect(tcpTarget(at)).toEqual({ host: 'osc.local' });

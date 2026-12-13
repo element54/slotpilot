@@ -10,6 +10,7 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
 use serde::{Deserialize, Serialize};
+use slotpilot_core::device_id::normalize_uid;
 use slotpilot_store::{OSRP_TCP_PORT, OsrpTarget, Role};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
@@ -564,11 +565,7 @@ async fn test_start(
                             port: port.unwrap_or(OSRP_TCP_PORT),
                         }
                     }
-                    (None, Some(uid))
-                        if !uid.is_empty() && uid.chars().all(|c| c.is_ascii_hexdigit()) =>
-                    {
-                        OsrpTarget::Uid(uid.to_ascii_uppercase())
-                    }
+                    (None, Some(uid)) if let Some(uid) = normalize_uid(uid) => OsrpTarget::Uid(uid),
                     _ => return Err(ApiError::Code(ErrorCode::BadRequest)),
                 };
                 (
@@ -579,13 +576,12 @@ async fn test_start(
                 )
             }
             StartBody::OsrpBle { uid, raw } => {
-                let uid = uid.trim();
-                if uid.is_empty() || uid.len() > 32 || !uid.chars().all(|c| c.is_ascii_hexdigit()) {
+                let Some(uid) = normalize_uid(&uid) else {
                     return Err(ApiError::Code(ErrorCode::BadRequest));
-                }
+                };
                 (
                     TestSpec::Legacy {
-                        device: Device::OsrpBle(uid.to_ascii_uppercase()),
+                        device: Device::OsrpBle(uid),
                     },
                     raw,
                 )

@@ -9,6 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use mdns_sd::{ResolvedService, ServiceDaemon, ServiceEvent};
+use slotpilot_core::device_id::normalize_uid;
 
 /// The service type devices announce.
 pub const SERVICE_TYPE: &str = "_osrp._tcp.local.";
@@ -86,8 +87,7 @@ impl Announcement {
             .get("uid")
             .cloned()
             .or_else(from_host)
-            .filter(|uid| !uid.is_empty() && uid.chars().all(|c| c.is_ascii_hexdigit()))?
-            .to_ascii_uppercase();
+            .and_then(|uid| normalize_uid(&uid))?;
         let text = |key: &str| self.txt.get(key).filter(|v| !v.is_empty()).cloned();
         Some(Found {
             uid,

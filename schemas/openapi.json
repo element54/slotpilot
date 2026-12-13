@@ -9717,7 +9717,7 @@
                   },
                   "uid": {
                     "description": "The device's uid (1 to 32 hex digits).",
-                    "pattern": "^\\s*[0-9A-Fa-f]{1,32}\\s*$",
+                    "pattern": "^\\s*([0-9A-Fa-f]{2}){1,8}\\s*$",
                     "type": "string"
                   },
                   "watchdog_s": {
@@ -9739,7 +9739,7 @@
                   },
                   "uid": {
                     "description": "The device's uid (1 to 32 hex digits), as it answers HELLO.",
-                    "pattern": "^\\s*[0-9A-Fa-f]{1,32}\\s*$",
+                    "pattern": "^\\s*([0-9A-Fa-f]{2}){1,8}\\s*$",
                     "type": "string"
                   },
                   "watchdog_s": {
