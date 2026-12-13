@@ -6,7 +6,7 @@
 //! connection is opened again for each change. The simulator's passes and
 //! chaos buttons can be pressed.
 //!
-//! A test of a legacy controller takes the device: the service's own
+//! A test of a hardware controller takes the device: the service's own
 //! connection is suspended ([`Link::suspend`]) until the test ends.
 //! A test nobody looks at any more ends by itself.
 
@@ -43,7 +43,7 @@ const PAGE_LIMIT: usize = 1_000;
 /// How often the test looks for news from the connector.
 const POLL: Duration = Duration::from_millis(5);
 
-/// How long to wait at most for the legacy controller to close its port.
+/// How long to wait at most for a hardware controller to close its port.
 const CLOSE_WAIT: Duration = Duration::from_secs(2);
 
 /// The most lanes a simulator test may have: as many as the simulator
@@ -55,9 +55,10 @@ pub const MAX_SIM_LANES: usize = SIMULATOR_LANES;
 pub enum TestSpec {
     /// A simulator of its own with `lanes`, playing what `options` say.
     Simulator { lanes: usize, options: SimOptions },
-    /// A controller: a legacy one or an OSRP device, with an OSRP
-    /// device's watchdog time (`None`: the usual).
-    Legacy {
+    /// A real device instead of the simulator: a legacy controller or an
+    /// OSRP device, with an OSRP device's watchdog time (`None`: the
+    /// usual).
+    Hardware {
         device: Device,
         watchdog: Option<Duration>,
     },
@@ -67,7 +68,7 @@ impl TestSpec {
     fn kind(&self) -> ControllerKind {
         match self {
             TestSpec::Simulator { .. } => ControllerKind::Simulator,
-            TestSpec::Legacy { device, .. } => device.kind(),
+            TestSpec::Hardware { device, .. } => device.kind(),
         }
     }
 
@@ -75,19 +76,19 @@ impl TestSpec {
     /// number of a wired controller.
     fn place(&self) -> (Option<String>, Option<u8>) {
         match self {
-            TestSpec::Legacy {
+            TestSpec::Hardware {
                 device: Device::OsrpTcp(target),
                 ..
             } => (Some(crate::osrp_net::describe(target)), None),
-            TestSpec::Legacy {
+            TestSpec::Hardware {
                 device: Device::OsrpBle(uid),
                 ..
             } => (Some(format!("uid {uid}")), None),
-            TestSpec::Legacy {
+            TestSpec::Hardware {
                 device: Device::LegacyDue(port) | Device::Osrp(port),
                 ..
             } => (Some(port.clone()), None),
-            TestSpec::Legacy {
+            TestSpec::Hardware {
                 device: Device::LegacyUsbBox(number),
                 ..
             } => (None, *number),
@@ -98,7 +99,7 @@ impl TestSpec {
     /// The wiring a test of a controller asks for: no lanes, its pins set
     /// up as `pins` says.
     fn config(&self, pins: &PinSetup) -> Option<WiringConfig> {
-        let TestSpec::Legacy { .. } = self else {
+        let TestSpec::Hardware { .. } = self else {
             return None;
         };
         let mut config = WiringConfig::new(Vec::new());
@@ -359,7 +360,7 @@ pub struct TestStatus {
     pub next: u64,
 }
 
-/// A legacy controller with the controls a test needs.
+/// A hardware controller with the controls a test needs.
 #[derive(Clone)]
 pub enum Hardware {
     LegacyDue(Arc<LegacyDueController>),
@@ -510,7 +511,7 @@ impl From<Osrp> for Opened {
     }
 }
 
-/// A legacy controller opened for a test.
+/// A hardware controller opened for a test.
 pub struct Opened {
     pub connection: Connection,
     pub hardware: Hardware,
@@ -538,7 +539,7 @@ impl From<LegacyUsbBox> for Opened {
     }
 }
 
-/// Opens a legacy controller with, for an OSRP device, its watchdog time,
+/// Opens a hardware controller with, for an OSRP device, its watchdog time,
 /// and a sink for every byte.
 pub type TestOpener = Arc<
     dyn Fn(
@@ -619,7 +620,7 @@ struct Inner {
     started: Instant,
     last_seen: Instant,
     stop: bool,
-    legacy: Option<Hardware>,
+    hardware: Option<Hardware>,
     direct_outputs: bool,
     /// How an OSRP device's pins are set up.
     pin_setup: PinSetup,
@@ -671,7 +672,7 @@ impl ConnectorTest {
                 started: now,
                 last_seen: now,
                 stop: false,
-                legacy: None,
+                hardware: None,
                 direct_outputs: false,
                 pin_setup: PinSetup::Every,
                 reconfigure: false,
@@ -700,7 +701,7 @@ impl ConnectorTest {
     pub fn start(&self, spec: TestSpec, raw: bool) -> Result<(), TestError> {
         let valid = match &spec {
             TestSpec::Simulator { lanes, .. } => (1..=MAX_SIM_LANES).contains(lanes),
-            TestSpec::Legacy { device, .. } => match device {
+            TestSpec::Hardware { device, .. } => match device {
                 Device::LegacyDue(port) | Device::Osrp(port) => !port.trim().is_empty(),
                 Device::OsrpTcp(_) => true,
                 Device::OsrpBle(uid) => !uid.trim().is_empty(),
@@ -750,14 +751,14 @@ impl ConnectorTest {
                 });
                 Some(connection)
             }
-            TestSpec::Legacy { .. } => None,
+            TestSpec::Hardware { .. } => None,
         };
         let test = self.clone();
         thread::Builder::new()
             .name("connector-test".into())
             .spawn(move || match events {
                 Some(connection) => test.run_simulator(&connection),
-                None => test.run_legacy(&spec),
+                None => test.run_hardware(&spec),
             })
             .expect("the connector test thread starts");
         Ok(())
@@ -778,22 +779,22 @@ impl ConnectorTest {
         self.raw.store(raw, Ordering::Relaxed);
     }
 
-    /// Sets every output of the legacy controller directly (`None`: hands
+    /// Sets every output of the hardware controller directly (`None`: hands
     /// them back), e.g. to find out where a relay is wired.
     pub fn set_outputs(&self, outputs: Option<Vec<bool>>) -> Result<(), TestError> {
         let mut inner = self.lock();
-        let Some(legacy) = inner.legacy.clone() else {
+        let Some(hardware) = inner.hardware.clone() else {
             return Err(if inner.state.active() {
                 TestError::Unsupported
             } else {
                 TestError::NotRunning
             });
         };
-        let count = usize::from(legacy.output_count());
+        let count = usize::from(hardware.output_count());
         if count == 0 || outputs.as_ref().is_some_and(|o| o.len() != count) {
             return Err(TestError::Unsupported);
         }
-        legacy.set_outputs(outputs.as_deref())?;
+        hardware.set_outputs(outputs.as_deref())?;
         inner.direct_outputs = outputs.is_some();
         inner.push(LogItem::Outputs { outputs });
         Ok(())
@@ -805,7 +806,7 @@ impl ConnectorTest {
     /// for a controller whose pins are what they are.
     pub fn set_pins(&self, choices: &[PinChoice]) -> Result<(), TestError> {
         let mut inner = self.lock();
-        let Some(Hardware::Osrp(device)) = inner.legacy.clone() else {
+        let Some(Hardware::Osrp(device)) = inner.hardware.clone() else {
             return Err(if inner.state.active() {
                 TestError::Unsupported
             } else {
@@ -869,16 +870,16 @@ impl ConnectorTest {
             Some(spec @ TestSpec::Simulator { lanes, .. }) => {
                 (Some(spec.kind()), spec.place(), *lanes)
             }
-            Some(spec @ TestSpec::Legacy { .. }) => (Some(spec.kind()), spec.place(), 0),
+            Some(spec @ TestSpec::Hardware { .. }) => (Some(spec.kind()), spec.place(), 0),
         };
-        let controller: Option<Arc<dyn Controller>> = match &inner.legacy {
-            Some(legacy) => Some(legacy.controller()),
+        let controller: Option<Arc<dyn Controller>> = match &inner.hardware {
+            Some(hardware) => Some(hardware.controller()),
             None => inner.sim_controller.clone(),
         };
         let connected = inner.state == TestState::Connected;
         // Without a number asked for, the box's own once connected.
         let found_box = inner
-            .legacy
+            .hardware
             .as_ref()
             .filter(|_| connected)
             .and_then(Hardware::box_number);
@@ -909,7 +910,7 @@ impl ConnectorTest {
                 })
                 .unwrap_or_default(),
             pin_setup: inner
-                .legacy
+                .hardware
                 .as_ref()
                 .filter(|_| connected)
                 .map(Hardware::pin_setup)
@@ -944,7 +945,7 @@ impl ConnectorTest {
     fn end(&self, state: TestState, item: LogItem) {
         let mut inner = self.lock();
         inner.state = state;
-        inner.legacy = None;
+        inner.hardware = None;
         inner.sim = None;
         inner.sim_controller = None;
         inner.direct_outputs = false;
@@ -966,10 +967,10 @@ impl ConnectorTest {
         }
     }
 
-    /// Tests a legacy controller, with the service's own connection
+    /// Tests a hardware controller, with the service's own connection
     /// suspended meanwhile.
-    fn run_legacy(&self, spec: &TestSpec) {
-        let TestSpec::Legacy { device, watchdog } = spec else {
+    fn run_hardware(&self, spec: &TestSpec) {
+        let TestSpec::Hardware { device, watchdog } = spec else {
             return;
         };
         self.link.suspend(true);
@@ -978,7 +979,7 @@ impl ConnectorTest {
             let Some(config) = spec.config(&pins) else {
                 break;
             };
-            if !self.legacy_on(device, *watchdog, config) {
+            if !self.hardware_on(device, *watchdog, config) {
                 break;
             }
             let (port, box_number) = spec.place();
@@ -993,9 +994,14 @@ impl ConnectorTest {
 
     /// Tests the controller until the test ends (`false`) or its pins are
     /// chosen anew (`true`: open it again).
-    fn legacy_on(&self, device: &Device, watchdog: Option<Duration>, config: WiringConfig) -> bool {
+    fn hardware_on(
+        &self,
+        device: &Device,
+        watchdog: Option<Duration>,
+        config: WiringConfig,
+    ) -> bool {
         let deadline = Instant::now() + self.timing.port_retry;
-        let legacy = loop {
+        let opened = loop {
             let test = self.clone();
             let sink = Box::new(move |traffic: Traffic| {
                 if !test.raw.load(Ordering::Relaxed) {
@@ -1015,7 +1021,7 @@ impl ConnectorTest {
                 }
             });
             match (self.opener)(device, config.clone(), watchdog, sink) {
-                Ok(legacy) => break legacy,
+                Ok(opened) => break opened,
                 // The service's own connection may still hold the device.
                 Err(Failure {
                     error: ControllerError::Port | ControllerError::Io,
@@ -1035,26 +1041,26 @@ impl ConnectorTest {
                 }
             }
         };
-        let input_count = legacy.hardware.input_count();
-        let mut inputs = legacy.hardware.inputs();
+        let input_count = opened.hardware.input_count();
+        let mut inputs = opened.hardware.inputs();
         if let Some(seen) = &self.connected {
-            seen(&legacy.hardware.controller().info());
+            seen(&opened.hardware.controller().info());
         }
         {
             let mut inner = self.lock();
-            inner.legacy = Some(legacy.hardware.clone());
+            inner.hardware = Some(opened.hardware.clone());
             inner.state = TestState::Connected;
             inner.push(LogItem::Connected {
                 inputs: usize::from(input_count),
-                outputs: usize::from(legacy.hardware.output_count()),
-                box_number: legacy.hardware.box_number(),
+                outputs: usize::from(opened.hardware.output_count()),
+                box_number: opened.hardware.box_number(),
             });
         }
         let Opened {
             connection: Connection { controller, events },
-            hardware: legacy,
+            hardware,
             inputs: extra,
-        } = legacy;
+        } = opened;
         let ended = loop {
             if let Some(idle) = self.should_stop() {
                 break Some((TestState::Stopped, LogItem::Stopped { idle }));
@@ -1093,12 +1099,12 @@ impl ConnectorTest {
                 }
             }
             while let Ok(event) = extra.try_recv() {
-                if let Some(item) = legacy_item(event, &mut inputs, input_count) {
+                if let Some(item) = hardware_item(event, &mut inputs, input_count) {
                     self.log(item);
                 }
             }
             if lost {
-                let detail = legacy.ended();
+                let detail = hardware.ended();
                 break Some((TestState::Lost, LogItem::Lost { detail }));
             }
             thread::sleep(POLL);
@@ -1111,7 +1117,7 @@ impl ConnectorTest {
             None => {
                 let mut inner = self.lock();
                 inner.reconfigure = false;
-                inner.legacy = None;
+                inner.hardware = None;
                 inner.direct_outputs = false;
                 inner.state = TestState::Connecting;
                 true
@@ -1120,7 +1126,7 @@ impl ConnectorTest {
         // Without a controller handle left, the connection closes the
         // port and then its event stream; only then may the service open
         // the port again.
-        drop((controller, legacy));
+        drop((controller, hardware));
         let deadline = Instant::now() + CLOSE_WAIT;
         while Instant::now() < deadline {
             match events.recv_timeout(POLL) {
@@ -1176,9 +1182,9 @@ fn track_item(event: TrackEvent) -> Option<LogItem> {
     })
 }
 
-/// The log entry for an event of the legacy controller's extra stream;
+/// The log entry for an event of a hardware controller's extra stream;
 /// `inputs` is the input state before, kept up to date.
-fn legacy_item(event: InputEvent, inputs: &mut Inputs, count: u8) -> Option<LogItem> {
+fn hardware_item(event: InputEvent, inputs: &mut Inputs, count: u8) -> Option<LogItem> {
     match event {
         InputEvent::InputsChanged { inputs: now, at } => {
             let changed = (0..count)
@@ -1347,7 +1353,7 @@ mod tests {
         let test = test.on_connected(Arc::new(move |info: &ControllerInfo| {
             let _ = seen_sender.lock().unwrap().send(info.device_id.clone());
         }));
-        let spec = TestSpec::Legacy {
+        let spec = TestSpec::Hardware {
             device: Device::Osrp("/dev/ttyACM1".into()),
             watchdog: Some(Duration::from_secs(3)),
         };
@@ -1455,7 +1461,7 @@ mod tests {
     }
 
     fn legacy_due(port: &str) -> TestSpec {
-        TestSpec::Legacy {
+        TestSpec::Hardware {
             device: Device::LegacyDue(port.into()),
             watchdog: None,
         }
@@ -1565,7 +1571,7 @@ mod tests {
     #[test]
     fn a_legacy_usb_box_is_tested_as_the_legacy_due_is() {
         let (test, link, _boards, boxes, _devices) = fixture_with_legacy_usb_boxes(WAIT);
-        let spec = |number| TestSpec::Legacy {
+        let spec = |number| TestSpec::Hardware {
             device: Device::LegacyUsbBox(number),
             watchdog: None,
         };

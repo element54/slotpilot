@@ -580,7 +580,7 @@ async fn test_start(
         } = body;
         let spec = match (Attach::of(&controller), lanes) {
             (Attach::Simulator(options), Some(lanes)) => TestSpec::Simulator { lanes, options },
-            (Attach::Device { device, watchdog }, None) => TestSpec::Legacy { device, watchdog },
+            (Attach::Device { device, watchdog }, None) => TestSpec::Hardware { device, watchdog },
             _ => return Err(ApiError::Code(ErrorCode::BadRequest)),
         };
         state.test.start(spec, raw).map_err(test_error)?;

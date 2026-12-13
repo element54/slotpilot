@@ -107,7 +107,9 @@ impl Device {
 pub enum Wanted {
     /// The simulator, playing the controller `SimOptions` say.
     Simulator(SimOptions),
-    Legacy {
+    /// A real device instead of the simulator: a legacy controller or an
+    /// OSRP device, wired as `config` says.
+    Hardware {
         device: Device,
         config: WiringConfig,
         /// How long an OSRP device waits without a word before it cuts the
@@ -124,14 +126,14 @@ impl Wanted {
     fn kind(&self) -> ControllerKind {
         match self {
             Wanted::Simulator(_) => ControllerKind::Simulator,
-            Wanted::Legacy { device, .. } => device.kind(),
+            Wanted::Hardware { device, .. } => device.kind(),
             Wanted::Unusable(kind, ..) => *kind,
         }
     }
 
     fn device(&self) -> Option<&Device> {
         match self {
-            Wanted::Legacy { device, .. } => Some(device),
+            Wanted::Hardware { device, .. } => Some(device),
             _ => None,
         }
     }
@@ -280,7 +282,7 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
             yellow: lights.yellow.map(pins::output),
         };
     }
-    Wanted::Legacy {
+    Wanted::Hardware {
         device,
         config,
         watchdog,
@@ -622,7 +624,7 @@ impl Link {
     #[cfg(test)]
     pub(crate) fn connect_osrp(&self, device: Device, osrp: Arc<osrp::OsrpController>) {
         let mut inner = self.lock();
-        inner.wanted = Wanted::Legacy {
+        inner.wanted = Wanted::Hardware {
             device,
             config: osrp.config().clone(),
             watchdog: None,
@@ -1102,7 +1104,7 @@ pub fn run(
                 target.changed();
                 link.wait_for_change(generation, None);
             }
-            Wanted::Legacy {
+            Wanted::Hardware {
                 device,
                 config,
                 watchdog,
@@ -1413,8 +1415,8 @@ pub(crate) mod tests {
     #[test]
     fn a_track_hands_its_start_lights_to_the_controller() {
         let mut track = legacy_due_track("/dev/ttyACM0");
-        let Wanted::Legacy { config, .. } = wanted(&track) else {
-            panic!("legacy expected");
+        let Wanted::Hardware { config, .. } = wanted(&track) else {
+            panic!("hardware expected");
         };
         assert_eq!(config.start_lights, StartLightOutputs::default());
         let out = |output| OutputPin {
@@ -1427,8 +1429,8 @@ pub(crate) mod tests {
             yellow: None,
             yellow_blinks: true,
         });
-        let Wanted::Legacy { config, .. } = wanted(&track) else {
-            panic!("legacy expected");
+        let Wanted::Hardware { config, .. } = wanted(&track) else {
+            panic!("hardware expected");
         };
         let low = |number| Output {
             number,
@@ -1447,8 +1449,8 @@ pub(crate) mod tests {
     #[test]
     fn a_track_asks_for_its_controller_and_wiring() {
         let mut track = legacy_due_track("/dev/ttyACM0");
-        let Wanted::Legacy { device, config, .. } = wanted(&track) else {
-            panic!("legacy expected");
+        let Wanted::Hardware { device, config, .. } = wanted(&track) else {
+            panic!("hardware expected");
         };
         assert_eq!(device, Device::LegacyDue("/dev/ttyACM0".into()));
         assert_eq!(config.lanes.len(), 2);
@@ -1477,8 +1479,8 @@ pub(crate) mod tests {
             entry: Some(pin(8)),
             exit: Some(pin(9)),
         };
-        let Wanted::Legacy { config, .. } = wanted(&track) else {
-            panic!("legacy expected");
+        let Wanted::Hardware { config, .. } = wanted(&track) else {
+            panic!("hardware expected");
         };
         assert_eq!(
             config.lanes[0].refuel,
@@ -1492,8 +1494,8 @@ pub(crate) mod tests {
             Some(RefuelInputs::Zone { entry, exit }) if entry.number == 8 && exit.number == 9
         ));
         track.lanes[1].refuel = LaneRefuel::Nowhere;
-        let Wanted::Legacy { config, .. } = wanted(&track) else {
-            panic!("legacy expected");
+        let Wanted::Hardware { config, .. } = wanted(&track) else {
+            panic!("hardware expected");
         };
         assert_eq!(config.lanes[1].refuel, None);
         track.lanes[1].refuel = LaneRefuel::Zone {
@@ -1518,8 +1520,8 @@ pub(crate) mod tests {
             sector: 1,
             length_cm: 100,
         });
-        let Wanted::Legacy { config, .. } = wanted(&track) else {
-            panic!("legacy expected");
+        let Wanted::Hardware { config, .. } = wanted(&track) else {
+            panic!("hardware expected");
         };
         assert_eq!(config.lanes[0].timing_points[0].number, 10);
         assert!(matches!(
@@ -1579,15 +1581,15 @@ pub(crate) mod tests {
         track.controller = ControllerChoice::LegacyUsbBox {
             box_number: Some(2),
         };
-        let Wanted::Legacy { device, config, .. } = wanted(&track) else {
-            panic!("legacy expected");
+        let Wanted::Hardware { device, config, .. } = wanted(&track) else {
+            panic!("hardware expected");
         };
         assert_eq!(device, Device::LegacyUsbBox(Some(2)));
         assert_eq!(config.lanes[1].sensor.number, 2);
         // Without a number: whichever single box is plugged in.
         track.controller = ControllerChoice::LegacyUsbBox { box_number: None };
-        let Wanted::Legacy { device, .. } = wanted(&track) else {
-            panic!("legacy expected");
+        let Wanted::Hardware { device, .. } = wanted(&track) else {
+            panic!("hardware expected");
         };
         assert_eq!(device, Device::LegacyUsbBox(None));
     }
@@ -2349,7 +2351,7 @@ pub(crate) mod tests {
         // The service had a session and stopped without BYE (a crash).
         let before = {
             let stream = osrp::fake::FakeDevice::connect(&fake).unwrap();
-            let Wanted::Legacy { config, .. } = wanted(&osrp_track("/dev/ttyACM1")) else {
+            let Wanted::Hardware { config, .. } = wanted(&osrp_track("/dev/ttyACM1")) else {
                 panic!("an OSRP track");
             };
             let device = osrp::start(stream, config, osrp::Timing::default()).unwrap();
