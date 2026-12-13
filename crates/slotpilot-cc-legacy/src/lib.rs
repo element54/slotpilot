@@ -14,6 +14,8 @@ pub mod due;
 mod shared;
 pub mod usbbox;
 
+pub use shared::{LegacyDevice, LegacyHandle};
+
 /// Why lane power could not be switched.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PowerError {

@@ -21,21 +21,21 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use slotpilot_cc::{Connection, Controller, ControllerInfo, Io, Lights, TrackEvent};
+use slotpilot_cc::{Connection, TrackEvent};
 use slotpilot_core::Timestamp;
 
 pub use link::Timing;
 pub use protocol::{Board, Firmware};
 
-use crate::PowerError;
-use crate::shared::{Shared, forward, legacy_inputs, levels};
+use crate::shared::{Shared, forward, legacy_inputs};
+use crate::{LegacyDevice, LegacyHandle};
 use link::{Link, is_timeout};
 use protocol::Command;
 use slotpilot_cc_wiring::Ended;
 use slotpilot_cc_wiring::clock::ControllerClock;
 use slotpilot_cc_wiring::serial;
 use slotpilot_cc_wiring::tracker::Tracker;
-use slotpilot_cc_wiring::{ConfigError, InputEvent, LaneConfig, WiringConfig};
+use slotpilot_cc_wiring::{ConfigError, InputEvent, WiringConfig};
 
 /// The controller's name in the log.
 const NAME: &str = "Legacy Arduino Due";
@@ -156,19 +156,11 @@ where
         tracker.now().unwrap_or(Timestamp::from_millis(0)),
         legacy_inputs(tracker.inputs().unwrap_or(0)),
     ));
-    let controller = Arc::new(LegacyController {
-        shared: shared.clone(),
-        board,
-        firmware,
-        lanes: config.lanes.clone(),
-        info: ControllerInfo {
-            firmware: firmware.map(|firmware| firmware.to_string()),
-            inputs: Some(usize::from(board.inputs())),
-            outputs: Some(usize::from(board.outputs())),
-            features: config.features(),
-            ..ControllerInfo::default()
-        },
-    });
+    let controller = Arc::new(LegacyController::new(
+        shared.clone(),
+        Identity { board, firmware },
+        &config,
+    ));
     let mut worker = Worker {
         link,
         tracker,
@@ -225,93 +217,46 @@ fn current_state<P: Read + Write>(link: &mut Link<P>) -> io::Result<protocol::Ev
     Ok(record)
 }
 
+/// What the controller says about itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Identity {
+    pub board: Board,
+    /// `None` if the controller did not answer the question.
+    pub firmware: Option<Firmware>,
+}
+
+impl LegacyDevice for Identity {
+    fn inputs(&self) -> u8 {
+        self.board.inputs()
+    }
+
+    fn outputs(&self) -> u8 {
+        self.board.outputs()
+    }
+
+    fn firmware(&self) -> Option<String> {
+        self.firmware.map(|firmware| firmware.to_string())
+    }
+}
+
 /// The legacy controller: its clock and its lane power relays.
-pub struct LegacyController {
-    shared: Arc<Shared>,
-    board: Board,
-    firmware: Option<Firmware>,
-    lanes: Vec<LaneConfig>,
-    info: ControllerInfo,
-}
-
-impl Controller for LegacyController {
-    /// The controller time of the latest answer. It advances with every
-    /// poll, a few milliseconds apart, and never reads the host clock.
-    fn now(&self) -> Timestamp {
-        self.shared.now()
-    }
-
-    /// Switches the relays of the lanes that have one; the rest of `power`
-    /// is ignored.
-    fn set_power(&self, power: &[bool]) {
-        self.shared.request_power(power);
-    }
-
-    /// Switches the outputs of the start lights the wiring has.
-    fn set_lights(&self, lights: Lights) {
-        self.shared.request_lights(lights);
-    }
-
-    fn io(&self) -> Option<Io> {
-        Some(Io {
-            inputs: levels(self.inputs(), self.board.inputs()),
-            outputs: levels(u64::from(self.outputs()), self.board.outputs()),
-        })
-    }
-
-    fn info(&self) -> ControllerInfo {
-        self.info.clone()
-    }
-}
+///
+/// It is polled every few milliseconds, so a relay switched with
+/// [`set_power`](LegacyHandle::set_power) switches within a few
+/// milliseconds. An open input reads 1 in
+/// [`inputs`](LegacyHandle::inputs); an output set in
+/// [`outputs`](LegacyHandle::outputs) is high.
+pub type LegacyController = LegacyHandle<Identity>;
 
 impl LegacyController {
-    /// Why the connection ended, once it has; `None` while it runs.
-    pub fn ended(&self) -> Option<Ended> {
-        self.shared.ended()
-    }
-
     /// The board configuration the controller reported.
     pub fn board(&self) -> Board {
-        self.board
+        self.device().board
     }
 
     /// The firmware version the controller reported, if it answered.
     pub fn firmware(&self) -> Option<Firmware> {
-        self.firmware
-    }
-
-    /// The latest state of all inputs: input `n` is bit `n - 1`, an open
-    /// input reads 1. For showing the inputs live while wiring a track.
-    pub fn inputs(&self) -> u64 {
-        self.shared.inputs()
-    }
-
-    /// Switches the track power of `lane` (counting from 0) on or off. The
-    /// relay switches within a few milliseconds.
-    pub fn set_power(&self, lane: usize, on: bool) -> Result<(), PowerError> {
-        self.shared.set_lane_power(&self.lanes, lane, on)
-    }
-
-    /// Switches the track power of all lanes with a relay on or off.
-    pub fn set_all_power(&self, on: bool) {
-        self.shared.set_all_power(on);
-    }
-
-    /// The output mask last sent: output `n` is bit `n - 1`, set for high.
-    pub fn outputs(&self) -> u16 {
-        self.shared.outputs()
-    }
-
-    /// Sets every output directly to `mask` (output `n` is bit `n - 1`,
-    /// set for high), e.g. to find out where a relay or light is wired,
-    /// until `None` hands the outputs back to the lane power.
-    pub fn set_outputs(&self, mask: Option<u16>) {
-        self.shared.set_direct_outputs(mask);
-    }
-
-    /// Whether the power of `lane` is requested on.
-    pub fn power(&self, lane: usize) -> Option<bool> {
-        self.shared.power(&self.lanes, lane)
+        self.device().firmware
     }
 }
 
@@ -421,8 +366,12 @@ mod tests {
     use std::sync::{Mutex, MutexGuard};
 
     use super::*;
+    use crate::PowerError;
     use fake::{FakeBoard, FakeState, IDLE};
-    use slotpilot_cc_wiring::{ChaosButton, Input, Level, Output, RefuelInputs, Tap, Traffic};
+    use slotpilot_cc::{Controller, Lights};
+    use slotpilot_cc_wiring::{
+        ChaosButton, Input, LaneConfig, Level, Output, RefuelInputs, Tap, Traffic,
+    };
 
     const WAIT: Duration = Duration::from_secs(2);
 

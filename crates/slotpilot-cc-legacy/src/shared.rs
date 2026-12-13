@@ -1,12 +1,12 @@
 //! What every legacy connector keeps between its controller handle and its
 //! reader thread, and how it hands on what the tracker reports.
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use slotpilot_cc::{Lights, TrackEvent};
+use slotpilot_cc::{Controller, ControllerInfo, Io, Lights, TrackEvent};
 use slotpilot_cc_wiring::{Ended, InputEvent, Inputs, LaneConfig, WiringConfig, track_event};
 use slotpilot_core::Timestamp;
 
@@ -140,6 +140,123 @@ impl Shared {
             let lights = *self.lights.lock().unwrap();
             config.output_mask(&self.power.lock().unwrap(), lights)
         })
+    }
+}
+
+/// What a legacy controller says about itself, as far as its handle needs
+/// it.
+pub trait LegacyDevice: Copy + Send + Sync + 'static {
+    /// Number of inputs; input `n` is bit `n - 1` of the input state.
+    fn inputs(&self) -> u8;
+    /// Number of outputs; output `n` is bit `n - 1` of the output mask.
+    fn outputs(&self) -> u8;
+    /// The firmware version reported, as shown to the user.
+    fn firmware(&self) -> Option<String>;
+}
+
+/// The handle of a legacy controller: its clock, its lane power relays,
+/// its outputs and the latest state of its inputs, kept up to date by the
+/// connection's reader thread. `D` is what the controller said about
+/// itself; [`LegacyController`](crate::due::LegacyController) and
+/// [`UsbBoxController`](crate::usbbox::UsbBoxController) name the two
+/// kinds and add their own getters and how soon their outputs switch.
+pub struct LegacyHandle<D> {
+    shared: Arc<Shared>,
+    device: D,
+    lanes: Vec<LaneConfig>,
+    info: ControllerInfo,
+}
+
+impl<D: LegacyDevice> LegacyHandle<D> {
+    /// The handle for `device` wired as `config`, sharing `shared` with the
+    /// reader thread.
+    pub(crate) fn new(shared: Arc<Shared>, device: D, config: &WiringConfig) -> LegacyHandle<D> {
+        LegacyHandle {
+            shared,
+            device,
+            lanes: config.lanes.clone(),
+            info: ControllerInfo {
+                firmware: device.firmware(),
+                inputs: Some(usize::from(device.inputs())),
+                outputs: Some(usize::from(device.outputs())),
+                features: config.features(),
+                ..ControllerInfo::default()
+            },
+        }
+    }
+
+    /// What the controller said about itself.
+    pub(crate) fn device(&self) -> D {
+        self.device
+    }
+
+    /// Why the connection ended, once it has; `None` while it runs.
+    pub fn ended(&self) -> Option<Ended> {
+        self.shared.ended()
+    }
+
+    /// The latest state of all inputs: input `n` is bit `n - 1`. For
+    /// showing the inputs live while wiring a track.
+    pub fn inputs(&self) -> u64 {
+        self.shared.inputs()
+    }
+
+    /// Switches the track power of `lane` (counting from 0) on or off with
+    /// the controller's next poll.
+    pub fn set_power(&self, lane: usize, on: bool) -> Result<(), PowerError> {
+        self.shared.set_lane_power(&self.lanes, lane, on)
+    }
+
+    /// Switches the track power of all lanes with a relay on or off.
+    pub fn set_all_power(&self, on: bool) {
+        self.shared.set_all_power(on);
+    }
+
+    /// The output mask last sent: output `n` is bit `n - 1`, set for on.
+    pub fn outputs(&self) -> u16 {
+        self.shared.outputs()
+    }
+
+    /// Sets every output directly to `mask` (output `n` is bit `n - 1`,
+    /// set for on), e.g. to find out where a relay or light is wired,
+    /// until `None` hands the outputs back to the lane power.
+    pub fn set_outputs(&self, mask: Option<u16>) {
+        self.shared.set_direct_outputs(mask);
+    }
+
+    /// Whether the power of `lane` is requested on; `None` without relay.
+    pub fn power(&self, lane: usize) -> Option<bool> {
+        self.shared.power(&self.lanes, lane)
+    }
+}
+
+impl<D: LegacyDevice> Controller for LegacyHandle<D> {
+    /// The controller time of the latest answer. It advances with every
+    /// poll, a few milliseconds apart, and never reads the host clock.
+    fn now(&self) -> Timestamp {
+        self.shared.now()
+    }
+
+    /// Switches the relays of the lanes that have one; the rest of `power`
+    /// is ignored.
+    fn set_power(&self, power: &[bool]) {
+        self.shared.request_power(power);
+    }
+
+    /// Switches the outputs of the start lights the wiring has.
+    fn set_lights(&self, lights: Lights) {
+        self.shared.request_lights(lights);
+    }
+
+    fn io(&self) -> Option<Io> {
+        Some(Io {
+            inputs: levels(self.inputs(), self.device.inputs()),
+            outputs: levels(u64::from(self.outputs()), self.device.outputs()),
+        })
+    }
+
+    fn info(&self) -> ControllerInfo {
+        self.info.clone()
     }
 }
 

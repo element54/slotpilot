@@ -27,17 +27,17 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
 
-use slotpilot_cc::{Connection, Controller, ControllerInfo, Io, Lights, TrackEvent};
+use slotpilot_cc::{Connection, TrackEvent};
 use slotpilot_core::Timestamp;
 
-use crate::PowerError;
-use crate::shared::{Shared, forward, legacy_inputs, levels};
+use crate::shared::{Shared, forward, legacy_inputs};
+use crate::{LegacyDevice, LegacyHandle};
 use protocol::{AnswerError, Command, Kind, Record, Sequence, TICKS_PER_SECOND, Version};
 use slotpilot_cc_wiring::Ended;
 use slotpilot_cc_wiring::Tap;
 use slotpilot_cc_wiring::clock::ControllerClock;
 use slotpilot_cc_wiring::tracker::Tracker;
-use slotpilot_cc_wiring::{ConfigError, InputEvent, LaneConfig, WiringConfig};
+use slotpilot_cc_wiring::{ConfigError, InputEvent, WiringConfig};
 
 /// Most polls at start to empty the box's event buffer.
 const MAX_STALE_POLLS: usize = 64;
@@ -231,6 +231,21 @@ pub struct Identity {
 }
 
 /// Asks the box what it is.
+impl LegacyDevice for Identity {
+    fn inputs(&self) -> u8 {
+        self.kind.inputs()
+    }
+
+    fn outputs(&self) -> u8 {
+        self.kind.outputs()
+    }
+
+    fn firmware(&self) -> Option<String> {
+        Some(self.version.to_string())
+    }
+}
+
+/// Asks the box what it is.
 pub fn identify<T: Transport>(transport: &mut T) -> Result<Identity, OpenError> {
     let version = protocol::parse_version(&transport.transfer(&Command::Version.encode())?)?;
     let kind = protocol::parse_kind(&transport.transfer(&Command::Kind.encode())?)?;
@@ -297,18 +312,7 @@ where
         shared: shared.clone(),
     };
     worker.drop_stale_events()?;
-    let controller = Arc::new(UsbBoxController {
-        shared,
-        identity,
-        lanes: worker.config.lanes.clone(),
-        info: ControllerInfo {
-            firmware: Some(identity.version.to_string()),
-            inputs: Some(usize::from(identity.kind.inputs())),
-            outputs: Some(usize::from(identity.kind.outputs())),
-            features: worker.config.features(),
-            ..ControllerInfo::default()
-        },
-    });
+    let controller = Arc::new(UsbBoxController::new(shared, identity, &worker.config));
 
     let (passes, passes_rx) = mpsc::channel();
     let (inputs, inputs_rx) = mpsc::channel();
@@ -327,86 +331,15 @@ where
 }
 
 /// The USB box: its clock and its lane power relays.
-pub struct UsbBoxController {
-    shared: Arc<Shared>,
-    identity: Identity,
-    lanes: Vec<LaneConfig>,
-    info: ControllerInfo,
-}
-
-impl Controller for UsbBoxController {
-    /// The box time of the latest answer. It advances with every poll, a
-    /// few milliseconds apart, and never reads the host clock.
-    fn now(&self) -> Timestamp {
-        self.shared.now()
-    }
-
-    /// Switches the relays of the lanes that have one; the rest of `power`
-    /// is ignored.
-    fn set_power(&self, power: &[bool]) {
-        self.shared.request_power(power);
-    }
-
-    /// Switches the outputs of the start lights the wiring has.
-    fn set_lights(&self, lights: Lights) {
-        self.shared.request_lights(lights);
-    }
-
-    fn io(&self) -> Option<Io> {
-        Some(Io {
-            inputs: levels(self.inputs(), self.identity.kind.inputs()),
-            outputs: levels(u64::from(self.outputs()), self.identity.kind.outputs()),
-        })
-    }
-
-    fn info(&self) -> ControllerInfo {
-        self.info.clone()
-    }
-}
+///
+/// A relay switched with [`set_power`](LegacyHandle::set_power) switches
+/// with the next poll.
+pub type UsbBoxController = LegacyHandle<Identity>;
 
 impl UsbBoxController {
-    /// Why the connection ended, once it has; `None` while it runs.
-    pub fn ended(&self) -> Option<Ended> {
-        self.shared.ended()
-    }
-
     /// What the box said about itself.
     pub fn identity(&self) -> Identity {
-        self.identity
-    }
-
-    /// The latest state of all inputs: input `n` is bit `n - 1`. For
-    /// showing the inputs live while wiring a track.
-    pub fn inputs(&self) -> u64 {
-        self.shared.inputs()
-    }
-
-    /// Switches the track power of `lane` (counting from 0) on or off with
-    /// the next poll.
-    pub fn set_power(&self, lane: usize, on: bool) -> Result<(), PowerError> {
-        self.shared.set_lane_power(&self.lanes, lane, on)
-    }
-
-    /// Switches the track power of all lanes with a relay on or off.
-    pub fn set_all_power(&self, on: bool) {
-        self.shared.set_all_power(on);
-    }
-
-    /// The output mask last sent: output `n` is bit `n - 1`, set for on.
-    pub fn outputs(&self) -> u16 {
-        self.shared.outputs()
-    }
-
-    /// Sets every output directly to `mask` (output `n` is bit `n - 1`,
-    /// set for on), e.g. to find out where a relay is wired, until `None`
-    /// hands the outputs back to the lane power.
-    pub fn set_outputs(&self, mask: Option<u16>) {
-        self.shared.set_direct_outputs(mask);
-    }
-
-    /// Whether the power of `lane` is requested on.
-    pub fn power(&self, lane: usize) -> Option<bool> {
-        self.shared.power(&self.lanes, lane)
+        self.device()
     }
 }
 
@@ -523,8 +456,10 @@ mod tests {
     use std::time::Instant;
 
     use super::*;
+    use crate::PowerError;
     use fake::{FakeBox, FakeBoxState, IDLE, TICKS_PER_POLL};
-    use slotpilot_cc_wiring::{ChaosButton, Input, Level, Output, Tap, Traffic};
+    use slotpilot_cc::{Controller, Lights};
+    use slotpilot_cc_wiring::{ChaosButton, Input, LaneConfig, Level, Output, Tap, Traffic};
 
     const WAIT: Duration = Duration::from_secs(2);
 
