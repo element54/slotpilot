@@ -3291,6 +3291,51 @@ pub(crate) mod tests {
         );
     }
 
+    /// The relay goes off as time passes, without another track event, and
+    /// comes back with the setup.
+    #[test]
+    fn the_relay_of_a_finished_lane_goes_off_as_time_passes() {
+        let (app, events, folder) = app();
+        fs::write(folder.path().join("tracks/relays.json"), RELAY_TRACK).unwrap();
+        let mut profile = slotpilot_store::RaceProfile::from_json(
+            "off",
+            &fs::read_to_string(folder.path().join("races/laps-10.json")).unwrap(),
+        )
+        .unwrap();
+        profile.rules.mode = slotpilot_core::RaceMode::Laps(1);
+        profile.start_lights = None;
+        profile.lane_off_at_finish = Some(Duration::from_millis(200));
+        fs::write(folder.path().join("races/off.json"), profile.to_json()).unwrap();
+        for message in [
+            r#"{"type":"reload_profiles"}"#,
+            r#"{"type":"select_track","id":"relays"}"#,
+            r#"{"type":"select_race","id":"off"}"#,
+            r#"{"type":"start"}"#,
+        ] {
+            app.handle(message, STAFF).unwrap();
+        }
+        std::thread::sleep(Duration::from_millis(80));
+        // Where the cars start decides how many passes a lap takes.
+        for _ in 0..2 {
+            app.handle(r#"{"type":"sim_pass","lane":0}"#, STAFF)
+                .unwrap();
+            app.main_event(events.try_recv().unwrap());
+            std::thread::sleep(Duration::from_millis(80));
+        }
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while app.sim.power() != [false, true] {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(10));
+            app.tick();
+        }
+        let state = snapshot(&app);
+        assert_eq!(state["state"], "running");
+        assert_eq!(state["track_power"], true);
+        assert_eq!(state["power_cut"], json!([0]));
+        app.handle(r#"{"type":"discard"}"#, STAFF).unwrap();
+        assert_eq!(app.sim.power(), vec![true, true]);
+    }
+
     type LedBoard = Arc<Mutex<slotpilot_cc_adalight::fake::FakeState>>;
 
     /// `app` on a simulated track with an LED light on a fake board, whose

@@ -321,6 +321,9 @@ export interface RaceForm {
   laps: NumberField;
   durationMin: NumberField;
   finish: Finish;
+  /** Whether a lane loses its power once its driver has finished. */
+  laneOffOn: boolean;
+  laneOffDelayS: NumberField;
   runningLap: RunningLap;
   raceClock: RaceClock;
   /** Whether the clock was chosen, by the user or in a stored profile;
@@ -1505,6 +1508,11 @@ function rangeProblem(purpose: PinPurpose, device: string, max: number): Problem
 
 // --- Races -------------------------------------------------------------------
 
+/** How long after a driver finished their lane goes off unless the profile
+ * says otherwise, and the longest it may take, in seconds. */
+const LANE_OFF_DELAY_S = 2;
+export const LANE_OFF_DELAY_MAX_S = 60;
+
 export function newRaceForm(): RaceForm {
   return {
     name: '',
@@ -1513,6 +1521,8 @@ export function newRaceForm(): RaceForm {
     laps: 10,
     durationMin: 5,
     finish: 'each_driver',
+    laneOffOn: false,
+    laneOffDelayS: LANE_OFF_DELAY_S,
     runningLap: 'continue',
     raceClock: 'runs',
     raceClockChosen: false,
@@ -2047,6 +2057,7 @@ export function raceFormFrom(file: RaceFile): RaceForm {
   const limit = file.practice?.time_limit_s;
   const length = file.qualifying?.length;
   const lane = file.qualifying?.lane;
+  const laneOff = file.lane_off_at_finish;
   return {
     ...form,
     name: file.name,
@@ -2055,6 +2066,8 @@ export function raceFormFrom(file: RaceFile): RaceForm {
     laps: file.mode.kind === 'laps' ? file.mode.laps : form.laps,
     durationMin: file.mode.kind === 'time' ? minutes(file.mode.duration_s) : form.durationMin,
     finish: file.finish,
+    laneOffOn: laneOff != null,
+    laneOffDelayS: laneOff?.delay_s ?? LANE_OFF_DELAY_S,
     runningLap: file.pause.running_lap,
     raceClock: file.pause.race_clock,
     raceClockChosen: true,
@@ -2098,6 +2111,9 @@ export function raceFileFrom(form: RaceForm): RaceFile {
     name: form.name.trim(),
     mode: length(form.mode, form.laps, form.durationMin),
     finish: form.finish,
+    ...(form.laneOffOn
+      ? { lane_off_at_finish: { delay_s: roundSeconds(form.laneOffDelayS ?? 0) } }
+      : {}),
     pause: { running_lap: form.runningLap, race_clock: form.raceClock },
     practice: {
       ranking: form.practiceRanking,
@@ -2132,6 +2148,13 @@ export function raceProblems(form: RaceForm): Problem[] {
   if (lengthProblem(form.mode, form.laps, form.durationMin)) {
     problems.push({
       key: form.mode === 'laps' ? 'profiles.problem.laps' : 'profiles.problem.duration',
+    });
+  }
+  const delay = form.laneOffDelayS;
+  if (form.laneOffOn && !(delay !== null && delay >= 0 && delay <= LANE_OFF_DELAY_MAX_S)) {
+    problems.push({
+      key: 'profiles.problem.lane_off_delay',
+      params: { max: LANE_OFF_DELAY_MAX_S },
     });
   }
   const limit = form.practiceLimitMin;

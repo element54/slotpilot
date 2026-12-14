@@ -510,6 +510,10 @@ const de = {
   'profiles.finish': 'Zieleinlauf',
   'profiles.finish.each_driver': 'Jeder fährt seine Distanz zu Ende',
   'profiles.finish.after_leader': 'Nach dem Führenden: Ziel bei der nächsten Durchfahrt',
+  'profiles.lane_off': 'Spur abschalten, wenn der Fahrer im Ziel ist',
+  'profiles.lane_off_hint':
+    'Braucht ein Fahrstrom-Relais je Spur, sonst ohne Wirkung. Gilt auch im Qualifying und im Training mit Zeitlimit.',
+  'profiles.lane_off_delay': 'Verzögerung (s)',
   'profiles.pause': 'Bei Pause',
   'profiles.running_lap': 'Laufende Runde',
   'profiles.running_lap.continue': 'läuft weiter',
@@ -1383,6 +1387,8 @@ const de = {
     'Erinnerungen ans Tanken müssen verschiedene ganze Prozentwerte von 1 bis 99 sein.',
   'profiles.problem.fuel_refuel':
     'Die Tankmenge muss über 0 liegen, eine feste Menge höchstens bei 100 %.',
+  'profiles.problem.lane_off_delay':
+    'Die Verzögerung beim Abschalten einer Spur muss zwischen 0 und {max} Sekunden liegen.',
   'profiles.problem.lights_roll_out': 'Die Schonzeit nach einer Pause darf nicht negativ sein.',
   'profiles.problem.fuel_delay': 'Die Wartezeit darf nicht negativ sein.',
   'profiles.problem.fuel_penalty': 'Die Strafzeit muss über 0 Sekunden liegen.',
@@ -1958,7 +1964,7 @@ const de = {
   'analysis.event.driving_share_short': 'Zu kleiner Fahranteil {name}: {driver}',
   'penalties.source.driver_changes': 'automatisch: Fahrerwechsel',
   'race.change_due': 'Wechsel jetzt: {name}',
-  'race.power_cut': 'Strom aus (Wechsel)',
+  'race.power_cut': 'Strom aus',
   'profiles.change_procedure': 'Ablauf beim Wechsel',
   'profiles.change_procedure.on_track': 'Weiterfahren, Regler übergeben',
   'profiles.change_procedure.pit': 'An der Box (geplanter Wechsel beim nächsten Boxenstopp)',

@@ -1565,6 +1565,41 @@ describe('penalties', () => {
   });
 });
 
+describe('a lane off at the finish', () => {
+  it('is left out unless chosen', () => {
+    const form = raceFormFrom(raceFile);
+    expect(form.laneOffOn).toBe(false);
+    expect(form.laneOffDelayS).toBe(2);
+    expect(raceFileFrom(form)).not.toHaveProperty('lane_off_at_finish');
+    form.laneOffOn = true;
+    expect(raceFileFrom(form).lane_off_at_finish).toEqual({ delay_s: 2 });
+  });
+
+  it('survives the form unchanged', () => {
+    for (const delay_s of [0, 2.5, 60]) {
+      const form = raceFormFrom({ ...raceFile, lane_off_at_finish: { delay_s } });
+      expect(form.laneOffOn).toBe(true);
+      expect(raceProblems(form)).toEqual([]);
+      expect(raceFileFrom(form).lane_off_at_finish).toEqual({ delay_s });
+    }
+    const byDefault = raceFormFrom({ ...raceFile, lane_off_at_finish: {} });
+    expect(raceFileFrom(byDefault).lane_off_at_finish).toEqual({ delay_s: 2 });
+  });
+
+  it('needs a delay from 0 to 60 seconds', () => {
+    const form = raceFormFrom(raceFile);
+    form.laneOffDelayS = null;
+    expect(raceProblems(form)).toEqual([]);
+    form.laneOffOn = true;
+    for (const wrong of [null, -1, 60.1, Number.NaN]) {
+      form.laneOffDelayS = wrong;
+      expect(raceProblems(form)).toEqual([
+        { key: 'profiles.problem.lane_off_delay', params: { max: 60 } },
+      ]);
+    }
+  });
+});
+
 describe('driver changes', () => {
   it('are left out while nothing is planned', () => {
     const form = raceFormFrom(raceFile);

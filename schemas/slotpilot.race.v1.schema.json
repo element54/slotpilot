@@ -21,6 +21,24 @@
       "description": "each_driver: every driver finishes on reaching the goal themselves. after_leader: the leader finishes on reaching the goal; from then on, every other driver finishes at their next pass.",
       "enum": ["each_driver", "after_leader"]
     },
+    "lane_off_at_finish": {
+      "description": "Optional: switches a lane's power off once its driver has finished while others still drive, in a race, each heat, a qualifying with everyone at once and a practice with a time limit. Only where each lane has a power relay of its own; elsewhere it does nothing. Missing or null: the lane keeps its power.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "delay_s": {
+              "description": "How many seconds after the driver's finishing pass the power goes off. 0: at once, at the line. Default: 2.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 60
+            }
+          }
+        }
+      ]
+    },
     "pause": {
       "type": "object",
       "additionalProperties": false,

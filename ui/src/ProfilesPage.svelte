@@ -38,6 +38,7 @@
     addChaosButton,
     addTimingPoint,
     laneRows,
+    LANE_OFF_DELAY_MAX_S,
     RACE_TABS,
     removeTimingPoint,
     addLane,
@@ -1296,6 +1297,24 @@
                 <option value="after_leader">{t('profiles.finish.after_leader')}</option>
               </select>
             </label>
+            <label class="check">
+              <input type="checkbox" bind:checked={race.laneOffOn} />
+              <span>{t('profiles.lane_off')}</span>
+            </label>
+            <p class="hint">{t('profiles.lane_off_hint')}</p>
+            {#if race.laneOffOn}
+              <label>
+                <span>{t('profiles.lane_off_delay')}</span>
+                <input
+                  type="number"
+                  min="0"
+                  max={LANE_OFF_DELAY_MAX_S}
+                  step="0.1"
+                  value={race.laneOffDelayS ?? ''}
+                  oninput={(e) => (race.laneOffDelayS = numberOf(e.currentTarget))}
+                />
+              </label>
+            {/if}
           </fieldset>
           <fieldset>
             <legend>{t('profiles.pause')}</legend>

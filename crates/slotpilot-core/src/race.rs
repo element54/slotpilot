@@ -193,7 +193,8 @@ pub struct Standing {
 #[derive(Debug, Clone)]
 struct Lane {
     timer: LaneTimer,
-    finished: bool,
+    /// When this driver finished, if they did: their last counted lap's end.
+    finished_at: Option<Timestamp>,
     /// `None` in a race without fuel.
     tank: Option<Tank>,
     penalty: Duration,
@@ -210,6 +211,12 @@ struct Lane {
     stand_since: Option<Timestamp>,
     /// The car gets no more fuel, e.g. after its last pit stop allowed.
     refuel_barred: bool,
+}
+
+impl Lane {
+    fn finished(&self) -> bool {
+        self.finished_at.is_some()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -238,7 +245,7 @@ impl Race {
             .iter()
             .map(|lane| Lane {
                 timer: LaneTimer::started_at(lane.min_lap, start, track.first_pass),
-                finished: false,
+                finished_at: None,
                 tank: rules.fuel.clone().map(Tank::full),
                 penalty: Duration::ZERO,
                 lap_clocks: Vec::new(),
@@ -310,10 +317,10 @@ impl Race {
             RaceState::Paused => {
                 self.close_pause(at);
                 for lane in &mut self.lanes {
-                    if lane.at_penalty_point && !lane.finished {
+                    if lane.at_penalty_point && !lane.finished() {
                         lane.stand_since = Some(at);
                     }
-                    let standing = lane.at_refuel_point && !lane.finished;
+                    let standing = lane.at_refuel_point && !lane.finished();
                     if let Some(tank) = &mut lane.tank {
                         tank.resume(at);
                         // Also a car that got there during the pause.
@@ -323,7 +330,7 @@ impl Race {
                     }
                 }
                 if self.rules.pause.running_lap == RunningLapOnPause::Restart {
-                    for lane in self.lanes.iter_mut().filter(|lane| !lane.finished) {
+                    for lane in self.lanes.iter_mut().filter(|lane| !lane.finished()) {
                         lane.timer.restart_timing(at);
                     }
                 }
@@ -400,7 +407,7 @@ impl Race {
         let Some(state) = self.lanes.get_mut(lane) else {
             return RacePass::Rejected(RaceRejection::UnknownLane);
         };
-        if state.finished {
+        if state.finished() {
             return RacePass::Rejected(RaceRejection::AlreadyFinished);
         }
         if self.penalties.disqualified(lane) {
@@ -450,7 +457,7 @@ impl Race {
         if !self.finishes(lane, at) {
             return RacePass::Lap(lap);
         }
-        self.lanes[lane].finished = true;
+        self.lanes[lane].finished_at = Some(at);
         self.lanes[lane].stand_since = None;
         self.penalties.close(lane);
         self.first_finish.get_or_insert(at);
@@ -482,7 +489,7 @@ impl Race {
         let state = &mut self.lanes[lane];
         state.at_penalty_point = true;
         // A new arrival: it must have left since the last one.
-        state.stand_since = (running && !state.finished).then_some(at);
+        state.stand_since = (running && !state.finished()).then_some(at);
     }
 
     /// The car on `lane` left `point` at `at`: a long enough stand there
@@ -523,7 +530,7 @@ impl Race {
         at: Timestamp,
     ) -> Result<PenaltyId, PenaltyError> {
         let state = self.lanes.get(lane).ok_or(PenaltyError::UnknownLane)?;
-        let open = !state.finished && !self.is_over();
+        let open = !state.finished() && !self.is_over();
         let id = self
             .penalties
             .give(lane, penalty, state.timer.lap_count(), open);
@@ -548,7 +555,7 @@ impl Race {
     /// disqualified.
     fn end_if_everyone_is_done(&mut self, at: Timestamp) {
         let done = (0..self.lanes.len())
-            .all(|lane| self.lanes[lane].finished || self.penalties.disqualified(lane));
+            .all(|lane| self.lanes[lane].finished() || self.penalties.disqualified(lane));
         if done && !self.is_over() {
             self.close_pause(at);
             self.ended_at = Some(at);
@@ -617,14 +624,14 @@ impl Race {
     /// Finishes `lane` with its last counted lap if a correction brought
     /// it to its goal while it was still driving.
     fn finish_if_corrected_to_goal(&mut self, lane: usize) {
-        if self.is_over() || self.lanes[lane].finished || self.penalties.disqualified(lane) {
+        if self.is_over() || self.lanes[lane].finished() || self.penalties.disqualified(lane) {
             return;
         }
         let Some(last) = self.timed_laps(lane).last().map(|lap| lap.end) else {
             return;
         };
         if self.finishes(lane, last) {
-            self.lanes[lane].finished = true;
+            self.lanes[lane].finished_at = Some(last);
             self.lanes[lane].stand_since = None;
             self.penalties.close(lane);
             self.first_finish.get_or_insert(last);
@@ -659,7 +666,7 @@ impl Race {
         };
         state.at_refuel_point = true;
         if running
-            && !state.finished
+            && !state.finished()
             && !state.refuel_barred
             && let Some(tank) = &mut state.tank
         {
@@ -852,7 +859,7 @@ impl Race {
                     laps,
                     last_lap: timed.last().copied(),
                     best_lap: timed.iter().min().copied(),
-                    finished: state.finished,
+                    finished: state.finished(),
                     gap,
                     penalty: self.penalty(lane),
                     laps_deducted: self.penalties.laps(lane),
@@ -861,6 +868,13 @@ impl Race {
                 }
             })
             .collect()
+    }
+
+    /// When the driver on `lane` finished; `None` while they still drive.
+    /// Once they have, nothing makes them drive again: penalties and
+    /// corrections, also one taken back, leave them finished.
+    pub fn finished_at(&self, lane: usize) -> Option<Timestamp> {
+        self.lanes.get(lane)?.finished_at
     }
 
     /// Whether every driver has finished or race control ended the race.
@@ -1028,6 +1042,30 @@ mod tests {
             race.correct(0, too_long, t(9_000)),
             Err(CorrectionError::InvalidTime)
         );
+    }
+
+    #[test]
+    fn a_driver_finished_at_a_moment_stays_finished() {
+        let mut race = race(3, RaceMode::Laps(2), FinishRule::EachDriver);
+        race.record(0, t(4_000));
+        assert_eq!(race.finished_at(0), None);
+        race.record(0, t(8_000));
+        assert_eq!(race.finished_at(0), Some(t(8_000)));
+        // Neither laps taken off nor a penalty make them drive again.
+        race.correct(0, Correction::RemoveLap { lap: 1 }, t(9_000))
+            .unwrap();
+        race.penalize(0, Penalty::Laps(1), t(9_000)).unwrap();
+        assert_eq!(race.finished_at(0), Some(t(8_000)));
+        // Finished by a correction: with the last lap counted.
+        race.record(1, t(10_000));
+        let id = race
+            .correct(1, Correction::AdjustLaps(1), t(12_000))
+            .unwrap();
+        assert_eq!(race.finished_at(1), Some(t(10_000)));
+        race.revoke_correction(id).unwrap();
+        assert_eq!(race.finished_at(1), Some(t(10_000)));
+        assert_eq!(race.finished_at(2), None);
+        assert_eq!(race.finished_at(3), None, "no such lane");
     }
 
     #[test]

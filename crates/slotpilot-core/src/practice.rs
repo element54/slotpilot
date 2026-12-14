@@ -187,6 +187,12 @@ impl Practice {
         self.race.fuel(lane, now)
     }
 
+    /// When `lane` completed its last lap after the time limit; `None`
+    /// while it still drives.
+    pub fn finished_at(&self, lane: usize) -> Option<Timestamp> {
+        self.race.finished_at(lane)
+    }
+
     /// Whether every lane that has driven has finished.
     fn all_done(&self) -> bool {
         self.race

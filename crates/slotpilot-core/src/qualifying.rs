@@ -293,6 +293,17 @@ impl Qualifying {
             .map(|entry| entry.participant)
     }
 
+    /// When the participant on `lane` finished the run under way; `None`
+    /// while they still drive, between runs and on a lane not in the run.
+    pub fn finished_at(&self, lane: usize) -> Option<Timestamp> {
+        let run = self.current.as_ref()?;
+        let seat = run
+            .entries
+            .iter()
+            .position(|&i| self.entries[i].lane == lane)?;
+        run.race.finished_at(seat)
+    }
+
     /// Starts the next run with the start signal at `at` (controller time).
     pub fn start_run(&mut self, at: Timestamp) -> Result<(), QualifyingControlError> {
         match self.state() {
@@ -705,6 +716,17 @@ mod tests {
             order: order.to_vec(),
         };
         Qualifying::new(track(2), rules(length), format).unwrap()
+    }
+
+    #[test]
+    fn tells_when_a_lane_of_the_run_finished() {
+        let mut q = simultaneous(QualifyingLength::Laps(1), &[Some(A), None, Some(B)]);
+        assert_eq!(q.finished_at(2), None);
+        let at = START + Duration::from_secs(4);
+        q.record(2, at);
+        assert_eq!(q.finished_at(2), Some(at));
+        assert_eq!(q.finished_at(0), None);
+        assert_eq!(q.finished_at(1), None, "nobody drives there");
     }
 
     #[test]

@@ -500,6 +500,10 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.finish': 'Finish',
   'profiles.finish.each_driver': 'Everyone completes their own distance',
   'profiles.finish.after_leader': 'After the leader: finish at the next pass',
+  'profiles.lane_off': 'Switch a lane off once its driver has finished',
+  'profiles.lane_off_hint':
+    'Needs a track power relay for each lane, otherwise it does nothing. Also applies in qualifying and in practice with a time limit.',
+  'profiles.lane_off_delay': 'Delay (s)',
   'profiles.pause': 'On pause',
   'profiles.running_lap': 'Running lap',
   'profiles.running_lap.continue': 'continues',
@@ -1366,6 +1370,8 @@ const en: Record<keyof typeof de, Message> = {
     'Refuelling reminders must be different whole percentages from 1 to 99.',
   'profiles.problem.fuel_refuel':
     'The refuel amount must be above 0, a fixed amount at most 100 %.',
+  'profiles.problem.lane_off_delay':
+    'The delay before a lane is switched off must be from 0 to {max} seconds.',
   'profiles.problem.lights_roll_out': 'The grace time after a pause must not be negative.',
   'profiles.problem.fuel_delay': 'The delay must not be negative.',
   'profiles.problem.fuel_penalty': 'The penalty must be above 0 seconds.',
@@ -1931,7 +1937,7 @@ const en: Record<keyof typeof de, Message> = {
   'analysis.event.driving_share_short': 'Too small a share {name}: {driver}',
   'penalties.source.driver_changes': 'automatic: driver changes',
   'race.change_due': 'Change now: {name}',
-  'race.power_cut': 'Power off (change)',
+  'race.power_cut': 'Power off',
   'profiles.change_procedure': 'At a change',
   'profiles.change_procedure.on_track': 'Drive on, hand the controller over',
   'profiles.change_procedure.pit': 'At the pit (a planned change at the next pit stop)',

@@ -6444,6 +6444,26 @@
               }
             ]
           },
+          "lane_off_at_finish": {
+            "description": "Optional: switches a lane's power off once its driver has finished while others still drive, in a race, each heat, a qualifying with everyone at once and a practice with a time limit. Only where each lane has a power relay of its own; elsewhere it does nothing. Missing or null: the lane keeps its power.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "delay_s": {
+                    "description": "How many seconds after the driver's finishing pass the power goes off. 0: at once, at the line. Default: 2.",
+                    "maximum": 60,
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
           "meeting": {
             "description": "Optional: a race with more drivers than lanes, driven in heats that race control starts one by one. Missing or null: one driver per lane. Each heat is raced by mode, finish and pause above; results add up over the heats by completed laps, then by the sum of the times at which each heat's last lap was completed.",
             "oneOf": [
@@ -9160,7 +9180,7 @@
             ]
           },
           "power_cut": {
-            "description": "Lanes without power for a while after a driver change, while the\nrest of the track has it.",
+            "description": "Lanes without power while the rest of the track has it: for a while\nafter a driver change and, if the race profile says so, once their\ndriver has finished.",
             "items": {
               "minimum": 0,
               "type": "integer"

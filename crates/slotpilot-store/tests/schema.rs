@@ -1023,6 +1023,32 @@ fn schema_and_parser_agree_on_pit_stops() {
 }
 
 #[test]
+fn schema_and_parser_agree_on_lanes_off_at_the_finish() {
+    let kind = race();
+    let base = race_sample();
+    let off = |value: Value| set(&base, "lane_off_at_finish", value);
+    for valid in [
+        off(Value::Null),
+        off(json!({})),
+        off(json!({"delay_s": 0})),
+        off(json!({"delay_s": 2.5})),
+        off(json!({"delay_s": 60})),
+    ] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [
+        off(json!(true)),
+        off(json!(2)),
+        off(json!({"delay_s": null})),
+        off(json!({"delay_s": -1})),
+        off(json!({"delay_s": 60.5})),
+        off(json!({"delay_s": 2, "power": false})),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}
+
+#[test]
 fn schema_and_parser_agree_on_driver_changes() {
     let kind = race();
     let base = race_sample();

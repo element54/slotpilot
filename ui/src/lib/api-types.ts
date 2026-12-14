@@ -4974,6 +4974,11 @@ export interface components {
         /** @description The tank levels, in whole percent, at which the driver is reminded to refuel: announced once when the tank drops to the level, again only after refuelling above it. Empty: no reminders. Default: 20, 10 and 5. */
         reminders?: number[];
       };
+      /** @description Optional: switches a lane's power off once its driver has finished while others still drive, in a race, each heat, a qualifying with everyone at once and a practice with a time limit. Only where each lane has a power relay of its own; elsewhere it does nothing. Missing or null: the lane keeps its power. */
+      lane_off_at_finish?: null | {
+        /** @description How many seconds after the driver's finishing pass the power goes off. 0: at once, at the line. Default: 2. */
+        delay_s?: number;
+      };
       /** @description Optional: a race with more drivers than lanes, driven in heats that race control starts one by one. Missing or null: one driver per lane. Each heat is raced by mode, finish and pause above; results add up over the heats by completed laps, then by the sum of the times at which each heat's last lap was completed. */
       meeting?:
         | null
@@ -5922,8 +5927,9 @@ export interface components {
       penalties: components['schemas']['PenaltyEntry'][];
       podium: components['schemas']['Podium'] | null;
       /**
-       * @description Lanes without power for a while after a driver change, while the
-       *     rest of the track has it.
+       * @description Lanes without power while the rest of the track has it: for a while
+       *     after a driver change and, if the race profile says so, once their
+       *     driver has finished.
        */
       power_cut: number[];
       practice: components['schemas']['Practice'];

@@ -995,7 +995,14 @@ pub struct RaceProfile {
     pub pit_stops: PitStopSettings,
     /// How the drivers of a team take turns in a race.
     pub driver_changes: DriverChangeSettings,
+    /// How long after a driver finished their lane loses its power while
+    /// others still drive; `None`: it keeps it.
+    pub lane_off_at_finish: Option<Duration>,
 }
+
+/// The longest a lane may keep its power after its driver finished, in
+/// seconds, with [`RaceProfile::lane_off_at_finish`].
+const MAX_LANE_OFF_DELAY_S: f64 = 60.0;
 
 /// How the drivers of a team take turns in a race; nothing planned by
 /// default, race control changes them by hand while the car drives on, and
@@ -1594,7 +1601,12 @@ impl RaceProfile {
                 SCALES.end()
             )));
         }
+        let lane_off_at_finish = file
+            .lane_off_at_finish
+            .map(|section| lane_off_delay(section.delay_s))
+            .transpose()?;
         Ok(RaceProfile {
+            lane_off_at_finish,
             penalties,
             pit_stops,
             driver_changes,
@@ -1722,6 +1734,9 @@ impl RaceProfile {
             scale: self.scale,
             pit_stops: pit_stops_file(self.pit_stops),
             driver_changes: driver_changes_file(self.driver_changes),
+            lane_off_at_finish: self.lane_off_at_finish.map(|delay| LaneOffFile {
+                delay_s: delay.as_secs_f64(),
+            }),
         })
     }
 }
@@ -2499,6 +2514,32 @@ struct RaceFile {
     pit_stops: Option<PitStopsFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     driver_changes: Option<DriverChangesFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lane_off_at_finish: Option<LaneOffFile>,
+}
+
+/// Switching a lane off once its driver finished; left out while the lanes
+/// keep their power.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LaneOffFile {
+    #[serde(default = "default_lane_off_delay_s")]
+    delay_s: f64,
+}
+
+fn default_lane_off_delay_s() -> f64 {
+    2.0
+}
+
+/// The delay of [`RaceProfile::lane_off_at_finish`], rounded to
+/// milliseconds; 0 is at once.
+fn lane_off_delay(seconds: f64) -> Result<Duration, ProfileError> {
+    if !(0.0..=MAX_LANE_OFF_DELAY_S).contains(&seconds) {
+        return Err(invalid(format!(
+            "lane_off_at_finish: delay_s must be from 0 to {MAX_LANE_OFF_DELAY_S}"
+        )));
+    }
+    Ok(Duration::from_millis((seconds * 1_000.0).round() as u64))
 }
 
 /// Driver changes of teams; left out while nothing is set.
@@ -5328,6 +5369,38 @@ mod tests {
         let profile = race(race_json()).unwrap();
         assert_eq!(profile.driver_changes, DriverChangeSettings::default());
         assert!(!profile.to_json().contains("driver_changes"));
+    }
+
+    #[test]
+    fn lanes_keep_their_power_at_the_finish_by_default() {
+        let profile = race(race_json()).unwrap();
+        assert_eq!(profile.lane_off_at_finish, None);
+        assert!(!profile.to_json().contains("lane_off_at_finish"));
+    }
+
+    #[test]
+    fn reads_when_a_lane_is_switched_off_at_the_finish() {
+        for (section, delay) in [
+            (json!({}), 2_000),
+            (json!({"delay_s": 0}), 0),
+            (json!({"delay_s": 3.5}), 3_500),
+            (json!({"delay_s": 60}), 60_000),
+        ] {
+            let mut value = race_json();
+            value["lane_off_at_finish"] = section;
+            let profile = race(value).unwrap();
+            assert_eq!(
+                profile.lane_off_at_finish,
+                Some(Duration::from_millis(delay))
+            );
+            let written = profile.to_json();
+            assert_eq!(RaceProfile::from_json("short", &written), Ok(profile));
+        }
+        for wrong in [-0.1, 60.1] {
+            let mut value = race_json();
+            value["lane_off_at_finish"] = json!({"delay_s": wrong});
+            assert!(invalid(race(value)), "{wrong}");
+        }
     }
 
     #[test]

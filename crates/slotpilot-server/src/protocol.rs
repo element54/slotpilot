@@ -465,8 +465,9 @@ pub struct Snapshot {
     /// during a pause, after the end and while an interrupted run is
     /// offered.
     pub track_power: bool,
-    /// Lanes without power for a while after a driver change, while the
-    /// rest of the track has it.
+    /// Lanes without power while the rest of the track has it: for a while
+    /// after a driver change and, if the race profile says so, once their
+    /// driver has finished.
     pub power_cut: Vec<usize>,
     /// The chaos switches that are on, by lane (`null`: one without a
     /// lane): nothing starts or resumes until they are off.
