@@ -1,5 +1,7 @@
 <script lang="ts">
-  // A read-only race view for a display: no login, no controls. Theme and
+  // A race view for a display, read-only without a login. Race control gets
+  // its command buttons over the view, or at the bottom of the winner
+  // screen, while the race does not run, and its shortcuts always. Theme and
   // language come from the link, else from this browser; neither is saved,
   // so a view does not change the settings of race control. With sound, the
   // view asks for a click first (browsers block audio until then) and then
@@ -17,7 +19,7 @@
   import { browserLanguage, browserTheme, showPageIn } from '../lib/look';
   import { laneLabel, laneSpokenLabel } from '../lib/lanes';
   import { roleOf } from '../lib/permissions';
-  import type { Announcement, StartLights } from '../lib/protocol';
+  import type { Announcement, ClientMessage, StartLights } from '../lib/protocol';
   import {
     audioClip,
     browserClip,
@@ -35,6 +37,8 @@
   import { appendLog, isForLanes, startsAnew, type LogEntry } from '../lib/views/events';
   import { PHONE_LANES_KEY, phoneButtons, phoneLanes, rememberedLanes } from '../lib/views/phone';
   import { toggleLane, viewUrl, type Design, type ViewSettings } from '../lib/views/route';
+  import { keyCommand, showsRaceCommands } from '../lib/views/raceCommands';
+  import { giveCommand } from '../lib/raceControl';
   import { eventClip } from '../lib/views/signals';
   import { spokenKinds } from '../lib/views/say';
   import { supersedes } from '../lib/views/supersede';
@@ -50,6 +54,7 @@
   import SportView from './SportView.svelte';
   import TowerView from './TowerView.svelte';
   import TvView from './TvView.svelte';
+  import ViewCommands from './ViewCommands.svelte';
   import VintageView from './VintageView.svelte';
   import WinnerScreen from './WinnerScreen.svelte';
   import SideMenu from '../SideMenu.svelte';
@@ -147,9 +152,23 @@
     sleepTimer = setTimeout(() => (awake = false), BUTTON_SHOWN_MS);
   }
 
+  const devices = $derived(connection.status?.devices ?? []);
+  const recovery = $derived(connection.status?.recovery != null);
+  const send = (message: ClientMessage) => connection.send(message);
+  let overlayHeight = $state(0);
+
   function onkeydown(event: KeyboardEvent) {
     if (menuOpen || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     if (usesKey(event.target as HTMLElement | null, event.key)) return;
+    if (snapshot && !choosing && !event.repeat) {
+      const waiting = { asking: askingSound, recovery };
+      const command = keyCommand(event.key, settings.design, snapshot, devices, role, waiting);
+      if (command !== null) {
+        event.preventDefault();
+        void giveCommand(command, snapshot.kind, send, t);
+        return;
+      }
+    }
     const step = arrowStep(event.key);
     if (step === null) return;
     event.preventDefault();
@@ -188,6 +207,15 @@
 
   /** Whether announcements are spoken; `null`: not asked yet. */
   let soundOn = $state<boolean | null>(untrack(() => (settings.sound ? null : false)));
+  /** Whether the display still asks about its sound. */
+  const askingSound = $derived(!chaos && settings.sound && soundOn === null);
+  /** Whether race control's buttons show. */
+  const commands = $derived(
+    snapshot !== null &&
+      !choosing &&
+      !askingSound &&
+      showsRaceCommands(settings.design, snapshot, role),
+  );
   /** A queued race event; `spoken`: its clip speaks, not only beeps. Only
    * what is spoken makes waiting events needless. */
   type Queued = { event: Announcement; spoken: boolean };
@@ -304,6 +332,12 @@
   <title>SlotPilot · {t(`view.design.${settings.design}`)}</title>
 </svelte:head>
 
+{#snippet raceCommands()}
+  {#if snapshot}
+    <ViewCommands {snapshot} {devices} {recovery} error={connection.error} {send} {t} />
+  {/if}
+{/snippet}
+
 {#if !snapshot}
   <p class="view-message">{t('connection.lost')}</p>
 {:else if choosing}
@@ -350,6 +384,7 @@
     lanes={chosenLanes}
     vintage={settings.design === 'vintage'}
     {trackLogo}
+    footer={commands ? raceCommands : undefined}
     {t}
   />
 {:else if phone}
@@ -381,6 +416,12 @@
   <TowerView {snapshot} {lanes} {trackLogo} speed={settings.speed} {log} {t} />
 {/if}
 
+{#if commands && !(settings.winner && snapshot?.podium && lanes.length > 0)}
+  <!-- The phone scrolls: its last lines must come out from below. -->
+  {#if phone}<div style:height="{overlayHeight}px"></div>{/if}
+  <div class="commands-overlay" bind:offsetHeight={overlayHeight}>{@render raceCommands()}</div>
+{/if}
+
 {#if snapshot?.start_lights && settings.startLights && !choosing && !chaos && lanes.length > 0}
   {@const size = lightsSize(snapshot.start_lights)}
   <div class="start-lights" class:big={size === 'large'}>
@@ -390,7 +431,7 @@
 
 {#if chaos}
   <!-- The chaos button has no sound. -->
-{:else if settings.sound && soundOn === null}
+{:else if askingSound}
   <div class="sound-prompt">
     <div class="card" role="dialog" aria-labelledby="sound-prompt-text">
       <p id="sound-prompt-text">{t('view.sound_prompt')}</p>
@@ -456,6 +497,22 @@
     display: grid;
     place-items: center;
     background: color-mix(in srgb, var(--bg) 55%, transparent);
+  }
+
+  /* Over the view and the start lights, which a button calls off. */
+  .commands-overlay {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    z-index: 6;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    background: color-mix(in srgb, var(--bg) 85%, transparent);
   }
 
   .sound-prompt {

@@ -101,9 +101,9 @@
     border-color: var(--accent);
   }
 
-  /* On a phone two beside each other, so they leave room for the rest;
+  /* On a phone smaller, upright two beside each other, so they leave room for the rest;
      there are no keys to press. */
-  @media (max-width: 640px) {
+  @media (max-width: 640px), (max-height: 500px) {
     .commands {
       gap: 8px;
     }

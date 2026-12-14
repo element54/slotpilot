@@ -6,6 +6,7 @@
   // follow the 1600 × 900 drafts and scale with the screen; on a screen
   // taller than wide the parts stack. The vintage design shows it in its
   // own paper and brass colours.
+  import type { Snippet } from 'svelte';
   import Trophy from '@lucide/svelte/icons/trophy';
   import Logo from '../Logo.svelte';
   import TrackLogo from '../TrackLogo.svelte';
@@ -32,10 +33,18 @@
     vintage?: boolean;
     /** Where the track's logo is served; `null`: none is shown. */
     trackLogo?: string | null;
+    /** What stands at the bottom: race control's buttons. */
+    footer?: Snippet;
     t: (key: MessageKey, params?: Params) => string;
   }
 
-  let { snapshot, lanes, vintage = false, trackLogo = null, t }: Props = $props();
+  let { snapshot, lanes, vintage = false, trackLogo = null, footer, t }: Props = $props();
+
+  /** The footer's height, which the rest makes room for. */
+  let footerHeight = $state(0);
+  $effect(() => {
+    if (!footer) footerHeight = 0;
+  });
 
   const podium = $derived(snapshot.podium!);
   const qualifying = $derived(podium.ranking === 'qualifying');
@@ -84,7 +93,7 @@
   );
 </script>
 
-<div class="winner" class:vintage>
+<div class="winner" class:vintage style:--footer="{footerHeight}px">
   <header class="view-head">
     <div class="title">
       <Logo height="calc(56 * var(--v))" />
@@ -274,12 +283,16 @@
       </section>
     </div>
   {/if}
+
+  {#if footer}
+    <div class="footer" bind:offsetHeight={footerHeight}>{@render footer()}</div>
+  {/if}
 </div>
 
 <style>
   .winner {
-    /* One pixel of the 1600 × 900 draft. */
-    --v: min(100vw / 1600, 100vh / 900);
+    /* One pixel of the 1600 × 900 draft, in the room the footer leaves. */
+    --v: min(100vw / 1600, (100vh - var(--footer)) / 900);
     --gold: var(--highlight);
     --digit-bg: transparent;
     --digit-fg: var(--lane-color);
@@ -309,6 +322,11 @@
     --digit-bg: var(--vintage-digit);
     --digit-fg: var(--vintage-digit-fg);
     --card-border: var(--vintage-brass);
+  }
+
+  .footer {
+    flex: none;
+    margin-top: auto;
   }
 
   /* A small chequered flag. */
@@ -754,6 +772,14 @@
     .winner {
       --v: min(100vw / 800, 100vh / 1500);
       overflow-y: auto;
+    }
+
+    /* In reach though the list is longer than the screen. */
+    .footer {
+      position: sticky;
+      bottom: 0;
+      padding: 8px 0;
+      background: var(--bg);
     }
 
     header {

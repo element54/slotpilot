@@ -41,6 +41,15 @@ export function blockedBy(
   ]);
 }
 
+/** Whether `command` is held back now (`blockedBy`). */
+export function isHeldBack(
+  command: RaceCommand,
+  snapshot: Pick<Snapshot, 'state' | 'track' | 'chaos_switches'>,
+  devices: readonly DeviceStatus[],
+): boolean {
+  return blockedBy(command, snapshot, devices, (key) => key) !== null;
+}
+
 /** What is asked before commands that lose the current standings or close
  * the race. */
 const confirmations: Partial<Record<RaceCommand, MessageKey>> = {
