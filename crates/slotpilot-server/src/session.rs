@@ -2060,6 +2060,7 @@ impl Session {
         source: PenaltySource,
         at: Timestamp,
     ) -> Result<(), SessionError> {
+        let driving = self.heat_under_way();
         let (heat, id) = match &mut self.heat {
             Some(Heat::Race { race, .. }) => (None, race.penalize(row, penalty, at)),
             Some(Heat::Qualifying { qualifying, .. }) => (
@@ -2104,6 +2105,7 @@ impl Session {
             penalty: penalty_dto(penalty),
         });
         self.save_again(heat);
+        self.announce_end_of(driving, at);
         self.observe(at);
         Ok(())
     }
@@ -2239,6 +2241,7 @@ impl Session {
         correction: Correction,
         at: Timestamp,
     ) -> Result<(), SessionError> {
+        let driving = self.heat_under_way();
         let (heat, id) = match &mut self.heat {
             Some(Heat::Race { race, .. }) => (None, race.correct(row, correction, at)),
             Some(Heat::Qualifying { qualifying, .. }) => (
@@ -2266,6 +2269,7 @@ impl Session {
         self.concerns_correction(heat, id);
         self.log_correction(ResultEventKind::Correction, heat, id, at);
         self.save_again(heat);
+        self.announce_end_of(driving, at);
         self.observe(at);
         Ok(())
     }
@@ -2576,6 +2580,39 @@ impl Session {
         events.retain(|event| !matches!(event, Announcement::RaceOver { .. }));
         self.announce(events, seats, at);
         self.announcements.extend(end);
+    }
+
+    /// The heat of a race in heats under way, with its seats.
+    fn heat_under_way(&self) -> Option<(usize, Vec<Seat>)> {
+        let Some(Heat::Meeting { meeting, .. }) = &self.heat else {
+            return None;
+        };
+        meeting.heat_race()?;
+        Some((meeting.current_heat()?, current_seats(meeting)))
+    }
+
+    /// Announces the end of heat `driving`, as [`Self::heat_under_way`]
+    /// gave it, if a penalty or correction at `at` just ended it: e.g. the
+    /// last driver still racing was disqualified.
+    fn announce_end_of(&mut self, driving: Option<(usize, Vec<Seat>)>, at: Timestamp) {
+        let Some((heat, seats)) = driving else {
+            return;
+        };
+        let Some(Heat::Meeting {
+            meeting,
+            entrants,
+            announcer,
+        }) = &mut self.heat
+        else {
+            return;
+        };
+        if meeting.heat_race().is_some() {
+            return;
+        }
+        let last = meeting.heat_race_of(heat).cloned();
+        let events = heat_ended(last, announcer.take(), at);
+        let end = end_of_heat(meeting, entrants, Some(heat));
+        self.announce_heat(events, &seats, Some(end), at);
     }
 
     /// Sets who drives what on each lane, as the browsers should show it.
@@ -6266,6 +6303,57 @@ mod tests {
             setup.pass(lane, at);
             assert_eq!(setup.session.take_announcements(), []);
         }
+    }
+
+    #[test]
+    fn a_penalty_or_correction_that_ends_a_heat_announces_its_end_once() {
+        let ends = |setup: &mut Setup| -> Vec<AnnouncementDto> {
+            let mut events = setup.session.take_announcements();
+            events.retain(|e| {
+                matches!(
+                    e,
+                    AnnouncementDto::HeatOver { .. } | AnnouncementDto::MeetingOver { .. }
+                )
+            });
+            events
+        };
+        let mut setup = meeting(2, 2, rotation(), &[1, 2]);
+        let mut journal = Vec::new();
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 1_500);
+        setup.pass(1, 3_000);
+        give(&mut setup, 3_200, 1, PenaltyDto::Time { time_ms: 1_000 });
+        assert_eq!(ends(&mut setup), [], "driver 1 still races");
+        // The last driver still racing is disqualified.
+        give(&mut setup, 3_500, 0, PenaltyDto::Disqualified);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::BetweenRuns);
+        assert_eq!(ends(&mut setup), [AnnouncementDto::HeatOver { heat: 1 }]);
+        // Another penalty for the heat driven ends nothing.
+        give(&mut setup, 4_000, 1, PenaltyDto::Disqualified);
+        assert_eq!(ends(&mut setup), []);
+
+        // Replayed, the log is the same.
+        journal_of(&mut setup, &mut journal);
+        let mut after = meeting(2, 2, rotation(), &[1, 2]);
+        after.session.offer_recovery(journal, Some(4_000));
+        after.session.recover().unwrap();
+        assert_eq!(after.session.snapshot(), setup.session.snapshot());
+        assert_eq!(log_of(&after), log_of(&setup));
+
+        // The last heat, over by a correction that finds a missed lap: the
+        // end of the whole race.
+        setup.command_at(10_000, Command::Start).unwrap();
+        setup.pass(0, 11_500);
+        setup.pass(1, 12_800);
+        setup.pass(0, 13_000);
+        assert_eq!(ends(&mut setup), []);
+        correct(&mut setup, 14_000, 1, CorrectionDto::SplitLap { lap: 1 });
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
+        let end = ends(&mut setup);
+        assert!(
+            matches!(end[..], [AnnouncementDto::MeetingOver { .. }]),
+            "{end:?}"
+        );
     }
 
     #[test]
