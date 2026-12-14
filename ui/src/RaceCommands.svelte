@@ -15,12 +15,15 @@
     snapshot,
     devices,
     send,
+    locked = false,
     children,
     t,
   }: {
     snapshot: Snapshot;
     devices: readonly DeviceStatus[];
     send: (message: ClientMessage) => void;
+    /** None can be pressed for now. */
+    locked?: boolean;
     children?: Snippet;
     t: Translate;
   } = $props();
@@ -41,7 +44,7 @@
     {@const reason = blockedBy(command, snapshot, devices, t)}
     <button
       class="command command-{command}"
-      disabled={reason !== null}
+      disabled={locked || reason !== null}
       title={reason ?? undefined}
       onclick={() => giveCommand(command, snapshot.kind, send, t)}
     >

@@ -27,9 +27,32 @@ describe('showsRaceCommands', () => {
     expect(showsRaceCommands('tv', snapshot('setup', 2), 'race_control')).toBe(true);
   });
 
-  it('leaves the chaos button alone', () => {
+  it('shows them on every design before the start', () => {
     const shown = designs.filter((design) => showsRaceCommands(design, snapshot('setup'), 'admin'));
-    expect(shown).toEqual(designs.filter((design) => design !== 'chaos'));
+    expect(shown).toEqual(designs);
+  });
+
+  it('shows them in place of the chaos button while nothing runs', () => {
+    for (const state of ['setup', 'paused', 'between_runs', 'over']) {
+      expect(showsRaceCommands('chaos', snapshot(state), 'race_control')).toBe(true);
+      expect(showsRaceCommands('chaos', snapshot(state), 'admin')).toBe(true);
+      expect(showsRaceCommands('chaos', snapshot(state), null)).toBe(false);
+    }
+  });
+
+  it('leaves the chaos button during a run and every countdown', () => {
+    expect(showsRaceCommands('chaos', snapshot('running'), 'admin')).toBe(false);
+    for (const state of ['setup', 'paused', 'between_runs']) {
+      expect(showsRaceCommands('chaos', snapshot(state, 2), 'admin')).toBe(false);
+    }
+  });
+
+  it('waits on the chaos button for the chaos switches, on other designs not', () => {
+    for (const chaos_switches of [[null], [0]]) {
+      const held = { ...snapshot('paused'), chaos_switches } as Snapshot;
+      expect(showsRaceCommands('chaos', held, 'admin')).toBe(false);
+      expect(showsRaceCommands('tv', held, 'admin')).toBe(true);
+    }
   });
 
   it('leaves the phone its own buttons', () => {
@@ -55,6 +78,7 @@ describe('keyCommand', () => {
   it('does nothing without race control, on the chaos button or for other keys', () => {
     expect(press('Enter', 'setup', none, null)).toBeNull();
     expect(keyCommand(' ', 'chaos', snapshot('running'), [], 'admin', none)).toBeNull();
+    expect(keyCommand('Enter', 'chaos', snapshot('setup'), [], 'admin', none)).toBeNull();
     expect(press('?', 'setup')).toBeNull();
     expect(press('a', 'running')).toBeNull();
   });

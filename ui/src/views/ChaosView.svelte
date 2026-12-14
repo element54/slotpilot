@@ -3,22 +3,30 @@
   // rest of the screen one button that calls chaos at the first touch, as
   // a chaos button without a lane does, while something runs or the start
   // lights count down. It flashes and, where the phone can, vibrates at
-  // once; the bar shows the pause once the service has it. The screen
-  // stays on while the view shows.
+  // once; the bar shows the pause once the service has it. For race control
+  // its command buttons take the button's place while nothing runs. The
+  // screen stays on while the view shows.
+  import type { Snippet } from 'svelte';
   import type { MessageKey, Params } from '../lib/i18n';
   import { browserAwakeEnv, keepAwake } from '../lib/keepAwake';
   import type { Snapshot } from '../lib/protocol';
   import { isCountingDown } from '../lib/startLights';
   import { chaosButton } from '../lib/views/chaos';
+  import ChaosCommands from './ChaosCommands.svelte';
 
   interface Props {
     snapshot: Snapshot;
     t: (key: MessageKey, params?: Params) => string;
     /** Calls chaos. */
     onchaos: () => void;
+    /** Race control's buttons, in place of the chaos button while given;
+     * `locked`: none can be pressed. */
+    commands?: Snippet<[locked: boolean]>;
+    /** A run broken off waits to be recovered: the buttons are a link. */
+    recovery: boolean;
   }
 
-  let { snapshot, t, onchaos }: Props = $props();
+  let { snapshot, t, onchaos, commands, recovery }: Props = $props();
 
   /** How long the button flashes after a touch. */
   const FLASH_MS = 400;
@@ -62,27 +70,34 @@
   >
     {t(button.status)}
   </div>
-  <button
-    type="button"
-    class="big"
-    class:active={button.active}
-    class:flashing
-    aria-disabled={!button.active}
-    onpointerdown={(event) => {
-      if (event.button === 0) call();
-    }}
-    onclick={(event) => {
-      // Keys press it too; a touch called it already on pointerdown.
-      if (event.detail === 0) call();
-    }}
-  >
-    <span class="label">{t('chaos_view.button')}</span>
-    {#if called}
-      <span class="note">{t('chaos_view.called')}</span>
-    {:else if !button.active}
-      <span class="note">{t('chaos_view.inactive')}</span>
-    {/if}
-  </button>
+  {#if commands}
+    <!-- What appears anew is locked anew. -->
+    {#key recovery}
+      <ChaosCommands {commands} />
+    {/key}
+  {:else}
+    <button
+      type="button"
+      class="big"
+      class:active={button.active}
+      class:flashing
+      aria-disabled={!button.active}
+      onpointerdown={(event) => {
+        if (event.button === 0) call();
+      }}
+      onclick={(event) => {
+        // Keys press it too; a touch called it already on pointerdown.
+        if (event.detail === 0) call();
+      }}
+    >
+      <span class="label">{t('chaos_view.button')}</span>
+      {#if called}
+        <span class="note">{t('chaos_view.called')}</span>
+      {:else if !button.active}
+        <span class="note">{t('chaos_view.inactive')}</span>
+      {/if}
+    </button>
+  {/if}
 </div>
 
 <style>

@@ -1,16 +1,18 @@
 <script lang="ts">
   // A race view for a display, read-only without a login. Race control gets
-  // its command buttons over the view, or at the bottom of the winner
-  // screen or a heat's finish screen, while the race does not run, and its shortcuts always. Theme and
-  // language come from the link, else from this browser; neither is saved,
-  // so a view does not change the settings of race control. With sound, the
-  // view asks for a click first (browsers block audio until then) and then
-  // plays the chosen tones and speaks the chosen events of its lanes and of
-  // the race, the tone first; the service's voices or the browser's speak,
-  // as the speech settings say. The side menu is there but closed, its button
-  // showing only while the mouse moves or the screen is touched; arrow keys
-  // and swipes move on to the next design. The chaos button shows only the
-  // race's state and the button: no lanes, sound or winner screen.
+  // its command buttons over the view, or at the bottom of the winner screen
+  // or a heat's finish screen, while the race does not run, and its shortcuts
+  // always; on the chaos button the buttons take the button's place, without
+  // shortcuts. Theme and language come from the link, else from this browser;
+  // neither is saved, so a view does not change the settings of race control.
+  // With sound, the view asks for a click first (browsers block audio until
+  // then) and then plays the chosen tones and speaks the chosen events of its
+  // lanes and of the race, the tone first; the service's voices or the
+  // browser's speak, as the speech settings say. The side menu is there but
+  // closed, its button showing only while the mouse moves or the screen is
+  // touched; arrow keys and swipes move on to the next design. The chaos
+  // button shows only the race's state and the button or race control's: no
+  // lanes, sound or winner screen.
   import { untrack } from 'svelte';
   import { announcementText } from '../lib/announcements';
   import { Api, voicesFor, type Me } from '../lib/api';
@@ -349,9 +351,9 @@
   <title>SlotPilot · {t(`view.design.${settings.design}`)}</title>
 </svelte:head>
 
-{#snippet raceCommands()}
+{#snippet raceCommands(locked = false)}
   {#if snapshot}
-    <ViewCommands {snapshot} {devices} {recovery} error={connection.error} {send} {t} />
+    <ViewCommands {snapshot} {devices} {recovery} error={connection.error} {send} {locked} {t} />
   {/if}
 {/snippet}
 
@@ -392,7 +394,13 @@
     </button>
   </form>
 {:else if chaos}
-  <ChaosView {snapshot} {t} onchaos={() => connection.send({ type: 'chaos' })} />
+  <ChaosView
+    {snapshot}
+    {t}
+    onchaos={() => connection.send({ type: 'chaos' })}
+    commands={commands ? raceCommands : undefined}
+    {recovery}
+  />
 {:else if lanes.length === 0}
   <p class="view-message">{t('view.no_lanes')}</p>
 {:else if result !== null}
@@ -434,7 +442,7 @@
   <TowerView {snapshot} {lanes} {trackLogo} speed={settings.speed} {log} {t} />
 {/if}
 
-{#if commands && !(result !== null && lanes.length > 0)}
+{#if commands && !chaos && !(result !== null && lanes.length > 0)}
   <!-- The phone scrolls: its last lines must come out from below. -->
   {#if phone}<div style:height="{overlayHeight}px"></div>{/if}
   <div class="commands-overlay" bind:offsetHeight={overlayHeight}>{@render raceCommands()}</div>

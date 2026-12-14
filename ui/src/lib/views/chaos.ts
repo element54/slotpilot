@@ -1,9 +1,22 @@
 // The chaos button: a phone as a chaos button for anyone, the race's
 // state above it. It calls chaos while something runs or the start lights
-// count down, as a chaos button without a lane does.
+// count down, as a chaos button without a lane does. Race control, logged
+// in on the phone, gets its command buttons in its place while nothing runs
+// (`showsRaceCommands`), locked at first (`lockCommands`).
 
 import type { MessageKey } from '../i18n';
 import type { RaceStatus } from '../protocol';
+
+/** How long the command buttons stay locked once they have taken the chaos
+ * button's place, so that hasty taps on chaos do not hit e.g. resume. */
+const COMMANDS_LOCK_MS = 3_000;
+
+/** Calls `unlock` when the lock of command buttons that appear now is
+ * over; gives a way to forget it, for when they go before. */
+export function lockCommands(unlock: () => void): () => void {
+  const timer = setTimeout(unlock, COMMANDS_LOCK_MS);
+  return () => clearTimeout(timer);
+}
 
 /** What the view shows: the race's state, and whether the button calls
  * chaos now. */

@@ -1030,7 +1030,7 @@ const de = {
   'view.design.vintage': 'Analog: Vintage-Tafel',
   'view.design.chaos': 'Chaos-Taster',
   'view.chaos_hint':
-    'Ein Handy als Chaos-Taster: oben der Stand des Rennens, darunter ein großer Knopf, der das Rennen anhält wie ein Chaos-Taster ohne Spur. Ohne Anmeldung, ohne Spuren, Töne und Ansagen; der Bildschirm bleibt an.',
+    'Ein Handy als Chaos-Taster: oben der Stand des Rennens, darunter ein großer Knopf, der das Rennen anhält wie ein Chaos-Taster ohne Spur. Ohne Anmeldung, ohne Spuren, Töne und Ansagen; der Bildschirm bleibt an. Als Rennleitung angemeldet stehen an seiner Stelle die Knöpfe der Rennleitung, solange nichts läuft; die ersten 3 Sekunden sind sie gesperrt.',
   'chaos_view.button': 'Chaos',
   'chaos_view.switch_on': 'Chaos-Schalter an',
   'chaos_view.inactive': 'Chaos geht, während etwas läuft.',

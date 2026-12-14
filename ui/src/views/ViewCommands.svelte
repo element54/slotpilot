@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Race control's buttons over a race view or at the bottom of its winner
-  // screen. What the race page says in its notices stands here beside them:
+  // Race control's buttons over a race view, at the bottom of its winner
+  // screen or in place of the chaos button. What the race page says in its notices stands here beside them:
   // why a start is held back, a command refused, a run to recover.
   import type { Translate } from '../lib/i18n';
   import { pageUrl } from '../lib/menu';
@@ -14,6 +14,7 @@
     recovery,
     error,
     send,
+    locked = false,
     t,
   }: {
     snapshot: Snapshot;
@@ -23,6 +24,8 @@
     /** Why the last command was refused. */
     error: ErrorCode | null;
     send: (message: ClientMessage) => void;
+    /** Nothing can be pressed for now. */
+    locked?: boolean;
     t: Translate;
   } = $props();
 
@@ -38,12 +41,12 @@
     <p role="alert">{t(`error.${error}`)}</p>
   {/if}
   {#if recovery}
-    <p role="status"><a href={pageUrl('race')}>{t('recovery.title')}</a></p>
+    <p role="status"><a href={locked ? undefined : pageUrl('race')}>{t('recovery.title')}</a></p>
   {:else}
     {#if reason}
       <p role="status">{reason}</p>
     {/if}
-    <RaceCommands {snapshot} {devices} {send} {t} />
+    <RaceCommands {snapshot} {devices} {send} {locked} {t} />
   {/if}
 </div>
 

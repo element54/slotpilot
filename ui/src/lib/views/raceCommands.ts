@@ -1,6 +1,7 @@
 // Race control's commands on the race views, so that one screen is enough
 // for a race: the buttons while the race does not run, the shortcuts
-// always. Displays without a login as race control have neither.
+// always, except on the chaos button. Displays without a login as race
+// control have neither.
 
 import type { Role } from '../api';
 import { can } from '../permissions';
@@ -12,11 +13,13 @@ import { phoneButtons } from './phone';
 import type { Design } from './route';
 
 /** Whether race control's buttons show over a view: not while the race
- * runs, never over the chaos button, nor over the phone's own buttons to
- * pause and resume. */
+ * runs, nor over the phone's own buttons to pause and resume. They take the
+ * place of the chaos button, so it stays also during a countdown, and while
+ * a chaos switch is on. */
 export function showsRaceCommands(design: Design, snapshot: Snapshot, role: Role | null): boolean {
-  if (design === 'chaos' || !can(role, 'control_race')) return false;
+  if (!can(role, 'control_race')) return false;
   const countingDown = isCountingDown(snapshot.start_lights ?? null);
+  if (design === 'chaos' && (countingDown || snapshot.chaos_switches.length > 0)) return false;
   if (design === 'phone' && phoneButtons(snapshot.state, role, countingDown).toggle !== null) {
     return false;
   }
@@ -25,7 +28,8 @@ export function showsRaceCommands(design: Design, snapshot: Snapshot, role: Role
 
 /** The command of a key on a view, as on the race page. While the display
  * still asks about its sound (`asking`), or a run broken off waits to be
- * recovered, which a start would throw away (`recovery`), only a pause. */
+ * recovered, which a start would throw away (`recovery`), only a pause.
+ * The chaos button has no shortcuts: its buttons are locked at first. */
 export function keyCommand(
   key: string,
   design: Design,

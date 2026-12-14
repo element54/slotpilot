@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { chaosButton } from './chaos';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chaosButton, lockCommands } from './chaos';
 
 describe('chaosButton', () => {
   it('calls chaos while something runs or the start lights count down', () => {
@@ -22,5 +22,27 @@ describe('chaosButton', () => {
       status: 'chaos_view.switch_on',
       active: false,
     });
+  });
+});
+
+describe('lockCommands', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('unlocks once, 3 seconds after the buttons appeared', () => {
+    const unlock = vi.fn();
+    lockCommands(unlock);
+    vi.advanceTimersByTime(2_999);
+    expect(unlock).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(unlock).toHaveBeenCalledTimes(1);
+  });
+
+  it('is forgotten with the buttons', () => {
+    const unlock = vi.fn();
+    const forget = lockCommands(unlock);
+    forget();
+    vi.advanceTimersByTime(10_000);
+    expect(unlock).not.toHaveBeenCalled();
   });
 });
