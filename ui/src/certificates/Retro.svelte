@@ -7,7 +7,7 @@
   import { sunburst } from './shapes';
   import type { DesignProps } from './props';
 
-  let { certificate, texts, subtitle, language, t }: DesignProps = $props();
+  let { certificate, texts, subtitle, logo, language, t }: DesignProps = $props();
 
   const place = $derived(ordinal(certificate.place, language, t));
   const rays = sunburst(85, 142, 80);
@@ -93,6 +93,8 @@
     <div class="digits">{place[0]}{place[1]}</div>
     <div class="lbl">{t('certificate.place')}</div>
   </div>
+
+  {#if logo}<img class="track-logo" src={logo} alt="" />{/if}
 
   <div class="lower">
     <div class="driverwrap">
@@ -232,6 +234,16 @@
     text-indent: 0.45em;
     text-transform: uppercase;
     margin-top: 1mm;
+  }
+
+  /* Between the sunburst and the stripes. */
+  .track-logo {
+    position: absolute;
+    left: 130mm;
+    top: 169mm;
+    width: 38mm;
+    height: 18mm;
+    object-fit: contain;
   }
 
   .lower {

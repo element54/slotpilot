@@ -6,7 +6,7 @@
   import { fit } from '../lib/fit';
   import type { DesignProps } from './props';
 
-  let { certificate, texts, subtitle, language, t }: DesignProps = $props();
+  let { certificate, texts, subtitle, logo, language, t }: DesignProps = $props();
 
   const place = $derived(ordinal(certificate.place, language, t));
   /** The rows' numbers: the result's row only if there are values. */
@@ -24,6 +24,7 @@
   <div class="grid">
     <div class="top">
       <div class="mark"></div>
+      {#if logo}<img class="track-logo" src={logo} alt="" />{/if}
       <div class="meta">
         {#if texts.location}<div>{texts.location}</div>{/if}
         {#if texts.date}<div>{texts.date}</div>{/if}
@@ -188,6 +189,17 @@
     width: 6mm;
     height: 6mm;
     background: var(--red);
+  }
+
+  /* Beside the mark, aligned with the values below. */
+  .top .track-logo {
+    position: absolute;
+    left: 50mm;
+    top: 0;
+    width: 70mm;
+    height: 12mm;
+    object-fit: contain;
+    object-position: left top;
   }
 
   .top .meta {
