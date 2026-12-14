@@ -3982,17 +3982,17 @@ impl Session {
                         let heat = meeting.current_heat();
                         let before = meeting.heat_race().cloned();
                         let outcome = meeting_pass(meeting.record(lane, at));
-                        if meeting.heat_race().is_none() {
+                        if let Some(mut last) = before
+                            && meeting.heat_race().is_none()
+                        {
                             // The pass ended the heat; let its announcer see
-                            // the end on a copy of the race.
-                            let last = before.map(|mut race| {
-                                if let Some(seat) = seats.iter().position(|s| s.lane == lane) {
-                                    race.record(seat, at);
-                                }
-                                race
-                            });
+                            // the end on a copy of the race. Between heats
+                            // and after the last, a pass ends nothing.
+                            if let Some(seat) = seats.iter().position(|s| s.lane == lane) {
+                                last.record(seat, at);
+                            }
                             ended = Some((
-                                heat_ended(last, announcer.take(), at),
+                                heat_ended(Some(last), announcer.take(), at),
                                 seats,
                                 end_of_heat(meeting, entrants, heat),
                             ));
@@ -6109,6 +6109,96 @@ mod tests {
             e,
             AnnouncementDto::RaceOver { .. } | AnnouncementDto::HeatOver { .. }
         )));
+    }
+
+    #[test]
+    fn passes_between_heats_and_after_the_last_announce_nothing() {
+        let mut setup = meeting(2, 1, rotation(), &[1, 2]);
+        let mut journal = Vec::new();
+        let ends = |setup: &mut Setup| -> Vec<AnnouncementDto> {
+            let mut events = setup.session.take_announcements();
+            events.retain(|e| {
+                matches!(
+                    e,
+                    AnnouncementDto::HeatOver { .. } | AnnouncementDto::MeetingOver { .. }
+                )
+            });
+            events
+        };
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 3_000);
+        setup.pass(0, 3_500);
+        assert_eq!(ends(&mut setup), [AnnouncementDto::HeatOver { heat: 1 }]);
+        let log = log_of(&setup);
+        // The cars roll on over the line.
+        for (lane, at) in [(0, 6_000), (1, 6_500), (0, 9_000)] {
+            setup.pass(lane, at);
+            assert_eq!(setup.session.take_announcements(), []);
+        }
+        assert_eq!(log_of(&setup), log);
+
+        // Replayed, the passes leave the same race.
+        journal_of(&mut setup, &mut journal);
+        let mut after = meeting(2, 1, rotation(), &[1, 2]);
+        after.session.offer_recovery(journal, Some(9_000));
+        after.session.recover().unwrap();
+        assert_eq!(after.session.snapshot(), setup.session.snapshot());
+        assert_eq!(log_of(&after), log);
+        assert_eq!(after.session.take_announcements(), []);
+
+        setup.command_at(10_000, Command::Start).unwrap();
+        setup.pass(0, 13_000);
+        assert_eq!(ends(&mut setup), []);
+        setup.pass(1, 14_000);
+        let end = ends(&mut setup);
+        assert!(
+            matches!(end[..], [AnnouncementDto::MeetingOver { .. }]),
+            "{end:?}"
+        );
+        for (lane, at) in [(0, 16_000), (1, 17_000)] {
+            setup.pass(lane, at);
+            assert_eq!(setup.session.take_announcements(), []);
+        }
+    }
+
+    #[test]
+    fn passes_after_any_other_run_announce_nothing() {
+        // One lap each; qualifying one at a time has two runs.
+        let mut profile = race_profile("r", RaceMode::Laps(1));
+        profile.qualifying = QualifyingSettings {
+            length: QualifyingLength::Laps(1),
+            style: QualifyingStyle::OneAtATime { lane: 0 },
+        };
+        profile.practice.end = PracticeEnd::TimeLimit(Duration::from_secs(5));
+        for kind in [
+            SessionKind::Practice,
+            SessionKind::Qualifying,
+            SessionKind::Race,
+        ] {
+            let mut setup = with_profile(profile.clone());
+            setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+            setup.session.select_kind(kind).unwrap();
+            setup.command_at(0, Command::Start).unwrap();
+            setup.pass(0, 3_000);
+            if kind == SessionKind::Qualifying {
+                assert_eq!(setup.session.snapshot().state, RaceStatus::BetweenRuns);
+                assert!(!setup.session.take_announcements().is_empty());
+                setup.pass(0, 6_000);
+                assert_eq!(setup.session.take_announcements(), []);
+                setup.command_at(7_000, Command::Start).unwrap();
+                setup.pass(0, 10_000);
+            } else {
+                setup.pass(1, 10_000);
+            }
+            // Practice ends with the first pass after its time.
+            setup.pass(0, 11_000);
+            setup.pass(1, 11_500);
+            assert_eq!(setup.session.snapshot().state, RaceStatus::Over, "{kind:?}");
+            setup.session.take_announcements();
+            setup.pass(0, 14_000);
+            setup.pass(1, 14_500);
+            assert_eq!(setup.session.take_announcements(), [], "{kind:?}");
+        }
     }
 
     #[test]
