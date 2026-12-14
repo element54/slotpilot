@@ -96,6 +96,15 @@ export function downloadPercent(download: VoiceDownload): number {
   return Math.min(100, Math.floor((download.done_bytes * 100) / download.total_bytes));
 }
 
+/** Where the download of `voice` stands: `starting` until the service says
+ * so, as `download` may still be the one before. */
+export function downloadStep(
+  voice: string,
+  download: VoiceDownload | null,
+): 'starting' | VoiceDownload['state'] {
+  return download?.id === voice ? download.state : 'starting';
+}
+
 /** The model (`<name>.onnx`) and its config (`<name>.onnx.json`) among the
  * chosen files; `null` unless they are exactly those two. */
 export function uploadPair(files: readonly File[]): { model: File; config: File } | null {

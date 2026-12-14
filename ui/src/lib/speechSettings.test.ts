@@ -3,6 +3,7 @@ import type { CatalogVoice, Voice } from './api';
 import {
   defaultVoice,
   downloadPercent,
+  downloadStep,
   formatSize,
   languageName,
   missingVoice,
@@ -130,6 +131,24 @@ describe('downloadPercent', () => {
     expect(downloadPercent({ ...download, done_bytes: 1, total_bytes: 3 })).toBe(33);
     expect(downloadPercent({ ...download, done_bytes: 0, total_bytes: 0 })).toBe(0);
     expect(downloadPercent({ ...download, done_bytes: 9, total_bytes: 3 })).toBe(100);
+  });
+});
+
+describe('downloadStep', () => {
+  it('is starting until the service downloads the voice asked for', () => {
+    const before = {
+      id: 'old',
+      language: 'de',
+      state: 'done' as const,
+      done_bytes: 3,
+      total_bytes: 3,
+      error: null,
+      detail: null,
+    };
+    expect(downloadStep('new', null)).toBe('starting');
+    expect(downloadStep('new', before)).toBe('starting');
+    expect(downloadStep('new', { ...before, id: 'new', state: 'running' })).toBe('running');
+    expect(downloadStep('old', before)).toBe('done');
   });
 });
 

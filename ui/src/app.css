@@ -938,6 +938,31 @@ kbd {
   text-transform: uppercase;
 }
 
+/* A dialog over the page: a question (ConfirmDialog) or how something
+   goes (VoiceDownloadDialog). */
+dialog.modal {
+  box-sizing: border-box;
+  width: min(440px, calc(100vw - 32px));
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--fg);
+}
+
+dialog.modal::backdrop {
+  background: var(--backdrop);
+}
+
+dialog.modal p {
+  margin: 0 0 16px;
+  line-height: 1.4;
+}
+
+dialog.modal .buttons {
+  justify-content: end;
+}
+
 /* Printing (results): only the page content, no controls. */
 @media print {
   header,

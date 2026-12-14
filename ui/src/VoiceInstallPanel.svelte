@@ -5,6 +5,7 @@
   // model with its config for a service without internet.
   import { confirmDialog } from './lib/confirm';
   import DataTable from './DataTable.svelte';
+  import VoiceDownloadDialog from './VoiceDownloadDialog.svelte';
   import {
     type Api,
     type CatalogVoice,
@@ -48,6 +49,9 @@
   let uploading = $state(false);
   let message = $state<{ text: string; ok: boolean } | null>(null);
 
+  /** The voice whose download the dialog shows; `null`: no dialog. */
+  let asked = $state<string | null>(null);
+
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
   async function refresh() {
@@ -56,6 +60,8 @@
       const wasRunning = download?.state === 'running';
       installed = reply.voices;
       download = reply.download;
+      // The service answers again.
+      if (asked !== null) message = null;
       if (wasRunning && download?.state === 'done') onchange();
     } catch (error) {
       message = { text: failed(error), ok: false };
@@ -66,7 +72,7 @@
   // Asks how far a download got while one runs.
   $effect(() => {
     if (download?.state !== 'running') return;
-    return poll(refresh, 1_000, { immediately: false });
+    return poll(refresh, 500, { immediately: false });
   });
 
   async function loadCatalog() {
@@ -83,6 +89,9 @@
 
   async function startDownload(voice: CatalogVoice) {
     message = null;
+    // A download of the same voice that failed before is not this one.
+    download = null;
+    asked = voice.id;
     try {
       download = await api.downloadVoice(voice.id);
     } catch (error) {
@@ -151,6 +160,17 @@
     { id: 'actions', label: '' },
   ]);
 </script>
+
+{#if asked !== null}
+  <VoiceDownloadDialog
+    {t}
+    {language}
+    voice={asked}
+    {download}
+    error={message !== null && !message.ok ? message.text : null}
+    onclose={() => (asked = null)}
+  />
+{/if}
 
 {#if download !== null}
   <div class="download" role="status">

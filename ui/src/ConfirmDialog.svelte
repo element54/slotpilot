@@ -31,7 +31,7 @@
 <!-- Keys stay in the dialog: Escape cancels it and is no pause shortcut. -->
 <dialog
   bind:this={dialog}
-  class="confirm"
+  class="modal"
   aria-describedby="confirm-text"
   oncancel={(event) => {
     event.preventDefault();
@@ -53,28 +53,3 @@
     </button>
   </div>
 </dialog>
-
-<style>
-  .confirm {
-    box-sizing: border-box;
-    width: min(440px, calc(100vw - 32px));
-    padding: 20px;
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    background: var(--surface);
-    color: var(--fg);
-  }
-
-  .confirm::backdrop {
-    background: rgb(0 0 0 / 0.45);
-  }
-
-  p {
-    margin: 0 0 16px;
-    line-height: 1.4;
-  }
-
-  .buttons {
-    justify-content: end;
-  }
-</style>

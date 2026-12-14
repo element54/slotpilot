@@ -919,6 +919,11 @@ const en: Record<keyof typeof de, Message> = {
   'voice_install.catalog_empty': 'No voices for the languages of the UI.',
   'voice_install.download': 'Download',
   'voice_install.is_installed': 'installed',
+  'voice_install.dialog_title': 'Download voice',
+  'voice_install.starting': 'The download is starting …',
+  'voice_install.background_hint':
+    'The service goes on downloading when this window is closed. The progress then shows at the top of the page.',
+  'voice_install.to_background': 'Continue in the background',
   'voice_install.downloading': 'Downloading {voice} …',
   'voice_install.downloaded': '{voice} is installed.',
   'voice_install.failed.network':

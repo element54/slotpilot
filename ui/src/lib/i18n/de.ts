@@ -932,6 +932,11 @@ const de = {
   'voice_install.catalog_empty': 'Keine Stimmen für die Sprachen der Oberfläche.',
   'voice_install.download': 'Laden',
   'voice_install.is_installed': 'installiert',
+  'voice_install.dialog_title': 'Stimme laden',
+  'voice_install.starting': 'Der Download beginnt …',
+  'voice_install.background_hint':
+    'Der Dienst lädt auch weiter, wenn dieses Fenster geschlossen ist. Der Fortschritt steht dann oben auf der Seite.',
+  'voice_install.to_background': 'Im Hintergrund laden',
   'voice_install.downloading': '{voice} wird geladen …',
   'voice_install.downloaded': '{voice} ist installiert.',
   'voice_install.failed.network':
