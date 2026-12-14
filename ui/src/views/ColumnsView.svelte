@@ -5,18 +5,20 @@
   // (drawn on a 400 × 1000 grid); the track power and the state of the run
   // sit once in a bar across all columns.
   import { formatLapTime } from '../lib/format';
-  import { laneLabel, laneName } from '../lib/lanes';
+  import { laneName } from '../lib/lanes';
   import type { ViewProps } from '../lib/views/props';
   import { lapDelta, lapTarget, recentLaps, trackState } from '../lib/views/cockpit';
   import { laneColumns } from '../lib/views/layout';
+  import { anyLastName, laneViewName, oneLine } from '../lib/views/names';
   import { fastestLap, viewRows } from '../lib/views/standings';
   import DriverCards from './DriverCards.svelte';
+  import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
   import LapCompare from './LapCompare.svelte';
 
   let { snapshot, lanes, speed, t }: ViewProps = $props();
 
-  const name = (lane: number) => laneLabel(snapshot.track.lanes, lane, t);
+  const hold = $derived(anyLastName(snapshot, lanes));
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const standing = (lane: number) => snapshot.standings.find((entry) => entry.lane === lane);
   const fastest = $derived(fastestLap(snapshot.standings));
@@ -42,7 +44,12 @@
                 <div class="position mono">P{entry.position}</div>
               {/if}
             </div>
-            <div class="name">{info?.driver ? name(lane) : ''}</div>
+            <div class="name">
+              <DriverName
+                name={info?.driver ? laneViewName(snapshot, lane, t) : oneLine('')}
+                {hold}
+              />
+            </div>
             <div class="lap-line">
               <span class="caption">{t('view.lap')}</span>
               <span class="lap mono">
@@ -171,12 +178,8 @@
   }
 
   .name {
-    min-height: 1.2em;
     font-size: calc(38 * var(--u));
     font-weight: 800;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .lap-line {

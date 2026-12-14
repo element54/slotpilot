@@ -2,8 +2,9 @@
 // heats, until the next one starts, every race view shows the result of the
 // heat just driven, who drives next and the standings of its round so far.
 
-import { entrantName, entrantOf } from '../meeting';
-import type { Heat, Meeting, Podium, PodiumEntry, Snapshot } from '../protocol';
+import { entrantOf } from '../meeting';
+import type { DriverRef, Heat, Meeting, Podium, PodiumEntry, Snapshot } from '../protocol';
+import { entrantViewName, oneLine, type ViewName } from './names';
 
 /** Which screen covers the race views: the winner screen once a run is
  * over, the finish screen of a heat between heats, or none. */
@@ -46,13 +47,17 @@ export function ownDrivers(
   return seats.filter((seat) => chosen?.includes(seat.lane)).map((seat) => seat.driver);
 }
 
-/** Who drives on which lane in the next heat, in lane order. */
-export function nextSeats(meeting: Meeting): (Heat['seats'][number] & { name: string })[] {
+/** Who drives on which lane in the next heat, in lane order; `drivers` are
+ * those of the run. */
+export function nextSeats(
+  meeting: Meeting,
+  drivers: readonly DriverRef[],
+): (Heat['seats'][number] & { name: ViewName })[] {
   const seats = meeting.heats[meeting.current_heat ?? -1]?.seats ?? [];
   return seats
     .map((seat) => {
       const entrant = entrantOf(meeting, seat.driver);
-      return { ...seat, name: entrant ? entrantName(entrant) : '–' };
+      return { ...seat, name: entrant ? entrantViewName(entrant, drivers) : oneLine('–') };
     })
     .sort((a, b) => a.lane - b.lane);
 }

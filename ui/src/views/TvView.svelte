@@ -16,8 +16,10 @@
   import { clockText, raceClock } from '../lib/views/clock';
   import type { LogEntry } from '../lib/views/events';
   import { gridColumns, hasBothPictures } from '../lib/views/layout';
+  import { anyLastName, laneViewName } from '../lib/views/names';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
   import { fastestLap, raceGapText, viewRows } from '../lib/views/standings';
+  import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
 
   let { snapshot, lanes, speed, log, trackLogo = null, t }: LogViewProps = $props();
@@ -31,6 +33,7 @@
   );
   const columns = $derived(gridColumns(lanes.length));
   const pictured = $derived(hasBothPictures(snapshot.track.lanes, lanes));
+  const hold = $derived(anyLastName(snapshot, lanes));
   const ranked = $derived(snapshot.state !== 'setup');
 
   /** The newest race event, shown for a while. */
@@ -93,7 +96,7 @@
                 <div class="label">
                   {info.driver ? laneName(snapshot.track.lanes, lane, t) : ' '}
                 </div>
-                <div class="name">{laneLabel(snapshot.track.lanes, lane, t)}</div>
+                <div class="name"><DriverName name={laneViewName(snapshot, lane, t)} {hold} /></div>
                 <div class="car">
                   {info.car?.name ?? ' '}
                 </div>
@@ -225,9 +228,9 @@
 
   .card {
     /* One pixel of a lane card in the draft: 748 wide, but its content
-       needs only about 640; the height leaves out the tank gauge, which
-       needs data the service does not send yet. */
-    --u: min(100cqw / 640, 100cqh / 490);
+       needs only about 640; as high as a name of two lines and the tank
+       gauge need. */
+    --u: min(100cqw / 640, 100cqh / 540);
     position: relative;
     height: 100%;
     box-sizing: border-box;
@@ -288,7 +291,7 @@
      it, and the card counts as that much higher. */
   @container (max-aspect-ratio: 8 / 5) {
     .card.pictured {
-      --u: min(100cqw / 640, 100cqh / 610);
+      --u: min(100cqw / 640, 100cqh / 650);
     }
 
     .pictured .who {
@@ -312,12 +315,8 @@
   }
 
   .name {
-    font-size: calc(52 * var(--u));
+    font-size: calc(48 * var(--u));
     font-weight: 800;
-    line-height: 1.1;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .car {

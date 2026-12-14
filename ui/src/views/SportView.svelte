@@ -9,7 +9,7 @@
   import Logo from '../Logo.svelte';
   import TrackLogo from '../TrackLogo.svelte';
   import { formatLapTime } from '../lib/format';
-  import { laneLabel, laneName } from '../lib/lanes';
+  import { laneName } from '../lib/lanes';
   import type { ViewProps } from '../lib/views/props';
   import { sessionTitle } from '../lib/session';
   import { clockText, raceClock } from '../lib/views/clock';
@@ -29,8 +29,10 @@
     slowBand,
     type Band,
   } from '../lib/views/sport';
+  import { laneViewName } from '../lib/views/names';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
   import { fastestLap, raceGapText, viewRows } from '../lib/views/standings';
+  import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
 
   let { snapshot, lanes, speed, trackLogo = null, t }: ViewProps = $props();
@@ -102,7 +104,7 @@
           <div class="top">
             <div class="who">
               <span class="swatch"></span>
-              <span class="name">{laneLabel(snapshot.track.lanes, lane, t)}</span>
+              <span class="name"><DriverName name={laneViewName(snapshot, lane, t)} /></span>
               {#if info.driver}
                 <span class="lane">{laneName(snapshot.track.lanes, lane, t)}</span>
               {/if}
@@ -273,6 +275,8 @@
   }
 
   .top {
+    /* A name of two lines, whoever has one: the dials line up. */
+    height: calc(64 * var(--u));
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -295,11 +299,9 @@
   }
 
   .name {
-    font-size: calc(36 * var(--u));
+    font-size: calc(34 * var(--u));
     font-weight: 800;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    min-width: 0;
   }
 
   .lane {
@@ -323,8 +325,8 @@
 
   .dial {
     flex: none;
-    width: calc(460 * var(--u));
-    height: calc(460 * var(--u));
+    width: calc(436 * var(--u));
+    height: calc(436 * var(--u));
   }
 
   .face {
@@ -533,13 +535,12 @@
 
     .top {
       max-width: calc(520 * var(--u));
-      height: calc(46 * var(--u));
     }
 
     .instruments {
       position: relative;
       max-width: calc(520 * var(--u));
-      height: calc(500 * var(--u));
+      height: calc(484 * var(--u));
       align-items: flex-start;
       justify-content: center;
     }

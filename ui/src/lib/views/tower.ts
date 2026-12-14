@@ -3,6 +3,9 @@
 // rather than left to the grid. All sizes are in pixels of the 1280 × 800
 // draft.
 
+import { denseRows } from './layout';
+import { LAST_SHARE } from './names';
+
 export type TowerColumn =
   'position' | 'lane' | 'name' | 'laps' | 'last' | 'best' | 'speed' | 'gap' | 'interval' | 'fuel';
 
@@ -58,6 +61,26 @@ const ORDER: TowerColumn[] = [
  * it: 1280 or more. */
 export function draftWidth(width: number, height: number): number {
   return Math.max(1280, (width * 800) / Math.max(1, height));
+}
+
+/** The rows: how high they are with room for that, the gap between them,
+ * what their bottom edge keeps free, and the size of the names. */
+const ROW = { height: 84, gap: 12, below: 10, name: 20 };
+const DENSE_ROW = { height: 40, gap: 4, below: 0, name: 15 };
+/** Above and below the rows: the view's padding, the headings, the legend
+ * and the gaps between them. */
+const AROUND = 170;
+/** How high a first and a last name below each other are, as a share of
+ * the first name's size. */
+const TWO_LINES = 1.15 * (1 + LAST_SHARE);
+
+/** How many lines a driver's name has room for, in a window `width` by
+ * `height` with `rows` rows. */
+export function nameLines(rows: number, width: number, height: number): number {
+  const row = denseRows(rows) ? DENSE_ROW : ROW;
+  const draftHeight = Math.max(800, (height * 1280) / Math.max(1, width));
+  const room = (draftHeight - AROUND - (rows - 1) * row.gap) / Math.max(1, rows);
+  return Math.min(row.height, room) - row.below >= row.name * TWO_LINES ? 2 : 1;
 }
 
 /** The columns shown from left to right with their widths, in a window

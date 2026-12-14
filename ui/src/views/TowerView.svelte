@@ -15,9 +15,11 @@
   import { gapLabel, sessionTitle } from '../lib/session';
   import { clockText, raceClock } from '../lib/views/clock';
   import { denseRows } from '../lib/views/layout';
+  import { laneViewName } from '../lib/views/names';
   import { formatSpeed, lapSpeeds, showsSpeed } from '../lib/views/speed';
   import { fastestLap, viewRows } from '../lib/views/standings';
-  import { draftWidth, towerColumns } from '../lib/views/tower';
+  import { draftWidth, nameLines, towerColumns } from '../lib/views/tower';
+  import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
 
   let { snapshot, lanes, speed, log, trackLogo = null, t }: LogViewProps = $props();
@@ -38,6 +40,7 @@
       draftWidth(innerWidth, innerHeight),
     ),
   );
+  const lines = $derived(nameLines(rows.length, innerWidth, innerHeight));
   const withInterval = $derived(layout.some(({ column }) => column === 'interval'));
   /** The driver's name takes the rest. */
   const columns = $derived(
@@ -95,7 +98,9 @@
           <span class="position mono">{ranked ? entry.position : ''}</span>
           <span class="badge" style:--lane-color={info?.color}>{entry.lane + 1}</span>
           <span class="name">
-            <span class="label">{laneLabel(snapshot.track.lanes, entry.lane, t)}</span>
+            <span class="label">
+              <DriverName name={laneViewName(snapshot, entry.lane, t)} {lines} />
+            </span>
             {#if entry.finished && dense && !withFuel}
               <span class="mark"><FinishMark {t} /></span>
             {/if}
@@ -320,11 +325,12 @@
     font-size: calc(20 * var(--v));
   }
 
-  /* Along the bottom of the row, from the name to the best lap: nothing
-     stands there, whatever the width of the columns. */
+  /* Along the bottom of the row, from the laps to the best lap: nothing
+     stands there, whatever the width of the columns; the last name stands
+     beside it. */
   .finish {
     position: absolute;
-    grid-column: 3 / 7;
+    grid-column: 4 / 7;
     left: 0;
     right: 0;
     bottom: 0;
@@ -387,9 +393,8 @@
   }
 
   .label {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    flex: 1;
+    min-width: 0;
   }
 
   .fastest {

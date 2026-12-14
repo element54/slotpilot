@@ -4,10 +4,12 @@
   // as an empty block with its number: on the winner screen and on the finish screen
   // of a heat.
   import Trophy from '@lucide/svelte/icons/trophy';
+  import DriverName from './DriverName.svelte';
   import { formatLapTime } from '../lib/format';
   import type { Translate } from '../lib/i18n';
   import { laneNumber } from '../lib/lanes';
-  import type { Lane, Podium, PodiumEntry } from '../lib/protocol';
+  import type { DriverRef, Lane, Podium } from '../lib/protocol';
+  import { entryViewName } from '../lib/views/names';
   import {
     entryColor,
     entryName,
@@ -24,12 +26,14 @@
     /** The lanes the display chose; `null`: all. Their drivers stand out. */
     lanes: number[] | null;
     trackLanes: Lane[];
+    /** All drivers of the run. */
+    drivers: readonly DriverRef[];
     /** What stands over the first; `null`: nothing. */
     crown?: string | null;
     t: Translate;
   }
 
-  let { podium, lanes, trackLanes, crown = null, t }: Props = $props();
+  let { podium, lanes, trackLanes, drivers, crown = null, t }: Props = $props();
 
   const qualifying = $derived(podium.ranking === 'qualifying');
   const fastest = $derived(qualifying ? null : fastestEntry(podium));
@@ -65,7 +69,7 @@
           {#if entry.lane !== null}
             <div class="label">{laneNumber(t, entry.lane + 1)}</div>
           {/if}
-          <div class="name">{entryName(entry, t)}</div>
+          <div class="name"><DriverName name={entryViewName(entry, drivers, t)} /></div>
           <div class="result mono">{entryResult(entry, podium, t)}</div>
         </div>
         <div class="block">
@@ -187,10 +191,6 @@
   .name {
     font-size: var(--name);
     font-weight: 800;
-    line-height: 1.1;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .result {
@@ -256,12 +256,9 @@
       padding-top: calc(48 * var(--v));
     }
 
-    /* A third of a narrow screen: names take more lines, not cut. */
+    /* A third of a narrow screen. */
     .name {
       font-size: calc(0.7 * var(--name));
-      white-space: normal;
-      overflow-wrap: break-word;
-      text-wrap: balance;
     }
 
     /* No room side by side. */

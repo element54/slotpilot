@@ -4,17 +4,19 @@
   // the 1280 × 800 draft; each panel scales with its own size, so that
   // several lanes can share one screen.
   import { formatLapTime } from '../lib/format';
-  import { laneLabel, laneName } from '../lib/lanes';
+  import { laneName } from '../lib/lanes';
   import type { ViewProps } from '../lib/views/props';
   import { cockpitGrid, lapDelta, lapTarget, recentLaps, trackState } from '../lib/views/cockpit';
+  import { anyLastName, laneViewName, oneLine } from '../lib/views/names';
   import { fastestLap, viewRows } from '../lib/views/standings';
   import DriverCards from './DriverCards.svelte';
+  import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
   import LapCompare from './LapCompare.svelte';
 
   let { snapshot, lanes, speed, t }: ViewProps = $props();
 
-  const name = (lane: number) => laneLabel(snapshot.track.lanes, lane, t);
+  const hold = $derived(anyLastName(snapshot, lanes));
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const standing = (lane: number) => snapshot.standings.find((entry) => entry.lane === lane);
   const fastest = $derived(fastestLap(snapshot.standings));
@@ -35,7 +37,12 @@
       <section class="seat" style:--lane-color={info?.color}>
         <header>
           <div class="lane">{laneName(snapshot.track.lanes, lane, t)}</div>
-          <div class="name">{info?.driver ? name(lane) : ''}</div>
+          <div class="name">
+            <DriverName
+              name={info?.driver ? laneViewName(snapshot, lane, t) : oneLine('')}
+              {hold}
+            />
+          </div>
           <div class="caption">{t('view.lap')}</div>
           <div class="lap mono">
             {entry?.laps ?? 0}{#if target !== null}<span class="total">&nbsp;/ {target}</span>{/if}
@@ -142,11 +149,8 @@
   .name {
     flex-grow: 1;
     min-width: 0;
-    font-size: calc(40 * var(--u));
+    font-size: calc(38 * var(--u));
     font-weight: 800;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .caption {

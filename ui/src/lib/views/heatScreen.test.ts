@@ -110,11 +110,13 @@ describe('who a display and the next heat show', () => {
   });
 
   it('names the next drivers in lane order, teams by their name', () => {
-    expect(nextSeats(plan).map((seat) => [seat.lane, seat.name])).toEqual([
-      [0, 'Racers'],
-      [1, 'Driver 3'],
-    ]);
-    expect(nextSeats({ ...plan, current_heat: null })).toEqual([]);
+    expect(nextSeats(plan, []).map((seat) => [seat.lane, seat.name.first, seat.name.last])).toEqual(
+      [
+        [0, 'Racers', null],
+        [1, 'Driver', '3'],
+      ],
+    );
+    expect(nextSeats({ ...plan, current_heat: null }, [])).toEqual([]);
   });
 });
 

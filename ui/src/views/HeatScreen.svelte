@@ -7,6 +7,7 @@
   import type { Snippet } from 'svelte';
   import Trophy from '@lucide/svelte/icons/trophy';
   import FuelBar from '../FuelBar.svelte';
+  import DriverName from './DriverName.svelte';
   import ResultFrame from './ResultFrame.svelte';
   import ResultPodium from './ResultPodium.svelte';
   import { formatLapTime } from '../lib/format';
@@ -15,14 +16,8 @@
   import type { PodiumEntry, Snapshot } from '../lib/protocol';
   import { sessionLabel } from '../lib/session';
   import { nextSeats, ownDrivers, roundSoFar, rowsShown, sideRows } from '../lib/views/heatScreen';
-  import {
-    entryColor,
-    entryName,
-    fastestEntry,
-    gapText,
-    isOwnEntry,
-    podiumLayout,
-  } from '../lib/views/podium';
+  import { entryViewName, runDrivers } from '../lib/views/names';
+  import { entryColor, fastestEntry, gapText, isOwnEntry, podiumLayout } from '../lib/views/podium';
 
   interface Props {
     snapshot: Snapshot;
@@ -45,9 +40,10 @@
   const fastest = $derived(fastestEntry(podium));
   const record = $derived(podium.track_record);
 
+  const drivers = $derived(runDrivers(snapshot));
   const standings = $derived(roundSoFar(meeting, heat));
   const round = $derived(meeting.heats[heat]?.round ?? 'heats');
-  const next = $derived(nextSeats(meeting));
+  const next = $derived(nextSeats(meeting, drivers));
   const own = $derived(ownDrivers(meeting, heat, lanes));
   const isOwn = (entry: PodiumEntry) => entry.driver !== null && own.includes(entry.driver.id);
   const heights = $derived(sideRows(standings.entries.length, next.length));
@@ -75,7 +71,7 @@
   <div class="split">
     <section class="heat">
       {#if podiumLayout(podium) === 'podium'}
-        <ResultPodium {podium} {lanes} {trackLanes} {t} />
+        <ResultPodium {podium} {lanes} {trackLanes} {drivers} {t} />
       {:else}
         <div class="rows" style:--row={Math.min(104, (record ? 620 : 704) / podium.entries.length)}>
           <div class="row head">
@@ -98,7 +94,7 @@
                 {#if entry.lane !== null}<span class="chip">{entry.lane + 1}</span>{/if}
               </span>
               <span class="who">
-                <span class="name">{entryName(entry, t)}</span>
+                <span class="name"><DriverName name={entryViewName(entry, drivers, t)} /></span>
                 {#if entry.car?.photo}<img class="car-image" src={entry.car.photo} alt="" />{/if}
               </span>
               <span class="mono right">{entry.laps}</span>
@@ -135,7 +131,7 @@
               style:--lane-color={trackLanes[seat.lane]?.color}
             >
               <span class="chip">{seat.lane + 1}</span>
-              <span class="name">{seat.name}</span>
+              <span class="name"><DriverName name={seat.name} /></span>
               {#if seat.fuel}<FuelBar fuel={seat.fuel} {t} label />{/if}
             </div>
           {/each}
@@ -163,7 +159,7 @@
             style:--lane-color="var(--accent)"
           >
             <span class="pos">{entry.position}</span>
-            <span class="name">{entryName(entry, t)}</span>
+            <span class="name"><DriverName name={entryViewName(entry, drivers, t)} /></span>
             <span class="mono right">{driven(index)}</span>
             <span class="mono right">{entry.laps}</span>
             <span class="mono right">{gap(entry, standings)}</span>
@@ -248,7 +244,7 @@
 
   /* With the tank each driver starts with. */
   .next.fueled {
-    --columns: calc(34 * var(--v)) minmax(0, 1fr) 14em;
+    --columns: calc(34 * var(--v)) minmax(0, 1fr) 12em;
   }
 
   .who {
@@ -268,27 +264,16 @@
   .name {
     min-width: 0;
     font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  /* Long names take a second line rather than being cut. */
-  .heat :global(.podium .name) {
-    white-space: normal;
-    overflow-wrap: break-word;
-    text-wrap: balance;
   }
 
   .who .name {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    font-size: 0.82em;
-    line-height: 1.1;
+    flex: 1;
+  }
+
+  /* As large as two lines have room for: beside the fuel bar too, where
+     long names shrink. */
+  .side .name {
+    font-size: calc(min(0.46 * var(--row), 25) * var(--v));
   }
 
   .left-out {
@@ -325,10 +310,8 @@
         calc(150 * var(--v));
     }
 
-    .rows .name {
-      display: block;
-      white-space: normal;
-      overflow-wrap: anywhere;
+    .side .name {
+      font-size: inherit;
     }
 
     .left-out {

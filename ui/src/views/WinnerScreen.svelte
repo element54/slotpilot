@@ -6,6 +6,7 @@
   // finish screen of a heat (HeatScreen) looks the same.
   import type { Snippet } from 'svelte';
   import Trophy from '@lucide/svelte/icons/trophy';
+  import DriverName from './DriverName.svelte';
   import ResultFrame from './ResultFrame.svelte';
   import ResultPodium from './ResultPodium.svelte';
   import { formatLapTime } from '../lib/format';
@@ -14,6 +15,7 @@
   import type { PodiumEntry, Snapshot } from '../lib/protocol';
   import { sessionTitle } from '../lib/session';
   import { clockText, raceClock } from '../lib/views/clock';
+  import { entryViewName, runDrivers } from '../lib/views/names';
   import {
     averageLapMs,
     entryColor,
@@ -46,6 +48,8 @@
   const record = $derived(podium.track_record);
   const title = $derived(qualifying ? t('winner.pole') : t('winner.title'));
 
+  const drivers = $derived(runDrivers(snapshot));
+  /** On one line. */
   const name = (entry: PodiumEntry) => entryName(entry, t);
   const color = (entry: PodiumEntry) => entryColor(entry, snapshot.track.lanes);
   const own = (entry: PodiumEntry) => isOwnEntry(entry, lanes, snapshot.track.lanes);
@@ -77,7 +81,7 @@
   {footer}
 >
   {#if layout === 'podium'}
-    <ResultPodium {podium} {lanes} trackLanes={snapshot.track.lanes} crown={title} {t} />
+    <ResultPodium {podium} {lanes} trackLanes={snapshot.track.lanes} {drivers} crown={title} {t} />
 
     {#if (!qualifying && fastest) || record}
       <div class="facts">
@@ -110,7 +114,7 @@
         <div class="hero-top">
           <div class="hero-who">
             <div class="crown"><Trophy aria-hidden="true" />{title}</div>
-            <div class="hero-name">{name(winner)}</div>
+            <div class="hero-name"><DriverName name={entryViewName(winner, drivers, t)} /></div>
             {#if winner.lane !== null}
               <div class="label">{laneNumber(t, winner.lane + 1)}</div>
             {/if}
@@ -191,21 +195,21 @@
               {#if entry.lane !== null}<span class="chip">{entry.lane + 1}</span>{/if}
             </span>
             <span class="row-who">
-              <span class="row-text">
-                <span class="row-name">{name(entry)}</span>
-                <span class="row-best">
-                  {t('winner.best')}
-                  <span class="mono" class:fastest={isFastest(entry)}>
-                    {formatLapTime(entry.best_lap_ms)}
-                  </span>
-                </span>
-              </span>
+              <span class="row-name"><DriverName name={entryViewName(entry, drivers, t)} /></span>
               {#if entry.car?.photo}
                 <img class="car-image" src={entry.car.photo} alt="" />
               {/if}
             </span>
             <span class="mono">{entry.laps}</span>
-            <span class="mono right">{listGap(entry)}</span>
+            <span class="right">
+              <span class="mono">{listGap(entry)}</span>
+              <span class="row-best">
+                {t('winner.best')}
+                <span class="mono" class:fastest={isFastest(entry)}>
+                  {formatLapTime(entry.best_lap_ms)}
+                </span>
+              </span>
+            </span>
           </div>
         {/each}
       </section>
@@ -317,13 +321,9 @@
 
   .hero-name {
     margin: calc(8 * var(--v)) 0;
-    font-size: calc(120 * var(--v));
+    font-size: calc(100 * var(--v));
     font-weight: 800;
-    line-height: 1;
     letter-spacing: -0.02em;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .hero-photo {
@@ -371,20 +371,15 @@
     min-width: 0;
   }
 
-  .row-text {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-
   .row-name {
+    flex: 1;
+    min-width: 0;
     font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
+  /* Below the gap, as the last name is below the first. */
   .row-best {
+    display: block;
     font-size: 0.68em;
     color: var(--muted);
   }

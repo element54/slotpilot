@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { draftWidth, towerColumns, type TowerColumn, type TowerContent } from './tower';
+import { draftWidth, nameLines, towerColumns, type TowerColumn, type TowerContent } from './tower';
 
 const race: TowerContent = { race: true, speed: false, fuel: false, markByName: false };
 
@@ -16,6 +16,18 @@ describe('draftWidth', () => {
     expect(draftWidth(1920, 1080)).toBeCloseTo(1422.2, 1);
     expect(draftWidth(1280, 720)).toBeCloseTo(1422.2, 1);
     expect(draftWidth(800, 1280)).toBe(1280);
+  });
+});
+
+describe('nameLines', () => {
+  it('gives the last name a line of its own while the rows are high enough', () => {
+    expect(nameLines(2, 1280, 800)).toBe(2);
+    expect(nameLines(8, 1280, 800)).toBe(2);
+    expect(nameLines(8, 1920, 1080)).toBe(2);
+    expect(nameLines(12, 1920, 1080)).toBe(2);
+    expect(nameLines(16, 1920, 1080)).toBe(2);
+    expect(nameLines(24, 1920, 1080)).toBe(1);
+    expect(nameLines(0, 1280, 800)).toBe(2);
   });
 });
 

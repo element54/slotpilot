@@ -11,7 +11,7 @@
   import Logo from '../Logo.svelte';
   import TrackLogo from '../TrackLogo.svelte';
   import { formatLapTime } from '../lib/format';
-  import { laneLabel, laneName } from '../lib/lanes';
+  import { laneName } from '../lib/lanes';
   import type { ViewProps } from '../lib/views/props';
   import { sessionTitle } from '../lib/session';
   import {
@@ -26,8 +26,10 @@
   import { lapTarget } from '../lib/views/cockpit';
   import { arcPath, dialPoint, ticksPath } from '../lib/views/dial';
   import { gridColumns } from '../lib/views/layout';
+  import { anyLastName, laneViewName } from '../lib/views/names';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
   import { fastestLap, viewRows } from '../lib/views/standings';
+  import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
 
   let { snapshot, lanes, speed, trackLogo = null, t }: ViewProps = $props();
@@ -36,6 +38,7 @@
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
   const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length));
   const columns = $derived(gridColumns(lanes.length));
+  const hold = $derived(anyLastName(snapshot, lanes));
   const ranked = $derived(isRace(snapshot.kind) && snapshot.state !== 'setup');
 
   // The lap under way, timed here from the snapshots.
@@ -101,7 +104,7 @@
       <section class="slot" style:--lane-color={info?.color}>
         <div class="who">
           {#if ranked && entry}<span class="position mono">P{entry.position}</span>{/if}
-          <span class="name">{laneLabel(snapshot.track.lanes, lane, t)}</span>
+          <span class="name"><DriverName name={laneViewName(snapshot, lane, t)} {hold} /></span>
           <span class="details">
             {#if info?.driver}{laneName(snapshot.track.lanes, lane, t)} ·{/if}
             {t('chrono.last')} <b class="mono">{formatLapTime(last)}</b> ·
@@ -293,8 +296,7 @@
     font-size: calc(34 * var(--u));
     font-weight: 800;
     color: var(--lane-color);
-    overflow: hidden;
-    text-overflow: ellipsis;
+    min-width: 0;
   }
 
   .details {

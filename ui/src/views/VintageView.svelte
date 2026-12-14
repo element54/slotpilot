@@ -17,7 +17,9 @@
   import { lapDigits } from '../lib/views/sport';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
   import { fastestLap, raceGapText, viewRows } from '../lib/views/standings';
+  import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
+  import { laneViewName } from '../lib/views/names';
   import {
     METER_END,
     clockFace,
@@ -106,7 +108,7 @@
             {/if}
             <div class="who">
               <div class="lane">{laneNumber(t, lane + 1)}</div>
-              <div class="name">{laneLabel(snapshot.track.lanes, lane, t)}</div>
+              <div class="name"><DriverName name={laneViewName(snapshot, lane, t)} /></div>
               <div class="bar"></div>
               <div class="place">
                 {#if ranked && entry}
@@ -357,11 +359,7 @@
   .name {
     font-size: calc(48 * var(--u));
     font-weight: 800;
-    line-height: 1.05;
     letter-spacing: calc(-1 * var(--u));
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .bar {

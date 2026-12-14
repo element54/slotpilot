@@ -15,8 +15,10 @@
   import { gapLabel, sessionTitle } from '../lib/session';
   import { clockText, raceClock } from '../lib/views/clock';
   import { fuelWarningKey, fuelWarnings } from '../lib/views/phone';
+  import { laneViewName } from '../lib/views/names';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
   import { viewRows } from '../lib/views/standings';
+  import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
 
   let {
@@ -73,7 +75,7 @@
       <div class="top">
         <div class="position mono">{ranked ? `P${entry.position}` : entry.lane + 1}</div>
         <div class="who">
-          <div class="name">{laneLabel(snapshot.track.lanes, entry.lane, t)}</div>
+          <div class="name"><DriverName name={laneViewName(snapshot, entry.lane, t)} /></div>
           <div class="detail">
             {[
               // The name is the lane's own when nobody drives on it.
@@ -254,9 +256,6 @@
   .name {
     font-size: 22px;
     font-weight: 800;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .detail {

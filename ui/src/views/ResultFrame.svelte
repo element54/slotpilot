@@ -207,7 +207,8 @@
       calc(120 * var(--v));
     gap: calc(12 * var(--v));
     align-items: center;
-    padding: calc(14 * var(--v) * var(--k)) calc(18 * var(--v));
+    padding: calc(10 * var(--v) * var(--k)) calc(18 * var(--v));
+    line-height: 1.15;
     border-radius: calc(10 * var(--v));
     background: var(--surface);
     border: calc(2 * var(--v)) solid var(--card-border);
