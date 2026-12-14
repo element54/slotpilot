@@ -3,14 +3,14 @@
 
 use crate::qualifying::ParticipantId;
 
-/// How drivers change lanes from one heat to the next.
+/// How drivers change lanes from one heat they drive to the next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LaneRotation {
-    /// Each driver moves up one lane per heat; from the last lane back to
+    /// Each driver moves up one lane per heat they drive; from the last lane back to
     /// the first.
     Sequential,
     /// Drivers change lanes so that they are not next to the same drivers
-    /// as in the heat before, as far as the lane count allows. With two or
+    /// as in their heat before, as far as the lane count allows. With two or
     /// three lanes this is the same as sequential.
     Alternating,
 }

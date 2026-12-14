@@ -1416,6 +1416,7 @@
                   <option value="alternating">{t('profiles.rotation.alternating')}</option>
                 </select>
               </label>
+              <p class="hint">{t('profiles.meeting_rotation_hint')}</p>
             {:else if race.meeting === 'heats_and_final'}
               <div class="pair">
                 <label>

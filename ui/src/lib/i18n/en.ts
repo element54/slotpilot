@@ -1304,6 +1304,8 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.meeting.rotation': 'Everyone on every lane',
   'profiles.meeting.heats_and_final': 'Heats and final',
   'profiles.meeting_rotation': 'Lane changes',
+  'profiles.meeting_rotation_hint':
+    'From twice as many drivers as lanes, nobody drives twice in a row. With even more drivers, the plan itself varies who meets whom, and this setting makes no difference.',
   'profiles.rotation.sequential': 'in turn',
   'profiles.rotation.alternating': 'alternating',
   'profiles.rotation.none': 'each group drives once',

@@ -1318,6 +1318,8 @@ const de = {
   'profiles.meeting.rotation': 'Jeder auf jeder Spur',
   'profiles.meeting.heats_and_final': 'Vorläufe und Finale',
   'profiles.meeting_rotation': 'Spurwechsel',
+  'profiles.meeting_rotation_hint':
+    'Ab doppelt so vielen Fahrern wie Spuren fährt niemand zweimal hintereinander. Bei noch mehr Fahrern sorgt der Laufplan selbst für wechselnde Gegner, dann hat diese Einstellung keine Wirkung.',
   'profiles.rotation.sequential': 'der Reihe nach',
   'profiles.rotation.alternating': 'abwechselnd',
   'profiles.rotation.none': 'jede Gruppe fährt einmal',

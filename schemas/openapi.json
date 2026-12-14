@@ -7015,7 +7015,7 @@
         "type": "object"
       },
       "RaceProfileRotation": {
-        "description": "sequential: each driver moves up one lane per heat, from the last lane back to the first. alternating: drivers change lanes so that they are not next to the same drivers as in the heat before, as far as the lane count allows.",
+        "description": "sequential: each driver moves up one lane per heat they drive, from the last lane back to the first. alternating: drivers change lanes so that they are not next to the same drivers as in their heat before, as far as the lane count allows. With more than twice as many drivers as lanes it makes no difference: the plan then has drivers meet as rarely as possible.",
         "enum": [
           "sequential",
           "alternating"
