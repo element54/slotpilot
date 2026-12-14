@@ -32,6 +32,10 @@ pub enum JournalEntry {
         order: StartOrder,
         draw: Vec<i64>,
         qualifying_result: Option<Vec<i64>>,
+        /// The `HEAT_PLAN_VERSION` a race in heats was planned with; 0 in
+        /// journals written before it was recorded.
+        #[serde(default)]
+        heat_plan: u32,
     },
     /// A run got this id, for its results, at `utc`; a restart begins a
     /// new run.

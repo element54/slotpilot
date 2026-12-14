@@ -13,13 +13,13 @@ use crate::connector::LinkStatus;
 use crate::devices::{DeviceGroup, DeviceId};
 use slotpilot_core::time::saturating_millis;
 use slotpilot_core::{
-    Announcement, Announcer, Correction, CorrectionId, CorrectionRecord, FuelGauge, Gap, Meeting,
-    MeetingPass, MeetingRejection, MeetingStanding, MeetingState, ParticipantId, Penalty,
-    PenaltyId, PenaltyRecord, PenaltyStatus, Practice, PracticeAnnouncer, PracticeEnd,
-    PracticeRanking, Qualifying, QualifyingAnnouncement, QualifyingAnnouncer, QualifyingFormat,
-    QualifyingLength, QualifyingPass, QualifyingRejection, QualifyingState, Race, RaceMode,
-    RacePass, RaceRejection, RaceState, Rejection, Round, Seat, Standing, StartLights,
-    StopAndGoDue, Timestamp,
+    Announcement, Announcer, Correction, CorrectionId, CorrectionRecord, FuelGauge, Gap,
+    HEAT_PLAN_VERSION, Meeting, MeetingFormat, MeetingPass, MeetingRejection, MeetingStanding,
+    MeetingState, ParticipantId, Penalty, PenaltyId, PenaltyRecord, PenaltyStatus, Practice,
+    PracticeAnnouncer, PracticeEnd, PracticeRanking, Qualifying, QualifyingAnnouncement,
+    QualifyingAnnouncer, QualifyingFormat, QualifyingLength, QualifyingPass, QualifyingRejection,
+    QualifyingState, Race, RaceMode, RacePass, RaceRejection, RaceState, Rejection, Round, Seat,
+    Standing, StartLights, StopAndGoDue, Timestamp,
 };
 use slotpilot_store::{
     ChangePlan, ChangeProcedure, ChaosKind, CommandAction, CommandGiver, CommandPenalty,
@@ -551,6 +551,7 @@ impl Session {
             order: self.order,
             draw: self.draw.clone(),
             qualifying_result: self.qualifying_result.clone(),
+            heat_plan: HEAT_PLAN_VERSION,
         }
     }
 
@@ -567,6 +568,7 @@ impl Session {
             order,
             draw,
             qualifying_result,
+            heat_plan: _,
         } = entry
         else {
             return Err(SessionError::NotAllowed);
@@ -815,7 +817,7 @@ impl Session {
         .ok()
         .and_then(|mut scratch| {
             let last = scratch.replay(&entries, clock_ms).ok()?;
-            if scratch.heat.is_none() || scratch.is_over() {
+            if scratch.heat.is_none() || scratch.is_over() || scratch.planned_otherwise(&entries) {
                 return None;
             }
             scratch.clock = Some(ClockShift {
@@ -843,6 +845,24 @@ impl Session {
             Some(recovery) => self.recovery = Some(recovery),
             None => self.journal_changes.push(JournalChange::Clear),
         }
+    }
+
+    /// Whether the run of the journal `entries` is a race in heats that an
+    /// earlier version put into other heats: replaying it here would give
+    /// laps to the wrong drivers.
+    fn planned_otherwise(&self, entries: &[JournalEntry]) -> bool {
+        let Some(Heat::Meeting { meeting, .. }) = &self.heat else {
+            return false;
+        };
+        let rotates = match meeting.rules().format {
+            MeetingFormat::Rotation { .. } => true,
+            MeetingFormat::HeatsAndFinal { heat_rotation, .. } => heat_rotation.is_some(),
+        };
+        rotates
+            && entries.iter().any(|entry| match entry {
+                JournalEntry::Begin { heat_plan, .. } => *heat_plan != HEAT_PLAN_VERSION,
+                _ => false,
+            })
     }
 
     /// Continues the interrupted run, paused where it stopped.
@@ -7669,6 +7689,35 @@ mod tests {
             }
         }
         assert_eq!(saved, [2]);
+    }
+
+    #[test]
+    fn a_race_whose_heats_were_planned_otherwise_is_not_offered() {
+        // A journal as written before it recorded the plan's version.
+        let old_journal = |mut before: Setup| -> Vec<JournalEntry> {
+            before.command_at(0, Command::Start).unwrap();
+            before.pass(0, 4_000);
+            let mut journal = Vec::new();
+            journal_of(&mut before, &mut journal);
+            journal
+                .iter()
+                .map(|entry| {
+                    let mut json = serde_json::to_value(entry).unwrap();
+                    json.as_object_mut().unwrap().remove("heat_plan");
+                    serde_json::from_value(json).unwrap()
+                })
+                .collect()
+        };
+        let mut after = Setup::new(RaceMode::Laps(10));
+        let journal = old_journal(meeting(2, 2, rotation(), &[1, 2, 3]));
+        after.session.offer_recovery(journal, Some(5_000));
+        assert_eq!(after.session.status_now().recovery, None);
+        assert_eq!(after.session.take_journal_changes(), [JournalChange::Clear]);
+
+        // Other races do not depend on the plan.
+        let journal = old_journal(Setup::new(RaceMode::Laps(10)));
+        after.session.offer_recovery(journal, Some(5_000));
+        assert!(after.session.status_now().recovery.is_some());
     }
 
     #[test]
