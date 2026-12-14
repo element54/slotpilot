@@ -3,8 +3,9 @@
   // shows the last lap time (the personal best marked, good and slow laps
   // as coloured bands), a fuel gauge and the lap count on flip digits.
   // Sizes follow the 1600 × 900 draft; the cards scale with their own size,
-  // so that 1 to 16 lanes fit. All dials share one scale, so that their
-  // needles compare.
+  // so that 1 to 16 lanes fit: beside the dial in a wide card, in the corners
+  // below it in one about as high as wide, in a row below it in a tall one.
+  // All dials share one scale, so that their needles compare.
   import Logo from '../Logo.svelte';
   import TrackLogo from '../TrackLogo.svelte';
   import { formatLapTime } from '../lib/format';
@@ -23,6 +24,7 @@
     lapAngle,
     lapDigits,
     lapScale,
+    readoutSize,
     scaleLabels,
     slowBand,
     type Band,
@@ -90,6 +92,8 @@
       {@const info = snapshot.track.lanes[lane]}
       {@const best = entry?.best_lap_ms ?? null}
       {@const fuel = entry?.fuel ?? null}
+      {@const last = formatLapTime(entry?.last_lap_ms ?? null)}
+      {@const digits = lapDigits(entry?.laps ?? 0, target)}
       {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
       <div class="slot">
         <section class="card" style:--lane-color={info.color}>
@@ -116,12 +120,10 @@
               {#each labels as label (label.text)}
                 <text class="scale mono" x={label.x} y={label.y}>{label.text}</text>
               {/each}
-              <text class="caption" x={C} y="296">{t('sport.lap_time')}</text>
-              <text class="readout mono" x={C} y="338">
-                {formatLapTime(entry?.last_lap_ms ?? null)}
-              </text>
+              <text class="caption" x={C} y="322">{t('sport.lap_time')}</text>
+              <text class="readout mono" x={C} y="380" font-size={readoutSize(last)}>{last}</text>
               {#if speeds}
-                <text class="speed mono" x={C} y="374">
+                <text class="speed mono" x={C} y="426">
                   {formatSpeed(speeds.last)}
                   {t('view.kmh')}
                 </text>
@@ -178,9 +180,11 @@
               {/if}
 
               <div class="counter">
-                <div class="small-label">{t('sport.lap')}</div>
-                <div class="digits">
-                  {#each lapDigits(entry?.laps ?? 0, target) as digit, index (index)}
+                <div class="small-label">
+                  {t('sport.lap')}{#if target !== null}<span class="of mono">/{target}</span>{/if}
+                </div>
+                <div class="digits" style:--count={digits.length}>
+                  {#each digits as digit, index (index)}
                     <span class="digit mono">{digit}</span>
                   {/each}
                   {#if target !== null}
@@ -340,8 +344,8 @@
   }
 
   .major {
-    stroke: var(--fg);
-    stroke-width: 5;
+    stroke: var(--muted);
+    stroke-width: 4;
   }
 
   text {
@@ -350,9 +354,9 @@
   }
 
   .scale {
-    font-size: 26px;
-    font-weight: 700;
-    fill: var(--gauge-label);
+    font-size: 22px;
+    font-weight: 600;
+    fill: var(--muted);
   }
 
   .caption {
@@ -363,7 +367,6 @@
   }
 
   .readout {
-    font-size: 40px;
     font-weight: 800;
     fill: var(--fg);
   }
@@ -500,6 +503,138 @@
     font-size: calc(16 * var(--u));
     color: var(--muted);
     white-space: nowrap;
+  }
+
+  /* The target stands beside the digits, or by the label where they have
+     no room for it. */
+  .of {
+    display: none;
+    margin-left: 0.4em;
+  }
+
+  /* About as high as wide: the dial over nearly the whole card, the rest in
+     the corners its round shape leaves free. */
+  @container (max-aspect-ratio: 129/100) {
+    .card {
+      /* The draft: 560 × 580. */
+      --u: min(100cqw / 560, 100cqh / 580);
+      padding: calc(16 * var(--u)) calc(20 * var(--u));
+      gap: 0;
+    }
+
+    .top {
+      max-width: calc(520 * var(--u));
+      height: calc(46 * var(--u));
+    }
+
+    .instruments {
+      position: relative;
+      max-width: calc(520 * var(--u));
+      height: calc(500 * var(--u));
+      align-items: flex-start;
+      justify-content: center;
+    }
+
+    .side {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .tank {
+      position: absolute;
+      left: calc(-4 * var(--u));
+      bottom: calc(34 * var(--u));
+      width: calc(134 * var(--u));
+      height: calc(96 * var(--u));
+    }
+
+    .counter {
+      position: absolute;
+      right: 0;
+      bottom: calc(38 * var(--u));
+    }
+
+    .small-label {
+      margin-bottom: calc(6 * var(--u));
+    }
+
+    .digits {
+      gap: calc(4 * var(--u));
+      --digit-width: min(46 * var(--u), 100 * var(--u) / var(--count));
+    }
+
+    .digit {
+      width: calc(var(--digit-width));
+      height: calc(var(--digit-width) * 1.36);
+      font-size: calc(var(--digit-width) * 0.93);
+      box-shadow: inset 0 calc(var(--digit-width) * -0.68) 0 rgb(0 0 0 / 8%);
+    }
+
+    .target {
+      display: none;
+    }
+
+    .of {
+      display: inline;
+    }
+
+    .foot {
+      position: absolute;
+      inset: auto 0 0;
+      padding-top: calc(5 * var(--u));
+    }
+  }
+
+  /* Higher than wide: in a row below the dial. */
+  @container (max-aspect-ratio: 74/100) {
+    .card {
+      /* The draft: 516 × 760. */
+      --u: min(100cqw / 516, 100cqh / 760);
+    }
+
+    .top,
+    .instruments {
+      max-width: calc(476 * var(--u));
+    }
+
+    .instruments {
+      height: auto;
+      flex-direction: column;
+      align-items: center;
+      gap: calc(14 * var(--u));
+    }
+
+    .side {
+      position: static;
+      flex: none;
+      width: 100%;
+      flex-flow: row wrap;
+      align-items: flex-end;
+      justify-content: space-around;
+      gap: calc(16 * var(--u)) calc(8 * var(--u));
+    }
+
+    .tank,
+    .counter,
+    .foot {
+      position: static;
+    }
+
+    .tank {
+      width: calc(190 * var(--u));
+      height: calc(136 * var(--u));
+    }
+
+    .digits {
+      --digit-width: min(64 * var(--u), 190 * var(--u) / var(--count));
+    }
+
+    .foot {
+      flex: 1 0 100%;
+      box-sizing: border-box;
+      font-size: calc(20 * var(--u));
+    }
   }
 
   /* As the mark on the dial. */

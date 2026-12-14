@@ -7,6 +7,7 @@ import {
   lapAngle,
   lapDigits,
   lapScale,
+  readoutSize,
   scaleLabels,
   slowBand,
 } from './sport';
@@ -81,6 +82,16 @@ describe('fuelAngle', () => {
     expect(fuelAngle(50)).toBe(0);
     expect(fuelAngle(100)).toBe(90);
     expect(fuelAngle(120)).toBe(90);
+  });
+});
+
+describe('readoutSize', () => {
+  it('is large and shrinks for times too long for the dial', () => {
+    expect(readoutSize('5.123')).toBe(64);
+    expect(readoutSize('12.345')).toBe(64);
+    expect(readoutSize('1:02.345')).toBeLessThan(50);
+    // The digits are 0.6 as wide as they are high.
+    expect(readoutSize('1:02.345') * 0.6 * 8).toBeLessThanOrEqual(232);
   });
 });
 

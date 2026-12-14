@@ -88,6 +88,12 @@ export function fuelAngle(percent: number): number {
   return -90 + (Math.min(100, Math.max(0, percent)) * 180) / 100;
 }
 
+/** The size of the last lap time on the dial: large, but within the open
+ * end of the scale, which is about 232 wide. */
+export function readoutSize(text: string): number {
+  return Math.min(64, Math.floor(232 / (0.6 * text.length)));
+}
+
 /** The flip digits of the lap count: at least two, and as many as the
  * target has. */
 export function lapDigits(laps: number, target: number | null): string[] {
