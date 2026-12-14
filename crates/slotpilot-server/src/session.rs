@@ -2381,7 +2381,14 @@ impl Session {
     fn announce(&mut self, events: Vec<Announcement>, seats: &[Seat], at: Timestamp) {
         let lane = |index: usize| seats.get(index).map_or(index, |seat| seat.lane);
         for event in events {
-            self.say(announcement_dto(event, &lane), at);
+            let dto = announcement_dto(event, &lane);
+            // The log keeps when the tank ran empty; the passes after it
+            // say themselves that they were on an empty tank.
+            if matches!(event, Announcement::FuelEmpty { again: true, .. }) {
+                self.announcements.push(dto);
+            } else {
+                self.say(dto, at);
+            }
         }
     }
 
@@ -5379,7 +5386,7 @@ fn announcement_dto(event: Announcement, lane: &dyn Fn(usize) -> usize) -> Annou
             lane: lane(l),
             percent,
         },
-        Announcement::FuelEmpty { lane: l } => AnnouncementDto::FuelEmpty { lane: lane(l) },
+        Announcement::FuelEmpty { lane: l, .. } => AnnouncementDto::FuelEmpty { lane: lane(l) },
     }
 }
 
@@ -10827,6 +10834,64 @@ mod tests {
                 (K::PowerOff, 10.8, None, None)
             ]
         );
+    }
+
+    #[test]
+    fn an_empty_tank_is_announced_every_lap_but_logged_once_also_after_a_crash() {
+        let mut penalised = fuel_profile();
+        penalised.rules.fuel.as_mut().unwrap().empty_tank =
+            slotpilot_core::EmptyTank::Penalty(Duration::from_secs(5));
+        for (profile, kind) in [
+            (fuel_profile(), SessionKind::Race),
+            (penalised, SessionKind::Race),
+            (fuel_profile(), SessionKind::Practice),
+        ] {
+            let setup = || {
+                let mut setup = Setup::with(vec![track_profile("a", 2)], vec![profile.clone()]);
+                setup.session.select_kind(kind).unwrap();
+                setup
+            };
+            let mut before = setup();
+            before.command_at(0, Command::Start).unwrap();
+            let warnings = |setup: &mut Setup| {
+                setup
+                    .session
+                    .take_announcements()
+                    .iter()
+                    .filter(|e| matches!(e, AnnouncementDto::FuelEmpty { lane: 0 }))
+                    .count()
+            };
+            let lap = |setup: &mut Setup, at: u64, stood: u64| {
+                setup.pass(0, at);
+                setup.leave(0, at + stood);
+                warnings(setup)
+            };
+            let heard: Vec<_> = [4_000, 8_000, 12_000, 16_000, 16_050, 20_000]
+                .map(|at| lap(&mut before, at, 10))
+                .into();
+            assert_eq!(heard, [0, 0, 1, 1, 0, 1]);
+            // Refuels to 20 %, and the next lap empties the tank again.
+            assert_eq!(lap(&mut before, 24_000, 3_000), 1);
+            assert_eq!(lap(&mut before, 30_000, 10), 1);
+            assert_eq!(lap(&mut before, 34_000, 10), 1);
+            let empty = |setup: &Setup| -> Vec<f64> {
+                log_of(setup)
+                    .into_iter()
+                    .filter(|e| e.0 == ResultEventKind::FuelEmpty)
+                    .map(|e| e.1)
+                    .collect()
+            };
+            assert_eq!(empty(&before), [12.0, 30.0]);
+
+            let mut journal = Vec::new();
+            journal_of(&mut before, &mut journal);
+            let expected = log_of(&before);
+            let mut after = setup();
+            after.session.offer_recovery(journal, Some(34_010));
+            after.session.recover().unwrap();
+            assert_eq!(log_of(&after)[..expected.len()], expected[..]);
+            assert_eq!(empty(&after), [12.0, 30.0]);
+        }
     }
 
     // --- Who gave the commands ----------------------------------------------

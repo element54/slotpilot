@@ -81,13 +81,26 @@ pub struct FuelGauge {
     /// The lowest level of [`FuelRules::reminders`] the tank has reached;
     /// `None` while it is above them all.
     pub reminder: Option<u8>,
+    /// The laps that ended on an empty tank so far.
+    pub(crate) empty_laps: EmptyLaps,
+}
+
+/// Counts the laps that ended on an empty tank, whether they count for the
+/// driver or not. Kept by the tank rather than by whoever looks at it, so
+/// that it does not depend on when somebody looks.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct EmptyLaps {
+    /// Laps that emptied the tank: how often it ran empty.
+    emptied: u32,
+    /// Laps driven on a tank that was empty already.
+    driven: u32,
 }
 
 /// What was last seen of a lane's tank, to tell when to remind its driver.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct FuelWatch {
     reminder: Option<u8>,
-    empty: bool,
+    empty_laps: EmptyLaps,
 }
 
 /// What a driver is told about the tank.
@@ -95,23 +108,29 @@ pub(crate) struct FuelWatch {
 pub(crate) enum FuelNotice {
     /// The tank dropped to this reminder level.
     Reminder(u8),
-    Empty,
+    /// A lap ended on an empty tank; `again` unless it was the lap that
+    /// emptied it.
+    Empty { again: bool },
 }
 
 impl FuelWatch {
     /// What is new in `gauge` since the last call. Of several reminder
     /// levels passed at once only the lowest is told, and none once the
-    /// tank is empty; refuelling above a level makes it count again.
+    /// tank is empty; refuelling above a level makes it count again. An
+    /// empty tank is told at the lap that empties it and at every further
+    /// lap until the car has refuelled.
     pub(crate) fn see(&mut self, gauge: &FuelGauge) -> Option<FuelNotice> {
         let seen = std::mem::replace(
             self,
             Self {
                 reminder: gauge.reminder,
-                empty: gauge.empty,
+                empty_laps: gauge.empty_laps,
             },
         );
         if gauge.empty {
-            return (!seen.empty).then_some(FuelNotice::Empty);
+            return (gauge.empty_laps != seen.empty_laps).then_some(FuelNotice::Empty {
+                again: gauge.empty_laps.emptied == seen.empty_laps.emptied,
+            });
         }
         gauge
             .reminder
@@ -128,6 +147,7 @@ pub struct Tank {
     /// began (or was last resumed).
     level: f64,
     stop: Option<Stop>,
+    empty_laps: EmptyLaps,
 }
 
 /// A car standing at its refuel point.
@@ -162,6 +182,7 @@ impl Tank {
             rules,
             level: FULL_TANK,
             stop: None,
+            empty_laps: EmptyLaps::default(),
         }
     }
 
@@ -220,7 +241,21 @@ impl Tank {
                 .copied()
                 .filter(|reminder| level <= f64::from(*reminder))
                 .min(),
+            empty_laps: self.empty_laps,
         }
+    }
+
+    /// Uses the fuel of a lap completed with `level` left in the tank.
+    /// Returns whether there was any.
+    fn use_lap(&mut self, level: f64) -> bool {
+        let had_fuel = level > 0.0;
+        self.level = (level - self.rules.consumption_per_lap).max(0.0);
+        if !had_fuel {
+            self.empty_laps.driven += 1;
+        } else if self.level <= 0.0 {
+            self.empty_laps.emptied += 1;
+        }
+        had_fuel
     }
 
     /// Uses the fuel of a completed lap. Returns whether the lap was
@@ -229,9 +264,7 @@ impl Tank {
     /// must have left the sensor unnoticed to complete a lap.
     pub fn complete_lap(&mut self) -> bool {
         self.stop = None;
-        let had_fuel = self.level > 0.0;
-        self.level = (self.level - self.rules.consumption_per_lap).max(0.0);
-        had_fuel
+        self.use_lap(self.level)
     }
 
     /// Uses the fuel of a lap completed at `at` while the car may still
@@ -252,9 +285,7 @@ impl Tank {
             given: stop.given || flowing,
             lapped: true,
         });
-        let had_fuel = level > 0.0;
-        self.level = (level - self.rules.consumption_per_lap).max(0.0);
-        had_fuel
+        self.use_lap(level)
     }
 
     /// The car reached its refuel point at `at`; a stop begins unless one
@@ -576,8 +607,52 @@ mod tests {
         );
         tank.complete_lap(); // 1 %
         tank.complete_lap(); // empty
-        assert_eq!(watch.see(&tank.gauge(at(1_000))), Some(FuelNotice::Empty));
+        assert_eq!(
+            watch.see(&tank.gauge(at(1_000))),
+            Some(FuelNotice::Empty { again: false })
+        );
         assert_eq!(watch.see(&tank.gauge(at(1_000))), None);
+    }
+
+    #[test]
+    fn an_empty_tank_is_told_at_every_lap_until_refuelled() {
+        const FIRST: Option<FuelNotice> = Some(FuelNotice::Empty { again: false });
+        const AGAIN: Option<FuelNotice> = Some(FuelNotice::Empty { again: true });
+        let mut tank = tank_at(9, RATE);
+        let mut watch = FuelWatch::default();
+        watch.see(&tank.gauge(at(0)));
+        tank.complete_lap();
+        assert_eq!(watch.see(&tank.gauge(at(0))), FIRST);
+        for _ in 0..2 {
+            tank.complete_lap();
+            assert_eq!(watch.see(&tank.gauge(at(0))), AGAIN);
+            assert_eq!(watch.see(&tank.gauge(at(0))), None);
+        }
+        // Standing at the refuel point says nothing, nor does filling.
+        tank.arrive(at(10_000));
+        for millis in [10_000, 10_900, 12_000] {
+            assert_eq!(watch.see(&tank.gauge(at(millis))), None);
+        }
+        tank.leave(at(12_000)); // 5 %
+        assert_eq!(watch.see(&tank.gauge(at(12_000))), None);
+        tank.complete_lap();
+        assert_eq!(watch.see(&tank.gauge(at(12_000))), FIRST);
+        tank.complete_lap();
+        assert_eq!(watch.see(&tank.gauge(at(12_000))), AGAIN);
+    }
+
+    #[test]
+    fn a_tank_emptied_anew_is_told_as_such_even_if_nobody_saw_it_fill() {
+        let mut tank = tank_at(10, RATE);
+        let mut watch = FuelWatch::default();
+        watch.see(&tank.gauge(at(0)));
+        // Filled to 5 % in a refuel zone that spans start/finish.
+        tank.arrive(at(10_000));
+        assert!(tank.complete_lap_during_stop(at(12_000)));
+        assert_eq!(
+            watch.see(&tank.gauge(at(12_000))),
+            Some(FuelNotice::Empty { again: false })
+        );
     }
 
     #[test]
@@ -606,6 +681,9 @@ mod tests {
         assert!(tank.gauge(at(0)).low);
         assert_eq!(watch.see(&tank.gauge(at(0))), None);
         tank.complete_lap();
-        assert_eq!(watch.see(&tank.gauge(at(0))), Some(FuelNotice::Empty));
+        assert_eq!(
+            watch.see(&tank.gauge(at(0))),
+            Some(FuelNotice::Empty { again: false })
+        );
     }
 }

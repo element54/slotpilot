@@ -61,6 +61,15 @@ describe('supersedes', () => {
     expect(supersedes(low(1, 5), low(0, 10))).toBe(false);
   });
 
+  it('keeps only the newest warning of an empty tank of a lane', () => {
+    const empty = (lane: number) => ({ kind: 'fuel_empty', lane }) as const;
+    expect(supersedes(empty(0), empty(0))).toBe(true);
+    expect(supersedes(empty(1), empty(0))).toBe(false);
+    for (const older of [paused, lead(0), { kind: 'final_lap', lane: 0 } as const, lap(0)]) {
+      expect(supersedes(empty(0), older)).toBe(false);
+    }
+  });
+
   it('drops a low tank once it is empty and the final lap once finished', () => {
     expect(
       supersedes({ kind: 'fuel_empty', lane: 0 }, { kind: 'fuel_low', lane: 0, percent: 10 }),

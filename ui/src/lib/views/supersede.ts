@@ -1,6 +1,6 @@
 // Which spoken race events a newer one makes needless while they still
-// wait to be played: a newer best lap, a newer lead, a resume after a
-// pause, the end of the run after its lap news.
+// wait to be played: a newer best lap, a newer lead, a newer warning of an
+// empty tank, a resume after a pause, the end of the run after its lap news.
 
 import type { Announcement } from '../protocol';
 import { eventLane } from './events';
@@ -59,8 +59,10 @@ export function supersedes(newer: Announcement, older: Announcement): boolean {
     case 'lead_change':
       return older.kind === 'lead_change';
     case 'fuel_low':
-    case 'fuel_empty':
       return older.kind === 'fuel_low' && sameLane;
+    case 'fuel_empty':
+      // Comes again at every lap until the car has refuelled.
+      return (older.kind === 'fuel_low' || older.kind === 'fuel_empty') && sameLane;
     case 'finished':
       return older.kind === 'final_lap' && sameLane;
     case 'race_resumed':

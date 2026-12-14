@@ -72,9 +72,11 @@ pub enum Announcement {
         lane: usize,
         percent: u8,
     },
-    /// The tank of `lane` is empty. Once more only after it was refilled.
+    /// `lane` completed a lap on an empty tank: the lap that emptied it,
+    /// and every further one (`again`) until the car has refuelled.
     FuelEmpty {
         lane: usize,
+        again: bool,
     },
 }
 
@@ -96,7 +98,7 @@ impl Announcement {
             | Announcement::FinalLap { lane }
             | Announcement::Finished { lane, .. }
             | Announcement::FuelLow { lane, .. }
-            | Announcement::FuelEmpty { lane } => Some(lane),
+            | Announcement::FuelEmpty { lane, .. } => Some(lane),
         }
     }
 }
@@ -134,6 +136,10 @@ impl Announcement {
 ///   A pass that only starts timing (on a grid before the line, or after a
 ///   pause that restarts the running lap) is not visible here, so the final
 ///   lap may be announced one pass early in those cases.
+/// - Fuel: each reminder level once, until the tank was refilled above it.
+///   An empty tank is announced at every lap a lane completes on it, also
+///   one that does not count, until the car has refuelled; not at a pass
+///   that is rejected for another reason, and not once the lane finished.
 #[derive(Debug, Clone)]
 pub struct Announcer {
     rules: RaceRules,
@@ -334,7 +340,7 @@ impl Announcer {
 pub(crate) fn fuel_announcement(lane: usize, notice: FuelNotice) -> Announcement {
     match notice {
         FuelNotice::Reminder(percent) => Announcement::FuelLow { lane, percent },
-        FuelNotice::Empty => Announcement::FuelEmpty { lane },
+        FuelNotice::Empty { again } => Announcement::FuelEmpty { lane, again },
     }
 }
 
@@ -934,6 +940,10 @@ mod tests {
     }
 
     fn fuel_race() -> Race {
+        fuel_race_with(crate::fuel::EmptyTank::LapsDoNotCount)
+    }
+
+    fn fuel_race_with(empty_tank: crate::fuel::EmptyTank) -> Race {
         let mut rules = rules(RaceMode::Laps(100), FinishRule::EachDriver, CONTINUE);
         rules.fuel = Some(crate::fuel::FuelRules {
             consumption_per_lap: 30.0,
@@ -941,13 +951,93 @@ mod tests {
             reminders: vec![20, 10, 5],
             refuelling: crate::fuel::Refuelling::Full,
             delay: ms(1_000),
-            empty_tank: crate::fuel::EmptyTank::LapsDoNotCount,
+            empty_tank,
         });
         Race::start(track(1), rules, START)
     }
 
+    /// What `announcer` makes of the fuel after a pass of lane 0 at
+    /// `millis`, looking twice, and of leaving start/finish `stood` later.
+    fn fuel_events(
+        race: &mut Race,
+        announcer: &mut Announcer,
+        millis: u64,
+        stood: u64,
+    ) -> Vec<Announcement> {
+        race.record(0, t(millis));
+        let mut events = announcer.observe(race, t(millis));
+        events.extend(announcer.observe(race, t(millis)));
+        race.leave(0, t(millis + stood));
+        events.extend(announcer.observe(race, t(millis + stood)));
+        events.retain(|e| {
+            matches!(
+                e,
+                Announcement::FuelLow { .. } | Announcement::FuelEmpty { .. }
+            )
+        });
+        events
+    }
+
+    const RAN_EMPTY: Announcement = Announcement::FuelEmpty {
+        lane: 0,
+        again: false,
+    };
+    const STILL_EMPTY: Announcement = Announcement::FuelEmpty {
+        lane: 0,
+        again: true,
+    };
+
     #[test]
-    fn a_low_and_then_an_empty_tank_are_announced_once() {
+    fn an_empty_tank_is_announced_at_every_lap_under_both_rules() {
+        use crate::fuel::EmptyTank;
+        for (rule, laps) in [
+            (EmptyTank::LapsDoNotCount, 4),
+            (EmptyTank::Penalty(ms(5_000)), 6),
+        ] {
+            let mut race = fuel_race_with(rule);
+            let (mut a, _) = Announcer::start(&race);
+            for lap in 1..=3 {
+                fuel_events(&mut race, &mut a, lap * 4_000, 10);
+            }
+            assert_eq!(fuel_events(&mut race, &mut a, 16_000, 10), [RAN_EMPTY]);
+            assert_eq!(fuel_events(&mut race, &mut a, 20_000, 10), [STILL_EMPTY]);
+            // Contact bounce and a pass too soon are no laps.
+            assert_eq!(fuel_events(&mut race, &mut a, 20_020, 10), []);
+            assert_eq!(fuel_events(&mut race, &mut a, 20_500, 10), []);
+            // Nor is a pass during a pause.
+            race.pause(t(21_000)).unwrap();
+            assert_eq!(fuel_events(&mut race, &mut a, 23_000, 10), []);
+            race.resume(t(23_500)).unwrap();
+            assert_eq!(fuel_events(&mut race, &mut a, 26_000, 10), [STILL_EMPTY]);
+            assert_eq!(race.standings()[0].laps, laps, "{rule:?}");
+            // The pass that brings it to refuel still is a lap; then quiet.
+            assert_eq!(fuel_events(&mut race, &mut a, 30_000, 2_000), [STILL_EMPTY]);
+            assert_eq!(fuel_events(&mut race, &mut a, 36_000, 10), []);
+            assert_eq!(fuel_events(&mut race, &mut a, 40_000, 10), []);
+            assert_eq!(fuel_events(&mut race, &mut a, 44_000, 10).len(), 1); // low
+            assert_eq!(fuel_events(&mut race, &mut a, 48_000, 10), [RAN_EMPTY]);
+            assert_eq!(fuel_events(&mut race, &mut a, 52_000, 10), [STILL_EMPTY]);
+        }
+    }
+
+    #[test]
+    fn an_empty_tank_is_not_announced_from_the_finish_on() {
+        let penalty = crate::fuel::EmptyTank::Penalty(ms(5_000));
+        let mut rules = fuel_race_with(penalty).rules().clone();
+        rules.mode = RaceMode::Laps(6);
+        let mut race = Race::start(track(2), rules, START);
+        let (mut a, _) = Announcer::start(&race);
+        for lap in 1..=4 {
+            fuel_events(&mut race, &mut a, lap * 4_000, 10);
+        }
+        assert_eq!(fuel_events(&mut race, &mut a, 20_000, 10), [STILL_EMPTY]);
+        assert_eq!(fuel_events(&mut race, &mut a, 24_000, 10), []);
+        assert!(race.standings()[0].finished);
+        assert_eq!(fuel_events(&mut race, &mut a, 28_000, 10), []);
+    }
+
+    #[test]
+    fn a_low_tank_is_announced_once_and_an_empty_one_at_every_lap() {
         let mut race = fuel_race();
         let (mut announcer, _) = Announcer::start(&race);
         let mut fuel_events = Vec::new();
@@ -975,7 +1065,8 @@ mod tests {
                     lane: 0,
                     percent: 10
                 },
-                Announcement::FuelEmpty { lane: 0 }
+                RAN_EMPTY,
+                STILL_EMPTY,
             ]
         );
     }

@@ -26,7 +26,8 @@ use crate::time::Timestamp;
 /// - [`Announcement::FastestLap`]: a lap strictly faster than every lap of
 ///   the practice so far; the very first lap only sets the mark, but a
 ///   lane's first lap may beat it.
-/// - Fuel as in a race: the reminder levels and an empty tank.
+/// - Fuel as in a race: the reminder levels, and an empty tank at every
+///   lap until the car has refuelled.
 /// - [`Announcement::TimeUp`] once the time limit has run out, if there is
 ///   one.
 /// - [`Announcement::RaceOver`] once the practice is over, with the lane
@@ -178,6 +179,10 @@ mod tests {
         Practice::start(track, rules, START)
     }
 
+    fn empty(again: bool) -> Announcement {
+        Announcement::FuelEmpty { lane: 0, again }
+    }
+
     #[test]
     fn announces_fuel_reminders_and_an_empty_tank() {
         let fuel = FuelRules {
@@ -194,12 +199,23 @@ mod tests {
             [Announcement::FuelLow { lane: 0, percent }]
         );
         p.leave(0, t(8_010));
-        assert_eq!(
-            pass(&mut p, &mut a, 0, 12_000),
-            [Announcement::FuelEmpty { lane: 0 }]
-        );
+        assert_eq!(pass(&mut p, &mut a, 0, 12_000), [empty(false)]);
         p.leave(0, t(12_010));
-        assert_eq!(pass(&mut p, &mut a, 0, 16_000), []);
+        // The lap does not count, but the warning comes again.
+        assert_eq!(pass(&mut p, &mut a, 0, 16_000), [empty(true)]);
+        assert_eq!(p.standings()[0].laps, 3);
+        assert_eq!(a.observe(&p, t(16_000)), []);
+        p.leave(0, t(16_010));
+        // Contact bounce.
+        assert_eq!(pass(&mut p, &mut a, 0, 16_020), []);
+        p.leave(0, t(16_030));
+        // Stops for fuel: quiet until it is empty again.
+        assert_eq!(pass(&mut p, &mut a, 0, 20_000), [empty(true)]);
+        assert_eq!(a.observe(&p, t(21_000)), []);
+        assert_eq!(a.observe(&p, t(23_000)), []); // 15 %
+        p.leave(0, t(23_000));
+        assert_eq!(a.observe(&p, t(23_000)), []);
+        assert!(pass(&mut p, &mut a, 0, 27_000).contains(&empty(false)));
     }
 
     /// Records a pass and returns what the announcer makes of it.
