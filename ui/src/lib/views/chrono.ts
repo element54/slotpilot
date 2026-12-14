@@ -3,12 +3,13 @@
 // rim, and small dials for the lap count and the tank.
 //
 // The snapshot holds the laps, not when the lap under way began, so the
-// view times it itself from the snapshot in which a new lap showed up. The
+// view times it itself from the snapshot in which a new lap showed up. A
+// driver without a lap under way has the hand at rest on the last lap. The
 // hand is for watching only; every time written down comes from the track
 // controller.
 
 import { pad } from '../format';
-import type { Snapshot } from '../protocol';
+import type { Snapshot, Standing } from '../protocol';
 
 /** Round times one turn of the dial may take, in seconds. */
 const TURNS_S = [5, 10, 15, 20, 30, 60, 120, 300, 600];
@@ -64,6 +65,20 @@ interface Lap {
   /** When, on this browser's clock, the lap last went on running;
    * `null` while it stands. */
   since: number | null;
+  /** In qualifying against the clock: the lap the time ran out in is
+   * done, so none is under way. */
+  timeUp: boolean;
+}
+
+/** Whether a driver may have a lap under way: not once they have finished
+ * or are disqualified, nor when the run is over. Qualifying does not say who
+ * has finished; there the laps to drive tell, and who is in the run. */
+function drives(snapshot: Snapshot, standing: Standing): boolean {
+  if (snapshot.state !== 'running' && snapshot.state !== 'paused') return false;
+  if (standing.finished || standing.disqualified) return false;
+  if (snapshot.kind !== 'qualifying') return true;
+  const { run, length } = snapshot.qualifying;
+  return run.includes(standing.lane) && (length.kind !== 'laps' || standing.laps < length.laps);
 }
 
 /** The lap under way on each lane, timed in the browser. */
@@ -85,7 +100,13 @@ export class RunningLaps {
     this.#heat = heat;
     if (waiting) return;
     const live = snapshot.state === 'running';
+    const length = snapshot.kind === 'qualifying' ? snapshot.qualifying.length : null;
+    const limit = length?.kind === 'time' ? length.duration_ms : Infinity;
     for (const standing of snapshot.standings) {
+      if (!drives(snapshot, standing)) {
+        this.#lanes.delete(standing.lane);
+        continue;
+      }
       const before = this.#lanes.get(standing.lane);
       const since = live ? now : null;
       if (before === undefined || standing.laps < before.laps) {
@@ -93,9 +114,11 @@ export class RunningLaps {
         const known = standing.recent_laps_ms.length === standing.laps;
         const driven = standing.recent_laps_ms.reduce((sum, lap) => sum + lap, 0);
         const base = known ? Math.max(0, snapshot.elapsed_ms - driven) : null;
-        this.#lanes.set(standing.lane, { laps: standing.laps, base, since });
+        const timeUp = known && driven >= limit;
+        this.#lanes.set(standing.lane, { laps: standing.laps, base, since, timeUp });
       } else if (standing.laps > before.laps) {
-        this.#lanes.set(standing.lane, { laps: standing.laps, base: 0, since });
+        const timeUp = snapshot.elapsed_ms >= limit;
+        this.#lanes.set(standing.lane, { laps: standing.laps, base: 0, since, timeUp });
       } else if (live && before.since === null) {
         before.since = now;
       } else if (!live && before.since !== null) {
@@ -106,10 +129,24 @@ export class RunningLaps {
   }
 
   /** The time of the lap under way on `lane` at `now`, in ms; `null` if
-   * unknown. */
+   * unknown or none is. */
   running(lane: number, now: number): number | null {
     const lap = this.#lanes.get(lane);
-    if (lap === undefined || lap.base === null) return null;
+    if (lap === undefined || lap.timeUp || lap.base === null) return null;
     return lap.base + (lap.since === null ? 0 : now - lap.since);
+  }
+
+  /** What the watch of a driver shows at `now`: the lap under way, or at
+   * rest the last lap (`last`) when none is. Without either there is no
+   * time. */
+  reading(
+    standing: Pick<Standing, 'lane' | 'last_lap_ms'>,
+    now: number,
+  ): { last: boolean; ms: number | null } {
+    const lap = this.#lanes.get(standing.lane);
+    if ((lap === undefined || lap.timeUp) && standing.last_lap_ms !== null) {
+      return { last: true, ms: standing.last_lap_ms };
+    }
+    return { last: false, ms: this.running(standing.lane, now) };
   }
 }

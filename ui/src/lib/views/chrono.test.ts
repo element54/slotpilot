@@ -125,9 +125,9 @@ describe('RunningLaps', () => {
     });
     const laps = new RunningLaps();
     laps.observe(heat('running', 5_000, 0, 0), 0);
-    // The heat driven stays to be read.
+    // The heat is over: no lap is under way any more.
     laps.observe(heat('between_runs', 0, 0, 1), 1_000);
-    expect(laps.running(0, 2_000)).toBe(6_000);
+    expect(laps.running(0, 2_000)).toBeNull();
     // The start lights count down to the next one.
     laps.observe(heat('between_runs', 0, 1, 1), 3_000);
     expect(laps.running(0, 4_000)).toBeNull();
@@ -136,5 +136,89 @@ describe('RunningLaps', () => {
     // Without start lights the heats follow at once.
     laps.observe(heat('running', 0, 2, 2), 9_000);
     expect(laps.running(0, 9_100)).toBe(100);
+  });
+
+  it('has no lap under way once the driver has finished, is disqualified or the run is over', () => {
+    const driving = standing(0, 2, [4_000, 4_500]);
+    const rest = { last: true, ms: 4_500 };
+    const ends: [Snapshot['state'], Partial<Standing>][] = [
+      ['running', { finished: true }],
+      ['paused', { finished: true }],
+      ['running', { disqualified: true }],
+      ['over', {}],
+      ['between_runs', {}],
+    ];
+    for (const [state, change] of ends) {
+      const laps = new RunningLaps();
+      laps.observe(snapshot('running', 10_000, [driving]), 0);
+      expect(laps.reading(driving, 100)).toEqual({ last: false, ms: 1_600 });
+      const row = { ...driving, ...change };
+      laps.observe(snapshot(state, 11_000, [row]), 1_000);
+      expect(laps.running(0, 5_000)).toBeNull();
+      expect(laps.reading(row, 5_000)).toEqual(rest);
+      // Also in a display opened only now.
+      const late = new RunningLaps();
+      late.observe(snapshot(state, 11_000, [row]), 1_000);
+      expect(late.reading(row, 5_000)).toEqual(rest);
+    }
+  });
+
+  it('shows no time for a driver stopped in the first lap', () => {
+    const laps = new RunningLaps();
+    const row = { ...standing(0, 0), disqualified: true };
+    laps.observe(snapshot('running', 3_000, [row]), 0);
+    expect(laps.reading(row, 1_000)).toEqual({ last: false, ms: null });
+  });
+
+  it('goes on when a disqualification is taken back', () => {
+    const laps = new RunningLaps();
+    const row = standing(0, 1, [4_000]);
+    laps.observe(snapshot('running', 5_000, [{ ...row, disqualified: true }]), 0);
+    laps.observe(snapshot('running', 6_000, [row]), 1_000);
+    expect(laps.running(0, 1_500)).toBe(2_500);
+  });
+
+  describe('in qualifying, whose standings do not say who has finished', () => {
+    const qualifying = (
+      elapsed: number,
+      standings: Standing[],
+      length: Snapshot['qualifying']['length'],
+      run = [0, 1],
+      lane: number | null = null,
+    ) => ({
+      ...snapshot('running', elapsed, standings),
+      kind: 'qualifying' as const,
+      qualifying: { lane, length, run },
+    });
+
+    it('stops after the last of the laps to drive', () => {
+      const length = { kind: 'laps', laps: 2 } as const;
+      const laps = new RunningLaps();
+      const rows = [standing(0, 2, [4_000, 4_500]), standing(1, 1, [5_000])];
+      laps.observe(qualifying(9_000, rows, length), 0);
+      expect(laps.reading(rows[0], 500)).toEqual({ last: true, ms: 4_500 });
+      expect(laps.running(1, 500)).toBe(4_500);
+    });
+
+    it('stops with the lap completed after the time is up', () => {
+      const length = { kind: 'time', duration_ms: 10_000 } as const;
+      const laps = new RunningLaps();
+      laps.observe(qualifying(9_000, [standing(0, 1, [6_000])], length), 0);
+      laps.observe(qualifying(10_500, [standing(0, 1, [6_000])], length), 1_500);
+      expect(laps.running(0, 1_500)).toBe(4_500);
+      const row = standing(0, 2, [6_000, 5_000]);
+      laps.observe(qualifying(11_000, [row], length), 2_000);
+      laps.observe(qualifying(11_500, [row], length), 2_500);
+      expect(laps.reading(row, 3_000)).toEqual({ last: true, ms: 5_000 });
+    });
+
+    it('has no lap under way for drivers not in the run', () => {
+      const length = { kind: 'time', duration_ms: 10_000 } as const;
+      const laps = new RunningLaps();
+      const rows = [standing(0, 2, [4_000, 4_500]), standing(1, 0)];
+      laps.observe(qualifying(1_000, rows, length, [1], 0), 0);
+      expect(laps.running(0, 500)).toBeNull();
+      expect(laps.running(1, 500)).toBe(1_500);
+    });
   });
 });

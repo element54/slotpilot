@@ -1,10 +1,11 @@
 <script lang="ts">
   // The analog chronograph: per lane a stopwatch. Its hand in the lane's
-  // colour runs with the lap under way, a grey hand stands at the last lap
-  // and the best lap is marked on the rim; small dials count the laps and
-  // show the tank. All watches turn at the same pace, so that they
-  // compare. Sizes follow the 1600 × 900 draft; each watch fills its share
-  // of the screen, so that 1 to 16 lanes fit.
+  // colour runs with the lap under way and rests on the last lap when none
+  // is (at the finish), a grey hand stands at the last lap and the best lap
+  // is marked on the rim; small dials count the laps and show the tank. All
+  // watches turn at the same pace, so that they compare. Sizes follow the
+  // 1600 × 900 draft; each watch fills its share of the screen, so that 1 to
+  // 16 lanes fit.
   import { isRace } from '../lib/protocol';
   import { onMount } from 'svelte';
   import Logo from '../Logo.svelte';
@@ -94,7 +95,8 @@
       {@const best = entry?.best_lap_ms ?? null}
       {@const last = entry?.last_lap_ms ?? null}
       {@const fuel = entry?.fuel ?? null}
-      {@const lap = running.running(lane, now)}
+      {@const reading = entry ? running.reading(entry, now) : { last: false, ms: null }}
+      {@const caption = t(reading.last ? 'view.last_lap' : 'chrono.running_lap')}
       {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
       <section class="slot" style:--lane-color={info?.color}>
         <div class="who">
@@ -113,7 +115,7 @@
           class="watch"
           viewBox="0 0 640 640"
           role="img"
-          aria-label={entry?.finished ? t('standing.finished') : t('chrono.running_lap')}
+          aria-label={entry?.finished ? t('standing.finished') : caption}
         >
           <circle class="bezel" cx={C} cy={C} r="314" />
           <circle class="face" cx={C} cy={C} r="296" />
@@ -173,8 +175,10 @@
             <text class="small-value mono" x={FUEL_X} y={C + 33}>{fuel.percent} %</text>
           {/if}
 
-          <text class="caption" x={C} y="430">{t('chrono.running_lap')}</text>
-          <text class="readout mono" x={C} y="478">{formatRunning(lap)}</text>
+          <text class="caption" x={C} y="430">{caption}</text>
+          <text class="readout mono" x={C} y="478">
+            {reading.last ? formatLapTime(reading.ms) : formatRunning(reading.ms)}
+          </text>
 
           <line
             class="hand"
@@ -182,7 +186,7 @@
             y1={C + 50}
             x2={C}
             y2={C - 270}
-            transform="rotate({secondsAngle(lap, turn)} {C} {C})"
+            transform="rotate({secondsAngle(reading.ms, turn)} {C} {C})"
           />
           <circle class="hub" cx={C} cy={C} r="14" />
           <circle class="pin" cx={C} cy={C} r="5" />
