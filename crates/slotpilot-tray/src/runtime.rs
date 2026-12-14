@@ -7,12 +7,14 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use slotpilot_control::place::base_url;
+use slotpilot_control::{Command as Order, Event, Log};
 
 use crate::autostart::{Autostart, AutostartError};
 use crate::child::{Heard, Service};
 use crate::desktop::{Desktop, Message, Question};
 use crate::instance::{Waiting, Wish};
 use crate::lan::{self, Reach};
+use crate::logs::{Logs, PerLog};
 use crate::machine::{Effect, Input, Machine, Notice, Problem, Request, State};
 use crate::menu::{self, Item, Menu, View};
 use crate::probe;
@@ -66,6 +68,7 @@ pub struct Runtime<D> {
     config: Config,
     desktop: D,
     autostart: Option<Autostart>,
+    logs: Logs,
     machine: Machine,
     service: Option<Service>,
     /// How many services were started.
@@ -95,6 +98,7 @@ impl<D: Desktop> Runtime<D> {
         let (machine, effects) = Machine::new(now);
         let mut runtime = Runtime {
             reach: Reach::NoNetwork,
+            logs: Logs::load(&config.data_dir),
             config,
             desktop,
             autostart,
@@ -161,6 +165,7 @@ impl<D: Desktop> Runtime<D> {
         match message {
             Msg::Clicked(item) => self.clicked(item),
             Msg::Heard(which, heard) if which == self.started => match heard {
+                Heard::Event(Event::Log { log, on, error }) => self.told_of_log(log, on, error),
                 Heard::Event(event) => {
                     tracing::info!("the service: {event:?}");
                     // Listening now: phones reach it there.
@@ -213,6 +218,7 @@ impl<D: Desktop> Runtime<D> {
             }
             Item::Logs => self.open_folder(log_dir(&self.config.data_dir)),
             Item::Data => self.open_folder(self.config.data_dir.clone()),
+            Item::Log(log) => self.switch_log(log),
             Item::Autostart => self.switch_autostart(),
             Item::Restart => {
                 let request = menu::restart_or_start(self.machine.state());
@@ -248,6 +254,44 @@ impl<D: Desktop> Runtime<D> {
         // again in any case.
         self.shown = None;
         self.look_again_at = Instant::now();
+    }
+
+    /// The other way than the entry shows it: at once if the service
+    /// runs, else from its next start.
+    fn switch_log(&mut self, log: Log) {
+        let entry = self.logs.entry(log, self.machine.state());
+        if entry.enabled {
+            let on = !entry.on;
+            tracing::info!("the log {log:?} is to be on: {on}");
+            if let Err(error) = self.logs.choose(log, on) {
+                tracing::error!("cannot keep the choice of logs: {error}");
+                self.desktop.tell(Message {
+                    title: self.config.texts.logs_not_kept.to_owned(),
+                    text: error.to_string(),
+                });
+            }
+            if let Some(service) = &mut self.service {
+                service.send(Order::Log { log, on });
+            }
+        }
+        // As with autostart; the service's answer shows it anew.
+        self.shown = None;
+    }
+
+    fn told_of_log(&mut self, log: Log, on: bool, error: Option<String>) {
+        tracing::info!("the service: the log {log:?} is on: {on}");
+        self.logs.told(log, on);
+        if let Some(error) = error {
+            let texts = self.config.texts;
+            let title = match log {
+                Log::Server => texts.server_log_failed,
+                Log::Controller => texts.controller_log_failed,
+            };
+            self.desktop.tell(Message {
+                title: title.to_owned(),
+                text: format!("{error}\n{}", texts.log_failed_hint),
+            });
+        }
     }
 
     fn give(&mut self, input: Input) {
@@ -307,10 +351,12 @@ impl<D: Desktop> Runtime<D> {
             return self.give(Input::SpawnFailed(Problem::ServerMissing));
         };
         self.started += 1;
+        self.logs.forget_told();
         let (which, sender) = (self.started, self.sender.clone());
         let service = Service::start(
             program,
             &log_dir(&self.config.data_dir),
+            self.logs.chosen(),
             &self.config.env,
             move |heard| {
                 let _ = sender.send(Msg::Heard(which, heard));
@@ -400,6 +446,10 @@ impl<D: Desktop> Runtime<D> {
                 state: self.machine.state(),
                 listen: self.config.listen,
                 reach: &self.reach,
+                logs: PerLog {
+                    server: self.logs.entry(Log::Server, self.machine.state()),
+                    controller: self.logs.entry(Log::Controller, self.machine.state()),
+                },
                 autostart: self.autostart.is_some().then_some(self.autostart_on),
             },
             self.config.texts,
@@ -425,6 +475,8 @@ mod tests {
     #[derive(Debug)]
     enum Seen {
         Status(String),
+        /// The entries of the logs, enabled and checked.
+        Logs([(bool, bool); 2]),
         Asked(Question, Answer),
         Told(Message),
         Url(String),
@@ -444,6 +496,12 @@ mod tests {
         fn show(&mut self, menu: Menu) {
             let status = menu.groups[0][0].label.clone();
             let _ = self.0.send(Seen::Status(status));
+            let logs = [Log::Server, Log::Controller].map(|log| {
+                let entry = menu.entries().find(|entry| entry.item == Item::Log(log));
+                let entry = entry.expect("an entry for each log");
+                (entry.enabled, entry.checked == Some(true))
+            });
+            let _ = self.0.send(Seen::Logs(logs));
         }
         fn ask(&mut self, question: Question, answer: Box<dyn FnOnce(bool) + Send>) {
             let _ = self.0.send(Seen::Asked(question, Answer(answer)));
@@ -461,12 +519,15 @@ mod tests {
         sender: Sender<Msg>,
         seen: Receiver<Seen>,
         thread: std::thread::JoinHandle<()>,
-        _data: tempfile::TempDir,
+        data: tempfile::TempDir,
     }
 
     impl Tray {
         fn start(server: Option<PathBuf>, listen: &str) -> Tray {
-            let data = tempfile::tempdir().unwrap();
+            Tray::start_in(tempfile::tempdir().unwrap(), server, listen)
+        }
+
+        fn start_in(data: tempfile::TempDir, server: Option<PathBuf>, listen: &str) -> Tray {
             let config = Config {
                 listen: listen.parse().unwrap(),
                 data_dir: data.path().to_owned(),
@@ -492,10 +553,7 @@ mod tests {
                 for message in said {
                     let idle = matches!(
                         message,
-                        Msg::Heard(
-                            _,
-                            Heard::Event(slotpilot_control::Event::Busy { busy: false })
-                        )
+                        Msg::Heard(_, Heard::Event(Event::Busy { busy: false }))
                     );
                     if !idle && relay.send(message).is_err() {
                         break;
@@ -509,7 +567,7 @@ mod tests {
                 sender,
                 seen,
                 thread,
-                _data: data,
+                data,
             }
         }
 
@@ -530,6 +588,24 @@ mod tests {
             self.see(|seen| matches!(seen, Seen::Status(status) if status == wanted).then_some(()));
         }
 
+        /// Waits until the entries of the logs look like this.
+        fn logs(&self, wanted: [(bool, bool); 2]) {
+            self.see(|seen| matches!(seen, Seen::Logs(logs) if logs == wanted).then_some(()));
+        }
+
+        /// The files of the service's logs, by the beginning of their
+        /// names.
+        fn files(&self, name: &str) -> Vec<PathBuf> {
+            files_in(&log_dir(self.data.path()), name)
+        }
+
+        /// Ends it; its data folder.
+        fn quit(self) -> tempfile::TempDir {
+            self.sender.send(Msg::Input(Input::MustQuit)).unwrap();
+            self.thread.join().unwrap();
+            self.data
+        }
+
         fn url(&self) -> String {
             self.see(|seen| match seen {
                 Seen::Url(url) => Some(url),
@@ -547,6 +623,18 @@ mod tests {
         fn click(&self, item: Item) {
             self.sender.send(Msg::Clicked(item)).unwrap();
         }
+    }
+
+    fn files_in(folder: &Path, name: &str) -> Vec<PathBuf> {
+        std::fs::read_dir(folder)
+            .into_iter()
+            .flatten()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| {
+                let file = path.file_name().unwrap().to_string_lossy();
+                file.starts_with(name)
+            })
+            .collect()
     }
 
     /// The service's program, if it was built. Test programs are some
@@ -582,16 +670,74 @@ mod tests {
     }
 
     #[test]
+    fn it_switches_the_logs_while_the_service_runs_and_keeps_the_choice() {
+        let Some(server) = server() else { return };
+        let tray = Tray::start(Some(server.clone()), "127.0.0.1:0");
+        tray.status(ENGLISH.running);
+        tray.logs([(true, true), (true, false)]);
+        assert_eq!(tray.files("slotpilot.").len(), 1);
+        assert_eq!(tray.files("controller-").len(), 0);
+
+        tray.click(Item::Log(Log::Controller));
+        tray.logs([(true, true), (true, true)]);
+        assert_eq!(tray.files("controller-").len(), 1);
+        tray.click(Item::Log(Log::Server));
+        tray.logs([(true, false), (true, true)]);
+
+        // The next tray and its service go on like that.
+        let data = tray.quit();
+        for file in files_in(&log_dir(data.path()), "slotpilot.") {
+            std::fs::remove_file(file).unwrap();
+        }
+        let tray = Tray::start_in(data, Some(server), "127.0.0.1:0");
+        tray.status(ENGLISH.running);
+        tray.logs([(true, false), (true, true)]);
+        assert_eq!(tray.files("slotpilot.").len(), 0);
+        assert_eq!(tray.files("controller-").len(), 2);
+        tray.quit();
+    }
+
+    #[test]
+    fn it_says_when_a_log_cannot_be_written() {
+        let Some(server) = server() else { return };
+        let data = tempfile::tempdir().unwrap();
+        // No folder can be made there.
+        std::fs::write(log_dir(data.path()), "").unwrap();
+        let tray = Tray::start_in(data, Some(server), "127.0.0.1:0");
+        assert_eq!(tray.told().title, ENGLISH.server_log_failed);
+        tray.status(ENGLISH.running);
+        tray.logs([(true, false), (true, false)]);
+        tray.click(Item::Log(Log::Controller));
+        assert_eq!(tray.told().title, ENGLISH.controller_log_failed);
+        // It still shows as off, so a click tries again.
+        std::fs::remove_file(log_dir(tray.data.path())).unwrap();
+        tray.click(Item::Log(Log::Controller));
+        tray.logs([(true, false), (true, true)]);
+        tray.quit();
+    }
+
+    #[test]
+    fn without_a_service_the_choice_is_for_the_next_start() {
+        let tray = Tray::start(None, "127.0.0.1:0");
+        assert_eq!(tray.told().title, ENGLISH.server_missing);
+        tray.click(Item::Log(Log::Controller));
+        tray.logs([(true, true), (true, true)]);
+        tray.click(Item::Log(Log::Controller));
+        tray.logs([(true, true), (true, false)]);
+        tray.click(Item::Log(Log::Server));
+        tray.logs([(true, false), (true, false)]);
+        let data = tray.quit();
+        assert!(!Logs::load(data.path()).chosen().server);
+    }
+
+    #[test]
     fn during_a_run_it_asks_before_it_quits() {
         let Some(server) = server() else { return };
         let tray = Tray::start(Some(server), "127.0.0.1:0");
         tray.status(ENGLISH.running);
         // The service says so itself in its own tests.
         tray.sender
-            .send(Msg::Heard(
-                1,
-                Heard::Event(slotpilot_control::Event::Busy { busy: true }),
-            ))
+            .send(Msg::Heard(1, Heard::Event(Event::Busy { busy: true })))
             .unwrap();
         tray.status(ENGLISH.running_busy);
         let asked = |tray: &Tray| {

@@ -3,7 +3,10 @@
 
 use std::net::SocketAddr;
 
+use slotpilot_control::Log;
+
 use crate::lan::Reach;
+use crate::logs::{self, PerLog};
 use crate::machine::{Problem, Request, State, Then};
 use crate::text::Texts;
 
@@ -15,6 +18,8 @@ pub enum Item {
     Lan,
     Logs,
     Data,
+    /// Switches a log of the service.
+    Log(Log),
     Autostart,
     /// Restarts the service, or starts it while there is none.
     Restart,
@@ -52,6 +57,7 @@ pub struct View<'a> {
     /// Where the service is set to listen.
     pub listen: SocketAddr,
     pub reach: &'a Reach,
+    pub logs: PerLog<logs::Entry>,
     /// `None` if it cannot be changed here.
     pub autostart: Option<bool>,
 }
@@ -99,6 +105,13 @@ pub fn menu(view: &View, texts: &Texts) -> Menu {
         Reach::NoNetwork => (texts.lan_none.to_owned(), false),
         Reach::LocalOnly => (texts.lan_local_only.to_owned(), false),
     };
+    let log = |log, label| {
+        let logs::Entry { enabled, on } = *view.logs.of(log);
+        Entry {
+            checked: Some(on),
+            ..entry(Item::Log(log), label, enabled)
+        }
+    };
     let down = matches!(view.state, State::Stopped | State::Failed(_));
     Menu {
         tooltip: format!("SlotPilot – {status}"),
@@ -112,6 +125,10 @@ pub fn menu(view: &View, texts: &Texts) -> Menu {
                 // Another service's log is elsewhere, if it has one.
                 entry(Item::Logs, texts.logs, view.state != &State::External),
                 entry(Item::Data, texts.data, true),
+            ],
+            vec![
+                log(Log::Server, texts.server_log),
+                log(Log::Controller, texts.controller_log),
             ],
             vec![Entry {
                 checked: Some(view.autostart.unwrap_or(false)),
@@ -142,12 +159,25 @@ mod tests {
     use super::*;
     use crate::text::{ENGLISH, GERMAN};
 
+    /// As at first: the log files on, the controller log off.
+    const LOGS: PerLog<logs::Entry> = PerLog {
+        server: logs::Entry {
+            enabled: true,
+            on: true,
+        },
+        controller: logs::Entry {
+            enabled: true,
+            on: false,
+        },
+    };
+
     fn made(state: &State) -> Menu {
         menu(
             &View {
                 state,
                 listen: "0.0.0.0:8080".parse().unwrap(),
                 reach: &Reach::At("http://192.168.1.20:8080".into()),
+                logs: LOGS,
                 autostart: Some(false),
             },
             &ENGLISH,
@@ -182,6 +212,8 @@ mod tests {
                 Item::Lan,
                 Item::Logs,
                 Item::Data,
+                Item::Log(Log::Server),
+                Item::Log(Log::Controller),
                 Item::Autostart,
                 Item::Restart,
                 Item::Quit
@@ -235,6 +267,39 @@ mod tests {
     }
 
     #[test]
+    fn the_logs_show_whether_they_are_on_and_can_be_switched() {
+        let menu = made(&running(true));
+        let server = entry(&menu, Item::Log(Log::Server));
+        assert_eq!((server.enabled, server.checked), (true, Some(true)));
+        assert_eq!(server.label, "Server log");
+        let controller = entry(&menu, Item::Log(Log::Controller));
+        assert_eq!(controller.checked, Some(false));
+        assert_eq!(controller.label, "Connector log");
+
+        let disabled = logs::Entry {
+            enabled: false,
+            on: false,
+        };
+        let menu = super::menu(
+            &View {
+                state: &State::External,
+                listen: "127.0.0.1:8080".parse().unwrap(),
+                reach: &Reach::LocalOnly,
+                logs: PerLog {
+                    server: disabled,
+                    controller: disabled,
+                },
+                autostart: None,
+            },
+            &GERMAN,
+        );
+        for log in [Log::Server, Log::Controller] {
+            let entry = entry(&menu, Item::Log(log));
+            assert_eq!((entry.enabled, entry.checked), (false, Some(false)));
+        }
+    }
+
+    #[test]
     fn autostart_shows_whether_it_is_on() {
         let view = |autostart| {
             let menu = menu(
@@ -242,6 +307,7 @@ mod tests {
                     state: &State::Stopped,
                     listen: "127.0.0.1:8080".parse().unwrap(),
                     reach: &Reach::LocalOnly,
+                    logs: LOGS,
                     autostart,
                 },
                 &ENGLISH,

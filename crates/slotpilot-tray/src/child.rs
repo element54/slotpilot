@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use slotpilot_control::{CONTROL_FLAG, Command as Order, Event, SUPERVISED_VAR};
+use slotpilot_control::{CONTROL_FLAG, Command as Order, Event, LOG_DIR_VAR, SUPERVISED_VAR};
+
+use crate::logs::PerLog;
 
 /// The file in the log folder with what the service writes to standard
 /// error: the warnings its console shows, and why it crashed. Not named as the log files, which the
@@ -68,20 +70,28 @@ fn errors_to(log_dir: &Path) -> std::io::Result<File> {
 }
 
 impl Service {
-    /// Starts `program` with its log files in `log_dir` and the variables
-    /// `env` besides the tray's own; `hear` gets what it says, on a thread
-    /// of its own.
+    /// Starts `program` with those of its `logs` that are on in `log_dir`
+    /// and the variables `env` besides the tray's own; `hear` gets what it
+    /// says, on a thread of its own.
     pub fn start(
         program: &Path,
         log_dir: &Path,
+        logs: PerLog<bool>,
         env: &[(String, String)],
         hear: impl Fn(Heard) + Send + 'static,
     ) -> std::io::Result<Service> {
         let mut command = Command::new(program);
+        command.arg(CONTROL_FLAG);
+        for (on, option) in [
+            (logs.server, "--log-dir"),
+            (logs.controller, "--controller-log"),
+        ] {
+            if on {
+                command.arg(option).arg(log_dir);
+            }
+        }
         command
-            .arg(CONTROL_FLAG)
-            .arg("--log-dir")
-            .arg(log_dir)
+            .env(LOG_DIR_VAR, log_dir)
             .env(SUPERVISED_VAR, "1")
             .envs(env.iter().cloned())
             .stdin(Stdio::piped())
@@ -206,7 +216,7 @@ mod tests {
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         let logs = folder.path().join("logs");
         let (sender, heard) = std::sync::mpsc::channel();
-        let mut service = Service::start(&program, &logs, &[], move |what| {
+        let mut service = Service::start(&program, &logs, crate::logs::DEFAULT, &[], move |what| {
             let _ = sender.send(what);
         })
         .unwrap();

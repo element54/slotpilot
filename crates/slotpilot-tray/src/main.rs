@@ -22,6 +22,7 @@ mod desktop_native;
 mod icon;
 mod instance;
 mod lan;
+mod logs;
 mod machine;
 mod menu;
 mod probe;
