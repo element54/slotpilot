@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 /// running program, `appimage` and `appdir` the variables `APPIMAGE` and
 /// `APPDIR`; they count only if the program comes from that AppImage, since
 /// a terminal that is one hands them on too.
+#[cfg(any(test, target_os = "linux"))]
 pub fn lasting_program(exe: &Path, appimage: Option<&Path>, appdir: Option<&Path>) -> PathBuf {
     match (appimage, appdir) {
         (Some(image), Some(dir)) if image.is_absolute() && exe.starts_with(dir) => {
@@ -44,6 +45,7 @@ mod desktop_entry {
 
     use std::path::Path;
 
+    #[cfg(target_os = "linux")]
     pub const FILE: &str = "slotpilot-tray.desktop";
 
     /// A program as an argument of `Exec`: quoted, then escaped as any
