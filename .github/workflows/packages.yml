@@ -1,0 +1,224 @@
+# Builds the archives, packages and installers for every supported system
+# and tries them: installs, starts, upgrades and removes them. The release
+# workflow calls this one and publishes what it built; pushes that change
+# the packaging run it on their own. The packages are kept as artifacts of
+# the run, to try them by hand.
+#
+# The scripts are in packaging/, so all of it also runs outside CI.
+
+name: Packages
+
+on:
+  workflow_call:
+  # Works once this file is on the default branch.
+  workflow_dispatch:
+  push:
+    # Tags go through the release workflow.
+    branches: ["**"]
+    paths:
+      - "packaging/**"
+      - ".github/workflows/packages.yml"
+      - ".github/workflows/release.yml"
+      - "crates/slotpilot-tray/**"
+      - "crates/slotpilot-control/**"
+      - "crates/slotpilot-server/build.rs"
+      - "ui/public/icon.*"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  PNPM_VERSION: "12.24.0"
+  NODE_VERSION: "24"
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Ubuntu 22.04 links against an older glibc (2.35), so the
+          # programs also run on Debian 12 and Raspberry Pi OS (bookworm,
+          # 2.36).
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-22.04
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-22.04-arm
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+          - target: aarch64-apple-darwin
+            os: macos-latest
+          # Cross-compiled on the arm64 runner, tried on an Intel one below.
+          - target: x86_64-apple-darwin
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - name: Build UI
+        working-directory: ui
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Build the service and the tray
+        run: packaging/build.sh ${{ matrix.target }}
+      - name: Pack the archive
+        run: packaging/archive.sh ${{ matrix.target }}
+
+      - name: Install the tools for Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends dpkg-dev librsvg2-bin squashfs-tools
+      - name: Build the Debian packages
+        if: runner.os == 'Linux'
+        run: packaging/debian/build.sh ${{ matrix.target }}
+      - name: Build the AppImage
+        if: runner.os == 'Linux'
+        run: packaging/appimage/build.sh ${{ matrix.target }}
+      - name: Build the installer
+        if: runner.os == 'Windows'
+        run: packaging/windows/build.sh
+      - name: Build the app and its disk image
+        if: runner.os == 'macOS'
+        run: packaging/macos/build.sh ${{ matrix.target }}
+
+      - name: List the packages
+        run: ls -l dist/packages
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-${{ matrix.target }}
+          path: dist/packages/*
+          if-no-files-found: error
+          # Packed already.
+          compression-level: 0
+
+  scripts:
+    name: Check the scripts
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck -x packaging/*.sh packaging/*/*.sh packaging/appimage/AppRun packaging/debian/slotpilot/p*
+
+  debian:
+    name: ${{ matrix.image }} ${{ matrix.arch }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:12", "debian:13", "ubuntu:22.04", "ubuntu:24.04", "ubuntu:26.04"]
+        arch: [x86_64, aarch64]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages-${{ matrix.arch }}-unknown-linux-gnu
+          path: dist/packages
+      - name: Install, run, upgrade and remove the packages
+        run: |
+          docker run --rm -v "$PWD:/src:ro" ${{ matrix.image }} \
+            /src/packaging/test/deb.sh /src/dist/packages
+
+  # The runner is a virtual machine with systemd, thrown away afterwards.
+  linux:
+    name: systemd and AppImage, ${{ matrix.os }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            arch: x86_64
+          - os: ubuntu-24.04
+            arch: x86_64
+          - os: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages-${{ matrix.arch }}-unknown-linux-gnu
+          path: dist/packages
+      - name: Run the AppImage
+        run: |
+          command -v fusermount3 || sudo apt-get install -y --no-install-recommends fuse3
+          dbus-run-session -- packaging/test/appimage.sh dist/packages/SlotPilot-*.AppImage
+      - name: Run the service under systemd, upgrade and remove it
+        run: sudo packaging/test/systemd.sh dist/packages
+      - name: Try the archive
+        run: packaging/test/archive.sh dist/packages/slotpilot-v*.tar.gz
+
+  arch:
+    name: Arch Linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Build and install the packages
+        # The image base-devel-20261206.0.635019; arch.sh takes its packages
+        # from the day after.
+        run: |
+          docker run --rm -v "$PWD:/src:ro" \
+            archlinux@sha256:4ae23828f35c51930f5c86bb48832100e371907cd9762bd1a1ff5dcee6dae062 \
+            /src/packaging/test/arch.sh /src
+
+  windows:
+    name: Windows installer
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages-x86_64-pc-windows-msvc
+          path: dist/packages
+      - name: Install, run, upgrade and uninstall
+        shell: pwsh
+        run: packaging/test/windows.ps1 -Packages dist/packages
+
+  macos:
+    name: macOS app, ${{ matrix.name }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Apple silicon
+            target: aarch64-apple-darwin
+            os: macos-latest
+          - name: Intel
+            target: x86_64-apple-darwin
+            os: macos-15-intel
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages-${{ matrix.target }}
+          path: dist/packages
+      - name: Try the app in the disk image
+        run: packaging/test/macos.sh dist/packages/SlotPilot-*.dmg
+      - name: Try the archive
+        run: packaging/test/archive.sh dist/packages/slotpilot-v*.tar.gz
