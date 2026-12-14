@@ -68,7 +68,7 @@ export interface ViewSettings {
   /** How speeds are shown, on lanes whose length the track profile gives. */
   speed: SpeedMode;
   /** Whether the winner screen covers the design once a race or a
-   * qualifying is over. */
+   * qualifying is over, and the finish screen of a heat between heats. */
   winner: boolean;
   /** Whether the start lights show over the design; their tones follow
    * `tones` alone. */

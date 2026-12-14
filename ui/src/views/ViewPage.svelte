@@ -1,7 +1,7 @@
 <script lang="ts">
   // A race view for a display, read-only without a login. Race control gets
   // its command buttons over the view, or at the bottom of the winner
-  // screen, while the race does not run, and its shortcuts always. Theme and
+  // screen or a heat's finish screen, while the race does not run, and its shortcuts always. Theme and
   // language come from the link, else from this browser; neither is saved,
   // so a view does not change the settings of race control. With sound, the
   // view asks for a click first (browsers block audio until then) and then
@@ -39,6 +39,7 @@
   import { toggleLane, viewUrl, type Design, type ViewSettings } from '../lib/views/route';
   import { keyCommand, showsRaceCommands } from '../lib/views/raceCommands';
   import { giveCommand } from '../lib/raceControl';
+  import { resultScreen } from '../lib/views/heatScreen';
   import { eventClip } from '../lib/views/signals';
   import { spokenKinds } from '../lib/views/say';
   import { supersedes } from '../lib/views/supersede';
@@ -50,6 +51,7 @@
   import ChronoView from './ChronoView.svelte';
   import CockpitView from './CockpitView.svelte';
   import ColumnsView from './ColumnsView.svelte';
+  import HeatScreen from './HeatScreen.svelte';
   import PhoneView from './PhoneView.svelte';
   import SportView from './SportView.svelte';
   import TowerView from './TowerView.svelte';
@@ -138,6 +140,10 @@
       connection.reconnect();
     }
   }
+
+  /** The screen that covers the design after a run or a heat, if this
+   * display shows it. */
+  const result = $derived(settings.winner ? resultScreen(snapshot) : null);
 
   /** Whether the side menu is open; a display starts with it closed. */
   let menuOpen = $state(false);
@@ -378,8 +384,9 @@
   <ChaosView {snapshot} {t} onchaos={() => connection.send({ type: 'chaos' })} />
 {:else if lanes.length === 0}
   <p class="view-message">{t('view.no_lanes')}</p>
-{:else if settings.winner && snapshot.podium}
-  <WinnerScreen
+{:else if result !== null}
+  {@const ResultScreen = result === 'winner' ? WinnerScreen : HeatScreen}
+  <ResultScreen
     {snapshot}
     lanes={chosenLanes}
     vintage={settings.design === 'vintage'}
@@ -416,7 +423,7 @@
   <TowerView {snapshot} {lanes} {trackLogo} speed={settings.speed} {log} {t} />
 {/if}
 
-{#if commands && !(settings.winner && snapshot?.podium && lanes.length > 0)}
+{#if commands && !(result !== null && lanes.length > 0)}
   <!-- The phone scrolls: its last lines must come out from below. -->
   {#if phone}<div style:height="{overlayHeight}px"></div>{/if}
   <div class="commands-overlay" bind:offsetHeight={overlayHeight}>{@render raceCommands()}</div>

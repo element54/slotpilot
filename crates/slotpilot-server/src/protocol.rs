@@ -483,6 +483,14 @@ pub struct Snapshot {
     /// result) is over; `None` otherwise, and after practice.
     #[schema(required = true)]
     pub podium: Option<PodiumDto>,
+    /// Between the heats of a race in heats, the classification of the heat
+    /// just driven (`meeting.shown_heat`) for the race views' finish
+    /// screen, on its track lanes: never the final result, which is
+    /// `podium`. `None` from the moment the start lights count down to the
+    /// next heat, or it starts, also if that was called off; `None` after
+    /// the last heat and outside a race in heats.
+    #[schema(required = true)]
+    pub heat_podium: Option<PodiumDto>,
 }
 
 /// What changes rarely, as the message `status`: sent to every client on
@@ -508,8 +516,8 @@ pub struct Status {
     pub profiles: ProfileLists,
 }
 
-/// The final classification of a run that is over, as the winner screen
-/// shows it.
+/// The classification of a run that is over, as the winner screen shows
+/// it, or of a heat.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = Podium)]
 pub struct PodiumDto {
@@ -529,7 +537,7 @@ pub enum PodiumRanking {
     Qualifying,
 }
 
-/// One driver of the final classification; times in ms.
+/// One driver of a classification; times in ms.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = PodiumEntry)]
 pub struct PodiumEntryDto {
@@ -1619,6 +1627,11 @@ mod tests {
                     previous_ms: 5_902,
                 }),
             }),
+            heat_podium: Some(PodiumDto {
+                ranking: PodiumRanking::Race,
+                entries: Vec::new(),
+                track_record: None,
+            }),
         };
         let value = serde_json::to_value(ServerMessage::Snapshot(Box::new(snapshot))).unwrap();
         assert_message(&value);
@@ -1696,6 +1709,7 @@ mod tests {
                     "track_record": {"lane": 1, "driver": null, "time_ms": 5874,
                                      "previous_ms": 5902},
                 },
+                "heat_podium": {"ranking": "race", "entries": [], "track_record": null},
             })
         );
     }

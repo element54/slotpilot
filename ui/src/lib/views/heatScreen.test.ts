@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import type { Entrant, Heat, Meeting, Podium, Snapshot } from '../protocol';
+import { nextSeats, ownDrivers, resultScreen, roundSoFar, rowsShown, sideRows } from './heatScreen';
+
+const entrant = (id: number, team: string | null = null): Entrant => ({
+  driver: { id, name: `Driver ${id}`, short_name: `D${id}`, spoken_name: null, photo: null },
+  car: null,
+  team: team === null ? null : { id: null, name: team, short_name: 'TEA', spoken_name: null },
+  drivers: [],
+});
+
+const heat = (round: Heat['round'], seats: [number, number][], driven = false): Heat => ({
+  round,
+  seats: seats.map(([lane, driver]) => ({ lane, driver })),
+  driven,
+});
+
+const standing = (driver: number, laps: number, time_ms: number) => ({
+  driver,
+  laps,
+  time_ms,
+  best_lap_ms: laps > 0 ? 4_000 : null,
+  finalist: false,
+  heats: laps > 0 ? 1 : 0,
+});
+
+const meeting = (heats: Heat[], current: number | null, rounds: Meeting['rounds']): Meeting => ({
+  format: { format: 'rotation', rotation: 'sequential' },
+  order: 'manual',
+  qualifying_result: false,
+  entrants: [entrant(1), entrant(2, 'Racers'), entrant(3)],
+  heats,
+  current_heat: current,
+  shown_heat: current === null ? null : current - 1,
+  standings: [],
+  rounds,
+});
+
+const empty: Podium = { ranking: 'race', entries: [], track_record: null };
+const prelims: Meeting['rounds'][number] = {
+  round: 'heats',
+  standings: [standing(2, 5, 21_000), standing(1, 4, 20_000), standing(3, 0, 0)],
+};
+
+describe('resultScreen', () => {
+  const plan = meeting([heat('heats', [[0, 1]], true)], 1, [prelims]);
+  const snapshot = (more: Partial<Snapshot>) =>
+    ({ podium: null, heat_podium: null, meeting: plan, ...more }) as Snapshot;
+
+  it('covers the views after a heat, and with the final result after the race', () => {
+    expect(resultScreen(snapshot({ heat_podium: empty }))).toBe('heat');
+    expect(resultScreen(snapshot({ podium: empty }))).toBe('winner');
+    expect(resultScreen(snapshot({ podium: empty, meeting: null }))).toBe('winner');
+  });
+
+  it('shows nothing while something is driven or counted down to', () => {
+    expect(resultScreen(snapshot({}))).toBeNull();
+    expect(resultScreen(null)).toBeNull();
+  });
+});
+
+describe('roundSoFar', () => {
+  it('lists the standings with teams by their name and nobody timed without a lap', () => {
+    const { entries } = roundSoFar(
+      meeting([heat('heats', [], true), heat('heats', [])], 1, [prelims]),
+      0,
+    );
+    expect(entries.map((e) => [e.position, e.team ?? e.driver?.name, e.laps, e.time_ms])).toEqual([
+      [1, 'Racers', 5, 21_000],
+      [2, 'Driver 1', 4, 20_000],
+      [3, 'Driver 3', 0, null],
+    ]);
+    expect(entries.every((e) => e.lane === null)).toBe(true);
+  });
+
+  it('keeps to the round of the heat driven', () => {
+    const final: Meeting['rounds'][number] = { round: 'final', standings: [standing(1, 0, 0)] };
+    const heats = [heat('heats', [], true), heat('final', []), heat('final', [])];
+    const plan = meeting(heats, 1, [prelims, final]);
+    // The final is planned but not driven: the heats decided who is in it.
+    expect(roundSoFar(plan, 0).entries).toHaveLength(3);
+    expect(roundSoFar(plan, 1).entries.map((e) => e.driver?.id)).toEqual([1]);
+  });
+});
+
+describe('who a display and the next heat show', () => {
+  const plan = meeting(
+    [
+      heat(
+        'heats',
+        [
+          [0, 1],
+          [1, 2],
+        ],
+        true,
+      ),
+      heat('final', [
+        [1, 3],
+        [0, 2],
+      ]),
+    ],
+    1,
+    [prelims],
+  );
+
+  it('finds the drivers of the chosen lanes in the heat driven', () => {
+    expect(ownDrivers(plan, 0, [1])).toEqual([2]);
+    expect(ownDrivers(plan, 0, null)).toEqual([]);
+  });
+
+  it('names the next drivers in lane order, teams by their name', () => {
+    expect(nextSeats(plan).map((seat) => [seat.lane, seat.name])).toEqual([
+      [0, 'Racers'],
+      [1, 'Driver 3'],
+    ]);
+    expect(nextSeats({ ...plan, current_heat: null })).toEqual([]);
+  });
+});
+
+describe('the standings beside a heat', () => {
+  const entries = (count: number) =>
+    roundSoFar(
+      {
+        ...meeting([heat('heats', [], true)], 1, [
+          {
+            round: 'heats',
+            standings: Array.from({ length: count }, (_, i) => standing(i + 1, 4, 20_000 + i)),
+          },
+        ]),
+        entrants: Array.from({ length: count }, (_, i) => entrant(i + 1)),
+      },
+      0,
+    ).entries;
+  const places = (count: number, rows: number, own: number[] = []) => {
+    const all = entries(count);
+    const shown = rowsShown(all, rows, own);
+    return all.filter((entry) => shown.has(entry)).map((entry) => entry.position);
+  };
+
+  it('leaves drivers out only when they do not fit, with a line to say so', () => {
+    expect(places(5, 5)).toEqual([1, 2, 3, 4, 5]);
+    expect(places(6, 5)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('keeps the drivers of the chosen lanes', () => {
+    expect(places(20, 6, [12, 18])).toEqual([1, 2, 3, 12, 18]);
+    expect(places(20, 6, [2])).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('shares the height with the next heat', () => {
+    for (let next = 1; next <= 8; next++) {
+      for (let drivers = 1; drivers <= 20; drivers++) {
+        const { rows, row, nextRow } = sideRows(drivers, next);
+        expect(rows).toBeGreaterThanOrEqual(Math.min(drivers, 8));
+        expect(row).toBeGreaterThanOrEqual(34);
+        expect(rows * row + next * nextRow).toBeLessThanOrEqual(600);
+      }
+    }
+  });
+});

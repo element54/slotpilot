@@ -1,7 +1,7 @@
 // A race in heats as race control sets it up and follows it: the list of
 // drivers sent to the service, and how the heat plan is shown.
 
-import type { MessageKey, Params } from './i18n';
+import type { MessageKey, Params, Translate } from './i18n';
 import type { Entrant, EntrantInput, Heat, Meeting, RaceStatus } from './protocol';
 
 /** The entrants as the service takes them, by id. */
@@ -96,6 +96,16 @@ export function heatTitle(heats: Heat[], index: number): { key: MessageKey; para
     : { key: 'meeting.final_number', params: { number } };
 }
 
+/** The title of heat `index` with how many its round has: "Heat 2 of 6". A
+ * final has only its own title. */
+export function heatOf(heats: Heat[], index: number, t: Translate): string {
+  const { key, params } = heatTitle(heats, index);
+  const label = t(key, params);
+  if (heats[index]?.round !== 'heats') return label;
+  const total = heats.filter((heat) => heat.round === 'heats').length;
+  return t('meeting.heat_of', { heat: label, total });
+}
+
 /** The heat the race views name next to the race: the one under way, or
  * the next one between heats; `null` outside a race in heats or when none
  * is due. */
@@ -107,12 +117,7 @@ export function heatLabel(
   const index = meeting?.current_heat ?? null;
   if (meeting === null || index === null) return null;
   if (state !== 'running' && state !== 'paused' && state !== 'between_runs') return null;
-  const { key, params } = heatTitle(meeting.heats, index);
-  let label = t(key, params);
-  if (meeting.heats[index]?.round === 'heats') {
-    const total = meeting.heats.filter((heat) => heat.round === 'heats').length;
-    label = t('meeting.heat_of', { heat: label, total });
-  }
+  const label = heatOf(meeting.heats, index, t);
   return state === 'between_runs' ? t('meeting.next', { heat: label }) : label;
 }
 

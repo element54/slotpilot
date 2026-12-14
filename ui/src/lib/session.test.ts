@@ -26,6 +26,7 @@ const base: Snapshot = {
   chaos_switches: [],
   corrections: [],
   podium: null,
+  heat_podium: null,
 };
 
 describe('sessionLabel', () => {

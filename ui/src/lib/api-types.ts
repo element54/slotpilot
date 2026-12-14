@@ -4781,8 +4781,8 @@ export interface components {
       output: boolean;
     };
     /**
-     * @description The final classification of a run that is over, as the winner screen
-     *     shows it.
+     * @description The classification of a run that is over, as the winner screen shows
+     *     it, or of a heat.
      */
     Podium: {
       /** @description In classification order. */
@@ -4791,7 +4791,7 @@ export interface components {
       ranking: components['schemas']['PodiumRanking'];
       track_record: components['schemas']['RecordBeaten'] | null;
     };
-    /** @description One driver of the final classification; times in ms. */
+    /** @description One driver of a classification; times in ms. */
     PodiumEntry: {
       /** Format: int64 */
       best_lap_ms: number | null;
@@ -5916,6 +5916,7 @@ export interface components {
        *     empty without fuel.
        */
       fuel_reminders: number[];
+      heat_podium: components['schemas']['Podium'] | null;
       /** @description What runs, or is chosen for the next start. */
       kind: components['schemas']['SessionKind'];
       meeting: components['schemas']['Meeting'] | null;

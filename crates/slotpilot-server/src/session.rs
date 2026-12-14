@@ -4477,6 +4477,7 @@ impl Session {
                 })
                 .collect(),
             podium: self.podium(),
+            heat_podium: self.heat_podium(heat),
         }
     }
 
@@ -4572,6 +4573,40 @@ impl Session {
             }
         };
         Some(podium::podium(ranking, &result, &drivers, &cars, record))
+    }
+
+    /// The classification of heat `shown`, just driven, for the finish
+    /// screen between the heats of a race in heats; `None` once the next
+    /// heat was called up, and after the last, when [`Self::podium`] has
+    /// the overall result.
+    fn heat_podium(&self, shown: Option<usize>) -> Option<PodiumDto> {
+        let (run, shown) = (self.run.as_ref()?, shown?);
+        let Some(Heat::Meeting {
+            meeting, entrants, ..
+        }) = &self.heat
+        else {
+            return None;
+        };
+        if meeting.state() != MeetingState::BetweenHeats || !meeting.heat_driven(shown) {
+            return None;
+        }
+        let measured = results::Measurements {
+            crews: self.crews_of(Some(shown)),
+            ..self.measurements()
+        };
+        let info = run.heat_info(shown);
+        let result = results::heat_result(&info, meeting, shown, entrants, measured);
+        let drivers: Vec<DriverRef> = entrants.iter().map(|e| e.driver.clone()).collect();
+        let cars: Vec<CarRef> = entrants.iter().filter_map(|e| e.car.clone()).collect();
+        let mut podium = podium::podium(PodiumRanking::Race, &result, &drivers, &cars, None);
+        // The run's record only if it was driven in this heat.
+        podium.track_record = run.record.clone().filter(|record| {
+            podium
+                .entries
+                .iter()
+                .any(|entry| entry.lane == record.lane && entry.best_lap_ms == Some(record.time_ms))
+        });
+        Some(podium)
     }
 
     /// The penalties of the run for the browsers.
@@ -9814,6 +9849,116 @@ mod tests {
         let (saved, _) = results(&mut setup);
         assert_eq!(saved.len(), 1);
         assert_eq!(setup.session.wants_track_record(), Some("a"));
+    }
+
+    /// The heat's rows of the finish screen as (driver, laps).
+    fn heat_podium_rows(setup: &Setup) -> Option<Vec<(i64, usize)>> {
+        let podium = setup.session.snapshot().heat_podium?;
+        Some(
+            podium
+                .entries
+                .iter()
+                .map(|e| (e.driver.as_ref().unwrap().id, e.laps))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn each_heat_but_the_last_has_a_finish_screen_until_the_next_starts() {
+        let mut setup = heats_with_lights();
+        assert_eq!(heat_podium_rows(&setup), None);
+        setup.command_at(0, Command::Start).unwrap();
+        tick_at(&mut setup, 4_200);
+        setup.pass(1, 6_000);
+        assert_eq!(heat_podium_rows(&setup), None, "driver 1 still races");
+        setup.pass(0, 6_500);
+        let snapshot = setup.session.snapshot();
+        // No final result: the winner screen is for the whole race.
+        assert_eq!(snapshot.podium, None);
+        let podium = snapshot.heat_podium.unwrap();
+        assert_eq!(podium.ranking, PodiumRanking::Race);
+        let lanes: Vec<_> = podium.entries.iter().map(|e| e.lane).collect();
+        assert_eq!(lanes, [Some(1), Some(0)]);
+        assert_eq!(heat_podium_rows(&setup).unwrap(), [(2, 1), (1, 1)]);
+
+        // Gone with the countdown, and not back once it is called off.
+        setup.command_at(10_000, Command::Start).unwrap();
+        assert_eq!(heat_podium_rows(&setup), None);
+        setup.command_at(11_000, Command::Pause).unwrap();
+        assert_second_heat_up(&setup);
+        assert_eq!(heat_podium_rows(&setup), None);
+
+        setup.command_at(12_000, Command::Start).unwrap();
+        tick_at(&mut setup, 16_200);
+        assert_eq!(heat_podium_rows(&setup), None);
+        // A heat thrown away has no result.
+        setup.command_at(17_000, Command::DiscardHeat).unwrap();
+        assert_eq!(heat_podium_rows(&setup), None);
+        setup.command_at(18_000, Command::Start).unwrap();
+        tick_at(&mut setup, 22_200);
+        setup.pass(0, 25_000);
+        setup.pass(1, 26_000);
+        assert_eq!(heat_podium_rows(&setup).unwrap(), [(3, 1), (1, 1)]);
+
+        // After the last heat only the overall result.
+        setup.command_at(30_000, Command::Start).unwrap();
+        tick_at(&mut setup, 34_200);
+        setup.pass(0, 37_000);
+        setup.pass(1, 38_000);
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Over);
+        assert_eq!(snapshot.heat_podium, None);
+        let podium = snapshot.podium.unwrap();
+        assert_eq!(podium.entries.len(), 3);
+        assert!(podium.entries.iter().all(|e| e.lane.is_none()));
+    }
+
+    #[test]
+    fn the_finish_screen_of_a_heat_follows_penalties_and_corrections() {
+        let mut setup = meeting(2, 1, rotation(), &[1, 2, 3]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 3_000);
+        setup.pass(0, 3_500);
+        assert_eq!(heat_podium_rows(&setup).unwrap(), [(2, 1), (1, 1)]);
+        give(&mut setup, 4_000, 1, PenaltyDto::Time { time_ms: 1_000 });
+        assert_eq!(heat_podium_rows(&setup).unwrap(), [(1, 1), (2, 1)]);
+        correct(&mut setup, 4_500, 1, CorrectionDto::AdjustLaps { laps: 2 });
+        assert_eq!(heat_podium_rows(&setup).unwrap(), [(2, 3), (1, 1)]);
+        give(&mut setup, 5_000, 1, PenaltyDto::Disqualified);
+        let podium = setup.session.snapshot().heat_podium.unwrap();
+        assert!(podium.entries[1].disqualified);
+        assert_eq!(podium.entries[1].lane, Some(1));
+        // As the heat is saved.
+        let (saved, _) = results(&mut setup);
+        let lanes: Vec<_> = saved[0].entries.iter().map(|e| e.lane).collect();
+        assert_eq!(lanes, [Some(1), Some(2)]);
+
+        // After a crash it is there again.
+        let mut journal = Vec::new();
+        journal_of(&mut setup, &mut journal);
+        let mut after = meeting(2, 1, rotation(), &[1, 2, 3]);
+        after.session.offer_recovery(journal, Some(5_000));
+        after.session.recover().unwrap();
+        assert_eq!(
+            after.session.snapshot().heat_podium,
+            setup.session.snapshot().heat_podium
+        );
+    }
+
+    #[test]
+    fn the_finish_screen_of_a_heat_names_a_record_of_that_heat_only() {
+        let mut setup = meeting(2, 1, rotation(), &[1, 2, 3]);
+        setup.session.set_track_record("a", Some(4_000));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 3_000);
+        setup.pass(0, 3_500);
+        let podium = setup.session.snapshot().heat_podium.unwrap();
+        assert_eq!(podium.track_record.unwrap().time_ms, 3_000);
+        setup.command_at(10_000, Command::Start).unwrap();
+        setup.pass(0, 13_500);
+        setup.pass(1, 14_000);
+        let podium = setup.session.snapshot().heat_podium.unwrap();
+        assert!(podium.track_record.is_none());
     }
 
     /// The podium's rows as (position, lane, driver id, laps, time in ms,

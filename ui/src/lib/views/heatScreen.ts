@@ -1,0 +1,87 @@
+// Logic of the finish screen of a heat: between the heats of a race in
+// heats, until the next one starts, every race view shows the result of the
+// heat just driven, who drives next and the standings of its round so far.
+
+import { entrantName, entrantOf } from '../meeting';
+import type { Heat, Meeting, Podium, PodiumEntry, Snapshot } from '../protocol';
+
+/** Which screen covers the race views: the winner screen once a run is
+ * over, the finish screen of a heat between heats, or none. */
+export function resultScreen(snapshot: Snapshot | null): 'winner' | 'heat' | null {
+  if (snapshot?.podium) return 'winner';
+  return snapshot?.heat_podium && snapshot.meeting ? 'heat' : null;
+}
+
+/** The standings of the round of heat `heat` so far, as a classification:
+ * of the heats, or of the final once it is driven. */
+export function roundSoFar(meeting: Meeting, heat: number): Podium {
+  const round = meeting.heats[heat]?.round ?? 'heats';
+  const standings = meeting.rounds.find((r) => r.round === round)?.standings ?? [];
+  const entries = standings.map((standing, index): PodiumEntry => {
+    const entrant = entrantOf(meeting, standing.driver);
+    return {
+      position: index + 1,
+      lane: null,
+      driver: entrant?.driver ?? null,
+      team: entrant?.team?.name ?? null,
+      car: entrant?.car ?? null,
+      laps: standing.laps,
+      time_ms: standing.laps > 0 ? standing.time_ms : null,
+      best_lap_ms: standing.best_lap_ms,
+      disqualified: false,
+    };
+  });
+  return { ranking: 'race', entries, track_record: null };
+}
+
+/** The ids of the drivers on the lanes a display chose in heat `heat`, whom
+ * it shows apart in the standings and the next heat too; with all lanes
+ * (`null`) none. */
+export function ownDrivers(
+  meeting: Meeting,
+  heat: number,
+  chosen: readonly number[] | null,
+): number[] {
+  const seats = meeting.heats[heat]?.seats ?? [];
+  return seats.filter((seat) => chosen?.includes(seat.lane)).map((seat) => seat.driver);
+}
+
+/** Who drives on which lane in the next heat, in lane order. */
+export function nextSeats(meeting: Meeting): (Heat['seats'][number] & { name: string })[] {
+  const seats = meeting.heats[meeting.current_heat ?? -1]?.seats ?? [];
+  return seats
+    .map((seat) => {
+      const entrant = entrantOf(meeting, seat.driver);
+      return { ...seat, name: entrant ? entrantName(entrant) : '–' };
+    })
+    .sort((a, b) => a.lane - b.lane);
+}
+
+/** Which of `entries` a list with room for `rows` lines shows: all if they
+ * fit; else one line says how many are left out, and the rest goes to the
+ * drivers the display chose (`own`) and the best. */
+export function rowsShown(entries: PodiumEntry[], rows: number, own: number[]): Set<PodiumEntry> {
+  if (entries.length <= rows) return new Set(entries);
+  const isOwn = (entry: PodiumEntry) => entry.driver !== null && own.includes(entry.driver.id);
+  const first = [...entries.filter(isOwn), ...entries.filter((entry) => !isOwn(entry))];
+  return new Set(first.slice(0, Math.max(1, rows - 1)));
+}
+
+/** The heights of the parts beside the heat's result, in pixels of the
+ * 1600 × 900 draft. */
+const SIDE = 744;
+const HEADING = 46;
+const BETWEEN = 28;
+/** The column titles and, of the standings, the line of who is left out. */
+const COLUMNS = 24;
+const ROW = { least: 34, most: 56 };
+
+/** How `standings` drivers and `next` seats share the height beside the
+ * heat's result: the height of a row of each, and for how many lines the
+ * standings have room. */
+export function sideRows(standings: number, next: number) {
+  const nextRow = Math.min(ROW.most, 300 / Math.max(1, next));
+  const room = SIDE - 2 * HEADING - BETWEEN - COLUMNS - next * nextRow;
+  const rows = Math.min(standings, Math.floor(room / ROW.least));
+  return { rows, row: Math.min(ROW.most, room / Math.max(1, rows)), nextRow };
+}

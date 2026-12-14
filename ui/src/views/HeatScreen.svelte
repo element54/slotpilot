@@ -1,0 +1,335 @@
+<script lang="ts">
+  // The finish screen of a heat: between the heats of a race in heats it
+  // covers every race view, from the end of a heat until the next one is
+  // started. Large the heat's result, on the winner screen's podium or in a
+  // list; beside it who drives next, always whole, and below, in the room
+  // left, the standings of the round so far. After the last heat the winner screen shows the overall result.
+  import type { Snippet } from 'svelte';
+  import Trophy from '@lucide/svelte/icons/trophy';
+  import ResultFrame from './ResultFrame.svelte';
+  import ResultPodium from './ResultPodium.svelte';
+  import { formatLapTime } from '../lib/format';
+  import type { MessageKey, Params } from '../lib/i18n';
+  import { heatLabel, heatOf } from '../lib/meeting';
+  import type { PodiumEntry, Snapshot } from '../lib/protocol';
+  import { sessionLabel } from '../lib/session';
+  import { nextSeats, ownDrivers, roundSoFar, rowsShown, sideRows } from '../lib/views/heatScreen';
+  import {
+    entryColor,
+    entryName,
+    fastestEntry,
+    gapText,
+    isOwnEntry,
+    podiumLayout,
+  } from '../lib/views/podium';
+
+  interface Props {
+    snapshot: Snapshot;
+    /** The lanes the display chose; `null`: all. Their drivers stand out. */
+    lanes: number[] | null;
+    vintage?: boolean;
+    /** Where the track's logo is served; `null`: none is shown. */
+    trackLogo?: string | null;
+    /** What stands at the bottom: race control's buttons. */
+    footer?: Snippet;
+    t: (key: MessageKey, params?: Params) => string;
+  }
+
+  let { snapshot, lanes, vintage = false, trackLogo = null, footer, t }: Props = $props();
+
+  const podium = $derived(snapshot.heat_podium!);
+  const meeting = $derived(snapshot.meeting!);
+  const heat = $derived(meeting.shown_heat ?? 0);
+  const trackLanes = $derived(snapshot.track.lanes);
+  const fastest = $derived(fastestEntry(podium));
+  const record = $derived(podium.track_record);
+
+  const standings = $derived(roundSoFar(meeting, heat));
+  const round = $derived(meeting.heats[heat]?.round ?? 'heats');
+  const next = $derived(nextSeats(meeting));
+  const own = $derived(ownDrivers(meeting, heat, lanes));
+  const isOwn = (entry: PodiumEntry) => entry.driver !== null && own.includes(entry.driver.id);
+  const heights = $derived(sideRows(standings.entries.length, next.length));
+  const shown = $derived(rowsShown(standings.entries, heights.rows, own));
+  const hidden = $derived(standings.entries.length - shown.size);
+
+  /** How many heats of the round the driver at `index` has driven. */
+  const driven = (index: number) =>
+    meeting.rounds.find((r) => r.round === round)?.standings[index]?.heats;
+
+  /** A list's last column: the first one's time, else the gap. */
+  const gap = (entry: PodiumEntry, list: typeof podium) =>
+    entry === list.entries[0] ? formatLapTime(entry.time_ms) : gapText(entry, list, t);
+</script>
+
+<ResultFrame
+  heading={heatOf(meeting.heats, heat, t)}
+  session={sessionLabel(snapshot, t)}
+  badge={t('winner.heat_over')}
+  {vintage}
+  {trackLogo}
+  trackName={snapshot.track.name}
+  {footer}
+>
+  <div class="split">
+    <section class="heat">
+      {#if podiumLayout(podium) === 'podium'}
+        <ResultPodium {podium} {lanes} {trackLanes} {t} />
+      {:else}
+        <div class="rows" style:--row={Math.min(104, (record ? 620 : 704) / podium.entries.length)}>
+          <div class="row head">
+            <span>{t('winner.position')}</span>
+            <span>{t('winner.lane')}</span>
+            <span>{t('view.driver')}</span>
+            <span class="right">{t('view.laps_short')}</span>
+            <span class="right">{t('view.best_lap')}</span>
+            <span class="right">{t('view.gap')}</span>
+          </div>
+          {#each podium.entries as entry, index (entry.position)}
+            <div
+              class="row"
+              class:first={index === 0}
+              class:own={isOwnEntry(entry, lanes, trackLanes)}
+              style:--lane-color={entryColor(entry, trackLanes)}
+            >
+              <span class="pos">{entry.position}</span>
+              <span>
+                {#if entry.lane !== null}<span class="chip">{entry.lane + 1}</span>{/if}
+              </span>
+              <span class="who">
+                <span class="name">{entryName(entry, t)}</span>
+                {#if entry.car?.photo}<img class="car-image" src={entry.car.photo} alt="" />{/if}
+              </span>
+              <span class="mono right">{entry.laps}</span>
+              <span class="mono right" class:fastest={entry === fastest}>
+                {formatLapTime(entry.best_lap_ms)}
+              </span>
+              <span class="mono right">{gap(entry, podium)}</span>
+            </div>
+          {/each}
+        </div>
+      {/if}
+      {#if record}
+        <div class="record">
+          <Trophy aria-hidden="true" />{t('winner.track_record_text', {
+            time: formatLapTime(record.time_ms),
+            previous: formatLapTime(record.previous_ms),
+          })}
+        </div>
+      {/if}
+    </section>
+
+    <div class="side">
+      {#if next.length > 0}
+        <section class="rows next" style:--row={heights.nextRow}>
+          <h2>{heatLabel(meeting, snapshot.state, t)}</h2>
+          {#each next as seat (seat.lane)}
+            <div
+              class="row"
+              class:own={own.includes(seat.driver)}
+              style:--lane-color={trackLanes[seat.lane]?.color}
+            >
+              <span class="chip">{seat.lane + 1}</span>
+              <span class="name">{seat.name}</span>
+            </div>
+          {/each}
+        </section>
+      {/if}
+
+      <section class="rows standings" style:--row={heights.row}>
+        <h2>
+          {t('meeting.standings')}
+          {#if meeting.rounds.length > 1}· {t(`meeting.round.${round}`)}{/if}
+        </h2>
+        <div class="row head">
+          <span>{t('winner.position')}</span>
+          <span>{t('view.driver')}</span>
+          <span class="right">{t('meeting.heats_driven')}</span>
+          <span class="right">{t('view.laps_short')}</span>
+          <span class="right">{t('view.gap')}</span>
+        </div>
+        {#each standings.entries as entry, index (entry.position)}
+          <div
+            class="row"
+            class:first={index === 0}
+            class:own={isOwn(entry)}
+            class:left-out={!shown.has(entry)}
+            style:--lane-color="var(--accent)"
+          >
+            <span class="pos">{entry.position}</span>
+            <span class="name">{entryName(entry, t)}</span>
+            <span class="mono right">{driven(index)}</span>
+            <span class="mono right">{entry.laps}</span>
+            <span class="mono right">{gap(entry, standings)}</span>
+          </div>
+        {/each}
+        {#if hidden > 0}<div class="more">{t('winner.more', { count: hidden })}</div>{/if}
+      </section>
+    </div>
+  </div>
+</ResultFrame>
+
+<style>
+  .heat {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(24 * var(--v));
+  }
+
+  .side {
+    flex: 0 0 calc(540 * var(--v));
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(28 * var(--v));
+  }
+
+  /* A list whose rows are --row draft pixels apart (lib/views/heatScreen). */
+  .rows {
+    --gap: min(10, 0.14 * var(--row));
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--gap) * var(--v));
+  }
+
+  .rows h2 {
+    margin: 0;
+    font-size: calc(26 * var(--v));
+    line-height: calc(36 * var(--v));
+    font-weight: 800;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .rows .row {
+    box-sizing: border-box;
+    height: calc((var(--row) - var(--gap)) * var(--v));
+    padding: 0 calc(var(--pad) * var(--v));
+    gap: calc(var(--pad) * var(--v));
+    grid-template-columns: var(--columns);
+    font-size: calc(min(0.42 * var(--row), var(--largest)) * var(--v));
+  }
+
+  .rows .row.head {
+    height: auto;
+    min-height: 0;
+    font-size: calc(14 * var(--v));
+  }
+
+  .heat .rows {
+    --largest: 34;
+    --pad: 14;
+    --columns: calc(54 * var(--v)) calc(54 * var(--v)) minmax(0, 1fr) calc(72 * var(--v))
+      calc(156 * var(--v)) calc(166 * var(--v));
+  }
+
+  .standings {
+    --largest: 20;
+    --pad: 11;
+    --columns: calc(34 * var(--v)) minmax(0, 1fr) calc(46 * var(--v)) calc(38 * var(--v))
+      calc(110 * var(--v));
+  }
+
+  .next {
+    flex: none;
+    --largest: 20;
+    --pad: 11;
+    --columns: calc(34 * var(--v)) minmax(0, 1fr);
+  }
+
+  .who {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(12 * var(--v));
+    min-width: 0;
+  }
+
+  .who .car-image {
+    flex: none;
+    height: 1.7em;
+    --car-image-edge: calc(2 * var(--v));
+  }
+
+  .name {
+    min-width: 0;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Long names take a second line rather than being cut. */
+  .heat :global(.podium .name) {
+    white-space: normal;
+    overflow-wrap: break-word;
+    text-wrap: balance;
+  }
+
+  .who .name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 0.82em;
+    line-height: 1.1;
+  }
+
+  .left-out {
+    display: none;
+  }
+
+  .more {
+    padding: 0 calc(11 * var(--v));
+    font-size: calc(17 * var(--v));
+    color: var(--muted);
+  }
+
+  /* Taller than wide (a phone): the parts stack, with everyone in the
+     standings. */
+  @media (orientation: portrait) {
+    .heat,
+    .side {
+      flex: none;
+    }
+
+    .heat :global(.podium .name) {
+      font-size: calc(0.7 * var(--name));
+    }
+
+    .rows .row {
+      height: auto;
+      min-height: calc(56 * var(--v));
+      font-size: calc(26 * var(--v));
+    }
+
+    .heat .rows {
+      --columns: calc(40 * var(--v)) calc(44 * var(--v)) minmax(0, 1fr) calc(52 * var(--v))
+        calc(112 * var(--v)) calc(136 * var(--v));
+    }
+
+    .standings {
+      --columns: calc(40 * var(--v)) minmax(0, 1fr) calc(60 * var(--v)) calc(50 * var(--v))
+        calc(150 * var(--v));
+    }
+
+    .rows .name {
+      display: block;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .left-out {
+      display: grid;
+    }
+
+    .more {
+      display: none;
+    }
+  }
+</style>

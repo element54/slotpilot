@@ -4,6 +4,7 @@
 
 import { formatLapTime } from '../format';
 import type { Translate } from '../i18n';
+import { laneNumber } from '../lanes';
 import type { Lane, Podium, PodiumEntry } from '../protocol';
 
 /** The most drivers the podium shows; with more, the list. */
@@ -31,6 +32,28 @@ export function podiumSteps(podium: Podium): PodiumStep[] {
   if (first) steps.push({ entry: first, step: 1 });
   if (third) steps.push({ entry: third, step: 3 });
   return steps;
+}
+
+/** What `entry` is called: its team, else its driver, else its lane. */
+export function entryName(entry: PodiumEntry, t: Translate): string {
+  return (
+    entry.team ?? entry.driver?.name ?? (entry.lane !== null ? laneNumber(t, entry.lane + 1) : '–')
+  );
+}
+
+/** The colour of the lane `entry` drove on; without one the accent. */
+export function entryColor(entry: PodiumEntry, lanes: readonly Lane[]): string {
+  return (entry.lane !== null && lanes[entry.lane]?.color) || 'var(--accent)';
+}
+
+/** What stands under a name on the podium: the first one's laps and time,
+ * the others' gap; in qualifying the best lap. */
+export function entryResult(entry: PodiumEntry, podium: Podium, t: Translate): string {
+  if (podium.ranking === 'qualifying') return formatLapTime(entry.best_lap_ms);
+  if (entry !== podium.entries[0]) return gapText(entry, podium, t);
+  return entry.time_ms === null
+    ? t('winner.laps_only', { count: entry.laps })
+    : t('winner.laps_time', { count: entry.laps, time: formatLapTime(entry.time_ms) });
 }
 
 /** How far `entry` is behind the winner: laps or time in a race, the best

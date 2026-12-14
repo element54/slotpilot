@@ -5840,7 +5840,7 @@
         "type": "object"
       },
       "Podium": {
-        "description": "The final classification of a run that is over, as the winner screen\nshows it.",
+        "description": "The classification of a run that is over, as the winner screen shows\nit, or of a heat.",
         "properties": {
           "entries": {
             "description": "In classification order.",
@@ -5873,7 +5873,7 @@
         "type": "object"
       },
       "PodiumEntry": {
-        "description": "One driver of the final classification; times in ms.",
+        "description": "One driver of a classification; times in ms.",
         "properties": {
           "best_lap_ms": {
             "format": "int64",
@@ -9143,6 +9143,17 @@
             },
             "type": "array"
           },
+          "heat_podium": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Podium",
+                "description": "Between the heats of a race in heats, the classification of the heat\njust driven (`meeting.shown_heat`) for the race views' finish\nscreen, on its track lanes: never the final result, which is\n`podium`. `None` from the moment the start lights count down to the\nnext heat, or it starts, also if that was called off; `None` after\nthe last heat and outside a race in heats."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "kind": {
             "$ref": "#/components/schemas/SessionKind",
             "description": "What runs, or is chosen for the next start."
@@ -9246,7 +9257,8 @@
           "chaos_switches",
           "penalties",
           "corrections",
-          "podium"
+          "podium",
+          "heat_podium"
         ],
         "type": "object"
       },

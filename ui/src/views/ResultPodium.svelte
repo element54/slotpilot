@@ -1,0 +1,234 @@
+<script lang="ts">
+  // Up to three drivers on a podium (second, first, third), with their
+  // photos and cars' images: on the winner screen and on the finish screen
+  // of a heat.
+  import Trophy from '@lucide/svelte/icons/trophy';
+  import { formatLapTime } from '../lib/format';
+  import type { Translate } from '../lib/i18n';
+  import { laneNumber } from '../lib/lanes';
+  import type { Lane, Podium, PodiumEntry } from '../lib/protocol';
+  import {
+    entryColor,
+    entryName,
+    entryResult,
+    fastestEntry,
+    gapText,
+    initials,
+    isOwnEntry,
+    podiumSteps,
+  } from '../lib/views/podium';
+
+  interface Props {
+    podium: Podium;
+    /** The lanes the display chose; `null`: all. Their drivers stand out. */
+    lanes: number[] | null;
+    trackLanes: Lane[];
+    /** What stands over the first; `null`: nothing. */
+    crown?: string | null;
+    t: Translate;
+  }
+
+  let { podium, lanes, trackLanes, crown = null, t }: Props = $props();
+
+  const qualifying = $derived(podium.ranking === 'qualifying');
+  const fastest = $derived(qualifying ? null : fastestEntry(podium));
+</script>
+
+<div class="podium">
+  {#each podiumSteps(podium) as { entry, step } (entry.position)}
+    <div
+      class="place step-{step}"
+      class:own={isOwnEntry(entry, lanes, trackLanes)}
+      style:--lane-color={entryColor(entry, trackLanes)}
+    >
+      {#if step === 1 && crown !== null}
+        <div class="crown"><Trophy aria-hidden="true" />{crown}</div>
+      {/if}
+      <div class="pictures">
+        {#if entry.driver?.photo}
+          <img class="avatar" src={entry.driver.photo} alt="" />
+        {:else if !entry.car?.photo}
+          <div class="avatar initials" aria-hidden="true">{initials(entryName(entry, t))}</div>
+        {/if}
+        {#if entry.car?.photo}
+          <img class="car-image" src={entry.car.photo} alt="" />
+        {/if}
+      </div>
+      <div class="who">
+        {#if entry.lane !== null}
+          <div class="label">{laneNumber(t, entry.lane + 1)}</div>
+        {/if}
+        <div class="name">{entryName(entry, t)}</div>
+        <div class="result mono">{entryResult(entry, podium, t)}</div>
+      </div>
+      <div class="block">
+        <div class="digit mono">{entry.position}</div>
+        {#if qualifying}
+          {#if step !== 1}
+            <div class="best"><span class="mono">{gapText(entry, podium, t)}</span></div>
+          {/if}
+        {:else}
+          <div class="best">
+            {t('view.best_lap')}
+            <span class="mono" class:fastest={fastest === entry}>
+              {formatLapTime(entry.best_lap_ms)}
+            </span>
+          </div>
+        {/if}
+      </div>
+    </div>
+  {/each}
+</div>
+
+<style>
+  .podium {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: calc(24 * var(--v));
+  }
+
+  .place {
+    flex: 1 1 0;
+    max-width: calc(360 * var(--v));
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(14 * var(--v));
+    --avatar: calc(100 * var(--v));
+    --height: calc(160 * var(--v));
+    --digit: calc(90 * var(--v));
+    --name: calc(44 * var(--v));
+  }
+
+  .place.step-1 {
+    flex-grow: 1.22;
+    max-width: calc(440 * var(--v));
+    --avatar: calc(150 * var(--v));
+    --height: calc(280 * var(--v));
+    --digit: calc(150 * var(--v));
+    --name: calc(60 * var(--v));
+  }
+
+  .place.step-2 {
+    --avatar: calc(110 * var(--v));
+    --height: calc(210 * var(--v));
+    --digit: calc(110 * var(--v));
+  }
+
+  .avatar {
+    width: var(--avatar);
+    height: var(--avatar);
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: calc(6 * var(--v)) solid var(--lane-color);
+    object-fit: cover;
+    background: var(--surface);
+  }
+
+  .pictures {
+    max-width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: calc(16 * var(--v));
+  }
+
+  .pictures .avatar {
+    flex: none;
+  }
+
+  .place .car-image {
+    height: calc(0.8 * var(--avatar));
+    --car-image-edge: calc(4 * var(--v));
+  }
+
+  .initials {
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: calc(var(--avatar) * 0.4);
+  }
+
+  .who {
+    max-width: 100%;
+    text-align: center;
+  }
+
+  .name {
+    font-size: var(--name);
+    font-weight: 800;
+    line-height: 1.1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .result {
+    margin-top: calc(6 * var(--v));
+    font-size: calc(22 * var(--v));
+  }
+
+  .block {
+    width: 100%;
+    height: var(--height);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(8 * var(--v));
+    padding-top: calc(18 * var(--v));
+    background: var(--surface);
+    border-radius: calc(20 * var(--v)) calc(20 * var(--v)) 0 0;
+    border: calc(3 * var(--v)) solid var(--card-border);
+    border-bottom: none;
+    border-top: calc(10 * var(--v)) solid var(--lane-color);
+  }
+
+  .digit {
+    font-size: var(--digit);
+    font-weight: 800;
+    line-height: 1;
+    padding: 0 calc(16 * var(--v));
+    border-radius: calc(10 * var(--v));
+    color: var(--digit-fg);
+    background: var(--digit-bg);
+  }
+
+  .best {
+    font-size: calc(15 * var(--v));
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  .best .mono {
+    font-size: calc(20 * var(--v));
+    font-weight: 700;
+    color: var(--fg);
+    text-transform: none;
+  }
+
+  .best .mono.fastest {
+    color: var(--fastest);
+  }
+
+  .own .block {
+    background: var(--own);
+  }
+
+  /* Taller than wide (a phone). */
+  @media (orientation: portrait) {
+    .podium {
+      flex: none;
+      padding-top: calc(48 * var(--v));
+    }
+
+    /* No room side by side. */
+    .place .pictures {
+      flex-direction: column;
+    }
+  }
+</style>
