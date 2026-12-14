@@ -1,5 +1,7 @@
 <script lang="ts">
   import { confirmDialog } from './lib/confirm';
+  import RaceCommands from './RaceCommands.svelte';
+  import { blockedBy, giveCommand, inHeats, offeredCommands } from './lib/raceControl';
   import { untrack } from 'svelte';
   import AboutPage from './AboutPage.svelte';
   import AccountPage from './AccountPage.svelte';
@@ -37,14 +39,7 @@
   import { Api, type Car, type Driver, type Me, type Team } from './lib/api';
   import { changeBadge, type Assignment } from './lib/teams';
   import { announcementText } from './lib/announcements';
-  import {
-    chaosSwitchNotice,
-    commandBlockedBy,
-    commandLabel,
-    commandsFor,
-    stateBadge,
-  } from './lib/commands';
-  import { commandIcon } from './lib/icons';
+  import { chaosSwitchNotice, stateBadge } from './lib/commands';
   import Menu from '@lucide/svelte/icons/menu';
   import Play from '@lucide/svelte/icons/play';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -83,13 +78,13 @@
     missingDevicesNotices,
   } from './lib/deviceStatus';
   import { deviceTestFrom } from './lib/connectorTest';
-  import { keysOf, shortcutFor, usesKey, type ShortcutKey } from './lib/shortcuts';
+  import { shortcutFor, usesKey } from './lib/shortcuts';
   import { gapLabel, sessionTitle } from './lib/session';
   import {
     isRace,
     usesFuel,
     type Announcement,
-    type RaceCommand as Command,
+    type ClientMessage,
     type SessionKind,
     type Snapshot,
   } from './lib/protocol';
@@ -313,16 +308,11 @@
   const deviceClockNotices = $derived(clockNotices(devices, running, t));
   /** What race control is told while chaos switches are on. */
   const switchNotice = $derived(chaosSwitchNotice(snapshot?.chaos_switches ?? [], lane, t));
-  /** Why a command is held back now (devices not connected, chaos
-   * switches on), as the notices above say; `null` when it is not. */
-  const blockedBy = (command: Command) =>
-    commandBlockedBy(command, [deviceNotices.blocking, switchNotice]);
-  const blocked = (command: Command) => blockedBy(command) !== null;
   /** Simulated passes and chaos buttons, only while the simulator is the
    * controller. */
   const canSimulate = $derived(can(role, 'simulate') && simulated(controller));
   /** Whether the race is, or will be, driven in heats. */
-  const heats = $derived(snapshot?.kind === 'race' && snapshot.meeting !== null);
+  const heats = $derived(snapshot !== null && inHeats(snapshot));
   /** The start lights count down: setup is closed, a pause calls it off. */
   const countingDown = $derived(isCountingDown(snapshot?.start_lights ?? null));
   /** Whether race control may hand a team car to another driver now. */
@@ -381,28 +371,6 @@
   }
   connection.onannouncements = announce;
 
-  /** Commands that lose the current standings or close the race. */
-  const confirmations: Partial<Record<Command, MessageKey>> = {
-    end: 'confirm.end',
-    discard: 'confirm.discard',
-    discard_heat: 'confirm.discard_heat',
-    restart: 'confirm.restart',
-  };
-
-  async function give(command: Command) {
-    const question = confirmations[command];
-    const kind = t(`kind.noun.${snapshot?.kind ?? 'race'}`);
-    if (
-      question &&
-      !(await confirmDialog(t, t(question, { kind }), {
-        confirm: t(`action.${command}` as MessageKey),
-        danger: true,
-      }))
-    )
-      return;
-    connection.send({ type: command });
-  }
-
   /** Who drives in the current qualifying run, or in the next one. */
   function runLabel(current: Snapshot): string | null {
     if (current.kind !== 'qualifying' || current.qualifying.lane === null) return null;
@@ -413,6 +381,7 @@
   }
 
   const simKeys = new SimKeys();
+  const send = (message: ClientMessage) => connection.send(message);
 
   /** The list of keyboard shortcuts, opened with `?`. */
   let help = $state<HTMLDialogElement>();
@@ -446,21 +415,16 @@
       return;
     }
     if (!can(role, 'control_race')) return;
-    const offered = commandsFor(snapshot.kind, snapshot.state, heats, countingDown).filter(
-      (command) => !blocked(command),
+    const { kind } = snapshot;
+    const offered = offeredCommands(snapshot).filter(
+      (command) => blockedBy(command, snapshot, devices, t) === null,
     );
     const shortcut = shortcutFor(event.key, offered);
     if (shortcut === null) return;
     event.preventDefault();
     if (shortcut === 'help') help?.showModal();
-    else give(shortcut);
+    else void giveCommand(shortcut, kind, send, t);
   }
-
-  const keyNames: Record<ShortcutKey, MessageKey> = {
-    enter: 'key.enter',
-    escape: 'key.escape',
-    space: 'key.space',
-  };
 </script>
 
 <svelte:window
@@ -904,32 +868,16 @@
 
         {#if can(role, 'control_race')}
           <nav class="controls">
-            {#each commandsFor(snapshot.kind, snapshot.state, heats, countingDown) as command (command)}
-              {@const Icon = commandIcon(command, snapshot.state, countingDown)}
+            <RaceCommands {snapshot} {devices} {send} {t}>
               <button
-                class="command command-{command}"
-                disabled={blocked(command)}
-                title={blockedBy(command) ?? undefined}
-                onclick={() => give(command)}
+                class="shortcuts-button"
+                title={t('shortcuts.title')}
+                aria-label={t('shortcuts.title')}
+                onclick={() => help?.showModal()}
               >
-                <span class="command-label">
-                  <Icon />{t(commandLabel(command, snapshot.state, heats, countingDown))}
-                </span>
-                {#if keysOf(command).length > 0}
-                  <span class="keys" aria-hidden="true">
-                    {#each keysOf(command) as key (key)}<kbd>{t(keyNames[key])}</kbd>{/each}
-                  </span>
-                {/if}
+                ?
               </button>
-            {/each}
-            <button
-              class="shortcuts-button"
-              title={t('shortcuts.title')}
-              aria-label={t('shortcuts.title')}
-              onclick={() => help?.showModal()}
-            >
-              ?
-            </button>
+            </RaceCommands>
           </nav>
 
           <dialog class="shortcuts" bind:this={help} aria-labelledby="shortcuts-title">
@@ -1274,54 +1222,13 @@
     border-radius: 999px;
   }
 
-  /* Big enough to hit on a tablet or from a step away, and always in
-     reach at the bottom of the window. */
+  /* Always in reach at the bottom of the window. */
   .controls {
     position: sticky;
     bottom: 0;
     z-index: 1;
-    display: flex;
-    gap: 12px;
-    flex-wrap: wrap;
-    align-items: stretch;
     padding: 12px 0;
     background: var(--bg);
-  }
-
-  .command {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    min-height: 64px;
-    min-width: 140px;
-    font-size: var(--text-2xl);
-    font-weight: 700;
-    padding: 12px 28px;
-    border-radius: 14px;
-  }
-
-  .command-label {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .keys {
-    display: flex;
-    gap: 4px;
-    font-size: var(--text-sm);
-    font-weight: 500;
-  }
-
-  kbd {
-    font: inherit;
-    font-size: 0.85em;
-    padding: 1px 6px;
-    border: 1px solid currentColor;
-    border-radius: 6px;
-    opacity: 0.8;
   }
 
   .shortcuts-button {
@@ -1369,13 +1276,6 @@
     display: flex;
     justify-content: end;
     margin-top: 16px;
-  }
-
-  .command-start,
-  .command-resume {
-    background: var(--accent);
-    color: var(--accent-fg);
-    border-color: var(--accent);
   }
 
   .recovery {

@@ -1,0 +1,70 @@
+// Race control's commands as the buttons and shortcuts give them, the same
+// on the race page and over the race views.
+
+import { chaosSwitchNotice, commandBlockedBy, commandsFor } from './commands';
+import { confirmDialog } from './confirm';
+import { missingDevicesNotices } from './deviceStatus';
+import type { MessageKey, Translate } from './i18n';
+import { laneLabel } from './lanes';
+import type { ClientMessage, DeviceStatus, RaceCommand, Snapshot } from './protocol';
+import { isCountingDown } from './startLights';
+
+/** Whether the race is, or will be, driven in heats. */
+export function inHeats(snapshot: Pick<Snapshot, 'kind' | 'meeting'>): boolean {
+  return snapshot.kind === 'race' && snapshot.meeting !== null;
+}
+
+/** The commands race control can give now, in button order. */
+export function offeredCommands(
+  snapshot: Pick<Snapshot, 'kind' | 'state' | 'meeting' | 'start_lights'>,
+): RaceCommand[] {
+  return commandsFor(
+    snapshot.kind,
+    snapshot.state,
+    inHeats(snapshot),
+    isCountingDown(snapshot.start_lights ?? null),
+  );
+}
+
+/** Why `command` is held back now (devices not connected, chaos switches
+ * on), as race control's notices say; `null` when it is not. */
+export function blockedBy(
+  command: RaceCommand,
+  snapshot: Pick<Snapshot, 'state' | 'track' | 'chaos_switches'>,
+  devices: readonly DeviceStatus[],
+  t: Translate,
+): string | null {
+  const lane = (index: number) => laneLabel(snapshot.track.lanes, index, t);
+  return commandBlockedBy(command, [
+    missingDevicesNotices(devices, t, snapshot.state === 'running').blocking,
+    chaosSwitchNotice(snapshot.chaos_switches ?? [], lane, t),
+  ]);
+}
+
+/** What is asked before commands that lose the current standings or close
+ * the race. */
+const confirmations: Partial<Record<RaceCommand, MessageKey>> = {
+  end: 'confirm.end',
+  discard: 'confirm.discard',
+  discard_heat: 'confirm.discard_heat',
+  restart: 'confirm.restart',
+};
+
+/** Gives `command`, after asking where it cannot be undone. */
+export async function giveCommand(
+  command: RaceCommand,
+  kind: Snapshot['kind'],
+  send: (message: ClientMessage) => void,
+  t: Translate,
+): Promise<void> {
+  const question = confirmations[command];
+  if (
+    question &&
+    !(await confirmDialog(t, t(question, { kind: t(`kind.noun.${kind}`) }), {
+      confirm: t(`action.${command}` as MessageKey),
+      danger: true,
+    }))
+  )
+    return;
+  send({ type: command });
+}

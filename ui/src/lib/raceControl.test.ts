@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import type { DeviceStatus, Snapshot } from './protocol';
+import { translate } from './i18n';
+import { blockedBy, offeredCommands } from './raceControl';
+
+const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+  translate('en', key, params);
+
+const snapshot = (part: Partial<Snapshot>) =>
+  ({
+    kind: 'race',
+    state: 'setup',
+    meeting: null,
+    start_lights: null,
+    chaos_switches: [],
+    track: { lanes: [{ name: 'Inside' }] },
+    ...part,
+  }) as unknown as Snapshot;
+
+const device = (state: string) =>
+  ({
+    id: 'box',
+    name: 'Box',
+    main: true,
+    on_failure: 'pause',
+    state,
+    clock: 'main',
+    timing_inputs: true,
+  }) as unknown as DeviceStatus;
+
+describe('offeredCommands', () => {
+  it('follows the state of the run', () => {
+    expect(offeredCommands(snapshot({}))).toEqual(['start']);
+    expect(offeredCommands(snapshot({ state: 'over' }))[0]).toBe('back_to_setup');
+  });
+
+  it('knows a race in heats by its meeting', () => {
+    const heats = { state: 'running', meeting: {} } as unknown as Partial<Snapshot>;
+    expect(offeredCommands(snapshot(heats))).toContain('discard_heat');
+  });
+
+  it('only calls the start off while the lights count down', () => {
+    const lights = { red: 2, green: false, yellow: false };
+    expect(offeredCommands(snapshot({ start_lights: lights }))).toEqual(['pause']);
+  });
+});
+
+describe('blockedBy', () => {
+  it('names the devices a start waits for', () => {
+    expect(blockedBy('start', snapshot({}), [device('failed')], t)).toContain('Box');
+    expect(blockedBy('start', snapshot({}), [device('connected')], t)).toBeNull();
+  });
+
+  it('names the chaos switches that are on', () => {
+    const on = snapshot({ state: 'paused', chaos_switches: [0] });
+    expect(blockedBy('resume', on, [device('connected')], t)).toContain('Inside');
+  });
+
+  it('never holds back pausing or ending', () => {
+    const on = snapshot({ state: 'running', chaos_switches: [0] });
+    expect(blockedBy('pause', on, [device('failed')], t)).toBeNull();
+    expect(blockedBy('end', on, [device('failed')], t)).toBeNull();
+  });
+});

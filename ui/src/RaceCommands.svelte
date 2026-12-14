@@ -1,0 +1,103 @@
+<script lang="ts">
+  // Race control's command buttons: those the state of the run allows, each
+  // with its keys. Used on the race page and over the race views, which
+  // place them; what a page adds comes as children after the buttons.
+  import type { Snippet } from 'svelte';
+  import { commandLabel } from './lib/commands';
+  import type { MessageKey, Translate } from './lib/i18n';
+  import { commandIcon } from './lib/icons';
+  import type { ClientMessage, DeviceStatus, Snapshot } from './lib/protocol';
+  import { blockedBy, giveCommand, inHeats, offeredCommands } from './lib/raceControl';
+  import { keysOf, type ShortcutKey } from './lib/shortcuts';
+  import { isCountingDown } from './lib/startLights';
+
+  let {
+    snapshot,
+    devices,
+    send,
+    children,
+    t,
+  }: {
+    snapshot: Snapshot;
+    devices: readonly DeviceStatus[];
+    send: (message: ClientMessage) => void;
+    children?: Snippet;
+    t: Translate;
+  } = $props();
+
+  const heats = $derived(inHeats(snapshot));
+  const countingDown = $derived(isCountingDown(snapshot.start_lights ?? null));
+
+  const keyNames: Record<ShortcutKey, MessageKey> = {
+    enter: 'key.enter',
+    escape: 'key.escape',
+    space: 'key.space',
+  };
+</script>
+
+<div class="commands">
+  {#each offeredCommands(snapshot) as command (command)}
+    {@const Icon = commandIcon(command, snapshot.state, countingDown)}
+    {@const reason = blockedBy(command, snapshot, devices, t)}
+    <button
+      class="command command-{command}"
+      disabled={reason !== null}
+      title={reason ?? undefined}
+      onclick={() => giveCommand(command, snapshot.kind, send, t)}
+    >
+      <span class="command-label">
+        <Icon />{t(commandLabel(command, snapshot.state, heats, countingDown))}
+      </span>
+      {#if keysOf(command).length > 0}
+        <span class="keys" aria-hidden="true">
+          {#each keysOf(command) as key (key)}<kbd>{t(keyNames[key])}</kbd>{/each}
+        </span>
+      {/if}
+    </button>
+  {/each}
+  {@render children?.()}
+</div>
+
+<style>
+  .commands {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: stretch;
+  }
+
+  /* Big enough to hit on a tablet or from a step away. */
+  .command {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 64px;
+    min-width: 140px;
+    font-size: var(--text-2xl);
+    font-weight: 700;
+    padding: 12px 28px;
+    border-radius: 14px;
+  }
+
+  .command-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .keys {
+    display: flex;
+    gap: 4px;
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+
+  .command-start,
+  .command-resume {
+    background: var(--accent);
+    color: var(--accent-fg);
+    border-color: var(--accent);
+  }
+</style>

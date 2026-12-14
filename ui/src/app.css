@@ -895,6 +895,16 @@ dl.facts .state-badge {
   font-weight: 700;
 }
 
+/* A key of the keyboard. */
+kbd {
+  font: inherit;
+  font-size: 0.85em;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  opacity: 0.8;
+}
+
 /* A car's image beside its driver's round photo, in landscape format; the
    view sets its height and the width of its edge (--car-image-edge). The
    edge is in the lane's colour. */
