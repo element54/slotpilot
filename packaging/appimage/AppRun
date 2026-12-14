@@ -1,0 +1,13 @@
+#!/bin/sh
+# Starts the tray. `SlotPilot.AppImage slotpilot-server …` starts the
+# service without it, or resets a password (slotpilot-server help).
+#
+# Both programs replace this shell, so that nothing but them keeps the image
+# mounted. LD_LIBRARY_PATH stays as it is: they need no library from the
+# image, and the browser and dialog programs they start would inherit it.
+here=$(dirname "$(readlink -f "$0")")
+if [ "${1-}" = slotpilot-server ]; then
+    shift
+    exec "$here/usr/bin/slotpilot-server" "$@"
+fi
+exec "$here/usr/bin/slotpilot-tray" "$@"
