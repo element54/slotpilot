@@ -60,6 +60,11 @@ function Wait-Service {
 function Get-Running {
     (Get-Process slotpilot-tray, slotpilot-server -ErrorAction SilentlyContinue | Measure-Object).Count
 }
+# `--quit` returns once the service has ended and the tray is done; its
+# process takes a moment longer to take the icon away and to go.
+function Check-Ended {
+    Check (Wait-Until 10 { (Get-Running) -eq 0 }) 'SlotPilot still runs'
+}
 function Get-Autostart {
     (Get-ItemProperty $runKey -ErrorAction SilentlyContinue).PSObject.Properties |
         Where-Object Name -EQ 'SlotPilot' | ForEach-Object Value
@@ -96,7 +101,7 @@ Check (Test-Path "$data\slotpilot.db") "no data in $data"
 Step 'upgrade while it runs, with autostart ticked'
 Set-Content "$app\README.md" 'old'
 Check ((Invoke-Quiet $setup '/TASKS=autostart') -eq 0) 'the upgrade failed'
-Check ((Get-Running) -eq 0) 'SlotPilot still runs'
+Check-Ended
 Check ((Get-Item "$app\README.md").Length -gt 1000) 'the files were not replaced'
 Check (Test-Path "$data\slotpilot.db") 'the data is gone'
 $expected = "`"$app\slotpilot-tray.exe`" --autostart"
@@ -141,7 +146,7 @@ Wait-Service
 Check ((Invoke-Quiet "$app\unins000.exe") -eq 0) 'the uninstaller failed'
 # The uninstaller goes on in a copy of itself.
 Check (Wait-Until 60 { -not (Test-Path $app) }) "left in ${app}: $(Get-ChildItem $app -ErrorAction SilentlyContinue)"
-Check ((Get-Running) -eq 0) 'SlotPilot still runs'
+Check-Ended
 Check (-not (Test-Path $shortcut)) 'still in the Start menu'
 Check ($null -eq (Get-Autostart)) 'autostart is still on'
 Check (Test-Path "$data\slotpilot.db") 'the data is gone'
@@ -154,6 +159,6 @@ Start-Process "$folder\slotpilot-tray.exe" '--autostart'
 Wait-Service
 $quit = Start-Process "$folder\slotpilot-tray.exe" '--quit' -PassThru -Wait
 Check ($quit.ExitCode -eq 0) '--quit failed'
-Check ((Get-Running) -eq 0) 'SlotPilot still runs'
+Check-Ended
 
 Write-Host "`nall fine"
