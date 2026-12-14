@@ -26,7 +26,7 @@ pub use correction::{
     Correction, CorrectionBook, CorrectionError, CorrectionId, CorrectionRecord, TimedLap,
 };
 pub use fuel::{EmptyTank, FULL_TANK, FuelGauge, FuelRules, Refuelling, Tank};
-pub use heats::{GroupSeeding, LaneRotation, Seat, group_heats, rotation_heats};
+pub use heats::{GroupSeeding, HEAT_PLAN_VERSION, LaneRotation, Seat, group_heats, rotation_heats};
 pub use lap::{FirstPass, LaneTimer, PassOutcome, Rejection};
 pub use meeting::{
     Heat, HeatResult, HeatStanding, Meeting, MeetingControlError, MeetingFormat, MeetingPass,

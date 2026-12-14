@@ -35,6 +35,11 @@ pub struct Seat {
     pub participant: ParticipantId,
 }
 
+/// The version of the plans made here. Raise it whenever the same drivers
+/// and lanes are put into other heats than before: a run is rebuilt from
+/// its journal by planning it again, which needs the same plan.
+pub const HEAT_PLAN_VERSION: u32 = 1;
+
 /// Heats in which every participant drives once on every lane in `lanes`.
 ///
 /// `lanes` are the track lanes to use, in order; `participants` are in
@@ -43,6 +48,11 @@ pub struct Seat {
 /// every heat is full, and each participant sits out the heats they do not
 /// drive. With fewer participants than lanes there is one heat per lane
 /// and some lanes stay empty. A lane left empty has no seat.
+///
+/// From twice as many participants as lanes, nobody drives two heats in a
+/// row; with fewer, as few as possible do. Where that leaves a choice (more
+/// than twice as many participants as lanes), the same participants meet as
+/// rarely as possible, and `rotation` makes no difference.
 pub fn rotation_heats(
     participants: &[ParticipantId],
     lanes: &[usize],
@@ -51,12 +61,25 @@ pub fn rotation_heats(
     if participants.is_empty() || lanes.is_empty() {
         return Vec::new();
     }
-    // Slots move round a circle of `slots` places, one per heat; the first
-    // `lanes.len()` places are on the track (in the order of `offsets`).
+    if participants.len() == 2 * lanes.len() {
+        // Whoever sits out a heat has to drive the next one, so the same
+        // two halves take turns.
+        let (first, second) = participants.split_at(lanes.len());
+        return take_turns(vec![
+            rotation_heats(first, lanes, rotation),
+            rotation_heats(second, lanes, rotation),
+        ]);
+    }
+    // Slots move round a circle of `slots` places, one per heat; the places
+    // in `offsets` are on the track, one per lane.
     let slots = participants.len().max(lanes.len());
-    let offsets: Vec<usize> = (0..lanes.len())
-        .map(|position| lane_offset(position, slots, rotation))
-        .collect();
+    let offsets: Vec<usize> = if participants.len() > 2 * lanes.len() {
+        varied_offsets(lanes.len(), slots)
+    } else {
+        (0..lanes.len())
+            .map(|position| lane_offset(position, slots, rotation))
+            .collect()
+    };
     let mut owner: Vec<Option<usize>> = vec![None; slots];
     let mut next = 0..participants.len();
     for &offset in &offsets {
@@ -65,18 +88,163 @@ pub fn rotation_heats(
     for slot in owner.iter_mut().filter(|slot| slot.is_none()) {
         *slot = next.next();
     }
-    (0..slots)
-        .map(|heat| {
+    let turns = if participants.len() > lanes.len() {
+        restful_turns(&offsets, slots)
+    } else {
+        (0..slots).collect()
+    };
+    turns
+        .into_iter()
+        .map(|turn| {
             lanes
                 .iter()
                 .zip(&offsets)
                 .filter_map(|(&lane, &offset)| {
-                    owner[(offset + slots - heat) % slots].map(|i| Seat {
+                    owner[(offset + slots - turn) % slots].map(|i| Seat {
                         lane,
                         participant: participants[i],
                     })
                 })
                 .collect()
+        })
+        .collect()
+}
+
+/// For each distance on the circle of `slots` places, how many pairs of
+/// `offsets` are that far apart. This is both how many heats two
+/// participants that far apart share, and how many participants drive both
+/// of two heats that many turns apart.
+fn distances(offsets: &[usize], slots: usize) -> Vec<usize> {
+    let mut counts = vec![0; slots];
+    for (i, &a) in offsets.iter().enumerate() {
+        for &b in &offsets[..i] {
+            counts[(a + slots - b) % slots] += 1;
+            counts[(b + slots - a) % slots] += 1;
+        }
+    }
+    counts
+}
+
+fn gcd(a: usize, b: usize) -> usize {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+/// Whether going round the circle by the distances nobody shares reaches
+/// every turn, so that all heats can follow each other without anyone
+/// driving twice in a row.
+fn allows_breaks(counts: &[usize]) -> bool {
+    let slots = counts.len();
+    (1..slots)
+        .filter(|&distance| counts[distance] == 0)
+        .fold(slots, gcd)
+        == 1
+}
+
+/// The order of the turns of the circle in which as few participants as
+/// possible drive two heats in a row, beginning with turn 0.
+fn restful_turns(offsets: &[usize], slots: usize) -> Vec<usize> {
+    let counts = distances(offsets, slots);
+    let mut turns = vec![0];
+    let mut most = 0;
+    while turns.len() < slots {
+        // Steps between heats in which at most `most` participants drive
+        // twice in a row. `turns` holds every multiple of `reached`; each
+        // step that leads elsewhere repeats the walk so far from there.
+        turns = vec![0];
+        let mut reached = slots;
+        for step in (1..slots).filter(|&step| counts[step] <= most) {
+            let next = gcd(reached, step);
+            let walk = turns.clone();
+            for _ in 1..reached / next {
+                let start = turns[turns.len() - 1] + step;
+                turns.extend(walk.iter().map(|turn| (start + turn) % slots));
+            }
+            reached = next;
+        }
+        most += 1;
+    }
+    turns
+}
+
+/// Places for `lanes` lanes on a circle of `slots` places, more than twice
+/// as many, so that the same participants meet as rarely as possible while
+/// nobody has to drive twice in a row.
+///
+/// It looks for places where no two participants share more than one heat,
+/// then two and so on, from the fewest that could be possible. Each search
+/// stops after a fixed number of tries, as plans are also made for every
+/// preview.
+fn varied_offsets(lanes: usize, slots: usize) -> Vec<usize> {
+    let fewest = (lanes * (lanes - 1)).div_ceil(slots - 1);
+    (fewest..lanes)
+        .find_map(|limit| {
+            let mut search = OffsetSearch {
+                lanes,
+                slots,
+                limit,
+                best: None,
+                tries: 3_000,
+            };
+            search.extend(&mut vec![0]);
+            search.best.map(|(_, offsets)| offsets)
+        })
+        // Neighbouring places always leave enough breaks.
+        .unwrap_or_else(|| (0..lanes).collect())
+}
+
+/// How unevenly the meetings are spread over the participants. Never falls
+/// when a lane is added.
+fn unevenness(counts: &[usize]) -> usize {
+    counts.iter().map(|count| count * count).sum()
+}
+
+struct OffsetSearch {
+    lanes: usize,
+    slots: usize,
+    /// The most heats two participants may share.
+    limit: usize,
+    /// The most even places found so far, with their unevenness.
+    best: Option<(usize, Vec<usize>)>,
+    tries: usize,
+}
+
+impl OffsetSearch {
+    fn extend(&mut self, offsets: &mut Vec<usize>) {
+        let counts = distances(offsets, self.slots);
+        let cost = unevenness(&counts);
+        if counts.iter().any(|&count| count > self.limit)
+            || self.best.as_ref().is_some_and(|(best, _)| cost >= *best)
+            || !allows_breaks(&counts)
+        {
+            return;
+        }
+        if offsets.len() == self.lanes {
+            self.best = Some((cost, offsets.clone()));
+            return;
+        }
+        for offset in offsets[offsets.len() - 1] + 1..self.slots {
+            if self.tries == 0 {
+                return;
+            }
+            self.tries -= 1;
+            offsets.push(offset);
+            self.extend(offsets);
+            offsets.pop();
+        }
+    }
+}
+
+/// Puts the heats of several groups into one order in which the groups take
+/// turns.
+fn take_turns(groups: Vec<Vec<Vec<Seat>>>) -> Vec<Vec<Seat>> {
+    let rounds = groups.iter().map(Vec::len).max().unwrap_or(0);
+    let mut groups: Vec<_> = groups.into_iter().map(Vec::into_iter).collect();
+    (0..rounds)
+        .flat_map(|_| {
+            groups
+                .iter_mut()
+                .filter_map(Iterator::next)
+                .collect::<Vec<_>>()
         })
         .collect()
 }
@@ -95,10 +263,10 @@ fn lane_offset(position: usize, slots: usize, rotation: LaneRotation) -> usize {
 
 /// Heats in groups of at most `lanes.len()` participants.
 ///
-/// The groups are as even in size as possible and drive one after the
-/// other. Within a group, participants take `lanes` in their given order.
-/// Without rotation each group drives one heat; with rotation each group
-/// drives through the lanes as in [`rotation_heats`].
+/// The groups are as even in size as possible. Within a group, participants
+/// take `lanes` in their given order. Without rotation each group drives one
+/// heat; with rotation each group drives through the lanes as in
+/// [`rotation_heats`], and the groups take turns heat by heat.
 pub fn group_heats(
     participants: &[ParticipantId],
     lanes: &[usize],
@@ -126,9 +294,9 @@ pub fn group_heats(
             }
         }
     }
-    groups
+    let heats = groups
         .iter()
-        .flat_map(|group| match rotation {
+        .map(|group| match rotation {
             Some(rotation) => rotation_heats(group, lanes, rotation),
             None => vec![
                 lanes
@@ -138,7 +306,8 @@ pub fn group_heats(
                     .collect(),
             ],
         })
-        .collect()
+        .collect();
+    take_turns(heats)
 }
 
 #[cfg(test)]
@@ -227,7 +396,7 @@ mod tests {
         let heats = rotation_heats(&ids(5), &[0, 1, 2], LaneRotation::Sequential);
         assert_eq!(
             table(&heats, 3),
-            full(&[&[0, 1, 2], &[4, 0, 1], &[3, 4, 0], &[2, 3, 4], &[1, 2, 3],])
+            full(&[&[0, 1, 2], &[3, 4, 0], &[1, 2, 3], &[4, 0, 1], &[2, 3, 4]])
         );
     }
 
@@ -340,7 +509,122 @@ mod tests {
         );
         assert_eq!(
             table(&heats, 2),
-            full(&[&[0, 1], &[1, 0], &[2, 3], &[3, 2]])
+            full(&[&[0, 1], &[2, 3], &[1, 0], &[3, 2]])
         );
+    }
+
+    /// How many participants drive in both of two heats in a row, at most.
+    fn most_in_a_row(heats: &[Vec<Seat>]) -> usize {
+        let in_both = |pair: &[Vec<Seat>]| {
+            pair[0]
+                .iter()
+                .filter(|seat| pair[1].iter().any(|s| s.participant == seat.participant))
+                .count()
+        };
+        heats.windows(2).map(in_both).max().unwrap_or(0)
+    }
+
+    /// How many heats any two participants share, at most.
+    fn most_meetings(heats: &[Vec<Seat>], participants: u32) -> usize {
+        let drives = |heat: &[Seat], p: u32| heat.iter().any(|seat| seat.participant.0 == p);
+        (0..participants)
+            .flat_map(|a| (0..a).map(move |b| (a, b)))
+            .map(|(a, b)| {
+                heats
+                    .iter()
+                    .filter(|heat| drives(heat, a) && drives(heat, b))
+                    .count()
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
+    #[test]
+    fn six_drivers_on_two_lanes_rest_between_heats_and_meet_once() {
+        let heats = rotation_heats(&ids(6), &[0, 1], LaneRotation::Sequential);
+        assert_eq!(
+            table(&heats, 2),
+            full(&[&[0, 1], &[4, 5], &[2, 3], &[5, 0], &[3, 4], &[1, 2]])
+        );
+        assert_eq!(most_meetings(&heats, 6), 1);
+    }
+
+    #[test]
+    fn two_halves_take_turns_with_twice_as_many_drivers_as_lanes() {
+        let heats = rotation_heats(&ids(4), &[0, 1], LaneRotation::Sequential);
+        assert_eq!(
+            table(&heats, 2),
+            full(&[&[0, 1], &[2, 3], &[1, 0], &[3, 2]])
+        );
+    }
+
+    #[test]
+    fn as_few_drivers_as_possible_drive_twice_in_a_row() {
+        for rotation in [LaneRotation::Sequential, LaneRotation::Alternating] {
+            for count in 1..=8usize {
+                let lanes: Vec<usize> = (0..count).collect();
+                for drivers in count + 1..=40 {
+                    let heats = rotation_heats(&ids(drivers as u32), &lanes, rotation);
+                    // Those who sat out fill the next heat first.
+                    let unavoidable = (2 * count).saturating_sub(drivers);
+                    assert_eq!(
+                        most_in_a_row(&heats),
+                        unavoidable,
+                        "{drivers} on {count} lanes"
+                    );
+                    assert_eq!(heats[0].len(), count);
+                    for (i, seat) in heats[0].iter().enumerate() {
+                        assert_eq!((seat.lane, seat.participant.0), (i, i as u32));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_same_drivers_meet_rarely() {
+        // Lanes, drivers from and to, and the most heats two of them share.
+        for (count, from, to, most) in [
+            (2, 5, 40, 1),
+            (3, 7, 8, 2),
+            (3, 9, 40, 1),
+            (4, 9, 9, 3),
+            (4, 10, 14, 2),
+            (4, 15, 40, 1),
+            (5, 14, 20, 2),
+            (6, 15, 18, 3),
+            (6, 19, 40, 2),
+            (8, 24, 40, 3),
+        ] {
+            let lanes: Vec<usize> = (0..count).collect();
+            for drivers in from..=to {
+                let heats = rotation_heats(&ids(drivers), &lanes, LaneRotation::Sequential);
+                let met = most_meetings(&heats, drivers);
+                assert!(met <= most, "{drivers} on {count} lanes meet {met} times");
+            }
+        }
+    }
+
+    #[test]
+    fn rotating_groups_rest_between_heats() {
+        for drivers in 5..=20 {
+            let heats = group_heats(
+                &ids(drivers),
+                &[0, 1, 2, 3],
+                GroupSeeding::Spread,
+                Some(LaneRotation::Alternating),
+            );
+            assert_each_lane_once(&heats, drivers, &[0, 1, 2, 3]);
+            assert_eq!(most_in_a_row(&heats), 0, "{drivers} drivers");
+        }
+    }
+
+    #[test]
+    fn big_fields_and_many_lanes_are_planned_too() {
+        let lanes: Vec<usize> = (0..16).collect();
+        for drivers in [17, 31, 32, 33, 48, 100] {
+            let heats = rotation_heats(&ids(drivers), &lanes, LaneRotation::Alternating);
+            assert_each_lane_once(&heats, drivers, &lanes);
+        }
     }
 }
