@@ -5,6 +5,8 @@
   import { CORRECTION_KINDS, correctionFromInput, type CorrectionKind } from './lib/corrections';
   import type { MessageKey, Params } from './lib/i18n';
   import type { Correction } from './lib/protocol';
+  import { idEntries } from './lib/pick';
+  import PickBox from './PickBox.svelte';
   import PencilLine from '@lucide/svelte/icons/pencil-line';
 
   let {
@@ -21,10 +23,16 @@
     oncorrect: (target: number, correction: Correction) => void;
   } = $props();
 
+  const id = $props.id();
+
   let target = $state<number | null>(null);
   let kind = $state<CorrectionKind>('split_lap');
   let lap = $state(1);
   let value = $state(1);
+
+  const driverEntries = $derived(
+    idEntries(targets.map((each) => ({ id: each.id, name: each.label }))),
+  );
 
   $effect(() => {
     if (target === null || !targets.some((each) => each.id === target)) {
@@ -43,14 +51,17 @@
 </script>
 
 <form class="make no-print" onsubmit={correct}>
-  <label>
-    <span>{t('corrections.driver')}</span>
-    <select bind:value={target}>
-      {#each targets as each (each.id)}
-        <option value={each.id}>{each.label}</option>
-      {/each}
-    </select>
-  </label>
+  <div class="combo-labelled">
+    <label for="{id}-driver"><span>{t('corrections.driver')}</span></label>
+    <PickBox
+      id="{id}-driver"
+      value={target === null ? '' : String(target)}
+      entries={driverEntries}
+      label={t('corrections.driver')}
+      onchange={(value) => (target = Number(value))}
+      {t}
+    />
+  </div>
   <label>
     <span>{t('corrections.kind')}</span>
     <select bind:value={kind}>
@@ -96,6 +107,11 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
+  }
+
+  .combo-labelled {
+    gap: 4px;
+    width: 200px;
   }
 
   label > span {

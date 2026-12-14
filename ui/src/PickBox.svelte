@@ -20,6 +20,8 @@
     entries: ComboOption[];
     /** What the field is for: its name for screen readers and the list's. */
     label: string;
+    /** The input's id, for a visible `<label for>` (default: its own). */
+    id?: string;
     /** Shown while nothing is chosen (default: the empty choice's text). */
     placeholder?: string;
     disabled?: boolean;
@@ -36,6 +38,7 @@
     value = $bindable(),
     entries,
     label,
+    id,
     placeholder,
     disabled = false,
     resets = false,
@@ -43,7 +46,7 @@
     t,
   }: Props = $props();
 
-  const id = $props.id();
+  const ownId = $props.id();
 
   let text = $state(untrack(() => (resets ? '' : pickText(entries, value))));
   /** Whether the text was typed and not settled yet. */
@@ -92,7 +95,7 @@
 
 <ComboBox
   bind:value={() => text, typed}
-  {id}
+  id={id ?? ownId}
   options={(query) => pickOptions(entries, query)}
   note={t('combo.no_match')}
   filters

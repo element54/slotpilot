@@ -6,6 +6,7 @@
   // the entries of its list (see PickBox.svelte). Its text is monospace,
   // for codes (pins, ports, uids, addresses, scales); `prose` gives names
   // and free text the page's own font, as `pick` does.
+  import { untrack } from 'svelte';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import {
     activeAfterKey,
@@ -94,7 +95,14 @@
   let field = $state<HTMLElement | null>(null);
   let place = $state<ReturnType<typeof listPlace> | null>(null);
 
-  const shown = $derived(open ? options(query) : null);
+  /** The entries listed. Known values stay as they were when the list
+   * opened or the text changed: entries in a live order (standings) must not
+   * move under the pointer or the active entry. */
+  const shown = $derived.by(() => {
+    if (!open) return null;
+    const typed = query;
+    return pick ? untrack(() => options(typed)) : options(typed);
+  });
   const listId = $derived(`${id}-list`);
   const optionId = (index: number) => `${id}-option-${index}`;
   /** Entries before the options: the action, if any. */
@@ -173,8 +181,9 @@
     } else if (event.key === 'Enter' && open && active >= 0 && active < count) {
       event.preventDefault();
       pickAt(active);
-    } else if (event.key === 'Enter' && open && pick) {
-      // Text naming no entry submits no form either.
+    } else if (event.key === 'Enter' && pick) {
+      // As in a <select>, Enter submits no form: text not yet taken would
+      // send it with the former choice.
       event.preventDefault();
     } else if (event.key === 'Escape' && open) {
       event.stopPropagation();

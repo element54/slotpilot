@@ -5,6 +5,8 @@
   import type { MessageKey, Params } from './lib/i18n';
   import { penaltyFromInput, penaltyText, replacementMs, type PenaltyKind } from './lib/penalties';
   import type { Penalty } from './lib/protocol';
+  import { idEntries } from './lib/pick';
+  import PickBox from './PickBox.svelte';
   import Gavel from '@lucide/svelte/icons/gavel';
 
   let {
@@ -30,10 +32,16 @@
     ongive: (target: number, penalty: Penalty, name: string | null) => void;
   } = $props();
 
+  const id = $props.id();
+
   let target = $state<number | null>(null);
   let kind = $state<PenaltyKind>('time');
   let value = $state(5);
   let reason = $state('');
+
+  const driverEntries = $derived(
+    idEntries(targets.map((each) => ({ id: each.id, name: each.label }))),
+  );
 
   $effect(() => {
     if (target === null || !targets.some((each) => each.id === target)) {
@@ -72,14 +80,17 @@
 </script>
 
 <div class="give no-print">
-  <label>
-    <span>{t('penalties.driver')}</span>
-    <select bind:value={target}>
-      {#each targets as each (each.id)}
-        <option value={each.id}>{each.label}</option>
-      {/each}
-    </select>
-  </label>
+  <div class="combo-labelled">
+    <label for="{id}-driver"><span>{t('penalties.driver')}</span></label>
+    <PickBox
+      id="{id}-driver"
+      value={target === null ? '' : String(target)}
+      entries={driverEntries}
+      label={t('penalties.driver')}
+      onchange={(value) => (target = Number(value))}
+      {t}
+    />
+  </div>
   {#if allowed.length > 0}
     <div class="catalog" role="group" aria-label={t('penalties.catalog')}>
       {#each allowed as named, index (index)}
@@ -151,6 +162,11 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
+  }
+
+  .combo-labelled {
+    gap: 4px;
+    width: 200px;
   }
 
   label > span {
