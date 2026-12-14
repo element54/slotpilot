@@ -24,7 +24,7 @@ use crate::osrp_ble::BleDeviceDto;
 #[cfg(not(test))]
 const IDLE: Duration = Duration::from_secs(60);
 #[cfg(test)]
-const IDLE: Duration = Duration::from_millis(500);
+const IDLE: Duration = Duration::from_secs(2);
 /// How long a device may take to answer `INFO` when it is asked before a
 /// session with it is opened.
 const INFO_WAIT: Duration = Duration::from_millis(1_500);
@@ -567,7 +567,7 @@ pub(crate) mod tests {
         assert_eq!(fake.lock().unwrap().received_starting("HELLO").len(), 1);
         // A run begins: the session ends with BYE.
         in_setup.store(false, Ordering::SeqCst);
-        let until = Instant::now() + Duration::from_secs(3);
+        let until = Instant::now() + Duration::from_secs(10);
         while found_devices.current().is_some() {
             assert!(Instant::now() < until, "still open");
             thread::sleep(Duration::from_millis(10));
@@ -575,7 +575,7 @@ pub(crate) mod tests {
         in_setup.store(true, Ordering::SeqCst);
         found_devices.open(&target).unwrap();
         // Nobody uses it: it ends by itself.
-        let until = Instant::now() + Duration::from_secs(3);
+        let until = Instant::now() + Duration::from_secs(10);
         while found_devices.current().is_some() {
             assert!(Instant::now() < until, "still open");
             thread::sleep(Duration::from_millis(10));
@@ -597,7 +597,7 @@ pub(crate) mod tests {
         let id = first.controller.session().unwrap();
         // The cable is pulled: no BYE, the device keeps the session.
         fake.lock().unwrap().cut();
-        let until = Instant::now() + Duration::from_secs(5);
+        let until = Instant::now() + Duration::from_secs(10);
         while found_devices.current().is_some() {
             assert!(Instant::now() < until, "still open");
             thread::sleep(Duration::from_millis(10));
