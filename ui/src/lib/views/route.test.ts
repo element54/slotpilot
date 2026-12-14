@@ -385,7 +385,17 @@ describe('presets', () => {
 });
 
 describe('showsTrackLogo', () => {
-  it('holds for the designs with room for it in their header', () => {
-    expect(designs.filter(showsTrackLogo)).toEqual(['tv', 'tower', 'sport', 'chrono', 'vintage']);
+  it('holds without a winner screen for the designs with room for it in their header', () => {
+    expect(designs.filter((design) => showsTrackLogo(design, false))).toEqual([
+      'tv',
+      'tower',
+      'sport',
+      'chrono',
+      'vintage',
+    ]);
+  });
+
+  it('holds with a winner screen for every design it covers, so all but the chaos button', () => {
+    expect(designs.filter((design) => !showsTrackLogo(design, true))).toEqual(['chaos']);
   });
 });

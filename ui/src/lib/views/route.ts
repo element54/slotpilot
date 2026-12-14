@@ -38,13 +38,14 @@ export function showsLanes(design: Design): boolean {
   return design !== 'chaos';
 }
 
-/** The designs whose header shows the track's logo, if it has one; over
- * them the winner screen shows it too. */
+/** The designs whose header shows the track's logo, if it has one. The
+ * winner screen shows it over every design. */
 const withTrackLogo: readonly Design[] = ['tv', 'tower', 'sport', 'chrono', 'vintage'];
 
-/** Whether a design shows the track's logo, so it can be switched off. */
-export function showsTrackLogo(design: Design): boolean {
-  return withTrackLogo.includes(design);
+/** Whether a display shows the track's logo anywhere, in the design's header
+ * or on its winner screen, so it can be switched off. */
+export function showsTrackLogo(design: Design, winner: boolean): boolean {
+  return withTrackLogo.includes(design) || (winner && showsLanes(design));
 }
 
 /** The most lanes a track can have. */

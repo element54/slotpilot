@@ -34,13 +34,7 @@
   import type { Theme } from '../lib/theme';
   import { appendLog, isForLanes, startsAnew, type LogEntry } from '../lib/views/events';
   import { PHONE_LANES_KEY, phoneButtons, phoneLanes, rememberedLanes } from '../lib/views/phone';
-  import {
-    showsTrackLogo,
-    toggleLane,
-    viewUrl,
-    type Design,
-    type ViewSettings,
-  } from '../lib/views/route';
+  import { toggleLane, viewUrl, type Design, type ViewSettings } from '../lib/views/route';
   import { eventClip } from '../lib/views/signals';
   import { spokenKinds } from '../lib/views/say';
   import { supersedes } from '../lib/views/supersede';
@@ -91,9 +85,7 @@
   const chaos = $derived(settings.design === 'chaos');
 
   /** Where the logo of the track is served, if this display shows it. */
-  const trackLogo = $derived(
-    settings.trackLogo && showsTrackLogo(settings.design) ? (snapshot?.track.logo ?? null) : null,
-  );
+  const trackLogo = $derived(settings.trackLogo ? (snapshot?.track.logo ?? null) : null);
 
   // The phone shows the lanes of the link, else those the driver chose on
   // this phone before; with neither, it asks.

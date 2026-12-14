@@ -284,7 +284,7 @@
       <input type="checkbox" bind:checked={startLights} />
       {t('view.start_lights')}
     </label>
-    {#if showsTrackLogo(design)}
+    {#if showsTrackLogo(design, winner)}
       <label class="check">
         <input type="checkbox" bind:checked={trackLogo} />
         {t('view.track_logo')}
