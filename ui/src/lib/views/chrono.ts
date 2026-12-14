@@ -75,11 +75,17 @@ function drives(snapshot: Snapshot, standing: Standing): boolean {
   return snapshot.kind !== 'qualifying' || snapshot.qualifying.run.includes(standing.lane);
 }
 
+/** Snapshots come ten times a second while a run is live: after a longer
+ * gap the connection was lost or stalled. */
+const GAP_MS = 1_000;
+
 /** The lap under way on each lane, timed in the browser. */
 export class RunningLaps {
   #lanes = new Map<number, Lap>();
   /** The heat the laps are of, in a race in heats. */
   #heat: number | null = null;
+  /** When the last snapshot came, if the run was live then. */
+  #live: number | null = null;
 
   /** Takes in `snapshot`, received at `now` on this browser's clock (ms). */
   observe(snapshot: Snapshot, now: number) {
@@ -92,8 +98,10 @@ export class RunningLaps {
         heat === snapshot.meeting?.current_heat);
     if (waiting || heat !== this.#heat) this.#lanes.clear();
     this.#heat = heat;
-    if (waiting) return;
     const live = snapshot.state === 'running';
+    const gap = this.#live !== null && now - this.#live > GAP_MS;
+    this.#live = live ? now : null;
+    if (waiting) return;
     for (const standing of snapshot.standings) {
       if (!drives(snapshot, standing)) {
         this.#lanes.delete(standing.lane);
@@ -101,7 +109,9 @@ export class RunningLaps {
       }
       const before = this.#lanes.get(standing.lane);
       const since = live ? now : null;
-      if (before === undefined || standing.laps < before.laps) {
+      // A pass during a gap was not seen when it happened.
+      const unseen = gap && before !== undefined && standing.laps > before.laps;
+      if (before === undefined || standing.laps < before.laps || unseen) {
         // Every lap so far is known: the lap under way began after them.
         const known = standing.recent_laps_ms.length === standing.laps;
         const driven = standing.recent_laps_ms.reduce((sum, lap) => sum + lap, 0);

@@ -100,6 +100,19 @@ describe('RunningLaps', () => {
     expect(laps.running(0, 100)).toBeNull();
   });
 
+  it('does not time a lap from the end of a gap in which it began', () => {
+    const laps = new RunningLaps();
+    laps.observe(snapshot('running', 10_000, [standing(0, 1, [4_000])]), 0);
+    laps.observe(snapshot('running', 20_000, [standing(0, 2, [4_000, 8_000])]), 10_000);
+    expect(laps.running(0, 10_500)).toBe(8_500);
+    const recent = [4_000, 4_000, 4_000, 4_000, 4_000, 4_000];
+    laps.observe(snapshot('running', 60_000, [standing(0, 9, recent)]), 50_000);
+    expect(laps.running(0, 50_100)).toBeNull();
+    // The next lap it sees from its start.
+    laps.observe(snapshot('running', 60_500, [standing(0, 10, recent)]), 50_500);
+    expect(laps.running(0, 51_000)).toBe(500);
+  });
+
   it('stands still during a pause', () => {
     const laps = new RunningLaps();
     laps.observe(snapshot('running', 3_000, [standing(0, 0)]), 0);
