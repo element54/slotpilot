@@ -18,6 +18,7 @@
   import { gridColumns, hasBothPictures } from '../lib/views/layout';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
   import { fastestLap, raceGapText, viewRows } from '../lib/views/standings';
+  import FinishMark from './FinishMark.svelte';
 
   let { snapshot, lanes, speed, log, trackLogo = null, t }: LogViewProps = $props();
 
@@ -74,6 +75,7 @@
       {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
       <div class="slot">
         <section class="card" class:pictured style:--lane-color={info.color}>
+          {#if entry?.finished}<div class="finish"><FinishMark {t} /></div>{/if}
           <div class="top">
             <div class="who">
               {#if info.driver?.photo || info.car?.photo}
@@ -93,7 +95,6 @@
                 </div>
                 <div class="name">{laneLabel(snapshot.track.lanes, lane, t)}</div>
                 <div class="car">
-                  {#if entry?.finished}<span class="finished">{t('standing.finished')}</span>{/if}
                   {info.car?.name ?? ' '}
                 </div>
               </div>
@@ -226,17 +227,25 @@
     /* One pixel of a lane card in the draft: 748 wide, but its content
        needs only about 640; the height leaves out the tank gauge, which
        needs data the service does not send yet. */
-    --u: min(100cqw / 640, 100cqh / 470);
+    --u: min(100cqw / 640, 100cqh / 490);
+    position: relative;
     height: 100%;
     box-sizing: border-box;
     overflow: hidden;
     background: var(--surface);
     border-radius: calc(20 * var(--u));
     border-top: calc(10 * var(--u)) solid var(--lane-color);
-    padding: calc(32 * var(--u)) calc(36 * var(--u));
+    /* At the top with room for the finish mark. */
+    padding: calc(52 * var(--u)) calc(36 * var(--u)) calc(32 * var(--u));
     display: flex;
     flex-direction: column;
     gap: calc(24 * var(--u));
+  }
+
+  .finish {
+    position: absolute;
+    inset: 0 0 auto;
+    --finish-size: calc(32 * var(--u));
   }
 
   .top {
@@ -279,7 +288,7 @@
      it, and the card counts as that much higher. */
   @container (max-aspect-ratio: 8 / 5) {
     .card.pictured {
-      --u: min(100cqw / 640, 100cqh / 590);
+      --u: min(100cqw / 640, 100cqh / 610);
     }
 
     .pictured .who {
@@ -318,15 +327,6 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .finished {
-    margin-right: calc(8 * var(--u));
-    padding: calc(2 * var(--u)) calc(10 * var(--u));
-    border-radius: 999px;
-    background: var(--running-bg);
-    color: var(--running-fg);
-    font-weight: 600;
   }
 
   .position {

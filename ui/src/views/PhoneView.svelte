@@ -17,6 +17,7 @@
   import { fuelWarningKey, fuelWarnings } from '../lib/views/phone';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
   import { viewRows } from '../lib/views/standings';
+  import FinishMark from './FinishMark.svelte';
 
   let {
     snapshot,
@@ -68,6 +69,7 @@
     {@const info = snapshot.track.lanes[entry.lane]}
     {@const speeds = lapSpeeds(snapshot, entry.lane, entry, speed)}
     <section class="card" style:--lane-color={info?.color}>
+      {#if entry.finished}<div class="finish"><FinishMark {t} /></div>{/if}
       <div class="top">
         <div class="position mono">{ranked ? `P${entry.position}` : entry.lane + 1}</div>
         <div class="who">
@@ -76,13 +78,11 @@
             {[
               // The name is the lane's own when nobody drives on it.
               info?.driver ? laneNumber(t, entry.lane + 1) : null,
-              entry.finished
-                ? t('standing.finished')
-                : ranked && isRace(snapshot.kind)
-                  ? entry.position === 1
-                    ? t('view.leads')
-                    : gapLabel(entry.gap, t) || '–'
-                  : null,
+              ranked && isRace(snapshot.kind)
+                ? entry.position === 1
+                  ? t('view.leads')
+                  : gapLabel(entry.gap, t) || '–'
+                : null,
               entry.penalty_ms > 0
                 ? t('standing.penalty', { time: formatLapTime(entry.penalty_ms) })
                 : null,
@@ -213,13 +213,24 @@
   }
 
   .card {
+    position: relative;
+    overflow: hidden;
+    flex: none;
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 16px;
+    /* At the top with room for the finish mark. */
+    padding: 36px 16px 16px;
     border-radius: 16px;
     background: var(--surface);
     box-shadow: inset 0 6px 0 var(--lane-color, var(--border));
+  }
+
+  .finish {
+    position: absolute;
+    /* Below the stripe in the lane's colour. */
+    inset: 6px 0 auto;
+    --finish-size: 20px;
   }
 
   .top {

@@ -31,6 +31,7 @@
   } from '../lib/views/sport';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
   import { fastestLap, raceGapText, viewRows } from '../lib/views/standings';
+  import FinishMark from './FinishMark.svelte';
 
   let { snapshot, lanes, speed, trackLogo = null, t }: ViewProps = $props();
 
@@ -97,6 +98,7 @@
       {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
       <div class="slot">
         <section class="card" style:--lane-color={info.color}>
+          {#if entry?.finished}<div class="finish"><FinishMark {t} /></div>{/if}
           <div class="top">
             <div class="who">
               <span class="swatch"></span>
@@ -241,18 +243,25 @@
 
   .card {
     /* One pixel of a lane card in the draft: 748 wide, its content about
-       580 high. */
-    --u: min(100cqw / 748, 100cqh / 580);
+       580 high, and the room for the finish mark at the top. */
+    --u: min(100cqw / 748, 100cqh / 604);
+    position: relative;
     height: 100%;
     box-sizing: border-box;
     overflow: hidden;
     background: var(--surface);
     border-radius: calc(24 * var(--u));
-    padding: calc(24 * var(--u)) calc(28 * var(--u));
+    padding: calc(48 * var(--u)) calc(28 * var(--u)) calc(24 * var(--u));
     display: flex;
     flex-direction: column;
     justify-content: center;
     gap: calc(12 * var(--u));
+  }
+
+  .finish {
+    position: absolute;
+    inset: 0 0 auto;
+    --finish-size: calc(30 * var(--u));
   }
 
   /* A wide card keeps the draft's proportions, centred. */
@@ -516,9 +525,9 @@
      the corners its round shape leaves free. */
   @container (max-aspect-ratio: 129/100) {
     .card {
-      /* The draft: 560 × 580. */
-      --u: min(100cqw / 560, 100cqh / 580);
-      padding: calc(16 * var(--u)) calc(20 * var(--u));
+      /* The draft: 560 × 580, and the finish mark. */
+      --u: min(100cqw / 560, 100cqh / 612);
+      padding: calc(48 * var(--u)) calc(20 * var(--u)) calc(16 * var(--u));
       gap: 0;
     }
 
@@ -589,8 +598,8 @@
   /* Higher than wide: in a row below the dial. */
   @container (max-aspect-ratio: 74/100) {
     .card {
-      /* The draft: 516 × 760. */
-      --u: min(100cqw / 516, 100cqh / 760);
+      /* The draft: 516 × 760, and the finish mark. */
+      --u: min(100cqw / 516, 100cqh / 792);
     }
 
     .top,

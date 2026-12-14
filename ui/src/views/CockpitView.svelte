@@ -9,6 +9,7 @@
   import { cockpitGrid, lapDelta, lapTarget, recentLaps, trackState } from '../lib/views/cockpit';
   import { fastestLap, viewRows } from '../lib/views/standings';
   import DriverCards from './DriverCards.svelte';
+  import FinishMark from './FinishMark.svelte';
   import LapCompare from './LapCompare.svelte';
 
   let { snapshot, lanes, speed, t }: ViewProps = $props();
@@ -46,6 +47,9 @@
 
         <div class="body">
           <div class="driver-card main">
+            {#if entry?.finished}
+              <div class="finish"><FinishMark position={ranked ? entry.position : null} {t} /></div>
+            {/if}
             <div class="driver-card-label">{t('view.last_lap')}</div>
             <div class="last mono">{formatLapTime(entry?.last_lap_ms ?? null)}</div>
             <div class="compare">
@@ -176,9 +180,18 @@
   }
 
   .main {
+    position: relative;
+    overflow: hidden;
     padding: calc(32 * var(--u));
     justify-content: center;
     gap: calc(8 * var(--u));
+  }
+
+  /* In the room above the last lap. */
+  .finish {
+    position: absolute;
+    inset: 0 0 auto;
+    --finish-size: calc(52 * var(--u));
   }
 
   .main .driver-card-label {

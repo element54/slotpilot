@@ -22,6 +22,8 @@ export interface ViewRow {
   laps: number;
   last_lap_ms: number | null;
   best_lap_ms: number | null;
+  /** The driver has reached the finish, so the view shows the finish mark;
+   * never one disqualified. */
   finished: boolean;
   /** Gap to the race leader; races only. */
   gap: Gap | null;
@@ -94,7 +96,7 @@ export function viewRows(
       laps: standing.laps,
       last_lap_ms: standing.last_lap_ms,
       best_lap_ms: standing.best_lap_ms,
-      finished: standing.finished,
+      finished: standing.finished && !standing.disqualified,
       gap: race ? standing.gap : null,
       interval: race && above !== null ? gapBetween(above, standing) : null,
       fastest: fastest !== null && standing.best_lap_ms === fastest.ms,

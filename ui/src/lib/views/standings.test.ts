@@ -139,6 +139,17 @@ describe('viewRows', () => {
     expect(rows.every((row) => row.gap === null && row.interval === null)).toBe(true);
   });
 
+  it('marks who has finished in any kind of run, but nobody disqualified', () => {
+    const done = [
+      standing(1, 10, { finished: true }),
+      standing(0, 9),
+      standing(2, 10, { finished: true, disqualified: true }),
+    ];
+    for (const kind of ['practice', 'qualifying', 'race', 'mini'] as const) {
+      expect(viewRows(done, null, kind).map((row) => row.finished)).toEqual([true, false, false]);
+    }
+  });
+
   it('carries the tank in races and practice, the penalty in a race', () => {
     const fuel = {
       percent: 40,

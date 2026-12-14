@@ -11,6 +11,7 @@
   import { laneColumns } from '../lib/views/layout';
   import { fastestLap, viewRows } from '../lib/views/standings';
   import DriverCards from './DriverCards.svelte';
+  import FinishMark from './FinishMark.svelte';
   import LapCompare from './LapCompare.svelte';
 
   let { snapshot, lanes, speed, t }: ViewProps = $props();
@@ -70,6 +71,10 @@
               </div>
             {/each}
           </div>
+
+          {#if entry?.finished}
+            <div class="finish"><FinishMark position={ranked ? entry.position : null} {t} /></div>
+          {/if}
 
           <DriverCards {snapshot} {lane} {entry} {speed} {t} pair />
         </section>
@@ -219,10 +224,26 @@
     flex: 1;
     min-height: calc(120 * var(--u));
     overflow: hidden;
-    gap: calc(4 * var(--u));
+    /* A lap without room wraps out of sight instead of showing in half. */
+    flex-wrap: wrap;
+    gap: calc(4 * var(--u)) calc(60 * var(--u));
+  }
+
+  /* Takes its room from the oldest laps above it, so nothing moves. */
+  .finish {
+    flex: none;
+    border-radius: calc(16 * var(--u));
+    overflow: hidden;
+    --finish-size: calc(40 * var(--u));
+  }
+
+  .laps:has(+ .finish) {
+    min-height: calc(90 * var(--u));
   }
 
   .recent {
+    box-sizing: border-box;
+    width: 100%;
     display: flex;
     justify-content: space-between;
     align-items: baseline;

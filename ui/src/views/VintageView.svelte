@@ -17,6 +17,7 @@
   import { lapDigits } from '../lib/views/sport';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
   import { fastestLap, raceGapText, viewRows } from '../lib/views/standings';
+  import FinishMark from './FinishMark.svelte';
   import {
     METER_END,
     clockFace,
@@ -100,6 +101,9 @@
         {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
         <div class="slot">
           <section class="lane-panel" style:--lane-color={info?.color}>
+            {#if entry?.finished}
+              <div class="finish"><FinishMark position={ranked ? entry.position : null} {t} /></div>
+            {/if}
             <div class="who">
               <div class="lane">{laneNumber(t, lane + 1)}</div>
               <div class="name">{laneLabel(snapshot.track.lanes, lane, t)}</div>
@@ -312,6 +316,7 @@
   .lane-panel {
     /* One pixel of a lane panel in the draft: 1176 × 363. */
     --u: min(100cqw / 1176, 100cqh / 363);
+    position: relative;
     height: 100%;
     box-sizing: border-box;
     display: flex;
@@ -322,6 +327,16 @@
     border-radius: calc(16 * var(--u));
     background: var(--vintage-panel);
     overflow: hidden;
+  }
+
+  /* In the room above the meters. */
+  .finish {
+    position: absolute;
+    inset: 0 0 auto;
+    border-bottom: calc(3 * var(--u)) solid var(--vintage-brass);
+    --finish-size: calc(32 * var(--u));
+    --finish-bg: var(--vintage-board);
+    --finish-fg: var(--vintage-board-fg);
   }
 
   .who {

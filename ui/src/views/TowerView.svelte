@@ -17,6 +17,7 @@
   import { denseRows } from '../lib/views/layout';
   import { formatSpeed, lapSpeeds, showsSpeed } from '../lib/views/speed';
   import { fastestLap, viewRows } from '../lib/views/standings';
+  import FinishMark from './FinishMark.svelte';
 
   let { snapshot, lanes, speed, log, trackLogo = null, t }: LogViewProps = $props();
 
@@ -26,6 +27,7 @@
   const race = $derived(isRace(snapshot.kind));
   const ranked = $derived(snapshot.state !== 'setup');
   const withFuel = $derived(usesFuel(snapshot.kind) && snapshot.fuel);
+  const dense = $derived(denseRows(rows.length));
   const withSpeed = $derived(showsSpeed(snapshot, lanes, speed));
   /** The widths of the columns shown, in draft pixels; the driver's name
    * takes the rest. With speeds, the others give way a little, so that the
@@ -86,7 +88,7 @@
       {#if withFuel}<span>{t('column.fuel')}</span>{/if}
     </div>
 
-    <div class="rows" class:dense={denseRows(rows.length)}>
+    <div class="rows" class:dense>
       {#each rows as entry (entry.lane)}
         {@const info = snapshot.track.lanes[entry.lane]}
         {@const speeds = lapSpeeds(snapshot, entry.lane, entry, speed)}
@@ -94,8 +96,10 @@
           <span class="position mono">{ranked ? entry.position : ''}</span>
           <span class="badge" style:--lane-color={info?.color}>{entry.lane + 1}</span>
           <span class="name">
-            {laneLabel(snapshot.track.lanes, entry.lane, t)}
-            {#if entry.finished}<span class="finished">{t('standing.finished')}</span>{/if}
+            <span class="label">{laneLabel(snapshot.track.lanes, entry.lane, t)}</span>
+            {#if entry.finished && dense && !withFuel}
+              <span class="mark"><FinishMark {t} /></span>
+            {/if}
           </span>
           <span class="mono">{entry.laps}</span>
           <span
@@ -137,8 +141,15 @@
           {/if}
           {#if withFuel}
             <span class="tank">
-              {#if entry.fuel}<FuelBar fuel={entry.fuel} {t} />{/if}
+              {#if entry.finished && dense}
+                <FinishMark {t} />
+              {:else if entry.fuel}
+                <FuelBar fuel={entry.fuel} {t} />
+              {/if}
             </span>
+          {/if}
+          {#if entry.finished && !dense}
+            <div class="finish"><FinishMark {t} /></div>
           {/if}
         </div>
       {/each}
@@ -294,15 +305,31 @@
   }
 
   .rows .row {
-    flex: 0 1 calc(72 * var(--v));
+    position: relative;
+    flex: 0 1 calc(84 * var(--v));
     min-height: calc(40 * var(--v));
+    /* The values a little above the middle: room for the finish mark. */
+    box-sizing: border-box;
+    padding-bottom: calc(10 * var(--v));
     background: var(--surface);
     border-radius: calc(10 * var(--v));
     font-size: calc(20 * var(--v));
   }
 
+  /* Along the bottom of the row, from the name to the best lap: nothing
+     stands there, whatever the width of the columns. */
+  .finish {
+    position: absolute;
+    grid-column: 3 / 7;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    --finish-size: calc(18 * var(--v));
+  }
+
   /* Up to 16 rows: narrower gaps, rows that may shrink further and
-     smaller text. */
+     smaller text. They have no room below the values: the finish mark
+     takes the tank's place, else stands beside the name. */
   .rows.dense {
     gap: calc(4 * var(--v));
   }
@@ -310,6 +337,8 @@
   .rows.dense .row {
     flex-basis: calc(40 * var(--v));
     min-height: calc(24 * var(--v));
+    padding-bottom: 0;
+    --finish-size: calc(13 * var(--v));
     border-radius: calc(6 * var(--v));
     font-size: calc(15 * var(--v));
   }
@@ -342,19 +371,21 @@
   }
 
   .name {
+    display: flex;
+    align-items: center;
+    gap: calc(8 * var(--v));
+    min-width: 0;
     font-weight: 600;
+  }
+
+  .mark {
+    flex: none;
+  }
+
+  .label {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .finished {
-    margin-left: calc(8 * var(--v));
-    padding: calc(2 * var(--v)) calc(10 * var(--v));
-    border-radius: 999px;
-    font-size: calc(14 * var(--v));
-    background: var(--running-bg);
-    color: var(--running-fg);
   }
 
   .fastest {

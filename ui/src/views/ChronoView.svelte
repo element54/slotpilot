@@ -27,6 +27,7 @@
   import { gridColumns } from '../lib/views/layout';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
   import { fastestLap, viewRows } from '../lib/views/standings';
+  import FinishMark from './FinishMark.svelte';
 
   let { snapshot, lanes, speed, trackLogo = null, t }: ViewProps = $props();
 
@@ -108,7 +109,12 @@
             {/if}
           </span>
         </div>
-        <svg class="watch" viewBox="0 0 640 640" role="img" aria-label={t('chrono.running_lap')}>
+        <svg
+          class="watch"
+          viewBox="0 0 640 640"
+          role="img"
+          aria-label={entry?.finished ? t('standing.finished') : t('chrono.running_lap')}
+        >
           <circle class="bezel" cx={C} cy={C} r="314" />
           <circle class="face" cx={C} cy={C} r="296" />
           <path class="minor" d={minorTicks} />
@@ -180,6 +186,13 @@
           />
           <circle class="hub" cx={C} cy={C} r="14" />
           <circle class="pin" cx={C} cy={C} r="5" />
+
+          {#if entry?.finished}
+            <!-- Over the middle of the hands, whose tips stay in view. -->
+            <foreignObject class="finish" x={C - 185} y="164" width="370" height="60">
+              <FinishMark position={ranked ? entry.position : null} {t} />
+            </foreignObject>
+          {/if}
         </svg>
       </section>
     {/each}
@@ -405,6 +418,10 @@
 
   .hub {
     fill: var(--lane-color);
+  }
+
+  .finish {
+    --finish-size: 36px;
   }
 
   .pin {
