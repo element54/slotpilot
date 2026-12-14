@@ -89,6 +89,8 @@
 </div>
 
 <style>
+  /* The steps are gold, silver and bronze by place; the lane's colour is in
+     the stripe on top of them, round the pictures and behind its number. */
   .podium {
     flex: 1;
     min-height: 0;
@@ -110,6 +112,8 @@
     --height: calc(160 * var(--v));
     --digit: calc(90 * var(--v));
     --name: calc(44 * var(--v));
+    --medal: #c8824a;
+    --medal-light: #e8ad7c;
   }
 
   .place.step-1 {
@@ -119,12 +123,16 @@
     --height: calc(280 * var(--v));
     --digit: calc(150 * var(--v));
     --name: calc(60 * var(--v));
+    --medal: #e9b824;
+    --medal-light: #ffdf6b;
   }
 
   .place.step-2 {
     --avatar: calc(110 * var(--v));
     --height: calc(210 * var(--v));
     --digit: calc(110 * var(--v));
+    --medal: #b4bdc9;
+    --medal-light: #e4e9ef;
   }
 
   .avatar {
@@ -166,6 +174,16 @@
     text-align: center;
   }
 
+  .who .label {
+    display: inline-block;
+    margin-bottom: calc(4 * var(--v));
+    padding: calc(2 * var(--v)) calc(12 * var(--v));
+    border-radius: calc(8 * var(--v));
+    background: var(--lane-color);
+    color: var(--on-lane);
+    font-weight: 800;
+  }
+
   .name {
     font-size: var(--name);
     font-weight: 800;
@@ -189,10 +207,10 @@
     align-items: center;
     gap: calc(8 * var(--v));
     padding-top: calc(18 * var(--v));
-    background: var(--surface);
+    /* Dark on every metal, whatever the theme. */
+    color: #1c1505;
+    background: linear-gradient(170deg, var(--medal-light), var(--medal) 70%);
     border-radius: calc(20 * var(--v)) calc(20 * var(--v)) 0 0;
-    border: calc(3 * var(--v)) solid var(--card-border);
-    border-bottom: none;
     border-top: calc(10 * var(--v)) solid var(--lane-color);
   }
 
@@ -200,41 +218,35 @@
     font-size: var(--digit);
     font-weight: 800;
     line-height: 1;
-    padding: 0 calc(16 * var(--v));
-    border-radius: calc(10 * var(--v));
-    color: var(--digit-fg);
-    background: var(--digit-bg);
   }
 
   .best {
     font-size: calc(15 * var(--v));
-    color: var(--muted);
     text-transform: uppercase;
   }
 
   .best .mono {
     font-size: calc(20 * var(--v));
     font-weight: 700;
-    color: var(--fg);
     text-transform: none;
   }
 
   .best .mono.fastest {
-    color: var(--fastest);
+    color: #4c1d95;
   }
 
-  /* A step without a driver: no lane's colour. */
+  /* A step without a driver: no lane's colour and only a hint of the metal. */
   .empty {
-    --lane-color: color-mix(in srgb, var(--muted) 45%, var(--surface));
+    --lane-color: color-mix(in srgb, var(--medal) 60%, var(--surface));
   }
 
-  .empty .digit {
+  .empty .block {
     color: var(--muted);
-    background: none;
+    background: color-mix(in srgb, var(--medal) 28%, var(--surface));
   }
 
   .own .block {
-    background: var(--own);
+    outline: calc(5 * var(--v)) solid var(--accent);
   }
 
   /* Taller than wide (a phone). */
