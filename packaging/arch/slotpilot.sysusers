@@ -1,0 +1,3 @@
+# The user of the system service, with the group that opens serial ports.
+u slotpilot - "SlotPilot" /var/lib/slotpilot
+m slotpilot uucp

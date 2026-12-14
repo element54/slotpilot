@@ -1,0 +1,78 @@
+# Arch Linux packages of SlotPilot, built from the commit checked out in the
+# clone this file lies in (what is not committed is left out):
+#
+#   cd packaging/arch && makepkg -si
+#
+# slotpilot is the service with a systemd unit (not enabled),
+# slotpilot-desktop the tray with its menu entry.
+
+_repo=$(git -C "$startdir" rev-parse --show-toplevel)
+
+pkgbase=slotpilot
+pkgname=(slotpilot slotpilot-desktop)
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Race management for slot-car tracks'
+arch=(x86_64 aarch64)
+url='https://github.com/element54/slotpilot'
+license=(GPL-3.0-or-later)
+makedepends=(cargo git jq librsvg nodejs pnpm)
+# The C code in some crates does not link with makepkg's LTO.
+options=(!lto !debug)
+source=("slotpilot::git+file://$_repo#commit=$(git -C "$startdir" rev-parse HEAD)")
+sha256sums=(SKIP)
+
+# 1.2.3 for a release, 1.2.3dev202612141830.0123abc (older than 1.2.3) else.
+pkgver() {
+  cd slotpilot
+  local version
+  version=$(env -u GITHUB_REF_TYPE packaging/version.sh debian)
+  version=${version//\~/}
+  echo "${version//-/}"
+}
+
+prepare() {
+  cd slotpilot
+  cargo fetch --locked
+  pnpm --dir ui install --frozen-lockfile
+}
+
+build() {
+  cd slotpilot
+  pnpm --dir ui build
+  # The package's own folder, whatever the user's settings say.
+  export CARGO_TARGET_DIR=target CARGO_NET_OFFLINE=true
+  packaging/build.sh "$CARCH-unknown-linux-gnu"
+}
+
+_stage() { echo "dist/stage/$CARCH-unknown-linux-gnu"; }
+
+package_slotpilot() {
+  pkgdesc+=' (service)'
+  depends=(glibc gcc-libs)
+  optdepends=('espeak-ng: spoken announcements'
+    'bluez: track controllers over Bluetooth LE'
+    'slotpilot-desktop: start it from the desktop, in its tray')
+  backup=(etc/default/slotpilot)
+  install=slotpilot.install
+  cd slotpilot
+  packaging/linux/install.sh service "$(_stage)" "$pkgdir"
+  install -Dm644 packaging/arch/slotpilot.sysusers "$pkgdir/usr/lib/sysusers.d/slotpilot.conf"
+  # Arch has no group plugdev.
+  sed -i -e 's/GROUP="plugdev"/GROUP="slotpilot"/' \
+    -e 's/plugdev, which the system service is in/slotpilot, the system service/' \
+    "$pkgdir/usr/lib/udev/rules.d/70-slotpilot.rules"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/slotpilot/LICENSE"
+  ln -s ../../doc/slotpilot/third-party "$pkgdir/usr/share/licenses/slotpilot/third-party"
+}
+
+package_slotpilot-desktop() {
+  pkgdesc+=' (desktop tray)'
+  depends=("slotpilot=$pkgver-$pkgrel" glibc gcc-libs hicolor-icon-theme xdg-utils)
+  optdepends=('kdialog: questions during a race, on KDE Plasma'
+    'zenity: questions during a race, on other desktops'
+    'gnome-shell-extension-appindicator: the tray icon on GNOME')
+  cd slotpilot
+  packaging/linux/install.sh desktop "$(_stage)" "$pkgdir"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/slotpilot-desktop/LICENSE"
+}

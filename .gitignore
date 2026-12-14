@@ -10,3 +10,5 @@ node_modules/
 
 # Packages (packaging/)
 /dist/
+/packaging/arch/*/
+/packaging/arch/*.pkg.tar.*

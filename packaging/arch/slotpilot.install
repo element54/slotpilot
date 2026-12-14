@@ -1,0 +1,24 @@
+post_install() {
+  cat << 'EOF'
+On a machine without a desktop: systemctl enable --now slotpilot
+On a desktop install slotpilot-desktop and start SlotPilot from the menu.
+EOF
+}
+
+post_upgrade() {
+  # Never restarted here: it may be in the middle of a race.
+  if systemctl --quiet is-active slotpilot.service 2> /dev/null; then
+    echo 'SlotPilot goes on running as it is; the new version starts with the next'
+    echo 'restart, e.g. on its service page or with: systemctl restart slotpilot'
+  fi
+}
+
+pre_remove() {
+  systemctl --quiet disable --now slotpilot.service 2> /dev/null || true
+}
+
+post_remove() {
+  if [ -d /var/lib/slotpilot ]; then
+    echo "SlotPilot's data is still in /var/lib/slotpilot."
+  fi
+}
