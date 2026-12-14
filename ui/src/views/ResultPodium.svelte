@@ -1,6 +1,7 @@
 <script lang="ts">
   // Up to three drivers on a podium (second, first, third), with their
-  // photos and cars' images: on the winner screen and on the finish screen
+  // photos and cars' images; all three steps always stand, without a driver
+  // as an empty block with its number: on the winner screen and on the finish screen
   // of a heat.
   import Trophy from '@lucide/svelte/icons/trophy';
   import { formatLapTime } from '../lib/format';
@@ -35,48 +36,55 @@
 </script>
 
 <div class="podium">
-  {#each podiumSteps(podium) as { entry, step } (entry.position)}
-    <div
-      class="place step-{step}"
-      class:own={isOwnEntry(entry, lanes, trackLanes)}
-      style:--lane-color={entryColor(entry, trackLanes)}
-    >
-      {#if step === 1 && crown !== null}
-        <div class="crown"><Trophy aria-hidden="true" />{crown}</div>
-      {/if}
-      <div class="pictures">
-        {#if entry.driver?.photo}
-          <img class="avatar" src={entry.driver.photo} alt="" />
-        {:else if !entry.car?.photo}
-          <div class="avatar initials" aria-hidden="true">{initials(entryName(entry, t))}</div>
-        {/if}
-        {#if entry.car?.photo}
-          <img class="car-image" src={entry.car.photo} alt="" />
-        {/if}
+  {#each podiumSteps(podium) as { entry, step } (step)}
+    {#if entry === null}
+      <!-- Nobody stands here: only the step, which screen readers skip. -->
+      <div class="place step-{step} empty" aria-hidden="true">
+        <div class="block"><div class="digit mono">{step}</div></div>
       </div>
-      <div class="who">
-        {#if entry.lane !== null}
-          <div class="label">{laneNumber(t, entry.lane + 1)}</div>
+    {:else}
+      <div
+        class="place step-{step}"
+        class:own={isOwnEntry(entry, lanes, trackLanes)}
+        style:--lane-color={entryColor(entry, trackLanes)}
+      >
+        {#if step === 1 && crown !== null}
+          <div class="crown"><Trophy aria-hidden="true" />{crown}</div>
         {/if}
-        <div class="name">{entryName(entry, t)}</div>
-        <div class="result mono">{entryResult(entry, podium, t)}</div>
-      </div>
-      <div class="block">
-        <div class="digit mono">{entry.position}</div>
-        {#if qualifying}
-          {#if step !== 1}
-            <div class="best"><span class="mono">{gapText(entry, podium, t)}</span></div>
+        <div class="pictures">
+          {#if entry.driver?.photo}
+            <img class="avatar" src={entry.driver.photo} alt="" />
+          {:else if !entry.car?.photo}
+            <div class="avatar initials" aria-hidden="true">{initials(entryName(entry, t))}</div>
           {/if}
-        {:else}
-          <div class="best">
-            {t('view.best_lap')}
-            <span class="mono" class:fastest={fastest === entry}>
-              {formatLapTime(entry.best_lap_ms)}
-            </span>
-          </div>
-        {/if}
+          {#if entry.car?.photo}
+            <img class="car-image" src={entry.car.photo} alt="" />
+          {/if}
+        </div>
+        <div class="who">
+          {#if entry.lane !== null}
+            <div class="label">{laneNumber(t, entry.lane + 1)}</div>
+          {/if}
+          <div class="name">{entryName(entry, t)}</div>
+          <div class="result mono">{entryResult(entry, podium, t)}</div>
+        </div>
+        <div class="block">
+          <div class="digit mono">{entry.position}</div>
+          {#if qualifying}
+            {#if step !== 1}
+              <div class="best"><span class="mono">{gapText(entry, podium, t)}</span></div>
+            {/if}
+          {:else}
+            <div class="best">
+              {t('view.best_lap')}
+              <span class="mono" class:fastest={fastest === entry}>
+                {formatLapTime(entry.best_lap_ms)}
+              </span>
+            </div>
+          {/if}
+        </div>
       </div>
-    </div>
+    {/if}
   {/each}
 </div>
 
@@ -215,6 +223,16 @@
     color: var(--fastest);
   }
 
+  /* A step without a driver: no lane's colour. */
+  .empty {
+    --lane-color: color-mix(in srgb, var(--muted) 45%, var(--surface));
+  }
+
+  .empty .digit {
+    color: var(--muted);
+    background: none;
+  }
+
   .own .block {
     background: var(--own);
   }
@@ -224,6 +242,14 @@
     .podium {
       flex: none;
       padding-top: calc(48 * var(--v));
+    }
+
+    /* A third of a narrow screen: names take more lines, not cut. */
+    .name {
+      font-size: calc(0.7 * var(--name));
+      white-space: normal;
+      overflow-wrap: break-word;
+      text-wrap: balance;
     }
 
     /* No room side by side. */

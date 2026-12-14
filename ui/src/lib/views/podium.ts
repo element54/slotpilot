@@ -17,21 +17,17 @@ export function podiumLayout(podium: Podium): PodiumLayout {
   return podium.entries.length <= PODIUM_PLACES ? 'podium' : 'list';
 }
 
-/** A place on the podium: `step` 1 is the highest. */
+/** A place on the podium: `step` 1 is the highest; `entry` is `null` where
+ * nobody stands. */
 interface PodiumStep {
-  entry: PodiumEntry;
+  entry: PodiumEntry | null;
   step: 1 | 2 | 3;
 }
 
-/** The podium from left to right: second, first, third, as far as there
- * are drivers. */
+/** The podium from left to right: second, first, third; always all three,
+ * also with fewer drivers. */
 export function podiumSteps(podium: Podium): PodiumStep[] {
-  const [first, second, third] = podium.entries;
-  const steps: PodiumStep[] = [];
-  if (second) steps.push({ entry: second, step: 2 });
-  if (first) steps.push({ entry: first, step: 1 });
-  if (third) steps.push({ entry: third, step: 3 });
-  return steps;
+  return ([2, 1, 3] as const).map((step) => ({ entry: podium.entries[step - 1] ?? null, step }));
 }
 
 /** What `entry` is called: its team, else its driver, else its lane. */

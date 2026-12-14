@@ -51,16 +51,29 @@ describe('podiumLayout', () => {
 describe('podiumSteps', () => {
   it('stands second, first and third from left to right', () => {
     const steps = podiumSteps(podium([entry(1), entry(2), entry(3)]));
-    expect(steps.map((s) => [s.entry.position, s.step])).toEqual([
+    expect(steps.map((s) => [s.entry?.position, s.step])).toEqual([
       [2, 2],
       [1, 1],
       [3, 3],
     ]);
   });
 
-  it('leaves out the steps nobody stands on', () => {
-    expect(podiumSteps(podium([entry(1)])).map((s) => s.step)).toEqual([1]);
-    expect(podiumSteps(podium([entry(1), entry(2)])).map((s) => s.step)).toEqual([2, 1]);
+  it('keeps the steps nobody stands on, empty', () => {
+    const places = (count: number) =>
+      podiumSteps(podium([1, 2, 3].slice(0, count).map((position) => entry(position)))).map((s) => [
+        s.step,
+        s.entry?.position ?? null,
+      ]);
+    expect(places(2)).toEqual([
+      [2, 2],
+      [1, 1],
+      [3, null],
+    ]);
+    expect(places(1)).toEqual([
+      [2, null],
+      [1, 1],
+      [3, null],
+    ]);
   });
 });
 

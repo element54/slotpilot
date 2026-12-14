@@ -298,10 +298,6 @@
       flex: none;
     }
 
-    .heat :global(.podium .name) {
-      font-size: calc(0.7 * var(--name));
-    }
-
     .rows .row {
       height: auto;
       min-height: calc(56 * var(--v));
