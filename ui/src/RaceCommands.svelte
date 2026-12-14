@@ -74,10 +74,10 @@
     justify-content: center;
     gap: 4px;
     min-height: 64px;
-    min-width: 140px;
+    min-width: 120px;
     font-size: var(--text-2xl);
     font-weight: 700;
-    padding: 12px 28px;
+    padding: 12px 20px;
     border-radius: 14px;
   }
 
@@ -99,5 +99,25 @@
     background: var(--accent);
     color: var(--accent-fg);
     border-color: var(--accent);
+  }
+
+  /* On a phone two beside each other, so they leave room for the rest;
+     there are no keys to press. */
+  @media (max-width: 640px) {
+    .commands {
+      gap: 8px;
+    }
+
+    .command {
+      flex: 1 1 auto;
+      min-height: 48px;
+      min-width: 0;
+      padding: 8px 10px;
+      font-size: var(--text-lg);
+    }
+
+    .keys {
+      display: none;
+    }
   }
 </style>

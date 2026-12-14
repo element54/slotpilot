@@ -380,6 +380,10 @@
     return t(driving ? 'qualifying.now' : 'qualifying.next', { names });
   }
 
+  /** Whether the bar with the command buttons shows, on the race page for
+   * race control; it takes the state and the race clock from the header. */
+  const controls = $derived(page === 'race' && snapshot !== null && can(role, 'control_race'));
+
   const simKeys = new SimKeys();
   const send = (message: ClientMessage) => connection.send(message);
 
@@ -437,6 +441,21 @@
   onblur={() => simKeys.releaseAll().forEach((message) => connection.send(message))}
 />
 
+{#snippet state(current: Snapshot)}
+  {@const badge = stateBadge(current.state, devicesAbsent)}
+  <div
+    class="state-badge"
+    class:running={badge.look === 'running'}
+    class:paused={badge.look === 'paused'}
+  >
+    {t(badge.key)}
+  </div>
+{/snippet}
+
+{#snippet clock(current: Snapshot)}
+  <div class="clock">{formatRaceClock(current.elapsed_ms)}</div>
+{/snippet}
+
 <div class="shell" class:menu-open={menuOpen}>
   {#if menuOpen}
     <SideMenu
@@ -474,14 +493,7 @@
         <div class="mode">
           {snapshot.track.name} · {sessionTitle(snapshot, t)}
         </div>
-        {@const badge = stateBadge(snapshot.state, devicesAbsent)}
-        <div
-          class="state-badge"
-          class:running={badge.look === 'running'}
-          class:paused={badge.look === 'paused'}
-        >
-          {t(badge.key)}
-        </div>
+        {#if !controls}{@render state(snapshot)}{/if}
         {#if can(role, 'control_race') && snapshot.track.power_relays && connected(controller)}
           <div class="power" class:power-on={snapshot.track_power}>
             <span class="power-dot" aria-hidden="true"></span>
@@ -505,9 +517,28 @@
             {/each}
           </div>
         {/if}
-        <div class="clock">{formatRaceClock(snapshot.elapsed_ms)}</div>
+        {#if !controls}{@render clock(snapshot)}{/if}
       {/if}
     </header>
+
+    {#if controls && snapshot}
+      <nav class="controls" aria-label={t('role.race_control')}>
+        <div class="now">
+          {@render state(snapshot)}
+          {@render clock(snapshot)}
+        </div>
+        <RaceCommands {snapshot} {devices} {send} {t}>
+          <button
+            class="shortcuts-button"
+            title={t('shortcuts.title')}
+            aria-label={t('shortcuts.title')}
+            onclick={() => help?.showModal()}
+          >
+            ?
+          </button>
+        </RaceCommands>
+      </nav>
+    {/if}
 
     {#if !connection.connected}
       <p class="notice">{t('connection.lost')}</p>
@@ -867,19 +898,6 @@
         </table>
 
         {#if can(role, 'control_race')}
-          <nav class="controls">
-            <RaceCommands {snapshot} {devices} {send} {t}>
-              <button
-                class="shortcuts-button"
-                title={t('shortcuts.title')}
-                aria-label={t('shortcuts.title')}
-                onclick={() => help?.showModal()}
-              >
-                ?
-              </button>
-            </RaceCommands>
-          </nav>
-
           <dialog class="shortcuts" bind:this={help} aria-labelledby="shortcuts-title">
             <h2 id="shortcuts-title">{t('shortcuts.title')}</h2>
             <dl>
@@ -1222,13 +1240,43 @@
     border-radius: 999px;
   }
 
-  /* Always in reach at the bottom of the window. */
+  /* Always in reach at the top of the window, however long the page. */
   .controls {
     position: sticky;
-    bottom: 0;
-    z-index: 1;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 24px;
     padding: 12px 0;
     background: var(--bg);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .now {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .controls > :global(.commands) {
+    flex: 1 1 auto;
+  }
+
+  @media (max-width: 640px) {
+    .controls {
+      gap: 8px;
+      padding: 8px 0;
+    }
+
+    .controls .clock {
+      font-size: 28px;
+    }
+
+    .controls .shortcuts-button {
+      display: none;
+    }
   }
 
   .shortcuts-button {
