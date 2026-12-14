@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use std::time::Duration;
 
 use crate::correction::{Correction, CorrectionError, CorrectionId, CorrectionRecord};
-use crate::fuel::FuelGauge;
+use crate::fuel::{FULL_TANK, FuelGauge, Tank};
 use crate::heats::{GroupSeeding, LaneRotation, Seat, group_heats, rotation_heats};
 use crate::lap::Rejection;
 use crate::penalty::{Penalty, PenaltyError, PenaltyId, PenaltyRecord};
@@ -199,6 +199,13 @@ pub struct MeetingStanding {
 /// then whoever completed their last lap first. In the heats-and-final
 /// format, the final is planned when the last heat is over: the best of the
 /// heats in that order, the best on the first lane.
+///
+/// With fuel, a tank belongs to its driver, not to the lane: unless the
+/// rules say otherwise ([`FuelRules::carry_between_heats`]), each driver
+/// starts a heat with what they had left at the end of their last one, or
+/// at its finish. Every heat of the final starts with full tanks.
+///
+/// [`FuelRules::carry_between_heats`]: crate::fuel::FuelRules::carry_between_heats
 #[derive(Debug, Clone)]
 pub struct Meeting {
     track: TrackSettings,
@@ -357,8 +364,49 @@ impl Meeting {
                 .map(|seat| self.track.lanes[seat.lane])
                 .collect(),
         };
-        self.current = Some(Race::start(track, self.rules.race.clone(), at));
+        let fuel = self.fuel_left_for(self.next_heat);
+        let rules = self.rules.race.clone();
+        self.current = Some(Race::start_with_fuel(track, rules, at, &fuel));
         Ok(())
+    }
+
+    /// The fuel (percent) each driver of heat `heat` starts it with, seat
+    /// by seat: what they had left after their last heat before it, else a
+    /// full tank. The final always starts with full tanks.
+    fn fuel_left_for(&self, heat: usize) -> Vec<f64> {
+        let carries = self
+            .rules
+            .race
+            .fuel
+            .as_ref()
+            .is_some_and(|fuel| fuel.carry_between_heats)
+            && self.heats[heat].round == Round::Heats;
+        self.heats[heat]
+            .seats
+            .iter()
+            .map(|seat| {
+                (0..heat)
+                    .rev()
+                    .filter(|_| carries)
+                    .find_map(|index| {
+                        let of = |s: &Seat| s.participant == seat.participant;
+                        let before = self.heats[index].seats.iter().position(of)?;
+                        self.races[index].as_ref()?.fuel_left(before)
+                    })
+                    .unwrap_or(FULL_TANK)
+            })
+            .collect()
+    }
+
+    /// The tank the driver on track lane `lane` starts heat `heat` with,
+    /// as far as the heats before it are driven; `None` without fuel or if
+    /// nobody drives there.
+    pub fn fuel_at_start(&self, heat: usize, lane: usize) -> Option<FuelGauge> {
+        let rules = self.rules.race.fuel.clone()?;
+        let seats = &self.heats.get(heat)?.seats;
+        let seat = seats.iter().position(|seat| seat.lane == lane)?;
+        let level = self.fuel_left_for(heat)[seat];
+        Some(Tank::filled_to(rules, level).gauge(Timestamp::from_millis(0)))
     }
 
     /// Pauses the heat under way at `at`, e.g. for chaos.
@@ -1525,6 +1573,7 @@ mod tests {
             refuelling: crate::fuel::Refuelling::Rate { per_second: 10.0 },
             delay: ms(0),
             empty_tank: crate::fuel::EmptyTank::LapsDoNotCount,
+            carry_between_heats: true,
         });
         // Driven on track lanes 1 and 2 (counting from 0).
         let mut meeting = Meeting::new(track, rules, vec![1, 2], vec![A, B]).unwrap();
@@ -1541,5 +1590,165 @@ mod tests {
         meeting.bar_refuel(2, t(9_000));
         meeting.enter_refuel_point(2, t(10_000));
         assert_eq!(meeting.fuel(2, t(12_000)).unwrap().level, 80.0);
+    }
+
+    // Fuel taken from one heat to the next.
+
+    /// Rules with fuel: 10 % a lap, refuelling at once by 10 % a second.
+    fn fuel_rules(laps: usize, format: MeetingFormat) -> MeetingRules {
+        let mut rules = rules(laps, format);
+        rules.race.fuel = Some(crate::fuel::FuelRules {
+            consumption_per_lap: 10.0,
+            refuelling: crate::fuel::Refuelling::Rate { per_second: 10.0 },
+            delay: ms(0),
+            ..Default::default()
+        });
+        rules
+    }
+
+    /// Completes `laps` laps of 4 s on each lane of the heat under way,
+    /// which began at `start`, without stopping.
+    fn lap(meeting: &mut Meeting, start: u64, lanes: &[(usize, u64)]) {
+        for &(lane, laps) in lanes {
+            for number in 1..=laps {
+                let at = start + number * 4_000;
+                meeting.record(lane, t(at));
+                meeting.leave(lane, t(at));
+            }
+        }
+    }
+
+    /// The level each seat of heat `heat` begins with.
+    fn levels(meeting: &Meeting, heat: usize) -> Vec<(ParticipantId, f64)> {
+        let seats = &meeting.heats()[heat].seats;
+        seats
+            .iter()
+            .map(|seat| {
+                let gauge = meeting.fuel_at_start(heat, seat.lane).unwrap();
+                (seat.participant, gauge.level)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn drivers_take_their_fuel_to_their_next_heat() {
+        // Three drivers on two lanes: everyone sits out one of three heats.
+        let mut meeting =
+            Meeting::new(track(2), fuel_rules(9, ROTATION), vec![0, 1], vec![A, B, C]).unwrap();
+        let mut left: std::collections::HashMap<ParticipantId, f64> =
+            [(A, 100.0), (B, 100.0), (C, 100.0)].into();
+        let mut start = 0;
+        while let Some(heat) = meeting.current_heat() {
+            let expected: Vec<_> = meeting.heats()[heat]
+                .seats
+                .iter()
+                .map(|seat| (seat.participant, left[&seat.participant]))
+                .collect();
+            assert_eq!(levels(&meeting, heat), expected);
+            meeting.start_heat(t(start)).unwrap();
+            for (seat, (_, level)) in meeting.heats()[heat].seats.iter().zip(&expected) {
+                assert_eq!(meeting.fuel(seat.lane, t(start)).unwrap().level, *level);
+            }
+            let laps = [2, 3];
+            let seats = meeting.heats()[heat].seats.clone();
+            for (seat, laps) in seats.iter().zip(laps) {
+                lap(&mut meeting, start, &[(seat.lane, laps)]);
+                *left.get_mut(&seat.participant).unwrap() -= laps as f64 * 10.0;
+            }
+            meeting.end_heat(t(start + 20_000)).unwrap();
+            start += 60_000;
+        }
+        assert_eq!(meeting.heats().len(), 3);
+        // Everyone drove two heats, on both lanes.
+        assert!(left.values().all(|level| *level < 81.0));
+    }
+
+    #[test]
+    fn without_the_setting_every_heat_starts_full() {
+        let mut rules = fuel_rules(9, ROTATION);
+        rules.race.fuel.as_mut().unwrap().carry_between_heats = false;
+        let mut meeting = Meeting::new(track(2), rules, vec![0, 1], vec![A, B]).unwrap();
+        meeting.start_heat(t(0)).unwrap();
+        lap(&mut meeting, 0, &[(0, 3), (1, 2)]);
+        meeting.end_heat(t(20_000)).unwrap();
+        assert!(levels(&meeting, 1).iter().all(|(_, level)| *level == 100.0));
+        meeting.start_heat(t(60_000)).unwrap();
+        assert_eq!(meeting.fuel(0, t(60_000)).unwrap().level, 100.0);
+    }
+
+    #[test]
+    fn nobody_refuels_after_the_finish_or_between_heats() {
+        let mut meeting =
+            Meeting::new(track(2), fuel_rules(2, ROTATION), vec![0, 1], vec![A, B]).unwrap();
+        meeting.start_heat(t(0)).unwrap();
+        lap(&mut meeting, 0, &[(0, 1)]);
+        meeting.record(0, t(8_000)); // at the finish, and stays there
+        lap(&mut meeting, 0, &[(1, 1)]);
+        meeting.record(1, t(20_000));
+        assert_eq!(meeting.state(), MeetingState::BetweenHeats);
+        meeting.leave(0, t(30_000));
+        assert!(levels(&meeting, 1).iter().all(|(_, level)| *level == 80.0));
+    }
+
+    #[test]
+    fn a_heat_driven_again_begins_with_the_same_fuel() {
+        let mut meeting =
+            Meeting::new(track(2), fuel_rules(9, ROTATION), vec![0, 1], vec![A, B]).unwrap();
+        meeting.start_heat(t(0)).unwrap();
+        lap(&mut meeting, 0, &[(0, 3), (1, 2)]);
+        meeting.end_heat(t(20_000)).unwrap();
+        let before = levels(&meeting, 1);
+        meeting.start_heat(t(60_000)).unwrap();
+        lap(&mut meeting, 60_000, &[(0, 4), (1, 4)]);
+        meeting.discard_heat().unwrap();
+        assert_eq!(levels(&meeting, 1), before);
+        meeting.start_heat(t(120_000)).unwrap();
+        for (seat, (_, level)) in meeting.heats()[1].seats.iter().zip(&before) {
+            assert_eq!(meeting.fuel(seat.lane, t(120_000)).unwrap().level, *level);
+        }
+    }
+
+    #[test]
+    fn penalties_and_corrections_change_no_tank() {
+        let mut meeting =
+            Meeting::new(track(2), fuel_rules(9, ROTATION), vec![0, 1], vec![A, B]).unwrap();
+        meeting.start_heat(t(0)).unwrap();
+        lap(&mut meeting, 0, &[(0, 3), (1, 2)]);
+        meeting.end_heat(t(20_000)).unwrap();
+        let before = levels(&meeting, 1);
+        meeting
+            .penalize(0, 0, Penalty::Disqualified, t(21_000))
+            .unwrap();
+        meeting
+            .correct(0, 1, Correction::AdjustLaps(2), t(22_000))
+            .unwrap();
+        assert_eq!(levels(&meeting, 1), before);
+    }
+
+    #[test]
+    fn every_heat_of_the_final_starts_full() {
+        let format = MeetingFormat::HeatsAndFinal {
+            seeding: GroupSeeding::Consecutive,
+            heat_rotation: None,
+            finalists: None,
+            final_rotation: Some(LaneRotation::Sequential),
+        };
+        let mut meeting =
+            Meeting::new(track(2), fuel_rules(9, format), vec![0, 1], vec![A, B]).unwrap();
+        let mut finals = 0;
+        let mut start = 0;
+        while let Some(heat) = meeting.current_heat() {
+            assert!(
+                levels(&meeting, heat)
+                    .iter()
+                    .all(|(_, level)| *level == 100.0)
+            );
+            finals += usize::from(meeting.heats()[heat].round == Round::Final);
+            meeting.start_heat(t(start)).unwrap();
+            lap(&mut meeting, start, &[(0, 3), (1, 2)]);
+            meeting.end_heat(t(start + 20_000)).unwrap();
+            start += 60_000;
+        }
+        assert_eq!(finals, 2);
     }
 }

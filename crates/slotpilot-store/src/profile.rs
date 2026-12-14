@@ -3062,6 +3062,9 @@ struct FuelFile {
     delay_s: f64,
     #[serde(default = "default_empty_tank")]
     empty_tank: EmptyTankFile,
+    /// Missing in files from before the setting; always written.
+    #[serde(default = "default_carry_between_heats")]
+    carry_between_heats: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -3100,6 +3103,10 @@ fn default_refuel_delay() -> f64 {
 
 fn default_empty_tank() -> EmptyTankFile {
     fuel_file(FuelRules::default()).empty_tank
+}
+
+fn default_carry_between_heats() -> bool {
+    FuelRules::default().carry_between_heats
 }
 
 /// Whether the reminder levels are whole percents from 1 to 99, none of
@@ -3158,6 +3165,7 @@ fn fuel_rules(file: FuelFile) -> Result<FuelRules, ProfileError> {
         refuelling,
         delay,
         empty_tank,
+        carry_between_heats: file.carry_between_heats,
     })
 }
 
@@ -3178,6 +3186,7 @@ fn fuel_file(rules: FuelRules) -> FuelFile {
                 penalty_s: penalty.as_secs_f64(),
             },
         },
+        carry_between_heats: rules.carry_between_heats,
     }
 }
 
@@ -5496,6 +5505,7 @@ mod tests {
                 refuelling: Refuelling::Rate { per_second: 15.0 },
                 delay: Duration::from_secs(2),
                 empty_tank: EmptyTank::LapsDoNotCount,
+                carry_between_heats: true,
             })
         );
         assert_eq!(race(race_json()).unwrap().rules.fuel, None);
@@ -5511,6 +5521,7 @@ mod tests {
             "refuel": {"mode": "amount", "amount": 40},
             "delay_s": 0,
             "empty_tank": {"mode": "penalty", "penalty_s": 2.5},
+            "carry_between_heats": false,
         });
         assert_eq!(
             race(value.clone()).unwrap().rules.fuel,
@@ -5521,6 +5532,7 @@ mod tests {
                 refuelling: Refuelling::Amount(40.0),
                 delay: Duration::ZERO,
                 empty_tank: EmptyTank::Penalty(Duration::from_millis(2_500)),
+                carry_between_heats: false,
             })
         );
         value["fuel"]["refuel"] = json!({"mode": "full"});
@@ -5528,6 +5540,21 @@ mod tests {
             race(value).unwrap().rules.fuel.unwrap().refuelling,
             Refuelling::Full
         );
+    }
+
+    #[test]
+    fn a_profile_says_whether_fuel_is_taken_to_the_next_heat() {
+        let mut value = race_json();
+        value["fuel"] = json!({"consumption_per_lap": 4.5});
+        // A file from before the setting gets it switched on, and says so
+        // once it is written again.
+        let written: Value = serde_json::from_str(&race(value.clone()).unwrap().to_json()).unwrap();
+        assert_eq!(written["fuel"]["carry_between_heats"], true);
+        value["fuel"]["carry_between_heats"] = json!(false);
+        let written: Value = serde_json::from_str(&race(value.clone()).unwrap().to_json()).unwrap();
+        assert_eq!(written["fuel"]["carry_between_heats"], false);
+        value["fuel"]["carry_between_heats"] = json!("no");
+        assert!(race(value).is_err());
     }
 
     #[test]

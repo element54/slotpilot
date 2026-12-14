@@ -6318,7 +6318,7 @@
             "const": "slotpilot.race"
           },
           "fuel": {
-            "description": "Optional: races and practice with fuel (not qualifying; in practice a lap on an empty tank with a penalty just counts, as there is no total time). Missing or null: no fuel. Amounts are percent of a full tank, the same for every car; every tank is full at the start. A car refuels by standing at its lane's refuel point, as the track profile says: over the start/finish sensor (the pass that brings it there counts as usual), over a refuel sensor of its own or in a refuel zone; after delay_s the tank fills until the car leaves. An amount or a full tank is given once per stop.",
+            "description": "Optional: races and practice with fuel (not qualifying; in practice a lap on an empty tank with a penalty just counts, as there is no total time). Missing or null: no fuel. Amounts are percent of a full tank, the same for every car; every tank is full at the start, but see carry_between_heats. A car refuels by standing at its lane's refuel point, as the track profile says: over the start/finish sensor (the pass that brings it there counts as usual), over a refuel sensor of its own or in a refuel zone; after delay_s the tank fills until the car leaves. An amount or a full tank is given once per stop.",
             "oneOf": [
               {
                 "type": "null"
@@ -6326,6 +6326,10 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "carry_between_heats": {
+                    "description": "In a race in heats (meeting), whether every driver takes what is left in their tank to their next heat, also after heats they sat out; nobody refuels between heats. false: every heat starts with full tanks. The final always does. Default: true.",
+                    "type": "boolean"
+                  },
                   "consumption_per_lap": {
                     "description": "Percent of a full tank used per lap. The lap that empties the tank counts as usual; empty_tank decides about the laps after it.",
                     "exclusiveMinimum": 0,
@@ -8748,6 +8752,17 @@
             "format": "int64",
             "type": "integer"
           },
+          "fuel": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Fuel",
+                "description": "Between heats, for the next heat: the tank the driver will start it\nwith, if the race profile has drivers take their fuel from heat to\nheat; else `None`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "lane": {
             "minimum": 0,
             "type": "integer"
@@ -8755,7 +8770,8 @@
         },
         "required": [
           "lane",
-          "driver"
+          "driver",
+          "fuel"
         ],
         "type": "object"
       },

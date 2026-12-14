@@ -952,6 +952,7 @@ mod tests {
             refuelling: crate::fuel::Refuelling::Full,
             delay: ms(1_000),
             empty_tank,
+            carry_between_heats: true,
         });
         Race::start(track(1), rules, START)
     }
@@ -1092,5 +1093,33 @@ mod tests {
             lane: 0,
             percent: 10
         }));
+    }
+
+    #[test]
+    fn a_tank_low_at_the_start_is_told_after_the_first_lap() {
+        let mut rules = fuel_race().rules().clone();
+        rules.fuel.as_mut().unwrap().consumption_per_lap = 5.0;
+        let mut race = Race::start_with_fuel(track(1), rules, START, &[18.0]);
+        let (mut a, events) = Announcer::start(&race);
+        assert_eq!(events, [Announcement::RaceStarted]);
+        assert_eq!(a.observe(&race, t(100)), []);
+        let low = |percent| Announcement::FuelLow { lane: 0, percent };
+        // 13 %, 8 % and 3 % left.
+        assert_eq!(fuel_events(&mut race, &mut a, 4_000, 10), [low(20)]);
+        assert_eq!(fuel_events(&mut race, &mut a, 8_000, 10), [low(10)]);
+        assert_eq!(fuel_events(&mut race, &mut a, 12_000, 10), [low(5)]);
+        assert_eq!(fuel_events(&mut race, &mut a, 16_000, 10), [RAN_EMPTY]);
+    }
+
+    #[test]
+    fn a_tank_empty_at_the_start_is_told_at_every_lap_on_it() {
+        let rules = fuel_race().rules().clone();
+        let mut race = Race::start_with_fuel(track(1), rules, START, &[0.0]);
+        let (mut a, _) = Announcer::start(&race);
+        assert_eq!(a.observe(&race, t(100)), []);
+        assert_eq!(fuel_events(&mut race, &mut a, 4_000, 10), [STILL_EMPTY]);
+        // Stands until the tank is full.
+        assert_eq!(fuel_events(&mut race, &mut a, 8_000, 2_000), [STILL_EMPTY]);
+        assert_eq!(fuel_events(&mut race, &mut a, 14_000, 10), []);
     }
 }

@@ -186,8 +186,10 @@ impl RunLog {
     }
 
     /// Something started at `moment` (a run, heat or qualifying run): what
-    /// waited for it is placed before it on its race clock.
+    /// waited for it is placed before it on its race clock. Stops from
+    /// before are over: the lanes may have other drivers and tanks now.
     pub fn started(&mut self, moment: &Moment) {
+        self.stops.clear();
         for entry in self.entries.iter_mut().filter(|entry| entry.pending) {
             let before = moment.at.since(entry.at).unwrap_or(Duration::ZERO);
             entry.pending = false;

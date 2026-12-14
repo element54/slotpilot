@@ -836,6 +836,11 @@ pub struct SeatDto {
     pub lane: usize,
     /// The driver's id, as in `entrants`.
     pub driver: i64,
+    /// Between heats, for the next heat: the tank the driver will start it
+    /// with, if the race profile has drivers take their fuel from heat to
+    /// heat; else `None`.
+    #[schema(required = true)]
+    pub fuel: Option<FuelDto>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -1972,7 +1977,11 @@ mod tests {
             }],
             heats: vec![HeatDto {
                 round: RoundDto::Heats,
-                seats: vec![SeatDto { lane: 1, driver: 7 }],
+                seats: vec![SeatDto {
+                    lane: 1,
+                    driver: 7,
+                    fuel: None,
+                }],
                 driven: true,
             }],
             current_heat: Some(1),
@@ -2003,7 +2012,7 @@ mod tests {
                 "entrants": [{"driver": {"id": 7, "name": "Anna", "short_name": "ANN", "spoken_name": null,
                                          "photo": null}, "car": null, "team": null,
                               "drivers": []}],
-                "heats": [{"round": "heats", "seats": [{"lane": 1, "driver": 7}],
+                "heats": [{"round": "heats", "seats": [{"lane": 1, "driver": 7, "fuel": null}],
                            "driven": true}],
                 "current_heat": 1,
                 "shown_heat": 0,

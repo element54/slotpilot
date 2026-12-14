@@ -101,7 +101,7 @@
       }
     },
     "fuel": {
-      "description": "Optional: races and practice with fuel (not qualifying; in practice a lap on an empty tank with a penalty just counts, as there is no total time). Missing or null: no fuel. Amounts are percent of a full tank, the same for every car; every tank is full at the start. A car refuels by standing at its lane's refuel point, as the track profile says: over the start/finish sensor (the pass that brings it there counts as usual), over a refuel sensor of its own or in a refuel zone; after delay_s the tank fills until the car leaves. An amount or a full tank is given once per stop.",
+      "description": "Optional: races and practice with fuel (not qualifying; in practice a lap on an empty tank with a penalty just counts, as there is no total time). Missing or null: no fuel. Amounts are percent of a full tank, the same for every car; every tank is full at the start, but see carry_between_heats. A car refuels by standing at its lane's refuel point, as the track profile says: over the start/finish sensor (the pass that brings it there counts as usual), over a refuel sensor of its own or in a refuel zone; after delay_s the tank fills until the car leaves. An amount or a full tank is given once per stop.",
       "oneOf": [
         { "type": "null" },
         {
@@ -177,6 +177,10 @@
                   }
                 }
               ]
+            },
+            "carry_between_heats": {
+              "description": "In a race in heats (meeting), whether every driver takes what is left in their tank to their next heat, also after heats they sat out; nobody refuels between heats. false: every heat starts with full tanks. The final always does. Default: true.",
+              "type": "boolean"
             }
           }
         }

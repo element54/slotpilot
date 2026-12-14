@@ -11,7 +11,7 @@ const entrant = (id: number, team: string | null = null): Entrant => ({
 
 const heat = (round: Heat['round'], seats: [number, number][], driven = false): Heat => ({
   round,
-  seats: seats.map(([lane, driver]) => ({ lane, driver })),
+  seats: seats.map(([lane, driver]) => ({ lane, driver, fuel: null })),
   driven,
 });
 

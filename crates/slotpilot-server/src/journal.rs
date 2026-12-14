@@ -15,6 +15,16 @@ use crate::devices::DeviceId;
 use crate::protocol::{CorrectionDto, EntrantDto, LaneEntry, PenaltyDto, SessionKind, StartOrder};
 use crate::session::Command;
 
+/// How this version reads the rules of a journaled run. Raise it whenever
+/// the same race profile would be raced otherwise than before, e.g. because
+/// a setting missing in the profile now means something else, and have
+/// `Session::restore` keep to the old rules for older journals.
+///
+/// - 0: every heat of a race in heats starts with full tanks; the race
+///   profile does not say so.
+/// - 1: the race profile says whether fuel is carried between heats.
+pub const RULES_VERSION: u32 = 1;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum JournalEntry {
@@ -36,6 +46,10 @@ pub enum JournalEntry {
         /// journals written before it was recorded.
         #[serde(default)]
         heat_plan: u32,
+        /// The `RULES_VERSION` the run is raced by; 0 in journals written
+        /// before it was recorded.
+        #[serde(default)]
+        rules_version: u32,
     },
     /// A run got this id, for its results, at `utc`; a restart begins a
     /// new run.

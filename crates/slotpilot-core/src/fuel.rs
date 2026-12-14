@@ -48,6 +48,10 @@ pub struct FuelRules {
     /// How long a car must stand over the sensor before refuelling begins.
     pub delay: Duration,
     pub empty_tank: EmptyTank,
+    /// In a race in heats, whether drivers take what is left in their tank
+    /// to their next heat; else every heat starts with full tanks, as the
+    /// final always does.
+    pub carry_between_heats: bool,
 }
 
 impl Default for FuelRules {
@@ -59,6 +63,7 @@ impl Default for FuelRules {
             refuelling: Refuelling::Rate { per_second: 15.0 },
             delay: Duration::from_secs(2),
             empty_tank: EmptyTank::LapsDoNotCount,
+            carry_between_heats: true,
         }
     }
 }
@@ -81,6 +86,8 @@ pub struct FuelGauge {
     /// The lowest level of [`FuelRules::reminders`] the tank has reached;
     /// `None` while it is above them all.
     pub reminder: Option<u8>,
+    /// Whether a lap has used fuel (or would have) since the start.
+    driven: bool,
     /// The laps that ended on an empty tank so far.
     pub(crate) empty_laps: EmptyLaps,
 }
@@ -118,12 +125,13 @@ impl FuelWatch {
     /// levels passed at once only the lowest is told, and none once the
     /// tank is empty; refuelling above a level makes it count again. An
     /// empty tank is told at the lap that empties it and at every further
-    /// lap until the car has refuelled.
+    /// lap until the car has refuelled. A tank low from the start on is
+    /// told after the first lap.
     pub(crate) fn see(&mut self, gauge: &FuelGauge) -> Option<FuelNotice> {
         let seen = std::mem::replace(
             self,
             Self {
-                reminder: gauge.reminder,
+                reminder: gauge.reminder.filter(|_| gauge.driven),
                 empty_laps: gauge.empty_laps,
             },
         );
@@ -132,8 +140,7 @@ impl FuelWatch {
                 again: gauge.empty_laps.emptied == seen.empty_laps.emptied,
             });
         }
-        gauge
-            .reminder
+        self.reminder
             .filter(|level| seen.reminder.is_none_or(|before| *level < before))
             .map(FuelNotice::Reminder)
     }
@@ -147,6 +154,8 @@ pub struct Tank {
     /// began (or was last resumed).
     level: f64,
     stop: Option<Stop>,
+    /// Whether a lap was completed.
+    driven: bool,
     empty_laps: EmptyLaps,
 }
 
@@ -178,10 +187,16 @@ impl Stop {
 impl Tank {
     /// A full tank.
     pub fn full(rules: FuelRules) -> Self {
+        Self::filled_to(rules, FULL_TANK)
+    }
+
+    /// A tank with `level` percent in it.
+    pub fn filled_to(rules: FuelRules, level: f64) -> Self {
         Self {
             rules,
-            level: FULL_TANK,
+            level: level.clamp(0.0, FULL_TANK),
             stop: None,
+            driven: false,
             empty_laps: EmptyLaps::default(),
         }
     }
@@ -241,6 +256,7 @@ impl Tank {
                 .copied()
                 .filter(|reminder| level <= f64::from(*reminder))
                 .min(),
+            driven: self.driven,
             empty_laps: self.empty_laps,
         }
     }
@@ -249,6 +265,7 @@ impl Tank {
     /// Returns whether there was any.
     fn use_lap(&mut self, level: f64) -> bool {
         let had_fuel = level > 0.0;
+        self.driven = true;
         self.level = (level - self.rules.consumption_per_lap).max(0.0);
         if !had_fuel {
             self.empty_laps.driven += 1;
@@ -339,6 +356,7 @@ mod tests {
             refuelling,
             delay: Duration::from_secs(1),
             empty_tank: EmptyTank::LapsDoNotCount,
+            carry_between_heats: true,
         }
     }
 

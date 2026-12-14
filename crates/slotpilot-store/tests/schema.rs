@@ -867,8 +867,10 @@ fn schema_and_parser_agree_on_fuel() {
             "refuel": {"mode": "amount", "amount": 100},
             "delay_s": 1.5,
             "empty_tank": {"mode": "penalty", "penalty_s": 3},
+            "carry_between_heats": false,
         })),
         fuel(json!({"consumption_per_lap": 4, "refuel": {"mode": "full"}})),
+        fuel(json!({"consumption_per_lap": 4, "carry_between_heats": true})),
     ] {
         kind.agree(&valid, true);
     }
@@ -894,6 +896,8 @@ fn schema_and_parser_agree_on_fuel() {
         fuel(json!({"consumption_per_lap": 5, "empty_tank": {"mode": "penalty"}})),
         fuel(json!({"consumption_per_lap": 5, "empty_tank": {"mode": "penalty", "penalty_s": 0}})),
         fuel(json!({"consumption_per_lap": 5, "empty_tank": {"mode": "stop"}})),
+        fuel(json!({"consumption_per_lap": 5, "carry_between_heats": null})),
+        fuel(json!({"consumption_per_lap": 5, "carry_between_heats": "final"})),
         fuel(json!({"consumption_per_lap": 5, "capacity": 60})),
     ] {
         kind.agree(&invalid, false);

@@ -44,7 +44,7 @@ use serde::{Deserialize, Serialize};
 use crate::bytes::{hex, random_bytes};
 use crate::command_log::{self, Acting, Concern};
 use crate::crews::{self, Crews, DriverChange, Notice};
-use crate::journal::{JournalChange, JournalEntry};
+use crate::journal::{JournalChange, JournalEntry, RULES_VERSION};
 use crate::lap_timing::{self, LapTiming, Measured};
 use crate::pit_stops::PitStops;
 use crate::podium;
@@ -557,6 +557,7 @@ impl Session {
             draw: self.draw.clone(),
             qualifying_result: self.qualifying_result.clone(),
             heat_plan: HEAT_PLAN_VERSION,
+            rules_version: RULES_VERSION,
         }
     }
 
@@ -574,6 +575,7 @@ impl Session {
             draw,
             qualifying_result,
             heat_plan: _,
+            rules_version,
         } = entry
         else {
             return Err(SessionError::NotAllowed);
@@ -590,7 +592,15 @@ impl Session {
             self.mini = MiniRace::of_profile(&profile);
             self.mini_profile = self.mini.profile().map_err(|_| SessionError::NoProfiles)?;
         } else {
-            self.race_profile = RaceProfile::from_json(race_id, race).map_err(broken)?;
+            let mut profile = RaceProfile::from_json(race_id, race).map_err(broken)?;
+            if *rules_version < 1
+                && let Some(fuel) = &mut profile.rules.fuel
+            {
+                // Raced with full tanks in every heat, which the profile
+                // could not say yet.
+                fuel.carry_between_heats = false;
+            }
+            self.race_profile = profile;
         }
         self.kind = *kind;
         self.lane_entries = lanes.clone();
@@ -890,6 +900,7 @@ impl Session {
             Err(error) => {
                 self.heat = None;
                 self.run = None;
+                self.choose_stored_race();
                 self.journal_changes.push(JournalChange::Clear);
                 return Err(error);
             }
@@ -3373,6 +3384,7 @@ impl Session {
         }
         if self.in_setup() {
             self.journal_changes.push(JournalChange::Clear);
+            self.choose_stored_race();
         } else {
             let utc = self.utc();
             self.journal(JournalEntry::Command {
@@ -3383,6 +3395,15 @@ impl Session {
             });
         }
         Ok(())
+    }
+
+    /// Back in setup, the chosen race profile is as it is stored again: a
+    /// run continued after a crash ran by the profile and the rules of its
+    /// journal.
+    fn choose_stored_race(&mut self) {
+        if let Ok(stored) = find(&self.races, &self.race_profile.id, |p| &p.id) {
+            self.race_profile = stored.clone();
+        }
     }
 
     /// Applies a race control command at `now` on the race clock, and
@@ -4756,6 +4777,12 @@ impl Session {
             heats: s.heats,
         };
         let heats = meeting.map_or_else(Vec::new, |meeting| {
+            // The next heat, between heats whose drivers keep their fuel.
+            let fuel = meeting.rules().race.fuel.as_ref();
+            let carries = meeting
+                .current_heat()
+                .filter(|_| running && meeting.state() == MeetingState::BetweenHeats)
+                .filter(|_| fuel.is_some_and(|fuel| fuel.carry_between_heats));
             meeting
                 .heats()
                 .iter()
@@ -4768,6 +4795,10 @@ impl Session {
                         .map(|seat| SeatDto {
                             lane: seat.lane,
                             driver: driver(seat.participant),
+                            fuel: carries
+                                .filter(|next| *next == index)
+                                .and_then(|next| meeting.fuel_at_start(next, seat.lane))
+                                .map(fuel_dto),
                         })
                         .collect(),
                     driven: meeting.heat_driven(index),
@@ -5144,6 +5175,8 @@ fn shown_standings(meeting: &Meeting, heat: Option<usize>, now: Timestamp) -> Ve
             *seat,
         )
     });
+    // Whoever waits for the start sees the tank they will start with.
+    let next = meeting.current_heat() == Some(index);
     results
         .into_iter()
         .map(|(_, result)| {
@@ -5157,7 +5190,11 @@ fn shown_standings(meeting: &Meeting, heat: Option<usize>, now: Timestamp) -> Ve
                 disqualified: result.disqualified,
                 ..empty_standing(result.lane)
             };
-            with_laps(standing, &result.lap_times)
+            let fuel = meeting.fuel_at_start(index, result.lane);
+            with_fuel(
+                with_laps(standing, &result.lap_times),
+                fuel.filter(|_| next),
+            )
         })
         .collect()
 }
@@ -5277,15 +5314,19 @@ fn with_laps(standing: StandingDto, laps: &[Duration]) -> StandingDto {
 
 fn with_fuel(standing: StandingDto, gauge: Option<FuelGauge>) -> StandingDto {
     StandingDto {
-        fuel: gauge.map(|gauge| FuelDto {
-            percent: gauge.level.clamp(0.0, 100.0).ceil() as u8,
-            refuelling: gauge.refuelling,
-            low: gauge.low,
-            empty: gauge.empty,
-            laps_left: gauge.laps_left,
-            low_level: gauge.low_level.clamp(0.0, 100.0).round() as u8,
-        }),
+        fuel: gauge.map(fuel_dto),
         ..standing
+    }
+}
+
+fn fuel_dto(gauge: FuelGauge) -> FuelDto {
+    FuelDto {
+        percent: gauge.level.clamp(0.0, 100.0).ceil() as u8,
+        refuelling: gauge.refuelling,
+        low: gauge.low,
+        empty: gauge.empty,
+        laps_left: gauge.laps_left,
+        low_level: gauge.low_level.clamp(0.0, 100.0).round() as u8,
     }
 }
 
@@ -6790,6 +6831,7 @@ mod tests {
             refuelling: slotpilot_core::Refuelling::Rate { per_second: 10.0 },
             delay: Duration::from_secs(1),
             empty_tank: slotpilot_core::EmptyTank::LapsDoNotCount,
+            carry_between_heats: true,
         });
         profile
     }
@@ -8400,6 +8442,236 @@ mod tests {
         let journal = old_journal(Setup::new(RaceMode::Laps(10)));
         after.session.offer_recovery(journal, Some(5_000));
         assert!(after.session.status_now().recovery.is_some());
+    }
+
+    /// A race in heats of three drivers on two lanes, with 20 % of fuel a
+    /// lap and nobody refuelling: with full tanks in every heat nobody runs
+    /// empty in the second one.
+    fn thirsty_heats() -> Setup {
+        let mut profile = fuel_profile();
+        profile.id = "r".into();
+        profile.meeting = Some(rotation());
+        let fuel = profile.rules.fuel.as_mut().unwrap();
+        fuel.consumption_per_lap = 20.0;
+        let mut setup = Setup::with(vec![track_profile("a", 2)], vec![profile]);
+        setup
+            .session
+            .set_entrants([1, 2, 3].map(entrant).into())
+            .unwrap();
+        setup.session.set_start_order(StartOrder::Manual).unwrap();
+        setup
+    }
+
+    /// Drives `laps` laps of 4 s on both lanes of the heat that began at
+    /// `start`, without stopping.
+    fn both_lap(setup: &mut Setup, start: u64, laps: u64) {
+        for lap in 1..=laps {
+            for lane in [0, 1] {
+                let at = start + lap * 4_000 + lane as u64 * 100;
+                setup.pass(lane, at);
+                setup.leave(lane, at + 50);
+            }
+        }
+    }
+
+    fn percents(snapshot: &Snapshot) -> Vec<(usize, Option<u8>)> {
+        let mut lanes: Vec<_> = snapshot
+            .standings
+            .iter()
+            .map(|s| (s.lane, s.fuel.map(|fuel| fuel.percent)))
+            .collect();
+        lanes.sort_unstable();
+        lanes
+    }
+
+    /// The tank shown for each driver of the next heat in the plan.
+    fn planned_fuel(snapshot: &Snapshot) -> Vec<(i64, Option<u8>)> {
+        let meeting = snapshot.meeting.as_ref().unwrap();
+        let next = &meeting.heats[meeting.current_heat.unwrap()];
+        next.seats
+            .iter()
+            .map(|seat| (seat.driver, seat.fuel.map(|fuel| fuel.percent)))
+            .collect()
+    }
+
+    #[test]
+    fn between_heats_the_next_drivers_see_the_fuel_they_start_with() {
+        let mut setup = thirsty_heats();
+        setup.command_at(0, Command::Start).unwrap();
+        let first = plan(&setup.session.snapshot())[0].clone();
+        assert!(
+            planned_fuel(&setup.session.snapshot())
+                .iter()
+                .all(|(_, fuel)| fuel.is_none())
+        );
+        both_lap(&mut setup, 0, 3);
+        setup.command_at(15_000, Command::EndRun).unwrap();
+        let snapshot = setup.session.snapshot();
+        // The last heat's result is on show, without tanks as ever.
+        assert_eq!(percents(&snapshot), [(0, None), (1, None)]);
+        let expected: Vec<(usize, i64, u8)> = plan(&snapshot)[1]
+            .iter()
+            .map(|&(lane, driver)| {
+                let drove = first.iter().any(|&(_, d)| d == driver);
+                (lane, driver, if drove { 40 } else { 100 })
+            })
+            .collect();
+        assert!(expected.iter().any(|&(_, _, fuel)| fuel == 40));
+        assert!(expected.iter().any(|&(_, _, fuel)| fuel == 100));
+        let in_plan: Vec<_> = expected.iter().map(|&(_, d, f)| (d, Some(f))).collect();
+        assert_eq!(planned_fuel(&snapshot), in_plan);
+        let mut on_lanes: Vec<_> = expected.iter().map(|&(l, _, f)| (l, Some(f))).collect();
+        on_lanes.sort_unstable();
+
+        // From the start signal on, and again once the heat was discarded.
+        setup.command_at(20_000, Command::Start).unwrap();
+        assert_eq!(percents(&setup.session.snapshot()), on_lanes);
+        both_lap(&mut setup, 20_000, 1);
+        setup.command_at(30_000, Command::DiscardHeat).unwrap();
+        assert_eq!(percents(&setup.session.snapshot()), on_lanes);
+        assert_eq!(planned_fuel(&setup.session.snapshot()), in_plan);
+        setup.command_at(40_000, Command::Start).unwrap();
+        assert_eq!(percents(&setup.session.snapshot()), on_lanes);
+    }
+
+    #[test]
+    fn the_lights_call_up_the_next_heat_with_its_fuel() {
+        let mut setup = thirsty_heats();
+        setup.session.race_profile.start_lights = Some(lights(FalseStart::Report));
+        setup.session.hold = || 0.0;
+        setup.command_at(0, Command::Start).unwrap();
+        tick_at(&mut setup, 20_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+        both_lap(&mut setup, 20_000, 3);
+        setup.command_at(40_000, Command::EndRun).unwrap();
+        setup.command_at(41_000, Command::Start).unwrap();
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::BetweenRuns);
+        let shown = percents(&snapshot);
+        assert!(shown.iter().any(|(_, fuel)| *fuel == Some(40)), "{shown:?}");
+        tick_at(&mut setup, 60_000);
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Running);
+        assert_eq!(percents(&snapshot), shown);
+    }
+
+    #[test]
+    fn a_car_standing_over_the_start_of_a_heat_did_not_refuel() {
+        let mut setup = thirsty_heats();
+        setup.command_at(0, Command::Start).unwrap();
+        both_lap(&mut setup, 0, 3);
+        // Both cars stop on the sensor and are moved only after the next
+        // start, by then with another driver's tank.
+        for lane in [0, 1] {
+            setup.pass(lane, 16_000);
+        }
+        setup.command_at(16_100, Command::EndRun).unwrap();
+        setup.command_at(20_000, Command::Start).unwrap();
+        for lane in [0, 1] {
+            setup.leave(lane, 20_500);
+        }
+        setup.command_at(30_000, Command::EndRun).unwrap();
+        let (saved, _) = results(&mut setup);
+        let refuelled = saved
+            .iter()
+            .flat_map(|result| &result.events)
+            .filter(|event| event.kind == ResultEventKind::Refuel)
+            .count();
+        assert_eq!(refuelled, 0);
+    }
+
+    /// `journal` as a version wrote it that filled every tank for each
+    /// heat: neither its profile nor its first entry says anything of it.
+    fn from_before_carried_fuel(journal: &[JournalEntry]) -> Vec<JournalEntry> {
+        journal
+            .iter()
+            .map(|entry| {
+                let mut json = serde_json::to_value(entry).unwrap();
+                if json["type"] == "begin" {
+                    json.as_object_mut().unwrap().remove("rules_version");
+                    let mut race: serde_json::Value =
+                        serde_json::from_str(json["race"].as_str().unwrap()).unwrap();
+                    let fuel = race["fuel"].as_object_mut().unwrap();
+                    assert!(fuel.remove("carry_between_heats").is_some());
+                    json["race"] = race.to_string().into();
+                }
+                serde_json::from_value(json).unwrap()
+            })
+            .collect()
+    }
+
+    /// Runs a first heat of 3 laps and 4 laps of the second one, and gives
+    /// the journal, and the laps and tanks shown then.
+    fn second_heat_under_way(setup: &mut Setup) -> (Vec<JournalEntry>, Snapshot) {
+        setup.command_at(0, Command::Start).unwrap();
+        both_lap(setup, 0, 3);
+        setup.command_at(15_000, Command::EndRun).unwrap();
+        setup.command_at(20_000, Command::Start).unwrap();
+        both_lap(setup, 20_000, 4);
+        let mut journal = Vec::new();
+        journal_of(setup, &mut journal);
+        (journal, setup.session.snapshot())
+    }
+
+    #[test]
+    fn an_interrupted_race_in_heats_keeps_the_fuel_carried() {
+        let mut before = thirsty_heats();
+        let (journal, shown) = second_heat_under_way(&mut before);
+        // Two laps with the 40 % left; the others did not count.
+        assert!(shown.standings.iter().any(|s| s.laps == 2));
+        let mut after = thirsty_heats();
+        after.session.offer_recovery(journal, Some(37_000));
+        after.session.recover().unwrap();
+        let recovered = after.session.snapshot();
+        assert_eq!(laps_by_lane(&recovered), laps_by_lane(&shown));
+        assert_eq!(percents(&recovered), percents(&shown));
+    }
+
+    #[test]
+    fn a_race_begun_by_an_earlier_version_keeps_full_tanks_in_every_heat() {
+        // As the earlier version raced it: every tank full at every start.
+        let mut before = thirsty_heats();
+        let fuel = before.session.race_profile.rules.fuel.as_mut().unwrap();
+        fuel.carry_between_heats = false;
+        let (journal, shown) = second_heat_under_way(&mut before);
+        assert_eq!(percents(&shown), [(0, Some(20)), (1, Some(20))]);
+        assert!(shown.standings.iter().all(|s| s.laps == 4));
+        let journal = from_before_carried_fuel(&journal);
+
+        let mut after = thirsty_heats();
+        after.session.offer_recovery(journal.clone(), Some(37_000));
+        after.session.recover().unwrap();
+        let recovered = after.session.snapshot();
+        assert_eq!(laps_by_lane(&recovered), laps_by_lane(&shown));
+        assert_eq!(percents(&recovered), percents(&shown));
+
+        // So does the third heat.
+        after.command_at(100, Command::EndRun).unwrap();
+        after.command_at(5_000, Command::Start).unwrap();
+        let third = after.session.snapshot();
+        assert_eq!(percents(&third), [(0, Some(100)), (1, Some(100))]);
+
+        // Interrupted once more, it is still that version's race.
+        let mut journal = journal;
+        for change in after.session.take_journal_changes() {
+            match change {
+                JournalChange::Append(entry) => journal.push(*entry),
+                JournalChange::Clear => panic!("the journal goes on"),
+            }
+        }
+        let mut again = thirsty_heats();
+        again.session.offer_recovery(journal, Some(60_000));
+        again.session.recover().unwrap();
+        assert_eq!(percents(&again.session.snapshot()), percents(&third));
+
+        // A new race goes by the stored profile and the new rules.
+        after.command_at(6_000, Command::Restart).unwrap();
+        assert!(after.session.in_setup());
+        after.command_at(10_000, Command::Start).unwrap();
+        both_lap(&mut after, 10_000, 3);
+        after.command_at(30_000, Command::EndRun).unwrap();
+        let fuel = planned_fuel(&after.session.snapshot());
+        assert!(fuel.iter().any(|(_, fuel)| *fuel == Some(40)), "{fuel:?}");
     }
 
     #[test]
