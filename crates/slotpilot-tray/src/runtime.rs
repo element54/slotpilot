@@ -481,9 +481,27 @@ mod tests {
                 texts: &ENGLISH,
                 at_login: false,
             };
-            let (sender, messages) = channel();
+            let (relay, messages) = channel();
             let (notes, seen) = channel();
+            // The service says at its start that no run is under way, at any
+            // moment after the test may have said that one is: left out.
+            // Everything goes this way, so it stays in order.
+            let (sender, said) = channel();
             let own = sender.clone();
+            std::thread::spawn(move || {
+                for message in said {
+                    let idle = matches!(
+                        message,
+                        Msg::Heard(
+                            _,
+                            Heard::Event(slotpilot_control::Event::Busy { busy: false })
+                        )
+                    );
+                    if !idle && relay.send(message).is_err() {
+                        break;
+                    }
+                }
+            });
             let thread = std::thread::spawn(move || {
                 Runtime::new(config, Notes(notes), None, own, messages).run();
             });

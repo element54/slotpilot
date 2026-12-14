@@ -226,9 +226,9 @@ pub fn run(sender: Sender<Msg>, runtime: impl FnOnce(NativeDesktop) + Send + 'st
     }
 
     // A click does not wake the event loop by itself.
-    MenuEvent::set_event_handler(Some(move |event| {
+    MenuEvent::set_event_handler(Some(Arc::new(move |event| {
         let _ = proxy.send_event(Wanted::Clicked(event));
-    }));
+    })));
     let mut shown: Option<Shown> = None;
     // The icon has to wait for the event loop on macOS.
     let mut ready = false;

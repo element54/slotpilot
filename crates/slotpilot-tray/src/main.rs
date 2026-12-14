@@ -32,7 +32,7 @@ mod text;
 compile_error!("the tray runs on Linux, Windows and macOS; use slotpilot-server elsewhere");
 
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::channel;
 
 use slotpilot_control::place;
 use tracing::level_filters::LevelFilter;
@@ -223,7 +223,7 @@ fn autostart_of(exe: PathBuf) -> Option<Autostart> {
 /// and `SIGHUP` (the terminal closed); a second one ends the tray at once,
 /// and the service then ends by itself.
 #[cfg(unix)]
-fn quit_on_signals(sender: Sender<Msg>) {
+fn quit_on_signals(sender: std::sync::mpsc::Sender<Msg>) {
     use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
     let mut signals = match signal_hook::iterator::Signals::new([SIGTERM, SIGINT, SIGHUP]) {
         Ok(signals) => signals,

@@ -350,7 +350,6 @@ pub fn quit_at_logout(sender: Sender<Msg>) {
             .call("Get", &("org.freedesktop.login1.Session", "State"))
             .map(|state: zbus::zvariant::OwnedValue| String::try_from(state).unwrap_or_default())
         };
-        // Told by logind's answer only, not by a broken connection.
         while !has_ended(state())? {
             std::thread::sleep(SESSION_EVERY);
         }
@@ -366,11 +365,14 @@ pub fn quit_at_logout(sender: Sender<Msg>) {
 }
 
 /// Whether a session with this state is over; one logind does not know any
-/// more is.
+/// more is. Any other error, e.g. while logind restarts, says nothing about
+/// the session, and a race must not end for it.
 fn has_ended(state: zbus::Result<String>) -> zbus::Result<bool> {
     match state {
         Ok(state) => Ok(state == "closing"),
-        Err(zbus::Error::MethodError(..)) => Ok(true),
+        Err(zbus::Error::MethodError(name, ..)) => {
+            Ok(name.as_str() == "org.freedesktop.DBus.Error.UnknownObject")
+        }
         Err(error) => Err(error),
     }
 }
@@ -378,6 +380,15 @@ fn has_ended(state: zbus::Result<String>) -> zbus::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An error with this name as the answer to a call.
+    fn refusal(name: &'static str) -> zbus::Error {
+        let call = zbus::message::Message::method_call("/", "Get")
+            .unwrap()
+            .build(&())
+            .unwrap();
+        zbus::Error::MethodError(name.try_into().unwrap(), None, call)
+    }
 
     fn question() -> Question {
         Question {
@@ -422,6 +433,17 @@ mod tests {
         assert!(!has_ended(Ok("active".into())).unwrap());
         assert!(!has_ended(Ok("online".into())).unwrap());
         assert!(has_ended(Ok("closing".into())).unwrap());
+        assert!(has_ended(Err(refusal("org.freedesktop.DBus.Error.UnknownObject"))).unwrap());
+    }
+
+    #[test]
+    fn a_session_goes_on_while_logind_restarts() {
+        for name in [
+            "org.freedesktop.DBus.Error.NoReply",
+            "org.freedesktop.DBus.Error.ServiceUnknown",
+        ] {
+            assert!(!has_ended(Err(refusal(name))).unwrap(), "{name}");
+        }
         assert!(has_ended(Err(zbus::Error::InvalidReply)).is_err());
     }
 }
