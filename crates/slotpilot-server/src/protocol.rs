@@ -1209,6 +1209,9 @@ pub struct StandingDto {
     pub last_lap_ms: Option<u64>,
     #[schema(required = true)]
     pub best_lap_ms: Option<u64>,
+    /// The driver has driven the run to its end; false for one who had not
+    /// when race control ended it. In qualifying one at a time it stays true
+    /// after the driver's run, and is false for those still to come.
     pub finished: bool,
     #[schema(required = true)]
     pub gap: Option<GapDto>,

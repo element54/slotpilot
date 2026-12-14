@@ -133,6 +133,10 @@ pub struct QualifyingStanding {
     /// The participant's best laps struck by penalties; `best_lap` is the
     /// best of the rest.
     pub struck_laps: usize,
+    /// The participant has driven their run to its end, which stays so
+    /// while others still drive. Not while they drive or are still to
+    /// come, nor when race control ended the run before.
+    pub finished: bool,
     pub disqualified: bool,
 }
 
@@ -144,6 +148,8 @@ struct Entry {
     /// Every lap, in order, and when it was completed.
     lap_times: Vec<Duration>,
     lap_ends: Vec<Timestamp>,
+    /// When they finished their run, if they did.
+    finished_at: Option<Timestamp>,
 }
 
 /// The run under way.
@@ -223,6 +229,7 @@ impl Qualifying {
                 lane,
                 lap_times: Vec::new(),
                 lap_ends: Vec::new(),
+                finished_at: None,
             })
             .collect();
         let runs = match format {
@@ -297,11 +304,11 @@ impl Qualifying {
     /// while they still drive, between runs and on a lane not in the run.
     pub fn finished_at(&self, lane: usize) -> Option<Timestamp> {
         let run = self.current.as_ref()?;
-        let seat = run
-            .entries
+        run.entries
             .iter()
-            .position(|&i| self.entries[i].lane == lane)?;
-        run.race.finished_at(seat)
+            .map(|&i| &self.entries[i])
+            .find(|entry| entry.lane == lane)?
+            .finished_at
     }
 
     /// Starts the next run with the start signal at `at` (controller time).
@@ -431,6 +438,9 @@ impl Qualifying {
         let entry = &mut self.entries[run.entries[seat]];
         entry.lap_times.push(lap);
         entry.lap_ends.push(at);
+        if matches!(pass, QualifyingPass::Finished(_)) {
+            entry.finished_at = Some(at);
+        }
         if run.race.is_over() {
             self.finish_run(at);
         } else {
@@ -550,18 +560,9 @@ impl Qualifying {
         let Some(run) = &mut self.current else {
             return;
         };
-        let finished: Vec<bool> = {
-            let mut finished = vec![false; run.entries.len()];
-            for standing in run.race.standings() {
-                finished[standing.lane] = standing.finished;
-            }
-            finished
-        };
-        let done = run
-            .entries
-            .iter()
-            .zip(finished)
-            .all(|(&index, finished)| finished || self.penalties.disqualified(index));
+        let done = run.entries.iter().all(|&index| {
+            self.entries[index].finished_at.is_some() || self.penalties.disqualified(index)
+        });
         if done {
             let _ = run.race.end(at);
             self.finish_run(at);
@@ -593,6 +594,7 @@ impl Qualifying {
                     best_lap: best.map(|(lap, _)| lap),
                     best_lap_at: best.map(|(_, at)| at),
                     struck_laps: self.penalties.laps(i),
+                    finished: entry.finished_at.is_some(),
                     disqualified: self.penalties.disqualified(i),
                 }
             })
@@ -744,6 +746,92 @@ mod tests {
         q.end_run(t(1_000)).unwrap();
         q.start_run(t(2_000)).unwrap();
         assert_eq!(q.participant_on(1), Some(B));
+    }
+
+    /// Who has finished, in the given order of the participants.
+    fn finished(q: &Qualifying) -> Vec<ParticipantId> {
+        let mut finished: Vec<_> = q
+            .standings()
+            .iter()
+            .filter(|s| s.finished)
+            .map(|s| s.participant)
+            .collect();
+        finished.sort();
+        finished
+    }
+
+    #[test]
+    fn a_participant_has_finished_after_the_laps_to_drive() {
+        let mut q = simultaneous(QualifyingLength::Laps(2), &[Some(A), Some(B)]);
+        q.record(0, t(4_000));
+        assert_eq!(finished(&q), []);
+        q.record(0, t(8_000));
+        assert_eq!(finished(&q), [A]);
+        // A correction or a penalty changes the laps, not that they are done.
+        q.correct(A, Correction::AdjustLaps(-1), t(8_500)).unwrap();
+        q.penalize(A, Penalty::Laps(1), t(8_500)).unwrap();
+        assert_eq!(finished(&q), [A]);
+        // Nor does a lap set by hand end a run.
+        q.record(1, t(9_000));
+        q.correct(B, Correction::AdjustLaps(1), t(9_500)).unwrap();
+        assert_eq!(finished(&q), [A]);
+        q.record(1, t(13_000));
+        assert!(q.is_over());
+        assert_eq!(finished(&q), [A, B]);
+    }
+
+    #[test]
+    fn a_participant_has_finished_with_the_lap_after_the_time_is_up() {
+        let time = QualifyingLength::Time(ms(10_000));
+        let mut q = simultaneous(time, &[Some(A), Some(B)]);
+        q.record(0, t(6_000));
+        q.record(1, t(9_000));
+        assert_eq!(finished(&q), []);
+        q.record(0, t(12_000));
+        assert_eq!(finished(&q), [A]);
+        // Race control ends the run: B had not finished, as in a race.
+        q.end_run(t(13_000)).unwrap();
+        assert!(q.is_over());
+        assert_eq!(finished(&q), [A]);
+    }
+
+    #[test]
+    fn one_at_a_time_participants_stay_finished_while_later_runs_go_on() {
+        let mut q = one_at_a_time(QualifyingLength::Laps(1), &[A, B, C]);
+        q.start_run(START).unwrap();
+        assert_eq!(finished(&q), []);
+        q.record(1, t(4_000));
+        assert_eq!(finished(&q), [A], "between the runs");
+        q.start_run(t(10_000)).unwrap();
+        assert_eq!(finished(&q), [A]);
+        assert_eq!(q.finished_at(1), None, "B drives on the lane now");
+        // B's run is ended by race control.
+        q.end_run(t(12_000)).unwrap();
+        q.start_run(t(20_000)).unwrap();
+        q.record(1, t(24_000));
+        assert!(q.is_over());
+        assert_eq!(finished(&q), [A, C]);
+    }
+
+    #[test]
+    fn ending_the_whole_qualifying_finishes_nobody() {
+        let mut q = one_at_a_time(QualifyingLength::Laps(1), &[A, B, C]);
+        q.start_run(START).unwrap();
+        q.record(1, t(4_000));
+        q.start_run(t(10_000)).unwrap();
+        q.end(t(12_000)).unwrap();
+        assert_eq!(finished(&q), [A]);
+    }
+
+    #[test]
+    fn a_disqualification_finishes_nobody() {
+        let mut q = simultaneous(QualifyingLength::Laps(1), &[Some(A), Some(B)]);
+        let id = q.penalize(A, Penalty::Disqualified, t(1_000)).unwrap();
+        q.record(1, t(4_000));
+        assert!(q.is_over());
+        assert_eq!(finished(&q), [B]);
+        q.revoke_penalty(id).unwrap();
+        assert_eq!(finished(&q), [B]);
     }
 
     fn best_laps(q: &Qualifying) -> Vec<(ParticipantId, Option<Duration>)> {

@@ -65,20 +65,14 @@ interface Lap {
   /** When, on this browser's clock, the lap last went on running;
    * `null` while it stands. */
   since: number | null;
-  /** In qualifying against the clock: the lap the time ran out in is
-   * done, so none is under way. */
-  timeUp: boolean;
 }
 
-/** Whether a driver may have a lap under way: not once they have finished
- * or are disqualified, nor when the run is over. Qualifying does not say who
- * has finished; there the laps to drive tell, and who is in the run. */
+/** Whether a driver has a lap under way: not once they have finished or
+ * are disqualified, nor when the run is over, nor while others qualify. */
 function drives(snapshot: Snapshot, standing: Standing): boolean {
   if (snapshot.state !== 'running' && snapshot.state !== 'paused') return false;
   if (standing.finished || standing.disqualified) return false;
-  if (snapshot.kind !== 'qualifying') return true;
-  const { run, length } = snapshot.qualifying;
-  return run.includes(standing.lane) && (length.kind !== 'laps' || standing.laps < length.laps);
+  return snapshot.kind !== 'qualifying' || snapshot.qualifying.run.includes(standing.lane);
 }
 
 /** The lap under way on each lane, timed in the browser. */
@@ -100,8 +94,6 @@ export class RunningLaps {
     this.#heat = heat;
     if (waiting) return;
     const live = snapshot.state === 'running';
-    const length = snapshot.kind === 'qualifying' ? snapshot.qualifying.length : null;
-    const limit = length?.kind === 'time' ? length.duration_ms : Infinity;
     for (const standing of snapshot.standings) {
       if (!drives(snapshot, standing)) {
         this.#lanes.delete(standing.lane);
@@ -114,11 +106,9 @@ export class RunningLaps {
         const known = standing.recent_laps_ms.length === standing.laps;
         const driven = standing.recent_laps_ms.reduce((sum, lap) => sum + lap, 0);
         const base = known ? Math.max(0, snapshot.elapsed_ms - driven) : null;
-        const timeUp = known && driven >= limit;
-        this.#lanes.set(standing.lane, { laps: standing.laps, base, since, timeUp });
+        this.#lanes.set(standing.lane, { laps: standing.laps, base, since });
       } else if (standing.laps > before.laps) {
-        const timeUp = snapshot.elapsed_ms >= limit;
-        this.#lanes.set(standing.lane, { laps: standing.laps, base: 0, since, timeUp });
+        this.#lanes.set(standing.lane, { laps: standing.laps, base: 0, since });
       } else if (live && before.since === null) {
         before.since = now;
       } else if (!live && before.since !== null) {
@@ -132,7 +122,7 @@ export class RunningLaps {
    * unknown or none is. */
   running(lane: number, now: number): number | null {
     const lap = this.#lanes.get(lane);
-    if (lap === undefined || lap.timeUp || lap.base === null) return null;
+    if (lap === undefined || lap.base === null) return null;
     return lap.base + (lap.since === null ? 0 : now - lap.since);
   }
 
@@ -143,8 +133,7 @@ export class RunningLaps {
     standing: Pick<Standing, 'lane' | 'last_lap_ms'>,
     now: number,
   ): { last: boolean; ms: number | null } {
-    const lap = this.#lanes.get(standing.lane);
-    if ((lap === undefined || lap.timeUp) && standing.last_lap_ms !== null) {
+    if (!this.#lanes.has(standing.lane) && standing.last_lap_ms !== null) {
       return { last: true, ms: standing.last_lap_ms };
     }
     return { last: false, ms: this.running(standing.lane, now) };

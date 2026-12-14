@@ -839,7 +839,7 @@
                     {/if}
                     <div>
                       {lane(standing.lane)}
-                      {#if standing.finished}<span class="finished">
+                      {#if standing.finished && !standing.disqualified}<span class="finished">
                           {t('standing.finished')}
                         </span>{/if}
                       {#if entry?.team}<div class="team">{entry.team.name}</div>{/if}

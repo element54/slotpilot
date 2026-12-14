@@ -293,7 +293,7 @@ pub fn qualifying_result(
             time: None,
             best_lap: s.best_lap,
             penalty: Duration::ZERO,
-            finished: false,
+            finished: s.finished,
             heats: None,
             lap_times: qualifying.lap_times(s.participant),
             timed: qualifying.raw_laps(s.participant),

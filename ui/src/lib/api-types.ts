@@ -6042,6 +6042,11 @@ export interface components {
       /** Format: int64 */
       best_lap_ms: number | null;
       disqualified: boolean;
+      /**
+       * @description The driver has driven the run to its end; false for one who had not
+       *     when race control ended it. In qualifying one at a time it stays true
+       *     after the driver's run, and is false for those still to come.
+       */
       finished: boolean;
       fuel: components['schemas']['Fuel'] | null;
       gap: components['schemas']['Gap'] | null;

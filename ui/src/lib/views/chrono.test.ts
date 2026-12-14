@@ -178,47 +178,36 @@ describe('RunningLaps', () => {
     expect(laps.running(0, 1_500)).toBe(2_500);
   });
 
-  describe('in qualifying, whose standings do not say who has finished', () => {
-    const qualifying = (
-      elapsed: number,
-      standings: Standing[],
-      length: Snapshot['qualifying']['length'],
-      run = [0, 1],
-      lane: number | null = null,
-    ) => ({
+  it('times only the drivers of the qualifying run', () => {
+    const qualifying = (elapsed: number, standings: Standing[], run: number[]) => ({
       ...snapshot('running', elapsed, standings),
       kind: 'qualifying' as const,
-      qualifying: { lane, length, run },
+      qualifying: { lane: 0, length: { kind: 'time', duration_ms: 10_000 } as const, run },
     });
+    const laps = new RunningLaps();
+    const done = standing(0, 2, [4_000, 7_500]);
+    const rows = [{ ...done, finished: true }, standing(1, 0), standing(2, 0)];
+    laps.observe(qualifying(1_000, rows, [1]), 0);
+    expect(laps.reading(rows[0], 500)).toEqual({ last: true, ms: 7_500 });
+    expect(laps.running(1, 500)).toBe(1_500);
+    expect(laps.reading(rows[2], 500)).toEqual({ last: false, ms: null });
+    // A run race control ended leaves its driver unfinished.
+    laps.observe(qualifying(1_000, [done, rows[1], rows[2]], [2]), 1_000);
+    expect(laps.reading(done, 1_500)).toEqual({ last: true, ms: 7_500 });
+    expect(laps.running(2, 1_500)).toBe(1_500);
+  });
 
-    it('stops after the last of the laps to drive', () => {
-      const length = { kind: 'laps', laps: 2 } as const;
-      const laps = new RunningLaps();
-      const rows = [standing(0, 2, [4_000, 4_500]), standing(1, 1, [5_000])];
-      laps.observe(qualifying(9_000, rows, length), 0);
-      expect(laps.reading(rows[0], 500)).toEqual({ last: true, ms: 4_500 });
-      expect(laps.running(1, 500)).toBe(4_500);
+  it('times the lap the time runs out in until the driver has finished', () => {
+    const laps = new RunningLaps();
+    const at = (elapsed: number, row: Standing) => ({
+      ...snapshot('running', elapsed, [row]),
+      kind: 'qualifying' as const,
+      qualifying: { lane: null, length: { kind: 'time', duration_ms: 10_000 } as const, run: [0] },
     });
-
-    it('stops with the lap completed after the time is up', () => {
-      const length = { kind: 'time', duration_ms: 10_000 } as const;
-      const laps = new RunningLaps();
-      laps.observe(qualifying(9_000, [standing(0, 1, [6_000])], length), 0);
-      laps.observe(qualifying(10_500, [standing(0, 1, [6_000])], length), 1_500);
-      expect(laps.running(0, 1_500)).toBe(4_500);
-      const row = standing(0, 2, [6_000, 5_000]);
-      laps.observe(qualifying(11_000, [row], length), 2_000);
-      laps.observe(qualifying(11_500, [row], length), 2_500);
-      expect(laps.reading(row, 3_000)).toEqual({ last: true, ms: 5_000 });
-    });
-
-    it('has no lap under way for drivers not in the run', () => {
-      const length = { kind: 'time', duration_ms: 10_000 } as const;
-      const laps = new RunningLaps();
-      const rows = [standing(0, 2, [4_000, 4_500]), standing(1, 0)];
-      laps.observe(qualifying(1_000, rows, length, [1], 0), 0);
-      expect(laps.running(0, 500)).toBeNull();
-      expect(laps.running(1, 500)).toBe(1_500);
-    });
+    laps.observe(at(10_500, standing(0, 1, [6_000])), 0);
+    expect(laps.running(0, 0)).toBe(4_500);
+    const row = { ...standing(0, 2, [6_000, 5_000]), finished: true };
+    laps.observe(at(11_000, row), 500);
+    expect(laps.reading(row, 3_000)).toEqual({ last: true, ms: 5_000 });
   });
 });

@@ -9462,6 +9462,7 @@
             "type": "boolean"
           },
           "finished": {
+            "description": "The driver has driven the run to its end; false for one who had not\nwhen race control ended it. In qualifying one at a time it stays true\nafter the driver's run, and is false for those still to come.",
             "type": "boolean"
           },
           "fuel": {

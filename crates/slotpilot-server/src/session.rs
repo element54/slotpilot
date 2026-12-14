@@ -4340,6 +4340,7 @@ impl Session {
                             laps: s.laps,
                             last_lap_ms: s.last_lap.map(saturating_millis),
                             best_lap_ms: s.best_lap.map(saturating_millis),
+                            finished: s.finished,
                             laps_deducted: s.struck_laps,
                             disqualified: s.disqualified,
                             ..empty_standing(lane)
@@ -5797,6 +5798,113 @@ mod tests {
                 AnnouncementDto::RaceOver { winner: Some(1) },
             ]
         );
+    }
+
+    /// The lanes whose drivers the snapshot says have finished.
+    fn finished(setup: &Setup) -> Vec<usize> {
+        let snapshot = setup.session.snapshot();
+        let mut lanes: Vec<_> = snapshot
+            .standings
+            .iter()
+            .filter(|s| s.finished)
+            .map(|s| s.lane)
+            .collect();
+        lanes.sort();
+        lanes
+    }
+
+    /// Two drivers about to qualify.
+    fn qualifying(length: QualifyingLength, style: QualifyingStyle) -> Setup {
+        let mut profile = race_profile("r", RaceMode::Laps(10));
+        profile.qualifying = QualifyingSettings { length, style };
+        let mut setup = with_profile(profile);
+        setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+        setup.session.select_kind(SessionKind::Qualifying).unwrap();
+        setup
+    }
+
+    #[test]
+    fn simultaneous_qualifying_says_who_has_finished_and_announces_no_finish() {
+        for length in [
+            QualifyingLength::Laps(2),
+            QualifyingLength::Time(Duration::from_secs(7)),
+        ] {
+            let mut setup = qualifying(length, QualifyingStyle::Simultaneous);
+            setup.command_at(0, Command::Start).unwrap();
+            setup.pass(0, 4_000);
+            setup.pass(1, 5_000);
+            assert!(finished(&setup).is_empty());
+            setup.pass(0, 8_000);
+            assert_eq!(finished(&setup), [0]);
+            // Race control ends the run: the other driver had not finished.
+            setup.command_at(9_000, Command::EndRun).unwrap();
+            assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
+            assert_eq!(finished(&setup), [0]);
+            let announced = setup.session.take_announcements();
+            assert!(
+                !announced
+                    .iter()
+                    .any(|a| matches!(a, AnnouncementDto::Finished { .. })),
+                "{announced:?}"
+            );
+            let (saved, _) = results(&mut setup);
+            let saved: Vec<_> = saved[0].entries.iter().map(|e| e.finished).collect();
+            assert_eq!(saved, [true, false]);
+        }
+    }
+
+    #[test]
+    fn one_at_a_time_drivers_stay_finished_also_after_a_crash() {
+        let start = || {
+            let style = QualifyingStyle::OneAtATime { lane: 0 };
+            qualifying(QualifyingLength::Laps(1), style)
+        };
+        let mut before = start();
+        before.command_at(0, Command::Start).unwrap();
+        assert!(finished(&before).is_empty());
+        before.pass(0, 4_000);
+        assert_eq!(finished(&before), [0], "the next driver is still to come");
+        before.command_at(10_000, Command::Start).unwrap();
+        before.at(11_000);
+        assert_eq!(finished(&before), [0]);
+
+        let mut journal = Vec::new();
+        journal_of(&mut before, &mut journal);
+        let mut after = start();
+        after.session.offer_recovery(journal, Some(11_000));
+        after.session.recover().unwrap();
+        assert_eq!(finished(&after), [0]);
+        after.command_at(500, Command::Resume).unwrap();
+        after.pass(0, 4_500);
+        assert_eq!(after.session.snapshot().state, RaceStatus::Over);
+        assert_eq!(finished(&after), [0, 1]);
+    }
+
+    /// The pit stops on the one lane go by who drives on it, not by the
+    /// driver assigned to it, who has finished.
+    #[test]
+    fn a_later_driver_still_makes_pit_stops_on_the_qualifying_lane() {
+        let mut profile = race_profile("r", RaceMode::Laps(10));
+        profile.qualifying = QualifyingSettings {
+            length: QualifyingLength::Laps(1),
+            style: QualifyingStyle::OneAtATime { lane: 0 },
+        };
+        let mut setup = Setup::with(vec![refuel_track()], vec![profile]);
+        setup
+            .session
+            .set_lane_entries(vec![driver(0), driver(1), LaneEntry::default()]);
+        setup.session.select_kind(SessionKind::Qualifying).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.command_at(10_000, Command::Start).unwrap();
+        setup.refuel_enter(0, 11_000);
+        setup.refuel_exit(0, 14_000);
+        let snapshot = setup.session.snapshot();
+        let stops = |lane| {
+            let standing = snapshot.standings.iter().find(|s| s.lane == lane);
+            standing.map(|s| s.pit_stops)
+        };
+        assert_eq!((stops(0), stops(1)), (Some(0), Some(1)));
     }
 
     #[test]
