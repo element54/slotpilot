@@ -9,7 +9,8 @@
   import AuthForm from './AuthForm.svelte';
   import FuelBar from './FuelBar.svelte';
   import Logo from './Logo.svelte';
-  import MeetingPanel from './MeetingPanel.svelte';
+  import HeatPlan from './HeatPlan.svelte';
+  import MeetingStandings from './MeetingStandings.svelte';
   import PenaltyPanel from './PenaltyPanel.svelte';
   import PickBox from './PickBox.svelte';
   import CorrectionPanel from './CorrectionPanel.svelte';
@@ -52,6 +53,7 @@
   import { translate, type Language, type MessageKey, type Params } from './lib/i18n';
   import { browserLanguage, browserTheme } from './lib/look';
   import { laneLabel, laneName } from './lib/lanes';
+  import { heatPlanPlace } from './lib/meeting';
   import { penaltyBadges } from './lib/penalties';
   import { idEntries } from './lib/pick';
   import { pitBadge } from './lib/pits';
@@ -810,6 +812,8 @@
 
       {#if snapshot}
         {@const run = runLabel(snapshot)}
+        {@const planPlace = heatPlanPlace(snapshot.state, countingDown)}
+        {#if planPlace === 'above'}{@render heatPlan(snapshot)}{/if}
         {#if run}
           <p class="run">{run}</p>
         {/if}
@@ -949,13 +953,9 @@
           />
         {/if}
 
+        {#if planPlace === 'below'}{@render heatPlan(snapshot)}{/if}
         {#if snapshot.meeting && heats}
-          <MeetingPanel
-            meeting={snapshot.meeting}
-            state={snapshot.state}
-            lanes={snapshot.track.lanes}
-            {t}
-          />
+          <MeetingStandings meeting={snapshot.meeting} {t} />
         {/if}
 
         {#if canSimulate}
@@ -971,6 +971,12 @@
     </ol>
   </main>
 </div>
+
+{#snippet heatPlan(current: Snapshot)}
+  {#if current.meeting && heats}
+    <HeatPlan meeting={current.meeting} state={current.state} lanes={current.track.lanes} {t} />
+  {/if}
+{/snippet}
 
 <style>
   .shell {

@@ -1,11 +1,10 @@
 <script lang="ts">
   // A race in heats for race control: the heat plan with the heat under
-  // way or next, and the standings over all heats and per round.
-  import { formatLapTime } from './lib/format';
+  // way or next.
   import type { MessageKey, Params } from './lib/i18n';
   import { laneName } from './lib/lanes';
   import { entrantName, entrantOf, heatStatus, heatTitle } from './lib/meeting';
-  import type { Lane, Meeting, MeetingStanding, RaceStatus } from './lib/protocol';
+  import type { Lane, Meeting, RaceStatus } from './lib/protocol';
 
   let {
     meeting,
@@ -27,43 +26,9 @@
     const { key, params } = heatTitle(meeting.heats, index);
     return t(key, params);
   };
-  /** Rounds shown on their own: only when there is more than one. */
-  const rounds = $derived(meeting.rounds.length > 1 ? meeting.rounds : []);
 </script>
 
-{#snippet table(standings: MeetingStanding[])}
-  <div class="table-frame">
-    <table>
-      <thead>
-        <tr>
-          <th>{t('column.position')}</th>
-          <th>{t('setup.driver')}</th>
-          <th class="num">{t('column.laps')}</th>
-          <th class="num">{t('meeting.time')}</th>
-          <th class="num">{t('column.best')}</th>
-          <th class="num">{t('meeting.heats_driven')}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {#each standings as standing, index (standing.driver)}
-          <tr>
-            <td class="position">{index + 1}</td>
-            <td>
-              {name(standing.driver)}
-              {#if standing.finalist}<span class="badge">{t('meeting.finalist')}</span>{/if}
-            </td>
-            <td class="num">{standing.laps}</td>
-            <td class="num">{formatLapTime(standing.time_ms)}</td>
-            <td class="num">{formatLapTime(standing.best_lap_ms)}</td>
-            <td class="num">{standing.heats}</td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-  </div>
-{/snippet}
-
-<section class="meeting">
+<section class="plan">
   <h2 class="section-head">{t('meeting.plan')}</h2>
   {#if meeting.heats.length === 0}
     <p class="hint">{t('meeting.no_entrants')}</p>
@@ -89,19 +54,10 @@
       </li>
     {/each}
   </ol>
-
-  {#if meeting.standings.length > 0}
-    <h2 class="section-head">{t('meeting.standings')}</h2>
-    {@render table(meeting.standings)}
-    {#each rounds as round (round.round)}
-      <h2 class="section-head">{t(`meeting.round.${round.round}`)}</h2>
-      {@render table(round.standings)}
-    {/each}
-  {/if}
 </section>
 
 <style>
-  .meeting {
+  .plan {
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -171,9 +127,5 @@
   .heat-driven .badge {
     background: var(--bg);
     color: var(--muted);
-  }
-
-  .position {
-    font-weight: 800;
   }
 </style>

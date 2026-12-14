@@ -130,6 +130,13 @@ export function heatStatus(meeting: Meeting, index: number, state: RaceStatus): 
   return state === 'running' || state === 'paused' ? 'driving' : 'next';
 }
 
+/** Where race control's page shows the heat plan: above the lanes, but
+ * below them while a heat is under way. The start lights and pauses count
+ * as under way, so that it moves only once a heat. */
+export function heatPlanPlace(state: RaceStatus, countingDown: boolean): 'above' | 'below' {
+  return countingDown || state === 'running' || state === 'paused' ? 'below' : 'above';
+}
+
 /** The entrant who is driver `id`. */
 export function entrantOf(meeting: Meeting, id: number): Entrant | undefined {
   return meeting.entrants.find((entrant) => entrant.driver.id === id);

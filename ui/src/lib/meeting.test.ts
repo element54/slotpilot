@@ -9,6 +9,7 @@ import {
   heatStatus,
   heatLabel,
   heatTitle,
+  heatPlanPlace,
   moveEntrant,
   removeEntrant,
   setCar,
@@ -113,6 +114,20 @@ describe('heats', () => {
     expect(heatStatus(plan, 1, 'paused')).toBe('driving');
     expect(heatStatus(plan, 2, 'running')).toBe('planned');
     expect(heatStatus(meeting(heats, null), 1, 'over')).toBe('planned');
+  });
+
+  it('stand above the lanes while none is driven', () => {
+    expect(heatPlanPlace('setup', false)).toBe('above');
+    expect(heatPlanPlace('between_runs', false)).toBe('above');
+    expect(heatPlanPlace('over', false)).toBe('above');
+  });
+
+  it('stand below the lanes during a heat, its pauses and the start lights', () => {
+    expect(heatPlanPlace('running', false)).toBe('below');
+    expect(heatPlanPlace('paused', false)).toBe('below');
+    expect(heatPlanPlace('setup', true)).toBe('below');
+    expect(heatPlanPlace('between_runs', true)).toBe('below');
+    expect(heatPlanPlace('paused', true)).toBe('below');
   });
 
   it('names the heat the lanes show, which between heats is the one driven', () => {
