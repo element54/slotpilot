@@ -23,8 +23,13 @@ pub struct FakeState {
     pub unplugged: bool,
     /// No answer to the version request.
     pub without_version: bool,
-    /// Controller time in ticks; advances by one per poll.
+    /// Controller time in ticks (milliseconds); advances by one per poll,
+    /// or as the host's clock does with `real_time`.
     pub now: u32,
+    /// How far the host's clock is counted into `now`; `None`: `now` counts
+    /// polls. Needed where the clocks of several devices are compared,
+    /// since each is polled as often as its thread gets to run.
+    pub real_time: Option<Instant>,
     /// Current input state.
     pub inputs: u64,
     /// Buffered events: time and input state after the event.
@@ -50,6 +55,20 @@ impl FakeState {
     /// Buffers an event that sets the inputs to `inputs` now.
     pub fn event(&mut self, inputs: u64) {
         self.buffer.push_back((self.now, inputs));
+    }
+
+    /// Moves the clock on for a poll.
+    fn advance(&mut self) {
+        let ticks = match &mut self.real_time {
+            None => 1,
+            Some(counted) => {
+                let ticks = counted.elapsed().as_millis();
+                // What is left of a millisecond counts next time.
+                *counted += Duration::from_millis(ticks as u64);
+                ticks as u32
+            }
+        };
+        self.now = self.now.wrapping_add(ticks);
     }
 
     fn answer(&mut self, bytes: &[u8]) {
@@ -80,7 +99,7 @@ impl FakeState {
                 self.answer(b"o");
             }
             b't' => {
-                self.now = self.now.wrapping_add(1);
+                self.advance();
                 self.polls.push((Instant::now(), self.now));
                 let record = match self.buffer.pop_front() {
                     Some((at, inputs)) => {
@@ -121,6 +140,7 @@ impl FakeBoard {
             unplugged: false,
             without_version: false,
             now: 1_000,
+            real_time: None,
             inputs: IDLE,
             buffer: VecDeque::new(),
             noise: Vec::new(),
