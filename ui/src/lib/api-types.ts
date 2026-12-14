@@ -4556,6 +4556,16 @@ export interface components {
        *     final once it is planned.
        */
       rounds: components['schemas']['RoundStandings'][];
+      /**
+       * @description The heat `track.lanes` and `standings` show, which penalties and
+       *     corrections go to that name no heat: the one under way; between
+       *     heats and once the race is over the last one driven. From the
+       *     moment the start lights count down to the next heat it is that one,
+       *     also if they were called off or the heat was discarded; it takes no
+       *     penalties or corrections until it starts. `None` in setup, where
+       *     the lanes show the first heat.
+       */
+      shown_heat: number | null;
       /** @description The result so far, best first. Finalists come first, by the final. */
       standings: components['schemas']['MeetingStanding'][];
     };

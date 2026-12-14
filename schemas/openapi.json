@@ -5190,6 +5190,14 @@
             },
             "type": "array"
           },
+          "shown_heat": {
+            "description": "The heat `track.lanes` and `standings` show, which penalties and\ncorrections go to that name no heat: the one under way; between\nheats and once the race is over the last one driven. From the\nmoment the start lights count down to the next heat it is that one,\nalso if they were called off or the heat was discarded; it takes no\npenalties or corrections until it starts. `None` in setup, where\nthe lanes show the first heat.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "standings": {
             "description": "The result so far, best first. Finalists come first, by the final.",
             "items": {
@@ -5205,6 +5213,7 @@
           "entrants",
           "heats",
           "current_heat",
+          "shown_heat",
           "standings",
           "rounds"
         ],
@@ -9122,7 +9131,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Meeting",
-                "description": "The race in heats, if the race profile drives one; `None` for one\ndriver per lane. While a heat runs, `track.lanes` and `standings`\nshow that heat; between heats, the last heat driven."
+                "description": "The race in heats, if the race profile drives one; `None` for one\ndriver per lane. While a heat runs, `track.lanes` and `standings`\nshow that heat; between heats, the last heat driven, until the start\nlights count down to the next one (`shown_heat`)."
               },
               {
                 "type": "null"

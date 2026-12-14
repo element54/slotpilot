@@ -450,7 +450,8 @@ pub struct Snapshot {
     pub qualifying: QualifyingDto,
     /// The race in heats, if the race profile drives one; `None` for one
     /// driver per lane. While a heat runs, `track.lanes` and `standings`
-    /// show that heat; between heats, the last heat driven.
+    /// show that heat; between heats, the last heat driven, until the start
+    /// lights count down to the next one (`shown_heat`).
     #[schema(required = true)]
     pub meeting: Option<MeetingDto>,
     /// The start lights, if the race profile has them and they show
@@ -762,6 +763,15 @@ pub struct MeetingDto {
     /// the race is over.
     #[schema(required = true)]
     pub current_heat: Option<usize>,
+    /// The heat `track.lanes` and `standings` show, which penalties and
+    /// corrections go to that name no heat: the one under way; between
+    /// heats and once the race is over the last one driven. From the
+    /// moment the start lights count down to the next heat it is that one,
+    /// also if they were called off or the heat was discarded; it takes no
+    /// penalties or corrections until it starts. `None` in setup, where
+    /// the lanes show the first heat.
+    #[schema(required = true)]
+    pub shown_heat: Option<usize>,
     /// The result so far, best first. Finalists come first, by the final.
     pub standings: Vec<MeetingStandingDto>,
     /// The figures of each round alone, best first: the heats, and the
@@ -1933,6 +1943,7 @@ mod tests {
                 driven: true,
             }],
             current_heat: Some(1),
+            shown_heat: Some(0),
             standings: vec![MeetingStandingDto {
                 driver: 7,
                 laps: 3,
@@ -1962,6 +1973,7 @@ mod tests {
                 "heats": [{"round": "heats", "seats": [{"lane": 1, "driver": 7}],
                            "driven": true}],
                 "current_heat": 1,
+                "shown_heat": 0,
                 "standings": [{"driver": 7, "laps": 3, "time_ms": 12000,
                                "best_lap_ms": 3900, "finalist": false, "heats": 1}],
                 "rounds": [{"round": "final", "standings": []}],

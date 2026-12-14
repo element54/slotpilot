@@ -69,13 +69,21 @@ interface Lap {
 /** The lap under way on each lane, timed in the browser. */
 export class RunningLaps {
   #lanes = new Map<number, Lap>();
+  /** The heat the laps are of, in a race in heats. */
+  #heat: number | null = null;
 
   /** Takes in `snapshot`, received at `now` on this browser's clock (ms). */
   observe(snapshot: Snapshot, now: number) {
-    if (snapshot.state === 'setup') {
-      this.#lanes.clear();
-      return;
-    }
+    const heat = snapshot.meeting?.shown_heat ?? null;
+    // In setup, or the next heat on show but not started yet.
+    const waiting =
+      snapshot.state === 'setup' ||
+      (snapshot.state === 'between_runs' &&
+        heat !== null &&
+        heat === snapshot.meeting?.current_heat);
+    if (waiting || heat !== this.#heat) this.#lanes.clear();
+    this.#heat = heat;
+    if (waiting) return;
     const live = snapshot.state === 'running';
     for (const standing of snapshot.standings) {
       const before = this.#lanes.get(standing.lane);

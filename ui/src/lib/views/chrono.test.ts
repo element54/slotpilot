@@ -117,4 +117,24 @@ describe('RunningLaps', () => {
     laps.observe(snapshot('running', 0, [standing(0, 0)]), 300);
     expect(laps.running(0, 400)).toBe(100);
   });
+
+  it('starts again with the next heat, also for a lane without a lap', () => {
+    const heat = (state: Snapshot['state'], elapsed: number, shown: number, current: number) => ({
+      ...snapshot(state, elapsed, [standing(0, 0)]),
+      meeting: { shown_heat: shown, current_heat: current } as Snapshot['meeting'],
+    });
+    const laps = new RunningLaps();
+    laps.observe(heat('running', 5_000, 0, 0), 0);
+    // The heat driven stays to be read.
+    laps.observe(heat('between_runs', 0, 0, 1), 1_000);
+    expect(laps.running(0, 2_000)).toBe(6_000);
+    // The start lights count down to the next one.
+    laps.observe(heat('between_runs', 0, 1, 1), 3_000);
+    expect(laps.running(0, 4_000)).toBeNull();
+    laps.observe(heat('running', 0, 1, 1), 5_000);
+    expect(laps.running(0, 5_500)).toBe(500);
+    // Without start lights the heats follow at once.
+    laps.observe(heat('running', 0, 2, 2), 9_000);
+    expect(laps.running(0, 9_100)).toBe(100);
+  });
 });

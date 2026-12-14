@@ -27,7 +27,7 @@ const entrant = (id: number, car: number | null = null): Entrant => ({
 
 const heat = (round: Heat['round'], driven = false): Heat => ({ round, seats: [], driven });
 
-function meeting(heats: Heat[], current: number | null): Meeting {
+function meeting(heats: Heat[], current: number | null, shown = current): Meeting {
   return {
     format: { format: 'rotation', rotation: 'sequential' },
     order: 'manual',
@@ -35,6 +35,7 @@ function meeting(heats: Heat[], current: number | null): Meeting {
     entrants: [entrant(1), entrant(2, 7)],
     heats,
     current_heat: current,
+    shown_heat: shown,
     standings: [],
     rounds: [],
   };
@@ -114,12 +115,10 @@ describe('heats', () => {
     expect(heatStatus(meeting(heats, null), 1, 'over')).toBe('planned');
   });
 
-  it('shows the current heat, else the last one driven', () => {
-    expect(shownHeat(meeting(heats, 2))).toBe(2);
-    expect(
-      shownHeat(meeting([heat('heats', true), heat('heats', true), heat('final')], null)),
-    ).toBe(1);
-    expect(shownHeat(meeting([heat('heats'), heat('final')], null))).toBeNull();
+  it('names the heat the lanes show, which between heats is the one driven', () => {
+    expect(shownHeat(meeting(heats, 1, 0))).toBe(0);
+    expect(shownHeat(meeting(heats, 1, 1))).toBe(1);
+    expect(shownHeat(meeting(heats, null))).toBeNull();
     expect(shownHeat(null)).toBeNull();
   });
 

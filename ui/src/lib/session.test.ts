@@ -79,6 +79,7 @@ describe('sessionTitle', () => {
         { round: 'heats', seats: [], driven: false },
       ],
       current_heat: 1,
+      shown_heat: 1,
       standings: [],
       rounds: [],
     };
