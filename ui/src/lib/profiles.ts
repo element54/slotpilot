@@ -323,6 +323,9 @@ export interface RaceForm {
   finish: Finish;
   runningLap: RunningLap;
   raceClock: RaceClock;
+  /** Whether the clock was chosen, by the user or in a stored profile;
+   * until then it follows the race format ({@link chooseMeeting}). */
+  raceClockChosen: boolean;
   practiceRanking: PracticeRanking;
   practiceLimited: boolean;
   practiceLimitMin: NumberField;
@@ -1497,6 +1500,7 @@ export function newRaceForm(): RaceForm {
     finish: 'each_driver',
     runningLap: 'continue',
     raceClock: 'runs',
+    raceClockChosen: false,
     practiceRanking: 'best_lap',
     practiceLimited: false,
     practiceLimitMin: 10,
@@ -1894,6 +1898,26 @@ function startLightsFile(form: RaceForm): StartLightsFile | null {
   };
 }
 
+/** Sets the race format. A clock nobody chose follows it: in heats it stops
+ * during pauses, since not everyone drives every heat and a pause would cost
+ * only the drivers of its heat laps; in a single race it runs on. */
+export function chooseMeeting(form: RaceForm, meeting: RaceForm['meeting']) {
+  form.meeting = meeting;
+  if (!form.raceClockChosen) form.raceClock = meeting === 'none' ? 'runs' : 'stops';
+}
+
+/** Sets the clock as the user wants it, whatever the race format. */
+export function chooseRaceClock(form: RaceForm, clock: RaceClock) {
+  form.raceClock = clock;
+  form.raceClockChosen = true;
+}
+
+/** Whether pauses cost the drivers of a heat laps the others keep: a time
+ * race in heats whose clock runs on. */
+export function pausesCostLaps(form: RaceForm): boolean {
+  return form.mode === 'time' && form.meeting !== 'none' && form.raceClock === 'runs';
+}
+
 /** The meeting fields of the form for `meeting`. */
 function meetingForm(meeting: MeetingFile | null | undefined, form: RaceForm): Partial<RaceForm> {
   if (!meeting) return {};
@@ -2018,6 +2042,7 @@ export function raceFormFrom(file: RaceFile): RaceForm {
     finish: file.finish,
     runningLap: file.pause.running_lap,
     raceClock: file.pause.race_clock,
+    raceClockChosen: true,
     practiceRanking: file.practice?.ranking ?? form.practiceRanking,
     practiceLimited: limit != null,
     practiceLimitMin: limit != null ? minutes(limit) : form.practiceLimitMin,

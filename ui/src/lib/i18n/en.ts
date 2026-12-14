@@ -507,6 +507,8 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.race_clock': 'Clock in a time race',
   'profiles.race_clock.runs': 'runs on',
   'profiles.race_clock.stops': 'stops',
+  'profiles.race_clock_heats_hint':
+    'In a race in heats, the drivers of a heat with pauses lose laps against those who did not drive in it.',
   'profiles.practice_ranking': 'Ranking',
   'profiles.ranking.best_lap': 'Best lap',
   'profiles.ranking.laps': 'Most laps',

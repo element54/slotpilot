@@ -42,7 +42,10 @@
     removeTimingPoint,
     addLane,
     blocking,
+    chooseMeeting,
+    chooseRaceClock,
     newRaceForm,
+    pausesCostLaps,
     newTrackForm,
     raceFileFrom,
     raceFormFrom,
@@ -1306,12 +1309,15 @@
               </label>
               <label>
                 <span>{t('profiles.race_clock')}</span>
-                <select bind:value={race.raceClock}>
+                <select bind:value={() => race.raceClock, (clock) => chooseRaceClock(race, clock)}>
                   <option value="runs">{t('profiles.race_clock.runs')}</option>
                   <option value="stops">{t('profiles.race_clock.stops')}</option>
                 </select>
               </label>
             </div>
+            {#if pausesCostLaps(race)}
+              <p class="hint">{t('profiles.race_clock_heats_hint')}</p>
+            {/if}
           </fieldset>
         {:else if raceTab === 'practice'}
           <fieldset>
@@ -1402,7 +1408,7 @@
             <legend>{t('profiles.meeting')}</legend>
             <label>
               <span>{t('profiles.meeting_format')}</span>
-              <select bind:value={race.meeting}>
+              <select bind:value={() => race.meeting, (meeting) => chooseMeeting(race, meeting)}>
                 <option value="none">{t('profiles.meeting.none')}</option>
                 <option value="rotation">{t('profiles.meeting.rotation')}</option>
                 <option value="heats_and_final">{t('profiles.meeting.heats_and_final')}</option>

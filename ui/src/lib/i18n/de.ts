@@ -517,6 +517,8 @@ const de = {
   'profiles.race_clock': 'Uhr im Zeitrennen',
   'profiles.race_clock.runs': 'läuft weiter',
   'profiles.race_clock.stops': 'hält an',
+  'profiles.race_clock_heats_hint':
+    'Bei mehreren Läufen verlieren die Fahrer eines Laufs mit Pausen Runden gegenüber allen, die ihn nicht gefahren sind.',
   'profiles.practice_ranking': 'Wertung',
   'profiles.ranking.best_lap': 'Beste Runde',
   'profiles.ranking.laps': 'Meiste Runden',

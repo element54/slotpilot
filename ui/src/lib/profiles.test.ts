@@ -15,6 +15,8 @@ import {
   addLane,
   addStartLight,
   addTimingPoint,
+  chooseMeeting,
+  chooseRaceClock,
   defaultDevice,
   hasClock,
   laneRows,
@@ -25,6 +27,7 @@ import {
   SIMULATOR_LANES,
   newRaceForm,
   newTrackForm,
+  pausesCostLaps,
   raceFormFrom,
   raceFileFrom,
   raceProblems,
@@ -1189,6 +1192,62 @@ describe('race profiles', () => {
     form.mode = 'time';
     form.durationMin = null;
     expect(raceProblems(form)[0]).toEqual({ key: 'profiles.problem.duration' });
+  });
+});
+
+describe('the clock during pauses', () => {
+  it('stops in a new profile with heats and runs on in one without', () => {
+    const form = newRaceForm();
+    expect(form.raceClock).toBe('runs');
+    for (const format of ['rotation', 'heats_and_final'] as const) {
+      chooseMeeting(form, format);
+      expect(form.meeting).toBe(format);
+      expect(raceFileFrom(form).pause.race_clock).toBe('stops');
+      chooseMeeting(form, 'none');
+      expect(raceFileFrom(form).pause.race_clock).toBe('runs');
+    }
+  });
+
+  it('stays as the user set it, whatever the format', () => {
+    for (const clock of ['runs', 'stops'] as const) {
+      for (const before of ['none', 'rotation'] as const) {
+        const form = newRaceForm();
+        chooseMeeting(form, before);
+        chooseRaceClock(form, clock);
+        for (const format of ['rotation', 'none', 'heats_and_final'] as const) {
+          chooseMeeting(form, format);
+          expect(form.raceClock).toBe(clock);
+        }
+      }
+    }
+  });
+
+  it('stays as stored in an existing profile, whatever the format', () => {
+    for (const race_clock of ['runs', 'stops'] as const) {
+      for (const meeting of [null, { format: 'rotation', rotation: 'sequential' }] as const) {
+        const pause = { ...raceFile.pause, race_clock };
+        const form = raceFormFrom({ ...raceFile, pause, meeting });
+        expect(form.raceClock).toBe(race_clock);
+        for (const format of ['heats_and_final', 'none', 'rotation'] as const) {
+          chooseMeeting(form, format);
+          expect(form.raceClock).toBe(race_clock);
+        }
+      }
+    }
+  });
+
+  it('costs laps only in a time race in heats whose clock runs on', () => {
+    const form = newRaceForm();
+    form.mode = 'time';
+    chooseRaceClock(form, 'runs');
+    expect(pausesCostLaps(form)).toBe(false);
+    chooseMeeting(form, 'rotation');
+    expect(pausesCostLaps(form)).toBe(true);
+    form.mode = 'laps';
+    expect(pausesCostLaps(form)).toBe(false);
+    form.mode = 'time';
+    chooseRaceClock(form, 'stops');
+    expect(pausesCostLaps(form)).toBe(false);
   });
 });
 
