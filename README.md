@@ -68,11 +68,116 @@ SlotPilot is built with Rust (axum, tokio, SQLite) and a Svelte + TypeScript bro
 
 ## Getting started
 
-Download the archive for your system from the [releases](https://github.com/element54/slotpilot/releases): Linux (x86_64, and aarch64 for a Raspberry Pi with a 64-bit system), Windows (x86_64) or macOS (Apple silicon and Intel). Unpack it, start `slotpilot-server` and open http://localhost:8080, or the machine's address from another device on the network. The browser UI is built into the program. On the first visit the browser shows only a setup page that creates the first administrator.
+Download SlotPilot for your system from the [releases](https://github.com/element54/slotpilot/releases):
 
-The macOS binaries are not signed: allow the program once under System Settings → Privacy & Security, or remove the quarantine flag with `xattr -d com.apple.quarantine slotpilot-server`.
+| System | File | Guide |
+|---|---|---|
+| Windows 10 and 11 | `SlotPilot-…-windows-x86_64-setup.exe` | [Windows](#windows) |
+| macOS 11 and later | `SlotPilot-…-macos-apple-silicon.dmg`, for older Macs `…-macos-intel.dmg` | [macOS](#macos) |
+| Debian 12, Ubuntu 22.04 and later, with a desktop | `slotpilot_…_amd64.deb` and `slotpilot-desktop_…_amd64.deb` | [Debian and Ubuntu](#debian-ubuntu-and-raspberry-pi-os-with-a-desktop) |
+| Raspberry Pi OS (64-bit, bookworm and later) | the same two, `…_arm64.deb` | [with](#debian-ubuntu-and-raspberry-pi-os-with-a-desktop) or [without](#as-a-system-service-without-a-desktop) a desktop |
+| Other Linux desktops | `SlotPilot-…-x86_64.AppImage` or `…-aarch64.AppImage` | [AppImage](#appimage) |
+| Arch Linux | built from the PKGBUILD in this repository | [Arch Linux](#arch-linux) |
+| Any of them, without installing | `slotpilot-v….tar.gz` or `.zip` | [Archives](#archives) |
 
-To build it yourself you need Rust and pnpm. The OSRP specification and its test vectors come in as a Git submodule (`osrp/`, from [element54/osrp](https://github.com/element54/osrp)), so clone with `--recurse-submodules`, or run `git submodule update --init` in a clone made without:
+Start **SlotPilot** from the menu. It [sits in the tray](#in-the-desktops-tray) (the menu bar on macOS), runs the service and opens race control in the browser from its menu: http://localhost:8080, or the machine's address from another device on the network. On the first visit the browser shows only a setup page that creates the first administrator.
+
+Nothing starts by itself when you log in unless you switch it on, in the tray's menu or in the Windows installer. The programs are not signed with a paid certificate, so Windows and macOS warn at the first start; the guides say how to open them. `SHA256SUMS` in each release lets you check what you downloaded.
+
+### Windows
+
+1. Open the installer. SmartScreen says "Windows protected your PC": choose **More info**, then **Run anyway**.
+2. It installs for your user only and needs no administrator rights. Tick "Start SlotPilot when I log in" if you want that.
+3. When the Windows firewall asks at the first start, allow access in private networks, so that phones and displays reach SlotPilot. Without the right to allow it, SlotPilot works on this computer only.
+
+To update, open the installer of the new version: it ends SlotPilot first and keeps the data. During a race SlotPilot asks before it ends; if you decline, nothing is installed.
+
+### macOS
+
+1. Open the disk image and drag **SlotPilot** to **Applications**.
+2. Open it there. macOS says that it could not verify SlotPilot: choose **Done**, then open System Settings → Privacy & Security, scroll to the message about SlotPilot, choose **Open Anyway** and confirm. (Up to macOS 14, right-click the app and choose **Open** instead.) Or remove the mark of the download in the Terminal: `xattr -dr com.apple.quarantine /Applications/SlotPilot.app`.
+3. Allow the access it asks for: the local network, to reach controllers and start lights on it, and Bluetooth, the first time a track uses it.
+
+To update, quit SlotPilot in the menu bar and replace the app. Since the app is not signed with a certificate, macOS may take the new version for another app and ask for the access again.
+
+### Debian, Ubuntu and Raspberry Pi OS with a desktop
+
+Install both packages, the service and the program in the tray:
+
+```sh
+sudo apt install ./slotpilot_*.deb ./slotpilot-desktop_*.deb
+```
+
+An update is the same command with the new files; SlotPilot goes on running as it is until you quit and start it again. The service runs as your user while you are logged in; the [system service](#as-a-system-service-without-a-desktop) that comes with the package stays off. For controllers on a serial port add yourself to the group `dialout`, see [access to the controller](#access-to-the-controller-on-linux).
+
+### AppImage
+
+Make the file executable (in its properties, or `chmod +x SlotPilot-*.AppImage`) and open it. It needs FUSE (`fusermount3`, package `fuse3`), which desktops usually have; without it, start it with `--appimage-extract-and-run`. Put it where it can stay before you switch on the start at login. An AppImage cannot set up the [rights to open the controller](#access-to-the-controller-on-linux), so do that by hand. `./SlotPilot-….AppImage slotpilot-server …` runs the service without the tray, e.g. `slotpilot-server reset-password <user>`.
+
+To update, quit SlotPilot and replace the file.
+
+### Arch Linux
+
+```sh
+git clone https://github.com/element54/slotpilot.git
+cd slotpilot/packaging/arch
+makepkg -si
+```
+
+This builds the commit checked out and installs `slotpilot` (the service, with a systemd unit that stays off) and `slotpilot-desktop` (the tray).
+
+### As a system service, without a desktop
+
+For a Raspberry Pi or another machine at the track that runs SlotPilot all by itself, on Debian, Ubuntu or Raspberry Pi OS:
+
+```sh
+sudo apt install ./slotpilot_*.deb
+sudo systemctl enable --now slotpilot       # start it now and whenever the machine starts
+```
+
+Then open `http://<the machine's address>:8080` in a browser on another device. The installation itself starts nothing.
+
+- **Settings** are in `/etc/default/slotpilot`: the address (`SLOTPILOT_ADDR`, also with a port such as 80), options such as `-v` (`SLOTPILOT_OPTIONS`) and the speech programs. Restart the service after a change: `sudo systemctl restart slotpilot`.
+- **Log**: `journalctl -u slotpilot`.
+- **Restart and stop** on the service page in the browser work: after a stop it stays stopped until `sudo systemctl start slotpilot` or the next start of the machine. After a crash it starts again by itself.
+- **Rights**: it runs as the user `slotpilot`, which the installation puts in the groups `dialout` (serial ports), `plugdev` (the USB box), `gpio` (the Raspberry Pi's pins) and `bluetooth`, as far as they exist. If you install BlueZ later, add it with `sudo adduser slotpilot bluetooth`. The unit closes most of the system to the service; home folders can only be read, and it writes only below `/var/lib/slotpilot`.
+- **Updates** never restart it, since a race may be on: install the new package, then restart SlotPilot when it suits you. The package also keeps `needrestart` from restarting it after other updates.
+- **Forgotten password**: `sudo -u slotpilot env SLOTPILOT_DATA_DIR=/var/lib/slotpilot slotpilot-server reset-password <user>`.
+
+On Arch Linux the package `slotpilot` brings the same unit. Do not switch the system service on where you use SlotPilot in the tray: only one of them can listen on the port.
+
+### Archives
+
+The archives hold both programs and need no installation: unpack one and start `slotpilot-tray` for the tray or `slotpilot-server` for the service in a console. The browser UI is built into the service. On macOS, remove the mark of the download first: `xattr -dr com.apple.quarantine <folder>`.
+
+### Where the data is
+
+Drivers, cars, profiles, results and settings are in one folder, with the log files of the tray in `logs` in it ("Open data folder" in the tray's menu). `SLOTPILOT_DATA_DIR` sets another one.
+
+| System | Folder |
+|---|---|
+| Windows | `%APPDATA%\SlotPilot` |
+| macOS | `~/Library/Application Support/SlotPilot` |
+| Linux | `~/.config/slotpilot` |
+| The system service | `/var/lib/slotpilot` |
+
+To move it to another computer or from the desktop to the system service, use the backup page (admin section) instead of copying the folder.
+
+### Uninstalling
+
+Uninstalling keeps the data; only on Windows you are asked whether to delete it too. To delete it elsewhere, delete the [folder](#where-the-data-is) afterwards.
+
+- **Windows**: Settings → Apps → Installed apps → SlotPilot → Uninstall. This also switches off the start at login.
+- **macOS**: switch off the start at login in the menu, quit SlotPilot and move the app to the trash. If you forgot the first, delete `~/Library/LaunchAgents/io.github.element54.slotpilot.plist`.
+- **Debian, Ubuntu, Raspberry Pi OS**: quit SlotPilot, then `sudo apt remove slotpilot-desktop slotpilot`. Not even `apt purge` deletes the data; it says where the data of the system service is and how to delete it.
+- **Arch Linux**: `sudo pacman -Rns slotpilot-desktop slotpilot`.
+- **AppImage**: switch off the start at login in the menu, quit SlotPilot and delete the file.
+
+On Linux an entry for the start at login that is left over does nothing; it is `~/.config/autostart/slotpilot-tray.desktop`.
+
+### Building it yourself
+
+You need Rust and pnpm. The OSRP specification and its test vectors come in as a Git submodule (`osrp/`, from [element54/osrp](https://github.com/element54/osrp)), so clone with `--recurse-submodules`, or run `git submodule update --init` in a clone made without:
 
 ```sh
 git clone --recurse-submodules https://github.com/element54/slotpilot.git
@@ -83,9 +188,11 @@ cargo build --release -p slotpilot-server    # target/release/slotpilot-server
 cargo build --release -p slotpilot-tray      # target/release/slotpilot-tray, if wanted
 ```
 
+The scripts in `packaging/` make the packages from it.
+
 ### In the desktop's tray
 
-`slotpilot-tray` runs SlotPilot from the tray (the menu bar on macOS), without a console. It starts `slotpilot-server`, which it looks for in its own folder and then in `PATH`, and ends it when it ends itself, also after a crash or when you log out. The release archives do not contain it yet; build it as above.
+`slotpilot-tray` runs SlotPilot from the tray (the menu bar on macOS), without a console. It starts `slotpilot-server`, which it looks for in its own folder and then in `PATH`, and ends it when it ends itself, also after a crash or when you log out.
 
 Its menu shows whether the service runs, opens race control, names the address for phones (a click opens the view chooser there, which shows links and QR codes), opens the folders of the log files and the data, switches the start at login on and off (off at first), restarts the service and quits. During a run, restarting and quitting ask first. When an administrator stops the service on its page, the tray stays and offers to start it again. After a crash it starts the service again once, not a second time within ten minutes. A service that already runs at the address and was not started by the tray is left alone: the tray opens it in the browser but does not restart or end it.
 
@@ -109,7 +216,7 @@ With `--log-dir <folder>` the service also logs to a file per day there (`slotpi
 
 Ctrl-C or `SIGTERM` stops the service gracefully: it takes no new connections, lets answers under way go out and closes the track controllers, so an OSRP device ends its session (`BYE`) and is free at once. Administrators also stop and restart it on the service page in the browser (admin section, tools), which shows how it runs (version, start time, uptime, address, data and log folders, system, memory use) and the last lines of its console log, live and as a download. A stopped service can only be started again on its computer. A run under way is interrupted by either and offered for recovery at the next start.
 
-A restart is left to a supervisor if there is one: with the environment variable `SLOTPILOT_SUPERVISED=1` (`slotpilot-tray` does; set it for a systemd unit or similar that restarts the service), the service ends with exit code **75** and the supervisor starts it again; restart it on that code, e.g. with `Restart=on-failure` and `RestartForceExitStatus=75` in a systemd unit. Without the variable the service starts itself again with the same arguments: on Linux and macOS it replaces itself in the same process (so it also works under systemd without the variable), on Windows it starts a new copy and ends. A stop always ends with exit code 0. On starting, the service waits up to 5 seconds for its address while another program still holds it.
+A restart is left to a supervisor if there is one: with the environment variable `SLOTPILOT_SUPERVISED=1` (`slotpilot-tray` and the packages' systemd unit do; set it for a unit or similar of your own that restarts the service), the service ends with exit code **75** and the supervisor starts it again; restart it on that code, e.g. with `Restart=on-failure` and `RestartForceExitStatus=75` in a systemd unit. Without the variable the service starts itself again with the same arguments: on Linux and macOS it replaces itself in the same process (so it also works under systemd without the variable), on Windows it starts a new copy and ends. A stop always ends with exit code 0. On starting, the service waits up to 5 seconds for its address while another program still holds it.
 
 ### Controller log
 
@@ -117,7 +224,7 @@ To keep a record of everything said with the track controller during a race, sta
 
 ### Access to the controller on Linux
 
-The service needs the rights to open the controller. For the Legacy Arduino Due or an LED start light on a serial port, add the user that runs the service to the `dialout` group (`uucp` on Arch Linux). For the Legacy USB-Box, install a udev rule, e.g. as `/etc/udev/rules.d/70-slotpilot.rules`:
+The service needs the rights to open the controller. For the Legacy Arduino Due or an LED start light on a serial port, add the user that runs the service to the `dialout` group (`uucp` on Arch Linux), e.g. `sudo usermod -aG dialout $USER`, and log in again. The Legacy USB-Box needs a udev rule. The Debian and Arch packages bring it, and set up the rights of the [system service](#as-a-system-service-without-a-desktop); otherwise install it, e.g. as `/etc/udev/rules.d/70-slotpilot.rules`:
 
 ```
 SUBSYSTEM=="usb", ATTR{idVendor}=="04d8", ATTR{idProduct}=="0f01", MODE="0660", GROUP="plugdev", TAG+="uaccess"
