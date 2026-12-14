@@ -194,11 +194,20 @@ The scripts in `packaging/` make the packages from it.
 
 `slotpilot-tray` runs SlotPilot from the tray (the menu bar on macOS), without a console. It starts `slotpilot-server`, which it looks for in its own folder and then in `PATH`, and ends it when it ends itself, also after a crash or when you log out.
 
-Its menu shows whether the service runs, opens race control, names the address for phones (a click opens the view chooser there, which shows links and QR codes), opens the folders of the log files and the data, switches the start at login on and off (off at first), restarts the service and quits. During a run, restarting and quitting ask first. When an administrator stops the service on its page, the tray stays and offers to start it again. After a crash it starts the service again once, not a second time within ten minutes. A service that already runs at the address and was not started by the tray is left alone: the tray opens it in the browser but does not restart or end it.
+Its menu shows whether the service runs, opens race control, names the address for phones (a click opens the view chooser there, which shows links and QR codes), opens the folders of the log files and the data, switches the [logs](#logs-in-the-tray) and the start at login on and off, restarts the service and quits. During a run, restarting and quitting ask first. When an administrator stops the service on its page, the tray stays and offers to start it again. After a crash it starts the service again once, not a second time within ten minutes. A service that already runs at the address and was not started by the tray is left alone: the tray opens it in the browser but does not restart or end it.
 
 The tray hands its environment to the service, so `SLOTPILOT_ADDR` and `SLOTPILOT_DATA_DIR` work as without it. The log files of both are in `logs` in the data folder. Starting the tray a second time opens race control; `slotpilot-tray --quit` ends the one that runs and waits for it (exit code 1 if it goes on, e.g. because of a run).
 
 On Linux the desktop must show tray icons (StatusNotifierItem), as KDE Plasma does; GNOME needs the extension "AppIndicator and KStatusNotifierItem Support". Without it the service runs all the same, and a notification says so. On Windows and macOS the tray has been tested by automatic tests only so far.
+
+#### Logs in the tray
+
+Two entries of the menu choose what the service writes to the folder `logs`:
+
+- **Server log** (on at first): what the service does, as with [`--log-dir`](#log-files).
+- **Connector log** (off at first): everything said with the track controllers, as with [`--controller-log`](#controller-log), e.g. to find out why one misbehaves. It takes several megabytes per hour; the simulator writes nothing. Files older than 30 days are deleted. Copy a recording you want to keep to another folder.
+
+Both act at once, also during a race: the service goes on and the controllers stay connected. The choice is kept for the next start, in `tray/settings.json` in the data folder; it belongs to this computer and is not in a backup. The check mark shows whether the service really writes the log. If it cannot, e.g. because the disk is full, a message says so and SlotPilot goes on without that log. The entries are greyed out while a service runs that the tray did not start. What the service warns of on its console, and why it crashed, is always kept in `service-errors.txt`.
 
 ### Opening a browser after the start
 
@@ -220,7 +229,7 @@ A restart is left to a supervisor if there is one: with the environment variable
 
 ### Controller log
 
-To keep a record of everything said with the track controller during a race, start the service with `--controller-log <folder>`. Each start writes a new file there, named after the start time in UTC, with one line per entry separated by tabs: the time on the computer, the controller's clock in milliseconds, and the text, which starts with the id of the track profile's device it is about (`[relays] …`). The text is either the bytes sent (`→`) and received (`←`) in hex or what the service made of them: connected, passes, input changes, chaos buttons, lost events, the clock samples taken (device time and round trip) and why a connection ended. Since the controller is asked several times a second even when nothing happens, expect several megabytes per hour. The simulator writes nothing.
+To keep a record of everything said with the track controller during a race, start the service with `--controller-log <folder>`. Each start writes a new file there, named after the start time in UTC, with one line per entry separated by tabs: the time on the computer, the controller's clock in milliseconds, and the text, which starts with the id of the track profile's device it is about (`[relays] …`). The text is either the bytes sent (`→`) and received (`←`) in hex or what the service made of them: connected, passes, input changes, chaos buttons, lost events, the clock samples taken (device time and round trip) and why a connection ended. A file begun while devices are connected (see [the tray](#logs-in-the-tray)) first names them (`connected already`). Since the controller is asked several times a second even when nothing happens, expect several megabytes per hour. The simulator writes nothing. The service never deletes files in a folder given with `--controller-log`; only the tray's own are deleted after 30 days.
 
 ### Access to the controller on Linux
 
