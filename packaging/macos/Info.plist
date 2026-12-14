@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>SlotPilot</string>
+	<key>CFBundleExecutable</key>
+	<string>slotpilot-tray</string>
+	<key>CFBundleIconFile</key>
+	<string>SlotPilot</string>
+	<!-- Also the label of the launch agent, see the tray's autostart.rs. -->
+	<key>CFBundleIdentifier</key>
+	<string>io.github.element54.slotpilot</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>de</string>
+	</array>
+	<key>CFBundleName</key>
+	<string>SlotPilot</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<!-- The version is filled in by build.sh. -->
+	<key>CFBundleShortVersionString</key>
+	<string>@NUMBER@</string>
+	<key>CFBundleVersion</key>
+	<string>@NUMBER@</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.sports</string>
+	<!-- As in packaging/build.sh. -->
+	<key>LSMinimumSystemVersion</key>
+	<string>11.0</string>
+	<!-- An app in the menu bar, not in the Dock. -->
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<!-- macOS ends an app that uses Bluetooth without saying why here. Also in
+	     de.lproj/InfoPlist.strings. -->
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>SlotPilot connects to track controllers over Bluetooth.</string>
+	<key>NSBluetoothPeripheralUsageDescription</key>
+	<string>SlotPilot connects to track controllers over Bluetooth.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>SlotPilot finds track controllers and LED start lights in your network and shows races on other devices.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_osrp._tcp</string>
+	</array>
+</dict>
+</plist>

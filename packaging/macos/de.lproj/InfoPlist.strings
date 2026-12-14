@@ -1,0 +1,3 @@
+"NSBluetoothAlwaysUsageDescription" = "SlotPilot verbindet sich über Bluetooth mit Bahnsteuerungen.";
+"NSBluetoothPeripheralUsageDescription" = "SlotPilot verbindet sich über Bluetooth mit Bahnsteuerungen.";
+"NSLocalNetworkUsageDescription" = "SlotPilot findet Bahnsteuerungen und LED-Startampeln in deinem Netzwerk und zeigt Rennen auf anderen Geräten.";
