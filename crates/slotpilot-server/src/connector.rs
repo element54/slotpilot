@@ -3099,6 +3099,21 @@ pub(crate) mod tests {
                 thread::sleep(Duration::from_millis(2));
             }
         }
+
+        /// The session kept once it is another than `before`, of another
+        /// device or with another id, which comes a moment after the link
+        /// is connected.
+        fn kept_after(&self, before: &KeptSession) -> KeptSession {
+            let deadline = Instant::now() + WAIT;
+            loop {
+                let kept = self.kept.lock().unwrap().clone();
+                if let Some(kept) = kept.filter(|kept| kept != before) {
+                    return kept;
+                }
+                assert!(Instant::now() < deadline, "no session kept in time");
+                thread::sleep(Duration::from_millis(2));
+            }
+        }
     }
 
     impl Drop for Harness {
@@ -3726,7 +3741,7 @@ pub(crate) mod tests {
         let harness = Harness::keeping(
             same_osrp_device_opener(fake.clone()),
             mpsc::channel().1,
-            Some(kept),
+            Some(kept.clone()),
         );
         harness.until(|report| matches!(report, Report::Changed));
         harness
@@ -3742,9 +3757,8 @@ pub(crate) mod tests {
             "not locked out: the kept session goes on"
         );
         // Kept as it goes on: a resume gives a new id.
+        let kept = harness.kept_after(&kept);
         let now = harness.link.osrp().unwrap().session().unwrap();
-        assert_ne!(now, before);
-        let kept = harness.kept.lock().unwrap().clone().unwrap();
         assert_eq!(
             (kept.device.as_str(), kept.session),
             ("serial:/dev/ttyACM1", now)
@@ -3769,7 +3783,7 @@ pub(crate) mod tests {
     #[test]
     fn a_session_kept_with_another_device_is_not_resumed() {
         let (_, fake) = osrp::fake::FakeDevice::new();
-        let kept = KeptSession {
+        let before = KeptSession {
             device: "serial:/dev/ttyUSB9".into(),
             uid: "F00D".into(),
             session: "5E55000000000001".into(),
@@ -3777,7 +3791,7 @@ pub(crate) mod tests {
         let harness = Harness::keeping(
             same_osrp_device_opener(fake.clone()),
             mpsc::channel().1,
-            Some(kept),
+            Some(before.clone()),
         );
         harness.until(|report| matches!(report, Report::Changed));
         harness
@@ -3790,7 +3804,7 @@ pub(crate) mod tests {
                 .received_starting("HELLO 1 resume")
                 .is_empty()
         );
-        let kept = harness.kept.lock().unwrap().clone().unwrap();
+        let kept = harness.kept_after(&before);
         assert_eq!(kept.device, "serial:/dev/ttyACM1");
     }
 
