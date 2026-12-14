@@ -1152,10 +1152,13 @@ function sharedConnections(devices: readonly DeviceForm[]): Problem[] {
  * zone's entry and exit are on one device, which times both. Warnings:
  * inputs that time laps (start/finish and refuel sensors, timing points,
  * speed traps) on a Legacy USB-Box other than the main device, whose clock
- * is matched to the main device's only roughly; chaos inputs on a device
- * that only warns; and lanes whose chaos input and power are on different
- * devices (a link in hardware from one to the other only works within one
- * device). */
+ * is matched to the main device's only roughly; input 12 of a Legacy
+ * USB-Box used for anything but chaos, as one variant (the relay card
+ * with 12 inputs and 4 relays) switches all its relays off while that
+ * input is low, and the profile does not know the variant; chaos inputs
+ * on a device that only warns; and lanes whose chaos input and power are
+ * on different devices (a link in hardware from one to the other only
+ * works within one device). */
 function roleProblems(form: TrackForm): Problem[] {
   const problems: Problem[] = [];
   const main = mainDevice(form);
@@ -1163,13 +1166,18 @@ function roleProblems(form: TrackForm): Problem[] {
   const timed = new Set<string>();
   const relays = new Set<string>();
   const chaos = new Set<string>();
+  const cutting = new Set<string>();
   for (const pin of trackPins(form)) {
     if (pin.number === null || Number.isNaN(pin.number) || !devices.has(pin.device)) continue;
+    const forChaos = pin.purpose.kind === 'chaos' || pin.purpose.kind === 'chaos_button';
+    if (pin.use === 'input' && pin.number === USB_BOX_CHAOS_INPUT && !forChaos) {
+      cutting.add(pin.device);
+    }
     if (TIMING_PURPOSES.has(pin.purpose.kind)) {
       if (main && pin.device !== main.id) timed.add(pin.device);
     } else if (pin.purpose.kind === 'power') {
       relays.add(pin.device);
-    } else if (pin.purpose.kind === 'chaos' || pin.purpose.kind === 'chaos_button') {
+    } else if (forChaos) {
       chaos.add(pin.device);
     }
   }
@@ -1203,6 +1211,9 @@ function roleProblems(form: TrackForm): Problem[] {
     if (timed.has(device.id) && device.kind === 'legacy_usb_box') {
       warnings.push({ key: 'profiles.devices.warning.usb_box_timing', params, warning: true });
     }
+    if (cutting.has(device.id) && device.kind === 'legacy_usb_box') {
+      warnings.push({ key: 'profiles.devices.warning.usb_box_input_12', params, warning: true });
+    }
     if (device.main || device.onFailure !== 'warn') continue;
     if (relays.has(device.id)) {
       problems.push({ key: 'profiles.devices.problem.relay_warn', params });
@@ -1220,6 +1231,10 @@ function roleProblems(form: TrackForm): Problem[] {
   }
   return [...problems, ...warnings];
 }
+
+/** The input with which the Legacy USB-Box's relay card switches all its
+ * relays off by itself. */
+const USB_BOX_CHAOS_INPUT = 12;
 
 /** The purposes of inputs that time laps. */
 const TIMING_PURPOSES: ReadonlySet<PinPurpose['kind']> = new Set([

@@ -648,6 +648,40 @@ describe('devices connected side by side', () => {
     );
   });
 
+  it('warn once that input 12 of a USB box may switch its relays off', () => {
+    const key = 'profiles.devices.warning.usb_box_input_12';
+    const keys = (form: TrackForm) => trackProblems(form).map((problem) => problem.key);
+    const form = twoDevices();
+    form.devices[1].kind = 'legacy_usb_box';
+    form.lanes[1].sensor = { device: 'relays', number: 12, level: 'low' };
+    const problems = trackProblems(form);
+    expect(problems.filter((problem) => problem.key === key)).toEqual([
+      { key, params: { device: 'Relays' }, warning: true },
+    ]);
+    expect(blocking(problems)).toEqual([]);
+    // Once per device, however many inputs are wired to it.
+    form.lanes[0].timingPoints = [{ device: 'relays', number: 12, level: 'low' }];
+    expect(keys(form).filter((each) => each === key)).toHaveLength(1);
+    form.lanes[0].timingPoints = [];
+    // Another input, or another kind of device.
+    form.lanes[1].sensor.number = 11;
+    expect(keys(form)).not.toContain(key);
+    form.lanes[1].sensor.number = 12;
+    form.devices[1].kind = 'legacy_arduino_due';
+    expect(keys(form)).not.toContain(key);
+  });
+
+  it('allow chaos inputs on input 12 and lane power on output 12 of a USB box', () => {
+    const form = twoDevices();
+    form.devices[1].kind = 'legacy_usb_box';
+    form.lanes[1].power.number = 12;
+    form.lanes[1].chaos = { device: 'relays', number: 12, level: 'low', switch: false };
+    expect(trackProblems(form)).toEqual([]);
+    form.lanes[1].chaos.number = null;
+    form.chaosButtons = [{ device: 'relays', number: 12, level: 'low', switch: false }];
+    expect(trackProblems(form)).toEqual([]);
+  });
+
   it('allow lane power, start lights and chaos inputs on any device', () => {
     let form = twoDevices();
     form.lanes[1].chaos = { device: 'relays', number: 5, level: 'low', switch: false };

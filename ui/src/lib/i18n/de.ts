@@ -722,6 +722,8 @@ const de = {
     'Spur {lane}: Einfahrt und Ausfahrt der Tankzone müssen am selben Gerät liegen.',
   'profiles.devices.warning.usb_box_timing':
     '{device} ist eine Legacy USB-Box und nicht das Hauptgerät: Ihre Zeiten werden nur auf etwa ±30 ms an die Uhr des Hauptgeräts angeglichen.',
+  'profiles.devices.warning.usb_box_input_12':
+    '{device}: Ist diese Legacy USB-Box die Relaiskarte mit 12 Eingängen und 4 Relais, schaltet sie von selbst alle Relais ab, solange Eingang 12 auf Low liegt. Eingang 12 dort nur für einen Chaos-Taster nutzen, der bei Low aktiv ist.',
   'profiles.devices.warning.chaos_warn':
     '{device} hat Chaos-Eingänge, warnt bei Ausfall aber nur; „Lauf pausieren“ ist sicherer.',
   'profiles.devices.warning.gpio_i2c':

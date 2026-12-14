@@ -712,6 +712,8 @@ const en: Record<keyof typeof de, Message> = {
     'Lane {lane}: the entry and exit of the refuel zone must be on the same device.',
   'profiles.devices.warning.usb_box_timing':
     '{device} is a Legacy USB-Box and not the main device: its times are matched to the main device’s clock only to about ±30 ms.',
+  'profiles.devices.warning.usb_box_input_12':
+    '{device}: if this Legacy USB-Box is the relay card with 12 inputs and 4 relays, it switches all its relays off by itself while input 12 is low. Use input 12 there only for a chaos button that is active when low.',
   'profiles.devices.warning.chaos_warn':
     '{device} has chaos inputs but only warns when it fails; “Pause the run” is safer.',
   'profiles.devices.warning.gpio_i2c':
