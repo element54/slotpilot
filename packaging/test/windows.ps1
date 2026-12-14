@@ -56,7 +56,10 @@ function Wait-Service {
     }
     Check $up 'no service answers'
 }
-function Get-Running { @(Get-Process slotpilot-tray, slotpilot-server -ErrorAction SilentlyContinue) }
+# How many of the two programs run.
+function Get-Running {
+    (Get-Process slotpilot-tray, slotpilot-server -ErrorAction SilentlyContinue | Measure-Object).Count
+}
 function Get-Autostart {
     (Get-ItemProperty $runKey -ErrorAction SilentlyContinue).PSObject.Properties |
         Where-Object Name -EQ 'SlotPilot' | ForEach-Object Value
@@ -77,7 +80,7 @@ Check (Test-Path $shortcut) 'no entry in the Start menu'
 $target = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath
 Check ($target -eq "$app\slotpilot-tray.exe") "the Start menu starts $target"
 Check ($null -eq (Get-Autostart)) 'autostart was switched on'
-Check ((Get-Running).Count -eq 0) 'a silent installation started SlotPilot'
+Check ((Get-Running) -eq 0) 'a silent installation started SlotPilot'
 Check ((& "$app\slotpilot-tray.exe" --version | Out-String).Trim() -match '^slotpilot-tray \d') 'no version'
 foreach ($program in 'slotpilot-tray.exe', 'slotpilot-server.exe') {
     $text = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes("$app\$program"))
@@ -87,13 +90,13 @@ foreach ($program in 'slotpilot-tray.exe', 'slotpilot-server.exe') {
 Step 'start'
 Start-Process $shortcut
 Wait-Service
-Check ((Get-Running).Count -eq 2) 'not both programs run'
+Check ((Get-Running) -eq 2) 'not both programs run'
 Check (Test-Path "$data\slotpilot.db") "no data in $data"
 
 Step 'upgrade while it runs, with autostart ticked'
 Set-Content "$app\README.md" 'old'
 Check ((Invoke-Quiet $setup '/TASKS=autostart') -eq 0) 'the upgrade failed'
-Check ((Get-Running).Count -eq 0) 'SlotPilot still runs'
+Check ((Get-Running) -eq 0) 'SlotPilot still runs'
 Check ((Get-Item "$app\README.md").Length -gt 1000) 'the files were not replaced'
 Check (Test-Path "$data\slotpilot.db") 'the data is gone'
 $expected = "`"$app\slotpilot-tray.exe`" --autostart"
@@ -123,14 +126,14 @@ $busy = Wait-Until 20 { (Invoke-RestMethod "$url/api/service" -WebSession $sessi
 Check $busy 'no run is under way'
 Start-Sleep 1
 Check ((Invoke-Quiet $setup) -ne 0) 'installed during a run'
-Check ((Get-Running).Count -eq 2) 'SlotPilot was ended during a run'
+Check ((Get-Running) -eq 2) 'SlotPilot was ended during a run'
 Check ((Invoke-Quiet "$app\unins000.exe") -ne 0) 'uninstalled during a run'
-Check ((Get-Running).Count -eq 2) 'SlotPilot was ended during a run'
+Check ((Get-Running) -eq 2) 'SlotPilot was ended during a run'
 Check (Test-Path "$app\slotpilot-server.exe") 'the uninstaller deleted the service'
 
 Step 'the tray crashes: the service ends by itself'
 Get-Process slotpilot-tray | Stop-Process -Force
-Check (Wait-Until 25 { (Get-Running).Count -eq 0 }) 'the service outlived the tray'
+Check (Wait-Until 25 { (Get-Running) -eq 0 }) 'the service outlived the tray'
 
 Step 'uninstall while it runs'
 Start-Process "$app\slotpilot-tray.exe" '--autostart'
@@ -138,7 +141,7 @@ Wait-Service
 Check ((Invoke-Quiet "$app\unins000.exe") -eq 0) 'the uninstaller failed'
 # The uninstaller goes on in a copy of itself.
 Check (Wait-Until 60 { -not (Test-Path $app) }) "left in ${app}: $(Get-ChildItem $app -ErrorAction SilentlyContinue)"
-Check ((Get-Running).Count -eq 0) 'SlotPilot still runs'
+Check ((Get-Running) -eq 0) 'SlotPilot still runs'
 Check (-not (Test-Path $shortcut)) 'still in the Start menu'
 Check ($null -eq (Get-Autostart)) 'autostart is still on'
 Check (Test-Path "$data\slotpilot.db") 'the data is gone'
@@ -151,6 +154,6 @@ Start-Process "$folder\slotpilot-tray.exe" '--autostart'
 Wait-Service
 $quit = Start-Process "$folder\slotpilot-tray.exe" '--quit' -PassThru -Wait
 Check ($quit.ExitCode -eq 0) '--quit failed'
-Check ((Get-Running).Count -eq 0) 'SlotPilot still runs'
+Check ((Get-Running) -eq 0) 'SlotPilot still runs'
 
 Write-Host "`nall fine"

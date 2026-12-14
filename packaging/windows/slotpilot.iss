@@ -34,6 +34,8 @@ OutputBaseFilename={#Name}-{#Version}-windows-x86_64-setup
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+; Takes the language of Windows, and asks only if it is neither of the two.
+ShowLanguageDialog=auto
 ; The tray is asked to end (PrepareToInstall), which it may decline during a
 ; race; nothing is ever closed by force.
 CloseApplications=no
@@ -49,7 +51,7 @@ Name: "de"; MessagesFile: "compiler:Languages\German.isl"
 en.Autostart=Start SlotPilot when I log in
 de.Autostart=SlotPilot beim Anmelden starten
 en.StillRunning=SlotPilot is still running. End a race under way, quit SlotPilot in the tray (or close slotpilot-server) and try again.
-de.StillRunning=SlotPilot läuft noch. Beende ein laufendes Rennen, beende SlotPilot im Infobereich (oder schließe slotpilot-server) und versuche es noch einmal.
+de.StillRunning=SlotPilot läuft noch. Beenden Sie ein laufendes Rennen und SlotPilot im Infobereich (oder slotpilot-server) und versuchen Sie es noch einmal.
 en.DeleteData=Delete SlotPilot's data too? Drivers, cars, tracks, results and settings would be gone for good.%n%n%1
 de.DeleteData=Auch die Daten von SlotPilot löschen? Fahrer, Autos, Bahnen, Ergebnisse und Einstellungen wären endgültig weg.%n%n%1
 en.DataNotDeleted=Not everything could be deleted in%n%1
