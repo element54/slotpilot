@@ -2,7 +2,9 @@
 //! and for this user only: a desktop entry in the autostart folder (Linux),
 //! a launch agent (macOS) or a value in the registry's `Run` key (Windows).
 
-use std::path::{Path, PathBuf};
+#[cfg(any(test, not(windows)))]
+use std::path::Path;
+use std::path::PathBuf;
 
 /// The tray's program as the next login finds it: an AppImage itself, not
 /// the program in it, which is at another place each time. `exe` is the
