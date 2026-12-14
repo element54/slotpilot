@@ -78,6 +78,10 @@ jobs:
       - name: Build the service
         id: build
         run: |
+          # The build script lists the licences of the crates of the service
+          # and the tray with `cargo metadata --offline`, which needs every
+          # crate of the workspace, not only those built here.
+          cargo fetch --locked
           cargo build --release --locked -p slotpilot-server --target ${{ matrix.target }} \
             --message-format=json-render-diagnostics > "$RUNNER_TEMP/build.json"
           # The build script's folder holds licences of what the binary

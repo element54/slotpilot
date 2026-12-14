@@ -1,0 +1,46 @@
+[package]
+name = "slotpilot-tray"
+description = "SlotPilot in the desktop's tray: starts the service, shows how it runs and ends it."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+slotpilot-control.workspace = true
+dirs.workspace = true
+getrandom.workspace = true
+if-addrs.workspace = true
+serde_json.workspace = true
+sys-locale.workspace = true
+tracing.workspace = true
+tracing-appender.workspace = true
+tracing-subscriber.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+signal-hook.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ksni.workspace = true
+zbus.workspace = true
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+rfd.workspace = true
+tao.workspace = true
+tray-icon.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-registry.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[build-dependencies]
+image = { workspace = true, features = ["ico"] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource.workspace = true

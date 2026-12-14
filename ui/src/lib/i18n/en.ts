@@ -874,7 +874,7 @@ const en: Record<keyof typeof de, Message> = {
   'about.licenses_hint':
     'SlotPilot includes the following components by other authors. They are under licences of their own.',
   'about.licenses_ui': 'Browser UI',
-  'about.licenses_service': 'Service',
+  'about.licenses_service': 'Service and tray',
   'about.licenses_none': 'There is no list for this part.',
   'about.licenses_count': { one: '{count} component', other: '{count} components' },
   'about.search': 'Search',

@@ -1,0 +1,617 @@
+//! Runs the tray: feeds the state machine with clicks, what the service
+//! says and the time, and carries out what it wants.
+
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::time::{Duration, Instant};
+
+use slotpilot_control::place::base_url;
+
+use crate::autostart::{Autostart, AutostartError};
+use crate::child::{Heard, Service};
+use crate::desktop::{Desktop, Message, Question};
+use crate::instance::{Waiting, Wish};
+use crate::lan::{self, Reach};
+use crate::machine::{Effect, Input, Machine, Notice, Problem, Request, State};
+use crate::menu::{self, Item, Menu, View};
+use crate::probe;
+use crate::text::Texts;
+
+/// How often the network address and autostart are looked at again: both
+/// change without the tray hearing of it.
+const LOOK_AGAIN: Duration = Duration::from_secs(10);
+/// How often the service is looked at, in case its end was not heard.
+const LOOK_AT_CHILD: Duration = Duration::from_secs(2);
+/// The same while it is ending.
+const LOOK_AT_ENDING_CHILD: Duration = Duration::from_millis(20);
+/// How long the desktop may take to offer a place for the icon; at login
+/// the tray may start before the panel.
+const ICON_GRACE: Duration = Duration::from_secs(15);
+
+/// What the runtime hears.
+#[derive(Debug)]
+pub enum Msg {
+    Clicked(Item),
+    /// What the `n`th service started says.
+    Heard(u64, Heard),
+    Input(Input),
+    /// Another start of the tray.
+    Wished(Wish, Option<Waiting>),
+    /// Whether the desktop has a place for the icon.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    Icon(bool),
+}
+
+/// What does not change while the tray runs.
+pub struct Config {
+    /// Where the service is set to listen.
+    pub listen: SocketAddr,
+    pub data_dir: PathBuf,
+    /// The service's program, if it was found.
+    pub server: Option<PathBuf>,
+    /// Further environment variables for the service.
+    pub env: Vec<(String, String)>,
+    pub texts: &'static Texts,
+    /// The system started the tray at login.
+    pub at_login: bool,
+}
+
+/// The folder of the log files, the tray's and the service's.
+pub fn log_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("logs")
+}
+
+pub struct Runtime<D> {
+    config: Config,
+    desktop: D,
+    autostart: Option<Autostart>,
+    machine: Machine,
+    service: Option<Service>,
+    /// How many services were started.
+    started: u64,
+    sender: Sender<Msg>,
+    messages: Receiver<Msg>,
+    /// Other starts that wait for the end.
+    waiting: Vec<Waiting>,
+    reach: Reach,
+    autostart_on: bool,
+    look_again_at: Instant,
+    hidden_at: Option<Instant>,
+    shown: Option<Menu>,
+    over: bool,
+}
+
+impl<D: Desktop> Runtime<D> {
+    /// `sender` sends to `messages`.
+    pub fn new(
+        config: Config,
+        desktop: D,
+        autostart: Option<Autostart>,
+        sender: Sender<Msg>,
+        messages: Receiver<Msg>,
+    ) -> Runtime<D> {
+        let now = Instant::now();
+        let (machine, effects) = Machine::new(now);
+        let mut runtime = Runtime {
+            reach: Reach::NoNetwork,
+            config,
+            desktop,
+            autostart,
+            machine,
+            service: None,
+            started: 0,
+            sender,
+            messages,
+            waiting: Vec::new(),
+            autostart_on: false,
+            look_again_at: now,
+            hidden_at: None,
+            shown: None,
+            over: false,
+        };
+        runtime.carry_out(effects);
+        runtime
+    }
+
+    /// Runs until the tray ends; its service has ended then.
+    pub fn run(mut self) {
+        while !self.over {
+            self.look_around();
+            self.show();
+            match self.messages.recv_timeout(self.patience()) {
+                Ok(message) => self.hear(message),
+                Err(RecvTimeoutError::Timeout) => {}
+                // Never: the runtime holds a sender itself.
+                Err(RecvTimeoutError::Disconnected) => self.give(Input::MustQuit),
+            }
+            self.look_at_child();
+            self.give(Input::Tick);
+            if self.hidden_at.is_some_and(|at| at <= Instant::now()) {
+                self.hidden_at = None;
+                tracing::warn!("the desktop has no place for the tray icon");
+                if !self.config.at_login {
+                    self.give(Input::Asked(Request::Open));
+                }
+                self.give(Input::Hidden(true));
+            }
+        }
+        self.desktop.finish();
+        tracing::info!("ended");
+    }
+
+    /// How long to wait for the next message.
+    fn patience(&self) -> Duration {
+        let now = Instant::now();
+        let child = self.service.as_ref().map(|service| {
+            now + if service.is_ending() {
+                LOOK_AT_ENDING_CHILD
+            } else {
+                LOOK_AT_CHILD
+            }
+        });
+        [self.machine.wake_at(), self.hidden_at, child]
+            .into_iter()
+            .flatten()
+            .fold(self.look_again_at, Instant::min)
+            .saturating_duration_since(now)
+    }
+
+    fn hear(&mut self, message: Msg) {
+        match message {
+            Msg::Clicked(item) => self.clicked(item),
+            Msg::Heard(which, heard) if which == self.started => match heard {
+                Heard::Event(event) => {
+                    tracing::info!("the service: {event:?}");
+                    // Listening now: phones reach it there.
+                    self.look_again_at = Instant::now();
+                    self.give(Input::Service(event));
+                }
+                Heard::Silence => {
+                    if let Some(service) = &mut self.service {
+                        service.fell_silent();
+                    }
+                }
+            },
+            Msg::Heard(..) => {}
+            Msg::Input(input) => {
+                if let Input::Answered {
+                    request: Request::Quit,
+                    yes: false,
+                } = input
+                {
+                    for waiting in self.waiting.drain(..) {
+                        waiting.refuse();
+                    }
+                }
+                self.give(input);
+            }
+            Msg::Wished(Wish::Open, _) => self.give(Input::Asked(Request::Open)),
+            Msg::Wished(Wish::Quit, waiting) => {
+                self.waiting.extend(waiting);
+                self.give(Input::Asked(Request::Quit));
+            }
+            Msg::Icon(true) => {
+                self.hidden_at = None;
+                self.give(Input::Hidden(false));
+            }
+            Msg::Icon(false) => self.hidden_at = Some(Instant::now() + ICON_GRACE),
+        }
+    }
+
+    fn clicked(&mut self, item: Item) {
+        match item {
+            Item::Status => {}
+            Item::Open => self.give(Input::Asked(Request::Open)),
+            Item::Lan => {
+                if let Reach::At(address) = &self.reach {
+                    // The page that sets up a display shows the QR code of
+                    // its link, with the address it was opened at.
+                    let url = format!("{address}/view");
+                    self.desktop.open_url(url);
+                }
+            }
+            Item::Logs => self.open_folder(log_dir(&self.config.data_dir)),
+            Item::Data => self.open_folder(self.config.data_dir.clone()),
+            Item::Autostart => self.switch_autostart(),
+            Item::Restart => {
+                let request = menu::restart_or_start(self.machine.state());
+                self.give(Input::Asked(request));
+            }
+            Item::Quit => self.give(Input::Asked(Request::Quit)),
+        }
+    }
+
+    fn open_folder(&mut self, folder: PathBuf) {
+        if let Err(error) = std::fs::create_dir_all(&folder) {
+            tracing::warn!("cannot create {}: {error}", folder.display());
+        }
+        self.desktop.open_folder(folder);
+    }
+
+    fn switch_autostart(&mut self) {
+        let Some(autostart) = &self.autostart else {
+            return;
+        };
+        if let Err(error) = autostart.set(!autostart.is_on()) {
+            tracing::error!("cannot change autostart: {error:?}");
+            let text = match error {
+                AutostartError::MoveFirst => self.config.texts.autostart_moved_app.to_owned(),
+                AutostartError::Failed(error) => error,
+            };
+            self.desktop.tell(Message {
+                title: self.config.texts.autostart_failed.to_owned(),
+                text,
+            });
+        }
+        // The system's menu may have ticked the entry by itself: show it
+        // again in any case.
+        self.shown = None;
+        self.look_again_at = Instant::now();
+    }
+
+    fn give(&mut self, input: Input) {
+        if self.over {
+            return;
+        }
+        let before = self.machine.state().clone();
+        let effects = self.machine.handle(input, Instant::now());
+        if self.machine.state() != &before {
+            tracing::info!("now {:?}", self.machine.state());
+        }
+        self.carry_out(effects);
+    }
+
+    fn carry_out(&mut self, effects: Vec<Effect>) {
+        for effect in effects {
+            match effect {
+                Effect::Probe => {
+                    let (listen, sender) = (self.config.listen, self.sender.clone());
+                    std::thread::spawn(move || {
+                        let found = probe::service_at(listen).is_some();
+                        let _ = sender.send(Msg::Input(Input::Probed(found)));
+                    });
+                }
+                Effect::Spawn => self.spawn(),
+                Effect::Send(order) => {
+                    if let Some(service) = &mut self.service {
+                        service.send(order);
+                    }
+                }
+                Effect::Kill => {
+                    if let Some(service) = &mut self.service {
+                        service.kill();
+                    }
+                }
+                Effect::Confirm(request) => self.confirm(request),
+                Effect::Notify(notice) => {
+                    let message = self.message(notice);
+                    self.desktop.tell(message);
+                }
+                Effect::OpenRaceControl => {
+                    // Where it really listens, e.g. at a port the system
+                    // chose.
+                    let address = match self.machine.state() {
+                        State::Running { address, .. } => *address,
+                        _ => self.config.listen,
+                    };
+                    self.desktop.open_url(format!("{}/", base_url(address)));
+                }
+                Effect::Exit => self.over = true,
+            }
+        }
+    }
+
+    fn spawn(&mut self) {
+        let Some(program) = &self.config.server else {
+            return self.give(Input::SpawnFailed(Problem::ServerMissing));
+        };
+        self.started += 1;
+        let (which, sender) = (self.started, self.sender.clone());
+        let service = Service::start(
+            program,
+            &log_dir(&self.config.data_dir),
+            &self.config.env,
+            move |heard| {
+                let _ = sender.send(Msg::Heard(which, heard));
+            },
+        );
+        match service {
+            Ok(service) => self.service = Some(service),
+            Err(error) => {
+                let message = format!("{}: {error}", program.display());
+                tracing::error!("cannot start the service: {message}");
+                self.give(Input::SpawnFailed(Problem::CannotStart(message)));
+            }
+        }
+    }
+
+    fn look_at_child(&mut self) {
+        // What it said before its end comes first.
+        while let Ok(message) = self.messages.try_recv() {
+            self.hear(message);
+        }
+        if let Some(service) = &mut self.service
+            && let Some(code) = service.ended(Instant::now())
+        {
+            tracing::info!("the service ended with {code:?}");
+            self.service = None;
+            self.give(Input::Exited(code));
+        }
+    }
+
+    fn confirm(&mut self, request: Request) {
+        let texts = self.config.texts;
+        let (title, yes) = match request {
+            Request::Restart => (texts.confirm_restart, texts.restart),
+            _ => (texts.confirm_quit, texts.quit),
+        };
+        let question = Question {
+            title: title.to_owned(),
+            text: texts.confirm_busy.to_owned(),
+            yes: yes.to_owned(),
+            no: texts.cancel.to_owned(),
+        };
+        let sender = self.sender.clone();
+        let answer = move |yes| {
+            let _ = sender.send(Msg::Input(Input::Answered { request, yes }));
+        };
+        self.desktop.ask(question, Box::new(answer));
+    }
+
+    fn message(&self, notice: Notice) -> Message {
+        let texts = self.config.texts;
+        let (title, text) = match notice {
+            Notice::Hidden => (texts.hidden.to_owned(), texts.hidden_hint.to_owned()),
+            Notice::Restarted => (texts.crashed.to_owned(), texts.crashed_restarted.to_owned()),
+            Notice::Problem(problem) => {
+                let title = menu::problem_text(&problem, self.config.listen, texts);
+                let text = match problem {
+                    Problem::AddressInUse => texts.address_in_use_hint.to_owned(),
+                    Problem::ServerMissing => texts.server_missing_hint.to_owned(),
+                    Problem::CannotStart(why) | Problem::Crashed(why) => {
+                        format!("{why}\n{}", texts.see_logs)
+                    }
+                };
+                (title, text)
+            }
+        };
+        Message { title, text }
+    }
+
+    /// Looks again at what changes unheard, when it is time.
+    fn look_around(&mut self) {
+        let now = Instant::now();
+        if self.look_again_at > now {
+            return;
+        }
+        self.look_again_at = now + LOOK_AGAIN;
+        let listen = match self.machine.state() {
+            State::Running { address, .. } => *address,
+            _ => self.config.listen,
+        };
+        self.reach = lan::reach(listen);
+        self.autostart_on = self.autostart.as_ref().is_some_and(Autostart::is_on);
+    }
+
+    fn show(&mut self) {
+        let menu = menu::menu(
+            &View {
+                state: self.machine.state(),
+                listen: self.config.listen,
+                reach: &self.reach,
+                autostart: self.autostart.is_some().then_some(self.autostart_on),
+            },
+            self.config.texts,
+        );
+        if self.shown.as_ref() != Some(&menu) {
+            self.desktop.show(menu.clone());
+            self.shown = Some(menu);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! The tray with the real service, where it was built (as with
+    //! `cargo test --workspace`), on a free port with a data folder of its
+    //! own, and a desktop that only notes what it is told.
+
+    use std::sync::mpsc::channel;
+
+    use super::*;
+    use crate::text::ENGLISH;
+
+    #[derive(Debug)]
+    enum Seen {
+        Status(String),
+        Asked(Question, Answer),
+        Told(Message),
+        Url(String),
+    }
+
+    struct Answer(Box<dyn FnOnce(bool) + Send>);
+
+    impl std::fmt::Debug for Answer {
+        fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("Answer")
+        }
+    }
+
+    struct Notes(Sender<Seen>);
+
+    impl Desktop for Notes {
+        fn show(&mut self, menu: Menu) {
+            let status = menu.groups[0][0].label.clone();
+            let _ = self.0.send(Seen::Status(status));
+        }
+        fn ask(&mut self, question: Question, answer: Box<dyn FnOnce(bool) + Send>) {
+            let _ = self.0.send(Seen::Asked(question, Answer(answer)));
+        }
+        fn tell(&mut self, message: Message) {
+            let _ = self.0.send(Seen::Told(message));
+        }
+        fn open_url(&mut self, url: String) {
+            let _ = self.0.send(Seen::Url(url));
+        }
+        fn open_folder(&mut self, _: PathBuf) {}
+    }
+
+    struct Tray {
+        sender: Sender<Msg>,
+        seen: Receiver<Seen>,
+        thread: std::thread::JoinHandle<()>,
+        _data: tempfile::TempDir,
+    }
+
+    impl Tray {
+        fn start(server: Option<PathBuf>, listen: &str) -> Tray {
+            let data = tempfile::tempdir().unwrap();
+            let config = Config {
+                listen: listen.parse().unwrap(),
+                data_dir: data.path().to_owned(),
+                server,
+                env: vec![
+                    ("SLOTPILOT_ADDR".into(), listen.into()),
+                    (
+                        "SLOTPILOT_DATA_DIR".into(),
+                        data.path().display().to_string(),
+                    ),
+                ],
+                texts: &ENGLISH,
+                at_login: false,
+            };
+            let (sender, messages) = channel();
+            let (notes, seen) = channel();
+            let own = sender.clone();
+            let thread = std::thread::spawn(move || {
+                Runtime::new(config, Notes(notes), None, own, messages).run();
+            });
+            Tray {
+                sender,
+                seen,
+                thread,
+                _data: data,
+            }
+        }
+
+        /// The next thing seen that `wanted` takes.
+        fn see<T>(&self, wanted: impl Fn(Seen) -> Option<T>) -> T {
+            loop {
+                let seen = self
+                    .seen
+                    .recv_timeout(Duration::from_secs(30))
+                    .expect("more to see");
+                if let Some(seen) = wanted(seen) {
+                    return seen;
+                }
+            }
+        }
+
+        fn status(&self, wanted: &str) {
+            self.see(|seen| matches!(seen, Seen::Status(status) if status == wanted).then_some(()));
+        }
+
+        fn url(&self) -> String {
+            self.see(|seen| match seen {
+                Seen::Url(url) => Some(url),
+                _ => None,
+            })
+        }
+
+        fn told(&self) -> Message {
+            self.see(|seen| match seen {
+                Seen::Told(message) => Some(message),
+                _ => None,
+            })
+        }
+
+        fn click(&self, item: Item) {
+            self.sender.send(Msg::Clicked(item)).unwrap();
+        }
+    }
+
+    /// The service's program, if it was built. Test programs are some
+    /// folders below it.
+    fn server() -> Option<PathBuf> {
+        let exe = std::env::current_exe().unwrap();
+        let found = exe
+            .ancestors()
+            .skip(1)
+            .take(6)
+            .find_map(|folder: &Path| crate::child::find_server(Some(folder), None));
+        if found.is_none() {
+            eprintln!("skipped: slotpilot-server is not built");
+        }
+        found
+    }
+
+    #[test]
+    fn it_runs_restarts_and_ends_the_service() {
+        let Some(server) = server() else { return };
+        let tray = Tray::start(Some(server), "127.0.0.1:0");
+        tray.status(ENGLISH.running);
+        tray.click(Item::Open);
+        let first = tray.url();
+        assert!(first.starts_with("http://127.0.0.1:"), "{first}");
+        tray.click(Item::Restart);
+        tray.status(ENGLISH.restarting);
+        tray.status(ENGLISH.running);
+        tray.click(Item::Quit);
+        tray.thread.join().unwrap();
+        let port = first.trim_end_matches('/').rsplit(':').next().unwrap();
+        assert!(std::net::TcpStream::connect(format!("127.0.0.1:{port}")).is_err());
+    }
+
+    #[test]
+    fn during_a_run_it_asks_before_it_quits() {
+        let Some(server) = server() else { return };
+        let tray = Tray::start(Some(server), "127.0.0.1:0");
+        tray.status(ENGLISH.running);
+        // The service says so itself in its own tests.
+        tray.sender
+            .send(Msg::Heard(
+                1,
+                Heard::Event(slotpilot_control::Event::Busy { busy: true }),
+            ))
+            .unwrap();
+        tray.status(ENGLISH.running_busy);
+        let asked = |tray: &Tray| {
+            tray.see(|seen| match seen {
+                Seen::Asked(question, answer) => Some((question, answer)),
+                _ => None,
+            })
+        };
+        tray.click(Item::Quit);
+        let (question, answer) = asked(&tray);
+        assert_eq!(question.title, ENGLISH.confirm_quit);
+        (answer.0)(false);
+        tray.click(Item::Open);
+        tray.url();
+        tray.click(Item::Quit);
+        (asked(&tray).1.0)(true);
+        tray.thread.join().unwrap();
+    }
+
+    #[test]
+    fn it_says_when_the_address_is_taken() {
+        let Some(server) = server() else { return };
+        let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = other.local_addr().unwrap();
+        // Says nothing that a SlotPilot would.
+        std::thread::spawn(move || for _ in other.incoming().flatten() {});
+        let tray = Tray::start(Some(server), &addr.to_string());
+        let message = tray.told();
+        assert!(message.title.contains(&addr.to_string()), "{message:?}");
+        tray.click(Item::Quit);
+        tray.thread.join().unwrap();
+    }
+
+    #[test]
+    fn without_the_server_it_says_so_and_can_be_ended() {
+        let tray = Tray::start(None, "127.0.0.1:0");
+        assert_eq!(tray.told().title, ENGLISH.server_missing);
+        tray.sender.send(Msg::Input(Input::MustQuit)).unwrap();
+        tray.thread.join().unwrap();
+    }
+}

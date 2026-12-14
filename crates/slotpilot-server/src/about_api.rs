@@ -1,6 +1,6 @@
 //! What the about page shows, public: `GET /api/about` (the service's
 //! version, the commit it was built from and where its source lives) and
-//! `GET /api/about/licenses` (every crate the service is linked with and its
+//! `GET /api/about/licenses` (every crate the service and the tray are linked with and its
 //! licence texts, collected by `build.rs` when the service was built).
 
 use axum::Json;
@@ -14,7 +14,7 @@ use utoipa_axum::routes;
 /// The commit the service was built from; empty if unknown.
 const COMMIT: &str = include_str!(concat!(env!("OUT_DIR"), "/commit.txt"));
 
-/// The crates the service is linked with and their licences, as JSON:
+/// The crates the service and the tray are linked with and their licences, as JSON:
 /// `{packages: [{name, version, license, repository, files: [{name, text}]}],
 /// texts: [...]}`, where a file's `text` is its index in `texts`.
 const LICENSES: &str = include_str!(concat!(env!("OUT_DIR"), "/licenses.json"));
@@ -43,7 +43,8 @@ pub struct About {
 // The licences are sent as `build.rs` wrote them; these types only describe
 // them in the specification (and a test reads them with these).
 
-/// The third-party software the service is linked with, and the licences.
+/// The third-party software the service and the desktop tray are linked
+/// with, and the licences.
 #[derive(Deserialize, ToSchema)]
 #[allow(dead_code)]
 pub struct Licenses {
@@ -104,8 +105,8 @@ async fn about() -> Json<About> {
 
 /// The third-party software in the service and its licences
 ///
-/// The crates the service is linked with, collected when it was built, and
-/// Swagger UI.
+/// The crates the service and the desktop tray are linked with, collected
+/// when the service was built, and Swagger UI.
 ///
 /// Role: none.
 #[utoipa::path(
@@ -214,6 +215,11 @@ mod tests {
         // Crates of the other SlotPilot crates too, but not those crates.
         assert!(named("rusqlite").is_some());
         assert!(named("slotpilot-core").is_none());
+        // The tray's too.
+        assert!(named("sys-locale").is_some());
+        if cfg!(target_os = "linux") {
+            assert!(named("ksni").is_some());
+        }
         for package in packages {
             assert!(package["license"].is_string(), "{package}");
         }

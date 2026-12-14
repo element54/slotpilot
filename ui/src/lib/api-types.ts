@@ -33,8 +33,8 @@ export interface paths {
     };
     /**
      * The third-party software in the service and its licences
-     * @description The crates the service is linked with, collected when it was built, and
-     *     Swagger UI.
+     * @description The crates the service and the desktop tray are linked with, collected
+     *     when the service was built, and Swagger UI.
      *
      *     Role: none.
      */
@@ -4324,7 +4324,10 @@ export interface components {
       repository: string | null;
       version: string;
     };
-    /** @description The third-party software the service is linked with, and the licences. */
+    /**
+     * @description The third-party software the service and the desktop tray are linked
+     *     with, and the licences.
+     */
     Licenses: {
       /** @description Every package, sorted by name and version. */
       packages: components['schemas']['LicensedPackage'][];

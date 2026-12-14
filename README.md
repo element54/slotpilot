@@ -80,7 +80,18 @@ cd slotpilot
 pnpm --dir ui install
 pnpm --dir ui build                          # the UI, built into the binary below
 cargo build --release -p slotpilot-server    # target/release/slotpilot-server
+cargo build --release -p slotpilot-tray      # target/release/slotpilot-tray, if wanted
 ```
+
+### In the desktop's tray
+
+`slotpilot-tray` runs SlotPilot from the tray (the menu bar on macOS), without a console. It starts `slotpilot-server`, which it looks for in its own folder and then in `PATH`, and ends it when it ends itself, also after a crash or when you log out. The release archives do not contain it yet; build it as above.
+
+Its menu shows whether the service runs, opens race control, names the address for phones (a click opens the view chooser there, which shows links and QR codes), opens the folders of the log files and the data, switches the start at login on and off (off at first), restarts the service and quits. During a run, restarting and quitting ask first. When an administrator stops the service on its page, the tray stays and offers to start it again. After a crash it starts the service again once, not a second time within ten minutes. A service that already runs at the address and was not started by the tray is left alone: the tray opens it in the browser but does not restart or end it.
+
+The tray hands its environment to the service, so `SLOTPILOT_ADDR` and `SLOTPILOT_DATA_DIR` work as without it. The log files of both are in `logs` in the data folder. Starting the tray a second time opens race control; `slotpilot-tray --quit` ends the one that runs and waits for it (exit code 1 if it goes on, e.g. because of a run).
+
+On Linux the desktop must show tray icons (StatusNotifierItem), as KDE Plasma does; GNOME needs the extension "AppIndicator and KStatusNotifierItem Support". Without it the service runs all the same, and a notification says so. On Windows and macOS the tray has been tested by automatic tests only so far.
 
 ### Opening a browser after the start
 
@@ -98,7 +109,7 @@ With `--log-dir <folder>` the service also logs to a file per day there (`slotpi
 
 Ctrl-C or `SIGTERM` stops the service gracefully: it takes no new connections, lets answers under way go out and closes the track controllers, so an OSRP device ends its session (`BYE`) and is free at once. Administrators also stop and restart it on the service page in the browser (admin section, tools), which shows how it runs (version, start time, uptime, address, data and log folders, system, memory use) and the last lines of its console log, live and as a download. A stopped service can only be started again on its computer. A run under way is interrupted by either and offered for recovery at the next start.
 
-A restart is left to a supervisor if there is one: with the environment variable `SLOTPILOT_SUPERVISED=1` (set it for a tray program, a systemd unit or similar that restarts the service), the service ends with exit code **75** and the supervisor starts it again; restart it on that code, e.g. with `Restart=on-failure` and `RestartForceExitStatus=75` in a systemd unit. Without the variable the service starts itself again with the same arguments: on Linux and macOS it replaces itself in the same process (so it also works under systemd without the variable), on Windows it starts a new copy and ends. A stop always ends with exit code 0. On starting, the service waits up to 5 seconds for its address while another program still holds it.
+A restart is left to a supervisor if there is one: with the environment variable `SLOTPILOT_SUPERVISED=1` (`slotpilot-tray` does; set it for a systemd unit or similar that restarts the service), the service ends with exit code **75** and the supervisor starts it again; restart it on that code, e.g. with `Restart=on-failure` and `RestartForceExitStatus=75` in a systemd unit. Without the variable the service starts itself again with the same arguments: on Linux and macOS it replaces itself in the same process (so it also works under systemd without the variable), on Windows it starts a new copy and ends. A stop always ends with exit code 0. On starting, the service waits up to 5 seconds for its address while another program still holds it.
 
 ### Controller log
 
@@ -203,4 +214,4 @@ ws.onmessage = ({ data }) => {
 
 SlotPilot is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (`GPL-3.0-or-later`). See [`LICENSE`](LICENSE) for the full text.
 
-The fonts shipped with the UI are licensed under the SIL Open Font License. The HEIC photo decoder in the UI is [libheif](https://github.com/strukturag/libheif) with libde265, built for the browser by [libheif-js](https://github.com/catdad-experiments/libheif-js), licensed under the GNU Lesser General Public License version 3. The icons are from [Lucide](https://lucide.dev), licensed under the ISC License (those derived from Feather under the MIT License). The about page (`/about`, at the bottom of the menu) lists every third-party component in the UI and the service with its licence text.
+The fonts shipped with the UI are licensed under the SIL Open Font License. The HEIC photo decoder in the UI is [libheif](https://github.com/strukturag/libheif) with libde265, built for the browser by [libheif-js](https://github.com/catdad-experiments/libheif-js), licensed under the GNU Lesser General Public License version 3. The icons are from [Lucide](https://lucide.dev), licensed under the ISC License (those derived from Feather under the MIT License). The about page (`/about`, at the bottom of the menu) lists every third-party component in the UI, the service and the tray with its licence text.

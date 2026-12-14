@@ -84,6 +84,22 @@ utoipa-axum = "0.3"
 # crates.io instead of downloading them from GitHub while building, so the
 # service builds offline.
 utoipa-swagger-ui = { version = "10", default-features = false, features = ["axum", "vendored"] }
+# The desktop tray. On Linux StatusNotifierItem over D-Bus in pure Rust, so no
+# GTK or other system library is needed; zbus also asks the notification
+# service and logind.
+ksni = { version = "0.3", default-features = false, features = ["blocking", "tokio"] }
+zbus = { version = "5", default-features = false, features = ["blocking-api", "tokio"] }
+# On Windows and macOS the native tray icon, the event loop it needs and
+# message boxes.
+tray-icon = { version = "0.28", default-features = false }
+tao = { version = "0.38", default-features = false, features = ["rwh_06"] }
+rfd = { version = "0.18", default-features = false }
+windows-registry = "0.101"
+# The icon and version details in the Windows executable.
+winresource = "0.1"
+signal-hook = "0.4"
+sys-locale = "0.3"
+if-addrs = "0.15"
 # A WebSocket client for tests of the service's WebSocket (the same crate axum serves it with).
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect"] }
 

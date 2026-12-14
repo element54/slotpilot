@@ -2,7 +2,7 @@
 //! release builds carry it inside the binary (see `src/ui.rs`), and warns
 //! when a release build has no UI to carry. Also writes what the about page
 //! shows (see `src/about_api.rs`) to `OUT_DIR`: the commit the service is
-//! built from, if known, and the licences of every crate it is linked with,
+//! built from, if known, and the licences of every crate it and the tray are linked with,
 //! plus Swagger UI's (see `src/openapi.rs`), whose files the service carries
 //! without a crate of their own, with the notices of the libraries bundled in
 //! it, checked in under `third-party/swagger-ui/` for the version embedded.
@@ -108,7 +108,7 @@ fn license_files(dir: &Path, license_file: Option<&str>) -> BTreeMap<String, Str
     files
 }
 
-/// The crates the service is linked with on the target it is built for
+/// The crates the service and the tray are linked with on the target it is built for
 /// (normal dependencies only, without its own crates), each with its
 /// licence and licence files. Identical texts are kept once, in `texts`.
 fn licenses(out: &Path) -> Result<Value, String> {
@@ -151,14 +151,19 @@ fn licenses(out: &Path) -> Result<Value, String> {
         .iter()
         .filter_map(Value::as_str)
         .collect();
-    let root = packages
-        .values()
-        .find(|package| package["name"] == env!("CARGO_PKG_NAME"))
-        .and_then(|package| package["id"].as_str())
-        .ok_or("the service is not in the metadata")?;
-
     let mut linked = BTreeSet::new();
-    let mut todo = vec![root];
+    // The tray comes with the service, and the about page is the one place
+    // that lists licences, so its crates are listed too.
+    let mut todo = [env!("CARGO_PKG_NAME"), "slotpilot-tray"]
+        .into_iter()
+        .map(|name| {
+            members
+                .iter()
+                .find(|id| packages[*id]["name"] == name)
+                .copied()
+                .ok_or_else(|| format!("{name} is not in the metadata"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     while let Some(id) = todo.pop() {
         if !linked.insert(id) {
             continue;

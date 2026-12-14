@@ -4475,7 +4475,7 @@
         "type": "object"
       },
       "Licenses": {
-        "description": "The third-party software the service is linked with, and the licences.",
+        "description": "The third-party software the service and the desktop tray are linked\nwith, and the licences.",
         "properties": {
           "packages": {
             "description": "Every package, sorted by name and version.",
@@ -11538,7 +11538,7 @@
     },
     "/api/about/licenses": {
       "get": {
-        "description": "The crates the service is linked with, collected when it was built, and\nSwagger UI.\n\nRole: none.",
+        "description": "The crates the service and the desktop tray are linked with, collected\nwhen the service was built, and Swagger UI.\n\nRole: none.",
         "operationId": "getLicenses",
         "responses": {
           "200": {

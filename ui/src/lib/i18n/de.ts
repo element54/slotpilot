@@ -886,7 +886,7 @@ const de = {
   'about.licenses_hint':
     'SlotPilot enthält die folgenden Komponenten anderer Autoren. Sie stehen unter ihren eigenen Lizenzen.',
   'about.licenses_ui': 'Browser-Oberfläche',
-  'about.licenses_service': 'Dienst',
+  'about.licenses_service': 'Dienst und Tray',
   'about.licenses_none': 'Für diesen Teil liegt keine Liste vor.',
   'about.licenses_count': { one: '{count} Komponente', other: '{count} Komponenten' },
   'about.search': 'Suchen',
