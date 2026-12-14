@@ -52,6 +52,8 @@ EOF
 systemctl daemon-reload
 systemctl enable --now slotpilot
 "$here/smoke.sh" "$url" || fail "does not answer"
+echo "devices opened from within the unit:"
+journalctl --no-pager -o cat -u slotpilot | grep ' /dev/' || echo "none on this machine"
 [ "$(stat -c %U "/proc/$(pid)")" = slotpilot ] || fail "runs as another user"
 [ "$(stat -c %U:%a "$data")" = slotpilot:750 ] || fail "wrong rights of $data"
 [ -s "$data/slotpilot.db" ] || fail "no database"
