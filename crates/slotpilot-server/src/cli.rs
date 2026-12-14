@@ -54,6 +54,9 @@ pub struct Cli {
     pub log_level: Option<String>,
     /// Whether `--no-browser` was given: no browser opens after the start.
     pub no_browser: bool,
+    /// Whether a program controls the service through its standard input and
+    /// output (see `control.rs`). Left out of [`USAGE`]: not for people.
+    pub control: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,6 +74,7 @@ const CONTROLLER_LOG: &str = "--controller-log";
 const LOG_DIR: &str = "--log-dir";
 const LOG_LEVEL: &str = "--log-level";
 const NO_BROWSER: &str = "--no-browser";
+const CONTROL: &str = slotpilot_control::CONTROL_FLAG;
 /// Options that take a value, as `--name value` or `--name=value`.
 const VALUE_OPTIONS: [&str; 3] = [CONTROLLER_LOG, LOG_DIR, LOG_LEVEL];
 
@@ -79,6 +83,7 @@ const VALUE_OPTIONS: [&str; 3] = [CONTROLLER_LOG, LOG_DIR, LOG_LEVEL];
 pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
     let mut verbosity: u8 = 0;
     let mut no_browser = false;
+    let mut control = false;
     let mut values: [Option<String>; 3] = Default::default();
     let mut words = Vec::new();
     let mut args = args.into_iter();
@@ -89,6 +94,10 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
         }
         if arg == NO_BROWSER {
             no_browser = true;
+            continue;
+        }
+        if arg == CONTROL {
+            control = true;
             continue;
         }
         if let Some(flags) = arg.strip_prefix('-')
@@ -148,8 +157,10 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
             VALUE_OPTIONS[index]
         ));
     }
-    if no_browser && command != Command::Serve {
-        return Err(format!("{NO_BROWSER} is only for starting the service"));
+    for (given, name) in [(no_browser, NO_BROWSER), (control, CONTROL)] {
+        if given && command != Command::Serve {
+            return Err(format!("{name} is only for starting the service"));
+        }
     }
     if log_level.is_some() && log_dir.is_none() {
         return Err(format!("{LOG_LEVEL} needs {LOG_DIR}"));
@@ -161,6 +172,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
         log_dir: log_dir.map(PathBuf::from),
         log_level,
         no_browser,
+        control,
     })
 }
 
@@ -232,6 +244,7 @@ mod tests {
                 log_dir: None,
                 log_level: None,
                 no_browser: false,
+                control: false,
             }
         );
         assert!(parse_str(&["--controller-log"]).is_err());
@@ -264,6 +277,14 @@ mod tests {
         assert!(parse_str(&["-v", "--no-browser"]).unwrap().no_browser);
         assert!(parse_str(&["reset-password", "Anna", "--no-browser"]).is_err());
         assert!(USAGE.contains("--no-browser"));
+    }
+
+    #[test]
+    fn the_control_channel_is_for_programs_only() {
+        assert!(!parse_str(&[]).unwrap().control);
+        assert!(parse_str(&["--control-stdin"]).unwrap().control);
+        assert!(parse_str(&["reset-password", "Anna", "--control-stdin"]).is_err());
+        assert!(!USAGE.contains("--control-stdin"));
     }
 
     #[test]

@@ -1,0 +1,156 @@
+//! What the SlotPilot service and the program that starts and watches it
+//! (the desktop tray) agree on: the private channel between the two
+//! ([`Command`] and [`Event`]), how a restart is left to the supervisor,
+//! where the service listens and keeps its data, and how both open a page
+//! in the browser.
+//!
+//! The channel is the service's standard input and output. Started with
+//! [`CONTROL_FLAG`], the service reads a [`Command`] per line from standard
+//! input and takes its end as [`Command::Stop`], so it also stops when the
+//! program that started it is gone, however that ended. It writes an
+//! [`Event`] per line to standard output, each behind [`EVENT_PREFIX`],
+//! which tells them apart from what else is printed there. Only the program
+//! that started the service holds the channel, so it needs no login.
+
+pub mod open;
+pub mod place;
+
+use serde::{Deserialize, Serialize};
+
+/// The option that makes the service use the channel. Not in its usage
+/// text, since it is of no use to people.
+pub const CONTROL_FLAG: &str = "--control-stdin";
+
+/// The environment variable that says, with `1`, that a supervisor restarts
+/// the service.
+pub const SUPERVISED_VAR: &str = "SLOTPILOT_SUPERVISED";
+
+/// The exit code that asks the supervisor to start the service again.
+pub const EXIT_RESTART: i32 = 75;
+
+/// What every line with an [`Event`] starts with.
+pub const EVENT_PREFIX: &str = "slotpilot-control: ";
+
+/// What the supervisor tells the service, a word per line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Command {
+    /// End gracefully, exit code 0.
+    Stop,
+    /// End gracefully and be started again, exit code [`EXIT_RESTART`].
+    Restart,
+}
+
+impl Command {
+    /// The line for this command, without its line break.
+    pub fn line(self) -> &'static str {
+        match self {
+            Command::Stop => "stop",
+            Command::Restart => "restart",
+        }
+    }
+
+    /// The command in a line, if there is one.
+    pub fn parse(line: &str) -> Option<Command> {
+        [Command::Stop, Command::Restart]
+            .into_iter()
+            .find(|command| command.line() == line.trim())
+    }
+}
+
+/// Why the service could not start or go on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FailureReason {
+    /// Another program listens on the address.
+    AddressInUse,
+    /// Anything else; the message says what.
+    Other,
+}
+
+/// What the service tells the supervisor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum Event {
+    /// It listens and answers.
+    Listening {
+        /// The address it listens on, e.g. `0.0.0.0:8080`.
+        address: std::net::SocketAddr,
+        version: String,
+    },
+    /// Whether a run is under way or the start lights count down, so that
+    /// stopping would interrupt it. Sent once after `Listening`, then on
+    /// every change.
+    Busy { busy: bool },
+    /// It shuts down, whoever asked for it.
+    Stopping,
+    /// It ends because of an error.
+    Failed {
+        reason: FailureReason,
+        /// In English, as in the log.
+        message: String,
+    },
+}
+
+impl Event {
+    /// The line for this event, without its line break.
+    pub fn line(&self) -> String {
+        let json = serde_json::to_string(self).expect("an event is plain JSON");
+        format!("{EVENT_PREFIX}{json}")
+    }
+
+    /// The event in a line; `None` for anything else the service prints and
+    /// for events this version does not know.
+    pub fn parse(line: &str) -> Option<Event> {
+        serde_json::from_str(line.trim_end().strip_prefix(EVENT_PREFIX)?).ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn commands_are_words_on_a_line() {
+        for command in [Command::Stop, Command::Restart] {
+            assert_eq!(Command::parse(command.line()), Some(command));
+        }
+        assert_eq!(Command::parse("stop\r\n"), Some(Command::Stop));
+        assert_eq!(Command::parse(""), None);
+        assert_eq!(Command::parse("stop now"), None);
+    }
+
+    #[test]
+    fn events_are_json_behind_a_prefix() {
+        let listening = Event::Listening {
+            address: "0.0.0.0:8080".parse().unwrap(),
+            version: "0.1.0".into(),
+        };
+        assert_eq!(
+            listening.line(),
+            r#"slotpilot-control: {"event":"listening","address":"0.0.0.0:8080","version":"0.1.0"}"#
+        );
+        for event in [
+            listening,
+            Event::Busy { busy: true },
+            Event::Stopping,
+            Event::Failed {
+                reason: FailureReason::AddressInUse,
+                message: "line one\nline two".into(),
+            },
+        ] {
+            let line = event.line();
+            assert!(!line.contains('\n'), "{line}");
+            assert_eq!(Event::parse(&format!("{line}\r\n")), Some(event));
+        }
+    }
+
+    #[test]
+    fn other_output_is_no_event() {
+        assert_eq!(Event::parse("slotpilot 0.1.0 listening"), None);
+        assert_eq!(Event::parse(r#"{"event":"stopping"}"#), None);
+        assert_eq!(
+            Event::parse(r#"slotpilot-control: {"event":"of a later version"}"#),
+            None
+        );
+    }
+}

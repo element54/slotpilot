@@ -11,6 +11,7 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
+slotpilot-control.workspace = true
 slotpilot-core.workspace = true
 slotpilot-cc.workspace = true
 slotpilot-cc-wiring.workspace = true
@@ -23,7 +24,6 @@ slotpilot-store = { workspace = true, features = ["openapi"] }
 argon2.workspace = true
 axum.workspace = true
 http-body-util.workspace = true
-dirs.workspace = true
 getrandom.workspace = true
 qrcode.workspace = true
 rust-embed.workspace = true

@@ -9,8 +9,7 @@
 //! `GET` and `PUT /api/settings/browser` read and change the choice, for
 //! administrators only; `ui/src/lib/api.ts` mirrors them.
 
-use std::net::{IpAddr, SocketAddr};
-use std::process::Command;
+use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
 use axum::Json;
@@ -19,6 +18,8 @@ use axum::extract::rejection::JsonRejection;
 use axum::http::HeaderMap;
 use axum::middleware;
 use serde::{Deserialize, Serialize};
+use slotpilot_control::open;
+use slotpilot_control::place::base_url;
 use slotpilot_core::LockExt;
 use slotpilot_store::{BrowserStart, Database, Role};
 use utoipa::ToSchema;
@@ -28,17 +29,6 @@ use utoipa_axum::routes;
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::auth::Auth;
 use crate::openapi::NeedsLogin;
-
-/// The address of the service as a browser on the same machine reaches
-/// it: `localhost` if it listens on every address.
-fn base_url(addr: SocketAddr) -> String {
-    let port = addr.port();
-    match addr.ip() {
-        ip if ip.is_unspecified() => format!("http://localhost:{port}"),
-        IpAddr::V4(ip) => format!("http://{ip}:{port}"),
-        IpAddr::V6(ip) => format!("http://[{ip}]:{port}"),
-    }
-}
 
 /// The page to open for `start`, if any. A preset that no longer exists
 /// (`preset_exists` false) opens the start page instead.
@@ -51,29 +41,12 @@ pub fn start_url(addr: SocketAddr, start: &BrowserStart, preset_exists: bool) ->
     }
 }
 
-/// The program and arguments that open `url` in the default browser on
-/// the system `os` (as `std::env::consts::OS` names it).
-fn opener(os: &str, url: &str) -> (&'static str, Vec<String>) {
-    match os {
-        "windows" => (
-            "rundll32",
-            vec!["url.dll,FileProtocolHandler".to_owned(), url.to_owned()],
-        ),
-        "macos" => ("open", vec![url.to_owned()]),
-        _ => ("xdg-open", vec![url.to_owned()]),
-    }
-}
-
 /// Opens `url` in the default browser, in the background; a failure is
 /// only logged, since the service runs fine without it.
 fn open(url: String) {
-    std::thread::spawn(move || {
-        let (program, args) = opener(std::env::consts::OS, &url);
-        match Command::new(program).args(&args).status() {
-            Ok(status) if status.success() => tracing::info!("opened {url} in the browser"),
-            Ok(status) => tracing::warn!("cannot open {url} in the browser: {program} {status}"),
-            Err(error) => tracing::warn!("cannot open {url} in the browser: {program}: {error}"),
-        }
+    std::thread::spawn(move || match open::url(&url) {
+        Ok(()) => tracing::info!("opened {url} in the browser"),
+        Err(error) => tracing::warn!("cannot open {url} in the browser: {error}"),
     });
 }
 
@@ -314,20 +287,6 @@ mod tests {
         assert_eq!(
             start_url(addr("[::1]:8080"), &home, false).as_deref(),
             Some("http://[::1]:8080/")
-        );
-    }
-
-    #[test]
-    fn each_system_opens_its_default_browser() {
-        let url = "http://localhost:8080/";
-        assert_eq!(opener("linux", url), ("xdg-open", vec![url.to_owned()]));
-        assert_eq!(opener("macos", url), ("open", vec![url.to_owned()]));
-        assert_eq!(
-            opener("windows", url),
-            (
-                "rundll32",
-                vec!["url.dll,FileProtocolHandler".to_owned(), url.to_owned()]
-            )
         );
     }
 

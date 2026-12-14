@@ -2320,6 +2320,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "slotpilot-control"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "slotpilot-core"
 version = "0.1.0"
 
@@ -2329,7 +2338,6 @@ version = "0.1.0"
 dependencies = [
  "argon2",
  "axum",
- "dirs",
  "futures-util",
  "getrandom 0.4.3",
  "http-body-util",
@@ -2350,6 +2358,7 @@ dependencies = [
  "slotpilot-cc-rpigpio",
  "slotpilot-cc-sim",
  "slotpilot-cc-wiring",
+ "slotpilot-control",
  "slotpilot-core",
  "slotpilot-store",
  "tempfile",

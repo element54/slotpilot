@@ -20,7 +20,8 @@
 //! (see `browser.rs`).
 //!
 //! Ctrl-C, `SIGTERM` and the service page stop it gracefully; the service
-//! page also restarts it (see `shutdown.rs`).
+//! page also restarts it (see `shutdown.rs`). A program that starts the
+//! service can control it through its standard input (see `control.rs`).
 
 mod about_api;
 mod api;
@@ -37,6 +38,7 @@ mod command_log_api;
 mod compression;
 mod connector;
 mod connector_test;
+mod control;
 mod controller_api;
 mod controller_log;
 mod cors;
@@ -85,6 +87,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use slotpilot_control::{Event, FailureReason, place};
 use slotpilot_core::LockExt;
 use std::time::Duration;
 
@@ -107,6 +110,7 @@ use crate::cli::Command;
 use crate::command_api::CommandState;
 use crate::command_log_api::CommandLogState;
 use crate::connector_test::{ConnectorTest, TestTiming};
+use crate::control::say;
 use crate::controller_log::ControllerLog;
 use crate::devices::DeviceGroup;
 use crate::diag_api::DiagState;
@@ -124,7 +128,6 @@ use crate::ui::UiSource;
 use crate::voice_api::VoiceState;
 use crate::voice_install::VoiceInstaller;
 
-const DEFAULT_ADDR: &str = "0.0.0.0:8080";
 /// How often a running race is sent to the browsers, for the race clock.
 const LIVE_INTERVAL: Duration = Duration::from_millis(100);
 /// How often the start lights on the controller are brought up to date, so
@@ -143,17 +146,8 @@ const SHUTDOWN_WAIT: Duration = Duration::from_secs(5);
 /// Where the profiles live: `SLOTPILOT_DATA_DIR`, else the system's
 /// configuration folder.
 fn data_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("SLOTPILOT_DATA_DIR") {
-        return dir.into();
-    }
-    let name = if cfg!(target_os = "linux") {
-        "slotpilot"
-    } else {
-        "SlotPilot"
-    };
-    dirs::config_dir()
-        .expect("no configuration folder found; set SLOTPILOT_DATA_DIR")
-        .join(name)
+    place::data_dir()
+        .unwrap_or_else(|| fail("no configuration folder found; set SLOTPILOT_DATA_DIR".to_owned()))
 }
 
 /// Switches off the machine's own pins when dropped, so also when the
@@ -167,7 +161,13 @@ impl Drop for SafePins {
 }
 
 fn fail(message: String) -> ! {
+    fail_because(FailureReason::Other, message)
+}
+
+/// Ends the service with an error, telling a program that started it why.
+fn fail_because(reason: FailureReason, message: String) -> ! {
     tracing::error!("{message}");
+    control::report_failure(reason, &message);
     slotpilot_cc_rpigpio::make_safe();
     std::process::exit(1);
 }
@@ -197,21 +197,32 @@ fn main() {
             reset_password(&name);
         }
         Command::Serve => {
+            let shutdown = shutdown::Shutdown::default();
+            if cli.control {
+                control::start(&shutdown);
+            }
             let file = cli.log_dir.as_deref().map(|folder| {
                 logging::file_filter(cli.log_level.as_deref())
                     .and_then(|targets| logging::FileLog::open(folder, targets))
                     .unwrap_or_else(|message| {
                         eprintln!("error: {message}");
+                        control::report_failure(FailureReason::Other, &message);
                         std::process::exit(1);
                     })
             });
             let logs = logging::init(cli.verbosity, file);
             if let Some(folder) = &cli.log_dir {
                 // Always shown, so that it can be found later.
-                println!("log files: {}", folder.display());
+                say(format_args!("log files: {}", folder.display()));
             }
             let _safe = SafePins;
-            let action = serve(cli.controller_log, !cli.no_browser, logs, cli.log_dir);
+            let action = serve(
+                shutdown,
+                cli.controller_log,
+                !cli.no_browser,
+                logs,
+                cli.log_dir,
+            );
             end(action);
         }
     }
@@ -256,7 +267,7 @@ fn controller_log(folder: Option<PathBuf>) -> Option<ControllerLog> {
     match ControllerLog::create(&folder, std::time::SystemTime::now()) {
         Ok(log) => {
             // Always shown, so that it can be found after the race.
-            println!("controller log: {}", log.path().display());
+            say(format_args!("controller log: {}", log.path().display()));
             Some(log)
         }
         Err(error) => fail(format!(
@@ -272,14 +283,12 @@ fn end(action: shutdown::Action) -> ! {
     let supervised = shutdown::supervised(std::env::var(shutdown::SUPERVISED_VAR).ok().as_deref());
     let exit = shutdown::plan(action, supervised, cfg!(unix));
     match exit {
-        shutdown::Exit::Code(shutdown::EXIT_RESTART) => {
-            println!(
-                "restarting: exit code {} for the supervisor",
-                shutdown::EXIT_RESTART
-            )
-        }
-        shutdown::Exit::Code(_) => println!("stopped"),
-        shutdown::Exit::Exec | shutdown::Exit::Spawn => println!("restarting…"),
+        shutdown::Exit::Code(shutdown::EXIT_RESTART) => say(format_args!(
+            "restarting: exit code {} for the supervisor",
+            shutdown::EXIT_RESTART
+        )),
+        shutdown::Exit::Code(_) => say("stopped"),
+        shutdown::Exit::Exec | shutdown::Exit::Spawn => say("restarting…"),
     }
     let error = shutdown::perform(exit, std::env::args_os().skip(1).collect());
     fail(format!("cannot restart: {error}"));
@@ -289,6 +298,7 @@ fn end(action: shutdown::Action) -> ! {
 /// down gracefully and says which was asked for.
 #[tokio::main]
 async fn serve(
+    shutdown: shutdown::Shutdown,
     controller_log_folder: Option<PathBuf>,
     open_browser: bool,
     logs: logging::LogBuffer,
@@ -296,18 +306,21 @@ async fn serve(
 ) -> shutdown::Action {
     let started_at = std::time::SystemTime::now();
     let started_instant = std::time::Instant::now();
-    let shutdown = shutdown::Shutdown::default();
     shutdown.on_signals();
     let controller_log = controller_log(controller_log_folder);
-    let addr: SocketAddr = std::env::var("SLOTPILOT_ADDR")
-        .unwrap_or_else(|_| DEFAULT_ADDR.to_owned())
-        .parse()
-        .expect("SLOTPILOT_ADDR is a socket address such as 0.0.0.0:8080");
+    let addr = place::listen_addr(std::env::var(place::ADDR_VAR).ok().as_deref())
+        .unwrap_or_else(|error| fail(error));
     // Bound early: a copy that restarts this one waits here until the old
     // listener is closed.
     let listener = shutdown::bind_retrying(addr, shutdown::BIND_RETRY)
         .await
-        .unwrap_or_else(|error| fail(format!("cannot listen on {addr}: {error}")));
+        .unwrap_or_else(|error| {
+            let reason = match error.kind() {
+                std::io::ErrorKind::AddrInUse => FailureReason::AddressInUse,
+                _ => FailureReason::Other,
+            };
+            fail_because(reason, format!("cannot listen on {addr}: {error}"))
+        });
     let addr = listener.local_addr().unwrap_or(addr);
     let ui = ui::choose(
         std::env::var_os("SLOTPILOT_UI_DIR").map(PathBuf::from),
@@ -568,10 +581,26 @@ async fn serve(
             cors_auth,
         )));
     // Always shown, so that whoever started it knows where to open it.
-    println!(
+    say(format_args!(
         "slotpilot {} listening on http://{addr}",
         env!("CARGO_PKG_VERSION")
-    );
+    ));
+    control::report(&Event::Listening {
+        address: addr,
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+    });
+    let busy_app = app.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(control::BUSY_INTERVAL);
+        let mut told = None;
+        loop {
+            interval.tick().await;
+            let busy = !busy_app.in_setup();
+            if told.replace(busy) != Some(busy) {
+                control::report(&Event::Busy { busy });
+            }
+        }
+    });
     if open_browser {
         browser::open_at_start(addr, &db);
     }
@@ -580,6 +609,7 @@ async fn serve(
         let shutdown = shutdown.clone();
         async move {
             shutdown.requested().await;
+            control::report(&Event::Stopping);
         }
     });
     // Boxed, so that it (and the listener in it) can be dropped early.

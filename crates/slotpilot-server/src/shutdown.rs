@@ -19,11 +19,7 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::watch;
 
-/// The exit code that asks a supervisor to start the service again.
-pub const EXIT_RESTART: i32 = 75;
-
-/// The environment variable that says a supervisor restarts the service.
-pub const SUPERVISED_VAR: &str = "SLOTPILOT_SUPERVISED";
+pub use slotpilot_control::{EXIT_RESTART, SUPERVISED_VAR};
 
 /// How long binding the address is tried again while it is still taken.
 pub const BIND_RETRY: Duration = Duration::from_secs(5);
@@ -125,14 +121,15 @@ impl Shutdown {
                     std::process::exit(130);
                 }
                 asked = true;
-                println!("stopping…");
+                crate::control::say("stopping…");
                 shutdown.request(Action::Stop);
             }
         });
     }
 }
 
-/// Waits for Ctrl-C, or on Unix also for `SIGTERM`.
+/// Waits for Ctrl-C, on Unix also for `SIGTERM`, on Windows also for the
+/// console closing, a logout or a shutdown (which leave a few seconds).
 async fn terminated() {
     #[cfg(unix)]
     {
@@ -146,6 +143,22 @@ async fn terminated() {
                 return;
             }
             Err(error) => tracing::warn!("cannot listen for SIGTERM: {error}"),
+        }
+    }
+    #[cfg(windows)]
+    {
+        use tokio::signal::windows::{ctrl_close, ctrl_logoff, ctrl_shutdown};
+        match (ctrl_close(), ctrl_logoff(), ctrl_shutdown()) {
+            (Ok(mut close), Ok(mut logoff), Ok(mut shutdown)) => {
+                tokio::select! {
+                    _ = tokio::signal::ctrl_c() => {}
+                    _ = close.recv() => {}
+                    _ = logoff.recv() => {}
+                    _ = shutdown.recv() => {}
+                }
+                return;
+            }
+            _ => tracing::warn!("cannot listen for the end of the Windows session"),
         }
     }
     if tokio::signal::ctrl_c().await.is_err() {

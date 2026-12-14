@@ -1,0 +1,109 @@
+//! The private channel to the program that started the service, such as the
+//! desktop tray (`slotpilot-control` says what goes over it). With
+//! `--control-stdin` the service takes commands from standard input, ends
+//! gracefully when that is closed (the other program ended, however) and
+//! tells its state on standard output.
+
+use std::io::{BufRead, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use slotpilot_control::{Command, Event, FailureReason};
+
+use crate::shutdown::{Action, Shutdown};
+
+/// Whether a program listens for events.
+static ACTIVE: AtomicBool = AtomicBool::new(false);
+
+/// How long a shutdown asked for here may take before the service ends
+/// without waiting any longer: more than the waits of an orderly one
+/// together, less than the tray waits before it kills the service.
+const DEADLINE: Duration = Duration::from_secs(15);
+
+/// How often a change of [`Event::Busy`] is looked for.
+pub const BUSY_INTERVAL: Duration = Duration::from_millis(250);
+
+/// Prints a line. Unlike `println!` it does not panic when whoever read
+/// standard output is gone, so a shutdown then still goes its orderly way.
+pub fn say(line: impl std::fmt::Display) {
+    let mut out = std::io::stdout().lock();
+    let _ = writeln!(out, "{line}");
+    let _ = out.flush();
+}
+
+/// Tells the program that started the service, if it listens.
+pub fn report(event: &Event) {
+    if ACTIVE.load(Ordering::Relaxed) {
+        say(event.line());
+    }
+}
+
+/// Tells why the service ends with an error.
+pub fn report_failure(reason: FailureReason, message: &str) {
+    report(&Event::Failed {
+        reason,
+        message: message.to_owned(),
+    });
+}
+
+/// Begins to tell events and to take commands from standard input.
+pub fn start(shutdown: &Shutdown) {
+    ACTIVE.store(true, Ordering::Relaxed);
+    let shutdown = shutdown.clone();
+    let reader = std::thread::Builder::new()
+        .name("control".to_owned())
+        .spawn(move || {
+            obey(std::io::stdin().lock(), &shutdown);
+            std::thread::sleep(DEADLINE);
+            tracing::error!("the shutdown takes too long: ending at once");
+            slotpilot_cc_rpigpio::make_safe();
+            std::process::exit(1);
+        });
+    if let Err(error) = reader {
+        crate::fail(format!("cannot read commands: {error}"));
+    }
+}
+
+/// Asks for what the first command in `input` says, its end meaning a
+/// stop; then reads no further.
+fn obey(input: impl BufRead, shutdown: &Shutdown) {
+    for line in input.lines().map_while(Result::ok) {
+        let action = match Command::parse(&line) {
+            Some(Command::Stop) => Action::Stop,
+            Some(Command::Restart) => Action::Restart,
+            None => {
+                tracing::warn!("not a command: {line}");
+                continue;
+            }
+        };
+        tracing::info!("asked by the program that started the service to {action:?}");
+        shutdown.request(action);
+        return;
+    }
+    tracing::info!("the program that started the service is gone");
+    shutdown.request(Action::Stop);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn asked(input: &str) -> Option<Action> {
+        let shutdown = Shutdown::default();
+        obey(input.as_bytes(), &shutdown);
+        shutdown.asked()
+    }
+
+    #[test]
+    fn commands_ask_for_a_shutdown() {
+        assert_eq!(asked("stop\n"), Some(Action::Stop));
+        assert_eq!(asked("restart\n"), Some(Action::Restart));
+        assert_eq!(asked("jump\nrestart\nstop\n"), Some(Action::Restart));
+    }
+
+    #[test]
+    fn the_end_of_the_input_is_a_stop() {
+        assert_eq!(asked(""), Some(Action::Stop));
+        assert_eq!(asked("jump\n"), Some(Action::Stop));
+    }
+}
