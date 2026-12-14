@@ -259,6 +259,12 @@ describe('Api', () => {
     await expect(busy.speak('de', null, 'x')).rejects.toMatchObject({ code: 'speech_busy' });
   });
 
+  it('reads how a download just started goes', async () => {
+    const started = { id: 'de_DE-x-low', state: 'running', done_bytes: 0, total_bytes: 9 };
+    const { api } = fakeApi(() => json(202, started));
+    expect(await api.downloadVoice('de_DE-x-low')).toEqual(started);
+  });
+
   it('installs and removes Piper voices', async () => {
     const { api, calls } = fakeApi((url) =>
       url.endsWith('/catalog') ? json(200, { voices: [] }) : json(200, {}),

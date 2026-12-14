@@ -1189,10 +1189,10 @@ export class Api {
       throw new ApiError('network');
     }
     if (response.ok) {
-      // 204, and 202 for what the service does after answering, carry no
-      // body.
-      const empty = response.status === 204 || response.status === 202;
-      return (empty ? undefined : await response.json()) as T;
+      // Some answers have no body: every 204, and a 202 without more to say
+      // than that the service goes on with it.
+      const text = await response.text();
+      return (text === '' ? undefined : JSON.parse(text)) as T;
     }
     const refusal = (await response.json().catch(() => null)) as {
       error?: unknown;
