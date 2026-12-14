@@ -377,6 +377,10 @@ pub enum ServerMessage {
     /// long passes take to show: browsers answer with `probe_ack` once they
     /// drew it.
     Probe { id: u64 },
+    /// Every two seconds, whatever else is sent: a client that hears
+    /// nothing at all for several seconds has lost its connection, even if
+    /// it was never told, and should connect anew.
+    Heartbeat,
     /// A command of this client was refused; only to the client that
     /// sent it.
     Error { code: ErrorCode },
@@ -423,6 +427,10 @@ pub enum ErrorCode {
     /// A firmware update of the controller runs: nothing starts or resumes
     /// until it is over.
     UpdateRunning,
+    /// The command was held up on the way for seconds, as the WiFi
+    /// stalled, so it was not run; give it again if it still fits. Only to
+    /// clients that named themselves with `display`, and never for `chaos`.
+    TooLate,
 }
 
 /// Everything a race view needs to show the race.
@@ -1337,7 +1345,14 @@ mod tests {
             .collect();
         assert_eq!(
             kinds,
-            ["snapshot", "status", "announcements", "probe", "error"]
+            [
+                "snapshot",
+                "status",
+                "announcements",
+                "probe",
+                "heartbeat",
+                "error"
+            ]
         );
     }
 
@@ -2070,6 +2085,13 @@ mod tests {
         let value = serde_json::to_value(ServerMessage::Probe { id: 7 }).unwrap();
         assert_message(&value);
         assert_eq!(value, json!({"type": "probe", "id": 7}));
+    }
+
+    #[test]
+    fn writes_heartbeats() {
+        let value = serde_json::to_value(ServerMessage::Heartbeat).unwrap();
+        assert_message(&value);
+        assert_eq!(value, json!({"type": "heartbeat"}));
     }
 
     #[test]

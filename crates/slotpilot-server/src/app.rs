@@ -346,9 +346,15 @@ pub struct Feed {
     app: App,
     updates: broadcast::Receiver<String>,
     pending: VecDeque<String>,
+    missed: u64,
 }
 
 impl Feed {
+    /// How many messages the browser has missed so far.
+    pub fn missed(&self) -> u64 {
+        self.missed
+    }
+
     /// The next message, or `None` once nothing more is sent. Safe to
     /// cancel, e.g. in `select!`: no message is lost while waiting.
     pub async fn next(&mut self) -> Option<String> {
@@ -360,6 +366,7 @@ impl Feed {
                 Ok(message) => return Some(message),
                 Err(RecvError::Lagged(missed)) => {
                     tracing::debug!("a browser missed {missed} messages");
+                    self.missed += missed;
                     // What is still queued is older than what follows:
                     // go on with messages sent from now on.
                     self.updates = self.updates.resubscribe();
@@ -769,6 +776,7 @@ impl App {
             pending: vec![self.status_json(), self.snapshot_json()].into(),
             updates,
             app: self.clone(),
+            missed: 0,
         }
     }
 
@@ -1865,6 +1873,11 @@ pub fn report_problems(profiles: &Profiles) {
 /// An error message for a browser, as JSON.
 pub fn error_json(code: ErrorCode) -> String {
     to_json(&ServerMessage::Error { code })
+}
+
+/// The heartbeat, as JSON.
+pub fn heartbeat_json() -> String {
+    to_json(&ServerMessage::Heartbeat)
 }
 
 fn to_json(message: &ServerMessage) -> String {
@@ -3911,6 +3924,7 @@ pub(crate) mod tests {
         }
         let status = next(&mut feed).await;
         assert_eq!(status["type"], "status");
+        assert!(feed.missed() > 30, "{}", feed.missed());
         let snapshot = next(&mut feed).await;
         assert_eq!(snapshot["type"], "snapshot");
         assert_eq!(snapshot["state"], "running");

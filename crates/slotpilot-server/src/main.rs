@@ -50,6 +50,7 @@ mod journal;
 mod json_errors;
 mod lap_timing;
 mod latency;
+mod live;
 mod logging;
 mod openapi;
 mod osrp_ble;
@@ -92,17 +93,11 @@ use slotpilot_core::LockExt;
 use std::time::Duration;
 
 use axum::Router;
-use axum::extract::State;
-use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::http::HeaderMap;
-use axum::response::Response;
-use axum::routing::get;
 use slotpilot_cc_sim::{SIMULATOR_LANES, Simulator};
 use slotpilot_store::{Database, Photos, ProfileDir, db};
 use utoipa_axum::router::OpenApiRouter;
 
-use crate::api::websocket_credential;
-use crate::app::{App, Sender, error_json, report_problems};
+use crate::app::{App, report_problems};
 use crate::auth::{Auth, AuthError};
 use crate::backup_api::BackupState;
 use crate::browser::BrowserState;
@@ -252,13 +247,6 @@ fn reset_password(name: &str) {
         }
         Err(error) => fail(format!("cannot reset the password: {error:?}")),
     }
-}
-
-/// Shared state of the WebSocket route.
-#[derive(Clone)]
-struct Service {
-    app: App,
-    auth: Auth,
 }
 
 /// Starts the controller log in `folder`, if one is wanted.
@@ -570,16 +558,9 @@ async fn serve(
     let cors_auth = auth.clone();
     // The WebSocket upgrade stays out of the compression (and of CORS, which
     // does not apply to it).
-    let router = Router::new()
-        .route("/ws", get(websocket))
-        .with_state(Service {
-            app: app.clone(),
-            auth,
-        })
-        .merge(compression::compressed(cors::cross_origins(
-            json_errors::json(http),
-            cors_auth,
-        )));
+    let router = live::router(app.clone(), auth, live::Timing::default()).merge(
+        compression::compressed(cors::cross_origins(json_errors::json(http), cors_auth)),
+    );
     // Always shown, so that whoever started it knows where to open it.
     say(format_args!(
         "slotpilot {} listening on http://{addr}",
@@ -653,215 +634,4 @@ async fn serve(
         tracing::warn!("a controller connection did not close in time");
     }
     action
-}
-
-async fn websocket(
-    upgrade: WebSocketUpgrade,
-    headers: HeaderMap,
-    State(service): State<Service>,
-) -> Response {
-    // Every browser gets the snapshots. Changes need the login that came
-    // with the upgrade: an API token from any program, the login cookie
-    // only from pages of this service.
-    let token = websocket_credential(&headers);
-    upgrade.on_upgrade(move |socket| client(socket, service, token))
-}
-
-/// Serves one browser: sends it the status, every snapshot and the other
-/// messages for all browsers, and handles its messages.
-/// `token` is the browser's session or the program's API token, checked
-/// again for every message (so a revoked token counts no more).
-async fn client(mut socket: WebSocket, service: Service, token: Option<String>) {
-    let Service { app, auth } = service;
-    tracing::debug!("a browser connected");
-    serve_client(&mut socket, &app, &auth, token.as_deref()).await;
-    tracing::debug!("a browser disconnected");
-}
-
-async fn serve_client(socket: &mut WebSocket, app: &App, auth: &Auth, token: Option<&str>) {
-    let mut feed = app.feed();
-    loop {
-        tokio::select! {
-            update = feed.next() => match update {
-                Some(json) => {
-                    if socket.send(Message::Text(json.into())).await.is_err() {
-                        break;
-                    }
-                }
-                None => break,
-            },
-            message = socket.recv() => match message {
-                Some(Ok(Message::Text(text))) => {
-                    let caller = match auth.caller(token) {
-                        Ok(caller) => caller,
-                        Err(error) => {
-                            tracing::error!("cannot check the login: {error:?}");
-                            None
-                        }
-                    };
-                    if let Err(code) = app.handle(&text, Sender::of(caller.as_ref()))
-                        && socket.send(Message::Text(error_json(code).into())).await.is_err()
-                    {
-                        break;
-                    }
-                }
-                Some(Ok(Message::Close(_)) | Err(_)) | None => break,
-                Some(Ok(_)) => {}
-            },
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
-    use futures_util::{SinkExt, StreamExt};
-    use serde_json::Value;
-    use slotpilot_store::Role;
-    use tokio_tungstenite::tungstenite::Message as WsMessage;
-    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-
-    use super::*;
-    use crate::app::tests::{app_on, snapshot};
-
-    type Client = tokio_tungstenite::WebSocketStream<
-        tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
-    >;
-
-    /// The WebSocket of a service on a free port, with the administrator
-    /// Anna's login and an API token of race control.
-    struct Fixture {
-        app: App,
-        auth: Auth,
-        addr: SocketAddr,
-        admin: String,
-        bot: String,
-        _folder: tempfile::TempDir,
-    }
-
-    async fn fixture() -> Fixture {
-        let folder = tempfile::tempdir().unwrap();
-        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
-        let (app, _events) = app_on(&folder, db.clone());
-        let auth = Auth::shared(db);
-        let admin = auth.setup("Anna", "anna-password").unwrap().token;
-        let bot = auth
-            .create_token(Some(&admin), "Bot", Role::RaceControl, None)
-            .unwrap()
-            .secret;
-        let router = Router::new()
-            .route("/ws", get(websocket))
-            .with_state(Service {
-                app: app.clone(),
-                auth: auth.clone(),
-            });
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
-        tokio::spawn(async move { axum::serve(listener, router).await });
-        Fixture {
-            app,
-            auth,
-            addr,
-            admin,
-            bot,
-            _folder: folder,
-        }
-    }
-
-    impl Fixture {
-        /// Opens the WebSocket with the given headers on the upgrade.
-        async fn connect(&self, headers: &[(&'static str, String)]) -> Client {
-            let mut request = format!("ws://{}/ws", self.addr)
-                .into_client_request()
-                .unwrap();
-            for (name, value) in headers {
-                request.headers_mut().insert(*name, value.parse().unwrap());
-            }
-            let (client, _) = tokio_tungstenite::connect_async(request).await.unwrap();
-            client
-        }
-
-        fn state(&self) -> Value {
-            snapshot(&self.app)["state"].clone()
-        }
-    }
-
-    /// Sends `command` and waits until a snapshot shows the race in
-    /// `state` (`None`), or returns the code of the error the service
-    /// answered.
-    async fn command(client: &mut Client, command: &str, state: &str) -> Option<String> {
-        client
-            .send(WsMessage::Text(command.to_owned().into()))
-            .await
-            .unwrap();
-        // The service answers an error to the sender only; a command it
-        // took shows in a snapshot.
-        let wait = tokio::time::timeout(Duration::from_secs(5), async {
-            while let Some(Ok(message)) = client.next().await {
-                let WsMessage::Text(text) = message else {
-                    continue;
-                };
-                let message: Value = serde_json::from_str(&text).unwrap();
-                match message["type"].as_str() {
-                    Some("error") => return Some(message["code"].as_str().unwrap().to_owned()),
-                    Some("snapshot") if message["state"] == state => return None,
-                    _ => {}
-                }
-            }
-            panic!("the WebSocket closed");
-        });
-        wait.await.expect("an answer within 5 s")
-    }
-
-    fn bearer(token: &str) -> (&'static str, String) {
-        ("authorization", format!("Bearer {token}"))
-    }
-
-    const FOREIGN: (&str, &str) = ("origin", "http://overlay.example");
-
-    #[tokio::test]
-    async fn a_program_sends_commands_with_an_api_token_from_anywhere() {
-        let f = fixture().await;
-        let mut client = f
-            .connect(&[bearer(&f.bot), (FOREIGN.0, FOREIGN.1.to_owned())])
-            .await;
-        assert_eq!(
-            command(&mut client, r#"{"type": "start"}"#, "running").await,
-            None
-        );
-        assert_eq!(f.state(), "running");
-
-        // Revoked, the token counts no more from the next command on.
-        let id = f.auth.tokens(Some(&f.admin)).unwrap()[0].id;
-        f.auth.revoke_token(Some(&f.admin), id).unwrap();
-        assert_eq!(
-            command(&mut client, r#"{"type": "pause"}"#, "paused")
-                .await
-                .as_deref(),
-            Some("unauthorized")
-        );
-        assert_eq!(f.state(), "running");
-    }
-
-    #[tokio::test]
-    async fn the_cookie_counts_only_from_pages_of_the_service() {
-        let f = fixture().await;
-        let cookie = ("cookie", format!("{}={}", api::SESSION_COOKIE, f.admin));
-        let mut foreign = f
-            .connect(&[cookie.clone(), (FOREIGN.0, FOREIGN.1.to_owned())])
-            .await;
-        assert_eq!(
-            command(&mut foreign, r#"{"type": "start"}"#, "running")
-                .await
-                .as_deref(),
-            Some("unauthorized")
-        );
-        let own = ("origin", format!("http://{}", f.addr));
-        let mut client = f.connect(&[cookie, own]).await;
-        assert_eq!(
-            command(&mut client, r#"{"type": "start"}"#, "running").await,
-            None
-        );
-    }
 }

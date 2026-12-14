@@ -1,0 +1,686 @@
+//! Live data over the WebSocket `/ws`: every client (browsers and other
+//! programs) gets the messages for all and sends its commands.
+//!
+//! A connection can die without either side hearing of it, e.g. when the
+//! WiFi stalls. So the service sends a `heartbeat` every two seconds, from
+//! which a display tells silence from a race in which nothing happens, and
+//! with it a WebSocket ping, which clients answer by themselves. A client
+//! that takes or answers nothing for long is dropped.
+
+use std::collections::VecDeque;
+use std::fmt;
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use axum::Router;
+use axum::extract::rejection::QueryRejection;
+use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{ConnectInfo, Query, State};
+use axum::http::HeaderMap;
+use axum::response::Response;
+use axum::routing::get;
+use serde::Deserialize;
+use tokio::time::{Instant, MissedTickBehavior};
+
+use crate::api::websocket_credential;
+use crate::app::{App, Sender, error_json, heartbeat_json};
+use crate::auth::Auth;
+use crate::protocol::{ClientMessage, ErrorCode};
+
+/// The times of a connection; shorter in tests.
+#[derive(Debug, Clone, Copy)]
+pub struct Timing {
+    /// How often a heartbeat and a ping are sent. Displays take a
+    /// connection for dead after three of them (`SILENCE_LIMIT_MS` in the
+    /// UI's `connection.svelte.ts`).
+    pub heartbeat: Duration,
+    /// How long a client may say nothing, not even answer a ping, and how
+    /// long one message may take to send. Long enough for a program that
+    /// does not read for a while; displays give up much sooner and connect
+    /// anew, so this only frees what a dead connection holds.
+    pub patience: Duration,
+    /// How long a ping to a display may go unanswered before its commands
+    /// are too late: they were held up on the way, and whoever gave one
+    /// may have given up on it.
+    pub late: Duration,
+}
+
+impl Default for Timing {
+    fn default() -> Self {
+        Timing {
+            heartbeat: Duration::from_secs(2),
+            patience: Duration::from_secs(30),
+            late: Duration::from_secs(3),
+        }
+    }
+}
+
+/// Shared state of the WebSocket route.
+#[derive(Clone)]
+struct Service {
+    app: App,
+    auth: Auth,
+    timing: Timing,
+}
+
+/// The route `/ws`. Must be served with the clients' addresses
+/// (`ConnectInfo`).
+pub fn router(app: App, auth: Auth, timing: Timing) -> Router {
+    Router::new()
+        .route("/ws", get(websocket))
+        .with_state(Service { app, auth, timing })
+}
+
+#[derive(Deserialize)]
+struct Params {
+    /// How the client names itself, e.g. `control` or `sport 1,2`.
+    display: Option<String>,
+}
+
+/// The longest name of a display, in characters.
+const MAX_NAME: usize = 40;
+
+/// The name a client gave, fit for a line of the log; `None` without one.
+fn display_name(given: &str) -> Option<String> {
+    let name: String = given
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_NAME)
+        .collect();
+    let name = name.trim();
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
+async fn websocket(
+    upgrade: WebSocketUpgrade,
+    headers: HeaderMap,
+    ConnectInfo(address): ConnectInfo<SocketAddr>,
+    params: Result<Query<Params>, QueryRejection>,
+    State(service): State<Service>,
+) -> Response {
+    // Every browser gets the snapshots. Changes need the login that came
+    // with the upgrade: an API token from any program, the login cookie
+    // only from pages of this service.
+    let token = websocket_credential(&headers);
+    let display = params
+        .ok()
+        .and_then(|Query(params)| display_name(&params.display?));
+    upgrade.on_upgrade(move |socket| {
+        Client {
+            socket,
+            service,
+            token,
+            address,
+            display,
+            unanswered: VecDeque::new(),
+            pings: 0,
+            silent: 0,
+        }
+        .run()
+    })
+}
+
+/// Why a connection ended, as the log says it.
+#[derive(Debug)]
+enum End {
+    /// The client closed it, with a code and a reason if it gave them.
+    Closed(Option<CloseFrame>),
+    /// It ended without a word from the client.
+    Gone,
+    Failed(axum::Error),
+    /// The client did not even answer pings.
+    NoAnswer(Duration),
+    /// The client took no more data.
+    SendTimedOut(Duration),
+    /// Nothing more is sent: the service ends.
+    Over,
+}
+
+impl fmt::Display for End {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            End::Closed(None) => write!(f, "closed by the client without a code"),
+            End::Closed(Some(CloseFrame { code, reason })) if reason.is_empty() => {
+                write!(f, "closed by the client, code {code}")
+            }
+            // The client's own text: escaped, so it stays on the line.
+            End::Closed(Some(CloseFrame { code, reason })) => {
+                write!(f, "closed by the client, code {code} {:?}", &**reason)
+            }
+            End::Gone => write!(f, "ended without a close"),
+            End::Failed(error) => write!(f, "failed: {error}"),
+            End::NoAnswer(time) => write!(f, "no answer for {} s", time.as_secs_f32()),
+            End::SendTimedOut(time) => {
+                write!(f, "a message was not taken within {} s", time.as_secs_f32())
+            }
+            End::Over => write!(f, "the service ends"),
+        }
+    }
+}
+
+/// One client and its connection.
+struct Client {
+    socket: WebSocket,
+    service: Service,
+    /// The browser's session or the program's API token, checked again for
+    /// every message (so a revoked token counts no more).
+    token: Option<String>,
+    address: SocketAddr,
+    display: Option<String>,
+    /// The pings not answered yet, the oldest first: number and when sent.
+    unanswered: VecDeque<(u64, Instant)>,
+    /// How many pings were sent.
+    pings: u64,
+    /// How many pings were sent since the client was last heard. Counted,
+    /// not timed, so a machine that slept does not drop its clients.
+    silent: u32,
+}
+
+impl Client {
+    /// Serves the client until the connection ends, with a line in the log
+    /// at the start and at the end.
+    async fn run(mut self) {
+        let address = self.address;
+        let name = self
+            .display
+            .as_deref()
+            .unwrap_or("no name given")
+            .to_owned();
+        tracing::info!("live data: {address} ({name}) connected");
+        let since = Instant::now();
+        let mut missed = 0;
+        let end = match self.serve(&mut missed).await {
+            Ok(never) => match never {},
+            Err(end) => end,
+        };
+        let missed = match missed {
+            0 => String::new(),
+            missed => format!(", missed {missed} messages"),
+        };
+        tracing::info!(
+            "live data: {address} ({name}) disconnected after {:.1} s: {end}{missed}",
+            since.elapsed().as_secs_f32()
+        );
+    }
+
+    /// Sends the status, every snapshot and the other messages for all
+    /// clients, and handles the client's messages. `missed` counts the
+    /// messages the client was too slow for.
+    async fn serve(&mut self, missed: &mut u64) -> Result<std::convert::Infallible, End> {
+        let mut feed = self.service.app.feed();
+        let heartbeat = self.service.timing.heartbeat;
+        let mut beat = tokio::time::interval_at(Instant::now() + heartbeat, heartbeat);
+        beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                update = feed.next() => {
+                    *missed = feed.missed();
+                    self.send(Message::Text(update.ok_or(End::Over)?.into())).await?;
+                }
+                message = self.socket.recv() => {
+                    let message = message.ok_or(End::Gone)?.map_err(End::Failed)?;
+                    self.silent = 0;
+                    self.receive(message).await?;
+                }
+                _ = beat.tick() => self.beat().await?,
+            }
+        }
+    }
+
+    /// Sends one message, but waits no longer than the client deserves: a
+    /// send to a stalled client would block for minutes.
+    async fn send(&mut self, message: Message) -> Result<(), End> {
+        let patience = self.service.timing.patience;
+        match tokio::time::timeout(patience, self.socket.send(message)).await {
+            Ok(sent) => sent.map_err(End::Failed),
+            Err(_) => Err(End::SendTimedOut(patience)),
+        }
+    }
+
+    /// Sends the heartbeat and a ping, unless the client has been silent
+    /// for too long.
+    async fn beat(&mut self) -> Result<(), End> {
+        let Timing {
+            heartbeat,
+            patience,
+            ..
+        } = self.service.timing;
+        if heartbeat * self.silent >= patience {
+            return Err(End::NoAnswer(patience));
+        }
+        self.silent += 1;
+        self.pings += 1;
+        // A client that sends but never answers pings adds no more here.
+        if heartbeat * (self.unanswered.len() as u32) < patience {
+            self.unanswered.push_back((self.pings, Instant::now()));
+        }
+        self.send(Message::Text(heartbeat_json().into())).await?;
+        let number = self.pings.to_be_bytes().to_vec();
+        self.send(Message::Ping(number.into())).await
+    }
+
+    async fn receive(&mut self, message: Message) -> Result<(), End> {
+        match message {
+            Message::Text(text) => {
+                if let Err(code) = self.command(&text) {
+                    self.send(Message::Text(error_json(code).into())).await?;
+                }
+                Ok(())
+            }
+            Message::Pong(number) => {
+                // A pong also answers the pings before it.
+                if let Ok(number) = <[u8; 8]>::try_from(&number[..]) {
+                    let number = u64::from_be_bytes(number);
+                    while self.unanswered.front().is_some_and(|(n, _)| *n <= number) {
+                        self.unanswered.pop_front();
+                    }
+                }
+                Ok(())
+            }
+            Message::Close(frame) => Err(End::Closed(frame)),
+            Message::Ping(_) | Message::Binary(_) => Ok(()),
+        }
+    }
+
+    fn command(&self, text: &str) -> Result<(), ErrorCode> {
+        if self.is_late() && !may_be_late(text) {
+            tracing::info!(
+                "live data: refused a command of {} that came too late",
+                self.address
+            );
+            return Err(ErrorCode::TooLate);
+        }
+        let Service { app, auth, .. } = &self.service;
+        let caller = match auth.caller(self.token.as_deref()) {
+            Ok(caller) => caller,
+            Err(error) => {
+                tracing::error!("cannot check the login: {error:?}");
+                None
+            }
+        };
+        app.handle(text, Sender::of(caller.as_ref()))
+    }
+
+    /// Whether what comes from this display now was held up on the way: a
+    /// ping sent a while ago is not answered yet, though browsers do so at
+    /// once. Other programs may answer when they please.
+    fn is_late(&self) -> bool {
+        self.display.is_some()
+            && self
+                .unanswered
+                .front()
+                .is_some_and(|(_, sent)| sent.elapsed() > self.service.timing.late)
+    }
+}
+
+/// Whether a message counts however late it comes: chaos, since stopping
+/// the cars is always safe, and answers to probes.
+fn may_be_late(text: &str) -> bool {
+    matches!(
+        serde_json::from_str(text),
+        Ok(ClientMessage::Chaos | ClientMessage::ProbeAck { .. })
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    use futures_util::{SinkExt, StreamExt};
+    use serde_json::Value;
+    use slotpilot_store::{Database, Role};
+    use tokio::io::AsyncWriteExt;
+    use tokio::net::TcpStream;
+    use tokio_tungstenite::tungstenite::Message as WsMessage;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+    use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
+    use tracing_subscriber::layer::SubscriberExt;
+
+    // The client here is the test's, `CloseFrame` its library's.
+    use super::{App, Auth, MAX_NAME, SocketAddr, Timing, display_name, router};
+    use crate::api;
+    use crate::app::tests::{app_on, snapshot};
+    use crate::logging::{self, LogBuffer};
+
+    /// The test's end of a WebSocket.
+    type Client = tokio_tungstenite::WebSocketStream<
+        tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
+    >;
+
+    /// The WebSocket of a service on a free port, with the administrator
+    /// Anna's login and an API token of race control.
+    struct Fixture {
+        app: App,
+        auth: Auth,
+        addr: SocketAddr,
+        admin: String,
+        bot: String,
+        _folder: tempfile::TempDir,
+    }
+
+    async fn fixture() -> Fixture {
+        fixture_with(Timing::default()).await
+    }
+
+    async fn fixture_with(timing: Timing) -> Fixture {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let (app, _events) = app_on(&folder, db.clone());
+        let auth = Auth::shared(db);
+        let admin = auth.setup("Anna", "anna-password").unwrap().token;
+        let bot = auth
+            .create_token(Some(&admin), "Bot", Role::RaceControl, None)
+            .unwrap()
+            .secret;
+        let router = router(app.clone(), auth.clone(), timing)
+            .into_make_service_with_connect_info::<SocketAddr>();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, router).await });
+        Fixture {
+            app,
+            auth,
+            addr,
+            admin,
+            bot,
+            _folder: folder,
+        }
+    }
+
+    impl Fixture {
+        /// Opens the WebSocket with the given headers on the upgrade.
+        async fn connect(&self, headers: &[(&'static str, String)]) -> Client {
+            let mut request = format!("ws://{}/ws", self.addr)
+                .into_client_request()
+                .unwrap();
+            for (name, value) in headers {
+                request.headers_mut().insert(*name, value.parse().unwrap());
+            }
+            let (client, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+            client
+        }
+
+        fn state(&self) -> Value {
+            snapshot(&self.app)["state"].clone()
+        }
+    }
+
+    /// Sends `command` and waits until a snapshot shows the race in
+    /// `state` (`None`), or returns the code of the error the service
+    /// answered.
+    async fn command(client: &mut Client, command: &str, state: &str) -> Option<String> {
+        client
+            .send(WsMessage::Text(command.to_owned().into()))
+            .await
+            .unwrap();
+        // The service answers an error to the sender only; a command it
+        // took shows in a snapshot.
+        let wait = tokio::time::timeout(Duration::from_secs(5), async {
+            while let Some(Ok(message)) = client.next().await {
+                let WsMessage::Text(text) = message else {
+                    continue;
+                };
+                let message: Value = serde_json::from_str(&text).unwrap();
+                match message["type"].as_str() {
+                    Some("error") => return Some(message["code"].as_str().unwrap().to_owned()),
+                    Some("snapshot") if message["state"] == state => return None,
+                    _ => {}
+                }
+            }
+            panic!("the WebSocket closed");
+        });
+        wait.await.expect("an answer within 5 s")
+    }
+
+    fn bearer(token: &str) -> (&'static str, String) {
+        ("authorization", format!("Bearer {token}"))
+    }
+
+    const FOREIGN: (&str, &str) = ("origin", "http://overlay.example");
+
+    #[tokio::test]
+    async fn a_program_sends_commands_with_an_api_token_from_anywhere() {
+        let f = fixture().await;
+        let mut client = f
+            .connect(&[bearer(&f.bot), (FOREIGN.0, FOREIGN.1.to_owned())])
+            .await;
+        assert_eq!(
+            command(&mut client, r#"{"type": "start"}"#, "running").await,
+            None
+        );
+        assert_eq!(f.state(), "running");
+
+        // Revoked, the token counts no more from the next command on.
+        let id = f.auth.tokens(Some(&f.admin)).unwrap()[0].id;
+        f.auth.revoke_token(Some(&f.admin), id).unwrap();
+        assert_eq!(
+            command(&mut client, r#"{"type": "pause"}"#, "paused")
+                .await
+                .as_deref(),
+            Some("unauthorized")
+        );
+        assert_eq!(f.state(), "running");
+    }
+
+    #[tokio::test]
+    async fn the_cookie_counts_only_from_pages_of_the_service() {
+        let f = fixture().await;
+        let cookie = ("cookie", format!("{}={}", api::SESSION_COOKIE, f.admin));
+        let mut foreign = f
+            .connect(&[cookie.clone(), (FOREIGN.0, FOREIGN.1.to_owned())])
+            .await;
+        assert_eq!(
+            command(&mut foreign, r#"{"type": "start"}"#, "running")
+                .await
+                .as_deref(),
+            Some("unauthorized")
+        );
+        let own = ("origin", format!("http://{}", f.addr));
+        let mut client = f.connect(&[cookie, own]).await;
+        assert_eq!(
+            command(&mut client, r#"{"type": "start"}"#, "running").await,
+            None
+        );
+    }
+
+    /// Times short enough to wait for.
+    fn quick() -> Timing {
+        Timing {
+            heartbeat: Duration::from_millis(50),
+            patience: Duration::from_millis(400),
+            late: Duration::from_millis(120),
+        }
+    }
+
+    /// The log of what this test does, as the file gets it at `info`.
+    fn log() -> (LogBuffer, tracing::subscriber::DefaultGuard) {
+        let log = LogBuffer::default();
+        let targets = logging::file_filter(Some("info")).unwrap();
+        let subscriber = tracing_subscriber::registry().with(log.layer(targets));
+        let guard = tracing::subscriber::set_default(subscriber);
+        (log, guard)
+    }
+
+    /// The first line of `log` with `part`, once it is there.
+    async fn line(log: &LogBuffer, part: &str) -> String {
+        for _ in 0..500 {
+            let found = log
+                .lines()
+                .into_iter()
+                .find(|line| line.text.contains(part));
+            if let Some(line) = found {
+                return line.text;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("no line with {part:?} in {}", log.text());
+    }
+
+    /// Reads messages until one of `kind`, for at most 5 s.
+    async fn wait_for(client: &mut Client, kind: &str) -> Value {
+        let wait = tokio::time::timeout(Duration::from_secs(5), async {
+            while let Some(Ok(message)) = client.next().await {
+                if let WsMessage::Text(text) = message {
+                    let message: Value = serde_json::from_str(&text).unwrap();
+                    if message["type"] == kind {
+                        return message;
+                    }
+                }
+            }
+            panic!("the WebSocket closed");
+        });
+        wait.await.expect("the message within 5 s")
+    }
+
+    /// A client that opens `/ws` by hand and then neither reads nor
+    /// answers, as a browser whose WiFi stalled.
+    async fn mute(f: &Fixture, query: &str) -> TcpStream {
+        let mut stream = TcpStream::connect(f.addr).await.unwrap();
+        let request = format!(
+            "GET /ws{query} HTTP/1.1\r\nHost: {}\r\nConnection: Upgrade\r\n\
+             Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\n\
+             Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nAuthorization: Bearer {}\r\n\r\n",
+            f.addr, f.bot
+        );
+        stream.write_all(request.as_bytes()).await.unwrap();
+        stream
+    }
+
+    /// A text message as a client puts it on the wire, masked with zeros.
+    fn frame(text: &str) -> Vec<u8> {
+        let mut frame = vec![0x81, 0x80 | u8::try_from(text.len()).unwrap(), 0, 0, 0, 0];
+        frame.extend(text.as_bytes());
+        frame
+    }
+
+    #[tokio::test]
+    async fn heartbeats_come_while_nothing_happens() {
+        let f = fixture_with(quick()).await;
+        let mut client = f.connect(&[]).await;
+        for _ in 0..3 {
+            wait_for(&mut client, "heartbeat").await;
+        }
+        assert_eq!(f.state(), "setup");
+    }
+
+    #[tokio::test]
+    async fn a_client_that_answers_pings_stays_and_its_close_is_logged() {
+        let (log, _guard) = log();
+        let f = fixture_with(quick()).await;
+        let mut client = f.connect(&[]).await;
+        let reads = async { while let Some(Ok(_)) = client.next().await {} };
+        // Three times as long as a silent client may stay.
+        assert!(
+            tokio::time::timeout(quick().patience * 3, reads)
+                .await
+                .is_err()
+        );
+        assert!(line(&log, "connected").await.contains("(no name given)"));
+        let close = CloseFrame {
+            code: CloseCode::Library(4000),
+            reason: "no answer\n".into(),
+        };
+        client.close(Some(close)).await.unwrap();
+        let line = line(&log, "disconnected").await;
+        assert!(line.contains("live data: 127.0.0.1:"), "{line}");
+        assert!(
+            line.ends_with(r#"closed by the client, code 4000 "no answer\n""#),
+            "{line}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_client_that_answers_nothing_is_dropped() {
+        let (log, _guard) = log();
+        let f = fixture_with(quick()).await;
+        let _mute = mute(&f, "?display=sport%201,2").await;
+        let connected = line(&log, "connected").await;
+        assert!(connected.ends_with("(sport 1,2) connected"), "{connected}");
+        let line = line(&log, "disconnected").await;
+        assert!(line.ends_with("no answer for 0.4 s"), "{line}");
+    }
+
+    #[tokio::test]
+    async fn a_client_that_takes_nothing_is_dropped() {
+        let (log, _guard) = log();
+        // Only the send may end it.
+        let f = fixture_with(Timing {
+            heartbeat: Duration::from_secs(60),
+            ..quick()
+        })
+        .await;
+        let _mute = mute(&f, "").await;
+        line(&log, "connected").await;
+        // More than fits into the sockets' buffers.
+        let app = f.app.clone();
+        let flood = async {
+            loop {
+                for _ in 0..50 {
+                    app.tick();
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        };
+        let line = tokio::select! {
+            line = line(&log, "disconnected") => line,
+            _ = flood => unreachable!(),
+        };
+        assert!(
+            line.contains("a message was not taken within 0.4 s"),
+            "{line}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_command_held_up_on_the_way_is_refused() {
+        let (log, _guard) = log();
+        let f = fixture_with(Timing {
+            patience: Duration::from_secs(20),
+            ..quick()
+        })
+        .await;
+        let late = quick().late * 4;
+        let mut display = mute(&f, "?display=control").await;
+        let mut program = mute(&f, "").await;
+        tokio::time::sleep(late).await;
+        display
+            .write_all(&frame(r#"{"type":"start"}"#))
+            .await
+            .unwrap();
+        line(&log, "too late").await;
+        assert_eq!(f.state(), "setup");
+        // A program that does not name itself may answer pings when it
+        // likes.
+        program
+            .write_all(&frame(r#"{"type":"start"}"#))
+            .await
+            .unwrap();
+        wait_for_state(&f, "running").await;
+        // Stopping the cars is always safe.
+        display
+            .write_all(&frame(r#"{"type":"chaos"}"#))
+            .await
+            .unwrap();
+        wait_for_state(&f, "paused").await;
+    }
+
+    async fn wait_for_state(f: &Fixture, state: &str) {
+        for _ in 0..500 {
+            if f.state() == state {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("{} instead of {state}", f.state());
+    }
+
+    #[test]
+    fn names_of_displays_fit_on_a_line_of_the_log() {
+        assert_eq!(display_name("sport 1,2").as_deref(), Some("sport 1,2"));
+        assert_eq!(display_name(" a\nb\u{1b} ").as_deref(), Some("ab"));
+        assert_eq!(display_name("\n "), None);
+        assert_eq!(display_name(&"x".repeat(100)).unwrap().len(), MAX_NAME);
+    }
+}

@@ -5798,6 +5798,10 @@ export interface components {
           type: 'probe';
         }
       | {
+          /** @enum {string} */
+          type: 'heartbeat';
+        }
+      | {
           code: components['schemas']['WsErrorCode'];
           /** @enum {string} */
           type: 'error';
@@ -6732,7 +6736,8 @@ export interface components {
       | 'not_simulated'
       | 'chaos_switch_on'
       | 'invalid'
-      | 'update_running';
+      | 'update_running'
+      | 'too_late';
   };
   responses: never;
   parameters: never;

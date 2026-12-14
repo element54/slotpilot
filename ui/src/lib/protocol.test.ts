@@ -18,7 +18,7 @@ describe('the generated message types', () => {
 
   it('know every message of the service', () => {
     expectTypeOf<ServerMessage['type']>().toEqualTypeOf<
-      'snapshot' | 'status' | 'announcements' | 'error' | 'probe'
+      'snapshot' | 'status' | 'announcements' | 'error' | 'probe' | 'heartbeat'
     >();
   });
 

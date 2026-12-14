@@ -282,6 +282,8 @@ const en: Record<keyof typeof de, Message> = {
   'error.not_simulated': 'The track is on the controller, not the simulator.',
   'chaos_switch.on': 'Chaos switch on: {names}. The race goes on once it is off.',
   'chaos_switch.general': 'without a lane',
+  'error.too_late':
+    'The connection stalled, so the command came too late and was not run: please give it again.',
   'error.chaos_switch_on': 'A chaos switch is on: switch it off first.',
   'error.update_running':
     "The controller's firmware is being updated: nothing starts until it is done.",

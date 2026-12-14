@@ -67,6 +67,8 @@ fn refusal(code: protocol::ErrorCode, role: Option<Role>) -> ErrorCode {
         Ws::ChaosSwitchOn => ErrorCode::ChaosSwitchOn,
         Ws::Invalid => ErrorCode::Invalid,
         Ws::UpdateRunning => ErrorCode::UpdateRunning,
+        // Only the WebSocket knows what was held up on the way.
+        Ws::TooLate => ErrorCode::NotAllowed,
     }
 }
 
@@ -467,6 +469,8 @@ mod tests {
                 | Ws::ChaosSwitchOn
                 | Ws::Invalid
                 | Ws::UpdateRunning => {}
+                // Never over HTTP, so not described there.
+                Ws::TooLate => {}
             }
         }
         all

@@ -119,6 +119,7 @@ const serverMessageTypes: Record<ServerMessage['type'], true> = {
   announcements: true,
   error: true,
   probe: true,
+  heartbeat: true,
 };
 
 /** Reads a message from the service; `null` if it is not one. */

@@ -289,6 +289,8 @@ const de = {
   'error.not_simulated': 'Die Bahn hängt an der Zentrale, nicht am Simulator.',
   'chaos_switch.on': 'Chaos-Schalter an: {names}. Es geht weiter, sobald er aus ist.',
   'chaos_switch.general': 'ohne Spur',
+  'error.too_late':
+    'Die Verbindung hat gestockt, der Befehl kam zu spät und wurde nicht ausgeführt: bitte nochmal.',
   'error.chaos_switch_on': 'Ein Chaos-Schalter ist an: erst ausschalten.',
   'error.update_running':
     'Die Firmware der Zentrale wird gerade aktualisiert: Bis dahin startet nichts.',
