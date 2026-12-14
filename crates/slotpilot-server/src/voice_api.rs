@@ -168,9 +168,12 @@ async fn installed(
     headers: HeaderMap,
 ) -> ApiResult<Json<InstalledDto>> {
     as_admin(&state, &headers, |state| {
+        // The download first: once it is said to be done, its voice is
+        // among those listed after.
+        let download = state.installer.download_status();
         Ok(Json(InstalledDto {
             voices: state.installer.installed(),
-            download: state.installer.download_status(),
+            download,
         }))
     })
     .await
