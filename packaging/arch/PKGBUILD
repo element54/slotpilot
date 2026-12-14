@@ -56,7 +56,7 @@ package_slotpilot() {
     -e 's/plugdev, which the system service is in/slotpilot, the system service/' \
     "$pkgdir/usr/lib/udev/rules.d/70-slotpilot.rules"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/slotpilot/LICENSE"
-  ln -s ../../doc/slotpilot/third-party "$pkgdir/usr/share/licenses/slotpilot/third-party"
+  mv "$pkgdir/usr/share/doc/slotpilot/third-party" "$pkgdir/usr/share/licenses/slotpilot/"
 }
 
 package_slotpilot-desktop() {
