@@ -2005,13 +2005,13 @@ impl Session {
             PenaltyMeta {
                 name,
                 source,
-                at_ms: self.snapshot_at(at).elapsed_ms,
+                at_ms: self.run_clock_ms(heat, at),
             },
         );
         self.concerns_penalty(heat, id);
         let lane = self.penalty_lane(heat, id);
         if self.run.is_some() {
-            let moment = self.moment(at);
+            let moment = self.moment_in(heat, at);
             self.log
                 .penalty(ResultEventKind::Penalty, lane, id.0, heat, &moment);
         }
@@ -2074,7 +2074,7 @@ impl Session {
         self.concerns_penalty(heat, id);
         let lane = self.penalty_lane(heat, id);
         if self.run.is_some() {
-            let moment = self.moment(at);
+            let moment = self.moment_in(heat, at);
             self.log
                 .penalty(ResultEventKind::PenaltyRevoked, lane, id.0, heat, &moment);
         }
@@ -2176,7 +2176,7 @@ impl Session {
             by: self.giver(),
         });
         self.correction_at
-            .insert((heat, id.0), self.snapshot_at(at).elapsed_ms);
+            .insert((heat, id.0), self.run_clock_ms(heat, at));
         self.concerns_correction(heat, id);
         self.log_correction(ResultEventKind::Correction, heat, id, at);
         self.save_again(heat);
@@ -2243,7 +2243,7 @@ impl Session {
             .into_iter()
             .find(|view| view.heat == heat && view.record.id == id)
             .map_or(0, |view| view.lane);
-        let moment = self.moment(at);
+        let moment = self.moment_in(heat, at);
         self.log.correction(kind, lane, id.0, heat, &moment);
     }
 
@@ -2443,7 +2443,7 @@ impl Session {
         };
         Moment {
             at,
-            elapsed_ms: snapshot.elapsed_ms,
+            elapsed_ms: self.run_clock_ms(heat, at),
             heat,
             laps,
             fuel,
@@ -2451,6 +2451,33 @@ impl Session {
             pending: false,
             by: self.giver(),
         }
+    }
+
+    /// [`Self::moment`], on the race clock of heat `heat` if given, which
+    /// may have been driven before.
+    fn moment_in(&self, heat: Option<usize>, at: Timestamp) -> Moment {
+        Moment {
+            elapsed_ms: self.run_clock_ms(heat, at),
+            ..self.moment(at)
+        }
+    }
+
+    /// The race clock at `at` of what is logged: of heat `heat` (the one on
+    /// show if not given) in a race in heats, of the qualifying run, or of
+    /// the run. Unlike the clock the browsers see, which is zero between
+    /// heats and qualifying runs, it stays where the last one ended, so
+    /// that the pass that ends it is logged at its time.
+    fn run_clock_ms(&self, heat: Option<usize>, at: Timestamp) -> u64 {
+        saturating_millis(match &self.heat {
+            None => Duration::ZERO,
+            Some(Heat::Practice { practice, .. }) => practice.elapsed(at),
+            Some(Heat::Qualifying { qualifying, .. }) => qualifying.last_run_elapsed(at),
+            Some(Heat::Race { race, .. }) => race.elapsed(at),
+            Some(Heat::Meeting { meeting, .. }) => heat
+                .or_else(|| shown_heat(meeting))
+                .and_then(|heat| meeting.heat_race_of(heat))
+                .map_or(Duration::ZERO, |race| race.elapsed(at)),
+        })
     }
 
     /// Queues the events of a heat. A heat's race being over is not the
@@ -9429,6 +9456,145 @@ mod tests {
                 (K::Start, 0.0, None, None),
             ]
         );
+    }
+
+    /// A race in two heats on two lanes whose race clock does `clock` in a
+    /// pause.
+    fn heats_with_clock(clock: RaceClockOnPause) -> Setup {
+        let mut profile = race_profile("r", RaceMode::Laps(1));
+        profile.meeting = Some(rotation());
+        profile.rules.pause.race_clock = clock;
+        let mut setup = Setup::with(vec![track_profile("a", 2)], vec![profile]);
+        setup
+            .session
+            .set_entrants([1, 2].map(entrant).into())
+            .unwrap();
+        setup.session.set_start_order(StartOrder::Manual).unwrap();
+        setup
+    }
+
+    /// The log of heat `heat`, from its saved result.
+    fn heat_log(saved: &[RaceResult], heat: usize) -> Vec<(ResultEventKind, f64, Option<usize>)> {
+        saved
+            .iter()
+            .filter(|result| result.kind == ResultKind::Heat)
+            .nth(heat)
+            .unwrap()
+            .events
+            .iter()
+            .map(|e| (e.kind, e.at_s, e.lane))
+            .collect()
+    }
+
+    #[test]
+    fn the_pass_that_ends_a_heat_is_logged_at_the_time_of_its_race_clock() {
+        use ResultEventKind as K;
+        for (clock, end) in [
+            (RaceClockOnPause::Runs, 9.0),
+            (RaceClockOnPause::Stops, 6.0),
+        ] {
+            let mut setup = heats_with_clock(clock);
+            let mut journal = Vec::new();
+            setup.command_at(1_000, Command::Start).unwrap();
+            setup.command_at(3_000, Command::Pause).unwrap();
+            setup.command_at(6_000, Command::Resume).unwrap();
+            setup.pass(1, 9_000);
+            setup.pass(0, 10_000);
+            // The browsers see no race clock between heats.
+            assert_eq!(setup.session.snapshot().elapsed_ms, 0);
+            let (saved, _) = results(&mut setup);
+            let log = heat_log(&saved, 0);
+            for kind in [K::Pass, K::Finished] {
+                let times: Vec<_> = log.iter().filter(|e| e.0 == kind).collect();
+                assert_eq!(times.last(), Some(&&(kind, end, Some(1))), "{log:?}");
+                assert_eq!(times[0], &(kind, end - 1.0, Some(2)), "{log:?}");
+            }
+
+            let log = log_of(&setup);
+            journal_of(&mut setup, &mut journal);
+            let mut after = heats_with_clock(clock);
+            after.session.offer_recovery(journal, Some(10_000));
+            after.session.recover().unwrap();
+            assert_eq!(log_of(&after), log);
+
+            // The last heat ends the race.
+            setup.command_at(20_000, Command::Start).unwrap();
+            setup.pass(0, 23_000);
+            setup.pass(1, 24_500);
+            let log = log_of(&setup);
+            assert!(log.contains(&(K::Finished, 4.5, Some(2), None)), "{log:?}");
+        }
+    }
+
+    #[test]
+    fn the_pass_that_ends_a_qualifying_run_is_logged_at_the_time_of_its_race_clock() {
+        for (clock, end) in [
+            (RaceClockOnPause::Runs, 9.0),
+            (RaceClockOnPause::Stops, 6.0),
+        ] {
+            let mut profile = race_profile("r", RaceMode::Laps(10));
+            profile.rules.pause.race_clock = clock;
+            profile.qualifying = QualifyingSettings {
+                length: QualifyingLength::Laps(1),
+                style: QualifyingStyle::OneAtATime { lane: 0 },
+            };
+            let mut setup = with_profile(profile);
+            setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+            setup.session.select_kind(SessionKind::Qualifying).unwrap();
+            setup.command_at(1_000, Command::Start).unwrap();
+            setup.command_at(3_000, Command::Pause).unwrap();
+            setup.command_at(6_000, Command::Resume).unwrap();
+            setup.pass(0, 10_000);
+            assert_eq!(setup.session.snapshot().elapsed_ms, 0);
+            setup.command_at(20_000, Command::Start).unwrap();
+            setup.pass(0, 24_500);
+            // By race clock, whichever run they belong to.
+            let times: Vec<_> = passes_of(&setup).iter().map(|pass| pass.0).collect();
+            assert_eq!(times, [4.5, end]);
+        }
+    }
+
+    #[test]
+    fn penalties_and_corrections_after_a_heat_are_logged_at_its_end() {
+        let mut setup = heats_with_clock(RaceClockOnPause::Runs);
+        setup.command_at(1_000, Command::Start).unwrap();
+        setup.pass(1, 4_000);
+        setup.pass(0, 5_000);
+        give(&mut setup, 8_000, 0, PenaltyDto::Time { time_ms: 1_000 });
+        correct(&mut setup, 9_000, 1, CorrectionDto::AdjustLaps { laps: 1 });
+        // Also once the next heat is under way.
+        setup.command_at(10_000, Command::Start).unwrap();
+        setup.at(11_000);
+        setup
+            .session
+            .give_penalty(1, Some(0), PenaltyDto::Time { time_ms: 1_000 }, None)
+            .unwrap();
+        setup.at(12_000);
+        setup.session.revoke_penalty(Some(0), 0).unwrap();
+        let (saved, _) = results(&mut setup);
+        let heat = saved
+            .iter()
+            .rfind(|result| result.kind == ResultKind::Heat)
+            .unwrap();
+        use ResultEventKind as K;
+        let late: Vec<_> = heat
+            .events
+            .iter()
+            .filter(|e| matches!(e.kind, K::Penalty | K::PenaltyRevoked | K::Correction))
+            .map(|e| (e.kind, e.at_s))
+            .collect();
+        assert_eq!(
+            late,
+            [
+                (K::Penalty, 4.0),
+                (K::Correction, 4.0),
+                (K::Penalty, 4.0),
+                (K::PenaltyRevoked, 4.0),
+            ]
+        );
+        let given: Vec<_> = heat.penalties.iter().map(|p| p.at_s).collect();
+        assert_eq!(given, [Some(4.0), Some(4.0)]);
+        assert_eq!(heat.corrections[0].at_s, Some(4.0));
     }
 
     #[test]

@@ -176,6 +176,8 @@ pub struct Qualifying {
     /// The run under way, or the next to start.
     next_run: usize,
     current: Option<Run>,
+    /// The race clock at the end of the run that ended last.
+    last_run_time: Duration,
     /// Race control ended the whole qualifying.
     ended: bool,
     /// Per entry (its index stands for the lane).
@@ -235,6 +237,7 @@ impl Qualifying {
             runs,
             next_run: 0,
             current: None,
+            last_run_time: Duration::ZERO,
             ended: false,
             penalties: PenaltyBook::default(),
             corrections: CorrectionBook::new(),
@@ -344,7 +347,7 @@ impl Qualifying {
     pub fn end_run(&mut self, at: Timestamp) -> Result<(), QualifyingControlError> {
         let run = self.run_mut(QualifyingControlError::NoRun)?;
         run.race.end(at).map_err(map_control_error)?;
-        self.finish_run();
+        self.finish_run(at);
         Ok(())
     }
 
@@ -367,6 +370,7 @@ impl Qualifying {
         }
         if let Some(run) = &mut self.current {
             run.race.end(at).map_err(map_control_error)?;
+            self.last_run_time = run.race.elapsed(at);
         }
         self.current = None;
         self.ended = true;
@@ -379,6 +383,14 @@ impl Qualifying {
         self.current
             .as_ref()
             .map_or(Duration::ZERO, |run| run.race.elapsed(now))
+    }
+
+    /// Like [`Self::run_elapsed`], but once a run has ended the time at
+    /// which it did, until the next one starts.
+    pub fn last_run_elapsed(&self, now: Timestamp) -> Duration {
+        self.current
+            .as_ref()
+            .map_or(self.last_run_time, |run| run.race.elapsed(now))
     }
 
     /// Records a pass at start/finish on `lane` (counting from 0).
@@ -409,7 +421,7 @@ impl Qualifying {
         entry.lap_times.push(lap);
         entry.lap_ends.push(at);
         if run.race.is_over() {
-            self.finish_run();
+            self.finish_run(at);
         } else {
             self.finish_run_if_done(at);
         }
@@ -541,11 +553,12 @@ impl Qualifying {
             .all(|(&index, finished)| finished || self.penalties.disqualified(index));
         if done {
             let _ = run.race.end(at);
-            self.finish_run();
+            self.finish_run(at);
         }
     }
 
-    fn finish_run(&mut self) {
+    fn finish_run(&mut self, at: Timestamp) {
+        self.last_run_time = self.run_elapsed(at);
         self.current = None;
         self.next_run += 1;
     }
@@ -1139,6 +1152,9 @@ mod tests {
         // 10 s of pause: the time is up at 40 s instead of 30 s.
         assert_eq!(q.record(0, t(39_000)), QualifyingPass::Lap(ms(39_000)));
         assert_eq!(q.record(0, t(41_000)), QualifyingPass::Finished(ms(2_000)));
+        // The run is over; its clock stays where it ended.
+        assert_eq!(q.run_elapsed(t(50_000)), Duration::ZERO);
+        assert_eq!(q.last_run_elapsed(t(50_000)), ms(31_000));
     }
 
     #[test]
