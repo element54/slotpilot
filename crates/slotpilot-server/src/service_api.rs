@@ -34,14 +34,16 @@ pub struct Started {
     /// The address it listens on.
     pub address: String,
     pub data_dir: PathBuf,
-    /// The folder of the log files, with `--log-dir`.
-    pub log_dir: Option<PathBuf>,
 }
+
+/// The folder of the log files, while the service writes them.
+pub type LogDir = Arc<dyn Fn() -> Option<PathBuf> + Send + Sync>;
 
 #[derive(Clone)]
 pub struct ServiceState {
     pub auth: Auth,
     pub started: Arc<Started>,
+    pub log_dir: LogDir,
     pub logs: LogBuffer,
     pub shutdown: Shutdown,
     /// Whether a run is under way or the start lights count down.
@@ -88,7 +90,8 @@ struct StatusDto {
     address: String,
     /// The data folder: profiles, database, photos, voices.
     data_dir: String,
-    /// The folder of the log files, if it logs to files (`--log-dir`).
+    /// The folder of the log files, while it logs to files (`--log-dir`,
+    /// or as switched in the tray).
     #[schema(required = true)]
     log_dir: Option<String>,
     /// The operating system, e.g. `linux`, `windows`, `macos`.
@@ -168,10 +171,7 @@ async fn status(
         uptime_s: started.instant.elapsed().as_secs(),
         address: started.address.clone(),
         data_dir: started.data_dir.display().to_string(),
-        log_dir: started
-            .log_dir
-            .as_ref()
-            .map(|dir| dir.display().to_string()),
+        log_dir: (state.log_dir)().map(|dir| dir.display().to_string()),
         os: std::env::consts::OS,
         arch: std::env::consts::ARCH,
         memory_bytes: (state.memory)(),
@@ -327,6 +327,7 @@ mod tests {
         service: Router,
         shutdown: Shutdown,
         busy: Arc<AtomicBool>,
+        log_dir: Arc<Mutex<Option<PathBuf>>>,
         admin: String,
         race_control: String,
         admin_token: String,
@@ -351,6 +352,7 @@ mod tests {
         logs.push("2026-12-13T10:00:01Z ERROR slotpilot_server: second");
         let shutdown = Shutdown::default();
         let busy = Arc::new(AtomicBool::new(false));
+        let log_dir = Arc::new(Mutex::new(None));
         let state = ServiceState {
             auth,
             started: Arc::new(Started {
@@ -358,8 +360,11 @@ mod tests {
                 instant: Instant::now(),
                 address: "0.0.0.0:8080".to_owned(),
                 data_dir: PathBuf::from("/srv/slotpilot"),
-                log_dir: None,
             }),
+            log_dir: {
+                let log_dir = log_dir.clone();
+                Arc::new(move || log_dir.lock().unwrap().clone())
+            },
             logs,
             shutdown: shutdown.clone(),
             busy: {
@@ -372,6 +377,7 @@ mod tests {
             service: router(state).split_for_parts().0,
             shutdown,
             busy,
+            log_dir,
             admin,
             race_control,
             admin_token,
@@ -413,10 +419,16 @@ mod tests {
         );
 
         f.busy.store(true, Ordering::Relaxed);
+        // Switched on meanwhile.
+        *f.log_dir.lock().unwrap() = Some(PathBuf::from("/srv/logs"));
         let (_, body) = f
             .call(Method::GET, "/api/service", Login::Bearer(&f.admin_token))
             .await;
         assert_eq!(body["busy"], true);
+        assert_eq!(
+            body["log_dir"],
+            PathBuf::from("/srv/logs").display().to_string()
+        );
     }
 
     #[tokio::test]

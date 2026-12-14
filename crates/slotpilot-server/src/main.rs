@@ -52,6 +52,7 @@ mod lap_timing;
 mod latency;
 mod live;
 mod logging;
+mod logs;
 mod openapi;
 mod osrp_ble;
 mod osrp_devices;
@@ -106,9 +107,9 @@ use crate::command_api::CommandState;
 use crate::command_log_api::CommandLogState;
 use crate::connector_test::{ConnectorTest, TestTiming};
 use crate::control::say;
-use crate::controller_log::ControllerLog;
 use crate::devices::DeviceGroup;
 use crate::diag_api::DiagState;
+use crate::logs::Logs;
 use crate::preset_api::PresetState;
 use crate::profile_api::ProfileState;
 use crate::result_api::ResultState;
@@ -194,30 +195,44 @@ fn main() {
         Command::Serve => {
             let shutdown = shutdown::Shutdown::default();
             if cli.control {
-                control::start(&shutdown);
+                control::tell_events();
             }
-            let file = cli.log_dir.as_deref().map(|folder| {
-                logging::file_filter(cli.log_level.as_deref())
-                    .and_then(|targets| logging::FileLog::open(folder, targets))
-                    .unwrap_or_else(|message| {
-                        eprintln!("error: {message}");
-                        control::report_failure(FailureReason::Other, &message);
-                        std::process::exit(1);
-                    })
-            });
-            let logs = logging::init(cli.verbosity, file);
-            if let Some(folder) = &cli.log_dir {
-                // Always shown, so that it can be found later.
+            let targets = logging::file_filter(cli.log_level.as_deref())
+                .unwrap_or_else(|message| cannot_log(&message));
+            let logs = Logs::new(
+                logging::FileLog::new(targets),
+                logs::Folders {
+                    files: cli.log_dir,
+                    controller: cli.controller_log,
+                    switched: std::env::var_os(slotpilot_control::LOG_DIR_VAR)
+                        .filter(|_| cli.control)
+                        .map(PathBuf::from),
+                },
+            );
+            let failed = logs.start();
+            // A program that can switch the logs is told, and the service
+            // runs without them.
+            if !cli.control
+                && let Some((_, message)) = failed.first()
+            {
+                cannot_log(message);
+            }
+            let console = logging::init(cli.verbosity, Some(&logs.files));
+            for (_, message) in &failed {
+                tracing::error!("{message}");
+            }
+            // Always shown, so that they can be found later.
+            if let Some(folder) = logs.files.folder() {
                 say(format_args!("log files: {}", folder.display()));
             }
+            if let Some(path) = logs.controller.path() {
+                say(format_args!("controller log: {}", path.display()));
+            }
+            if cli.control {
+                control::start(&shutdown, &logs, failed);
+            }
             let _safe = SafePins;
-            let action = serve(
-                shutdown,
-                cli.controller_log,
-                !cli.no_browser,
-                logs,
-                cli.log_dir,
-            );
+            let action = serve(shutdown, !cli.no_browser, console, logs);
             end(action);
         }
     }
@@ -249,20 +264,11 @@ fn reset_password(name: &str) {
     }
 }
 
-/// Starts the controller log in `folder`, if one is wanted.
-fn controller_log(folder: Option<PathBuf>) -> Option<ControllerLog> {
-    let folder = folder?;
-    match ControllerLog::create(&folder, std::time::SystemTime::now()) {
-        Ok(log) => {
-            // Always shown, so that it can be found after the race.
-            say(format_args!("controller log: {}", log.path().display()));
-            Some(log)
-        }
-        Err(error) => fail(format!(
-            "cannot start the controller log in {}: {error}",
-            folder.display()
-        )),
-    }
+/// Ends before the service runs, as a log asked for cannot be written.
+fn cannot_log(message: &str) -> ! {
+    eprintln!("error: {message}");
+    control::report_failure(FailureReason::Other, message);
+    std::process::exit(1);
 }
 
 /// Ends the process after the service shut down for `action`: a restart
@@ -287,15 +293,13 @@ fn end(action: shutdown::Action) -> ! {
 #[tokio::main]
 async fn serve(
     shutdown: shutdown::Shutdown,
-    controller_log_folder: Option<PathBuf>,
     open_browser: bool,
-    logs: logging::LogBuffer,
-    log_dir: Option<PathBuf>,
+    console: logging::LogBuffer,
+    logs: Logs,
 ) -> shutdown::Action {
     let started_at = std::time::SystemTime::now();
     let started_instant = std::time::Instant::now();
     shutdown.on_signals();
-    let controller_log = controller_log(controller_log_folder);
     let addr = place::listen_addr(std::env::var(place::ADDR_VAR).ok().as_deref())
         .unwrap_or_else(|error| fail(error));
     // Bound early: a copy that restarts this one waits here until the old
@@ -386,6 +390,7 @@ async fn serve(
     // The threads, to wait for at the shutdown.
     let controller_threads: Arc<Mutex<Vec<std::thread::JoinHandle<()>>>> = Arc::default();
     let threads = controller_threads.clone();
+    let controller_log = logs.controller.clone();
     app.links().spawn_with(move |id, link| {
         let (app, sim, simulator, link) = (
             link_app.clone(),
@@ -393,9 +398,7 @@ async fn serve(
             simulator.clone(),
             link.clone(),
         );
-        let log = controller_log
-            .as_ref()
-            .map(|log| log.for_device(link.name()));
+        let log = controller_log.for_device(link.name());
         let open = connector::hardware_opener(log, link_network.clone(), link_bluetooth.clone());
         let spawned = std::thread::Builder::new()
             .name(format!("controller-{id}"))
@@ -542,9 +545,12 @@ async fn serve(
                 instant: started_instant,
                 address: addr.to_string(),
                 data_dir: app.data_dir().to_owned(),
-                log_dir,
             }),
-            logs,
+            log_dir: {
+                let files = logs.files.clone();
+                Arc::new(move || files.folder())
+            },
+            logs: console,
             shutdown: shutdown.clone(),
             busy: {
                 let app = app.clone();

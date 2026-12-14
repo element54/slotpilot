@@ -1,6 +1,9 @@
 //! The controller log (`--controller-log <folder>`): everything said with
 //! the track controller, the bytes both ways and what the connector made
-//! of them, in a new text file per start of the service.
+//! of them, in a new text file per start of the service. A program that
+//! starts the service, such as the tray, also switches it on and off while
+//! devices are connected (see `control.rs`): the connections always go
+//! through here, whether something is written or not.
 //!
 //! One line per entry, separated by tabs: the host time in UTC with
 //! milliseconds, the controller clock in milliseconds (empty for bytes and
@@ -14,9 +17,9 @@ use std::io::{self, LineWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::thread;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use slotpilot_cc::{ClockSample, Controller, ControllerInfo, Drive, Io, Lights, TrackEvent};
 use slotpilot_cc_wiring::{InputEvent, Traffic};
@@ -26,68 +29,129 @@ use slotpilot_store::utc_timestamp;
 use crate::bytes::spaced_hex;
 use crate::devices::DeviceId;
 
-/// The log file, shared by the threads that write to it.
-#[derive(Clone)]
+/// The controller log, shared by the threads that write to it. It is
+/// switched on and off while they run; off, an entry costs no more than
+/// looking whether it is on.
+#[derive(Clone, Default)]
 pub struct ControllerLog {
     inner: Arc<Inner>,
-    /// The device every entry is about and starts with, as the chosen
-    /// track profile names it at the time.
-    device: Option<Arc<Mutex<DeviceId>>>,
+    /// The device every entry is about and starts with.
+    device: Option<Arc<LoggedDevice>>,
 }
 
+#[derive(Default)]
 struct Inner {
+    /// Whether `file` is open, to look at without waiting for a write.
+    on: AtomicBool,
+    file: Mutex<Option<OpenFile>>,
+    /// Why writing to `file` failed, until [`ControllerLog::take_failure`].
+    failure: Mutex<Option<String>>,
+    /// The devices with a log of their own.
+    devices: Mutex<Vec<Weak<LoggedDevice>>>,
+}
+
+struct OpenFile {
     path: PathBuf,
-    file: Mutex<LineWriter<File>>,
+    writer: LineWriter<File>,
     /// Whether a failed write was reported; it is reported once.
-    failed: AtomicBool,
+    failed: bool,
+}
+
+struct LoggedDevice {
+    /// Its id as the chosen track profile names it at the time.
+    name: Arc<Mutex<DeviceId>>,
+    /// What was found on connecting, while it is connected, with a number
+    /// for the connection.
+    connected: Mutex<(u64, Option<String>)>,
 }
 
 impl ControllerLog {
-    /// Starts a new file in `folder`, creating the folder if needed,
-    /// named after `now`.
-    pub fn create(folder: &Path, now: SystemTime) -> io::Result<ControllerLog> {
-        fs::create_dir_all(folder)?;
-        // Two starts within a second get a number after the time.
-        let name = file_name(now);
-        let mut path = folder.join(&name);
-        let mut number = 1;
-        let file = loop {
-            match File::options().create_new(true).write(true).open(&path) {
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists && number < 100 => {
-                    number += 1;
-                    let stem = name.trim_end_matches(".log");
-                    path = folder.join(format!("{stem}-{number}.log"));
-                }
-                opened => break opened?,
-            }
-        };
-        let log = ControllerLog {
-            inner: Arc::new(Inner {
-                path,
-                file: Mutex::new(LineWriter::new(file)),
-                failed: AtomicBool::new(false),
-            }),
-            device: None,
-        };
-        log.write(&format!(
+    /// Switches the log on: starts a new file in `folder`, named after
+    /// `now`, creating the folder if needed. Does nothing if it is on.
+    pub fn switch_on(&self, folder: &Path, now: SystemTime) -> io::Result<()> {
+        let mut open = self.inner.file.lock_or_recover();
+        if open.is_some() {
+            return Ok(());
+        }
+        let (path, file) = new_file(folder, now)?;
+        let mut writer = LineWriter::new(file);
+        let begun = writeln!(
+            writer,
             "# SlotPilot {}, controller log; host time (UTC)\tcontroller clock (ms)\ttext",
             env!("CARGO_PKG_VERSION")
-        ));
-        Ok(log)
+        )
+        .and_then(|()| {
+            // Devices connected before would else not be in it.
+            for device in self.inner.devices.lock_or_recover().iter() {
+                let Some(device) = device.upgrade() else {
+                    continue;
+                };
+                if let Some(found) = &device.connected.lock_or_recover().1 {
+                    let name = *device.name.lock_or_recover();
+                    writeln!(
+                        writer,
+                        "{}\t\t[{name}] connected already: {found}",
+                        host_time(now)
+                    )?;
+                }
+            }
+            Ok(())
+        });
+        if let Err(error) = begun {
+            // No more than a beginning, e.g. as the disk is full.
+            drop(writer);
+            let _ = fs::remove_file(&path);
+            return Err(error);
+        }
+        *self.inner.failure.lock_or_recover() = None;
+        *open = Some(OpenFile {
+            path,
+            writer,
+            failed: false,
+        });
+        self.inner.on.store(true, Ordering::Relaxed);
+        Ok(())
     }
 
-    /// The same log, each entry of it marked with the device `device` of
+    /// Switches the log off and closes its file.
+    pub fn switch_off(&self) {
+        let mut open = self.inner.file.lock_or_recover();
+        self.inner.on.store(false, Ordering::Relaxed);
+        *open = None;
+        *self.inner.failure.lock_or_recover() = None;
+    }
+
+    pub fn is_on(&self) -> bool {
+        self.inner.on.load(Ordering::Relaxed)
+    }
+
+    /// Why the log cannot be written any more, once after it failed.
+    pub fn take_failure(&self) -> Option<String> {
+        self.inner.failure.lock_or_recover().take()
+    }
+
+    /// The same log, each entry of it marked with the device `name` of
     /// the track profile, as several devices write to it. Another track
     /// profile may give the device another id while it stays connected.
-    pub fn for_device(&self, device: Arc<Mutex<DeviceId>>) -> ControllerLog {
+    pub fn for_device(&self, name: Arc<Mutex<DeviceId>>) -> ControllerLog {
+        let device = Arc::new(LoggedDevice {
+            name,
+            connected: Mutex::default(),
+        });
+        let mut devices = self.inner.devices.lock_or_recover();
+        devices.retain(|device| device.strong_count() > 0);
+        devices.push(Arc::downgrade(&device));
+        drop(devices);
         ControllerLog {
             inner: self.inner.clone(),
             device: Some(device),
         }
     }
 
-    pub fn path(&self) -> &Path {
-        &self.inner.path
+    /// The file written to, while the log is on.
+    pub fn path(&self) -> Option<PathBuf> {
+        let open = self.inner.file.lock_or_recover();
+        open.as_ref().map(|open| open.path.clone())
     }
 
     /// Writes a line of the service's own, e.g. which controller it opens.
@@ -95,11 +159,61 @@ impl ControllerLog {
         self.entry(None, text);
     }
 
+    /// Writes that the device is connected and what was `found`; kept for
+    /// a file begun later, until the events given to
+    /// [`watch`](Self::watch) end.
+    pub fn connected(&self, found: &str) {
+        if let Some(device) = &self.device {
+            let mut connected = device.connected.lock_or_recover();
+            *connected = (connected.0 + 1, Some(found.to_owned()));
+        }
+        self.note(&format!("connected: {found}"));
+    }
+
+    /// The number of the connection, see [`LoggedDevice::connected`].
+    fn connection(&self) -> Option<u64> {
+        let device = self.device.as_ref()?;
+        Some(device.connected.lock_or_recover().0)
+    }
+
+    /// Forgets what was found on the connection `number`, unless the
+    /// device is connected anew.
+    fn disconnected(&self, number: Option<u64>) {
+        if let Some(device) = &self.device {
+            let mut connected = device.connected.lock_or_recover();
+            if Some(connected.0) == number {
+                connected.1 = None;
+            }
+        }
+    }
+
     /// A sink for a [`Tap`](slotpilot_cc_wiring::Tap) that writes every
     /// byte.
-    pub fn sink(&self) -> impl FnMut(Traffic) + Send + 'static {
+    pub fn sink(&self) -> impl FnMut(Traffic) + Send + 'static + use<> {
         let log = self.clone();
-        move |traffic| log.entry(None, &traffic_text(&traffic))
+        move |traffic| {
+            if log.is_on() {
+                log.entry(None, &traffic_text(&traffic));
+            }
+        }
+    }
+
+    /// As [`sink`](Self::sink), [`without_repeats`]; each time the log is
+    /// switched on it begins with what is sent then.
+    pub fn sink_without_repeats(&self) -> impl FnMut(Traffic) + Send + 'static {
+        let log = self.clone();
+        let fresh = move || without_repeats(log.sink());
+        let log = self.clone();
+        let mut sink = fresh();
+        let mut used = false;
+        move |traffic| {
+            if log.is_on() {
+                used = true;
+                sink(traffic);
+            } else if std::mem::take(&mut used) {
+                sink = fresh();
+            }
+        }
     }
 
     /// Writes what the connector reports on `events` on a thread of its
@@ -110,13 +224,17 @@ impl ControllerLog {
         ended: impl Fn() -> Option<String> + Send + 'static,
     ) {
         let log = self.clone();
+        let connection = self.connection();
         let spawned = thread::Builder::new()
             .name("controller-log".into())
             .spawn(move || {
                 for event in events {
-                    let (clock, text) = event_text(&event);
-                    log.entry(clock, &text);
+                    if log.is_on() {
+                        let (clock, text) = event_text(&event);
+                        log.entry(clock, &text);
+                    }
                 }
+                log.disconnected(connection);
                 let reason = ended().unwrap_or_else(|| "no reason given".to_owned());
                 log.note(&format!("connection ended: {reason}"));
             });
@@ -135,7 +253,9 @@ impl ControllerLog {
             .name("controller-log-passes".into())
             .spawn(move || {
                 for event in events {
-                    if let TrackEvent::Pass { lane, at } = event {
+                    if let TrackEvent::Pass { lane, at } = event
+                        && log.is_on()
+                    {
                         let (clock, text) = event_text(&InputEvent::Pass { lane, at });
                         log.entry(clock, &text);
                     }
@@ -165,11 +285,14 @@ impl ControllerLog {
     }
 
     fn entry(&self, clock_ms: Option<u64>, text: &str) {
+        if !self.is_on() {
+            return;
+        }
         let clock = clock_ms.map(|ms| ms.to_string()).unwrap_or_default();
         let prefix = self
             .device
             .as_ref()
-            .map(|device| format!("[{}] ", *device.lock_or_recover()))
+            .map(|device| format!("[{}] ", *device.name.lock_or_recover()))
             .unwrap_or_default();
         self.write(&format!(
             "{}\t{clock}\t{prefix}{text}",
@@ -178,19 +301,102 @@ impl ControllerLog {
     }
 
     fn write(&self, line: &str) {
-        let written = {
-            let mut file = self.inner.file.lock_or_recover();
-            writeln!(file, "{line}")
-        };
-        if let Err(error) = written
-            && !self.inner.failed.swap(true, Ordering::Relaxed)
+        let mut file = self.inner.file.lock_or_recover();
+        // Switched off meanwhile.
+        let Some(open) = file.as_mut() else { return };
+        if let Err(error) = writeln!(open.writer, "{line}")
+            && !std::mem::replace(&mut open.failed, true)
         {
-            tracing::error!(
+            let message = format!(
                 "cannot write the controller log {}: {error}",
-                self.inner.path.display()
+                open.path.display()
             );
+            *self.inner.failure.lock_or_recover() = Some(message.clone());
+            drop(file);
+            tracing::error!("{message}");
         }
     }
+}
+
+/// A new file in `folder`, created if needed, named after `now`.
+fn new_file(folder: &Path, now: SystemTime) -> io::Result<(PathBuf, File)> {
+    fs::create_dir_all(folder)?;
+    // Two within a second get a number after the time.
+    let name = file_name(now);
+    let mut path = folder.join(&name);
+    let mut number = 1;
+    loop {
+        match File::options().create_new(true).write(true).open(&path) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists && number < 100 => {
+                number += 1;
+                let stem = name.trim_end_matches(".log");
+                path = folder.join(format!("{stem}-{number}.log"));
+            }
+            opened => return Ok((path, opened?)),
+        }
+    }
+}
+
+/// How long the controller logs of the tray are kept.
+pub const KEEP: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+
+/// Deletes the controller logs in `folder` that are older than [`KEEP`]:
+/// files named as [`file_name`] does that were begun and last written
+/// before. Anything else stays, as do the file `in_use` and files that
+/// cannot be deleted.
+pub fn delete_old(folder: &Path, now: SystemTime, in_use: Option<&Path>) {
+    let Some(before) = now.checked_sub(KEEP) else {
+        return;
+    };
+    let oldest = file_name(before);
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        // Nothing was logged yet.
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return,
+        Err(error) => {
+            tracing::warn!("cannot look for old logs in {}: {error}", folder.display());
+            return;
+        }
+    };
+    for entry in entries.flatten() {
+        let (name, path) = (entry.file_name(), entry.path());
+        // The names sort by time.
+        let begun_before = name
+            .to_str()
+            .and_then(begun)
+            .is_some_and(|begun| begun < &oldest[..begun.len()]);
+        if !begun_before || in_use == Some(path.as_path()) {
+            continue;
+        }
+        // Not that of a link's target, nor what the folder says, which is
+        // behind on Windows.
+        let old = fs::symlink_metadata(&path).is_ok_and(|data| {
+            data.is_file() && data.modified().is_ok_and(|written| written < before)
+        });
+        if !old {
+            continue;
+        }
+        match fs::remove_file(&path) {
+            Ok(()) => tracing::info!("deleted the old controller log {}", path.display()),
+            Err(error) => tracing::warn!("cannot delete {}: {error}", path.display()),
+        }
+    }
+}
+
+/// The part of a controller log's file name with the time it was begun,
+/// `controller-<time>Z`; `None` for any other name.
+fn begun(name: &str) -> Option<&str> {
+    const SHAPE: &[u8] = b"controller-0000-00-00T00-00-00Z";
+    let (begun, rest) = name.split_at_checked(SHAPE.len())?;
+    let fits = begun.bytes().zip(SHAPE).all(|(byte, shape)| match shape {
+        b'0' => byte.is_ascii_digit(),
+        shape => byte == *shape,
+    });
+    let number = rest.strip_suffix(".log")?;
+    let numbered = number
+        .strip_prefix('-')
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|byte| byte.is_ascii_digit()));
+    (fits && (number.is_empty() || numbered)).then_some(begun)
 }
 
 /// A controller whose clock samples go to the log as they are taken.
@@ -226,8 +432,10 @@ impl Controller for LoggedController {
 
     fn clock_sample(&self) -> Option<ClockSample> {
         let sample = self.inner.clock_sample()?;
-        let (clock, text) = sample_text(&sample);
-        self.log.entry(clock, &text);
+        if self.log.is_on() {
+            let (clock, text) = sample_text(&sample);
+            self.log.entry(clock, &text);
+        }
         Some(sample)
     }
 }
@@ -374,6 +582,178 @@ mod tests {
         Timestamp::from_millis(ms)
     }
 
+    /// A log that is on, in a new file in `folder`.
+    fn log_in(folder: &Path, now: SystemTime) -> ControllerLog {
+        let log = ControllerLog::default();
+        log.switch_on(folder, now).unwrap();
+        log
+    }
+
+    fn text_of(log: &ControllerLog) -> String {
+        fs::read_to_string(log.path().expect("the log is on")).unwrap()
+    }
+
+    fn relays() -> Arc<Mutex<DeviceId>> {
+        Arc::new(Mutex::new(DeviceId::new("relays").unwrap()))
+    }
+
+    #[test]
+    fn it_is_switched_while_a_device_is_connected() {
+        let folder = tempfile::tempdir().unwrap();
+        let log = ControllerLog::default();
+        let device = log.for_device(relays());
+        let mut sink = device.sink();
+        device.connected("a box");
+        sink(Traffic::Sent(vec![1]));
+        assert!(!log.is_on());
+        assert_eq!(log.path(), None);
+
+        log.switch_on(folder.path(), UNIX_EPOCH).unwrap();
+        sink(Traffic::Sent(vec![2]));
+        let first = log.path().unwrap();
+        // On already: the same file goes on.
+        log.switch_on(folder.path(), UNIX_EPOCH).unwrap();
+        assert_eq!(log.path().as_ref(), Some(&first));
+        log.switch_off();
+        sink(Traffic::Sent(vec![3]));
+        log.switch_on(folder.path(), UNIX_EPOCH).unwrap();
+        sink(Traffic::Sent(vec![4]));
+        assert_ne!(log.path().as_ref(), Some(&first));
+
+        let text = fs::read_to_string(first).unwrap();
+        assert!(text.contains("\t[relays] connected already: a box\n"));
+        assert!(text.contains("→ 02"), "{text}");
+        assert!(!text.contains("→ 01") && !text.contains("→ 03"), "{text}");
+        assert!(text_of(&log).contains("→ 04"));
+    }
+
+    #[test]
+    fn a_device_that_is_gone_is_not_named_as_connected() {
+        let folder = tempfile::tempdir().unwrap();
+        let log = ControllerLog::default();
+        let device = log.for_device(relays());
+        let (events, inputs) = mpsc::channel();
+        device.connected("a box");
+        device.watch(inputs, || None);
+        drop(events);
+        let until = std::time::Instant::now() + WAIT;
+        while device
+            .device
+            .as_ref()
+            .unwrap()
+            .connected
+            .lock()
+            .unwrap()
+            .1
+            .is_some()
+        {
+            assert!(std::time::Instant::now() < until);
+            thread::sleep(Duration::from_millis(5));
+        }
+        log.switch_on(folder.path(), UNIX_EPOCH).unwrap();
+        assert!(!text_of(&log).contains("a box"));
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_made_is_an_error_and_it_stays_off() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("file");
+        fs::write(&file, "").unwrap();
+        let log = ControllerLog::default();
+        assert!(log.switch_on(&file, UNIX_EPOCH).is_err());
+        assert!(!log.is_on());
+    }
+
+    /// A disk that is full, where the system has one to try.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_failed_write_is_told_once() {
+        let log = ControllerLog::default();
+        let full = || OpenFile {
+            path: "/dev/full".into(),
+            writer: LineWriter::new(File::options().write(true).open("/dev/full").unwrap()),
+            failed: false,
+        };
+        *log.inner.file.lock().unwrap() = Some(full());
+        log.inner.on.store(true, Ordering::Relaxed);
+        assert_eq!(log.take_failure(), None);
+        log.note("one");
+        log.note("two");
+        assert!(log.take_failure().unwrap().contains("/dev/full"));
+        assert_eq!(log.take_failure(), None);
+    }
+
+    #[test]
+    fn a_secret_stays_out_when_switched_on_in_the_middle_of_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let log = ControllerLog::default();
+        let mut sink = redact_osrp_sets(log.sink());
+        sink(Traffic::Sent(b"C9 KEY set 00".to_vec()));
+        log.switch_on(folder.path(), UNIX_EPOCH).unwrap();
+        sink(Traffic::Sent(b"FF *1234\n".to_vec()));
+        let text = text_of(&log);
+        let redacted = traffic_text(&Traffic::Sent(b"C9 KEY set <redacted>\n".to_vec()));
+        assert!(text.contains(&redacted), "{text}");
+        assert!(!text.contains("46 46"), "{text}");
+    }
+
+    #[test]
+    fn repeats_are_left_out_anew_each_time_it_is_on() {
+        let folder = tempfile::tempdir().unwrap();
+        let log = log_in(folder.path(), UNIX_EPOCH);
+        let mut sink = log.sink_without_repeats();
+        let mut send = || sink(Traffic::Sent(vec![7]));
+        send();
+        send();
+        assert_eq!(text_of(&log).matches("→ 07").count(), 1);
+        log.switch_off();
+        send();
+        log.switch_on(folder.path(), UNIX_EPOCH).unwrap();
+        send();
+        assert_eq!(text_of(&log).matches("→ 07").count(), 1);
+    }
+
+    #[test]
+    fn only_old_controller_logs_are_deleted() {
+        let folder = tempfile::tempdir().unwrap();
+        let now = UNIX_EPOCH + Duration::from_secs(1_796_758_794);
+        let days = |days: u64| now - Duration::from_secs(days * 24 * 60 * 60);
+        let file = |name: &str, written: SystemTime| {
+            let file = File::create(folder.path().join(name)).unwrap();
+            file.set_modified(written).unwrap();
+        };
+        let old = file_name(days(31));
+        file(&old, days(31));
+        file(&old.replace(".log", "-2.log"), days(31));
+        let in_use = file_name(days(45));
+        let kept = [
+            in_use.clone(),
+            file_name(days(29)),
+            // Begun long ago, but still written to lately.
+            file_name(days(40)),
+            "controller-notes.log".to_owned(),
+            old.replace(".log", "-copy.log"),
+            old.replace(".log", ".txt"),
+            format!("my-{old}"),
+            "slotpilot.2020-01-01.log".to_owned(),
+        ];
+        for (index, name) in kept.iter().enumerate() {
+            file(name, days(if index == 2 { 2 } else { 31 }));
+        }
+        fs::create_dir(folder.path().join(file_name(days(50)))).unwrap();
+        delete_old(folder.path(), now, Some(&folder.path().join(in_use)));
+        let mut left: Vec<String> = fs::read_dir(folder.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        let mut wanted = kept.to_vec();
+        wanted.push(file_name(days(50)));
+        wanted.sort();
+        assert_eq!(left, wanted);
+        delete_old(&folder.path().join("missing"), now, None);
+    }
+
     #[test]
     fn file_names_carry_the_start_time_and_fit_every_system() {
         let time = UNIX_EPOCH + Duration::from_millis(1_796_758_794_884);
@@ -385,12 +765,13 @@ mod tests {
     fn a_second_start_within_the_same_second_gets_a_file_of_its_own() {
         let folder = tempfile::tempdir().unwrap();
         let time = UNIX_EPOCH + Duration::from_secs(1_796_758_794);
-        let first = ControllerLog::create(folder.path(), time).unwrap();
-        let second = ControllerLog::create(folder.path(), time).unwrap();
+        let first = log_in(folder.path(), time);
+        let second = log_in(folder.path(), time);
         assert_ne!(first.path(), second.path());
         assert!(
             second
                 .path()
+                .unwrap()
                 .ends_with("controller-2026-12-08T19-39-54Z-2.log")
         );
     }
@@ -398,14 +779,14 @@ mod tests {
     #[test]
     fn entries_of_a_device_name_it() {
         let folder = tempfile::tempdir().unwrap();
-        let log = ControllerLog::create(folder.path(), UNIX_EPOCH).unwrap();
+        let log = log_in(folder.path(), UNIX_EPOCH);
         log.note("opening");
         let device = Arc::new(Mutex::new(DeviceId::new("relays").unwrap()));
         let device_log = log.for_device(device.clone());
         device_log.note("opening");
         *device.lock().unwrap() = DeviceId::new("power").unwrap();
         device_log.note("connected");
-        let text = fs::read_to_string(log.path()).unwrap();
+        let text = text_of(&log);
         let lines: Vec<&str> = text.lines().skip(1).collect();
         assert!(lines[0].ends_with("\t\topening"), "{text}");
         assert!(lines[1].ends_with("\t\t[relays] opening"), "{text}");
@@ -494,8 +875,8 @@ mod tests {
     #[test]
     fn a_connection_is_logged_from_its_bytes_to_its_end() {
         let folder = tempfile::tempdir().unwrap();
-        let log = ControllerLog::create(folder.path(), SystemTime::now()).unwrap();
-        assert!(log.path().starts_with(folder.path()));
+        let log = log_in(folder.path(), SystemTime::now());
+        assert!(log.path().unwrap().starts_with(folder.path()));
         log.note("opening the fake");
 
         let (board, state) = FakeBoard::new();
@@ -533,7 +914,7 @@ mod tests {
 
         let deadline = std::time::Instant::now() + WAIT;
         let text = loop {
-            let text = std::fs::read_to_string(log.path()).unwrap();
+            let text = text_of(&log);
             if text.contains("connection ended") {
                 break text;
             }

@@ -593,6 +593,32 @@ mod tests {
     }
 
     #[test]
+    fn the_logs_and_the_choices_of_the_tray_stay_on_their_machine() {
+        let (source, db) = data_folder("Anna");
+        let (target, target_db) = data_folder("Bert");
+        for folder in [source.path(), target.path()] {
+            fs::create_dir_all(folder.join("tray")).unwrap();
+            fs::create_dir_all(folder.join("logs")).unwrap();
+        }
+        fs::write(source.path().join("tray/settings.json"), b"theirs").unwrap();
+        fs::write(source.path().join("logs/slotpilot.log"), b"theirs").unwrap();
+        fs::write(target.path().join("tray/settings.json"), b"own").unwrap();
+        let zip = backup_of(source.path(), &db);
+        let names = names(&zip);
+        assert!(
+            !names
+                .iter()
+                .any(|n| n.starts_with("tray") || n.starts_with("logs")),
+            "{names:?}"
+        );
+        drop(target_db);
+        let staged = stage(target.path(), &zip).unwrap();
+        staged.apply(target.path()).unwrap();
+        let kept = fs::read(target.path().join("tray/settings.json")).unwrap();
+        assert_eq!(kept, b"own");
+    }
+
+    #[test]
     fn a_backup_restores_into_another_data_folder() {
         let (source, db) = data_folder("Anna");
         let zip = backup_of(source.path(), &db);

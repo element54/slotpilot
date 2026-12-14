@@ -31,13 +31,30 @@ pub const EXIT_RESTART: i32 = 75;
 /// What every line with an [`Event`] starts with.
 pub const EVENT_PREFIX: &str = "slotpilot-control: ";
 
-/// What the supervisor tells the service, a word per line.
+/// The environment variable with the folder for the logs switched on with
+/// [`Command::Log`]. The supervisor sets it, not people: the service
+/// deletes the old controller logs in it.
+pub const LOG_DIR_VAR: &str = "SLOTPILOT_CONTROL_LOG_DIR";
+
+/// A log that is switched while the service runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Log {
+    /// The service's log files (`--log-dir`).
+    Server,
+    /// Everything said with the track controllers (`--controller-log`).
+    Controller,
+}
+
+/// What the supervisor tells the service, a line each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
     /// End gracefully, exit code 0.
     Stop,
     /// End gracefully and be started again, exit code [`EXIT_RESTART`].
     Restart,
+    /// Switch a log on or off; answered with [`Event::Log`].
+    Log { log: Log, on: bool },
 }
 
 impl Command {
@@ -46,14 +63,26 @@ impl Command {
         match self {
             Command::Stop => "stop",
             Command::Restart => "restart",
+            Command::Log { log, on } => match (log, on) {
+                (Log::Server, true) => "log server on",
+                (Log::Server, false) => "log server off",
+                (Log::Controller, true) => "log controller on",
+                (Log::Controller, false) => "log controller off",
+            },
         }
+    }
+
+    /// Every command there is.
+    fn all() -> impl Iterator<Item = Command> {
+        let logs = [Log::Server, Log::Controller]
+            .into_iter()
+            .flat_map(|log| [true, false].map(|on| Command::Log { log, on }));
+        [Command::Stop, Command::Restart].into_iter().chain(logs)
     }
 
     /// The command in a line, if there is one.
     pub fn parse(line: &str) -> Option<Command> {
-        [Command::Stop, Command::Restart]
-            .into_iter()
-            .find(|command| command.line() == line.trim())
+        Command::all().find(|command| command.line() == line.trim())
     }
 }
 
@@ -81,6 +110,15 @@ pub enum Event {
     /// stopping would interrupt it. Sent once after `Listening`, then on
     /// every change.
     Busy { busy: bool },
+    /// Whether a log is written. Sent for each before `Listening`, as the
+    /// answer to [`Command::Log`], and when one cannot be written any more.
+    Log {
+        log: Log,
+        on: bool,
+        /// Why it is not written although it should be, in English.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
     /// It shuts down, whoever asked for it.
     Stopping,
     /// It ends because of an error.
@@ -111,9 +149,16 @@ mod tests {
 
     #[test]
     fn commands_are_words_on_a_line() {
-        for command in [Command::Stop, Command::Restart] {
+        assert_eq!(Command::all().count(), 6);
+        for command in Command::all() {
             assert_eq!(Command::parse(command.line()), Some(command));
         }
+        let on = Command::Log {
+            log: Log::Controller,
+            on: true,
+        };
+        assert_eq!(on.line(), "log controller on");
+        assert_eq!(Command::parse("log everything on"), None);
         assert_eq!(Command::parse("stop\r\n"), Some(Command::Stop));
         assert_eq!(Command::parse(""), None);
         assert_eq!(Command::parse("stop now"), None);
@@ -132,6 +177,16 @@ mod tests {
         for event in [
             listening,
             Event::Busy { busy: true },
+            Event::Log {
+                log: Log::Server,
+                on: true,
+                error: None,
+            },
+            Event::Log {
+                log: Log::Controller,
+                on: false,
+                error: Some("disk full".into()),
+            },
             Event::Stopping,
             Event::Failed {
                 reason: FailureReason::AddressInUse,

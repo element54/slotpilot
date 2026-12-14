@@ -2,14 +2,16 @@
 //! desktop tray (`slotpilot-control` says what goes over it). With
 //! `--control-stdin` the service takes commands from standard input, ends
 //! gracefully when that is closed (the other program ended, however) and
-//! tells its state on standard output.
+//! tells its state on standard output. It also switches the logs, which
+//! touches neither a run nor the connections to the controllers.
 
 use std::io::{BufRead, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use slotpilot_control::{Command, Event, FailureReason};
+use slotpilot_control::{Command, Event, FailureReason, Log};
 
+use crate::logs::Logs;
 use crate::shutdown::{Action, Shutdown};
 
 /// Whether a program listens for events.
@@ -46,14 +48,26 @@ pub fn report_failure(reason: FailureReason, message: &str) {
     });
 }
 
-/// Begins to tell events and to take commands from standard input.
-pub fn start(shutdown: &Shutdown) {
+/// Begins to tell events.
+pub fn tell_events() {
     ACTIVE.store(true, Ordering::Relaxed);
-    let shutdown = shutdown.clone();
+}
+
+/// Tells how the logs are, `failed` being those that could not be opened,
+/// and begins to take commands from standard input.
+pub fn start(shutdown: &Shutdown, logs: &Logs, mut failed: Vec<(Log, String)>) {
+    for log in [Log::Server, Log::Controller] {
+        let error = failed.iter().position(|(of, _)| *of == log);
+        report(&logs.event(log, error.map(|index| failed.swap_remove(index).1)));
+    }
+    logs.look_after(report);
+    let (shutdown, logs) = (shutdown.clone(), logs.clone());
     let reader = std::thread::Builder::new()
         .name("control".to_owned())
         .spawn(move || {
-            obey(std::io::stdin().lock(), &shutdown);
+            obey(std::io::stdin().lock(), &shutdown, |log, on| {
+                report(&logs.switch(log, on));
+            });
             std::thread::sleep(DEADLINE);
             tracing::error!("the shutdown takes too long: ending at once");
             slotpilot_cc_rpigpio::make_safe();
@@ -64,13 +78,17 @@ pub fn start(shutdown: &Shutdown) {
     }
 }
 
-/// Asks for what the first command in `input` says, its end meaning a
-/// stop; then reads no further.
-fn obey(input: impl BufRead, shutdown: &Shutdown) {
+/// Asks for the first stop or restart in `input`, its end meaning a stop;
+/// then reads no further. `switch` switches the logs before that.
+fn obey(input: impl BufRead, shutdown: &Shutdown, switch: impl Fn(Log, bool)) {
     for line in input.lines().map_while(Result::ok) {
         let action = match Command::parse(&line) {
             Some(Command::Stop) => Action::Stop,
             Some(Command::Restart) => Action::Restart,
+            Some(Command::Log { log, on }) => {
+                switch(log, on);
+                continue;
+            }
             None => {
                 tracing::warn!("not a command: {line}");
                 continue;
@@ -90,8 +108,24 @@ mod tests {
 
     fn asked(input: &str) -> Option<Action> {
         let shutdown = Shutdown::default();
-        obey(input.as_bytes(), &shutdown);
+        obey(input.as_bytes(), &shutdown, |_, _| {});
         shutdown.asked()
+    }
+
+    #[test]
+    fn logs_are_switched_until_the_end() {
+        let shutdown = Shutdown::default();
+        let switched = std::cell::RefCell::new(Vec::new());
+        let input = "log controller on\nlog server off\nlog\nstop\nlog server on\n";
+        obey(input.as_bytes(), &shutdown, |log, on| {
+            assert_eq!(shutdown.asked(), None);
+            switched.borrow_mut().push((log, on));
+        });
+        assert_eq!(
+            switched.into_inner(),
+            [(Log::Controller, true), (Log::Server, false)]
+        );
+        assert_eq!(shutdown.asked(), Some(Action::Stop));
     }
 
     #[test]

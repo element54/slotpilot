@@ -5861,7 +5861,10 @@ export interface components {
       commit: string | null;
       /** @description The data folder: profiles, database, photos, voices. */
       data_dir: string;
-      /** @description The folder of the log files, if it logs to files (`--log-dir`). */
+      /**
+       * @description The folder of the log files, while it logs to files (`--log-dir`,
+       *     or as switched in the tray).
+       */
       log_dir: string | null;
       /**
        * Format: int64

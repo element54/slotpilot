@@ -9050,7 +9050,7 @@
             "type": "string"
           },
           "log_dir": {
-            "description": "The folder of the log files, if it logs to files (`--log-dir`).",
+            "description": "The folder of the log files, while it logs to files (`--log-dir`,\nor as switched in the tray).",
             "type": [
               "string",
               "null"

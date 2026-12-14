@@ -1454,48 +1454,13 @@ fn open_osrp_serial<P: std::io::Read + std::io::Write + Send + 'static>(
     Ok(device)
 }
 
-/// The opener for real hardware.
-/// With `log`, everything said with the controller is written to it.
+/// The opener for real hardware. Everything said with the controller is
+/// written to `log` whenever that is on.
 pub fn hardware_opener(
-    log: Option<ControllerLog>,
+    log: ControllerLog,
     network: OsrpNetwork,
     bluetooth: OsrpBluetooth,
 ) -> Opener {
-    let Some(log) = log else {
-        return Box::new(move |device, config, watchdog, session| match device {
-            Device::OsrpBle(uid) => {
-                let timing = osrp_timing(watchdog);
-                open_osrp_ble_resuming(&bluetooth, uid, config, timing, session, |s| s)
-                    .map(Opened::from)
-            }
-            Device::OsrpTcp(target) => {
-                let timing = osrp_timing(watchdog);
-                open_osrp_tcp_resuming(&network, target, config, timing, session, |s| s).map(
-                    |(device, address)| Opened {
-                        address,
-                        ..Opened::from(device)
-                    },
-                )
-            }
-            Device::LegacyDue(port) => due::open(port, config)
-                .map(Opened::from)
-                .map_err(Failure::from),
-            Device::LegacyUsbBox(number) => usbbox::open(*number, config)
-                .map(Opened::from)
-                .map_err(Failure::from),
-            Device::Osrp(port) => {
-                open_osrp_serial(port, config, osrp_timing(watchdog), session, |port| port)
-                    .map(Opened::from)
-                    .map_err(Failure::from)
-            }
-            Device::RpiGpio => rpigpio::open(config)
-                .map(Opened::from)
-                .map_err(Failure::from),
-            Device::Adalight(port) => adalight::open(port, config.led_light)
-                .map(Opened::from)
-                .map_err(Failure::from),
-        });
-    };
     Box::new(move |device, config, watchdog, session| {
         log.note(&format!("opening {device:?}"));
         let opened = match device {
@@ -1569,8 +1534,8 @@ pub fn hardware_opener(
 /// An Arduino Due controller whose events go to `log`.
 fn logged_legacy_due(legacy: due::LegacyDue, log: &ControllerLog) -> Opened {
     let board = legacy.controller.board();
-    log.note(&format!(
-        "connected: {} inputs, {} outputs, firmware {}",
+    log.connected(&format!(
+        "{} inputs, {} outputs, firmware {}",
         board.inputs(),
         board.outputs(),
         legacy
@@ -1602,12 +1567,10 @@ fn open_logged_adalight(
 ) -> Result<Opened, Failure> {
     let light = config.led_light.ok_or(adalight::OpenError::NoLeds)?;
     let port = adalight::open_port(path, &light)?;
-    let sink = crate::controller_log::without_repeats(log.sink());
+    let sink = log.sink_without_repeats();
     let light = adalight::start(Tap::new(port, sink), light, adalight::Timing::default())?;
-    log.note(&match light.controller.info().firmware {
-        Some(firmware) => format!("connected: {firmware}"),
-        None => "connected".to_owned(),
-    });
+    let firmware = light.controller.info().firmware;
+    log.connected(firmware.as_deref().unwrap_or("no firmware named"));
     let controller = light.controller.clone();
     log.watch(light.inputs, move || {
         controller.ended().map(|ended| ended.to_string())
@@ -1622,8 +1585,8 @@ fn open_logged_adalight(
 /// An OSRP device whose events go to `log`.
 fn logged_osrp(device: osrp::Osrp, log: &ControllerLog) -> Opened {
     let hello = device.controller.hello();
-    log.note(&format!(
-        "connected: {} {:?}, uid {}, firmware {}, OSRP {}.{}",
+    log.connected(&format!(
+        "{} {:?}, uid {}, firmware {}, OSRP {}.{}",
         hello.board, hello.name, hello.uid, hello.firmware, hello.proto.0, hello.proto.1
     ));
     let controller = device.controller.clone();
@@ -1644,8 +1607,8 @@ fn logged_osrp(device: osrp::Osrp, log: &ControllerLog) -> Opened {
 /// A USB box whose events go to `log`.
 fn logged_legacy_usb_box(usb_box: usbbox::LegacyUsbBox, log: &ControllerLog) -> Opened {
     let identity = usb_box.controller.identity();
-    log.note(&format!(
-        "connected: box {}, {:?}, firmware {}",
+    log.connected(&format!(
+        "box {}, {:?}, firmware {}",
         identity
             .box_number
             .map_or("without a number".to_owned(), |n| n.to_string()),
@@ -1669,7 +1632,7 @@ fn logged_legacy_usb_box(usb_box: usbbox::LegacyUsbBox, log: &ControllerLog) -> 
 
 /// The Raspberry Pi's own pins, whose events go to `log`.
 fn logged_rpi_gpio(gpio: rpigpio::RpiGpio, log: &ControllerLog) -> Opened {
-    log.note(&format!("connected: {:?}", gpio.controller.setup()));
+    log.connected(&format!("{:?}", gpio.controller.setup()));
     let controller = gpio.controller.clone();
     log.watch(gpio.inputs, move || {
         controller.ended().map(|ended| ended.to_string())
@@ -2075,7 +2038,11 @@ pub(crate) mod tests {
 
     #[test]
     fn says_why_an_led_light_cannot_be_opened() {
-        let mut open = hardware_opener(None, OsrpNetwork::default(), no_bluetooth());
+        let mut open = hardware_opener(
+            ControllerLog::default(),
+            OsrpNetwork::default(),
+            no_bluetooth(),
+        );
         let wanted = wanted_devices(&led_track());
         let (_, config) = hardware(&wanted[1].1);
         let missing = Device::Adalight("/dev/no-such-port".into());
@@ -2694,7 +2661,7 @@ pub(crate) mod tests {
         let fake = ble.lock().unwrap().device.clone();
         let bluetooth = crate::osrp_ble::tests::fake(&air);
         let harness = Harness::with(
-            hardware_opener(None, OsrpNetwork::default(), bluetooth),
+            hardware_opener(ControllerLog::default(), OsrpNetwork::default(), bluetooth),
             mpsc::channel().1,
         );
         harness.until(|report| matches!(report, Report::Changed));
@@ -2735,7 +2702,7 @@ pub(crate) mod tests {
         air.add("dev-1", None, 23).lock().unwrap().bonded = false;
         let bluetooth = crate::osrp_ble::tests::fake(&air);
         let harness = Harness::with(
-            hardware_opener(None, OsrpNetwork::default(), bluetooth),
+            hardware_opener(ControllerLog::default(), OsrpNetwork::default(), bluetooth),
             mpsc::channel().1,
         );
         let mut track = legacy_due_track("");
@@ -2753,7 +2720,7 @@ pub(crate) mod tests {
         let empty = Arc::new(osrp::fake::FakeAir::default());
         let harness = Harness::with(
             hardware_opener(
-                None,
+                ControllerLog::default(),
                 OsrpNetwork::default(),
                 crate::osrp_ble::tests::fake(&empty),
             ),
@@ -2771,7 +2738,11 @@ pub(crate) mod tests {
     fn connects_an_osrp_device_on_the_network() {
         let (address, fake) = osrp::fake::listening();
         let harness = Harness::with(
-            hardware_opener(None, OsrpNetwork::default(), no_bluetooth()),
+            hardware_opener(
+                ControllerLog::default(),
+                OsrpNetwork::default(),
+                no_bluetooth(),
+            ),
             mpsc::channel().1,
         );
         harness.until(|report| matches!(report, Report::Changed));
@@ -2819,7 +2790,7 @@ pub(crate) mod tests {
         // The link is made for the simulator that stands in on starting.
         let link = Link::default();
         let folder = tempfile::tempdir().unwrap();
-        let log = ControllerLog::create(folder.path(), std::time::SystemTime::now()).unwrap();
+        let log = log_in(folder.path());
         let log = log.for_device(link.name());
         let track = legacy_due_track("/nowhere");
         link.want(due(), wanted(&track));
@@ -2827,7 +2798,7 @@ pub(crate) mod tests {
         // The same device under another id stays connected.
         link.want(relays(), wanted(&track));
         log.note("pass");
-        let text = std::fs::read_to_string(log.path()).unwrap();
+        let text = std::fs::read_to_string(log.path().unwrap()).unwrap();
         assert!(text.contains(&format!("\t[{}] opening", due())), "{text}");
         assert!(text.contains(&format!("\t[{}] pass", relays())), "{text}");
     }
@@ -2836,7 +2807,11 @@ pub(crate) mod tests {
     fn a_short_break_of_an_osrp_device_goes_unnoticed() {
         let (address, fake) = osrp::fake::listening();
         let harness = Harness::with(
-            hardware_opener(None, OsrpNetwork::default(), no_bluetooth()),
+            hardware_opener(
+                ControllerLog::default(),
+                OsrpNetwork::default(),
+                no_bluetooth(),
+            ),
             mpsc::channel().1,
         );
         harness.until(|report| matches!(report, Report::Changed));
@@ -2938,11 +2913,18 @@ pub(crate) mod tests {
         assert_eq!(harness.link.status().error, Some(ControllerError::Wiring));
     }
 
+    /// A controller log that is on, in a file in `folder`.
+    fn log_in(folder: &std::path::Path) -> ControllerLog {
+        let log = ControllerLog::default();
+        log.switch_on(folder, std::time::SystemTime::now()).unwrap();
+        log
+    }
+
     /// Reads the log until it holds `wanted`.
     fn log_with(log: &ControllerLog, wanted: &str) -> String {
         let deadline = Instant::now() + WAIT;
         loop {
-            let text = std::fs::read_to_string(log.path()).unwrap();
+            let text = std::fs::read_to_string(log.path().unwrap()).unwrap();
             if text.contains(wanted) {
                 return text;
             }
@@ -2954,7 +2936,7 @@ pub(crate) mod tests {
     #[test]
     fn a_logged_controller_still_hands_on_its_events() {
         let folder = tempfile::tempdir().unwrap();
-        let log = ControllerLog::create(folder.path(), std::time::SystemTime::now()).unwrap();
+        let log = log_in(folder.path());
         let (board, state) = FakeBoard::new();
         let lane = LaneConfig::new(
             Input {
@@ -2994,7 +2976,7 @@ pub(crate) mod tests {
     #[test]
     fn a_logged_legacy_usb_box_names_itself() {
         let folder = tempfile::tempdir().unwrap();
-        let log = ControllerLog::create(folder.path(), std::time::SystemTime::now()).unwrap();
+        let log = log_in(folder.path());
         let (fake, _state) = FakeBox::new();
         let timing = usbbox::Timing {
             idle_poll: Duration::from_millis(1),

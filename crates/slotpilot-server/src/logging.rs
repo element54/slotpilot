@@ -1,25 +1,27 @@
 //! The log: on the console warnings and errors always, more with `-v`, or
 //! what `RUST_LOG` says; with `--log-dir` also in a file per day, as
-//! detailed as `--log-level` says. The last [`LOG_LINES`] lines the console
+//! detailed as `--log-level` says, which the program that started the
+//! service can switch while it runs (see `control.rs`). The last [`LOG_LINES`] lines the console
 //! shows are also kept in memory ([`LogBuffer`]) for the service page.
 
 use std::collections::VecDeque;
 use std::io::{IsTerminal, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, RwLock, RwLockWriteGuard};
 
 use slotpilot_core::LockExt;
 
 use tracing::Subscriber;
 use tracing::level_filters::LevelFilter;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
-use tracing_subscriber::Layer;
 use tracing_subscriber::filter::Targets;
 use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::util::SubscriberInitExt;
+use tracing_subscriber::{Layer, Registry, reload};
 
 /// The prefix of the targets of SlotPilot's own crates.
 const OWN: &str = "slotpilot";
@@ -78,15 +80,55 @@ pub fn file_filter(level: Option<&str>) -> Result<Targets, String> {
 }
 
 /// The log files: one per day in a folder, the oldest deleted beyond
-/// [`KEEP_FILES`]. Every line is written at once.
+/// [`KEEP_FILES`]. Every line is written at once. They are switched on and
+/// off while the service runs; off, they cost nothing, since nothing is
+/// logged for them.
+#[derive(Clone)]
 pub struct FileLog {
-    appender: RollingFileAppender,
+    inner: Arc<FileLogInner>,
+}
+
+struct FileLogInner {
+    /// What the files get.
     targets: Targets,
+    open: RwLock<Option<OpenFiles>>,
+    /// The filter of the layer, which lets nothing through while it is
+    /// off.
+    filter: reload::Handle<Targets, Registry>,
+    /// The filter for the layer, until [`FileLog::layer`] takes it.
+    made: Mutex<Option<reload::Layer<Targets, Registry>>>,
+    /// Why writing failed, until [`FileLog::take_failure`].
+    failure: Mutex<Option<String>>,
+}
+
+struct OpenFiles {
+    folder: PathBuf,
+    appender: RollingFileAppender,
+    /// Whether a failed write was told; it is told once.
+    failed: AtomicBool,
 }
 
 impl FileLog {
-    /// Opens today's file in `folder`, creating the folder if needed.
-    pub fn open(folder: &Path, targets: Targets) -> Result<FileLog, String> {
+    /// Files that get what `targets` lets through, once switched on.
+    pub fn new(targets: Targets) -> FileLog {
+        let (made, filter) = reload::Layer::new(Targets::new());
+        FileLog {
+            inner: Arc::new(FileLogInner {
+                targets,
+                open: RwLock::default(),
+                filter,
+                made: Mutex::new(Some(made)),
+                failure: Mutex::default(),
+            }),
+        }
+    }
+
+    /// Opens today's file in `folder`, creating the folder if needed. Does
+    /// nothing if the files are on.
+    pub fn switch_on(&self, folder: &Path) -> Result<(), String> {
+        if self.folder().is_some() {
+            return Ok(());
+        }
         // Created first: the appender complains while it looks for old
         // files to delete in a folder that does not exist yet.
         std::fs::create_dir_all(folder)
@@ -98,19 +140,87 @@ impl FileLog {
             .max_log_files(KEEP_FILES)
             .build(folder)
             .map_err(|error| format!("cannot log to {}: {error}", folder.display()))?;
-        Ok(FileLog { appender, targets })
+        *self.inner.failure.lock_or_recover() = None;
+        *self.open_mut() = Some(OpenFiles {
+            folder: folder.to_owned(),
+            appender,
+            failed: AtomicBool::new(false),
+        });
+        self.let_through(self.inner.targets.clone());
+        Ok(())
     }
 
-    /// The layer that writes to the files.
-    pub fn layer<S>(self) -> Box<dyn Layer<S> + Send + Sync>
-    where
-        S: Subscriber + for<'a> LookupSpan<'a>,
-    {
-        tracing_subscriber::fmt::layer()
-            .with_writer(self.appender)
+    /// Closes the file; nothing more is written.
+    pub fn switch_off(&self) {
+        self.let_through(Targets::new());
+        *self.open_mut() = None;
+        *self.inner.failure.lock_or_recover() = None;
+    }
+
+    /// The folder written to, while the files are on.
+    pub fn folder(&self) -> Option<PathBuf> {
+        let open = self.inner.open.read().unwrap_or_else(|e| e.into_inner());
+        open.as_ref().map(|open| open.folder.clone())
+    }
+
+    /// Why the files cannot be written any more, once after it failed.
+    pub fn take_failure(&self) -> Option<String> {
+        self.inner.failure.lock_or_recover().take()
+    }
+
+    fn open_mut(&self) -> RwLockWriteGuard<'_, Option<OpenFiles>> {
+        self.inner.open.write().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn let_through(&self, targets: Targets) {
+        // Fails only without the layer, so if nothing is logged at all.
+        let _ = self.inner.filter.reload(targets);
+    }
+
+    /// The layer that writes to the files; there is one.
+    pub fn layer(&self) -> Option<Box<dyn Layer<Registry> + Send + Sync>> {
+        let filter = self.inner.made.lock_or_recover().take()?;
+        let layer = tracing_subscriber::fmt::layer()
+            .with_writer(self.clone())
             .with_ansi(false)
-            .with_filter(self.targets)
-            .boxed()
+            .with_filter(filter);
+        Some(layer.boxed())
+    }
+}
+
+/// Writes to the file that is open, if one is.
+pub struct FileWriter(Arc<FileLogInner>);
+
+impl Write for FileWriter {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let open = self.0.open.read().unwrap_or_else(|e| e.into_inner());
+        let Some(open) = open.as_ref() else {
+            return Ok(bytes.len());
+        };
+        let written = open.appender.make_writer().write(bytes);
+        if let Err(error) = &written
+            && !open.failed.swap(true, Ordering::Relaxed)
+        {
+            // Not logged here, in the middle of logging.
+            *self.0.failure.lock_or_recover() = Some(format!(
+                "cannot write the log files in {}: {error}",
+                open.folder.display()
+            ));
+        }
+        written
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        // Every write goes to the file at once.
+        Ok(())
+    }
+}
+
+impl<'a> MakeWriter<'a> for FileLog {
+    type Writer = FileWriter;
+
+    fn make_writer(&'a self) -> FileWriter {
+        FileWriter(self.inner.clone())
     }
 }
 
@@ -215,9 +325,10 @@ impl<'a> MakeWriter<'a> for LogBuffer {
     }
 }
 
-/// Starts the log: on the console (stderr), and in `file` if given. Gives
-/// the buffer that keeps the last lines the console shows.
-pub fn init(verbosity: u8, file: Option<FileLog>) -> LogBuffer {
+/// Starts the log: on the console (stderr), and in the files of `files`
+/// whenever they are on. Gives the buffer that keeps the last lines the
+/// console shows.
+pub fn init(verbosity: u8, files: Option<&FileLog>) -> LogBuffer {
     let rust_log = std::env::var("RUST_LOG").ok();
     let (targets, problem) = choose(verbosity, rust_log.as_deref());
     let buffer = LogBuffer::default();
@@ -226,9 +337,9 @@ pub fn init(verbosity: u8, file: Option<FileLog>) -> LogBuffer {
         .with_ansi(std::io::stderr().is_terminal())
         .with_filter(targets.clone());
     tracing_subscriber::registry()
+        .with(files.and_then(FileLog::layer))
         .with(console)
         .with(buffer.layer(targets))
-        .with(file.map(FileLog::layer))
         .init();
     if let Some(problem) = problem {
         tracing::warn!("{problem}");
@@ -304,8 +415,9 @@ mod tests {
     #[test]
     fn the_file_is_one_per_day_in_the_folder() {
         let folder = tempfile::tempdir().unwrap();
-        let file = FileLog::open(folder.path(), file_filter(None).unwrap()).unwrap();
-        let subscriber = tracing_subscriber::registry().with(file.layer());
+        let files = FileLog::new(file_filter(None).unwrap());
+        files.switch_on(folder.path()).unwrap();
+        let subscriber = tracing_subscriber::registry().with(files.layer());
         tracing::subscriber::with_default(subscriber, || {
             tracing::trace!(target: "slotpilot_server::test", "written to the file");
             tracing::debug!(target: "hyper", "left out");
@@ -321,6 +433,55 @@ mod tests {
         assert!(!text.contains("left out"), "{text}");
         // No colour codes in a file.
         assert!(!text.contains('\u{1b}'), "{text}");
+    }
+
+    #[test]
+    fn the_files_are_switched_while_the_service_logs() {
+        let folder = tempfile::tempdir().unwrap();
+        let logs = folder.path().join("logs");
+        let files = FileLog::new(file_filter(None).unwrap());
+        let subscriber = tracing_subscriber::registry().with(files.layer());
+        let log = |n: u32| tracing::trace!(target: "slotpilot_server::test", "line {n}");
+        let on = || tracing::enabled!(target: "slotpilot_server::test", Level::TRACE);
+        tracing::subscriber::with_default(subscriber, || {
+            log(1);
+            // Off, it is not even put into words.
+            assert!(!on());
+            assert!(!logs.exists());
+            assert_eq!(files.folder(), None);
+            files.switch_on(&logs).unwrap();
+            assert!(on());
+            log(2);
+            assert_eq!(files.folder().as_ref(), Some(&logs));
+            files.switch_off();
+            assert!(!on());
+            log(3);
+            assert_eq!(files.folder(), None);
+            files.switch_on(&logs).unwrap();
+            files.switch_on(&logs).unwrap();
+            log(4);
+        });
+        let texts: Vec<String> = std::fs::read_dir(&logs)
+            .unwrap()
+            .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+            .collect();
+        // The same day's file goes on.
+        assert_eq!(texts.len(), 1);
+        let lines: Vec<&str> = texts[0].lines().collect();
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(lines[0].ends_with("line 2") && lines[1].ends_with("line 4"));
+    }
+
+    #[test]
+    fn files_that_cannot_be_opened_stay_off() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("file");
+        std::fs::write(&file, "").unwrap();
+        let files = FileLog::new(file_filter(None).unwrap());
+        let error = files.switch_on(&file).unwrap_err();
+        assert!(error.contains(&file.display().to_string()), "{error}");
+        assert_eq!(files.folder(), None);
+        assert_eq!(files.take_failure(), None);
     }
 
     #[test]
