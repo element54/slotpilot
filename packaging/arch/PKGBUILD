@@ -7,10 +7,12 @@
 # slotpilot-desktop the tray with its menu entry.
 
 _repo=$(git -C "$startdir" rev-parse --show-toplevel)
+# 1.2.3 for a release, else 1.2.3dev202612141830.0123abc, which is older.
+_version=$("$_repo/packaging/version.sh" debian)
 
 pkgbase=slotpilot
 pkgname=(slotpilot slotpilot-desktop)
-pkgver=0.1.0
+pkgver=${_version//[~-]/}
 pkgrel=1
 pkgdesc='Race management for slot-car tracks'
 arch=(x86_64 aarch64)
@@ -21,15 +23,6 @@ makedepends=(cargo git jq librsvg nodejs pnpm)
 options=(!lto !debug)
 source=("slotpilot::git+file://$_repo#commit=$(git -C "$startdir" rev-parse HEAD)")
 sha256sums=(SKIP)
-
-# 1.2.3 for a release, 1.2.3dev202612141830.0123abc (older than 1.2.3) else.
-pkgver() {
-  cd slotpilot
-  local version
-  version=$(env -u GITHUB_REF_TYPE packaging/version.sh debian)
-  version=${version//\~/}
-  echo "${version//-/}"
-}
 
 prepare() {
   cd slotpilot
