@@ -17,6 +17,7 @@
   import { denseRows } from '../lib/views/layout';
   import { formatSpeed, lapSpeeds, showsSpeed } from '../lib/views/speed';
   import { fastestLap, viewRows } from '../lib/views/standings';
+  import { draftWidth, towerColumns } from '../lib/views/tower';
   import FinishMark from './FinishMark.svelte';
 
   let { snapshot, lanes, speed, log, trackLogo = null, t }: LogViewProps = $props();
@@ -29,28 +30,26 @@
   const withFuel = $derived(usesFuel(snapshot.kind) && snapshot.fuel);
   const dense = $derived(denseRows(rows.length));
   const withSpeed = $derived(showsSpeed(snapshot, lanes, speed));
-  /** The widths of the columns shown, in draft pixels; the driver's name
-   * takes the rest. With speeds, the others give way a little, so that the
-   * name keeps its room in a race with fuel. */
+  let innerWidth = $state(window.innerWidth);
+  let innerHeight = $state(window.innerHeight);
+  const layout = $derived(
+    towerColumns(
+      { race, speed: withSpeed, fuel: withFuel, markByName: dense && !withFuel },
+      draftWidth(innerWidth, innerHeight),
+    ),
+  );
+  const withInterval = $derived(layout.some(({ column }) => column === 'interval'));
+  /** The driver's name takes the rest. */
   const columns = $derived(
-    [
-      56,
-      64,
-      null,
-      72,
-      ...(race
-        ? withSpeed
-          ? [104, 104, 80, 120, 120]
-          : [112, 112, 136, 136]
-        : withSpeed
-          ? [120, 120, 80]
-          : [120, 120]),
-      ...(withFuel ? [withSpeed ? 160 : 200] : []),
-    ]
-      .map((width) => (width === null ? 'minmax(0, 1fr)' : `calc(${width} * var(--v))`))
+    layout
+      .map(({ column, width }) =>
+        column === 'name' ? 'minmax(0, 1fr)' : `calc(${width} * var(--v))`,
+      )
       .join(' '),
   );
 </script>
+
+<svelte:window bind:innerWidth bind:innerHeight />
 
 <div class="tower">
   <div class="board">
@@ -83,8 +82,8 @@
       {#if withSpeed}<span>{t('view.kmh')}</span>{/if}
       {#if race}
         <span>{t('view.gap')}</span>
-        <span>{t('view.interval')}</span>
       {/if}
+      {#if withInterval}<span>{t('view.interval')}</span>{/if}
       {#if withFuel}<span>{t('column.fuel')}</span>{/if}
     </div>
 
@@ -137,6 +136,8 @@
                 <span class="pits">{changeBadge(entry, t)}</span>
               {/if}
             </span>
+          {/if}
+          {#if withInterval}
             <span class="mono muted">{gapLabel(entry.interval, t) || '–'}</span>
           {/if}
           {#if withFuel}
@@ -274,6 +275,9 @@
   .tank {
     font-size: calc(14 * var(--v));
     --fuel-bar-height: calc(8 * var(--v));
+    /* Room for a word beside the percent. */
+    --fuel-bar-min: 1.5em;
+    white-space: nowrap;
   }
 
   .penalty {

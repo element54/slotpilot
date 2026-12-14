@@ -61,7 +61,7 @@
 
   .bar {
     flex: 1;
-    min-width: 3em;
+    min-width: var(--fuel-bar-min, 3em);
     height: var(--fuel-bar-height, 0.5em);
     border-radius: calc(var(--fuel-bar-height, 0.5em) / 2);
     background: var(--fuel-track);
