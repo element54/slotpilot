@@ -3096,6 +3096,7 @@ pub(crate) mod tests {
             short: ["finished".to_owned()].into(),
             prepare: false,
             voices: [("de".to_owned(), "espeak-ng".to_owned())].into(),
+            ..SpeechSettings::default()
         };
         app.set_speech_settings(settings.clone()).unwrap();
         assert_eq!(app.speech_settings(), settings);

@@ -58,6 +58,7 @@ describe('withVoice', () => {
     muted: [],
     short: [],
     prepare: true,
+    pronunciations: {},
     voices: { de: 'espeak-ng' },
   };
 

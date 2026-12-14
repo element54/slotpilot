@@ -57,6 +57,7 @@ mod pit_stops;
 mod podium;
 mod preset_api;
 mod profile_api;
+mod pronunciation;
 mod protocol;
 mod qr;
 mod result_api;
@@ -354,6 +355,10 @@ async fn serve(
         ))
     });
     let app = App::new(session, sim.clone(), profile_dir, roster);
+    speech.pronounce_by({
+        let app = app.clone();
+        move || app.speech_settings().pronunciations
+    });
     // Announcements without times, prepared ahead in the background.
     let preparer = Preparer::start(
         speech.clone(),

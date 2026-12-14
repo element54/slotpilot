@@ -16,6 +16,9 @@
 //! put them (the eSpeak NG folder in `Program Files` on Windows, Homebrew
 //! on macOS).
 //!
+//! Piper gets words it reads wrong written as they sound (`pronunciation.rs`);
+//! eSpeak NG gets the text as it is.
+//!
 //! Results are cached in `<data dir>/speech-cache/`, named by a hash of
 //! engine, voice, language and text, and served from there; the cache
 //! survives a restart and keeps the files asked for most lately. Speech
@@ -25,6 +28,7 @@
 //! public and the service may run on a Raspberry Pi, so texts are short and
 //! only one synthesis runs at a time, with few others waiting.
 
+use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs::{self, File};
@@ -32,7 +36,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use serde::Serialize;
@@ -40,6 +44,7 @@ use sha2::{Digest, Sha256};
 use slotpilot_core::LockExt;
 
 use crate::bytes::hex;
+use crate::pronunciation::pronounced;
 
 /// The longest text spoken, in characters.
 pub const MAX_TEXT_CHARS: usize = 200;
@@ -278,6 +283,10 @@ pub fn cache_key(engine: Engine, voice: &str, language: &str, text: &str) -> Str
     hex(&hash.finalize())
 }
 
+/// Gives the words Piper pronounces otherwise, by language, as they are set
+/// now.
+type Pronunciations = Box<dyn Fn() -> BTreeMap<String, BTreeMap<String, String>> + Send + Sync>;
+
 /// Speech synthesis with a cache, shared by all requests.
 #[derive(Clone)]
 pub struct Speech {
@@ -290,6 +299,7 @@ struct Inner {
     voices_dir: PathBuf,
     cache_dir: PathBuf,
     runner: Box<dyn Runner>,
+    pronunciations: OnceLock<Pronunciations>,
     /// Held while an engine runs: one synthesis at a time.
     engine_lock: Mutex<()>,
     /// Syntheses running or waiting.
@@ -334,6 +344,7 @@ impl Speech {
                 voices_dir: data_dir.join(VOICES_FOLDER),
                 cache_dir: data_dir.join(CACHE_FOLDER),
                 runner,
+                pronunciations: OnceLock::new(),
                 engine_lock: Mutex::new(()),
                 pending: AtomicUsize::new(0),
                 max_pending: MAX_PENDING,
@@ -364,6 +375,27 @@ impl Speech {
                 max_once_files,
                 ..inner
             }),
+        }
+    }
+
+    /// Asks `source` from now on how Piper pronounces words; only the first
+    /// source given counts.
+    pub fn pronounce_by(
+        &self,
+        source: impl Fn() -> BTreeMap<String, BTreeMap<String, String>> + Send + Sync + 'static,
+    ) {
+        let _ = self.inner.pronunciations.set(Box::new(source));
+    }
+
+    /// `text` as it is given to `voice`: for Piper with the words written as
+    /// they are to be pronounced.
+    fn written_for(&self, voice: &Voice, language: &str, text: String) -> String {
+        match (voice.engine, self.inner.pronunciations.get()) {
+            (Engine::Piper, Some(source)) => match source().get(language) {
+                Some(words) => pronounced(&text, words),
+                None => text,
+            },
+            _ => text,
         }
     }
 
@@ -517,6 +549,7 @@ impl Speech {
         let voice = self
             .choose(language, voice)
             .ok_or(SpeechError::Unavailable)?;
+        let text = self.written_for(&voice, language, text);
         let inner = &self.inner;
         let key = cache_key(voice.engine, &voice.id, language, &text);
         let (dir, limit) = match keep {
@@ -594,6 +627,7 @@ impl Speech {
         }
         let text = clean_text(text).ok()?;
         let voice = self.choose(language, voice)?;
+        let text = self.written_for(&voice, language, text);
         let key = cache_key(voice.engine, &voice.id, language, &text);
         let exists = self.prepared_path(&key).is_file();
         Some((format!("{key}.wav"), exists))
@@ -1084,6 +1118,36 @@ pub mod tests {
         assert_eq!(size.bytes, "RIFF Start!".len() as u64);
         speech.forget_cache();
         assert_eq!(speech.cache_size(), CacheSize::default());
+    }
+
+    #[test]
+    fn only_piper_gets_words_as_they_are_pronounced() {
+        let (speech, jobs, folder) = speech(true, true);
+        add_voice(folder.path(), "de", "de_DE-thorsten-medium");
+        let words = Arc::new(Mutex::new(BTreeMap::new()));
+        let source = words.clone();
+        speech.pronounce_by(move || source.lock_or_recover().clone());
+        let before = speech.synthesize("de", None, "Chaos!").unwrap();
+        words.lock_or_recover().insert(
+            "de".to_owned(),
+            [("Chaos".to_owned(), "Kaos".to_owned())].into(),
+        );
+        // What was cached before is not used for it any more.
+        let after = speech.synthesize("de", None, "Chaos!").unwrap();
+        assert_ne!(before, after);
+        speech
+            .synthesize("de", Some(ESPEAK_VOICE), "Chaos!")
+            .unwrap();
+        speech.synthesize("en", None, "Chaos!").unwrap();
+        let said: Vec<_> = jobs
+            .lock_or_recover()
+            .iter()
+            .map(|job| job.stdin.clone())
+            .collect();
+        assert_eq!(said, ["Chaos!", "Kaos!", "Chaos!", "Chaos!"]);
+        // Prepared under the name it is looked up by.
+        let (name, _) = speech.prepared_file("de", None, "Chaos!").unwrap();
+        assert_eq!(after.file_name().unwrap().to_str(), Some(name.as_str()));
     }
 
     #[test]

@@ -9346,6 +9346,22 @@
             "description": "Whether announcements without times are prepared ahead for the\ndrivers on the track.",
             "type": "boolean"
           },
+          "pronunciations": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "propertyNames": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "description": "How Piper is told to pronounce words it reads wrong: by language\ncode, each word or phrase with how to write it so that it sounds\nright, e.g. `Chaos` as `Kaos`. Whole words, in any case; the texts\nshown stay as they are.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "short": {
             "description": "The kinds of race event spoken in their short form: the drivers'\nnames but no times, positions or numbers.",
             "items": {
@@ -9370,7 +9386,8 @@
           "muted",
           "short",
           "prepare",
-          "voices"
+          "voices",
+          "pronunciations"
         ],
         "type": "object"
       },
@@ -23068,7 +23085,7 @@
     },
     "/api/settings/speech": {
       "get": {
-        "description": "Who speaks, which race events none speaks or speaks short, the voice of\neach language, and which engines were found.\n\nRole: administrator.",
+        "description": "Who speaks, which race events none speaks or speaks short, the voice of\neach language, how Piper pronounces words, and which engines were found.\n\nRole: administrator.",
         "operationId": "getSpeechSettings",
         "responses": {
           "200": {
@@ -23147,7 +23164,7 @@
         "x-stability": "experimental"
       },
       "put": {
-        "description": "Every display follows them at once. At most 64 event kinds each in\n`muted` and `short`.\n\nRole: administrator.",
+        "description": "Every display follows them at once. At most 64 event kinds each in\n`muted` and `short`, and at most 200 words per language in\n`pronunciations`, each at most 60 characters long.\n\nRole: administrator.",
         "operationId": "setSpeechSettings",
         "requestBody": {
           "content": {
@@ -23193,7 +23210,7 @@
                 }
               }
             },
-            "description": "Not the expected JSON, too many or malformed event kinds, or no language code (`bad_request`)"
+            "description": "Not the expected JSON, too many or malformed event kinds or pronunciations, or no language code (`bad_request`)"
           },
           "401": {
             "content": {

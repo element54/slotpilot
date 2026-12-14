@@ -896,9 +896,21 @@ const de = {
   'speech_settings.tab.general': 'Allgemein',
   'speech_settings.tab.events': 'Ereignisse',
   'speech_settings.tab.voices': 'Piper',
+  'speech_settings.tab.pronunciation': 'Aussprache',
+  'pronunciation.hint':
+    'Wörter, die Piper falsch liest, so geschrieben, dass sie richtig klingen, z. B. „Chaos“ als „Kaos“. Das gilt für ganze Wörter in allen Ansagen, auch in Namen, ohne Rücksicht auf Groß- und Kleinschreibung. Angezeigte Texte bleiben unverändert; eSpeak NG und der Browser sprechen den Originaltext.',
+  'pronunciation.empty': 'Noch keine Wörter.',
+  'pronunciation.word': 'Wort',
+  'pronunciation.spoken': 'Für Piper geschrieben',
+  'pronunciation.actions': 'Aktionen',
+  'pronunciation.add': 'Wort hinzufügen',
+  'pronunciation.incomplete': 'Wort und Schreibweise ausfüllen.',
+  'pronunciation.duplicate': 'Dieses Wort steht für die Sprache schon in der Liste.',
+  'pronunciation.problem':
+    'Nicht gespeichert: In der Liste der Aussprache ist noch etwas zu korrigieren.',
   'speech_settings.tab.test': 'Testen',
   'speech_test.hint':
-    'Spricht in diesem Browser, mit der Auswahl wie eingestellt (auch ungespeichert). Beim Dienst steht danach, wie lange er gebraucht hat; schon einmal gesprochene Texte kommen sofort aus dem Zwischenspeicher.',
+    'Spricht in diesem Browser, mit der Auswahl wie eingestellt (auch ungespeichert; nur Änderungen an der Aussprache gelten erst nach dem Speichern). Beim Dienst steht danach, wie lange er gebraucht hat; schon einmal gesprochene Texte kommen sofort aus dem Zwischenspeicher.',
   'speech_test.who': 'Wer spricht',
   'speech_test.samples': 'Beispiele',
   'speech_test.own': 'Eigener Text',

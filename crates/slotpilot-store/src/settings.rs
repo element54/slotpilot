@@ -64,6 +64,11 @@ pub struct SpeechSettings {
     /// code (a Piper voice's id or `espeak-ng`); a language left out gets
     /// the default voice.
     pub voices: BTreeMap<String, String>,
+    /// How Piper is told to pronounce words it reads wrong: by language
+    /// code, each word or phrase with how to write it so that it sounds
+    /// right, e.g. `Chaos` as `Kaos`. Whole words, in any case; the texts
+    /// shown stay as they are.
+    pub pronunciations: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 impl Default for SpeechSettings {
@@ -74,8 +79,24 @@ impl Default for SpeechSettings {
             short: BTreeSet::new(),
             prepare: true,
             voices: BTreeMap::new(),
+            pronunciations: default_pronunciations(),
         }
     }
+}
+
+/// The words of the announcements that Piper's German voices read wrong,
+/// found by the phonemes eSpeak NG makes of them, which every one of these
+/// voices speaks: "Chaos" with "sch", "Bestzeit" as "be-stzeit".
+fn default_pronunciations() -> BTreeMap<String, BTreeMap<String, String>> {
+    let german = [
+        ("Bestzeit", "Best-Zeit"),
+        ("Chaos", "Kaos"),
+        ("Pole", "Pohl"),
+        ("Qualifying", "Quollifaiing"),
+        ("Stop and Go", "Stopp änd Go"),
+    ];
+    let words = german.map(|(word, spoken)| (word.to_owned(), spoken.to_owned()));
+    [("de".to_owned(), words.into())].into()
 }
 
 /// The speech settings `stored`, each field missing taken from the
@@ -462,6 +483,11 @@ mod tests {
             short: ["finished".to_owned()].into(),
             prepare: false,
             voices: [("de".to_owned(), "de_DE-thorsten-medium".to_owned())].into(),
+            pronunciations: [(
+                "de".to_owned(),
+                [("Chaos".to_owned(), "Kaos".to_owned())].into(),
+            )]
+            .into(),
         };
         db.set_speech_settings(&changed).unwrap();
         assert_eq!(db.speech_settings().unwrap(), changed);
@@ -477,6 +503,7 @@ mod tests {
             .unwrap();
         let settings = db.speech_settings().unwrap();
         assert_eq!(settings.output, SpeechOutput::Auto);
+        assert_eq!(settings.pronunciations["de"]["Chaos"], "Kaos");
         assert_eq!(settings.muted, ["penalty".to_owned()].into());
         assert!(settings.short.is_empty());
         assert!(settings.prepare);

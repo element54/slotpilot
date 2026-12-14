@@ -1925,7 +1925,7 @@ export interface paths {
     /**
      * Read the speech output settings
      * @description Who speaks, which race events none speaks or speaks short, the voice of
-     *     each language, and which engines were found.
+     *     each language, how Piper pronounces words, and which engines were found.
      *
      *     Role: administrator.
      */
@@ -1933,7 +1933,8 @@ export interface paths {
     /**
      * Change the speech output settings
      * @description Every display follows them at once. At most 64 event kinds each in
-     *     `muted` and `short`.
+     *     `muted` and `short`, and at most 200 words per language in
+     *     `pronunciations`, each at most 60 characters long.
      *
      *     Role: administrator.
      */
@@ -5988,6 +5989,17 @@ export interface components {
        *     drivers on the track.
        */
       prepare: boolean;
+      /**
+       * @description How Piper is told to pronounce words it reads wrong: by language
+       *     code, each word or phrase with how to write it so that it sounds
+       *     right, e.g. `Chaos` as `Kaos`. Whole words, in any case; the texts
+       *     shown stay as they are.
+       */
+      pronunciations: {
+        [key: string]: {
+          [key: string]: string;
+        };
+      };
       /**
        * @description The kinds of race event spoken in their short form: the drivers'
        *     names but no times, positions or numbers.
@@ -13175,7 +13187,7 @@ export interface operations {
           'application/json': components['schemas']['SpeechSettings'];
         };
       };
-      /** @description Not the expected JSON, too many or malformed event kinds, or no language code (`bad_request`) */
+      /** @description Not the expected JSON, too many or malformed event kinds or pronunciations, or no language code (`bad_request`) */
       400: {
         headers: {
           [name: string]: unknown;

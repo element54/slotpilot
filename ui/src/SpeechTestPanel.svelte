@@ -8,7 +8,7 @@
   import { voicesFor, type Api, type Voice, failureText } from './lib/api';
   import { languages, type Language, type MessageKey, type Params } from './lib/i18n';
   import type { SpeechOutput } from './lib/protocol';
-  import { browserClip, browserSynth, MAX_TEXT_CHARS, type Clip } from './lib/speech';
+  import { blobClip, browserClip, browserSynth, MAX_TEXT_CHARS, type Clip } from './lib/speech';
   import { defaultVoice, voiceLabel } from './lib/speechSettings';
   import { sampleTexts, spokenSeconds } from './lib/speechTest';
   import IconButton from './IconButton.svelte';
@@ -62,29 +62,6 @@
   function stop() {
     playing?.stop();
     playing = null;
-  }
-
-  /** Plays the WAV file `blob` once. */
-  function blobClip(blob: Blob): Clip {
-    const url = URL.createObjectURL(blob);
-    const audio = new Audio(url);
-    let finish = () => {};
-    return {
-      play: () =>
-        new Promise<void>((resolve) => {
-          finish = () => {
-            URL.revokeObjectURL(url);
-            resolve();
-          };
-          audio.onended = () => finish();
-          audio.onerror = () => finish();
-          audio.play().catch(() => finish());
-        }),
-      stop: () => {
-        audio.pause();
-        finish();
-      },
-    };
   }
 
   async function say(text: string) {

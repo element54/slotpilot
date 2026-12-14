@@ -292,6 +292,29 @@ export function audioClip(url: string): Clip {
   };
 }
 
+/** A clip that plays the WAV file `blob` once. */
+export function blobClip(blob: Blob): Clip {
+  const url = URL.createObjectURL(blob);
+  const audio = new Audio(url);
+  let finish = () => {};
+  return {
+    play: () =>
+      new Promise<void>((resolve) => {
+        finish = () => {
+          URL.revokeObjectURL(url);
+          resolve();
+        };
+        audio.onended = () => finish();
+        audio.onerror = () => finish();
+        audio.play().catch(() => finish());
+      }),
+    stop: () => {
+      audio.pause();
+      finish();
+    },
+  };
+}
+
 /** The browser's voice for `language`: its default one, else the first;
  * `null` if it has none, and the browser picks by language alone. */
 export function browserVoice(

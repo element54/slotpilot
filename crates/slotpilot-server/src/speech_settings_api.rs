@@ -2,12 +2,15 @@
 //! `GET` and `PUT /api/settings/speech`. Who speaks (`output`: `auto`, the
 //! service if it can, else the browser; `server`; `browser`; or `off`),
 //! which race events none speaks (signal tones stay as each display has
-//! them) and the voice of each language, a Piper model or eSpeak NG. The
+//! them), the voice of each language, a Piper model or eSpeak NG, and how
+//! Piper pronounces words it reads wrong (only the service needs these). The
 //! service keeps them in the database and sends them to every browser in
 //! the snapshot (`speech`); the displays follow them. `GET` also says which
 //! engines were found. `GET /api/settings/speech/cache` says how many
 //! spoken texts the cache holds and how large they are, `DELETE` clears
 //! it. `ui/src/lib/api.ts` mirrors it.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::Json;
 use axum::extract::State;
@@ -31,6 +34,10 @@ use crate::speech_prepare::{MAX_PREPARED, PrepareItem, PrepareStatus, Preparer};
 /// of one.
 const MAX_MUTED: usize = 64;
 const MAX_KIND_CHARS: usize = 40;
+/// The most words per language that are pronounced otherwise, and the
+/// longest word and pronunciation.
+const MAX_WORDS: usize = 200;
+const MAX_WORD_CHARS: usize = 60;
 
 #[derive(Clone)]
 pub struct SpeechSettingsState {
@@ -86,7 +93,25 @@ fn is_kind(kind: &str) -> bool {
         && kind.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
 }
 
-/// Checks `body`: event kinds and languages well formed, and every voice
+/// Whether `words` is a list of words and how to pronounce them: not too
+/// many or long, none empty or with outer spaces or control characters, and
+/// no word twice in another case.
+fn are_words(words: &BTreeMap<String, String>) -> bool {
+    let is_text = |text: &String| {
+        !text.is_empty()
+            && text.trim() == text
+            && text.chars().count() <= MAX_WORD_CHARS
+            && !text.chars().any(char::is_control)
+    };
+    let distinct: BTreeSet<String> = words.keys().map(|word| word.to_lowercase()).collect();
+    words.len() <= MAX_WORDS
+        && distinct.len() == words.len()
+        && words
+            .iter()
+            .all(|(word, spoken)| is_text(word) && is_text(spoken))
+}
+
+/// Checks `body`: event kinds, languages and pronunciations well formed, and every voice
 /// one that speaks its language now.
 fn checked(body: SpeechSettings, speech: &Speech) -> Result<SpeechSettings, ApiError> {
     if body.muted.len() > MAX_MUTED
@@ -96,7 +121,12 @@ fn checked(body: SpeechSettings, speech: &Speech) -> Result<SpeechSettings, ApiE
             .iter()
             .chain(&body.short)
             .all(|kind| is_kind(kind))
-        || !body.voices.keys().all(|language| is_language(language))
+        || !body
+            .voices
+            .keys()
+            .chain(body.pronunciations.keys())
+            .all(|language| is_language(language))
+        || !body.pronunciations.values().all(are_words)
     {
         return Err(ApiError::Code(ErrorCode::BadRequest));
     }
@@ -135,7 +165,7 @@ async fn as_role<T: Send + 'static>(
 /// Read the speech output settings
 ///
 /// Who speaks, which race events none speaks or speaks short, the voice of
-/// each language, and which engines were found.
+/// each language, how Piper pronounces words, and which engines were found.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -159,7 +189,8 @@ async fn settings(
 /// Change the speech output settings
 ///
 /// Every display follows them at once. At most 64 event kinds each in
-/// `muted` and `short`.
+/// `muted` and `short`, and at most 200 words per language in
+/// `pronunciations`, each at most 60 characters long.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -172,7 +203,8 @@ async fn settings(
     responses(
         (status = OK, description = "The settings as saved", body = SettingsDto),
         (status = BAD_REQUEST, description = "Not the expected JSON, too many or malformed \
-                                              event kinds, or no language code \
+                                              event kinds or pronunciations, or no \
+                                              language code \
                                               (`bad_request`)"),
         (status = NOT_FOUND, description = "A voice that does not speak its language \
                                             (`unknown_voice`)"),
@@ -195,6 +227,8 @@ async fn set_settings(
                 ApiError::Code(ErrorCode::Internal)
             })?;
         state.preparer.set_enabled(settings.prepare);
+        // Other voices or pronunciations need other files.
+        state.preparer.wake();
         Ok(Json(dto(settings, &state.speech)))
     })
     .await
@@ -411,7 +445,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
             body,
-            json!({"output": "auto", "muted": [], "short": [], "prepare": true, "voices": {},
+            json!({"output": "auto", "muted": [], "short": [], "prepare": true, "voices": {}, "pronunciations": SpeechSettings::default().pronunciations,
                    "engines": {"piper": true, "espeak": true}})
         );
 
@@ -420,7 +454,7 @@ mod tests {
             "muted": ["lap_completed", "fastest_lap"],
             "short": ["finished"],
             "prepare": false,
-            "voices": {"de": "de_DE-kerstin-low", "en": "espeak-ng"},
+            "voices": {"de": "de_DE-kerstin-low", "en": "espeak-ng"}, "pronunciations": {},
         });
         let (status, body) = f.call(Method::PUT, admin, Some(changed)).await;
         assert_eq!(status, StatusCode::OK);
@@ -443,7 +477,8 @@ mod tests {
     async fn a_voice_must_speak_its_language() {
         let f = fixture();
         let admin = Some(f.admin.as_str());
-        let base = json!({"output": "auto", "muted": [], "short": [], "prepare": true});
+        let base = json!({"output": "auto", "muted": [], "short": [], "prepare": true,
+                          "pronunciations": {}});
         for voices in [
             json!({"de": "en_GB-alan-medium"}),
             json!({"de": "gone"}),
@@ -456,13 +491,14 @@ mod tests {
             assert_eq!(reply, json!({"error": "unknown_voice"}));
         }
         for wrong in [
-            json!({"output": "auto", "muted": ["Fastest Lap"], "short": [], "prepare": true, "voices": {}}),
-            json!({"output": "auto", "muted": [], "short": ["Finished!"], "prepare": true, "voices": {}}),
-            json!({"output": "auto", "muted": [], "short": [], "prepare": true, "voices": {"Deutsch": "espeak-ng"}}),
-            json!({"output": "auto", "muted": [], "short": [], "voices": {}}),
-            json!({"output": "auto", "muted": [], "short": [], "prepare": true}),
-            json!({"output": "loud", "muted": [], "short": [], "prepare": true, "voices": {}}),
-            json!({"enabled": true, "muted": [], "short": [], "prepare": true, "voices": {}}),
+            json!({"output": "auto", "muted": ["Fastest Lap"], "short": [], "prepare": true, "voices": {}, "pronunciations": {}}),
+            json!({"output": "auto", "muted": [], "short": ["Finished!"], "prepare": true, "voices": {}, "pronunciations": {}}),
+            json!({"output": "auto", "muted": [], "short": [], "prepare": true, "voices": {"Deutsch": "espeak-ng"}, "pronunciations": {}}),
+            json!({"output": "auto", "muted": [], "short": [], "voices": {}, "pronunciations": {}}),
+            json!({"output": "auto", "muted": [], "short": [], "prepare": true, "pronunciations": {}}),
+            json!({"output": "auto", "muted": [], "short": [], "prepare": true, "voices": {}}),
+            json!({"output": "loud", "muted": [], "short": [], "prepare": true, "voices": {}, "pronunciations": {}}),
+            json!({"enabled": true, "muted": [], "short": [], "prepare": true, "voices": {}, "pronunciations": {}}),
         ] {
             let (status, _) = f.call(Method::PUT, admin, Some(wrong.clone())).await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");
@@ -472,10 +508,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn admins_set_how_words_are_pronounced() {
+        let f = fixture();
+        let admin = Some(f.admin.as_str());
+        let body = |pronunciations: Value| {
+            json!({"output": "auto", "muted": [], "short": [], "prepare": true, "voices": {},
+                   "pronunciations": pronunciations})
+        };
+        let list = json!({"de": {"Chaos": "Kaos"}});
+        let (status, reply) = f.call(Method::PUT, admin, Some(body(list.clone()))).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(reply["pronunciations"], list);
+        assert_eq!(
+            f.app.speech_settings().pronunciations["de"]["Chaos"],
+            "Kaos"
+        );
+
+        let long = "x".repeat(MAX_WORD_CHARS + 1);
+        let many: serde_json::Map<_, _> = (0..=MAX_WORDS)
+            .map(|i| (format!("w{i}"), json!("x")))
+            .collect();
+        for wrong in [
+            json!({"Deutsch": {"Chaos": "Kaos"}}),
+            json!({"de": {"": "Kaos"}}),
+            json!({"de": {" Chaos": "Kaos"}}),
+            json!({"de": {"Chaos": " "}}),
+            json!({"de": {"Chaos": "Ka\nos"}}),
+            json!({"de": {"Chaos": long}}),
+            json!({"de": {"Chaos": "Kaos", "chaos": "Kaoss"}}),
+            json!({"de": many}),
+        ] {
+            let (status, _) = f.call(Method::PUT, admin, Some(body(wrong.clone()))).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");
+        }
+        let (_, reply) = f.call(Method::GET, admin, None).await;
+        assert_eq!(reply["pronunciations"], list);
+    }
+
+    #[tokio::test]
     async fn only_administrators_see_and_change_them() {
         let f = fixture();
-        let body =
-            json!({"output": "off", "muted": [], "short": [], "prepare": true, "voices": {}});
+        let body = json!({"output": "off", "muted": [], "short": [], "prepare": true, "voices": {}, "pronunciations": {}});
         let (status, _) = f.call(Method::GET, None, None).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
         let race_control = Some(f.race_control.as_str());
@@ -542,8 +615,7 @@ mod tests {
 
         // Switched off, the settings say so and nothing more is prepared.
         let admin = Some(f.admin.as_str());
-        let off =
-            json!({"output": "auto", "muted": [], "short": [], "prepare": false, "voices": {}});
+        let off = json!({"output": "auto", "muted": [], "short": [], "prepare": false, "voices": {}, "pronunciations": {}});
         f.call(Method::PUT, admin, Some(off)).await;
         assert!(!f.preparer.status().enabled);
         let (_, body) = f

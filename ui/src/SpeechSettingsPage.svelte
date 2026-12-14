@@ -2,12 +2,14 @@
   // Settings of the speech output for every display, in tabs: who speaks
   // (automatic, the service, the browser, or nobody), which race events
   // none speaks, and the service's voice of each language (a Piper model or
-  // eSpeak NG), with one save for these three; installing Piper voices,
+  // eSpeak NG) and the words Piper pronounces otherwise, with one save for
+  // these; installing Piper voices,
   // which acts at once; and a test of the speech in this browser, with the
   // choices as they stand, saved or not. Administrators only.
   import { confirmDialog } from './lib/confirm';
   import Tabs from './Tabs.svelte';
   import DataTable from './DataTable.svelte';
+  import PronunciationPanel from './PronunciationPanel.svelte';
   import SpeechTestPanel from './SpeechTestPanel.svelte';
   import VoiceInstallPanel from './VoiceInstallPanel.svelte';
   import {
@@ -34,6 +36,7 @@
     withVoice,
     type SpeechTab,
   } from './lib/speechSettings';
+  import { pronunciationsOf, wordProblem, wordRows, type WordRow } from './lib/pronunciations';
   import type { Column } from './lib/table';
   import { sayKinds, type SayKind } from './lib/views/say';
   import { poll } from './lib/poll';
@@ -53,6 +56,8 @@
   let tab = $state<SpeechTab>('general');
   /** The choice being edited; `null` until read. */
   let choice = $state<SpeechChoice | null>(null);
+  /** The words pronounced otherwise, as they are edited. */
+  let words = $state<WordRow[]>([]);
   let engines = $state<SpeechSettingsReply['engines'] | null>(null);
   let voices = $state<Voice[]>([]);
   let message = $state<{ text: string; ok: boolean } | null>(null);
@@ -70,7 +75,9 @@
       short: reply.short,
       prepare: reply.prepare,
       voices: reply.voices,
+      pronunciations: reply.pronunciations,
     };
+    words = wordRows(reply.pronunciations);
     engines = reply.engines;
   }
 
@@ -130,8 +137,13 @@
     event.preventDefault();
     if (choice === null) return;
     message = null;
+    if (words.some((row) => wordProblem(words, row) !== null)) {
+      tab = 'pronunciation';
+      message = { text: t('pronunciation.problem'), ok: false };
+      return;
+    }
     try {
-      take(await api.setSpeechSettings(choice));
+      take(await api.setSpeechSettings({ ...choice, pronunciations: pronunciationsOf(words) }));
       message = { text: t('settings.saved'), ok: true };
     } catch (error) {
       message = { text: failed(error), ok: false };
@@ -337,6 +349,15 @@
           chosen={choice.voices}
           short={choice.short}
           output={choice.output}
+          {onloginchange}
+        />
+      {:else if tab === 'pronunciation'}
+        <PronunciationPanel
+          {api}
+          {t}
+          {language}
+          bind:rows={words}
+          chosen={choice.voices}
           {onloginchange}
         />
       {:else if tab === 'install'}

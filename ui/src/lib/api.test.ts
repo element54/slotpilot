@@ -225,6 +225,7 @@ describe('Api', () => {
     const saved = {
       output: 'browser' as const,
       muted: ['fastest_lap'],
+      pronunciations: {},
       short: [],
       prepare: true,
       voices: { de: 'espeak-ng' },
@@ -235,6 +236,7 @@ describe('Api', () => {
     const choice = {
       output: 'browser' as const,
       muted: ['fastest_lap'],
+      pronunciations: {},
       short: [],
       prepare: true,
       voices: { de: 'espeak-ng' },
@@ -286,6 +288,7 @@ describe('Api', () => {
       api.setSpeechSettings({
         output: 'auto',
         muted: [],
+        pronunciations: {},
         short: [],
         prepare: true,
         voices: { de: 'gone' },
