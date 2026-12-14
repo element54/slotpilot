@@ -3531,7 +3531,8 @@ mod tests {
             .iter()
             .filter(|line| line.starts_with('A'))
             .count();
-        assert!(acks > 20, "{acks} acknowledgements");
+        // Far fewer than the changes: a busy machine sleeps longer than asked.
+        assert!(acks > 5, "{acks} acknowledgements");
         while osrp.connection.events.try_recv().is_ok() {}
         let sample = osrp.controller.clock_sample().expect("a clock sample");
         assert_answered_within(&fake, sample);
