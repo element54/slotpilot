@@ -1368,6 +1368,9 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.fuel_empty.laps_do_not_count': 'Laps do not count',
   'profiles.fuel_empty.penalty': 'Penalty per lap',
   'profiles.fuel_penalty': 'Penalty per lap (s)',
+  'profiles.fuel_carried': 'Drivers take their fuel to their next heat',
+  'profiles.fuel_carried_hint':
+    'Nobody refuels between heats. The final always starts with full tanks; without this option every heat does.',
   'profiles.problem.fuel_consumption': 'The consumption per lap must be above 0 and at most 100 %.',
   'profiles.problem.fuel_low': 'The “fuel low” level must be from 0 to 100 %.',
   'profiles.problem.fuel_reminders':

@@ -1384,6 +1384,9 @@ const de = {
   'profiles.fuel_empty.laps_do_not_count': 'Runden zählen nicht',
   'profiles.fuel_empty.penalty': 'Strafzeit je Runde',
   'profiles.fuel_penalty': 'Strafzeit je Runde (s)',
+  'profiles.fuel_carried': 'Fahrer nehmen ihren Tankinhalt in ihren nächsten Lauf mit',
+  'profiles.fuel_carried_hint':
+    'Zwischen den Läufen wird nicht getankt. Das Finale beginnt immer mit vollem Tank, ohne diese Option jeder Lauf.',
   'profiles.problem.fuel_consumption':
     'Der Verbrauch je Runde muss über 0 und höchstens 100 % sein.',
   'profiles.problem.fuel_low': 'Die Schwelle für „Tank niedrig“ muss zwischen 0 und 100 % liegen.',

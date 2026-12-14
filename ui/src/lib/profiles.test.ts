@@ -1372,6 +1372,7 @@ describe('fuel', () => {
         refuel: { mode: 'rate', per_second: 12 },
         delay_s: 1.5,
         empty_tank: { mode: 'laps_do_not_count' },
+        carry_between_heats: true,
       },
       {
         consumption_per_lap: 10,
@@ -1380,6 +1381,7 @@ describe('fuel', () => {
         refuel: { mode: 'amount', amount: 40 },
         delay_s: 0,
         empty_tank: { mode: 'penalty', penalty_s: 3 },
+        carry_between_heats: false,
       },
       {
         consumption_per_lap: 5,
@@ -1388,6 +1390,7 @@ describe('fuel', () => {
         refuel: { mode: 'full' },
         delay_s: 2,
         empty_tank: { mode: 'laps_do_not_count' },
+        carry_between_heats: true,
       },
     ];
     for (const fuel of fuels) {
@@ -1406,6 +1409,7 @@ describe('fuel', () => {
       refuel: { mode: 'rate', per_second: 15 },
       delay_s: 2,
       empty_tank: { mode: 'laps_do_not_count' },
+      carry_between_heats: true,
     });
   });
 
@@ -1417,6 +1421,7 @@ describe('fuel', () => {
       refuel: { mode: 'rate', per_second: 15 },
       delay_s: 2,
       empty_tank: { mode: 'laps_do_not_count' },
+      carry_between_heats: true,
     });
   });
 

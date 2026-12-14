@@ -6,6 +6,7 @@
   // left, the standings of the round so far. After the last heat the winner screen shows the overall result.
   import type { Snippet } from 'svelte';
   import Trophy from '@lucide/svelte/icons/trophy';
+  import FuelBar from '../FuelBar.svelte';
   import ResultFrame from './ResultFrame.svelte';
   import ResultPodium from './ResultPodium.svelte';
   import { formatLapTime } from '../lib/format';
@@ -121,7 +122,11 @@
 
     <div class="side">
       {#if next.length > 0}
-        <section class="rows next" style:--row={heights.nextRow}>
+        <section
+          class="rows next"
+          class:fueled={next.some((seat) => seat.fuel)}
+          style:--row={heights.nextRow}
+        >
           <h2>{heatLabel(meeting, snapshot.state, t)}</h2>
           {#each next as seat (seat.lane)}
             <div
@@ -131,6 +136,7 @@
             >
               <span class="chip">{seat.lane + 1}</span>
               <span class="name">{seat.name}</span>
+              {#if seat.fuel}<FuelBar fuel={seat.fuel} {t} label />{/if}
             </div>
           {/each}
         </section>
@@ -238,6 +244,11 @@
     --largest: 20;
     --pad: 11;
     --columns: calc(34 * var(--v)) minmax(0, 1fr);
+  }
+
+  /* With the tank each driver starts with. */
+  .next.fueled {
+    --columns: calc(34 * var(--v)) minmax(0, 1fr) 14em;
   }
 
   .who {

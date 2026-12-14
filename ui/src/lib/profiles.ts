@@ -365,6 +365,8 @@ export interface RaceForm {
   fuelDelayS: NumberField;
   fuelEmpty: EmptyTankFile['mode'];
   fuelPenaltyS: NumberField;
+  /** In a race in heats, drivers take their fuel to their next heat. */
+  fuelCarried: boolean;
   /** Start lights in use. */
   startLights: boolean;
   lightsRace: boolean;
@@ -1551,6 +1553,7 @@ export function newRaceForm(): RaceForm {
     fuelDelayS: 2,
     fuelEmpty: 'laps_do_not_count',
     fuelPenaltyS: 5,
+    fuelCarried: true,
     startLights: false,
     lightsRace: true,
     lightsQualifying: true,
@@ -1995,6 +1998,7 @@ function fuelForm(file: FuelFile | null | undefined, form: RaceForm): Partial<Ra
     fuelDelayS: file.delay_s ?? form.fuelDelayS,
     fuelEmpty: empty?.mode ?? form.fuelEmpty,
     fuelPenaltyS: empty?.mode === 'penalty' ? empty.penalty_s : form.fuelPenaltyS,
+    fuelCarried: file.carry_between_heats ?? form.fuelCarried,
   };
 }
 
@@ -2016,6 +2020,7 @@ function fuelFile(form: RaceForm): FuelFile | null {
       form.fuelEmpty === 'penalty'
         ? { mode: 'penalty', penalty_s: roundSeconds(form.fuelPenaltyS ?? 0) }
         : { mode: 'laps_do_not_count' },
+    carry_between_heats: form.fuelCarried,
   };
 }
 

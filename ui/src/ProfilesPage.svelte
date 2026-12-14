@@ -1591,6 +1591,13 @@
                   </label>
                 </div>
               {/if}
+              {#if race.meeting !== 'none'}
+                <label class="check">
+                  <input type="checkbox" bind:checked={race.fuelCarried} />
+                  <span>{t('profiles.fuel_carried')}</span>
+                </label>
+                <p class="hint">{t('profiles.fuel_carried_hint')}</p>
+              {/if}
               <h4>{t('profiles.fuel_reminders')}</h4>
               <p class="hint">{t('profiles.fuel_reminders_hint')}</p>
               {#if race.fuelReminders.length > 0}
