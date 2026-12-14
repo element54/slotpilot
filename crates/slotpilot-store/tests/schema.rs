@@ -1589,7 +1589,9 @@ fn the_result_schema_refuses_what_the_reader_refuses() {
     }
 }
 
-const DRIVERS_SCHEMA: &str = include_str!("../../../schemas/slotpilot.drivers.v1.schema.json");
+const DRIVERS_SCHEMA: &str = include_str!("../../../schemas/slotpilot.drivers.v2.schema.json");
+/// Files written before the first and last names, still imported.
+const DRIVERS_V1_SCHEMA: &str = include_str!("../../../schemas/slotpilot.drivers.v1.schema.json");
 const CARS_SCHEMA: &str = include_str!("../../../schemas/slotpilot.cars.v1.schema.json");
 
 /// A PNG's first bytes, Base64-encoded: enough to count as a PNG.
@@ -1605,6 +1607,14 @@ fn drivers() -> Kind {
     }
 }
 
+/// Files of version 1 in the schema; the parser reads both versions.
+fn drivers_v1() -> Kind {
+    Kind {
+        validator: validator(DRIVERS_V1_SCHEMA),
+        ..drivers()
+    }
+}
+
 fn cars() -> Kind {
     Kind {
         validator: validator(CARS_SCHEMA),
@@ -1613,6 +1623,21 @@ fn cars() -> Kind {
 }
 
 fn drivers_sample() -> Value {
+    json!({
+        "format": "slotpilot.drivers",
+        "version": 2,
+        "exported_at": "2026-12-06T18:30:00Z",
+        "drivers": [
+            {"first_name": "Anna", "last_name": "Schmidt", "short_name": "SMI",
+             "spoken_name": "Anna Schmitt",
+             "photo": {"type": "image/png", "data": PNG_BASE64}},
+            {"first_name": "Bert", "last_name": null, "short_name": " ber ",
+             "spoken_name": null, "photo": null},
+        ],
+    })
+}
+
+fn drivers_v1_sample() -> Value {
     json!({
         "format": "slotpilot.drivers",
         "version": 1,
@@ -1661,6 +1686,8 @@ fn the_drivers_schema_and_parser_agree() {
     let kind = drivers();
     let base = drivers_sample();
     kind.agree(&base, true);
+    kind.agree(&without(&base, "drivers/0/last_name"), true);
+    kind.agree(&set(&base, "drivers/0/last_name", json!(" ")), true);
     kind.agree(&without(&base, "exported_at"), true);
     kind.agree(&set(&base, "drivers", json!([])), true);
     kind.agree(
@@ -1674,11 +1701,14 @@ fn the_drivers_schema_and_parser_agree() {
     for invalid in [
         set(&base, "format", json!("slotpilot.cars")),
         set(&base, "format", json!("slotpilot.roster")),
-        set(&base, "version", json!(2)),
+        set(&base, "version", json!(3)),
         without(&base, "drivers"),
         set(&base, "cars", json!([])),
         set(&base, "extra", json!(1)),
-        set(&base, "drivers/0/name", json!("  ")),
+        set(&base, "drivers/0/first_name", json!("  ")),
+        set(&base, "drivers/0/last_name", json!(3)),
+        without(&base, "drivers/0/first_name"),
+        set(&base, "drivers/0/name", json!("Anna Schmidt")),
         without(&base, "drivers/0/short_name"),
         set(&base, "drivers/0/short_name", json!("ABCD")),
         set(&base, "drivers/0/short_name", json!("A B")),
@@ -1687,6 +1717,26 @@ fn the_drivers_schema_and_parser_agree() {
         set(&base, "drivers/0/photo/data", json!("not base64!")),
         without(&base, "drivers/0/photo/data"),
         set(&base, "drivers/0/photo/extra", json!(1)),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}
+
+#[test]
+fn the_schema_of_old_drivers_files_and_the_parser_agree() {
+    let kind = drivers_v1();
+    let base = drivers_v1_sample();
+    kind.agree(&base, true);
+    kind.agree(&without(&base, "exported_at"), true);
+    kind.agree(&set(&base, "drivers", json!([])), true);
+    for invalid in [
+        without(&base, "drivers"),
+        set(&base, "extra", json!(1)),
+        set(&base, "drivers/0/name", json!("  ")),
+        without(&base, "drivers/0/name"),
+        set(&base, "drivers/0/last_name", json!("Schmidt")),
+        set(&base, "drivers/0/short_name", json!("ABCD")),
+        set(&base, "drivers/0/photo/type", json!("image/gif")),
     ] {
         kind.agree(&invalid, false);
     }

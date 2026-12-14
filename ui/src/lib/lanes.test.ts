@@ -9,6 +9,7 @@ import {
   suggestShortName,
 } from './lanes';
 import type { Lane } from './protocol';
+import { driverRef } from './testDrivers';
 
 const lanes: Lane[] = [
   {
@@ -67,7 +68,7 @@ describe('laneLabel', () => {
     const withDriver: Lane[] = [
       {
         ...lanes[0],
-        driver: { id: 7, name: 'Anna Berg', short_name: 'BER', spoken_name: null, photo: null },
+        driver: driverRef(7, 'Anna Berg'),
       },
       lanes[1],
     ];
@@ -77,14 +78,13 @@ describe('laneLabel', () => {
 });
 
 describe('laneSpokenLabel', () => {
-  it('says the spoken name of the driver, else the name, else the lane', () => {
-    const driver = { id: 7, name: 'Jörg Öztürk', short_name: 'OEZ', photo: null };
+  it('says the spoken name of the driver, else the first name, else the lane', () => {
     const withDrivers: Lane[] = [
-      { ...lanes[0], driver: { ...driver, spoken_name: 'Jörg Östürk' } },
-      { ...lanes[1], driver: { ...driver, spoken_name: null } },
+      { ...lanes[0], driver: driverRef(7, 'Jörg Öztürk', { spoken_name: 'Jörg Östürk' }) },
+      { ...lanes[1], driver: driverRef(7, 'Jörg Uwe Öztürk') },
     ];
     expect(laneSpokenLabel(withDrivers, 0, t)).toBe('Jörg Östürk');
-    expect(laneSpokenLabel(withDrivers, 1, t)).toBe('Jörg Öztürk');
+    expect(laneSpokenLabel(withDrivers, 1, t)).toBe('Jörg Uwe');
     expect(laneSpokenLabel(lanes, 1, t)).toBe('Lane 2');
   });
 });

@@ -160,13 +160,9 @@ mod tests {
     use crate::teams::TeamId;
 
     fn driver(db: &Database, name: &str) -> DriverId {
-        db.create_driver(&DriverInput {
-            name: name.to_owned(),
-            short_name: name[..3].to_owned(),
-            spoken_name: None,
-        })
-        .unwrap()
-        .id
+        db.create_driver(&DriverInput::named(name, &name[..3]))
+            .unwrap()
+            .id
     }
 
     fn car(db: &Database, name: &str) -> CarId {

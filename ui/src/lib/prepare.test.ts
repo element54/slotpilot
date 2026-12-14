@@ -1,21 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Lane } from './protocol';
 import { PrepareSender, prepareItems, saidOnce } from './prepare';
+import { driverRef } from './testDrivers';
 
 const lane = (index: number, driver: string | null): Lane =>
   ({
     index,
     name: null,
-    driver:
-      driver === null
-        ? null
-        : {
-            id: index,
-            name: driver,
-            short_name: driver.slice(0, 3).toUpperCase(),
-            spoken_name: null,
-            photo: null,
-          },
+    driver: driver === null ? null : driverRef(index, driver),
   }) as unknown as Lane;
 
 const speech = {
@@ -27,7 +19,7 @@ const speech = {
 };
 
 describe('prepareItems', () => {
-  const lanes = [lane(0, 'Anna'), lane(1, 'Max'), lane(2, null)];
+  const lanes = [lane(0, 'Anna Berg'), lane(1, 'Max'), lane(2, null)];
 
   it('lists the announcements without times for the drivers on the track', () => {
     const items = prepareItems(lanes, 'race', speech, [20, 5]);
@@ -40,6 +32,7 @@ describe('prepareItems', () => {
     expect(de).toContain('Anna: Tank bei 20 %');
     expect(de).toContain('Anna: Tank bei 5 %');
     expect(de.some((text) => text.includes('Spur 3'))).toBe(false);
+    expect(items.some((item) => item.text.includes('Berg'))).toBe(false);
     expect(de.some((text) => /\d,\d/.test(text))).toBe(false);
     expect(new Set(de).size).toBe(de.length);
     expect(items.find((item) => item.language === 'de')?.voice).toBe('de_DE-thorsten-medium');

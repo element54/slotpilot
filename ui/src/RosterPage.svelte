@@ -67,7 +67,12 @@
   let cars = $state<Car[]>([]);
   let error = $state<string | null>(null);
 
-  const emptyDriver = (): DriverInput => ({ name: '', short_name: '', spoken_name: null });
+  const emptyDriver = (): DriverInput => ({
+    first_name: '',
+    last_name: null,
+    short_name: '',
+    spoken_name: null,
+  });
   const emptyCar = (): CarInput => ({
     name: '',
     maker: null,
@@ -149,7 +154,18 @@
 
   const driverColumns = $derived<Column<Driver>[]>([
     { id: 'photo', label: '' },
-    { id: 'name', label: t('driver.name'), sort: (row) => row.name },
+    {
+      id: 'first_name',
+      label: t('driver.first_name'),
+      sort: (row) => row.name,
+      text: (row) => row.first_name,
+    },
+    {
+      id: 'last_name',
+      label: t('driver.last_name'),
+      sort: (row) => (row.last_name === null ? null : `${row.last_name} ${row.first_name}`),
+      text: (row) => row.last_name ?? '',
+    },
     { id: 'short_name', label: t('roster.short_name'), sort: (row) => row.short_name },
     { id: 'spoken_name', label: t('driver.spoken_name'), sort: (row) => row.spoken_name },
     { id: 'actions', label: '' },
@@ -247,7 +263,9 @@
   }
 
   function nameTyped() {
-    if (shortNameSuggested) driver.short_name = suggestShortName(driver.name) ?? '';
+    if (!shortNameSuggested) return;
+    const name = `${driver.first_name} ${driver.last_name ?? ''}`;
+    driver.short_name = suggestShortName(name) ?? '';
   }
 
   /** Fills the driver form with `existing` (`null`: a new driver). */
@@ -257,7 +275,8 @@
       existing === null
         ? emptyDriver()
         : {
-            name: existing.name,
+            first_name: existing.first_name,
+            last_name: existing.last_name,
             short_name: existing.short_name,
             spoken_name: existing.spoken_name,
           };
@@ -266,7 +285,11 @@
 
   async function saveDriver(event: SubmitEvent) {
     event.preventDefault();
-    const input = { ...driver, spoken_name: driver.spoken_name?.trim() || null };
+    const input = {
+      ...driver,
+      last_name: driver.last_name?.trim() || null,
+      spoken_name: driver.spoken_name?.trim() || null,
+    };
     const id = editingDriver;
     const saved = await change(() =>
       id === null ? api.createDriver(input) : api.updateDriver(id, input),
@@ -404,7 +427,7 @@
         empty={t('roster.no_drivers')}
         loading={!loaded && error === null}
         toolbar={tools}
-        initialSort={{ column: 'name', direction: 'asc' }}
+        initialSort={{ column: 'first_name', direction: 'asc' }}
       >
         {#snippet cell(existing, column)}
           {#if column.id === 'photo'}
@@ -413,8 +436,10 @@
             {:else}
               <span class="avatar">{existing.short_name}</span>
             {/if}
-          {:else if column.id === 'name'}
-            <strong>{existing.name}</strong>
+          {:else if column.id === 'first_name'}
+            <strong>{existing.first_name}</strong>
+          {:else if column.id === 'last_name'}
+            <strong>{existing.last_name ?? ''}</strong>
           {:else if column.id === 'short_name'}
             {existing.short_name}
           {:else if column.id === 'spoken_name'}
@@ -499,8 +524,20 @@
       <h2>{editingDriver === null ? t('roster.new_driver') : t('roster.edit_driver')}</h2>
     </div>
     <label>
-      <span>{t('driver.name')}</span>
-      <input bind:value={driver.name} oninput={nameTyped} required autocomplete="off" />
+      <span>{t('driver.first_name')}</span>
+      <input bind:value={driver.first_name} oninput={nameTyped} required autocomplete="off" />
+    </label>
+    <label>
+      <span>{t('driver.last_name')}</span>
+      <input
+        value={driver.last_name ?? ''}
+        oninput={(event) => {
+          driver.last_name = event.currentTarget.value;
+          nameTyped();
+        }}
+        placeholder={t('driver.last_name_hint')}
+        autocomplete="off"
+      />
     </label>
     <label>
       <span>{t('driver.short_name')}</span>
@@ -518,7 +555,7 @@
       <input
         value={driver.spoken_name ?? ''}
         oninput={(event) => (driver.spoken_name = event.currentTarget.value)}
-        placeholder={t('driver.spoken_name_hint')}
+        placeholder={t('driver.spoken_name_driver_hint')}
         autocomplete="off"
       />
     </label>

@@ -49,6 +49,7 @@ use crate::lap_timing::{self, LapTiming, Measured};
 use crate::pit_stops::PitStops;
 use crate::podium;
 use crate::results::{self, RunInfo};
+use crate::roster;
 use crate::run_log::{Moment, RunLog};
 
 /// A race control command.
@@ -604,7 +605,13 @@ impl Session {
         }
         self.kind = *kind;
         self.lane_entries = lanes.clone();
+        for entry in &mut self.lane_entries {
+            roster::say_by_first_names(&mut entry.team, &entry.drivers);
+        }
         self.entrants = entrants.clone();
+        for entrant in &mut self.entrants {
+            roster::say_by_first_names(&mut entrant.team, &entrant.drivers);
+        }
         self.order = *order;
         self.draw = draw.clone();
         self.qualifying_result = qualifying_result.clone();
@@ -5542,13 +5549,11 @@ mod tests {
 
     fn driver(lane: usize) -> LaneEntry {
         LaneEntry {
-            driver: Some(DriverRef {
-                id: lane as i64 + 1,
-                name: format!("Driver {lane}"),
-                short_name: "DRV".into(),
-                spoken_name: None,
-                photo: None,
-            }),
+            driver: Some(DriverRef::named(
+                lane as i64 + 1,
+                &format!("Driver {lane}"),
+                "DRV",
+            )),
             car: None,
             team: None,
             drivers: Vec::new(),
@@ -6074,13 +6079,7 @@ mod tests {
 
     fn entrant(id: i64) -> EntrantDto {
         EntrantDto {
-            driver: DriverRef {
-                id,
-                name: format!("Driver {id}"),
-                short_name: "DRV".into(),
-                photo: None,
-                spoken_name: None,
-            },
+            driver: DriverRef::named(id, &format!("Driver {id}"), "DRV"),
             car: Some(CarRef {
                 id: id * 10,
                 name: format!("Car {id}"),
@@ -6957,11 +6956,8 @@ mod tests {
     fn snapshot_shows_who_drives_on_each_lane() {
         let mut setup = Setup::new(RaceMode::Laps(10));
         let anna = DriverRef {
-            id: 7,
-            name: "Anna".into(),
-            short_name: "ANN".into(),
-            spoken_name: None,
             photo: Some("/api/drivers/7/photo?v=1".into()),
+            ..DriverRef::named(7, "Anna", "ANN")
         };
         let car = CarRef {
             id: 3,
@@ -7487,13 +7483,7 @@ mod tests {
     /// with id `lane + 11` takes over.
     fn team(lane: usize) -> LaneEntry {
         let starter = driver(lane).driver.unwrap();
-        let relief = DriverRef {
-            id: lane as i64 + 11,
-            name: format!("Relief {lane}"),
-            short_name: "REL".into(),
-            spoken_name: None,
-            photo: None,
-        };
+        let relief = DriverRef::named(lane as i64 + 11, &format!("Relief {lane}"), "REL");
         LaneEntry {
             driver: Some(starter.clone()),
             car: None,
@@ -8322,6 +8312,76 @@ mod tests {
         journal_of(&mut setup, &mut journal);
         assert!(journal.is_empty());
         assert_eq!(setup.session.journal_clock(), None);
+    }
+
+    /// `journal` as the version before the first and last names wrote it.
+    fn with_one_name_per_driver(journal: &[JournalEntry]) -> Vec<JournalEntry> {
+        fn forget(value: &mut serde_json::Value) {
+            match value {
+                serde_json::Value::Object(object) => {
+                    object.remove("first_name");
+                    object.remove("last_name");
+                    object.values_mut().for_each(forget);
+                }
+                serde_json::Value::Array(items) => items.iter_mut().for_each(forget),
+                _ => {}
+            }
+        }
+        let old = |entry: &JournalEntry| {
+            let mut value = serde_json::to_value(entry).unwrap();
+            forget(&mut value);
+            assert!(!value.to_string().contains("first_name"));
+            serde_json::from_value(value).unwrap()
+        };
+        journal.iter().map(old).collect()
+    }
+
+    #[test]
+    fn a_race_begun_with_one_name_per_driver_continues_with_the_names_split() {
+        let crew = vec![
+            DriverRef::named(1, "Anna Berg", "BER"),
+            DriverRef::named(2, "Bea Lotte Maier", "MAI"),
+        ];
+        let mut team = roster::spontaneous_team(&crew);
+        // As the earlier version had it said.
+        team.spoken_name = Some("Anna Berg, Bea Lotte Maier".into());
+        let mut before = Setup::new(RaceMode::Laps(10));
+        let mut journal = Vec::new();
+        before.session.set_lane_entries(vec![
+            LaneEntry {
+                driver: crew.first().cloned(),
+                team: Some(team),
+                drivers: crew,
+                ..LaneEntry::default()
+            },
+            LaneEntry {
+                driver: Some(DriverRef::named(3, "Cleo", "CLE")),
+                ..LaneEntry::default()
+            },
+        ]);
+        before.command_at(1_000, Command::Start).unwrap();
+        before.pass(0, 5_000);
+        journal_of(&mut before, &mut journal);
+
+        let mut after = Setup::new(RaceMode::Laps(10));
+        after
+            .session
+            .offer_recovery(with_one_name_per_driver(&journal), Some(6_000));
+        after.session.recover().unwrap();
+        assert_eq!(after.laps(), before.laps());
+        let lanes = after.session.snapshot().track.lanes;
+        let name = |driver: &DriverRef| (driver.first_name.clone(), driver.last_name.clone());
+        let starter = lanes[0].driver.as_ref().unwrap();
+        assert_eq!(name(starter), ("Anna".into(), Some("Berg".into())));
+        assert_eq!(
+            name(&lanes[0].drivers[1]),
+            ("Bea Lotte".into(), Some("Maier".into()))
+        );
+        let team = lanes[0].team.as_ref().unwrap();
+        assert_eq!(team.name, "Anna Berg / Bea Lotte Maier");
+        assert_eq!(team.spoken_name.as_deref(), Some("Anna, Bea Lotte"));
+        let cleo = lanes[1].driver.as_ref().unwrap();
+        assert_eq!(name(cleo), ("Cleo".into(), None));
     }
 
     #[test]

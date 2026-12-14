@@ -1022,7 +1022,9 @@ export interface paths {
     /**
      * Import drivers
      * @description Adds the drivers of a `slotpilot.drivers` file; a name that exists
-     *     already is replaced if listed in `replace`, else skipped.
+     *     already is replaced if listed in `replace`, else skipped. A file of
+     *     version 1, with one `name` per driver, is taken too: the last of
+     *     several words becomes the last name.
      *
      *     Role: race control.
      */
@@ -2900,7 +2902,7 @@ export interface components {
     /**
      * @description Cars to import: the file and which clashing names to replace (each as
      *     in the file); other clashes are skipped. Names clash ignoring case and
-     *     outer spaces.
+     *     extra spaces.
      */
     CarsImport: {
       file: components['schemas']['CarsFile'];
@@ -3673,14 +3675,17 @@ export interface components {
      *     A driver.
      */
     Driver: {
+      first_name: string;
       /** Format: int64 */
       id: number;
+      last_name: string | null;
+      /** @description The name on one line: "First Last". */
       name: string;
       /** @description Where the photo is served, versioned; `None` without a photo. */
       photo: string | null;
       /** @description Three characters, e.g. for the timing tower. */
       short_name: string;
-      /** @description How announcements say the name, if not as written. */
+      /** @description What announcements call the driver, if not by the first name. */
       spoken_name: string | null;
     };
     /**
@@ -3688,17 +3693,22 @@ export interface components {
      *     the short name is uppercased when saved.
      */
     DriverInput: {
-      /** @description Not empty; trimmed. */
-      name: string;
+      /** @description Not empty; trimmed, with single spaces between words. */
+      first_name: string;
+      /** @description Trimmed like the first name; empty counts as none. */
+      last_name?: string | null;
       /** @description Exactly 3 characters, without spaces; saved in capitals. */
       short_name: string;
-      /** @description How announcements say the name, if not as written. */
+      /** @description What announcements call the driver, if not by the first name. */
       spoken_name?: string | null;
     };
     /** @description A driver as race views show them. */
     DriverRef: {
+      first_name: string;
       /** Format: int64 */
       id: number;
+      last_name: string | null;
+      /** @description The name on one line: "First Last". */
       name: string;
       /**
        * @description Where the photo is served, with a version so browsers reload a new
@@ -3707,12 +3717,15 @@ export interface components {
       photo: string | null;
       /** @description Three characters, for narrow views. */
       short_name: string;
-      /** @description How announcements say the name; `None`: as written. */
+      /**
+       * @description What announcements call the driver; `None`: the first name. They
+       *     never say the last name.
+       */
       spoken_name: string | null;
     };
     /**
-     * SlotPilot drivers, format version 1
-     * @description Drivers with their photos, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by name, ignoring case and outer spaces. Texts are trimmed on import; empty optional texts count as not given.
+     * SlotPilot drivers, format version 2
+     * @description Drivers with their photos, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by first and last name together, ignoring case and extra spaces. Texts are trimmed on import; empty optional texts count as not given. Files of version 1, with one name per driver, are still imported: the last of several words becomes the last name.
      */
     DriversFile: {
       drivers: components['schemas']['DriversFileDriver'][];
@@ -3721,14 +3734,15 @@ export interface components {
       /** @constant */
       format: 'slotpilot.drivers';
       /** @constant */
-      version: 1;
+      version: 2;
     };
     DriversFileDriver: {
-      name: components['schemas']['DriversFileName'];
+      first_name: components['schemas']['DriversFileName'];
+      last_name?: components['schemas']['DriversFileOptionalText'];
       photo?: null | components['schemas']['DriversFilePhoto'];
       /** @description 3 characters without spaces, for narrow displays; uppercased on import. */
       short_name: string;
-      /** @description How speech output pronounces the name, if not like name. */
+      /** @description What announcements call the driver, if not by the first name. */
       spoken_name?: components['schemas']['DriversFileOptionalText'];
     };
     /** @description Not empty after trimming. */
@@ -3743,8 +3757,8 @@ export interface components {
     };
     /**
      * @description Drivers to import: the file and which clashing names to replace (each
-     *     as in the file); other clashes are skipped. Names clash ignoring case
-     *     and outer spaces.
+     *     on one line, "First Last"); other clashes are skipped. Names clash
+     *     ignoring case and extra spaces.
      */
     DriversImport: {
       file: components['schemas']['DriversFile'];

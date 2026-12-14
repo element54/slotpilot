@@ -64,7 +64,7 @@ pub use command_log::{
 };
 pub use db::{Database, DbError};
 pub use device_pins::{DevicePin, KnownDevice};
-pub use drivers::{Driver, DriverId, DriverInput};
+pub use drivers::{Driver, DriverId, DriverInput, DriverName};
 pub use lanes::LaneAssignment;
 pub use photo_image::MAX_PHOTO_EDGE;
 pub use photos::{
@@ -96,8 +96,9 @@ pub use results::{
     ResultProfile, ResultRound, ResultTeam, ResultTimedLap, SavedResult, utc_timestamp,
 };
 pub use roster_file::{
-    CARS_FORMAT, CarsFile, DRIVERS_FORMAT, DriversFile, ImportCounts, ImportError, ROSTER_VERSION,
-    Replace, RosterCar, RosterDriver, RosterFileError, RosterPhoto, same_name,
+    CARS_FORMAT, CARS_VERSION, CarsFile, DRIVERS_FORMAT, DRIVERS_VERSION, DriversFile,
+    ImportCounts, ImportError, Replace, RosterCar, RosterDriver, RosterFileError, RosterPhoto,
+    same_name,
 };
 pub use scale::{SCALES, valid_scale};
 pub use settings::{BrowserStart, SpeechOutput, SpeechSettings};

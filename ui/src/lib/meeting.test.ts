@@ -18,9 +18,10 @@ import {
 } from './meeting';
 import { translate } from './i18n';
 import type { Entrant, Heat, Meeting } from './protocol';
+import { driverRef } from './testDrivers';
 
 const entrant = (id: number, car: number | null = null): Entrant => ({
-  driver: { id, name: `Driver ${id}`, short_name: 'DRV', spoken_name: null, photo: null },
+  driver: driverRef(id, `Driver ${id}`),
   car: car === null ? null : { id: car, name: `Car ${car}`, scale: null, photo: null },
   team: null,
   drivers: [],
@@ -145,26 +146,18 @@ describe('heats', () => {
 });
 
 describe('teams in a race in heats', () => {
-  const ref = (id: number, name: string) => ({
-    id,
-    name,
-    short_name: 'XXX',
-    spoken_name: null,
-    photo: null,
-  });
-
   it('enter as their first member with the others, under their name', () => {
     const team = { id: 4, members: [2, 1, 3] };
     expect(teamEntrant(team, 7)).toEqual({ driver: 2, car: 7, team: 4, co_drivers: [1, 3] });
     expect(teamEntrant({ id: 5, members: [] }, null)).toBeNull();
     const entrant = {
-      driver: ref(2, 'Bea'),
+      driver: driverRef(2, 'Bea'),
       car: null,
       team: { id: 4, name: 'Racers', short_name: 'RAC', spoken_name: null },
-      drivers: [ref(2, 'Bea'), ref(1, 'Anna')],
+      drivers: [driverRef(2, 'Bea'), driverRef(1, 'Anna')],
     };
     expect(entrantName(entrant)).toBe('Racers');
-    expect(entrantName({ driver: ref(1, 'Anna'), car: null, team: null, drivers: [] })).toBe(
+    expect(entrantName({ driver: driverRef(1, 'Anna'), car: null, team: null, drivers: [] })).toBe(
       'Anna',
     );
     expect(entrantInputs([entrant])).toEqual([{ driver: 2, car: null, team: 4, co_drivers: [1] }]);

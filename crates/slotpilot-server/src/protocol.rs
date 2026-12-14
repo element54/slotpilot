@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{
-    ControllerKind, DeviceId, MeetingFormatFile, MiniRace, OnFailure, PenaltySource,
+    ControllerKind, DeviceId, DriverName, MeetingFormatFile, MiniRace, OnFailure, PenaltySource,
     ResultPenaltyStatus, SpeechOutput,
 };
 use utoipa::ToSchema;
@@ -933,18 +933,79 @@ pub enum RefuelDto {
 
 /// A driver as race views show them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(from = "JournaledDriver")]
 pub struct DriverRef {
     pub id: i64,
+    /// The name on one line: "First Last".
     pub name: String,
+    pub first_name: String,
+    #[schema(required = true)]
+    pub last_name: Option<String>,
     /// Three characters, for narrow views.
     pub short_name: String,
-    /// How announcements say the name; `None`: as written.
+    /// What announcements call the driver; `None`: the first name. They
+    /// never say the last name.
     #[schema(required = true)]
     pub spoken_name: Option<String>,
     /// Where the photo is served, with a version so browsers reload a new
     /// one; `None` without a photo.
     #[schema(required = true)]
     pub photo: Option<String>,
+}
+
+impl DriverRef {
+    /// A driver of whom only the name on one line is known, without a
+    /// photo; the name is split as [`DriverName::split`] does.
+    pub fn named(id: i64, name: &str, short_name: &str) -> Self {
+        let name = DriverName::split(name);
+        DriverRef {
+            id,
+            name: name.full(),
+            first_name: name.first,
+            last_name: name.last,
+            short_name: short_name.to_owned(),
+            spoken_name: None,
+            photo: None,
+        }
+    }
+
+    /// What announcements call the driver.
+    pub fn spoken(&self) -> &str {
+        self.spoken_name.as_deref().unwrap_or(&self.first_name)
+    }
+}
+
+/// A driver as the journal holds them. Journals of earlier versions have
+/// only `name`, which is split.
+#[derive(Deserialize)]
+struct JournaledDriver {
+    id: i64,
+    name: String,
+    #[serde(default)]
+    first_name: Option<String>,
+    #[serde(default)]
+    last_name: Option<String>,
+    short_name: String,
+    spoken_name: Option<String>,
+    photo: Option<String>,
+}
+
+impl From<JournaledDriver> for DriverRef {
+    fn from(driver: JournaledDriver) -> Self {
+        let name = match &driver.first_name {
+            Some(first) => DriverName::new(first, driver.last_name.as_deref()),
+            None => DriverName::split(&driver.name),
+        };
+        DriverRef {
+            id: driver.id,
+            name: name.full(),
+            first_name: name.first,
+            last_name: name.last,
+            short_name: driver.short_name,
+            spoken_name: driver.spoken_name,
+            photo: driver.photo,
+        }
+    }
 }
 
 /// A car as race views show it.
@@ -1469,11 +1530,8 @@ mod tests {
                         name: Some("Left".into()),
                         color: "#3b82f6".into(),
                         driver: Some(DriverRef {
-                            id: 7,
-                            name: "Anna".into(),
-                            short_name: "ANN".into(),
                             spoken_name: Some("Anna".into()),
-                            photo: None,
+                            ..DriverRef::named(7, "Anna Berg", "ANN")
                         }),
                         car: Some(CarRef {
                             id: 3,
@@ -1490,13 +1548,7 @@ mod tests {
                             short_name: "RAC".into(),
                             spoken_name: None,
                         }),
-                        drivers: vec![DriverRef {
-                            id: 8,
-                            name: "Bea".into(),
-                            short_name: "BEA".into(),
-                            spoken_name: None,
-                            photo: None,
-                        }],
+                        drivers: vec![DriverRef::named(8, "Bea", "BEA")],
                     },
                     LaneDto {
                         name: None,
@@ -1567,13 +1619,7 @@ mod tests {
                     pit_stops: 2,
                     pit_stops_open: Some(1),
                     next_change: Some(NextChangeDto {
-                        driver: DriverRef {
-                            id: 4,
-                            name: "Bea".into(),
-                            short_name: "BEA".into(),
-                            spoken_name: None,
-                            photo: None,
-                        },
+                        driver: DriverRef::named(4, "Bea", "BEA"),
                         in_ms: 42_000,
                     }),
                 },
@@ -1666,13 +1712,14 @@ mod tests {
                 "state": "running",
                 "track": {"id": "home", "name": "Home", "logo": "/api/tracks/home/logo?v=1", "lanes": [
                     {"name": "Left", "color": "#3b82f6",
-                     "driver": {"id": 7, "name": "Anna", "short_name": "ANN",
+                     "driver": {"id": 7, "name": "Anna Berg", "first_name": "Anna",
+                                "last_name": "Berg", "short_name": "ANN",
                                 "spoken_name": "Anna", "photo": null},
                      "car": {"id": 3, "name": "GT3", "scale": 24, "photo": "/api/cars/3/photo?v=1"},
                      "refuel": "start_finish", "length_cm": 1235, "scale": 32,
                      "team": {"id": 4, "name": "Racers", "short_name": "RAC",
                               "spoken_name": null},
-                     "drivers": [{"id": 8, "name": "Bea", "short_name": "BEA",
+                     "drivers": [{"id": 8, "name": "Bea", "first_name": "Bea", "last_name": null, "short_name": "BEA",
                                   "spoken_name": null, "photo": null}]},
                     {"name": null, "color": "#ef4444", "driver": null, "car": null,
                      "refuel": "zone", "length_cm": null, "scale": null,
@@ -1698,7 +1745,8 @@ mod tests {
                      "previous_best_lap_ms": null, "laps_deducted": 1, "disqualified": false,
                      "stop_and_go": {"laps_left": 2, "stand_ms": 1500},
                      "pit_stops": 2, "pit_stops_open": 1,
-                     "next_change": {"driver": {"id": 4, "name": "Bea", "short_name": "BEA",
+                     "next_change": {"driver": {"id": 4, "name": "Bea", "first_name": "Bea",
+                                                "last_name": null, "short_name": "BEA",
                                                 "spoken_name": null, "photo": null},
                                      "in_ms": 42000}},
                 ],
@@ -1964,13 +2012,7 @@ mod tests {
             order: StartOrder::Manual,
             qualifying_result: false,
             entrants: vec![EntrantDto {
-                driver: DriverRef {
-                    id: 7,
-                    name: "Anna".into(),
-                    short_name: "ANN".into(),
-                    photo: None,
-                    spoken_name: None,
-                },
+                driver: DriverRef::named(7, "Anna", "ANN"),
                 car: None,
                 team: None,
                 drivers: Vec::new(),
@@ -2009,7 +2051,8 @@ mod tests {
                            "final_rotation": "alternating"},
                 "order": "manual",
                 "qualifying_result": false,
-                "entrants": [{"driver": {"id": 7, "name": "Anna", "short_name": "ANN", "spoken_name": null,
+                "entrants": [{"driver": {"id": 7, "name": "Anna", "first_name": "Anna",
+                                         "last_name": null, "short_name": "ANN", "spoken_name": null,
                                          "photo": null}, "car": null, "team": null,
                               "drivers": []}],
                 "heats": [{"round": "heats", "seats": [{"lane": 1, "driver": 7, "fuel": null}],
@@ -2046,11 +2089,8 @@ mod tests {
                 },
                 AnnouncementDto::MeetingOver {
                     winner: Some(DriverRef {
-                        id: 3,
-                        name: "Anna Berg".into(),
-                        short_name: "ANN".into(),
                         spoken_name: Some("Anna".into()),
-                        photo: None,
+                        ..DriverRef::named(3, "Anna Berg", "ANN")
                     }),
                 },
                 AnnouncementDto::QualifyingRunOver {
@@ -2069,7 +2109,7 @@ mod tests {
                 {"kind": "heat_over", "heat": 2},
                 {"kind": "false_start", "lane": 0, "aborted": true},
                 {"kind": "meeting_over", "winner": {"id": 3, "name": "Anna Berg",
-                    "short_name": "ANN", "spoken_name": "Anna", "photo": null}},
+                    "first_name": "Anna", "last_name": "Berg", "short_name": "ANN", "spoken_name": "Anna", "photo": null}},
                 {"kind": "qualifying_run_over", "lane": 1, "position": 3},
             ]})
         );

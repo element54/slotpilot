@@ -219,6 +219,7 @@ pub enum JournalChange {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protocol::DriverRef;
 
     #[test]
     fn entries_are_written_as_tagged_json() {
@@ -253,6 +254,35 @@ mod tests {
             r#"{"type":"penalty_revoked","heat":null,"id":2,"at_ms":1500,"by":{"name":"Anna"}}"#
         );
         assert_eq!(serde_json::from_str::<JournalEntry>(&json).unwrap(), entry);
+    }
+
+    #[test]
+    fn drivers_journaled_with_one_name_get_a_first_and_a_last_name() {
+        let old = |name: &str| {
+            serde_json::from_value::<LaneEntry>(serde_json::json!({
+                "driver": {"id": 7, "name": name, "short_name": "ABC",
+                           "spoken_name": null, "photo": null},
+                "car": null,
+            }))
+            .unwrap()
+            .driver
+            .unwrap()
+        };
+        let anna = old("Anna  Lena Berg");
+        assert_eq!(anna.name, "Anna Lena Berg");
+        assert_eq!(anna.first_name, "Anna Lena");
+        assert_eq!(anna.last_name.as_deref(), Some("Berg"));
+        assert_eq!(anna.spoken(), "Anna Lena");
+        assert_eq!(old("Bert").last_name, None);
+        // Journaled by this version, a first name of two words stays one.
+        let lena = DriverRef {
+            name: "Anna Lena".into(),
+            first_name: "Anna Lena".into(),
+            last_name: None,
+            ..anna
+        };
+        let json = serde_json::to_string(&lena).unwrap();
+        assert_eq!(serde_json::from_str::<DriverRef>(&json).unwrap(), lena);
     }
 
     #[test]

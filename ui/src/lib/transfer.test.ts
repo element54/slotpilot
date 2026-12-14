@@ -11,8 +11,8 @@ import {
 } from './transfer';
 
 describe('names that clash', () => {
-  it('ignores case and outer spaces', () => {
-    expect(sameName(' Anna Berg ', 'anna berg')).toBe(true);
+  it('ignores case and extra spaces', () => {
+    expect(sameName(' Anna  Berg ', 'anna berg')).toBe(true);
     expect(sameName('Anna', 'Anna B')).toBe(false);
   });
 });
@@ -62,23 +62,34 @@ describe('profile files', () => {
 describe('roster files', () => {
   const drivers = {
     format: 'slotpilot.drivers',
-    version: 1,
+    version: 2,
     drivers: [
-      { name: 'Anna', short_name: 'ANN' },
-      { name: 'Bert', short_name: 'BER' },
+      { first_name: 'Anna', last_name: 'Berg', short_name: 'ANN' },
+      { first_name: 'Bert', last_name: null, short_name: 'BER' },
+      { first_name: 'Cleo', short_name: 'CLE' },
     ],
   };
   const cars = { format: 'slotpilot.cars', version: 1, cars: [{ name: 'GT3' }] };
 
   it('are recognised by kind, format and version', () => {
-    expect(rosterNames('drivers', drivers)).toEqual(['Anna', 'Bert']);
+    expect(rosterNames('drivers', drivers)).toEqual(['Anna Berg', 'Bert', 'Cleo']);
     expect(rosterNames('cars', cars)).toEqual(['GT3']);
     expect(rosterNames('cars', drivers)).toBe(null);
     expect(rosterNames('drivers', cars)).toBe(null);
     expect(rosterNames('drivers', { ...drivers, format: 'slotpilot.roster', cars: [] })).toBe(null);
-    expect(rosterNames('drivers', { ...drivers, version: 2 })).toBe(null);
+    expect(rosterNames('drivers', { ...drivers, version: 3 })).toBe(null);
+    expect(rosterNames('cars', { ...cars, version: 2 })).toBe(null);
     expect(rosterNames('drivers', { ...drivers, drivers: 'x' })).toBe(null);
     expect(rosterNames('drivers', null)).toBe(null);
+  });
+
+  it('of drivers with one name each are still read', () => {
+    const old = {
+      format: 'slotpilot.drivers',
+      version: 1,
+      drivers: [{ name: ' Anna  Berg', short_name: 'ANN' }],
+    };
+    expect(rosterNames('drivers', old)).toEqual(['Anna Berg']);
   });
 
   it('clash where one of that name exists', () => {

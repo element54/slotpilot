@@ -28,12 +28,8 @@ pub fn podium(
                     .iter()
                     .find(|known| known.id == driver.id)
                     .cloned()
-                    .unwrap_or_else(|| DriverRef {
-                        id: driver.id,
-                        name: driver.name.clone(),
-                        short_name: driver.short_name.clone(),
-                        spoken_name: None,
-                        photo: None,
+                    .unwrap_or_else(|| {
+                        DriverRef::named(driver.id, &driver.name, &driver.short_name)
                     })
             }),
             team: entry.team.as_ref().map(|team| team.name.clone()),
@@ -130,11 +126,8 @@ mod tests {
     #[test]
     fn takes_the_drivers_with_their_photos_and_counts_lanes_from_zero() {
         let known = DriverRef {
-            id: 7,
-            name: "Jonas".into(),
-            short_name: "JON".into(),
-            spoken_name: None,
             photo: Some("/api/drivers/7/photo?v=1".into()),
+            ..DriverRef::named(7, "Jonas", "JON")
         };
         let podium = podium(
             PodiumRanking::Race,

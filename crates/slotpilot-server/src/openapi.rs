@@ -211,7 +211,7 @@ const FILE_SCHEMAS: &[(&str, &str)] = &[
     ),
     (
         "DriversFile",
-        include_str!("../../../schemas/slotpilot.drivers.v1.schema.json"),
+        include_str!("../../../schemas/slotpilot.drivers.v2.schema.json"),
     ),
     (
         "CarsFile",

@@ -372,17 +372,13 @@ mod tests {
         }
 
         fn add_driver(&self, name: &str) {
-            let input = DriverInput {
-                name: name.to_owned(),
-                short_name: name[..3].to_owned(),
-                spoken_name: None,
-            };
+            let input = DriverInput::named(name, &name[..3]);
             self.db.lock().unwrap().create_driver(&input).unwrap();
         }
 
         fn drivers(&self) -> Vec<String> {
             let drivers = self.db.lock().unwrap().drivers().unwrap();
-            drivers.into_iter().map(|d| d.name).collect()
+            drivers.into_iter().map(|d| d.name.full()).collect()
         }
     }
 

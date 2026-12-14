@@ -325,8 +325,18 @@ describe('Api', () => {
   it('manages drivers and cars', async () => {
     const { api, calls } = fakeApi(() => json(200, []));
     await api.drivers();
-    await api.createDriver({ name: 'Anna', short_name: 'ANN', spoken_name: null });
-    await api.updateDriver(2, { name: 'Anna', short_name: 'ANN', spoken_name: 'Anna' });
+    await api.createDriver({
+      first_name: 'Anna',
+      last_name: null,
+      short_name: 'ANN',
+      spoken_name: null,
+    });
+    await api.updateDriver(2, {
+      first_name: 'Anna',
+      last_name: 'Berg',
+      short_name: 'ANN',
+      spoken_name: 'Anna',
+    });
     await api.cars();
     const car = {
       name: 'BMW',

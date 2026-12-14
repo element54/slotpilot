@@ -8,6 +8,7 @@ import {
   type RaceCommand,
   type ServerMessage,
 } from './protocol';
+import { driverRef } from './testDrivers';
 
 describe('the generated message types', () => {
   type Schemas = components['schemas'];
@@ -47,7 +48,7 @@ const snapshot = {
       {
         name: null,
         color: '#3b82f6',
-        driver: { id: 7, name: 'Anna', short_name: 'ANN', spoken_name: null, photo: null },
+        driver: driverRef(7, 'Anna'),
         car: { id: 3, name: 'GT3' },
       },
     ],

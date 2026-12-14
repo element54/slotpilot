@@ -79,10 +79,14 @@ const MAX_ROSTER_BYTES: usize = 200 * 1024 * 1024;
 #[schema(as = Driver)]
 struct DriverDto {
     id: i64,
+    /// The name on one line: "First Last".
     name: String,
+    first_name: String,
+    #[schema(required = true)]
+    last_name: Option<String>,
     /// Three characters, e.g. for the timing tower.
     short_name: String,
-    /// How announcements say the name, if not as written.
+    /// What announcements call the driver, if not by the first name.
     #[schema(required = true)]
     spoken_name: Option<String>,
     /// Where the photo is served, versioned; `None` without a photo.
@@ -226,6 +230,8 @@ fn driver_dto(app: &App, driver: &Driver) -> DriverDto {
     DriverDto {
         id: shown.id,
         name: shown.name,
+        first_name: shown.first_name,
+        last_name: shown.last_name,
         short_name: shown.short_name,
         spoken_name: driver.spoken_name.clone(),
         photo: shown.photo,
@@ -1055,8 +1061,8 @@ struct ImportBody {
 // What the import takes, by kind, for the specification only.
 
 /// Drivers to import: the file and which clashing names to replace (each
-/// as in the file); other clashes are skipped. Names clash ignoring case
-/// and outer spaces.
+/// on one line, "First Last"); other clashes are skipped. Names clash
+/// ignoring case and extra spaces.
 #[derive(ToSchema)]
 #[allow(dead_code)]
 struct DriversImport {
@@ -1067,7 +1073,7 @@ struct DriversImport {
 
 /// Cars to import: the file and which clashing names to replace (each as
 /// in the file); other clashes are skipped. Names clash ignoring case and
-/// outer spaces.
+/// extra spaces.
 #[derive(ToSchema)]
 #[allow(dead_code)]
 struct CarsImport {
@@ -1159,7 +1165,9 @@ async fn export_drivers_csv(state: State<RosterState>, headers: HeaderMap) -> Ap
 /// Import drivers
 ///
 /// Adds the drivers of a `slotpilot.drivers` file; a name that exists
-/// already is replaced if listed in `replace`, else skipped.
+/// already is replaced if listed in `replace`, else skipped. A file of
+/// version 1, with one `name` per driver, is taken too: the last of
+/// several words becomes the last name.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -1358,7 +1366,7 @@ mod tests {
         let schema = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
         let list = |name: &str| json!({"type": "array", "items": schema(name)});
         let f = fixture();
-        let driver = json!({"name": "Anna Berg", "short_name": "BER"});
+        let driver = json!({"first_name": "Anna", "last_name": "Berg", "short_name": "BER"});
         assert_matches(schema("DriverInput"), &driver);
         let reply = f.call(Method::POST, "/api/drivers", Some(driver)).await;
         assert_matches(schema("Driver"), &reply.json());
@@ -1410,13 +1418,14 @@ mod tests {
             .call(
                 Method::POST,
                 "/api/drivers",
-                Some(json!({"name": "Anna Berg", "short_name": "ber"})),
+                Some(json!({"first_name": "Anna", "last_name": "Berg", "short_name": "ber"})),
             )
             .await;
         assert_eq!(reply.status, StatusCode::CREATED);
         assert_eq!(
             reply.json(),
-            json!({"id": 1, "name": "Anna Berg", "short_name": "BER",
+            json!({"id": 1, "name": "Anna Berg", "first_name": "Anna", "last_name": "Berg",
+                   "short_name": "BER",
                    "spoken_name": null, "photo": null})
         );
 
@@ -1424,7 +1433,7 @@ mod tests {
             .call(
                 Method::PUT,
                 "/api/drivers/1",
-                Some(json!({"name": "Anna Berg", "short_name": "ANN", "spoken_name": "Anna"})),
+                Some(json!({"first_name": "Anna", "last_name": "Berg", "short_name": "ANN", "spoken_name": "Anna"})),
             )
             .await;
         assert_eq!(reply.json()["short_name"], "ANN");
@@ -1447,7 +1456,7 @@ mod tests {
             .call(
                 Method::POST,
                 "/api/drivers",
-                Some(json!({"name": " ", "short_name": "ABC"})),
+                Some(json!({"first_name": " ", "short_name": "ABC"})),
             )
             .await;
         assert_eq!(reply.status, StatusCode::BAD_REQUEST);
@@ -1456,7 +1465,7 @@ mod tests {
             .call(
                 Method::POST,
                 "/api/drivers",
-                Some(json!({"name": "Anna", "short_name": "AB"})),
+                Some(json!({"first_name": "Anna", "short_name": "AB"})),
             )
             .await;
         assert_eq!(reply.json(), json!({"error": "invalid_short_name"}));
@@ -1485,7 +1494,7 @@ mod tests {
             .call(
                 Method::POST,
                 "/api/drivers",
-                Some(json!({"name": "Anna", "short_name": "ANN"})),
+                Some(json!({"first_name": "Anna", "short_name": "ANN"})),
             )
             .await
             .json()["id"]
@@ -1614,7 +1623,7 @@ mod tests {
         f.call(
             Method::POST,
             "/api/drivers",
-            Some(json!({"name": "Anna", "short_name": "ANN"})),
+            Some(json!({"first_name": "Anna", "short_name": "ANN"})),
         )
         .await;
 
@@ -1675,7 +1684,7 @@ mod tests {
         f.call(
             Method::POST,
             "/api/drivers",
-            Some(json!({"name": "Anna", "short_name": "ANN"})),
+            Some(json!({"first_name": "Anna", "short_name": "ANN"})),
         )
         .await;
         let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script><circle r="4"/></svg>"#;
@@ -1724,7 +1733,7 @@ mod tests {
         f.call(
             Method::POST,
             "/api/drivers",
-            Some(json!({"name": "Anna", "short_name": "ANN"})),
+            Some(json!({"first_name": "Anna", "short_name": "ANN"})),
         )
         .await;
         let put =
@@ -1755,7 +1764,7 @@ mod tests {
             .send(Method::GET, "/api/drivers", false, "", Vec::new())
             .await;
         assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
-        let body = json!({"name": "Anna", "short_name": "ANN"})
+        let body = json!({"first_name": "Anna", "short_name": "ANN"})
             .to_string()
             .into_bytes();
         let reply = f
@@ -1798,7 +1807,7 @@ mod tests {
         f.call(
             Method::POST,
             "/api/drivers",
-            Some(json!({"name": "Anna", "short_name": "ANN"})),
+            Some(json!({"first_name": "Anna", "short_name": "ANN"})),
         )
         .await;
         f.app
@@ -1811,7 +1820,7 @@ mod tests {
         f.call(
             Method::PUT,
             "/api/drivers/1",
-            Some(json!({"name": "Anna Berg", "short_name": "BER"})),
+            Some(json!({"first_name": "Anna", "last_name": "Berg", "short_name": "BER"})),
         )
         .await;
         assert!(updates.try_recv().is_ok());
@@ -1828,7 +1837,7 @@ mod tests {
         f.call(
             Method::POST,
             "/api/drivers",
-            Some(json!({"name": "Anna Berg", "short_name": "ber"})),
+            Some(json!({"first_name": "Anna", "last_name": "Berg", "short_name": "ber"})),
         )
         .await;
         f.send(
@@ -1858,7 +1867,9 @@ mod tests {
         assert_eq!(reply.status, StatusCode::OK);
         let drivers_file = reply.json();
         assert_eq!(drivers_file["format"], "slotpilot.drivers");
-        assert_eq!(drivers_file["drivers"][0]["name"], "Anna Berg");
+        assert_eq!(drivers_file["version"], 2);
+        assert_eq!(drivers_file["drivers"][0]["first_name"], "Anna");
+        assert_eq!(drivers_file["drivers"][0]["last_name"], "Berg");
         assert_eq!(drivers_file["drivers"][0]["photo"]["type"], "image/png");
         assert_eq!(drivers_file.get("cars"), None);
 
@@ -1875,7 +1886,10 @@ mod tests {
             Some("text/csv; charset=utf-8")
         );
         let csv = String::from_utf8(reply.bytes).unwrap();
-        assert_eq!(csv, "name,short_name,spoken_name\r\nAnna Berg,BER,\r\n");
+        assert_eq!(
+            csv,
+            "first_name,last_name,short_name,spoken_name\r\nAnna,Berg,BER,\r\n"
+        );
         let reply = f.call(Method::GET, "/api/cars/export.csv", None).await;
         let csv = String::from_utf8(reply.bytes).unwrap();
         assert_eq!(csv, "name,maker,model,scale,class\r\nGT3,X,,32,\r\n");
@@ -1912,11 +1926,11 @@ mod tests {
     #[tokio::test]
     async fn an_import_refuses_a_file_of_the_other_kind() {
         let f = fixture();
-        let drivers = json!({"format": "slotpilot.drivers", "version": 1,
-            "drivers": [{"name": "Anna", "short_name": "ANN"}]});
+        let drivers = json!({"format": "slotpilot.drivers", "version": 2,
+            "drivers": [{"first_name": "Anna", "short_name": "ANN"}]});
         let cars = json!({"format": "slotpilot.cars", "version": 1, "cars": [{"name": "GT3"}]});
         let both = json!({"format": "slotpilot.roster", "version": 1,
-            "drivers": [{"name": "Anna", "short_name": "ANN"}], "cars": [{"name": "GT3"}]});
+            "drivers": [{"first_name": "Anna", "short_name": "ANN"}], "cars": [{"name": "GT3"}]});
         for (path, file) in [
             ("/api/drivers/import", &cars),
             ("/api/cars/import", &drivers),
@@ -1941,22 +1955,24 @@ mod tests {
         f.call(
             Method::POST,
             "/api/drivers",
-            Some(json!({"name": "Anna", "short_name": "ANN"})),
+            Some(json!({"first_name": "Anna", "short_name": "ANN"})),
         )
         .await;
         f.call(
             Method::POST,
             "/api/drivers",
-            Some(json!({"name": "Bert", "short_name": "BER"})),
+            Some(json!({"first_name": "Bert", "short_name": "BER"})),
         )
         .await;
         f.call(Method::POST, "/api/cars", Some(json!({"name": "GT3"})))
             .await;
+        // A file of an earlier version, with one name per driver.
         let drivers = json!({
             "format": "slotpilot.drivers", "version": 1,
             "drivers": [
                 {"name": "anna", "short_name": "ANA"},
                 {"name": "Bert", "short_name": "BEE"},
+                {"name": "Cleo Berg", "short_name": "CLE"},
             ],
         });
         let body = json!({"file": drivers, "replace": ["Anna"]});
@@ -1965,11 +1981,13 @@ mod tests {
             .await;
         assert_eq!(
             reply.json(),
-            json!({"created": 0, "replaced": 1, "skipped": 1})
+            json!({"created": 1, "replaced": 1, "skipped": 1})
         );
         let list = f.call(Method::GET, "/api/drivers", None).await.json();
         assert_eq!(list[0]["short_name"], "ANA");
         assert_eq!(list[1]["short_name"], "BER");
+        assert_eq!(list[2]["first_name"], "Cleo");
+        assert_eq!(list[2]["last_name"], "Berg");
 
         let cars = json!({"format": "slotpilot.cars", "version": 1,
             "cars": [{"name": "GT3", "class": "GT"}]});
@@ -1992,8 +2010,8 @@ mod tests {
     async fn broken_files_change_nothing() {
         let f = fixture();
         let drivers = json!({
-            "format": "slotpilot.drivers", "version": 1,
-            "drivers": [{"name": "Anna", "short_name": "ANN"}, {"name": "", "short_name": "BBB"}],
+            "format": "slotpilot.drivers", "version": 2,
+            "drivers": [{"first_name": "Anna", "short_name": "ANN"}, {"first_name": "", "short_name": "BBB"}],
         });
         let cars = json!({"format": "slotpilot.cars", "version": 1,
             "cars": [{"name": "GT3"}, {"name": "X", "scale": "1:32"}]});

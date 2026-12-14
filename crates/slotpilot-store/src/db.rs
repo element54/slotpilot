@@ -8,6 +8,8 @@ use std::time::Duration;
 
 use rusqlite::Connection;
 
+use crate::drivers::DriverName;
+
 /// The SQLite database in the data folder (`slotpilot.db`).
 pub struct Database {
     conn: Connection,
@@ -143,10 +145,31 @@ CREATE TABLE device_keys_pending (
 ) STRICT;
 ";
 
-/// Schema changes in order, one SQL batch each, the first making the
-/// tables. Each is applied once and counted in `PRAGMA user_version`. Only
-/// ever append to this list.
-const MIGRATIONS: &[&str] = &[SCHEMA, TRACK_DEVICE_PINS, COMMAND_LOG];
+/// One change of the schema: an SQL batch, and what SQL cannot say about
+/// the rows there are, run after it.
+struct Migration {
+    sql: &'static str,
+    rows: Option<fn(&Connection) -> rusqlite::Result<()>>,
+}
+
+impl Migration {
+    const fn sql(sql: &'static str) -> Self {
+        Migration { sql, rows: None }
+    }
+}
+
+/// Schema changes in order, the first making the tables. Each is applied
+/// once and counted in `PRAGMA user_version`. Only ever append to this
+/// list.
+const MIGRATIONS: &[Migration] = &[
+    Migration::sql(SCHEMA),
+    Migration::sql(TRACK_DEVICE_PINS),
+    Migration::sql(COMMAND_LOG),
+    Migration {
+        sql: DRIVER_NAMES,
+        rows: Some(split_driver_names),
+    },
+];
 
 /// Which device each device of a track profile connected to last.
 const TRACK_DEVICE_PINS: &str = "
@@ -167,6 +190,28 @@ CREATE TABLE command_log (
 ) STRICT;
 CREATE INDEX command_log_at ON command_log (at);
 ";
+
+/// A driver's name in two parts, the last name being optional.
+const DRIVER_NAMES: &str = "
+ALTER TABLE drivers RENAME COLUMN name TO first_name;
+ALTER TABLE drivers ADD COLUMN last_name TEXT;
+";
+
+/// Splits the names that were one text.
+fn split_driver_names(conn: &Connection) -> rusqlite::Result<()> {
+    let names: Vec<(i64, String)> = conn
+        .prepare("SELECT id, first_name FROM drivers")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    for (id, name) in names {
+        let name = DriverName::split(&name);
+        conn.execute(
+            "UPDATE drivers SET first_name = ?2, last_name = ?3 WHERE id = ?1",
+            rusqlite::params![id, name.first, name.last],
+        )?;
+    }
+    Ok(())
+}
 
 /// How long to wait for another process (e.g. the command line next to the
 /// running service) that holds a lock.
@@ -202,7 +247,10 @@ impl Database {
             return Err(DbError::TooNew { version });
         }
         for migration in &MIGRATIONS[version..] {
-            tx.execute_batch(migration)?;
+            tx.execute_batch(migration.sql)?;
+            if let Some(rows) = migration.rows {
+                rows(&tx)?;
+            }
         }
         tx.pragma_update(None, "user_version", MIGRATIONS.len() as i64)?;
         tx.commit()?;
@@ -255,9 +303,77 @@ impl From<rusqlite::Error> for DbError {
     }
 }
 
+/// A database file as the version before the first and last names wrote it
+/// (`user_version` 3), with `fill` run on it, for tests.
+#[cfg(test)]
+pub(crate) fn write_version_3(path: &Path, fill: &str) {
+    let conn = Connection::open(path).unwrap();
+    for migration in &MIGRATIONS[..3] {
+        conn.execute_batch(migration.sql).unwrap();
+    }
+    conn.pragma_update(None, "user_version", 3).unwrap();
+    conn.execute_batch(fill).unwrap();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::drivers::DriverId;
+    use crate::{LaneAssignment, TeamId};
+
+    #[test]
+    fn names_of_one_text_become_first_and_last_names() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join(FILE_NAME);
+        write_version_3(
+            &path,
+            "INSERT INTO drivers (id, name, short_name, spoken_name) VALUES
+                (1, 'Anna Schmidt', 'SMI', 'Anna Schmitt'),
+                (2, 'Bert', 'BER', NULL),
+                (4, 'Jan  Peter van der Berg', 'JPB', NULL);
+             INSERT INTO teams (id, name, short_name, spoken_name)
+                VALUES (1, 'Team Blue Sky', 'TBS', NULL);
+             INSERT INTO team_members VALUES (1, 0, 4), (1, 1, 1);
+             INSERT INTO lane_assignments (lane, driver_id) VALUES (0, 1);
+             INSERT INTO lane_drivers VALUES (0, 0, 2);
+             INSERT INTO settings (key, value) VALUES ('x', '1');",
+        );
+        // Opened twice: the names are split only once.
+        drop(Database::open(&path).unwrap());
+        let db = Database::open(&path).unwrap();
+        assert_eq!(db.schema_version().unwrap(), MIGRATIONS.len() as i64);
+        let drivers: Vec<_> = db
+            .drivers()
+            .unwrap()
+            .into_iter()
+            .map(|d| (d.id.0, d.name.first, d.name.last, d.short_name))
+            .collect();
+        let row = |id, first: &str, last: Option<&str>, short: &str| {
+            let last = last.map(str::to_owned);
+            (id, first.to_owned(), last, short.to_owned())
+        };
+        assert_eq!(
+            drivers,
+            [
+                row(1, "Anna", Some("Schmidt"), "SMI"),
+                row(2, "Bert", None, "BER"),
+                row(4, "Jan Peter van der", Some("Berg"), "JPB"),
+            ]
+        );
+        let anna = db.driver(DriverId(1)).unwrap().unwrap();
+        assert_eq!(anna.spoken_name.as_deref(), Some("Anna Schmitt"));
+        let team = db.team(TeamId(1)).unwrap().unwrap();
+        assert_eq!(team.name, "Team Blue Sky", "teams keep one name");
+        assert_eq!(team.members, [DriverId(4), DriverId(1)]);
+        assert_eq!(
+            db.lane_assignments().unwrap()[0],
+            LaneAssignment {
+                driver: Some(DriverId(1)),
+                co_drivers: vec![DriverId(2)],
+                ..LaneAssignment::default()
+            }
+        );
+    }
 
     #[test]
     fn a_new_database_gets_every_migration() {

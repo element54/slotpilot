@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { announcementText } from './announcements';
 import { translate } from './i18n';
+import { driverRef } from './testDrivers';
 
 const names = ['Anna', 'Max'];
 const name = (lane: number) => names[lane] ?? `Lane ${lane + 1}`;
@@ -87,7 +88,7 @@ describe('announcementText', () => {
   });
 
   it('announces the heats of a race in heats and the overall winner', () => {
-    const anna = { id: 3, name: 'Anna Berg', short_name: 'ANN', spoken_name: 'Anna', photo: null };
+    const anna = driverRef(3, 'Anna Berg');
     expect(de({ kind: 'heat_over', heat: 2 })).toBe('Lauf 2 beendet');
     expect(de({ kind: 'meeting_over', winner: anna })).toBe('Rennen beendet. Sieger: Anna Berg');
     expect(de({ kind: 'meeting_over', winner: null })).toBe('Rennen beendet');

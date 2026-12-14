@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Entrant, Heat, Meeting, Podium, Snapshot } from '../protocol';
 import { nextSeats, ownDrivers, resultScreen, roundSoFar, rowsShown, sideRows } from './heatScreen';
+import { driverRef } from '../testDrivers';
 
 const entrant = (id: number, team: string | null = null): Entrant => ({
-  driver: { id, name: `Driver ${id}`, short_name: `D${id}`, spoken_name: null, photo: null },
+  driver: driverRef(id, `Driver ${id}`),
   car: null,
   team: team === null ? null : { id: null, name: team, short_name: 'TEA', spoken_name: null },
   drivers: [],

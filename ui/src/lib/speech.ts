@@ -7,6 +7,7 @@
 import { changeIn } from './teams';
 import { announcementText } from './announcements';
 import type { Language, MessageKey, Params } from './i18n';
+import { spokenDriver } from './lanes';
 import type { Announcement, SessionKind, SpeechOutput } from './protocol';
 import { speedOf } from './timing';
 
@@ -118,25 +119,25 @@ export function spokenText(
   if (event.kind === 'driver_change_due') {
     return t('announce.driver_change_due', {
       team: event.team.spoken_name ?? event.team.name,
-      name: event.driver.spoken_name ?? event.driver.name,
+      name: spokenDriver(event.driver),
     });
   }
   if (event.kind === 'driver_change_rule') {
     return t(`announce.change_rule.${event.rule}`, {
       name: name(event.lane),
-      driver: event.driver ? (event.driver.spoken_name ?? event.driver.name) : '',
+      driver: event.driver ? spokenDriver(event.driver) : '',
     });
   }
   if (event.kind === 'driver_change_soon') {
     return t('announce.driver_change_soon', {
       team: event.team.spoken_name ?? event.team.name,
       time: changeIn(event.in_s, t),
-      name: event.driver.spoken_name ?? event.driver.name,
+      name: spokenDriver(event.driver),
     });
   }
   if (event.kind === 'driver_change') {
     return t('announce.driver_change', {
-      name: event.driver.spoken_name ?? event.driver.name,
+      name: spokenDriver(event.driver),
     });
   }
   if (event.kind === 'pit_stop') {
@@ -155,7 +156,7 @@ export function spokenText(
     return t('speech.top_speed', { name: name(event.lane), speed: number });
   }
   if (event.kind === 'meeting_over' && event.winner !== null) {
-    const winner = event.winner.spoken_name ?? event.winner.name;
+    const winner = spokenDriver(event.winner);
     return t('announce.race_over_winner', { name: winner });
   }
   return announcementText(event, name, t, time, session);

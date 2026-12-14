@@ -2064,11 +2064,7 @@ pub(crate) mod tests {
     }
 
     fn add_driver(app: &App, name: &str) -> i64 {
-        let input = DriverInput {
-            name: name.into(),
-            short_name: name[..3].into(),
-            spoken_name: None,
-        };
+        let input = DriverInput::named(name, &name[..3]);
         app.roster().db().create_driver(&input).unwrap().id.0
     }
 
@@ -2925,7 +2921,10 @@ pub(crate) mod tests {
 
     fn driver_names(db: &Mutex<Database>) -> Vec<String> {
         let drivers = db.lock().unwrap().drivers().unwrap();
-        drivers.into_iter().map(|driver| driver.name).collect()
+        drivers
+            .into_iter()
+            .map(|driver| driver.name.full())
+            .collect()
     }
 
     fn stage(folder: &TempDir, zip: Vec<u8>) -> StagedRestore {
@@ -3720,14 +3719,7 @@ pub(crate) mod tests {
         // Renamed and deleted drivers show up at the next refresh.
         app.roster()
             .db()
-            .update_driver(
-                DriverId(anna),
-                &DriverInput {
-                    name: "Anna Berg".into(),
-                    short_name: "BER".into(),
-                    spoken_name: None,
-                },
-            )
+            .update_driver(DriverId(anna), &DriverInput::named("Anna Berg", "BER"))
             .unwrap();
         app.roster()
             .db()

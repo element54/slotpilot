@@ -3,9 +3,14 @@
 // crates/slotpilot-store/src/roster_file.rs and profile_api.rs.
 
 /** Whether two names count as the same driver, car or profile: ignoring
- * case and outer spaces. */
+ * case and extra spaces. */
 export function sameName(a: string, b: string): boolean {
-  return a.trim().toLowerCase() === b.trim().toLowerCase();
+  return nameKey(a) === nameKey(b);
+}
+
+/** The key two names clash on. */
+function nameKey(name: string): string {
+  return name.trim().split(/\s+/).join(' ').toLowerCase();
 }
 
 /** The id a profile file is imported under: its file name without
@@ -47,13 +52,24 @@ export function planProfileImport(
  * file format of its own (`slotpilot.drivers`, `slotpilot.cars`). */
 export type RosterKind = 'drivers' | 'cars';
 
-/** The names in `file`, if it is a file of `kind` this version reads; the
- * service checks the rest. */
+/** The versions this version reads: drivers files had one `name` per
+ * driver in version 1. */
+const READ_VERSIONS: Record<RosterKind, readonly unknown[]> = { drivers: [1, 2], cars: [1] };
+
+/** The names in `file` on one line, if it is a file of `kind` this version
+ * reads; the service checks the rest. */
 export function rosterNames(kind: RosterKind, file: unknown): string[] | null {
   if (typeof file !== 'object' || file === null) return null;
   const { format, version, [kind]: items } = file as Record<string, unknown>;
-  if (format !== `slotpilot.${kind}` || version !== 1 || !Array.isArray(items)) return null;
-  return items.map((item) => String((item as { name?: unknown } | null)?.name ?? ''));
+  if (format !== `slotpilot.${kind}` || !READ_VERSIONS[kind].includes(version)) return null;
+  if (!Array.isArray(items)) return null;
+  const parts = kind === 'drivers' && version !== 1 ? ['first_name', 'last_name'] : ['name'];
+  return items.map((item: Record<string, unknown> | null) =>
+    parts
+      .flatMap((part) => String(item?.[part] ?? '').split(/\s+/))
+      .filter(Boolean)
+      .join(' '),
+  );
 }
 
 /** A driver or car in the file whose name exists already. */
@@ -70,7 +86,7 @@ export type ClashChoice = 'skip' | 'replace';
 export function rosterClashes(names: string[], known: { name: string }[]): Clash[] {
   const clashes: Clash[] = [];
   for (const name of names) {
-    const key = name.trim().toLowerCase();
+    const key = nameKey(name);
     if (known.some((other) => sameName(other.name, name)) && !clashes.some((c) => c.key === key))
       clashes.push({ key, name });
   }

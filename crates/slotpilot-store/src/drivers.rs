@@ -5,21 +5,67 @@ use serde::Deserialize;
 
 use crate::db::{Database, DbError};
 use crate::photos::Photos;
-use crate::record::{Invalid, RecordError, optional_text, required_name, short_name};
+use crate::record::{Invalid, RecordError, optional_text, short_name};
 
 /// A driver's id, assigned by the database. Ids of deleted drivers are not
 /// reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DriverId(pub i64);
 
+/// A driver's name: a first name and maybe a last name, each without outer
+/// spaces and with single spaces between words.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DriverName {
+    pub first: String,
+    pub last: Option<String>,
+}
+
+impl DriverName {
+    pub fn new(first: &str, last: Option<&str>) -> Self {
+        DriverName {
+            first: single_spaced(first),
+            last: last.map(single_spaced).filter(|last| !last.is_empty()),
+        }
+    }
+
+    /// The name out of one text, as earlier versions kept it: the last of
+    /// several words is the last name, a single word the first name.
+    pub fn split(name: &str) -> Self {
+        let words: Vec<&str> = name.split_whitespace().collect();
+        match words.as_slice() {
+            [first @ .., last] if !first.is_empty() => DriverName {
+                first: first.join(" "),
+                last: Some((*last).to_owned()),
+            },
+            words => DriverName {
+                first: words.join(" "),
+                last: None,
+            },
+        }
+    }
+
+    /// The name on one line: "First Last".
+    pub fn full(&self) -> String {
+        match &self.last {
+            Some(last) => format!("{} {last}", self.first),
+            None => self.first.clone(),
+        }
+    }
+}
+
+/// `text` without outer spaces, its words one space apart.
+fn single_spaced(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// A saved driver. The photo is a file kept by [`Photos`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Driver {
     pub id: DriverId,
-    pub name: String,
+    pub name: DriverName,
     /// 3 characters, uppercase, for narrow displays like a timing tower.
     pub short_name: String,
-    /// How speech output pronounces the name, if not like `name`.
+    /// What announcements call the driver, if not by the first name.
     pub spoken_name: Option<String>,
 }
 
@@ -29,17 +75,20 @@ pub struct Driver {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct DriverInput {
-    /// Not empty; trimmed.
-    pub name: String,
+    /// Not empty; trimmed, with single spaces between words.
+    pub first_name: String,
+    /// Trimmed like the first name; empty counts as none.
+    #[serde(default)]
+    pub last_name: Option<String>,
     /// Exactly 3 characters, without spaces; saved in capitals.
     pub short_name: String,
-    /// How announcements say the name, if not as written.
+    /// What announcements call the driver, if not by the first name.
     #[serde(default)]
     pub spoken_name: Option<String>,
 }
 
-/// A short name to offer for `name`: the first 3 letters or digits of the
-/// last word, uppercased, as in "Max Verstappen" → "VER". If the last word
+/// A short name to offer for `name` ("First Last"): the first 3 letters or
+/// digits of the last word, uppercased, as in "Max Verstappen" → "VER". If the last word
 /// is too short, the letters of the whole name are used. `None` if the
 /// name has fewer than 3 letters and digits.
 #[cfg(test)]
@@ -61,10 +110,32 @@ fn suggest_short_name(name: &str) -> Option<String> {
 }
 
 impl DriverInput {
+    /// A driver named `name` on one line, split as [`DriverName::split`]
+    /// does.
+    pub fn named(name: &str, short_name: &str) -> Self {
+        let name = DriverName::split(name);
+        DriverInput {
+            first_name: name.first,
+            last_name: name.last,
+            short_name: short_name.to_owned(),
+            spoken_name: None,
+        }
+    }
+
+    /// The first and last name as they are saved.
+    pub(crate) fn name(&self) -> DriverName {
+        DriverName::new(&self.first_name, self.last_name.as_deref())
+    }
+
     /// The input as it is saved, or the first rule it breaks.
     pub(crate) fn checked(&self) -> Result<DriverInput, Invalid> {
+        let name = self.name();
+        if name.first.is_empty() {
+            return Err(Invalid::EmptyName);
+        }
         Ok(DriverInput {
-            name: required_name(&self.name)?,
+            first_name: name.first,
+            last_name: name.last,
             short_name: short_name(&self.short_name)?,
             spoken_name: optional_text(self.spoken_name.as_deref()),
         })
@@ -73,21 +144,24 @@ impl DriverInput {
     fn with_id(self, id: DriverId) -> Driver {
         Driver {
             id,
-            name: self.name,
+            name: self.name(),
             short_name: self.short_name,
             spoken_name: self.spoken_name,
         }
     }
 }
 
-const COLUMNS: &str = "id, name, short_name, spoken_name";
+const COLUMNS: &str = "id, first_name, last_name, short_name, spoken_name";
 
 fn from_row(row: &Row<'_>) -> rusqlite::Result<Driver> {
     Ok(Driver {
         id: DriverId(row.get(0)?),
-        name: row.get(1)?,
-        short_name: row.get(2)?,
-        spoken_name: row.get(3)?,
+        name: DriverName {
+            first: row.get(1)?,
+            last: row.get(2)?,
+        },
+        short_name: row.get(3)?,
+        spoken_name: row.get(4)?,
     })
 }
 
@@ -95,8 +169,14 @@ impl Database {
     pub fn create_driver(&self, input: &DriverInput) -> Result<Driver, RecordError> {
         let input = input.checked()?;
         self.conn().execute(
-            "INSERT INTO drivers (name, short_name, spoken_name) VALUES (?1, ?2, ?3)",
-            params![input.name, input.short_name, input.spoken_name],
+            "INSERT INTO drivers (first_name, last_name, short_name, spoken_name)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![
+                input.first_name,
+                input.last_name,
+                input.short_name,
+                input.spoken_name
+            ],
         )?;
         Ok(input.with_id(DriverId(self.conn().last_insert_rowid())))
     }
@@ -112,7 +192,7 @@ impl Database {
             .optional()?)
     }
 
-    /// All drivers, sorted by name, ignoring case.
+    /// All drivers, sorted by first and then last name, ignoring case.
     pub fn drivers(&self) -> Result<Vec<Driver>, DbError> {
         let mut statement = self
             .conn()
@@ -120,15 +200,30 @@ impl Database {
         let mut drivers = statement
             .query_map([], from_row)?
             .collect::<Result<Vec<_>, _>>()?;
-        drivers.sort_by_cached_key(|driver| (driver.name.to_lowercase(), driver.id));
+        drivers.sort_by_cached_key(|driver| {
+            let last = driver.name.last.as_deref().unwrap_or_default();
+            (
+                driver.name.first.to_lowercase(),
+                last.to_lowercase(),
+                driver.id,
+            )
+        });
         Ok(drivers)
     }
 
     pub fn update_driver(&self, id: DriverId, input: &DriverInput) -> Result<Driver, RecordError> {
         let input = input.checked()?;
         let changed = self.conn().execute(
-            "UPDATE drivers SET name = ?2, short_name = ?3, spoken_name = ?4 WHERE id = ?1",
-            params![id.0, input.name, input.short_name, input.spoken_name],
+            "UPDATE drivers
+             SET first_name = ?2, last_name = ?3, short_name = ?4, spoken_name = ?5
+             WHERE id = ?1",
+            params![
+                id.0,
+                input.first_name,
+                input.last_name,
+                input.short_name,
+                input.spoken_name
+            ],
         )?;
         if changed == 0 {
             return Err(RecordError::NotFound);
@@ -154,11 +249,31 @@ mod tests {
     use super::*;
 
     fn input(name: &str, short_name: &str) -> DriverInput {
-        DriverInput {
-            name: name.to_owned(),
-            short_name: short_name.to_owned(),
-            spoken_name: None,
-        }
+        DriverInput::named(name, short_name)
+    }
+
+    #[test]
+    fn one_text_splits_before_its_last_word() {
+        let split = |text: &str| {
+            let name = DriverName::split(text);
+            (name.first, name.last)
+        };
+        let name = |first: &str, last: Option<&str>| (first.to_owned(), last.map(str::to_owned));
+        assert_eq!(split("Anna Schmidt"), name("Anna", Some("Schmidt")));
+        assert_eq!(split("Anna"), name("Anna", None));
+        assert_eq!(
+            split("  Jan  Peter\tvan der   Berg "),
+            name("Jan Peter van der", Some("Berg"))
+        );
+        assert_eq!(split("Jörg\u{a0}Öztürk"), name("Jörg", Some("Öztürk")));
+        assert_eq!(split("  "), name("", None));
+    }
+
+    #[test]
+    fn a_name_on_one_line_has_both_parts() {
+        assert_eq!(DriverName::split(" Anna   Schmidt ").full(), "Anna Schmidt");
+        assert_eq!(DriverName::new("Anna", Some(" ")).full(), "Anna");
+        assert_eq!(DriverName::new("Anna  Lena", None).full(), "Anna Lena");
     }
 
     fn invalid(result: Result<Driver, RecordError>) -> Invalid {
@@ -173,12 +288,13 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         let created = db
             .create_driver(&DriverInput {
-                name: "Anna Schmidt".to_owned(),
+                first_name: "Anna".to_owned(),
+                last_name: Some("Schmidt".to_owned()),
                 short_name: "SMI".to_owned(),
                 spoken_name: Some("Anna Schmitt".to_owned()),
             })
             .unwrap();
-        assert_eq!(created.name, "Anna Schmidt");
+        assert_eq!(created.name, DriverName::new("Anna", Some("Schmidt")));
         assert_eq!(created.short_name, "SMI");
         assert_eq!(created.spoken_name.as_deref(), Some("Anna Schmitt"));
         assert_eq!(db.driver(created.id).unwrap(), Some(created));
@@ -189,19 +305,31 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         let driver = db
             .create_driver(&DriverInput {
-                name: "  Jörg Öztürk ".to_owned(),
+                first_name: "  Jörg   Uwe ".to_owned(),
+                last_name: Some(" von  Öztürk ".to_owned()),
                 short_name: " öz1 ".to_owned(),
                 spoken_name: Some("   ".to_owned()),
             })
             .unwrap();
-        assert_eq!(driver.name, "Jörg Öztürk");
+        assert_eq!(driver.name.first, "Jörg Uwe");
+        assert_eq!(driver.name.last.as_deref(), Some("von Öztürk"));
         assert_eq!(driver.short_name, "ÖZ1");
         assert_eq!(driver.spoken_name, None);
     }
 
     #[test]
-    fn a_driver_needs_a_name() {
+    fn a_driver_needs_a_first_name_but_no_last_name() {
         let db = Database::open_in_memory().unwrap();
+        let only_last = DriverInput {
+            last_name: Some("Berg".to_owned()),
+            ..input(" ", "BER")
+        };
+        assert_eq!(invalid(db.create_driver(&only_last)), Invalid::EmptyName);
+        let only_first = DriverInput {
+            last_name: Some("  ".to_owned()),
+            ..input("Anna", "ANN")
+        };
+        assert_eq!(db.create_driver(&only_first).unwrap().name.last, None);
         assert_eq!(
             invalid(db.create_driver(&input("  ", "ABC"))),
             Invalid::EmptyName
@@ -232,13 +360,24 @@ mod tests {
     }
 
     #[test]
-    fn drivers_are_listed_by_name_ignoring_case() {
+    fn drivers_are_listed_by_first_then_last_name_ignoring_case() {
         let db = Database::open_in_memory().unwrap();
-        for (name, short) in [("zoe", "ZOE"), ("Bea", "BEA"), ("anton", "ANT")] {
+        for (name, short) in [
+            ("zoe", "ZOE"),
+            ("Max Mustermann", "MUS"),
+            ("max berg", "BER"),
+            ("Max", "MAX"),
+            ("anton", "ANT"),
+        ] {
             db.create_driver(&input(name, short)).unwrap();
         }
-        let names: Vec<_> = db.drivers().unwrap().into_iter().map(|d| d.name).collect();
-        assert_eq!(names, ["anton", "Bea", "zoe"]);
+        let names: Vec<_> = db
+            .drivers()
+            .unwrap()
+            .into_iter()
+            .map(|driver| driver.name.full())
+            .collect();
+        assert_eq!(names, ["anton", "Max", "max berg", "Max Mustermann", "zoe"]);
     }
 
     #[test]
@@ -254,7 +393,7 @@ mod tests {
             updated,
             Driver {
                 id: driver.id,
-                name: "Anna Berg".to_owned(),
+                name: DriverName::new("Anna", Some("Berg")),
                 short_name: "BER".to_owned(),
                 spoken_name: None,
             }

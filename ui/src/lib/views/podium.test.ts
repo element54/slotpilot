@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DriverRef, Lane, Podium, PodiumEntry } from '../protocol';
+import type { Lane, Podium, PodiumEntry } from '../protocol';
 import {
   averageLapMs,
   fastestEntry,
@@ -9,14 +9,9 @@ import {
   podiumLayout,
   podiumSteps,
 } from './podium';
+import { driverRef } from '../testDrivers';
 
-const driver = (id: number, name: string): DriverRef => ({
-  id,
-  name,
-  short_name: name.slice(0, 3).toUpperCase(),
-  spoken_name: null,
-  photo: null,
-});
+const driver = driverRef;
 
 const entry = (position: number, more: Partial<PodiumEntry> = {}): PodiumEntry => ({
   position,

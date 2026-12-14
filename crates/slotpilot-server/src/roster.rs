@@ -61,7 +61,9 @@ impl Roster {
     pub fn driver_ref(&self, driver: &Driver) -> DriverRef {
         DriverRef {
             id: driver.id.0,
-            name: driver.name.clone(),
+            name: driver.name.full(),
+            first_name: driver.name.first.clone(),
+            last_name: driver.name.last.clone(),
             short_name: driver.short_name.clone(),
             spoken_name: driver.spoken_name.clone(),
             photo: photo_version(&self.photos, driver.id).map(|v| photo_url(driver.id.0, v)),
@@ -192,7 +194,7 @@ pub fn spontaneous_team(crew: &[DriverRef]) -> TeamRef {
         .join(" / ");
     let spoken = crew
         .iter()
-        .map(|driver| driver.spoken_name.as_deref().unwrap_or(&driver.name))
+        .map(DriverRef::spoken)
         .collect::<Vec<_>>()
         .join(", ");
     let initials: Vec<char> = crew
@@ -210,6 +212,18 @@ pub fn spontaneous_team(crew: &[DriverRef]) -> TeamRef {
         name,
         short_name,
         spoken_name: Some(spoken),
+    }
+}
+
+/// Has announcements say a team put together on a lane as this version
+/// does: the journal of a run begun by an earlier version says the last
+/// names too. A saved team keeps its name.
+pub fn say_by_first_names(team: &mut Option<TeamRef>, crew: &[DriverRef]) {
+    if let Some(team) = team
+        && team.id.is_none()
+        && !crew.is_empty()
+    {
+        team.spoken_name = spontaneous_team(crew).spoken_name;
     }
 }
 
@@ -277,11 +291,7 @@ pub mod tests {
     fn anna(roster: &Roster) -> Driver {
         roster
             .db()
-            .create_driver(&DriverInput {
-                name: "Anna Berg".into(),
-                short_name: "ber".into(),
-                spoken_name: None,
-            })
+            .create_driver(&DriverInput::named("Anna Berg", "ber"))
             .unwrap()
     }
 
@@ -294,9 +304,8 @@ pub mod tests {
         let driver = roster
             .db()
             .create_driver(&DriverInput {
-                name: "Jörg Öztürk".into(),
-                short_name: "OEZ".into(),
                 spoken_name: Some("Jörg Östürk".into()),
+                ..DriverInput::named("Jörg Öztürk", "OEZ")
             })
             .unwrap();
         assert_eq!(
@@ -314,6 +323,8 @@ pub mod tests {
             DriverRef {
                 id: anna.id.0,
                 name: "Anna Berg".into(),
+                first_name: "Anna".into(),
+                last_name: Some("Berg".into()),
                 short_name: "BER".into(),
                 spoken_name: None,
                 photo: None,
@@ -507,11 +518,7 @@ pub mod tests {
     fn driver_named(roster: &Roster, name: &str) -> slotpilot_store::DriverId {
         roster
             .db()
-            .create_driver(&DriverInput {
-                name: name.into(),
-                short_name: name[..3].into(),
-                spoken_name: None,
-            })
+            .create_driver(&DriverInput::named(name, &name[..3]))
             .unwrap()
             .id
     }
@@ -576,20 +583,26 @@ pub mod tests {
         assert_eq!(team.id, None);
         assert_eq!(team.name, "Anna / Bea");
         assert_eq!(team.short_name, "A/B");
+        assert_eq!(team.spoken_name.as_deref(), Some("Anna, Bea"));
         // A single driver has no team.
         assert_eq!(entries[0].team, None);
         assert!(entries[0].drivers.is_empty());
     }
 
     #[test]
-    fn short_names_of_teams_put_together_have_three_characters() {
-        let driver = |short: &str| DriverRef {
-            id: 1,
-            name: short.into(),
-            short_name: short.into(),
-            spoken_name: None,
-            photo: None,
+    fn a_team_put_together_is_shown_with_last_names_but_said_without() {
+        let spoken = DriverRef {
+            spoken_name: Some("Beh".into()),
+            ..DriverRef::named(2, "Bea Maier", "MAI")
         };
+        let team = spontaneous_team(&[DriverRef::named(1, "Anna Berg", "BER"), spoken]);
+        assert_eq!(team.name, "Anna Berg / Bea Maier");
+        assert_eq!(team.spoken_name.as_deref(), Some("Anna, Beh"));
+    }
+
+    #[test]
+    fn short_names_of_teams_put_together_have_three_characters() {
+        let driver = |short: &str| DriverRef::named(1, short, short);
         let short = |crew: &[&str]| {
             spontaneous_team(&crew.iter().map(|s| driver(s)).collect::<Vec<_>>()).short_name
         };

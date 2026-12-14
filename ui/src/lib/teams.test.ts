@@ -19,14 +19,9 @@ import {
   startWith,
   type Assignment,
 } from './teams';
+import { driverRef } from './testDrivers';
 
-const driver = (id: number): DriverRef => ({
-  id,
-  name: `Driver ${id}`,
-  short_name: 'DRV',
-  spoken_name: null,
-  photo: null,
-});
+const driver = (id: number): DriverRef => driverRef(id, `Driver ${id}`);
 
 const lane = (patch: Partial<Lane>): Lane => ({
   name: null,
@@ -178,7 +173,7 @@ describe('planned changes', () => {
   it('shows a planned change as a badge', () => {
     const standing = {
       next_change: {
-        driver: { id: 2, name: 'Bea', short_name: 'BEA', spoken_name: null, photo: null },
+        driver: driverRef(2, 'Bea'),
         in_ms: 61_000,
       },
     } as Standing;

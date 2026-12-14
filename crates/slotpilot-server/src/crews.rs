@@ -213,13 +213,7 @@ mod tests {
     }
 
     fn driver(id: i64) -> DriverRef {
-        DriverRef {
-            id,
-            name: format!("Driver {id}"),
-            short_name: "DRV".into(),
-            spoken_name: None,
-            photo: None,
-        }
+        DriverRef::named(id, &format!("Driver {id}"), "DRV")
     }
 
     #[test]

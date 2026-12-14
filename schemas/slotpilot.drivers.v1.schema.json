@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SlotPilot drivers, format version 1",
-  "description": "Drivers with their photos, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by name, ignoring case and outer spaces. Texts are trimmed on import; empty optional texts count as not given.",
+  "description": "Superseded by version 2, which has first and last names; still imported, the last of several words of a name becoming the last name. Drivers with their photos, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by name, ignoring case and outer spaces. Texts are trimmed on import; empty optional texts count as not given.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "version", "drivers"],

@@ -466,11 +466,7 @@ mod tests {
     use crate::drivers::DriverInput;
 
     fn input(name: &str, short: &str) -> DriverInput {
-        DriverInput {
-            name: name.to_owned(),
-            short_name: short.to_owned(),
-            spoken_name: None,
-        }
+        DriverInput::named(name, short)
     }
 
     /// A data folder with default profiles, a database with one driver, a
@@ -614,7 +610,12 @@ mod tests {
         staged.apply(target.path()).unwrap();
 
         let db = Database::open(&target.path().join(db::FILE_NAME)).unwrap();
-        let drivers: Vec<_> = db.drivers().unwrap().into_iter().map(|d| d.name).collect();
+        let drivers: Vec<_> = db
+            .drivers()
+            .unwrap()
+            .into_iter()
+            .map(|d| d.name.full())
+            .collect();
         assert_eq!(drivers, ["Anna"]);
         assert!(target.path().join("photos/1.png").is_file());
         assert!(target.path().join("photos/cars/1.svg").is_file());
@@ -730,7 +731,7 @@ mod tests {
             .drivers()
             .unwrap()
             .into_iter()
-            .map(|d| d.name)
+            .map(|d| d.name.full())
             .collect();
         assert_eq!(drivers, ["Bert"]);
         let hidden = fs::read_dir(target.path())
@@ -903,6 +904,49 @@ mod tests {
     }
 
     #[test]
+    fn a_backup_made_before_last_names_restores_with_the_names_split() {
+        let old = tempfile::tempdir().unwrap();
+        let path = old.path().join("old.db");
+        db::write_version_3(
+            &path,
+            "INSERT INTO drivers (name, short_name) VALUES ('Anna Schmidt', 'SMI'), ('Bert', 'BER');
+             INSERT INTO results (run, document) VALUES ('r', '{}');",
+        );
+        let (source, _db) = data_folder("Cleo");
+        let file = |name: &str| {
+            let path = fs::read_dir(source.path().join(name)).unwrap().next();
+            let path = path.unwrap().unwrap().path();
+            let name = format!("{name}/{}", path.file_name().unwrap().to_str().unwrap());
+            (name, fs::read(path).unwrap())
+        };
+        // The only profile files a backup needs: one of each kind.
+        let race = file("races");
+        let track = ("tracks/standard.json", {
+            fs::read(source.path().join("tracks/standard.json")).unwrap()
+        });
+        let zip = zip_of(&[
+            ("manifest.json", &manifest_json(BACKUP_FORMAT, 1)),
+            ("slotpilot.db", &fs::read(&path).unwrap()),
+            (track.0, &track.1),
+            (&race.0, &race.1),
+        ]);
+        let target = tempfile::tempdir().unwrap();
+        stage(target.path(), &zip)
+            .unwrap()
+            .apply(target.path())
+            .unwrap();
+        let db = Database::open(&target.path().join(db::FILE_NAME)).unwrap();
+        let names: Vec<_> = db.drivers().unwrap().into_iter().map(|d| d.name).collect();
+        assert_eq!(
+            names,
+            [
+                crate::DriverName::new("Anna", Some("Schmidt")),
+                crate::DriverName::new("Bert", None),
+            ]
+        );
+    }
+
+    #[test]
     fn an_archive_without_usable_profiles_is_refused() {
         let (source, db) = data_folder("Anna");
         fs::remove_dir_all(source.path().join("races")).unwrap();
@@ -932,7 +976,12 @@ mod tests {
         });
         assert!(matches!(result, Err(BackupError::Io(_))));
         let db = Database::open(&target.path().join(db::FILE_NAME)).unwrap();
-        let drivers: Vec<_> = db.drivers().unwrap().into_iter().map(|d| d.name).collect();
+        let drivers: Vec<_> = db
+            .drivers()
+            .unwrap()
+            .into_iter()
+            .map(|d| d.name.full())
+            .collect();
         assert_eq!(drivers, ["Bert"]);
         assert!(target.path().join("tracks").is_dir());
         assert!(target.path().join("races").is_dir());

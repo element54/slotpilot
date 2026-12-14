@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { translate } from './i18n';
+import { translate, type MessageKey, type Params } from './i18n';
+import { laneSpokenLabel } from './lanes';
+import type { Announcement, Lane } from './protocol';
 import {
   browserClip,
   browserVoice,
@@ -12,6 +14,7 @@ import {
   spokenTime,
   type Clip,
 } from './speech';
+import { driverRef } from './testDrivers';
 
 describe('spokenTime', () => {
   it('says seconds with two decimals in the language', () => {
@@ -39,17 +42,37 @@ describe('spokenText', () => {
     expect(say({ kind: 'race_started' })).toBe('Start!');
   });
 
-  it('says the overall winner by spoken name', () => {
-    const winner = {
-      id: 3,
-      name: 'Anna Berg',
-      short_name: 'ANN',
-      spoken_name: 'Anna',
-      photo: null,
-    };
-    expect(say({ kind: 'meeting_over', winner })).toBe('Rennen beendet. Sieger: Anna');
+  it('never says a last name, whatever the event', () => {
+    const anna = driverRef(1, 'Anna Berg');
+    const bea = driverRef(2, 'Bea Berg');
+    const team = { id: 4, name: 'Racers', short_name: 'RAC', spoken_name: null };
+    const drivers = [anna, bea];
+    const t = (key: MessageKey, params?: Params) => translate('en', key, params);
+    const name = (lane: number) => laneSpokenLabel([{ driver: drivers[lane] } as Lane], lane, t);
+    const events: Announcement[] = [
+      { kind: 'lap_completed', lane: 0, lap: 2, time_ms: 4_000 },
+      { kind: 'race_over', winner: 0 },
+      { kind: 'meeting_over', winner: anna },
+      { kind: 'penalty', lane: 0, penalty: { kind: 'disqualified' } },
+      { kind: 'driver_change', lane: 0, driver: bea },
+      { kind: 'driver_change_due', lane: 0, team, driver: bea },
+      { kind: 'driver_change_soon', lane: 0, team, driver: bea, in_s: 60 },
+      { kind: 'driver_change_rule', lane: 0, rule: 'max_stint', driver: bea },
+    ];
+    for (const event of events) {
+      for (const short of [false, true]) {
+        const text = spokenText(event, name, t, 'en', 'race', short);
+        expect(text).toMatch(/Anna|Bea/);
+        expect(text).not.toContain('Berg');
+      }
+    }
+  });
+
+  it('says the overall winner by spoken name, else by first name', () => {
+    const winner = driverRef(3, 'Anna Berg', { spoken_name: 'Änna' });
+    expect(say({ kind: 'meeting_over', winner })).toBe('Rennen beendet. Sieger: Änna');
     expect(say({ kind: 'meeting_over', winner: { ...winner, spoken_name: null } })).toBe(
-      'Rennen beendet. Sieger: Anna Berg',
+      'Rennen beendet. Sieger: Anna',
     );
   });
 
