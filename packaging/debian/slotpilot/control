@@ -1,0 +1,19 @@
+Package: slotpilot
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: element54 <element54@users.noreply.github.com>
+Installed-Size: @SIZE@
+Depends: adduser, @LIBRARIES@
+Suggests: bluez, espeak-ng, slotpilot-desktop
+Section: misc
+Priority: optional
+Homepage: https://github.com/element54/slotpilot
+Description: race management for slot-car tracks
+ SlotPilot counts laps, runs races and shows them live in the browser, on
+ this machine and on any other in the network, without the internet. It
+ works with the track controllers it supports over USB, serial ports, the
+ network, Bluetooth LE and the pins of a Raspberry Pi.
+ .
+ This package holds the service with its browser pages. On a machine
+ without a desktop, start it with "systemctl enable --now slotpilot"; the
+ installation does not. On a desktop install slotpilot-desktop instead.

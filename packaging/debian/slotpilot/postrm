@@ -1,0 +1,25 @@
+#!/bin/sh
+set -e
+
+data=/var/lib/slotpilot
+
+case "$1" in
+    remove)
+        if [ -d /run/systemd/system ]; then
+            systemctl daemon-reload || true
+        fi
+        if [ -S /run/udev/control ]; then
+            udevadm control --reload || true
+        fi
+        ;;
+    purge)
+        # Drivers, results and profiles are never deleted unasked, and with
+        # them stays the user they belong to.
+        if [ -d "$data" ] && ! rmdir "$data" 2> /dev/null; then
+            echo "SlotPilot's data is still in $data. To delete it for good:"
+            echo "  rm -r $data && deluser --system slotpilot"
+        elif getent passwd slotpilot > /dev/null && command -v deluser > /dev/null; then
+            deluser --system --quiet slotpilot || true
+        fi
+        ;;
+esac

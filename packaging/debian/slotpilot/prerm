@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+# Only before a removal; an upgrade leaves the service running (see postinst).
+if [ "$1" = remove ] && command -v systemctl > /dev/null; then
+    if [ -d /run/systemd/system ]; then
+        systemctl stop slotpilot.service || true
+    fi
+    # Installed again, it is off again.
+    systemctl --quiet disable slotpilot.service || true
+fi

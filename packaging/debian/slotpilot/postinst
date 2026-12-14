@@ -1,0 +1,35 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ]; then
+    if ! getent passwd slotpilot > /dev/null; then
+        # Its home is the data folder, which systemd creates with the first
+        # start of the service.
+        adduser --system --group --quiet --home /var/lib/slotpilot \
+            --no-create-home --gecos SlotPilot slotpilot
+    fi
+    # The rights to open the track controllers: serial ports, the USB box,
+    # the pins of a Raspberry Pi, Bluetooth. Not every system has them all.
+    for group in dialout plugdev gpio bluetooth; do
+        if getent group "$group" > /dev/null &&
+            ! id -nG slotpilot | tr ' ' '\n' | grep -qx "$group"; then
+            adduser --quiet slotpilot "$group"
+        fi
+    done
+
+    if [ -S /run/udev/control ]; then
+        udevadm control --reload || true
+        # For a USB box that is plugged in already.
+        udevadm trigger --subsystem-match=usb --attr-match=idVendor=04d8 \
+            --attr-match=idProduct=0f01 || true
+    fi
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload || true
+        # Never restarted here: it may be in the middle of a race. It goes on
+        # with the program it has loaded.
+        if systemctl --quiet is-active slotpilot.service; then
+            echo "SlotPilot goes on running as it is; the new version starts with the next"
+            echo "restart, e.g. on its service page or with: systemctl restart slotpilot"
+        fi
+    fi
+fi

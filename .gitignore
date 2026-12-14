@@ -7,3 +7,6 @@ node_modules/
 
 # Firmware host builds
 /build/
+
+# Packages (packaging/)
+/dist/

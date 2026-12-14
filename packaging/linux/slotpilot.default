@@ -1,0 +1,16 @@
+# Settings of the SlotPilot system service (slotpilot.service).
+# After a change: systemctl restart slotpilot
+
+# The address to listen on: every address of this machine, port 8080.
+#SLOTPILOT_ADDR=0.0.0.0:8080
+
+# Options of slotpilot-server, e.g. -v to log more to the journal, or a
+# folder for log files or the controller log, which must be below
+# /var/lib/slotpilot: --log-dir /var/lib/slotpilot/logs
+#SLOTPILOT_OPTIONS=
+
+# The programs that speak the announcements, if they are not found by
+# themselves (piper, espeak-ng). The user slotpilot must be allowed to run
+# them.
+#SLOTPILOT_PIPER=/opt/piper/piper
+#SLOTPILOT_ESPEAK=/usr/bin/espeak-ng

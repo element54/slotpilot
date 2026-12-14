@@ -1,0 +1,15 @@
+Package: slotpilot-desktop
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: element54 <element54@users.noreply.github.com>
+Installed-Size: @SIZE@
+Depends: slotpilot (= @VERSION@), xdg-utils, @LIBRARIES@
+Recommends: kdialog | zenity
+Suggests: gnome-shell-extension-appindicator
+Section: misc
+Priority: optional
+Homepage: https://github.com/element54/slotpilot
+Description: race management for slot-car tracks (desktop)
+ Adds SlotPilot to the desktop's menu. Its program in the tray starts the
+ service for the logged in user, shows how it runs, opens it in the browser
+ and ends it.

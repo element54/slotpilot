@@ -1,0 +1,71 @@
+# The SlotPilot service without a desktop, e.g. on a Raspberry Pi at the
+# track. Not enabled by the package: systemctl enable --now slotpilot
+#
+# Settings: /etc/default/slotpilot; changes to this unit: systemctl edit slotpilot
+[Unit]
+Description=SlotPilot race management for slot-car tracks
+Documentation=https://github.com/element54/slotpilot
+# Not network-online.target: the service listens without a network too, and
+# a track without one must not wait for it.
+After=network.target bluetooth.service
+# Goes on trying, e.g. until SLOTPILOT_ADDR has come up.
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=slotpilot
+Group=slotpilot
+StateDirectory=slotpilot
+StateDirectoryMode=0750
+UMask=0027
+WorkingDirectory=/var/lib/slotpilot
+
+Environment=SLOTPILOT_DATA_DIR=/var/lib/slotpilot
+# A restart asked for on the service page is left to systemd (exit code 75);
+# after a stop there (exit code 0) the service stays stopped.
+Environment=SLOTPILOT_SUPERVISED=1
+Environment=SLOTPILOT_OPTIONS=
+EnvironmentFile=-/etc/default/slotpilot
+ExecStart=/usr/bin/slotpilot-server --no-browser $SLOTPILOT_OPTIONS
+Restart=on-failure
+RestartSec=2
+RestartForceExitStatus=75
+SuccessExitStatus=75
+# Only the service gets SIGTERM: it ends its speech programs itself, and
+# needs up to 15 s to switch the track off and close the controllers.
+KillMode=mixed
+TimeoutStopSec=30
+
+# Hardening. Left out on purpose, since the track would stop working:
+# - PrivateDevices=, DevicePolicy=, DeviceAllow= and ProtectClock= (which
+#   implies DeviceAllow=): serial ports, USB, GPIO. A list of devices counts
+#   only drivers loaded at the start, so a controller plugged in later would
+#   stay blocked. The user and its groups limit the devices instead.
+# - ProcSubset=pid: the service reads the board's model in /proc/device-tree.
+# - MemoryDenyWriteExecute= and SystemCallArchitectures=: Piper may compile
+#   code as it runs, or be a 32-bit program.
+# - ProtectHome=yes: Piper may be installed in a home folder.
+NoNewPrivileges=yes
+# Lets SLOTPILOT_ADDR name a port below 1024, such as 0.0.0.0:80.
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+LockPersonality=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+# Unix sockets: BlueZ over D-Bus. Netlink: USB devices and network addresses.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

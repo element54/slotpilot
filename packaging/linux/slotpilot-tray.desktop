@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Version=1.1
+Name=SlotPilot
+GenericName=Slot-car race management
+GenericName[de]=Slotcar-Rennverwaltung
+Comment=Race management for slot-car tracks
+Comment[de]=Rennverwaltung für Slotcar-Bahnen
+Exec=slotpilot-tray
+TryExec=slotpilot-tray
+Icon=slotpilot
+Terminal=false
+StartupNotify=false
+Categories=Utility;
+Keywords=slot car;race;lap;timing;track;
+Keywords[de]=Slotcar;Autorennbahn;Rennen;Runden;Zeitnahme;
