@@ -86,13 +86,8 @@
 
   const t = (key: MessageKey, params?: Params) => translate(language, key, params);
 
-  const connection = new Connection(serviceUrl(window.location));
-  const snapshot = $derived(connection.snapshot);
   const phone = $derived(settings.design === 'phone');
   const chaos = $derived(settings.design === 'chaos');
-
-  /** Where the logo of the track is served, if this display shows it. */
-  const trackLogo = $derived(settings.trackLogo ? (snapshot?.track.logo ?? null) : null);
 
   // The phone shows the lanes of the link, else those the driver chose on
   // this phone before; with neither, it asks.
@@ -101,9 +96,19 @@
   const phoneChoice = $derived(phoneLanes(settings.lanes, remembered));
   const choosing = $derived(phone && (picking || phoneChoice === null));
   const chosenLanes = $derived(phone ? (phoneChoice?.lanes ?? null) : settings.lanes);
+
+  const connection = new Connection(
+    serviceUrl(window.location),
+    untrack(() => displayName(settings.design, chosenLanes)),
+  );
+  const snapshot = $derived(connection.snapshot);
   $effect(() => {
-    connection.display = displayName(settings.design, chosenLanes);
+    connection.display = connection.page = displayName(settings.design, chosenLanes);
   });
+
+  /** Where the logo of the track is served, if this display shows it. */
+  const trackLogo = $derived(settings.trackLogo ? (snapshot?.track.logo ?? null) : null);
+
   const lanes = $derived(shownLanes(chosenLanes, snapshot?.track.lanes.length ?? 0));
   /** The lanes ticked in the picker; `null`: all. */
   let picked = $state<number[] | null>([]);
@@ -230,6 +235,12 @@
     undefined,
     (newer, older) => newer.spoken && supersedes(newer.event, older.event),
   );
+
+  // What still waits to be said would come late, all at once, when the
+  // connection is back.
+  $effect(() => {
+    if (!connection.connected) speech.clear();
+  });
 
   function setSound(on: boolean) {
     soundOn = on;
@@ -640,11 +651,18 @@
     pointer-events: auto;
   }
 
+  /* Over everything a view may cover itself with (winner screen, start
+     lights, the question about the sound), but the menu. */
   .offline {
     position: fixed;
     left: 50%;
     top: 16px;
     transform: translateX(-50%);
+    z-index: 12;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    text-align: center;
     margin: 0;
     padding: 10px 18px;
     border-radius: 10px;
@@ -652,5 +670,7 @@
     color: var(--paused-fg);
     font-family: var(--font-view);
     font-weight: 600;
+    /* Readable from afar on a big screen. */
+    font-size: max(16px, 1.5vw);
   }
 </style>

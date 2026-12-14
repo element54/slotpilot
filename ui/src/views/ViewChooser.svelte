@@ -45,7 +45,7 @@
   showPageIn(uiLanguage, browserTheme());
   const t = (key: MessageKey, params?: Params) => translate(uiLanguage, key, params);
 
-  const connection = new Connection(serviceUrl(window.location));
+  const connection = new Connection(serviceUrl(window.location), 'chooser');
   const trackLanes = $derived(connection.snapshot?.track.lanes ?? []);
   /** Without a connection, offer every lane a track can have. */
   const laneCount = $derived(trackLanes.length || MAX_LANES);

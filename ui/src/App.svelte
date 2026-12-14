@@ -92,8 +92,8 @@
   import { displayName } from './lib/probe';
   import { CHOOSER_URL } from './lib/views/route';
 
-  const connection = new Connection(serviceUrl(window.location));
-  connection.display = displayName(null, null);
+  const connection = new Connection(serviceUrl(window.location), displayName(null, null));
+  connection.display = connection.page;
   const api = new Api();
 
   /** The login of this browser; `null` until the service answered. */
@@ -541,7 +541,7 @@
     {/if}
 
     {#if !connection.connected}
-      <p class="notice">{t('connection.lost')}</p>
+      <p class="notice lost">{t('connection.lost')}</p>
     {/if}
     {#if connection.error}
       <p class="notice" role="alert">{t(`error.${connection.error}`)}</p>
@@ -1134,6 +1134,13 @@
     border-radius: 12px;
     background: var(--paused-bg);
     color: var(--paused-fg);
+  }
+
+  /* In sight however far the page is scrolled: no command goes out. */
+  .notice.lost {
+    position: sticky;
+    top: 8px;
+    z-index: 3;
   }
 
   .notice.device-details {
