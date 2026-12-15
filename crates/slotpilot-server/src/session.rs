@@ -18,8 +18,8 @@ use slotpilot_core::{
     MeetingState, ParticipantId, Penalty, PenaltyId, PenaltyRecord, PenaltyStatus, Practice,
     PracticeAnnouncer, PracticeEnd, PracticeRanking, Qualifying, QualifyingAnnouncement,
     QualifyingAnnouncer, QualifyingFormat, QualifyingLength, QualifyingPass, QualifyingRejection,
-    QualifyingState, Race, RaceMode, RacePass, RaceRejection, RaceState, Rejection, Round, Seat,
-    Standing, StartLights, StopAndGoDue, Timestamp,
+    QualifyingState, Race, RaceMode, RacePass, RaceRejection, RaceState, Ranking, Rejection, Round,
+    Seat, Standing, StartLights, StopAndGoDue, Timestamp,
 };
 use slotpilot_store::{
     ChangePlan, ChangeProcedure, ChaosKind, CommandAction, CommandGiver, CommandPenalty,
@@ -31,8 +31,8 @@ use slotpilot_store::{
 };
 
 use crate::protocol::{
-    AnnouncementDto, CarRef, ChangeRuleDto, CorrectionDto, CorrectionEntryDto, DriverRef,
-    EntrantDto, EntrantInput, FuelDto, GapDto, HeatDto, LaneDto, LaneEntry, MeetingDto,
+    AnnouncementDto, CarRef, ChangeRuleDto, ConsistencyDto, CorrectionDto, CorrectionEntryDto,
+    DriverRef, EntrantDto, EntrantInput, FuelDto, GapDto, HeatDto, LaneDto, LaneEntry, MeetingDto,
     MeetingStandingDto, Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto, PenaltyEntryDto,
     PenaltyRulesDto, PodiumDto, PodiumRanking, PracticeDto, ProfileLists, ProfileRef,
     QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto, RefuelDto,
@@ -4874,6 +4874,9 @@ impl Session {
             best_lap_ms: s.best_lap.map(saturating_millis),
             finalist: s.finalist,
             heats: s.heats,
+            consistency: s
+                .spread
+                .map(|spread| ConsistencyDto::new(spread, s.penalty, None)),
         };
         let heats = meeting.map_or_else(Vec::new, |meeting| {
             // The next heat, between heats whose drivers keep their fuel.
@@ -5266,9 +5269,12 @@ fn shown_standings(meeting: &Meeting, heat: Option<usize>, now: Timestamp) -> Ve
         .iter()
         .enumerate()
         .collect();
+    // A consistency race places by its race's standings.
+    let ranked = consistency_standings(meeting, index);
     results.sort_by_key(|(seat, result)| {
         (
             result.disqualified,
+            ranked.iter().position(|standing| standing.lane == *seat),
             Reverse(result.laps),
             result.last_lap_completed,
             *seat,
@@ -5278,8 +5284,13 @@ fn shown_standings(meeting: &Meeting, heat: Option<usize>, now: Timestamp) -> Ve
     let next = meeting.current_heat() == Some(index);
     results
         .into_iter()
-        .map(|(_, result)| {
+        .map(|(seat, result)| {
+            let consistency = ranked
+                .iter()
+                .find(|standing| standing.lane == seat)
+                .and_then(|standing| standing_dto(standing).consistency);
             let standing = StandingDto {
+                consistency,
                 laps: result.laps,
                 last_lap_ms: result.last_lap.map(saturating_millis),
                 best_lap_ms: result.best_lap.map(saturating_millis),
@@ -5328,6 +5339,15 @@ fn profile_ref(id: &str, name: &str) -> ProfileRef {
     }
 }
 
+/// The standings of heat `heat`'s race, seats by their places, if it is a
+/// consistency race; empty for any other.
+fn consistency_standings(meeting: &Meeting, heat: usize) -> Vec<Standing> {
+    meeting
+        .heat_race_of(heat)
+        .filter(|race| race.rules().ranking == Ranking::Consistency)
+        .map_or_else(Vec::new, Race::standings)
+}
+
 fn empty_standing(lane: usize) -> StandingDto {
     StandingDto {
         lane,
@@ -5346,6 +5366,7 @@ fn empty_standing(lane: usize) -> StandingDto {
         pit_stops: 0,
         pit_stops_open: None,
         next_change: None,
+        consistency: None,
     }
 }
 
@@ -5452,6 +5473,13 @@ fn standing_dto(standing: &Standing) -> StandingDto {
         pit_stops: 0,
         pit_stops_open: None,
         next_change: None,
+        consistency: standing.consistency.map(|consistency| {
+            ConsistencyDto::new(
+                consistency.spread,
+                standing.penalty,
+                consistency.last_off_mean_ms,
+            )
+        }),
     }
 }
 
@@ -7420,6 +7448,123 @@ mod tests {
             }
         }
         (saved, forgotten)
+    }
+
+    /// Drives `laps` (each lane's lap times in ms) from a start at
+    /// `start`, the passes in the order they happen.
+    fn drive_laps(setup: &mut Setup, start: u64, laps: &[&[u64]]) {
+        let mut passes: Vec<(u64, usize)> = Vec::new();
+        for (lane, times) in laps.iter().enumerate() {
+            let mut at = start;
+            for time in *times {
+                at += time;
+                passes.push((at, lane));
+            }
+        }
+        passes.sort_unstable();
+        for (at, lane) in passes {
+            setup.pass(lane, at);
+        }
+    }
+
+    #[test]
+    fn a_consistency_race_shows_the_spread_and_is_saved_in_its_order() {
+        let mut profile = race_profile("r", RaceMode::Laps(7));
+        profile.rules.ranking = Ranking::Consistency;
+        let mut setup = with_profile(profile);
+        setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+        setup.command_at(0, Command::Start).unwrap();
+        // Lane 0 is fast but uneven, lane 1 even.
+        let uneven = [3_000, 3_000, 3_500, 3_000, 3_500, 3_000, 3_500];
+        let even = [4_000, 4_000, 4_100, 4_000, 4_100, 4_000, 4_100];
+        drive_laps(&mut setup, 0, &[&uneven[..6], &even[..6]]);
+        let snapshot = setup.session.snapshot();
+        let order: Vec<usize> = snapshot.standings.iter().map(|s| s.lane).collect();
+        assert_eq!(order, [1, 0]);
+        let leader = &snapshot.standings[0];
+        assert_eq!(leader.gap, None);
+        assert_eq!(
+            leader.consistency,
+            Some(ConsistencyDto {
+                spread_ms: Some(49),
+                laps: 5,
+                rated: true,
+                last_off_mean_ms: Some(-40),
+            })
+        );
+        assert_eq!(snapshot.standings[1].gap, None);
+        let value = serde_json::to_value(&snapshot).unwrap();
+        crate::openapi::assert_matches(
+            serde_json::json!({"$ref": "#/components/schemas/Snapshot"}),
+            &value,
+        );
+        setup.pass(0, uneven.iter().sum());
+        setup.pass(1, even.iter().sum());
+        let (saved, _) = results(&mut setup);
+        let race = saved.last().unwrap();
+        assert_eq!(race.ranking, slotpilot_store::ResultRanking::Consistency);
+        let lanes: Vec<_> = race.entries.iter().map(|entry| entry.lane).collect();
+        assert_eq!(lanes, [Some(2), Some(1)]);
+    }
+
+    #[test]
+    fn a_race_by_distance_shows_no_spread() {
+        let mut setup = Setup::new(RaceMode::Laps(7));
+        setup.command_at(0, Command::Start).unwrap();
+        drive_laps(&mut setup, 0, &[&[3_000, 3_000, 3_000]]);
+        let snapshot = setup.session.snapshot();
+        assert!(snapshot.standings.iter().all(|s| s.consistency.is_none()));
+        let value = serde_json::to_value(&snapshot).unwrap();
+        assert!(value["standings"][0].get("consistency").is_none());
+    }
+
+    #[test]
+    fn a_consistency_race_in_heats_places_by_the_spread_over_the_heats() {
+        let mut profile = race_profile("r", RaceMode::Laps(4));
+        profile.meeting = Some(rotation());
+        profile.rules.ranking = Ranking::Consistency;
+        let mut setup = Setup::with(vec![track_profile("a", 2)], vec![profile]);
+        setup
+            .session
+            .set_entrants([1, 2].map(entrant).into())
+            .unwrap();
+        setup.session.set_start_order(StartOrder::Manual).unwrap();
+        // Driver 1 is fast but uneven, driver 2 even.
+        let uneven: &[u64] = &[3_000, 3_000, 3_500, 3_000];
+        let even: &[u64] = &[4_000, 4_000, 4_100, 4_000];
+        for (heat, start) in [(0, 0), (1, 30_000)] {
+            setup.command_at(start, Command::Start).unwrap();
+            let seats = plan(&setup.session.snapshot())[heat].clone();
+            let mut laps = [even, even];
+            for (lane, driver) in seats {
+                laps[lane] = if driver == 1 { uneven } else { even };
+            }
+            drive_laps(&mut setup, start, &laps);
+            let shown = setup.session.snapshot();
+            assert!(shown.standings.iter().all(|s| s.consistency.is_some()));
+        }
+        let snapshot = setup.session.snapshot();
+        let standings = &snapshot.meeting.as_ref().unwrap().standings;
+        let order: Vec<i64> = standings.iter().map(|s| s.driver).collect();
+        assert_eq!(order, [2, 1]);
+        assert_eq!(
+            standings[0].consistency,
+            Some(ConsistencyDto {
+                spread_ms: Some(47),
+                laps: 6,
+                rated: true,
+                last_off_mean_ms: None,
+            })
+        );
+        let (saved, _) = results(&mut setup);
+        let overall = saved.last().unwrap();
+        assert_eq!(overall.kind, ResultKind::Meeting);
+        assert_eq!(overall.ranking, slotpilot_store::ResultRanking::Consistency);
+        assert!(
+            saved
+                .iter()
+                .all(|result| result.ranking == slotpilot_store::ResultRanking::Consistency)
+        );
     }
 
     #[test]

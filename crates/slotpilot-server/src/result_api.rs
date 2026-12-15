@@ -18,10 +18,10 @@ use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use slotpilot_core::LockExt;
 use slotpilot_store::{
-    CertificateDesign, CertificateTexts, CommandGiver, Database, PenaltyTarget, RaceResult,
-    ResultCorrectionError, ResultCorrectionKind, ResultDriver, ResultHeat, ResultId, ResultKind,
-    ResultLength, ResultPenaltyError, ResultPenaltyKind, ResultProfile, SavedResult, TrackRecords,
-    track_records,
+    CertificateDesign, CertificateTexts, CommandGiver, Database, EntryConsistency,
+    OUTLIER_PERCENTS, PenaltyTarget, RaceResult, ResultCorrectionError, ResultCorrectionKind,
+    ResultDriver, ResultHeat, ResultId, ResultKind, ResultLength, ResultPenaltyError,
+    ResultPenaltyKind, ResultProfile, Role, SavedResult, TrackRecords, track_records,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -63,6 +63,7 @@ pub(crate) fn routes() -> OpenApiRouter<ResultState> {
         .routes(routes!(revoke_correction))
         .routes(routes!(set_certificate, forget_certificate))
         .routes(routes!(certificate_settings, set_certificate_settings))
+        .routes(routes!(result_settings, set_result_settings))
 }
 
 /// A result as the list shows it.
@@ -135,17 +136,39 @@ struct Detail {
     /// until then, when the UI fills them in from the result.
     #[schema(required = true)]
     certificate: Option<CertificateTexts>,
+    /// How evenly each entry lapped, in the order of the result's entries:
+    /// worked out when asked, with the threshold for outliers set now (the
+    /// overall result of a race in heats from the laps of its heats).
+    consistency: Vec<EntryConsistency>,
 }
 
-impl From<SavedResult> for Detail {
-    fn from(saved: SavedResult) -> Self {
-        Detail {
-            id: saved.id.0,
-            run: saved.run,
-            result: saved.result,
-            certificate: saved.certificate,
-        }
-    }
+/// `saved` as answered, with the consistency rating of its entries.
+fn detail(db: &Database, saved: SavedResult) -> Result<Detail, ApiError> {
+    let consistency = rate(db, &saved)?;
+    Ok(Detail {
+        id: saved.id.0,
+        run: saved.run,
+        result: saved.result,
+        certificate: saved.certificate,
+        consistency,
+    })
+}
+
+/// The consistency rating of `saved`'s entries with the threshold for
+/// outliers set now; the overall result of a race in heats rates the
+/// heats of its run.
+fn rate(db: &Database, saved: &SavedResult) -> Result<Vec<EntryConsistency>, ApiError> {
+    let percent = db.consistency_outlier_percent().map_err(internal)?;
+    let heats: Vec<RaceResult> = if saved.result.kind == ResultKind::Meeting {
+        db.run_results(&saved.run)
+            .map_err(internal)?
+            .into_iter()
+            .map(|saved| saved.result)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Ok(saved.result.consistency(percent, &heats))
 }
 
 fn internal(error: impl std::fmt::Display) -> ApiError {
@@ -270,7 +293,7 @@ async fn result(
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Detail>> {
     with_db(&state, &headers, false, move |db| {
-        Ok(Json(Detail::from(find(db, id)?)))
+        Ok(Json(detail(db, find(db, id)?)?))
     })
     .await
 }
@@ -344,7 +367,8 @@ async fn export_csv(
     Path(id): Path<i64>,
 ) -> ApiResult<Response> {
     with_db(&state, &headers, false, move |db| {
-        let csv = find(db, id)?.result.to_csv(&[]);
+        let saved = find(db, id)?;
+        let csv = saved.result.to_csv(&rate(db, &saved)?);
         Ok(download(id, ".csv", "text/csv; charset=utf-8", csv))
     })
     .await
@@ -468,7 +492,7 @@ async fn change_result(
         db.update_result(saved.id, &saved.result)
             .map_err(internal)?;
         command_log::write(db, &command_log::on_result(&saved, done, giver));
-        Ok(Json(Detail::from(saved)))
+        Ok(Json(detail(db, saved)?))
     })
     .await
 }
@@ -733,7 +757,7 @@ async fn set_certificate(
         {
             return Err(ApiError::Code(ErrorCode::UnknownResult));
         }
-        Ok(Json(Detail::from(find(db, id)?)))
+        Ok(Json(detail(db, find(db, id)?)?))
     })
     .await
 }
@@ -768,7 +792,7 @@ async fn forget_certificate(
         {
             return Err(ApiError::Code(ErrorCode::UnknownResult));
         }
-        Ok(Json(Detail::from(find(db, id)?)))
+        Ok(Json(detail(db, find(db, id)?)?))
     })
     .await
 }
@@ -844,6 +868,96 @@ async fn set_certificate_settings(
     })
     .await;
     result.unwrap_or_else(|error| Err(internal(error)))
+}
+
+/// How saved results are worked out when shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct ResultSettings {
+    /// The consistency rating leaves out laps more than this many percent
+    /// slower than the driver's median, 1 to 1000; 50 unless set. It
+    /// applies to every result, also those saved before.
+    #[schema(minimum = 1, maximum = 1000)]
+    outlier_percent: u32,
+}
+
+/// Runs `work` on the database where it may block, for administrators.
+async fn with_admin<T: Send + 'static>(
+    state: &ResultState,
+    headers: &HeaderMap,
+    work: impl FnOnce(&mut Database) -> Result<T, ApiError> + Send + 'static,
+) -> ApiResult<T> {
+    let db = state.db.clone();
+    let auth = state.auth.clone();
+    let token = credential(headers);
+    let result = tokio::task::spawn_blocking(move || {
+        auth.require_role(token.as_deref(), Role::Admin)?;
+        let mut db = db.lock_or_recover();
+        work(&mut db)
+    })
+    .await;
+    result.unwrap_or_else(|error| Err(internal(error)))
+}
+
+/// Read how saved results are worked out
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/settings/results",
+    tag = "settings",
+    operation_id = "getResultSettings",
+    extensions(("x-stability" = json!("experimental"))),
+    responses(
+        (status = OK, description = "The settings", body = ResultSettings),
+        NeedsLogin,
+    )
+)]
+async fn result_settings(
+    State(state): State<ResultState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<ResultSettings>> {
+    with_admin(&state, &headers, |db| {
+        let outlier_percent = db.consistency_outlier_percent().map_err(internal)?;
+        Ok(Json(ResultSettings { outlier_percent }))
+    })
+    .await
+}
+
+/// Change how saved results are worked out
+///
+/// Applies to every result the next time it is shown or exported.
+///
+/// Role: administrator.
+#[utoipa::path(
+    put,
+    path = "/api/settings/results",
+    tag = "settings",
+    operation_id = "setResultSettings",
+    extensions(("x-stability" = json!("experimental"))),
+    request_body = ResultSettings,
+    responses(
+        (status = OK, description = "The settings as saved", body = ResultSettings),
+        (status = BAD_REQUEST, description = "Not the expected JSON, or a threshold out of \
+                                              range (`bad_request`)"),
+        NeedsLogin,
+    )
+)]
+async fn set_result_settings(
+    State(state): State<ResultState>,
+    headers: HeaderMap,
+    body: Result<Json<ResultSettings>, JsonRejection>,
+) -> ApiResult<Json<ResultSettings>> {
+    let Json(body) = body?;
+    if !OUTLIER_PERCENTS.contains(&body.outlier_percent) {
+        return Err(ApiError::Code(ErrorCode::BadRequest));
+    }
+    with_admin(&state, &headers, move |db| {
+        db.set_consistency_outlier_percent(body.outlier_percent)
+            .map_err(internal)?;
+        Ok(Json(body))
+    })
+    .await
 }
 
 /// Delete a saved result
@@ -1108,6 +1222,104 @@ mod tests {
         let reply = f.call(Method::GET, "/api/results/99", false).await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
         assert_eq!(reply.json(), json!({"error": "unknown_result"}));
+    }
+
+    /// A race of one entry, driver 7, with these laps.
+    fn with_laps(laps: &[f64]) -> RaceResult {
+        let mut result = sample();
+        result.entries[0].lap_times_s = laps.to_vec();
+        result.entries[0].laps = laps.len();
+        result.entries[0].time_s = Some(laps.iter().sum());
+        result
+    }
+
+    #[tokio::test]
+    async fn results_are_rated_for_consistency_with_the_threshold_set() {
+        let f = fixture();
+        let laps = [6.0, 4.0, 4.2, 4.0, 4.2, 4.0, 4.2, 6.5];
+        let id = {
+            let db = f.db.lock().unwrap();
+            db.save_result("run", &with_laps(&laps)).unwrap().0
+        };
+        let path = format!("/api/results/{id}");
+        let detail = f.call(Method::GET, &path, false).await.json();
+        assert_eq!(
+            detail["consistency"],
+            json!([{"spread_s": 0.1, "counted": 6, "left_out": 2, "race_spread_s": null}])
+        );
+        let csv = f
+            .call(Method::GET, &format!("{path}/export.csv"), false)
+            .await
+            .body;
+        assert!(
+            csv.contains(",consistency_s,consistency_left_out,lap_1,"),
+            "{csv}"
+        );
+        assert!(csv.contains(",0.100,2,6.000,"), "{csv}");
+
+        let settings = "/api/settings/results";
+        let reply = f.call(Method::GET, settings, true).await;
+        assert_eq!(reply.json(), json!({"outlier_percent": 50}));
+        let reply = f
+            .send(
+                Method::PUT,
+                settings,
+                true,
+                Some(json!({"outlier_percent": 60})),
+            )
+            .await;
+        assert_eq!(
+            (reply.status, reply.json()),
+            (StatusCode::OK, json!({"outlier_percent": 60}))
+        );
+        let detail = f.call(Method::GET, &path, false).await.json();
+        assert_eq!(detail["consistency"][0]["counted"], 7);
+        for wrong in [
+            json!({"outlier_percent": 0}),
+            json!({"outlier_percent": 1001}),
+            json!({}),
+        ] {
+            let reply = f.send(Method::PUT, settings, true, Some(wrong)).await;
+            assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        }
+        for method in [Method::GET, Method::PUT] {
+            let body = Some(json!({"outlier_percent": 70}));
+            let reply = f.send(method, settings, false, body).await;
+            assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        }
+        let reply = f.call(Method::GET, settings, true).await;
+        assert_eq!(reply.json(), json!({"outlier_percent": 60}));
+    }
+
+    #[tokio::test]
+    async fn the_overall_result_of_a_race_in_heats_is_rated_by_its_heats() {
+        let f = fixture();
+        let id = {
+            let db = f.db.lock().unwrap();
+            for number in 1..=2 {
+                let mut heat = with_laps(&[6.0, 4.0, 4.2, 4.0]);
+                heat.kind = ResultKind::Heat;
+                heat.heat = Some(ResultHeat {
+                    number,
+                    round: slotpilot_store::ResultRound::Heats,
+                });
+                db.save_result("meeting", &heat).unwrap();
+            }
+            // Another run's heat does not count.
+            let mut other = with_laps(&[6.0, 9.0, 9.0, 9.0]);
+            other.kind = ResultKind::Heat;
+            db.save_result("other", &other).unwrap();
+            let mut overall = with_laps(&[]);
+            overall.kind = ResultKind::Meeting;
+            overall.entries[0].lane = None;
+            db.save_result("meeting", &overall).unwrap().0
+        };
+        let detail = f
+            .call(Method::GET, &format!("/api/results/{id}"), false)
+            .await
+            .json();
+        assert_eq!(detail["consistency"][0]["counted"], 6);
+        assert_eq!(detail["consistency"][0]["left_out"], 2);
     }
 
     #[tokio::test]

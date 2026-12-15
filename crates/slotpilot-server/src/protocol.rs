@@ -1,8 +1,10 @@
 //! Messages exchanged with the browsers over the WebSocket, as JSON.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use slotpilot_core::RaceSpread;
 use slotpilot_store::{
     ControllerKind, DeviceId, DriverName, MeetingFormatFile, MiniRace, OnFailure, PenaltySource,
     ResultPenaltyStatus, SpeechOutput,
@@ -891,6 +893,11 @@ pub struct MeetingStandingDto {
     pub finalist: bool,
     /// How many heats the driver has driven.
     pub heats: usize,
+    /// How evenly the driver laps over the heats counted; only in a
+    /// consistency race, which places by it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub consistency: Option<ConsistencyDto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -1366,6 +1373,45 @@ pub struct StandingDto {
     /// `None` without a plan, outside races, and for a driver done.
     #[schema(required = true)]
     pub next_change: Option<NextChangeDto>,
+    /// How evenly the driver laps; only in a consistency race, which
+    /// places by it, and there for everyone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub consistency: Option<ConsistencyDto>,
+}
+
+/// How evenly a driver laps in a consistency race: the spread of every lap
+/// but the first (of each heat), which places the drivers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = LiveConsistency)]
+pub struct ConsistencyDto {
+    /// The standard deviation of those laps with time penalties added, in
+    /// whole ms; `null` before two of them.
+    #[schema(required = true)]
+    pub spread_ms: Option<u64>,
+    /// How many laps it is of.
+    pub laps: usize,
+    /// Enough laps (five) count to place the driver by it; those not
+    /// rated yet come after the others, by laps.
+    pub rated: bool,
+    /// How far the last lap was off the mean of those laps, in ms, slower
+    /// above 0; `null` until the last lap is one of them, and over heats.
+    #[schema(required = true)]
+    pub last_off_mean_ms: Option<i64>,
+}
+
+impl ConsistencyDto {
+    pub fn new(spread: RaceSpread, penalty: Duration, last_off_mean_ms: Option<i64>) -> Self {
+        ConsistencyDto {
+            spread_ms: spread.spread.map(|spread| {
+                let micros = (spread + penalty).as_micros() + 500;
+                u64::try_from(micros / 1_000).unwrap_or(u64::MAX)
+            }),
+            laps: spread.counted,
+            rated: spread.rated().is_some(),
+            last_off_mean_ms,
+        }
+    }
 }
 
 /// A planned driver change: who takes over, and in how long on the race
@@ -1647,6 +1693,7 @@ mod tests {
                     pit_stops: 0,
                     pit_stops_open: None,
                     next_change: None,
+                    consistency: None,
                 },
                 StandingDto {
                     lane: 1,
@@ -1670,6 +1717,12 @@ mod tests {
                     next_change: Some(NextChangeDto {
                         driver: DriverRef::named(4, "Bea", "BEA"),
                         in_ms: 42_000,
+                    }),
+                    consistency: Some(ConsistencyDto {
+                        spread_ms: Some(2_085),
+                        laps: 3,
+                        rated: false,
+                        last_off_mean_ms: Some(-40),
                     }),
                 },
             ],
@@ -1801,7 +1854,9 @@ mod tests {
                                                 "last_name": null, "short_name": "BEA",
                                                 "spoken_name": null, "photo": null,
                                                  "melody": null},
-                                     "in_ms": 42000}},
+                                     "in_ms": 42000},
+                     "consistency": {"spread_ms": 2085, "laps": 3, "rated": false,
+                                     "last_off_mean_ms": -40}},
                 ],
                 "practice": {"ranking": "best_lap", "time_limit_ms": null},
                 "qualifying": {
@@ -2096,6 +2151,7 @@ mod tests {
                 best_lap_ms: Some(3_900),
                 finalist: false,
                 heats: 1,
+                consistency: None,
             }],
             rounds: vec![RoundStandingsDto {
                 round: RoundDto::Final,

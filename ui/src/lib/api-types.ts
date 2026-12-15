@@ -2028,6 +2028,32 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/settings/results': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read how saved results are worked out
+     * @description Role: administrator.
+     */
+    get: operations['getResultSettings'];
+    /**
+     * Change how saved results are worked out
+     * @description Applies to every result the next time it is shown or exported.
+     *
+     *     Role: administrator.
+     */
+    put: operations['setResultSettings'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/settings/speech': {
     parameters: {
       query?: never;
@@ -4064,6 +4090,31 @@ export interface components {
        */
       team?: number | null;
     };
+    /** @description How evenly an entry of a result lapped. */
+    EntryConsistency: {
+      /** @description The laps the spread is of. */
+      counted: number;
+      /**
+       * @description The laps left out: the first lap (of each heat), laps with a pit
+       *     stop, a pause or chaos, and laps more than the threshold slower
+       *     than the median.
+       */
+      left_out: number;
+      /**
+       * Format: double
+       * @description In a consistency race, what placed the entry: the standard
+       *     deviation of every lap but the first (of each heat), with time
+       *     penalties added; `null` with fewer than five such laps and in any
+       *     other result.
+       */
+      race_spread_s: number | null;
+      /**
+       * Format: double
+       * @description The standard deviation of the counted laps in seconds; `null` with
+       *     fewer than five of them.
+       */
+      spread_s: number | null;
+    };
     /** @description The body of every error answer of the API. */
     Error: {
       /** @description Why the request was refused. */
@@ -4628,6 +4679,31 @@ export interface components {
       /** @description The licence texts, each once; files point into this list. */
       texts: string[];
     };
+    /**
+     * @description How evenly a driver laps in a consistency race: the spread of every lap
+     *     but the first (of each heat), which places the drivers.
+     */
+    LiveConsistency: {
+      /** @description How many laps it is of. */
+      laps: number;
+      /**
+       * Format: int64
+       * @description How far the last lap was off the mean of those laps, in ms, slower
+       *     above 0; `null` until the last lap is one of them, and over heats.
+       */
+      last_off_mean_ms: number | null;
+      /**
+       * @description Enough laps (five) count to place the driver by it; those not
+       *     rated yet come after the others, by laps.
+       */
+      rated: boolean;
+      /**
+       * Format: int64
+       * @description The standard deviation of those laps with time penalties added, in
+       *     whole ms; `null` before two of them.
+       */
+      spread_ms: number | null;
+    };
     /** @description The run under way, as a saved result is read, without an id. */
     LiveRun: {
       /** @description The result so far, in the `slotpilot.result` format. */
@@ -4900,6 +4976,11 @@ export interface components {
     MeetingStanding: {
       /** Format: int64 */
       best_lap_ms: number | null;
+      /**
+       * @description How evenly the driver laps over the heats counted; only in a
+       *     consistency race, which places by it.
+       */
+      consistency?: components['schemas']['LiveConsistency'];
       /** Format: int64 */
       driver: number;
       /** @description Whether the driver drives or drove the final. */
@@ -6003,6 +6084,16 @@ export interface components {
      * @enum {string}
      */
     ResultRound: 'heats' | 'final';
+    /** @description How saved results are worked out when shown. */
+    ResultSettings: {
+      /**
+       * Format: int32
+       * @description The consistency rating leaves out laps more than this many percent
+       *     slower than the driver's median, 1 to 1000; 50 unless set. It
+       *     applies to every result, also those saved before.
+       */
+      outlier_percent: number;
+    };
     /** @description A result as the list shows it. */
     ResultSummary: {
       /** @description When it ended, in UTC (RFC 3339). */
@@ -6061,6 +6152,12 @@ export interface components {
     /** @description One result with its id and run. */
     SavedResult: {
       certificate: components['schemas']['CertificateTexts'] | null;
+      /**
+       * @description How evenly each entry lapped, in the order of the result's entries:
+       *     worked out when asked, with the threshold for outliers set now (the
+       *     overall result of a race in heats from the laps of its heats).
+       */
+      consistency: components['schemas']['EntryConsistency'][];
       /**
        * Format: int64
        * @description The result's id.
@@ -6391,6 +6488,11 @@ export interface components {
     Standing: {
       /** Format: int64 */
       best_lap_ms: number | null;
+      /**
+       * @description How evenly the driver laps; only in a consistency race, which
+       *     places by it, and there for everyone.
+       */
+      consistency?: components['schemas']['LiveConsistency'];
       disqualified: boolean;
       /**
        * @description The driver has driven the run to its end; false for one who had not
@@ -13566,6 +13668,116 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'bad_request' | 'invalid_display_address';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  getResultSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The settings */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResultSettings'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  setResultSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ResultSettings'];
+      };
+    };
+    responses: {
+      /** @description The settings as saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResultSettings'];
+        };
+      };
+      /** @description Not the expected JSON, or a threshold out of range (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
           };
         };
       };

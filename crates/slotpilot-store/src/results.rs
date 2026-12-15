@@ -638,6 +638,21 @@ impl Database {
         Ok(rows.into_iter().filter_map(saved).collect())
     }
 
+    /// The results of `run` in the order they were saved, e.g. the heats
+    /// of a race in heats and its overall result. Documents that cannot
+    /// be read are left out.
+    pub fn run_results(&self, run: &str) -> Result<Vec<SavedResult>, DbError> {
+        let mut statement = self.conn().prepare(
+            "SELECT id, run, document, certificate FROM results WHERE run = ?1 ORDER BY id",
+        )?;
+        let rows = statement
+            .query_map([run], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows.into_iter().filter_map(saved).collect())
+    }
+
     /// Saves `result` as part of `run`, replacing the result of `run` of
     /// the same kind (and heat) if there is one, e.g. when a penalty
     /// changes a run that was over.
@@ -646,19 +661,10 @@ impl Database {
         run: &str,
         result: &RaceResult,
     ) -> Result<ResultId, DbError> {
-        let existing = {
-            let mut statement = self
-                .conn()
-                .prepare("SELECT id, run, document, certificate FROM results WHERE run = ?1")?;
-            let rows = statement
-                .query_map([run], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
-                })?
-                .collect::<Result<Vec<_>, _>>()?;
-            rows.into_iter()
-                .filter_map(saved)
-                .find(|saved| saved.result.kind == result.kind && saved.result.heat == result.heat)
-        };
+        let existing = self
+            .run_results(run)?
+            .into_iter()
+            .find(|saved| saved.result.kind == result.kind && saved.result.heat == result.heat);
         match existing {
             Some(saved) => {
                 self.update_result(saved.id, result)?;
@@ -1207,6 +1213,13 @@ pub(crate) mod tests {
         // The same kind in another run is another result.
         assert_ne!(db.save_or_replace_result("other", &heat).unwrap(), first);
         assert_eq!(db.results().unwrap().len(), 3);
+        let run: Vec<_> = db
+            .run_results("meeting")
+            .unwrap()
+            .into_iter()
+            .map(|saved| saved.id)
+            .collect();
+        assert_eq!(run, [first, second]);
     }
 
     #[test]

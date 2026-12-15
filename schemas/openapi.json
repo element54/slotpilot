@@ -3839,6 +3839,44 @@
         ],
         "type": "object"
       },
+      "EntryConsistency": {
+        "description": "How evenly an entry of a result lapped.",
+        "properties": {
+          "counted": {
+            "description": "The laps the spread is of.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "left_out": {
+            "description": "The laps left out: the first lap (of each heat), laps with a pit\nstop, a pause or chaos, and laps more than the threshold slower\nthan the median.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "race_spread_s": {
+            "description": "In a consistency race, what placed the entry: the standard\ndeviation of every lap but the first (of each heat), with time\npenalties added; `null` with fewer than five such laps and in any\nother result.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "spread_s": {
+            "description": "The standard deviation of the counted laps in seconds; `null` with\nfewer than five of them.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "spread_s",
+          "counted",
+          "left_out",
+          "race_spread_s"
+        ],
+        "type": "object"
+      },
       "Error": {
         "description": "The body of every error answer of the API.",
         "properties": {
@@ -4822,6 +4860,44 @@
         ],
         "type": "object"
       },
+      "LiveConsistency": {
+        "description": "How evenly a driver laps in a consistency race: the spread of every lap\nbut the first (of each heat), which places the drivers.",
+        "properties": {
+          "laps": {
+            "description": "How many laps it is of.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_off_mean_ms": {
+            "description": "How far the last lap was off the mean of those laps, in ms, slower\nabove 0; `null` until the last lap is one of them, and over heats.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rated": {
+            "description": "Enough laps (five) count to place the driver by it; those not\nrated yet come after the others, by laps.",
+            "type": "boolean"
+          },
+          "spread_ms": {
+            "description": "The standard deviation of those laps with time penalties added, in\nwhole ms; `null` before two of them.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "spread_ms",
+          "laps",
+          "rated",
+          "last_off_mean_ms"
+        ],
+        "type": "object"
+      },
       "LiveRun": {
         "description": "The run under way, as a saved result is read, without an id.",
         "properties": {
@@ -5618,6 +5694,10 @@
               "integer",
               "null"
             ]
+          },
+          "consistency": {
+            "$ref": "#/components/schemas/LiveConsistency",
+            "description": "How evenly the driver laps over the heats counted; only in a\nconsistency race, which places by it."
           },
           "driver": {
             "format": "int64",
@@ -8892,6 +8972,23 @@
         ],
         "type": "string"
       },
+      "ResultSettings": {
+        "additionalProperties": false,
+        "description": "How saved results are worked out when shown.",
+        "properties": {
+          "outlier_percent": {
+            "description": "The consistency rating leaves out laps more than this many percent\nslower than the driver's median, 1 to 1000; 50 unless set. It\napplies to every result, also those saved before.",
+            "format": "int32",
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "outlier_percent"
+        ],
+        "type": "object"
+      },
       "ResultSummary": {
         "description": "A result as the list shows it.",
         "properties": {
@@ -9066,6 +9163,13 @@
               }
             ]
           },
+          "consistency": {
+            "description": "How evenly each entry lapped, in the order of the result's entries:\nworked out when asked, with the threshold for outliers set now (the\noverall result of a race in heats from the laps of its heats).",
+            "items": {
+              "$ref": "#/components/schemas/EntryConsistency"
+            },
+            "type": "array"
+          },
           "id": {
             "description": "The result's id.",
             "format": "int64",
@@ -9084,7 +9188,8 @@
           "id",
           "run",
           "result",
-          "certificate"
+          "certificate",
+          "consistency"
         ],
         "type": "object"
       },
@@ -9866,6 +9971,10 @@
               "integer",
               "null"
             ]
+          },
+          "consistency": {
+            "$ref": "#/components/schemas/LiveConsistency",
+            "description": "How evenly the driver laps; only in a consistency race, which\nplaces by it, and there for everyone."
           },
           "disqualified": {
             "type": "boolean"
@@ -23783,6 +23892,201 @@
           }
         ],
         "summary": "Change the address for displays",
+        "tags": [
+          "settings"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/settings/results": {
+      "get": {
+        "description": "Role: administrator.",
+        "operationId": "getResultSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultSettings"
+                }
+              }
+            },
+            "description": "The settings"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read how saved results are worked out",
+        "tags": [
+          "settings"
+        ],
+        "x-stability": "experimental"
+      },
+      "put": {
+        "description": "Applies to every result the next time it is shown or exported.\n\nRole: administrator.",
+        "operationId": "setResultSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResultSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultSettings"
+                }
+              }
+            },
+            "description": "The settings as saved"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON, or a threshold out of range (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Change how saved results are worked out",
         "tags": [
           "settings"
         ],

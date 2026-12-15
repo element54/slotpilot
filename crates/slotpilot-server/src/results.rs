@@ -5,12 +5,13 @@ use std::cmp::Reverse;
 use std::time::{Duration, SystemTime};
 
 use slotpilot_core::{
-    Meeting, MeetingStanding, ParticipantId, Practice, Qualifying, Race, RaceMode, Round, TimedLap,
+    Meeting, MeetingStanding, ParticipantId, Practice, Qualifying, Race, RaceMode, Ranking, Round,
+    TimedLap,
 };
 use slotpilot_store::{
     RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultDriver, ResultDriverChange,
     ResultEntry, ResultHeat, ResultKind, ResultLapTiming, ResultLength, ResultPitStop,
-    ResultProfile, ResultRound, ResultTeam, ResultTimedLap, utc_timestamp,
+    ResultProfile, ResultRanking, ResultRound, ResultTeam, ResultTimedLap, utc_timestamp,
 };
 
 use crate::crews::{Crews, DriverChange};
@@ -342,7 +343,21 @@ pub fn race_result(
         })
         .collect();
     let length = Some(length_of(race.rules().mode));
-    result(info, ResultKind::Race, None, length, rows)
+    ranked(
+        result(info, ResultKind::Race, None, length, rows),
+        race.rules().ranking,
+    )
+}
+
+/// `result` with the ranking of the race it is of.
+fn ranked(result: RaceResult, ranking: Ranking) -> RaceResult {
+    RaceResult {
+        ranking: match ranking {
+            Ranking::Distance => ResultRanking::Distance,
+            Ranking::Consistency => ResultRanking::Consistency,
+        },
+        ..result
+    }
 }
 
 /// The result of heat `index` of `meeting`, which has been driven.
@@ -359,10 +374,28 @@ pub fn heat_result(
         .iter()
         .enumerate()
         .collect();
+    let race = meeting.heat_race_of(index);
+    let ranking = meeting.rules().race.ranking;
+    // A consistency race as its race places them.
+    let places: Vec<usize> = race
+        .filter(|_| ranking == Ranking::Consistency)
+        .map_or_else(Vec::new, |race| {
+            race.standings()
+                .iter()
+                .map(|standing| standing.lane)
+                .collect()
+        });
     // As the race ranks: more laps, then who got there first; the
     // disqualified last.
-    results.sort_by_key(|(seat, r)| (r.disqualified, Reverse(r.laps), r.last_lap_completed, *seat));
-    let race = meeting.heat_race_of(index);
+    results.sort_by_key(|(seat, r)| {
+        (
+            r.disqualified,
+            places.iter().position(|place| place == seat),
+            Reverse(r.laps),
+            r.last_lap_completed,
+            *seat,
+        )
+    });
     let rows = results
         .into_iter()
         .map(|(seat, r)| {
@@ -403,7 +436,7 @@ pub fn heat_result(
         round: round(heat.round),
     });
     let length = Some(length_of(meeting.rules().race.mode));
-    let mut heat_result = result(info, ResultKind::Heat, heat, length, rows);
+    let mut heat_result = ranked(result(info, ResultKind::Heat, heat, length, rows), ranking);
     let after = standing_rows(
         meeting,
         entrants,
@@ -455,7 +488,10 @@ pub fn running_heat_result(
         round: round(heat.round),
     });
     let length = Some(length_of(meeting.rules().race.mode));
-    Some(result(info, ResultKind::Heat, number, length, rows))
+    Some(ranked(
+        result(info, ResultKind::Heat, number, length, rows),
+        meeting.rules().race.ranking,
+    ))
 }
 
 /// The overall result of `meeting`.
@@ -467,7 +503,10 @@ pub fn meeting_result(info: &RunInfo, meeting: &Meeting, entrants: &[EntrantDto]
         meeting.heats().len(),
     );
     let length = Some(length_of(meeting.rules().race.mode));
-    result(info, ResultKind::Meeting, None, length, rows)
+    ranked(
+        result(info, ResultKind::Meeting, None, length, rows),
+        meeting.rules().race.ranking,
+    )
 }
 
 /// The standings of a race in heats as result rows, figures from the heats
