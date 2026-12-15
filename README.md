@@ -51,7 +51,7 @@ SlotPilot is a single local service that runs on the machine wired to your track
 - **Records.** The track record and the best lap of each driver, car and lane on every track, worked out from the saved runs. A lap that beats the track record is announced during the run.
 - **Who did what.** The event log of a run names who started, paused or ended it and who gave or took back a penalty or correction; these names are public like the result itself and are in its exports. A separate log, for race control and administrators only, keeps all of race control's commands with time, user and details, also of runs thrown away and results deleted. Administrators set how long its entries are kept (without a limit by default).
 - **No lost races.** Every run is journaled. After a crash, race control continues the run where it stopped, paused.
-- **Backup and restore** of everything in one ZIP file, and import and export of profiles, drivers and cars. Data, backups and drivers files from versions with one name per driver are taken over: the last word becomes the last name.
+- **Backup and restore** of everything in one ZIP file, also automatically every day or week and after races, into the data folder, onto a USB stick or a mounted network drive, and import and export of profiles, drivers and cars. Data, backups and drivers files from versions with one name per driver are taken over: the last word becomes the last name.
 - **Users and roles.** Administrators and race control log in. Spectators and drivers need no account. Where everyone at the track may run races anyway, administrators can open race control to everyone without a login (Admin → Settings → Login, off by default): then every device that reaches the service, and every program using the API without a token, has race control's rights over races, penalties, results, race profiles, drivers and cars, and its commands are logged as given without a login. The admin area stays protected, logging in still works, and a login keeps its own role. Passwords are hashed with Argon2id, and a forgotten password can be reset from the command line.
 
 ### Hardware
@@ -163,6 +163,8 @@ Drivers, cars, profiles, results and settings are in one folder, with the log fi
 | The system service | `/var/lib/slotpilot` |
 
 To move it to another computer or from the desktop to the system service, use the backup page (admin section) instead of copying the folder.
+
+The service also backs up by itself, every day at 3:00 unless set otherwise on the backup page: into `backups` in the data folder, or into a folder of your choice such as a USB stick or a network drive the system has mounted (`/mnt/nas`, `E:\Backup`, `\\nas\backup`; SlotPilot does not connect to network drives itself). It never backs up during a run, catches up on a backup missed while the computer was off at the next start, keeps the newest 10 of its own backups (`slotpilot-auto-<time>.zip`) and deletes nothing else. Race control shows a notice when the last automatic backup failed, e.g. because the USB stick was not plugged in, or is more than 7 days old. The system service on Linux may only write to its data folder; for another folder, allow it with `sudo systemctl edit slotpilot` and the lines `[Service]` and `ReadWritePaths=/mnt/nas`.
 
 ### Uninstalling
 
