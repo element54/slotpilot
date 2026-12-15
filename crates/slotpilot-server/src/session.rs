@@ -5535,6 +5535,7 @@ mod tests {
                 )
             }],
             chaos_buttons: Vec::new(),
+            sensor_bounce: Default::default(),
         }
     }
 
@@ -5561,6 +5562,7 @@ mod tests {
             driver_changes: Default::default(),
             lane_off_at_finish: None,
             scale: None,
+            sensor_bounce_notice: true,
         }
     }
 

@@ -39,6 +39,10 @@
         }
       ]
     },
+    "sensor_bounce_notice": {
+      "description": "Optional: whether race control is told of a lane whose start/finish sensor seems to bounce (more passes rejected as too soon than the track profile's sensor_bounce allows), on its page and in the event log, in races, mini races, qualifying and practice. Missing: true.",
+      "type": "boolean"
+    },
     "pause": {
       "type": "object",
       "additionalProperties": false,

@@ -273,6 +273,7 @@ export function eventLabel(
     sector: event.sector ?? 0,
     speed: event.speed_m_s === undefined ? '' : formatModelSpeed(event.speed_m_s),
     driver: drivers.find((d) => d.id === event.driver)?.name ?? '',
+    lane: event.lane ?? '',
   };
   const penalty = penalties.find((p) => p.id === event.penalty);
   if (penalty !== undefined && (event.kind === 'penalty' || event.kind === 'penalty_revoked')) {

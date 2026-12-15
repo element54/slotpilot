@@ -25,6 +25,7 @@ export type LogGroup = (typeof LOG_GROUPS)[number];
 const GROUP_OF: Record<ResultEvent['kind'], LogGroup> = {
   pass: 'passes',
   sector: 'passes',
+  sensor_bounce: 'passes',
   sector_time: 'timing',
   speed: 'timing',
   top_speed: 'race',

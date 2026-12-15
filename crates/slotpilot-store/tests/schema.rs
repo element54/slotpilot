@@ -1039,6 +1039,44 @@ fn schema_and_parser_agree_on_lanes_off_at_the_finish() {
 }
 
 #[test]
+fn schema_and_parser_agree_on_bouncing_sensors() {
+    let kind = track();
+    let base = track_sample();
+    let rule = |value: Value| set(&base, "sensor_bounce", value);
+    for valid in [
+        rule(Value::Null),
+        rule(json!({})),
+        rule(json!({"rejections": 0, "laps": 1})),
+        rule(json!({"rejections": 100, "laps": 100})),
+        rule(json!({"laps": 8})),
+    ] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [
+        rule(json!(true)),
+        rule(json!(2)),
+        rule(json!({"rejections": null})),
+        rule(json!({"rejections": -1})),
+        rule(json!({"rejections": 101})),
+        rule(json!({"rejections": 1.5})),
+        rule(json!({"laps": 0})),
+        rule(json!({"laps": 101})),
+        rule(json!({"laps": 5, "window": 3})),
+    ] {
+        kind.agree(&invalid, false);
+    }
+    let kind = race();
+    let base = race_sample();
+    let notice = |value: Value| set(&base, "sensor_bounce_notice", value);
+    for valid in [notice(json!(true)), notice(json!(false))] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [notice(Value::Null), notice(json!(1)), notice(json!("off"))] {
+        kind.agree(&invalid, false);
+    }
+}
+
+#[test]
 fn schema_and_parser_agree_on_driver_changes() {
     let kind = race();
     let base = race_sample();
@@ -1332,6 +1370,11 @@ fn written_results_match_the_schema() {
     sector_time.kind = slotpilot_store::ResultEventKind::SectorTime;
     sector_time.time_s = Some(1.234);
     result.events.push(sector_time);
+    let mut bounce = result.events[0].clone();
+    bounce.kind = slotpilot_store::ResultEventKind::SensorBounce;
+    bounce.lane = Some(2);
+    bounce.pass = None;
+    result.events.push(bounce);
     for kind in [
         slotpilot_store::ResultEventKind::Speed,
         slotpilot_store::ResultEventKind::TopSpeed,

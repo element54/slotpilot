@@ -1177,6 +1177,8 @@ const de = {
   'analysis.event.refuel_enter': '{name} am Tankpunkt',
   'analysis.event.refuel_exit': '{name} verlässt den Tankpunkt',
   'analysis.event.pass': 'Durchfahrt {name}',
+  'analysis.event.sensor_bounce':
+    'Sensor Spur {lane} prellt – Mindestrundenzeit erhöhen oder Sensor prüfen',
   'analysis.event.sector': '{name} an Zwischenzeit {sector}',
   'analysis.event.sector_time': '{name}: Sektor {sector} in {time}',
   'analysis.event.speed': '{name}: {speed} km/h in der Speedtrap',

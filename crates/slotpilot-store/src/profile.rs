@@ -14,7 +14,7 @@ use crate::scale::{SCALES, valid_scale};
 use serde::{Deserialize, Serialize};
 use slotpilot_core::device_id::normalize_uid;
 use slotpilot_core::{
-    EmptyTank, FULL_TANK, FinishRule, FirstPass, FuelRules, GroupSeeding, LaneRotation,
+    BounceRule, EmptyTank, FULL_TANK, FinishRule, FirstPass, FuelRules, GroupSeeding, LaneRotation,
     LaneSettings, MeetingFormat, MeetingRules, PauseRules, Penalty, PracticeEnd, PracticeRanking,
     PracticeRules, QualifyingLength, QualifyingRules, RaceClockOnPause, RaceMode, RaceRules,
     RefuelPoint, Refuelling, RunningLapOnPause, StopAndGoRules, TrackSettings,
@@ -68,7 +68,13 @@ pub struct TrackProfile {
     pub devices: Vec<DeviceProfile>,
     /// Chaos buttons that belong to no lane, e.g. a marshal's.
     pub chaos_buttons: Vec<ChaosInput>,
+    /// When a lane's start/finish sensor counts as bouncing, for race
+    /// control's notice.
+    pub sensor_bounce: BounceRule,
 }
+
+/// The most rejections and laps a track profile's `sensor_bounce` takes.
+const MAX_SENSOR_BOUNCE: u32 = 100;
 
 /// The most devices a track profile may have.
 pub const MAX_DEVICES: usize = 16;
@@ -966,6 +972,9 @@ pub struct RaceProfile {
     /// How long after a driver finished their lane loses its power while
     /// others still drive; `None`: it keeps it.
     pub lane_off_at_finish: Option<Duration>,
+    /// Whether race control hears of a lane's start/finish sensor that
+    /// bounces, as the track profile's `sensor_bounce` says; on by default.
+    pub sensor_bounce_notice: bool,
 }
 
 /// The longest a lane may keep its power after its driver finished, in
@@ -1366,6 +1375,11 @@ impl TrackProfile {
             lanes,
             devices,
             chaos_buttons: file.chaos_buttons,
+            sensor_bounce: file
+                .sensor_bounce
+                .map(SensorBounceFile::rule)
+                .transpose()?
+                .unwrap_or_default(),
         })
     }
 
@@ -1428,6 +1442,12 @@ impl TrackProfile {
                 })
                 .collect(),
             chaos_buttons: self.chaos_buttons.clone(),
+            sensor_bounce: (self.sensor_bounce != BounceRule::default()).then_some(
+                SensorBounceFile {
+                    rejections: self.sensor_bounce.rejections,
+                    laps: self.sensor_bounce.laps,
+                },
+            ),
             logo: None,
         }
     }
@@ -1575,6 +1595,7 @@ impl RaceProfile {
             .transpose()?;
         Ok(RaceProfile {
             lane_off_at_finish,
+            sensor_bounce_notice: file.sensor_bounce_notice,
             penalties,
             pit_stops,
             driver_changes,
@@ -1705,6 +1726,7 @@ impl RaceProfile {
             lane_off_at_finish: self.lane_off_at_finish.map(|delay| LaneOffFile {
                 delay_s: delay.as_secs_f64(),
             }),
+            sensor_bounce_notice: self.sensor_bounce_notice,
         })
     }
 }
@@ -1729,6 +1751,9 @@ struct TrackFile {
     lanes: Vec<LaneFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     chaos_buttons: Vec<ChaosInput>,
+    /// Left out with the default rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sensor_bounce: Option<SensorBounceFile>,
     /// The logo, only in exported files; never `null`.
     #[serde(
         default,
@@ -1736,6 +1761,44 @@ struct TrackFile {
         skip_serializing_if = "Option::is_none"
     )]
     logo: Option<RosterPhoto>,
+}
+
+/// When a lane's sensor counts as bouncing: more than `rejections` passes
+/// rejected as too soon within `laps` laps.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SensorBounceFile {
+    #[serde(default = "default_bounce_rejections")]
+    rejections: u32,
+    #[serde(default = "default_bounce_laps")]
+    laps: u32,
+}
+
+fn default_bounce_rejections() -> u32 {
+    BounceRule::default().rejections
+}
+
+fn default_bounce_laps() -> u32 {
+    BounceRule::default().laps
+}
+
+impl SensorBounceFile {
+    fn rule(self) -> Result<BounceRule, ProfileError> {
+        if self.rejections > MAX_SENSOR_BOUNCE {
+            return Err(invalid(format!(
+                "sensor_bounce: rejections must be from 0 to {MAX_SENSOR_BOUNCE}"
+            )));
+        }
+        if !(1..=MAX_SENSOR_BOUNCE).contains(&self.laps) {
+            return Err(invalid(format!(
+                "sensor_bounce: laps must be from 1 to {MAX_SENSOR_BOUNCE}"
+            )));
+        }
+        Ok(BounceRule {
+            rejections: self.rejections,
+            laps: self.laps,
+        })
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -2482,6 +2545,17 @@ struct RaceFile {
     driver_changes: Option<DriverChangesFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     lane_off_at_finish: Option<LaneOffFile>,
+    /// Written only when off.
+    #[serde(default = "on", skip_serializing_if = "is_on")]
+    sensor_bounce_notice: bool,
+}
+
+fn on() -> bool {
+    true
+}
+
+fn is_on(value: &bool) -> bool {
+    *value
 }
 
 /// Switching a lane off once its driver finished; left out while the lanes
@@ -5946,5 +6020,63 @@ mod tests {
         assert_eq!(mini.length, MiniLength::Time { duration_s: 60.0 });
         assert_eq!(mini.fuel_per_lap, Some(5.0));
         assert!(!mini.start_lights);
+    }
+
+    #[test]
+    fn a_track_watches_its_sensors_by_the_default_rule() {
+        let profile = track(track_json()).unwrap();
+        assert_eq!(profile.sensor_bounce, BounceRule::default());
+        assert!(!profile.to_json().contains("sensor_bounce"));
+    }
+
+    #[test]
+    fn reads_when_a_sensor_counts_as_bouncing() {
+        for (section, rejections, laps) in [
+            (json!({}), 2, 5),
+            (json!({"rejections": 0, "laps": 1}), 0, 1),
+            (json!({"rejections": 4}), 4, 5),
+            (json!({"laps": 100, "rejections": 100}), 100, 100),
+        ] {
+            let mut value = track_json();
+            value["sensor_bounce"] = section;
+            let profile = track(value).unwrap();
+            assert_eq!(profile.sensor_bounce, BounceRule { rejections, laps });
+            let written = profile.to_json();
+            assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+        }
+        for wrong in [
+            json!({"laps": 0}),
+            json!({"laps": 101}),
+            json!({"rejections": 101}),
+            json!({"rejections": -1}),
+            json!({"other": 1}),
+        ] {
+            let mut value = track_json();
+            value["sensor_bounce"] = wrong.clone();
+            assert!(track(value).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_race_profile_notices_bouncing_sensors_by_default() {
+        let profile = race(race_json()).unwrap();
+        assert!(profile.sensor_bounce_notice);
+        assert!(!profile.to_json().contains("sensor_bounce_notice"));
+        let mut value = race_json();
+        value["sensor_bounce_notice"] = json!(false);
+        let profile = race(value).unwrap();
+        assert!(!profile.sensor_bounce_notice);
+        let written = profile.to_json();
+        assert!(
+            written.contains("\"sensor_bounce_notice\": false"),
+            "{written}"
+        );
+        assert_eq!(RaceProfile::from_json("short", &written), Ok(profile));
+    }
+
+    #[test]
+    fn a_mini_race_notices_bouncing_sensors() {
+        let mini = MiniRace::default();
+        assert!(mini.profile().unwrap().sensor_bounce_notice);
     }
 }

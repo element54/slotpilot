@@ -315,6 +315,10 @@ pub enum ResultEventKind {
     RefuelExit,
     /// A car passed start/finish; `pass` says whether and how it counted.
     Pass,
+    /// A lane's start/finish sensor seems to bounce: more of its passes
+    /// were rejected as too soon within a few laps than the track profile
+    /// allows. Logged once per bout, for race control.
+    SensorBounce,
     /// A car passed a timing point between start/finish and start/finish;
     /// `sector` says which.
     Sector,

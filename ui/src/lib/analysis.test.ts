@@ -201,6 +201,9 @@ describe('eventLabel', () => {
     expect(eventLabel(event('power_off', 3), name, t)).toBe('track power off');
     expect(eventLabel(event('chaos_off', 3, 2), name, t)).toBe('chaos switch Mia off');
     expect(eventLabel(event('chaos_off', 3), name, t)).toBe('chaos switch off');
+    expect(eventLabel(event('sensor_bounce', 6, 2), name, t)).toBe(
+      'lane 2 sensor bounces – raise the minimum lap time or check the sensor',
+    );
   });
 
   it('names the device an event is about', () => {

@@ -1958,6 +1958,7 @@ pub(crate) mod tests {
                 )
             }],
             chaos_buttons: vec![ChaosInput::button(due(), 6, slotpilot_store::Level::Low)],
+            sensor_bounce: Default::default(),
         }
     }
 

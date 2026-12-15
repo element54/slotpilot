@@ -446,6 +446,7 @@ fn default_tracks() -> Vec<TrackProfile> {
             )
         }],
         chaos_buttons: Vec::new(),
+        sensor_bounce: Default::default(),
     }]
 }
 
@@ -473,6 +474,7 @@ fn default_races() -> Vec<RaceProfile> {
         driver_changes: Default::default(),
         lane_off_at_finish: None,
         scale: None,
+        sensor_bounce_notice: true,
     };
     vec![
         race("laps-10", "10 laps", RaceMode::Laps(10)),

@@ -1163,6 +1163,8 @@ const en: Record<keyof typeof de, Message> = {
   'analysis.event.refuel_enter': '{name} at the refuel point',
   'analysis.event.refuel_exit': '{name} leaves the refuel point',
   'analysis.event.pass': '{name} passes',
+  'analysis.event.sensor_bounce':
+    'lane {lane} sensor bounces – raise the minimum lap time or check the sensor',
   'analysis.event.sector': '{name} passes timing point {sector}',
   'analysis.event.sector_time': '{name}: sector {sector} in {time}',
   'analysis.event.speed': '{name}: {speed} km/h in the speed trap',

@@ -34,6 +34,7 @@ function pass(
 describe('logGroup', () => {
   it('puts every kind in a group of the filter', () => {
     expect(logGroup('pass')).toBe('passes');
+    expect(logGroup('sensor_bounce')).toBe('passes');
     expect(logGroup('sector')).toBe('passes');
     expect(logGroup('start')).toBe('control');
     expect(logGroup('pause')).toBe('control');

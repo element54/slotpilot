@@ -73,6 +73,30 @@
       "type": "array",
       "items": { "$ref": "#/$defs/chaosInput" }
     },
+    "sensor_bounce": {
+      "description": "Optional: when a lane's start/finish sensor counts as bouncing, for race control's notice: more than rejections passes rejected as too soon (sooner than the lane's min_lap_s after the last counted one) within laps laps of the lane. The notice comes once; as many laps without such a pass end it. Missing or null: more than 2 within 5 laps.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rejections": {
+              "description": "How many passes rejected as too soon within the laps are still fine; one more makes the notice. Default: 2.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "laps": {
+              "description": "How many laps of the lane the rejections are counted over. Default: 5.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        }
+      ]
+    },
     "logo": {
       "description": "The track's logo, only in a profile downloaded from the service (export) and read when one is imported. The profile files in <data dir>/tracks/ never hold it; the service keeps the logo as a file of its own beside the profile.",
       "$ref": "#/$defs/logo"
