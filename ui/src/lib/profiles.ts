@@ -262,7 +262,18 @@ export interface TrackForm {
   devices: DeviceForm[];
   /** Chaos buttons without a lane; empty ones are left out. */
   chaosButtons: ChaosForm[];
+  /** When a lane's sensor counts as bouncing: more than
+   * `bounceRejections` passes rejected as too soon within `bounceLaps`
+   * laps. */
+  bounceRejections: NumberField;
+  bounceLaps: NumberField;
 }
+
+/** The rule for bouncing sensors when a track profile names none. */
+const BOUNCE_REJECTIONS = 2;
+const BOUNCE_LAPS = 5;
+/** The most rejections and laps of that rule. */
+export const MAX_BOUNCE = 100;
 
 /** A device as the form edits it: the connection's fields (of every
  * kind, those of kinds not chosen kept for switching back), what only a
@@ -312,6 +323,8 @@ export interface RaceForm {
   finish: Finish;
   /** Whether a lane loses its power once its driver has finished. */
   laneOffOn: boolean;
+  /** Whether race control is told of a bouncing sensor. */
+  bounceNotice: boolean;
   laneOffDelayS: NumberField;
   runningLap: RunningLap;
   raceClock: RaceClock;
@@ -584,6 +597,8 @@ export function newTrackForm(): TrackForm {
     lanes: [newLane(0, simulator.id), newLane(1, simulator.id)],
     devices: [simulator],
     chaosButtons: [],
+    bounceRejections: BOUNCE_REJECTIONS,
+    bounceLaps: BOUNCE_LAPS,
   };
 }
 
@@ -612,6 +627,8 @@ export function trackFormFrom(file: TrackFile): TrackForm {
     })),
     devices,
     chaosButtons: (file.chaos_buttons ?? []).map((button) => chaosForm(device, button)),
+    bounceRejections: file.sensor_bounce?.rejections ?? BOUNCE_REJECTIONS,
+    bounceLaps: file.sensor_bounce?.laps ?? BOUNCE_LAPS,
   };
 }
 
@@ -718,6 +735,14 @@ export function trackFileFrom(form: TrackForm): TrackFile {
       };
     }),
     ...chaosButtonsFile(form.chaosButtons),
+    ...(form.bounceRejections === BOUNCE_REJECTIONS && form.bounceLaps === BOUNCE_LAPS
+      ? {}
+      : {
+          sensor_bounce: {
+            rejections: form.bounceRejections ?? BOUNCE_REJECTIONS,
+            laps: form.bounceLaps ?? BOUNCE_LAPS,
+          },
+        }),
   };
 }
 
@@ -975,6 +1000,11 @@ export function removeLane(form: TrackForm, index: number): TrackForm {
  * devices (`seen`, by device id), also warnings of pins a device lacked
  * when it was last connected (it may have changed since, so they do not
  * keep the profile from being saved). */
+/** Whether `value` is a whole number from `min` to `max`. */
+function wholeIn(value: NumberField, min: number, max: number): boolean {
+  return value !== null && Number.isInteger(value) && value >= min && value <= max;
+}
+
 export function trackProblems(form: TrackForm, seen: SeenDevicePins = {}): Problem[] {
   const problems: Problem[] = [];
   if (!form.name.trim()) problems.push({ key: 'profiles.problem.name' });
@@ -995,6 +1025,12 @@ export function trackProblems(form: TrackForm, seen: SeenDevicePins = {}): Probl
       problems.push({ key: 'profiles.problem.length', params: { number } });
     }
   });
+  if (!wholeIn(form.bounceRejections, 0, MAX_BOUNCE)) {
+    problems.push({ key: 'profiles.problem.bounce_rejections', params: { max: MAX_BOUNCE } });
+  }
+  if (!wholeIn(form.bounceLaps, 1, MAX_BOUNCE)) {
+    problems.push({ key: 'profiles.problem.bounce_laps', params: { max: MAX_BOUNCE } });
+  }
   problems.push(...deviceProblems(form));
   problems.push(...lightProblems(form));
   problems.push(...wiringProblems(form, seen));
@@ -1488,6 +1524,7 @@ export function newRaceForm(): RaceForm {
     finish: 'each_driver',
     laneOffOn: false,
     laneOffDelayS: LANE_OFF_DELAY_S,
+    bounceNotice: true,
     runningLap: 'continue',
     raceClock: 'runs',
     raceClockChosen: false,
@@ -2036,6 +2073,7 @@ export function raceFormFrom(file: RaceFile): RaceForm {
     finish: file.finish,
     laneOffOn: laneOff != null,
     laneOffDelayS: laneOff?.delay_s ?? LANE_OFF_DELAY_S,
+    bounceNotice: file.sensor_bounce_notice ?? true,
     runningLap: file.pause.running_lap,
     raceClock: file.pause.race_clock,
     raceClockChosen: true,
@@ -2082,6 +2120,7 @@ export function raceFileFrom(form: RaceForm): RaceFile {
     ...(form.laneOffOn
       ? { lane_off_at_finish: { delay_s: roundSeconds(form.laneOffDelayS ?? 0) } }
       : {}),
+    ...(form.bounceNotice ? {} : { sensor_bounce_notice: false }),
     pause: { running_lap: form.runningLap, race_clock: form.raceClock },
     practice: {
       ranking: form.practiceRanking,

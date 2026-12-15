@@ -202,7 +202,7 @@ describe('eventLabel', () => {
     expect(eventLabel(event('chaos_off', 3, 2), name, t)).toBe('chaos switch Mia off');
     expect(eventLabel(event('chaos_off', 3), name, t)).toBe('chaos switch off');
     expect(eventLabel(event('sensor_bounce', 6, 2), name, t)).toBe(
-      'lane 2 sensor bounces – raise the minimum lap time or check the sensor',
+      'lane 2 sensor bounces: raise the minimum lap time or check the sensor',
     );
   });
 

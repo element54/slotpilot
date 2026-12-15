@@ -3,6 +3,7 @@ import trackSchema from '../../../schemas/slotpilot.track.v2.schema.json';
 import fullExample from '../../../schemas/examples/track.v2.full.json';
 import minimalExample from '../../../schemas/examples/track.v2.minimal.json';
 import {
+  MAX_BOUNCE,
   MAX_DEVICES,
   MAX_INPUT,
   MAX_LANES,
@@ -1560,6 +1561,57 @@ describe('a lane off at the finish', () => {
         { key: 'profiles.problem.lane_off_delay', params: { max: 60 } },
       ]);
     }
+  });
+});
+
+describe('bouncing sensors', () => {
+  it('are watched by the default rule unless the track profile says otherwise', () => {
+    const form = trackFormFrom(trackFile);
+    expect([form.bounceRejections, form.bounceLaps]).toEqual([2, 5]);
+    expect(trackFileFrom(form)).not.toHaveProperty('sensor_bounce');
+    expect(trackFileFrom(newTrackForm())).not.toHaveProperty('sensor_bounce');
+    form.bounceLaps = 8;
+    expect(trackFileFrom(form).sensor_bounce).toEqual({ rejections: 2, laps: 8 });
+  });
+
+  it('survive the form unchanged', () => {
+    const file = { ...trackFile, sensor_bounce: { rejections: 0, laps: 100 } };
+    const form = trackFormFrom(file);
+    expect(trackProblems(form)).toEqual([]);
+    expect(trackFileFrom(form).sensor_bounce).toEqual({ rejections: 0, laps: 100 });
+    const partly = trackFormFrom({ ...trackFile, sensor_bounce: { laps: 3 } });
+    expect(trackFileFrom(partly).sensor_bounce).toEqual({ rejections: 2, laps: 3 });
+    expect(trackFormFrom({ ...trackFile, sensor_bounce: null }).bounceLaps).toBe(5);
+  });
+
+  it('need whole numbers in the range of the schema', () => {
+    const props = trackSchema.properties.sensor_bounce.oneOf[1].properties!;
+    expect([props.rejections.maximum, props.laps.maximum]).toEqual([MAX_BOUNCE, MAX_BOUNCE]);
+    const form = trackFormFrom(trackFile);
+    for (const wrong of [null, -1, 1.5, 101, Number.NaN]) {
+      form.bounceRejections = wrong;
+      expect(trackProblems(form)).toEqual([
+        { key: 'profiles.problem.bounce_rejections', params: { max: MAX_BOUNCE } },
+      ]);
+    }
+    form.bounceRejections = 0;
+    for (const wrong of [null, 0, 2.5, 101]) {
+      form.bounceLaps = wrong;
+      expect(trackProblems(form)).toEqual([
+        { key: 'profiles.problem.bounce_laps', params: { max: MAX_BOUNCE } },
+      ]);
+    }
+  });
+
+  it('are noticed unless the race profile turns it off', () => {
+    const form = raceFormFrom(raceFile);
+    expect(form.bounceNotice).toBe(true);
+    expect(newRaceForm().bounceNotice).toBe(true);
+    expect(raceFileFrom(form)).not.toHaveProperty('sensor_bounce_notice');
+    form.bounceNotice = false;
+    expect(raceFileFrom(form).sensor_bounce_notice).toBe(false);
+    const off = raceFormFrom({ ...raceFile, sensor_bounce_notice: false });
+    expect(off.bounceNotice).toBe(false);
   });
 });
 

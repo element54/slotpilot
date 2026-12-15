@@ -1,7 +1,13 @@
 <script lang="ts">
   import { confirmDialog } from './lib/confirm';
   import RaceCommands from './RaceCommands.svelte';
-  import { blockedBy, giveCommand, inHeats, offeredCommands } from './lib/raceControl';
+  import {
+    blockedBy,
+    giveCommand,
+    inHeats,
+    offeredCommands,
+    sensorBounceNotices,
+  } from './lib/raceControl';
   import { untrack } from 'svelte';
   import AboutPage from './AboutPage.svelte';
   import AccountPage from './AccountPage.svelte';
@@ -315,6 +321,8 @@
   const deviceClockNotices = $derived(clockNotices(devices, running, t));
   /** What race control is told while chaos switches are on. */
   const switchNotice = $derived(chaosSwitchNotice(snapshot?.chaos_switches ?? [], lane, t));
+  /** Lanes whose start/finish sensor bounces, for race control only. */
+  const bounceNotices = $derived(sensorBounceNotices(snapshot?.sensor_bounce ?? [], t));
   /** Simulated passes and chaos buttons, only while the simulator is the
    * controller. */
   const canSimulate = $derived(can(role, 'simulate') && simulated(controller));
@@ -557,6 +565,9 @@
       {#if switchNotice}
         <p class="notice failed" role="alert">{switchNotice}</p>
       {/if}
+      {#each bounceNotices as bounceNotice (bounceNotice)}
+        <p class="notice" role="status">{bounceNotice}</p>
+      {/each}
       {#if deviceNotices.blocking}
         <p class="notice failed" role="alert">{deviceNotices.blocking}</p>
       {/if}

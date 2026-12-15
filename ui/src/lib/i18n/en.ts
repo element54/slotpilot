@@ -285,6 +285,8 @@ const en: Record<keyof typeof de, Message> = {
   'error.not_connected': 'The controller is not connected; nothing starts until it is.',
   'error.not_simulated': 'The track is on the controller, not the simulator.',
   'chaos_switch.on': 'Chaos switch on: {names}. The race goes on once it is off.',
+  'sensor_bounce.notice':
+    'Lane {lane} sensor bounces: raise the minimum lap time or check the sensor.',
   'chaos_switch.general': 'without a lane',
   'error.too_late':
     'The connection stalled, so the command came too late and was not run: please give it again.',
@@ -461,6 +463,14 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.grid': 'Grid',
   'profiles.grid.before_line': 'Before the line (the first pass starts timing)',
   'profiles.grid.past_line': 'Past the line (the first pass completes lap 1)',
+  'profiles.bounce': 'Bouncing sensors',
+  'profiles.bounce_hint':
+    'Race control is told when more passes of a lane are rejected as too fast (under the minimum lap time) than allowed here. Race profiles can turn this off.',
+  'profiles.bounce_rejections': 'Notice after more than … rejected passes',
+  'profiles.bounce_laps': 'within … laps',
+  'profiles.bounce_notice': 'Notice of bouncing sensors',
+  'profiles.bounce_notice_hint':
+    'When passes of a lane are rejected as too fast too often (limits in the track profile), race control is told, also in the event log. For races, qualifying and practice.',
   'profiles.file': 'File',
   'profiles.summary': 'Race',
   'profiles.tabs': 'Parts of the track profile',
@@ -1164,7 +1174,7 @@ const en: Record<keyof typeof de, Message> = {
   'analysis.event.refuel_exit': '{name} leaves the refuel point',
   'analysis.event.pass': '{name} passes',
   'analysis.event.sensor_bounce':
-    'lane {lane} sensor bounces – raise the minimum lap time or check the sensor',
+    'lane {lane} sensor bounces: raise the minimum lap time or check the sensor',
   'analysis.event.sector': '{name} passes timing point {sector}',
   'analysis.event.sector_time': '{name}: sector {sector} in {time}',
   'analysis.event.speed': '{name}: {speed} km/h in the speed trap',
@@ -1400,6 +1410,10 @@ const en: Record<keyof typeof de, Message> = {
     'Refuelling reminders must be different whole percentages from 1 to 99.',
   'profiles.problem.fuel_refuel':
     'The refuel amount must be above 0, a fixed amount at most 100 %.',
+  'profiles.problem.bounce_rejections':
+    'The rejected passes for bouncing sensors must be a whole number from 0 to {max}.',
+  'profiles.problem.bounce_laps':
+    'The laps for bouncing sensors must be a whole number from 1 to {max}.',
   'profiles.problem.lane_off_delay':
     'The delay before a lane is switched off must be from 0 to {max} seconds.',
   'profiles.problem.lights_roll_out': 'The grace time after a pause must not be negative.',

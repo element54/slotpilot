@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DeviceStatus, Snapshot } from './protocol';
 import { translate } from './i18n';
-import { blockedBy, offeredCommands } from './raceControl';
+import { blockedBy, offeredCommands, sensorBounceNotices } from './raceControl';
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
   translate('en', key, params);
@@ -61,5 +61,15 @@ describe('blockedBy', () => {
     const on = snapshot({ state: 'running', chaos_switches: [0] });
     expect(blockedBy('pause', on, [device('failed')], t)).toBeNull();
     expect(blockedBy('end', on, [device('failed')], t)).toBeNull();
+  });
+});
+
+describe('sensorBounceNotices', () => {
+  it('tells race control of each lane whose sensor bounces, with a tip', () => {
+    expect(sensorBounceNotices([], t)).toEqual([]);
+    expect(sensorBounceNotices([0, 2], t)).toEqual([
+      'Lane 1 sensor bounces: raise the minimum lap time or check the sensor.',
+      'Lane 3 sensor bounces: raise the minimum lap time or check the sensor.',
+    ]);
   });
 });

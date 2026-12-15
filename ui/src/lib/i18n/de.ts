@@ -292,6 +292,8 @@ const de = {
   'error.not_connected': 'Die Zentrale ist nicht verbunden; gestartet wird erst, wenn sie es ist.',
   'error.not_simulated': 'Die Bahn hängt an der Zentrale, nicht am Simulator.',
   'chaos_switch.on': 'Chaos-Schalter an: {names}. Es geht weiter, sobald er aus ist.',
+  'sensor_bounce.notice':
+    'Sensor Spur {lane} prellt: Mindestrundenzeit erhöhen oder Sensor prüfen.',
   'chaos_switch.general': 'ohne Spur',
   'error.too_late':
     'Die Verbindung hat gestockt, der Befehl kam zu spät und wurde nicht ausgeführt: bitte nochmal.',
@@ -471,6 +473,14 @@ const de = {
   'profiles.grid': 'Startaufstellung',
   'profiles.grid.before_line': 'Vor der Ziellinie (erste Durchfahrt startet die Zeit)',
   'profiles.grid.past_line': 'Hinter der Ziellinie (erste Durchfahrt beendet Runde 1)',
+  'profiles.bounce': 'Prellende Sensoren',
+  'profiles.bounce_hint':
+    'Die Rennleitung erhält einen Hinweis, wenn an einer Spur mehr Durchfahrten als zu schnell (unter der Mindestrundenzeit) verworfen werden als hier erlaubt. Im Rennprofil abschaltbar.',
+  'profiles.bounce_rejections': 'Hinweis ab mehr als … verworfenen Durchfahrten',
+  'profiles.bounce_laps': 'innerhalb von … Runden',
+  'profiles.bounce_notice': 'Hinweis bei prellenden Sensoren',
+  'profiles.bounce_notice_hint':
+    'Werden an einer Spur zu oft Durchfahrten als zu schnell verworfen (Schwellen im Bahnprofil), erhält die Rennleitung einen Hinweis, auch im Ereignisprotokoll. Gilt für Rennen, Qualifying und Training.',
   'profiles.file': 'Datei',
   'profiles.summary': 'Rennen',
   'profiles.tabs': 'Bereiche des Bahnprofils',
@@ -1178,7 +1188,7 @@ const de = {
   'analysis.event.refuel_exit': '{name} verlässt den Tankpunkt',
   'analysis.event.pass': 'Durchfahrt {name}',
   'analysis.event.sensor_bounce':
-    'Sensor Spur {lane} prellt – Mindestrundenzeit erhöhen oder Sensor prüfen',
+    'Sensor Spur {lane} prellt: Mindestrundenzeit erhöhen oder Sensor prüfen',
   'analysis.event.sector': '{name} an Zwischenzeit {sector}',
   'analysis.event.sector_time': '{name}: Sektor {sector} in {time}',
   'analysis.event.speed': '{name}: {speed} km/h in der Speedtrap',
@@ -1417,6 +1427,10 @@ const de = {
     'Erinnerungen ans Tanken müssen verschiedene ganze Prozentwerte von 1 bis 99 sein.',
   'profiles.problem.fuel_refuel':
     'Die Tankmenge muss über 0 liegen, eine feste Menge höchstens bei 100 %.',
+  'profiles.problem.bounce_rejections':
+    'Die verworfenen Durchfahrten für prellende Sensoren müssen eine ganze Zahl von 0 bis {max} sein.',
+  'profiles.problem.bounce_laps':
+    'Die Runden für prellende Sensoren müssen eine ganze Zahl von 1 bis {max} sein.',
   'profiles.problem.lane_off_delay':
     'Die Verzögerung beim Abschalten einer Spur muss zwischen 0 und {max} Sekunden liegen.',
   'profiles.problem.lights_roll_out': 'Die Schonzeit nach einer Pause darf nicht negativ sein.',

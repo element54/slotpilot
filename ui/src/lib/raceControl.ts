@@ -77,3 +77,9 @@ export async function giveCommand(
     return;
   send({ type: command });
 }
+
+/** What race control is told of lanes whose start/finish sensor bounces
+ * (track lanes counting from 0, as the snapshot's `sensor_bounce`). */
+export function sensorBounceNotices(lanes: readonly number[], t: Translate): string[] {
+  return lanes.map((index) => t('sensor_bounce.notice', { lane: index + 1 }));
+}

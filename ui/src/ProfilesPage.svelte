@@ -39,6 +39,7 @@
     addTimingPoint,
     laneRows,
     LANE_OFF_DELAY_MAX_S,
+    MAX_BOUNCE,
     RACE_TABS,
     removeTimingPoint,
     addLane,
@@ -1107,6 +1108,34 @@
               <option value="before_line">{t('profiles.grid.before_line')}</option>
             </select>
           </label>
+          <fieldset>
+            <legend>{t('profiles.bounce')}</legend>
+            <p class="hint">{t('profiles.bounce_hint')}</p>
+            <div class="pair">
+              <label>
+                <span>{t('profiles.bounce_rejections')}</span>
+                <input
+                  type="number"
+                  min="0"
+                  max={MAX_BOUNCE}
+                  step="1"
+                  value={track.bounceRejections ?? ''}
+                  oninput={(e) => (track.bounceRejections = numberOf(e.currentTarget))}
+                />
+              </label>
+              <label>
+                <span>{t('profiles.bounce_laps')}</span>
+                <input
+                  type="number"
+                  min="1"
+                  max={MAX_BOUNCE}
+                  step="1"
+                  value={track.bounceLaps ?? ''}
+                  oninput={(e) => (track.bounceLaps = numberOf(e.currentTarget))}
+                />
+              </label>
+            </div>
+          </fieldset>
           <fieldset class="plain">
             <legend>{t('profiles.logo')}</legend>
             <p class="hint">{t('profiles.logo_hint')}</p>
@@ -1255,6 +1284,11 @@
               checked={raceTried}
             />
           </div>
+          <label class="check">
+            <input type="checkbox" bind:checked={race.bounceNotice} />
+            <span>{t('profiles.bounce_notice')}</span>
+          </label>
+          <p class="hint">{t('profiles.bounce_notice_hint')}</p>
         {:else if raceTab === 'race'}
           <fieldset>
             <legend>{t('kind.race')}</legend>
