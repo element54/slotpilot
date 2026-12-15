@@ -121,6 +121,12 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<String>,
     },
+    /// Where displays and phones reach the service: the address
+    /// administrators fixed, else the one it works out from where it
+    /// listens and the network. Sent before `Listening`, then whenever it
+    /// changes. A supervisor that hears none (an older service) works it
+    /// out itself.
+    DisplayAddress { reach: lan::Reach },
     /// It shuts down, whoever asked for it.
     Stopping,
     /// It ends because of an error.
@@ -189,6 +195,12 @@ mod tests {
                 on: false,
                 error: Some("disk full".into()),
             },
+            Event::DisplayAddress {
+                reach: lan::Reach::At("http://slotpilot.local:8080".into()),
+            },
+            Event::DisplayAddress {
+                reach: lan::Reach::LocalOnly,
+            },
             Event::Stopping,
             Event::Failed {
                 reason: FailureReason::AddressInUse,
@@ -199,6 +211,24 @@ mod tests {
             assert!(!line.contains('\n'), "{line}");
             assert_eq!(Event::parse(&format!("{line}\r\n")), Some(event));
         }
+    }
+
+    #[test]
+    fn the_display_address_is_an_address_or_why_there_is_none() {
+        let at = Event::DisplayAddress {
+            reach: lan::Reach::At("http://192.168.1.20:8080".into()),
+        };
+        assert_eq!(
+            at.line(),
+            r#"slotpilot-control: {"event":"display_address","reach":{"at":"http://192.168.1.20:8080"}}"#
+        );
+        let none = Event::DisplayAddress {
+            reach: lan::Reach::NoNetwork,
+        };
+        assert_eq!(
+            none.line(),
+            r#"slotpilot-control: {"event":"display_address","reach":"no_network"}"#
+        );
     }
 
     #[test]

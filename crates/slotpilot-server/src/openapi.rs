@@ -138,7 +138,8 @@ pub const DOCS_PATH: &str = "/api/docs";
         (name = "service", description = "How the service runs, its last log lines, stopping \
                                           and restarting it"),
         (name = "settings", description = "Settings of the service: logins, the browser \
-                                           opened at the start, speech output, the design \
+                                           opened at the start, the address for \
+                                           displays, speech output, the design \
                                            of certificates, how long the log of commands is \
                                            kept"),
     )
@@ -459,6 +460,7 @@ pub fn specification() -> serde_json::Value {
         crate::speech_settings_api::routes().into_openapi(),
         crate::voice_api::routes().into_openapi(),
         crate::browser::routes().into_openapi(),
+        crate::display_address::routes().into_openapi(),
         crate::cors::routes().into_openapi(),
         crate::diag_api::routes().into_openapi(),
         crate::controller_api::routes().into_openapi(),

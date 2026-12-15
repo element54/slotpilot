@@ -412,6 +412,8 @@ const de = {
   'api_error.unknown_token': 'Dieses API-Token gibt es nicht.',
   'api_error.invalid_origin':
     'Eine Web-Adresse ist http:// oder https://, ein Rechnername und vielleicht ein Port, sonst nichts; höchstens 32.',
+  'api_error.invalid_display_address':
+    'Die Adresse ist http:// oder https://, ein Rechnername oder eine IP-Adresse und vielleicht ein Port, sonst nichts.',
   'password.title': 'Passwort ändern',
   'password.current': 'Aktuelles Passwort',
   'password.new': 'Neues Passwort',

@@ -942,6 +942,32 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/display-address': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The address for displays
+     * @description The address displays and phones reach the service at, for the links and
+     *     QR codes of race views and presets: the one administrators fixed, else
+     *     the one the service works out right now from the address it listens on
+     *     and the machine's network, which is `null` (with the reason) if it has
+     *     none other devices reach.
+     *
+     *     Role: none.
+     */
+    get: operations['getDisplayAddress'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/drivers': {
     parameters: {
       query?: never;
@@ -1921,6 +1947,36 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/settings/display-address': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read the address for displays
+     * @description The address fixed, if any, and the one the service works out right now.
+     *
+     *     Role: administrator.
+     */
+    get: operations['getDisplayAddressSettings'];
+    /**
+     * Change the address for displays
+     * @description Fixes the address displays and phones reach the service at, or with
+     *     `null` leaves it to the service again. The address is kept as browsers
+     *     show it.
+     *
+     *     Role: administrator.
+     */
+    put: operations['setDisplayAddressSettings'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/settings/speech': {
     parameters: {
       query?: never;
@@ -2753,6 +2809,13 @@ export interface components {
       name: string;
       /** @description The role a request with the token has. */
       role: components['schemas']['Role'];
+    };
+    /** @description The address the service works out by itself right now. */
+    AutomaticDisplayAddress: {
+      /** @description `null` if the service found none. */
+      address: string | null;
+      /** @description Why there is no address; only without one. */
+      reason?: components['schemas']['NoDisplayAddress'];
     };
     /** @description What a restore reports. */
     BackupRestored: {
@@ -3636,6 +3699,46 @@ export interface components {
       power: boolean[];
       track: components['schemas']['ProfileRef'];
     };
+    /**
+     * @description The address displays and phones reach the service at, for links and QR
+     *     codes.
+     */
+    DisplayAddress: {
+      /**
+       * @description E.g. `http://192.168.1.20:8080`, without a `/` at the end; `null`
+       *     if the service found none.
+       */
+      address: string | null;
+      /** @description Why there is no address; only without one. */
+      reason?: components['schemas']['NoDisplayAddress'];
+      source: components['schemas']['DisplayAddressSource'];
+    };
+    /** @description The address for displays to keep. */
+    DisplayAddressInput: {
+      /**
+       * @description `http://` or `https://`, a host name or IP address and maybe a port,
+       *     e.g. `http://slotpilot.local:8080`; without a scheme `http://` is
+       *     taken. Missing or `null`: worked out by the service.
+       */
+      fixed?: string | null;
+    };
+    /**
+     * @description The setting of the address for displays, with the address the service
+     *     would work out, to compare.
+     */
+    DisplayAddressSettings: {
+      automatic: components['schemas']['AutomaticDisplayAddress'];
+      /**
+       * @description The address fixed by administrators; `null`: worked out by the
+       *     service.
+       */
+      fixed: string | null;
+    };
+    /**
+     * @description Where the address applies from.
+     * @enum {string}
+     */
+    DisplayAddressSource: 'fixed' | 'automatic';
     /** @description A display's measurements summed up; times in ms. */
     DisplayLatency: {
       count: number;
@@ -3832,6 +3935,7 @@ export interface components {
      *     - `invalid_expiry` (400): An API token expires after 1 to 3650 days, or never.
      *     - `unknown_token` (404): No API token with that id.
      *     - `invalid_origin` (400): A web address must be `http://` or `https://`, a host and maybe a port, nothing else; at most 32.
+     *     - `invalid_display_address` (400): An address for displays must be `http://` or `https://`, a host and maybe a port, nothing else.
      *     - `unknown_driver` (404): No driver with that id.
      *     - `unknown_car` (404): No car with that id.
      *     - `unknown_team` (404): No team with that id.
@@ -3933,6 +4037,7 @@ export interface components {
       | 'invalid_expiry'
       | 'unknown_token'
       | 'invalid_origin'
+      | 'invalid_display_address'
       | 'unknown_driver'
       | 'unknown_car'
       | 'unknown_team'
@@ -4718,6 +4823,11 @@ export interface components {
       /** Format: int64 */
       in_ms: number;
     };
+    /**
+     * @description Why the service found no address other devices reach it at.
+     * @enum {string}
+     */
+    NoDisplayAddress: 'no_network' | 'local_only';
     /**
      * @description What a device's failure during a race does.
      * @enum {string}
@@ -10067,6 +10177,26 @@ export interface operations {
       };
     };
   };
+  getDisplayAddress: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The address */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DisplayAddress'];
+        };
+      };
+    };
+  };
   listDrivers: {
     parameters: {
       query?: never;
@@ -13153,6 +13283,116 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'forbidden' | 'login_only';
+          };
+        };
+      };
+    };
+  };
+  getDisplayAddressSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The setting */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DisplayAddressSettings'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  setDisplayAddressSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DisplayAddressInput'];
+      };
+    };
+    responses: {
+      /** @description The setting as saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DisplayAddressSettings'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), or not an address of `http://` or `https://`, a host and maybe a port (`invalid_display_address`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'invalid_display_address';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
           };
         };
       };

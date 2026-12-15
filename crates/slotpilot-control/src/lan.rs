@@ -3,10 +3,13 @@
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 
+use serde::{Deserialize, Serialize};
+
 use crate::place::url_of;
 
 /// Where other devices reach the service.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Reach {
     /// At this address, e.g. `http://192.168.1.20:8080`.
     At(String),

@@ -402,6 +402,8 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.unknown_token': 'There is no such API token.',
   'api_error.invalid_origin':
     'A web address is http:// or https://, a host name and maybe a port, nothing else; at most 32.',
+  'api_error.invalid_display_address':
+    'The address is http:// or https://, a host name or IP address and maybe a port, nothing else.',
   'password.title': 'Change password',
   'password.current': 'Current password',
   'password.new': 'New password',

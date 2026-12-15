@@ -86,6 +86,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   invalid_expiry: true,
   unknown_token: true,
   invalid_origin: true,
+  invalid_display_address: true,
   unknown_driver: true,
   unknown_car: true,
   unknown_team: true,

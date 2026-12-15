@@ -45,6 +45,7 @@ mod cors;
 mod crews;
 mod devices;
 mod diag_api;
+mod display_address;
 mod firmware;
 mod journal;
 mod json_errors;
@@ -109,6 +110,7 @@ use crate::connector_test::{ConnectorTest, TestTiming};
 use crate::control::say;
 use crate::devices::DeviceGroup;
 use crate::diag_api::DiagState;
+use crate::display_address::DisplayAddressState;
 use crate::logs::Logs;
 use crate::preset_api::PresetState;
 use crate::profile_api::ProfileState;
@@ -124,6 +126,9 @@ use crate::ui::UiSource;
 use crate::voice_api::VoiceState;
 use crate::voice_install::VoiceInstaller;
 
+/// How often the network is looked at for a change of the address
+/// displays reach the service at, which the tray is told.
+const DISPLAY_ADDRESS_INTERVAL: Duration = Duration::from_secs(10);
 /// How often a running race is sent to the browsers, for the race clock.
 const LIVE_INTERVAL: Duration = Duration::from_millis(100);
 /// How often the start lights on the controller are brought up to date, so
@@ -452,6 +457,13 @@ async fn serve(
         }
     });
 
+    // Where displays and phones reach the service, worked out anew each
+    // time: the network may change while it runs.
+    let reach_now: display_address::ReachNow =
+        Arc::new(move || slotpilot_control::lan::reach(addr));
+    // Administrators changed the address for displays.
+    let display_changed = Arc::new(tokio::sync::Notify::new());
+
     // The routes described in the API specification, which is made from
     // them.
     let described = OpenApiRouter::new()
@@ -505,6 +517,15 @@ async fn serve(
         .merge(browser::router(BrowserState {
             auth: auth.clone(),
             db: db.clone(),
+        }))
+        .merge(display_address::router(DisplayAddressState {
+            auth: auth.clone(),
+            db: db.clone(),
+            reach: reach_now.clone(),
+            changed: {
+                let changed = display_changed.clone();
+                Arc::new(move || changed.notify_one())
+            },
         }))
         .merge(backup_api::router(BackupState::new(
             auth.clone(),
@@ -571,6 +592,23 @@ async fn serve(
     say(format_args!(
         "slotpilot {} listening on http://{addr}",
         env!("CARGO_PKG_VERSION")
+    ));
+    // Before `Listening`, so that the tray shows it from the start.
+    let display = display_address::current(&db, &reach_now)
+        .inspect_err(|error| tracing::warn!("cannot read the address for displays: {error}"))
+        .ok();
+    if let Some(reach) = &display {
+        control::report(&Event::DisplayAddress {
+            reach: reach.clone(),
+        });
+    }
+    tokio::spawn(display_address::follow(
+        db.clone(),
+        reach_now,
+        display_changed,
+        DISPLAY_ADDRESS_INTERVAL,
+        display,
+        |reach| control::report(&Event::DisplayAddress { reach }),
     ));
     control::report(&Event::Listening {
         address: addr,

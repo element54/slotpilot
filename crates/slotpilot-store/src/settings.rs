@@ -16,6 +16,7 @@ const SESSION_LIFETIME_KEY: &str = "session_lifetime_s";
 const SETUP_CHOICES_KEY: &str = "setup_choices";
 const BROWSER_START_KEY: &str = "browser_start";
 const OPEN_RACE_CONTROL_KEY: &str = "open_race_control";
+const DISPLAY_ADDRESS_KEY: &str = "display_address";
 const SPEECH_KEY: &str = "speech";
 const CORS_ORIGINS_KEY: &str = "cors_origins";
 const CERTIFICATE_DESIGN_KEY: &str = "certificate_design";
@@ -179,6 +180,30 @@ impl Database {
 
     pub fn set_open_race_control(&mut self, open: bool) -> Result<(), DbError> {
         self.set_setting(OPEN_RACE_CONTROL_KEY, if open { "on" } else { "off" })
+    }
+
+    /// The address displays and phones reach the service at, as
+    /// administrators fixed it (e.g. `http://slotpilot.local:8080`); `None`
+    /// while the service is to work it out itself, also with nothing
+    /// stored. The server checks and normalises it before it is kept.
+    pub fn display_address(&self) -> Result<Option<String>, DbError> {
+        Ok(self
+            .setting(DISPLAY_ADDRESS_KEY)?
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty()))
+    }
+
+    /// Fixes the address for displays, or with `None` leaves it to the
+    /// service again.
+    pub fn set_display_address(&mut self, address: Option<&str>) -> Result<(), DbError> {
+        match address {
+            Some(address) => self.set_setting(DISPLAY_ADDRESS_KEY, address),
+            None => {
+                self.conn()
+                    .execute("DELETE FROM settings WHERE key = ?1", [DISPLAY_ADDRESS_KEY])?;
+                Ok(())
+            }
+        }
     }
 
     /// What to open in a browser once the service has started; the start
@@ -483,6 +508,22 @@ mod tests {
             db.set_setting(BROWSER_START_KEY, value).unwrap();
             assert_eq!(db.browser_start().unwrap(), BrowserStart::Home, "{value}");
         }
+    }
+
+    #[test]
+    fn the_display_address_is_worked_out_until_one_is_fixed() {
+        let mut db = Database::open_in_memory().unwrap();
+        assert_eq!(db.display_address().unwrap(), None);
+        db.set_display_address(Some("http://slotpilot.local:8080"))
+            .unwrap();
+        assert_eq!(
+            db.display_address().unwrap().as_deref(),
+            Some("http://slotpilot.local:8080")
+        );
+        db.set_display_address(None).unwrap();
+        assert_eq!(db.display_address().unwrap(), None);
+        db.set_setting(DISPLAY_ADDRESS_KEY, " ").unwrap();
+        assert_eq!(db.display_address().unwrap(), None);
     }
 
     #[test]

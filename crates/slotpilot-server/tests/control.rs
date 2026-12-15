@@ -9,6 +9,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant, SystemTime};
 
 use slotpilot_cc_wiring::Level;
+use slotpilot_control::lan::Reach;
 use slotpilot_control::{Command as Order, Event, FailureReason, Log};
 
 /// Generous, for a busy machine.
@@ -93,7 +94,15 @@ impl Service {
         self.listens()
     }
 
+    /// The address it listens on, once it does; it says first that phones
+    /// cannot reach it, since it listens on this machine only.
     fn listens(&self) -> SocketAddr {
+        assert_eq!(
+            self.event(),
+            Event::DisplayAddress {
+                reach: Reach::LocalOnly
+            }
+        );
         match self.event() {
             Event::Listening { address, version } => {
                 assert_eq!(version, env!("CARGO_PKG_VERSION"));
@@ -156,6 +165,14 @@ impl Admin {
         });
     }
 
+    fn put(&self, path: &str, body: &str) {
+        ureq::put(format!("{}{path}", self.base))
+            .header("content-type", "application/json")
+            .header("cookie", &self.cookie)
+            .send(body)
+            .unwrap();
+    }
+
     fn get(&self, path: &str) -> String {
         ureq::get(format!("{}{path}", self.base))
             .header("cookie", &self.cookie)
@@ -191,6 +208,29 @@ fn it_tells_when_it_listens_and_stops_when_told() {
     service.order(Order::Stop);
     assert_eq!(service.event(), Event::Stopping);
     assert_eq!(service.ended().code(), Some(0));
+}
+
+#[test]
+fn it_tells_where_displays_reach_it_when_that_changes() {
+    let service = Service::start("127.0.0.1:0");
+    let address = service.listening();
+    assert_eq!(service.event(), Event::Busy { busy: false });
+    let admin = Admin::new(format!("http://{address}"));
+    let path = "/api/settings/display-address";
+    admin.put(path, r#"{"fixed": "http://slotpilot.local:8080"}"#);
+    assert_eq!(
+        service.event(),
+        Event::DisplayAddress {
+            reach: Reach::At("http://slotpilot.local:8080".into())
+        }
+    );
+    admin.put(path, r#"{"fixed": null}"#);
+    assert_eq!(
+        service.event(),
+        Event::DisplayAddress {
+            reach: Reach::LocalOnly
+        }
+    );
 }
 
 #[test]
