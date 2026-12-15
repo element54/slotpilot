@@ -886,7 +886,7 @@ const de = {
   'browser_settings.no_presets':
     'Es gibt noch keine gespeicherte Ansicht. Ansichten werden unter „Anzeige einrichten“ gespeichert.',
   'browser_settings.hint':
-    'Geöffnet wird der Standardbrowser des Rechners, auf dem der Dienst läuft. Mit --no-browser beim Start öffnet sich nichts.',
+    'Ab Werk öffnet sich die Startseite. Geöffnet wird der Standardbrowser des Rechners, auf dem der Dienst läuft. Mit --no-browser beim Start öffnet sich nichts.',
   'speech_settings.title': 'Sprachausgabe',
   'about.title': 'Über SlotPilot',
   'about.tabs': 'Bereiche der Seite',

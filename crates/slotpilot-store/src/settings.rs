@@ -115,9 +115,10 @@ fn over_defaults(stored: serde_json::Value) -> Option<SpeechSettings> {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum BrowserStart {
     /// Nothing.
-    #[default]
     Off,
-    /// The start page: race control.
+    /// The start page: race control. The default, also for a service that
+    /// never stored a choice.
+    #[default]
     Home,
     /// A preset of a race view, by its slug.
     Preset(String),
@@ -133,12 +134,14 @@ impl BrowserStart {
         }
     }
 
-    /// The choice kept in the database; anything unreadable is off.
+    /// The choice kept in the database; anything unreadable is the default,
+    /// the start page.
     fn from_setting(value: &str) -> Self {
         match value.split_once(':') {
             Some(("preset", slug)) if !slug.is_empty() => BrowserStart::Preset(slug.to_owned()),
+            _ if value == "off" => BrowserStart::Off,
             _ if value == "home" => BrowserStart::Home,
-            _ => BrowserStart::Off,
+            _ => BrowserStart::default(),
         }
     }
 }
@@ -167,12 +170,12 @@ impl Database {
         self.set_setting(SETUP_CHOICES_KEY, json)
     }
 
-    /// What to open in a browser once the service has started; off unless
-    /// set.
+    /// What to open in a browser once the service has started; the start
+    /// page unless set otherwise.
     pub fn browser_start(&self) -> Result<BrowserStart, DbError> {
         Ok(self
             .setting(BROWSER_START_KEY)?
-            .map_or(BrowserStart::Off, |value| {
+            .map_or_else(BrowserStart::default, |value| {
                 BrowserStart::from_setting(&value)
             }))
     }
@@ -449,9 +452,9 @@ mod tests {
     }
 
     #[test]
-    fn the_browser_start_is_off_until_set() {
+    fn the_browser_start_is_the_start_page_until_set() {
         let mut db = Database::open_in_memory().unwrap();
-        assert_eq!(db.browser_start().unwrap(), BrowserStart::Off);
+        assert_eq!(db.browser_start().unwrap(), BrowserStart::Home);
         for start in [
             BrowserStart::Home,
             BrowserStart::Preset("tv-wohnzimmer".to_owned()),
@@ -463,12 +466,19 @@ mod tests {
     }
 
     #[test]
-    fn a_broken_browser_start_is_off() {
+    fn a_broken_browser_start_is_the_start_page() {
         let mut db = Database::open_in_memory().unwrap();
-        for value in ["soon", "preset:", "preset", ""] {
+        for value in ["soon", "preset:", "preset", "", "OFF"] {
             db.set_setting(BROWSER_START_KEY, value).unwrap();
-            assert_eq!(db.browser_start().unwrap(), BrowserStart::Off, "{value}");
+            assert_eq!(db.browser_start().unwrap(), BrowserStart::Home, "{value}");
         }
+    }
+
+    #[test]
+    fn a_stored_off_stays_off() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.set_setting(BROWSER_START_KEY, "off").unwrap();
+        assert_eq!(db.browser_start().unwrap(), BrowserStart::Off);
     }
 
     #[test]

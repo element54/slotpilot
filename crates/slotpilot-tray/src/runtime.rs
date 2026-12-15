@@ -52,11 +52,12 @@ pub struct Config {
     pub data_dir: PathBuf,
     /// The service's program, if it was found.
     pub server: Option<PathBuf>,
+    /// Further arguments for the service (tests keep it from opening a
+    /// browser with `--no-browser`).
+    pub args: Vec<String>,
     /// Further environment variables for the service.
     pub env: Vec<(String, String)>,
     pub texts: &'static Texts,
-    /// The system started the tray at login.
-    pub at_login: bool,
 }
 
 /// The folder of the log files, the tray's and the service's.
@@ -134,9 +135,6 @@ impl<D: Desktop> Runtime<D> {
             if self.hidden_at.is_some_and(|at| at <= Instant::now()) {
                 self.hidden_at = None;
                 tracing::warn!("the desktop has no place for the tray icon");
-                if !self.config.at_login {
-                    self.give(Input::Asked(Request::Open));
-                }
                 self.give(Input::Hidden(true));
             }
         }
@@ -357,6 +355,7 @@ impl<D: Desktop> Runtime<D> {
             program,
             &log_dir(&self.config.data_dir),
             self.logs.chosen(),
+            &self.config.args,
             &self.config.env,
             move |heard| {
                 let _ = sender.send(Msg::Heard(which, heard));
@@ -532,6 +531,7 @@ mod tests {
                 listen: listen.parse().unwrap(),
                 data_dir: data.path().to_owned(),
                 server,
+                args: vec!["--no-browser".into()],
                 env: vec![
                     ("SLOTPILOT_ADDR".into(), listen.into()),
                     (
@@ -540,7 +540,6 @@ mod tests {
                     ),
                 ],
                 texts: &ENGLISH,
-                at_login: false,
             };
             let (relay, messages) = channel();
             let (notes, seen) = channel();

@@ -874,7 +874,7 @@ const en: Record<keyof typeof de, Message> = {
   'browser_settings.no_presets':
     'There is no saved view yet. Views are saved under “Set up a display”.',
   'browser_settings.hint':
-    'The default browser of the machine the service runs on opens. Starting with --no-browser opens nothing.',
+    'By default the start page opens. The default browser of the machine the service runs on opens. Starting with --no-browser opens nothing.',
   'speech_settings.title': 'Speech output',
   'about.title': 'About SlotPilot',
   'about.tabs': 'Parts of the page',

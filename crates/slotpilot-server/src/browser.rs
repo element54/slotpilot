@@ -337,7 +337,7 @@ mod tests {
         let admin = Some(f.admin.as_str());
         let (status, body) = f.call(Method::GET, admin, None).await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(body, json!({"open": "off", "preset": null}));
+        assert_eq!(body, json!({"open": "home", "preset": null}));
 
         for choice in [
             json!({"open": "home", "preset": null}),
@@ -374,7 +374,7 @@ mod tests {
             assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");
         }
         let (_, body) = f.call(Method::GET, admin, None).await;
-        assert_eq!(body["open"], "off");
+        assert_eq!(body["open"], "home");
     }
 
     #[tokio::test]

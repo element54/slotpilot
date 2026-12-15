@@ -160,9 +160,9 @@ fn run(at_login: bool) {
             std::env::var_os("PATH").as_deref(),
         ),
         data_dir,
+        args: Vec::new(),
         env: Vec::new(),
         texts: text::system_texts(),
-        at_login,
     };
     tracing::info!(
         "slotpilot-tray {} with the service {:?}",

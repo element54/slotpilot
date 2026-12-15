@@ -2,7 +2,7 @@
 //! starting it with the private channel of `slotpilot-control` and hearing
 //! what it says and how it ends.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -69,28 +69,39 @@ fn errors_to(log_dir: &Path) -> std::io::Result<File> {
     OpenOptions::new().create(true).append(true).open(path)
 }
 
+/// The service's arguments: the private channel, those of its `logs` that
+/// are on in `log_dir`, then `extra`. Never `--no-browser` of its own: the
+/// service opens a browser after its start as its settings say.
+fn arguments(log_dir: &Path, logs: PerLog<bool>, extra: &[String]) -> Vec<OsString> {
+    let mut args = vec![OsString::from(CONTROL_FLAG)];
+    for (on, option) in [
+        (logs.server, "--log-dir"),
+        (logs.controller, "--controller-log"),
+    ] {
+        if on {
+            args.push(option.into());
+            args.push(log_dir.into());
+        }
+    }
+    args.extend(extra.iter().map(OsString::from));
+    args
+}
+
 impl Service {
-    /// Starts `program` with those of its `logs` that are on in `log_dir`
-    /// and the variables `env` besides the tray's own; `hear` gets what it
+    /// Starts `program` with those of its `logs` that are on in `log_dir`,
+    /// the arguments `extra` and the variables `env` besides the tray's own; `hear` gets what it
     /// says, on a thread of its own.
     pub fn start(
         program: &Path,
         log_dir: &Path,
         logs: PerLog<bool>,
+        extra: &[String],
         env: &[(String, String)],
         hear: impl Fn(Heard) + Send + 'static,
     ) -> std::io::Result<Service> {
         let mut command = Command::new(program);
-        command.arg(CONTROL_FLAG);
-        for (on, option) in [
-            (logs.server, "--log-dir"),
-            (logs.controller, "--controller-log"),
-        ] {
-            if on {
-                command.arg(option).arg(log_dir);
-            }
-        }
         command
+            .args(arguments(log_dir, logs, extra))
             .env(LOG_DIR_VAR, log_dir)
             .env(SUPERVISED_VAR, "1")
             .envs(env.iter().cloned())
@@ -181,6 +192,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_service_opens_the_browser_as_its_settings_say() {
+        let logs = Path::new("logs");
+        let words = |logs_on: PerLog<bool>, extra: &[String]| -> Vec<String> {
+            arguments(logs, logs_on, extra)
+                .into_iter()
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect()
+        };
+        let both = PerLog {
+            server: true,
+            controller: true,
+        };
+        for logs_on in [crate::logs::DEFAULT, both] {
+            let args = words(logs_on, &[]);
+            assert_eq!(args[0], CONTROL_FLAG);
+            assert!(!args.iter().any(|arg| arg == "--no-browser"), "{args:?}");
+        }
+        assert_eq!(
+            words(both, &["--no-browser".to_owned()]),
+            [
+                CONTROL_FLAG,
+                "--log-dir",
+                "logs",
+                "--controller-log",
+                "logs",
+                "--no-browser"
+            ]
+        );
+    }
+
+    #[test]
     fn the_server_beside_the_tray_comes_first() {
         let beside = tempfile::tempdir().unwrap();
         let on_path = tempfile::tempdir().unwrap();
@@ -216,9 +258,16 @@ mod tests {
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         let logs = folder.path().join("logs");
         let (sender, heard) = std::sync::mpsc::channel();
-        let mut service = Service::start(&program, &logs, crate::logs::DEFAULT, &[], move |what| {
-            let _ = sender.send(what);
-        })
+        let mut service = Service::start(
+            &program,
+            &logs,
+            crate::logs::DEFAULT,
+            &[],
+            &[],
+            move |what| {
+                let _ = sender.send(what);
+            },
+        )
         .unwrap();
         let hear = || heard.recv_timeout(Duration::from_secs(10)).unwrap();
         assert_eq!(hear(), Heard::Event(Event::Busy { busy: true }));

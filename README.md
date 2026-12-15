@@ -80,7 +80,7 @@ Download SlotPilot for your system from the [releases](https://github.com/elemen
 | Arch Linux | built from the PKGBUILD in this repository | [Arch Linux](#arch-linux) |
 | Any of them, without installing | `slotpilot-v….tar.gz` or `.zip` | [Archives](#archives) |
 
-Start **SlotPilot** from the menu. It [sits in the tray](#in-the-desktops-tray) (the menu bar on macOS), runs the service and opens race control in the browser from its menu: http://localhost:8080, or the machine's address from another device on the network. On the first visit the browser shows only a setup page that creates the first administrator.
+Start **SlotPilot** from the menu. It [sits in the tray](#in-the-desktops-tray) (the menu bar on macOS), runs the service, which opens the start page (race control) in the browser once it has started, as long as the [browser setting](#opening-a-browser-after-the-start) says so (the default); the tray's menu opens it again: http://localhost:8080, or the machine's address from another device on the network. On the first visit the browser shows only a setup page that creates the first administrator.
 
 Nothing starts by itself when you log in unless you switch it on, in the tray's menu or in the Windows installer. The programs are not signed with a paid certificate, so Windows and macOS warn at the first start; the guides say how to open them. `SHA256SUMS` in each release lets you check what you downloaded.
 
@@ -198,7 +198,7 @@ Its menu shows whether the service runs, opens race control, names the address f
 
 The tray hands its environment to the service, so `SLOTPILOT_ADDR` and `SLOTPILOT_DATA_DIR` work as without it. The log files of both are in `logs` in the data folder. Starting the tray a second time opens race control; `slotpilot-tray --quit` ends the one that runs and waits for it (exit code 1 if it goes on, e.g. because of a run).
 
-On Linux the desktop must show tray icons (StatusNotifierItem), as KDE Plasma does; GNOME needs the extension "AppIndicator and KStatusNotifierItem Support". Without it the service runs all the same, and a notification says so. On Windows and macOS the tray has been tested by automatic tests only so far.
+On Linux the desktop must show tray icons (StatusNotifierItem), as KDE Plasma does; GNOME needs the extension "AppIndicator and KStatusNotifierItem Support". Without it the service runs all the same, and a notification says so; starting SlotPilot again opens race control. On Windows and macOS the tray has been tested by automatic tests only so far.
 
 #### Logs in the tray
 
@@ -211,7 +211,7 @@ Both act at once, also during a race: the service goes on and the controllers st
 
 ### Opening a browser after the start
 
-Administrators choose under Admin → Settings → Browser settings what the service opens once it has started: nothing (the default), the start page, or a saved view. It opens in the default browser of the machine the service runs on (`xdg-open` on Linux, `open` on macOS, the URL handler on Windows); on a machine without a display this fails and is only logged. A saved view that was deleted since opens the start page instead. Start the service with `--no-browser` to open nothing whatever the setting says, e.g. while developing or when it runs as a system service.
+Administrators choose under Admin → Settings → Browser settings what the service opens once it has started: nothing, the start page (the default, also for an installation that never saved this setting), or a saved view. It opens in the default browser of the machine the service runs on (`xdg-open` on Linux, `open` on macOS, the URL handler on Windows); on a machine without a display this fails and is only logged. A saved view that was deleted since opens the start page instead. Start the service with `--no-browser` to open nothing whatever the setting says, e.g. while developing; the system service (`slotpilot.service`) does so. The tray starts the service without it and opens nothing itself when it starts, also at login: the setting decides.
 
 ### Console log
 
