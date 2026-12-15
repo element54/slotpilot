@@ -605,7 +605,15 @@
     gap: 12px;
   }
 
+  .link label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
   .link input {
+    width: 100%;
+    box-sizing: border-box;
     font-family: var(--font-mono);
     font-size: var(--text-base);
   }
