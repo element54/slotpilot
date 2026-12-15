@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SlotPilot drivers, format version 3",
+  "description": "Drivers with their photos and winner melodies, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by first and last name together, ignoring case and extra spaces. Texts are trimmed on import; empty optional texts count as not given. Files of versions 1 and 2 are still imported; they hold no melodies, so replacing a driver from one keeps the driver's melody. In version 1 a driver has one name: the last of several words becomes the last name.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "drivers"],
+  "properties": {
+    "format": { "const": "slotpilot.drivers" },
+    "version": { "const": 3 },
+    "exported_at": {
+      "description": "When the file was written, in UTC, e.g. 2026-12-06T18:30:00Z.",
+      "type": ["string", "null"]
+    },
+    "drivers": { "type": "array", "items": { "$ref": "#/$defs/driver" } }
+  },
+  "$defs": {
+    "name": { "description": "Not empty after trimming.", "type": "string", "pattern": "\\S" },
+    "optional_text": { "type": ["string", "null"] },
+    "driver": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["first_name", "short_name"],
+      "properties": {
+        "first_name": { "$ref": "#/$defs/name" },
+        "last_name": { "$ref": "#/$defs/optional_text" },
+        "short_name": {
+          "description": "3 characters without spaces, for narrow displays; uppercased on import.",
+          "type": "string",
+          "pattern": "^\\s*[^\\s\\p{Cc}]{3}\\s*$"
+        },
+        "spoken_name": {
+          "description": "What announcements call the driver, if not by the first name.",
+          "$ref": "#/$defs/optional_text"
+        },
+        "photo": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/photo" }] },
+        "melody": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/melody" }] }
+      }
+    },
+    "photo": {
+      "description": "A JPEG, PNG, WebP or SVG image of at most 25 MiB, of the type named. An SVG image is stored with only its harmless parts (no scripts, event attributes, foreign objects or references outside the image); one that cannot be read as SVG is refused.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "data"],
+      "properties": {
+        "type": { "enum": ["image/jpeg", "image/png", "image/webp", "image/svg+xml"] },
+        "data": {
+          "description": "The image, Base64-encoded (standard alphabet, with padding).",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]*={0,2}$"
+        }
+      }
+    },
+    "melody": {
+      "description": "The driver's winner melody, played instead of the fanfare when they win: an MP3, Ogg or WAV file of at most 2 MiB, of the type named (told by its first bytes), kept as it is.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "data"],
+      "properties": {
+        "type": { "enum": ["audio/mpeg", "audio/ogg", "audio/wav"] },
+        "data": {
+          "description": "The sound file, Base64-encoded (standard alphabet, with padding).",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]*={0,2}$"
+        }
+      }
+    }
+  }
+}

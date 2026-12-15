@@ -3,7 +3,8 @@
 //! A backup holds `manifest.json` ([`Manifest`]), a consistent copy of the
 //! database (`slotpilot.db`, written with `VACUUM INTO` while the service
 //! runs), the track and race profiles (`tracks/`, `races/`), the driver
-//! photos (`photos/`) and the speech voices (`voices/`). Caches, such as
+//! photos (`photos/`), the winner melodies (`melodies/`) and the speech
+//! voices (`voices/`). Caches, such as
 //! the speech cache, and earlier backups (`backups/`) are left out. A
 //! backup may leave out the voices ([`Content`]); its manifest then says
 //! so, and restoring it keeps the voices there are.
@@ -27,6 +28,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::db::{self, Database, DbError};
+use crate::melodies::MELODIES_FOLDER;
 use crate::photos::PHOTOS_FOLDER;
 use crate::profile_dir::{ProfileDir, RACES, TRACKS};
 
@@ -43,7 +45,7 @@ pub const VOICES_FOLDER: &str = "voices";
 pub const BACKUPS_FOLDER: &str = "backups";
 
 /// The folders of the data folder that a backup holds, completely.
-const FOLDERS: [&str; 4] = [TRACKS, RACES, PHOTOS_FOLDER, VOICES_FOLDER];
+const FOLDERS: [&str; 5] = [TRACKS, RACES, PHOTOS_FOLDER, MELODIES_FOLDER, VOICES_FOLDER];
 
 /// Files the database may leave next to itself. A restore moves them out
 /// of the way with the old database, so they never meet the new one.
@@ -465,10 +467,11 @@ fn check_place(path: &Path, is_dir: bool, shown: &str) -> Result<(), BackupError
 }
 
 impl StagedRestore {
-    /// Replaces the database, the profiles, the photos and the voices in
-    /// `data_dir` with those of the backup; what the backup lacks is
-    /// removed, but the voices stay if the backup left them out. Everything is moved in by renaming; if one step fails, the
-    /// steps before it are undone. The database must not be open.
+    /// Replaces the database, the profiles, the photos, the melodies and
+    /// the voices in `data_dir` with those of the backup; what the backup
+    /// lacks is removed, but the voices stay if the backup left them out.
+    /// Everything is moved in by renaming; if one step fails, the steps
+    /// before it are undone. The database must not be open.
     pub fn apply(self, data_dir: &Path) -> Result<(), BackupError> {
         self.apply_with(data_dir, |from, to| fs::rename(from, to))
     }
@@ -560,6 +563,13 @@ mod tests {
         .unwrap();
         fs::create_dir_all(dir.join("photos/cars")).unwrap();
         fs::write(dir.join("photos/cars/1.svg"), b"<svg/>").unwrap();
+        fs::create_dir_all(dir.join("melodies/teams")).unwrap();
+        fs::write(dir.join("melodies/1.mp3"), crate::melodies::tests::MP3).unwrap();
+        fs::write(
+            dir.join("melodies/teams/1.ogg"),
+            crate::melodies::tests::OGG,
+        )
+        .unwrap();
         fs::create_dir_all(dir.join("voices/de")).unwrap();
         fs::write(dir.join("voices/de/thorsten.onnx"), b"model").unwrap();
         fs::write(dir.join("voices/de/thorsten.onnx.json"), b"{}").unwrap();
@@ -631,6 +641,8 @@ mod tests {
         assert!(names.contains(&"photos/1.png".to_owned()));
         assert!(names.contains(&"photos/cars/1.svg".to_owned()));
         assert!(names.contains(&"tracks/standard.logo.png".to_owned()));
+        assert!(names.contains(&"melodies/1.mp3".to_owned()));
+        assert!(names.contains(&"melodies/teams/1.ogg".to_owned()));
         assert!(names.contains(&"voices/de/thorsten.onnx".to_owned()));
         assert!(names.contains(&"voices/de/thorsten.onnx.json".to_owned()));
         assert!(!names.iter().any(|n| n.starts_with("speech-cache")));
@@ -758,6 +770,7 @@ mod tests {
         let (target, target_db) = data_folder("Bert");
         drop(target_db);
         fs::remove_file(target.path().join("tracks/standard.logo.png")).unwrap();
+        fs::remove_dir_all(target.path().join("melodies")).unwrap();
         fs::write(
             target.path().join("photos/9.png"),
             crate::photos::tests::png(),
@@ -779,6 +792,8 @@ mod tests {
         assert!(target.path().join("photos/1.png").is_file());
         assert!(target.path().join("photos/cars/1.svg").is_file());
         assert!(target.path().join("tracks/standard.logo.png").is_file());
+        assert!(target.path().join("melodies/1.mp3").is_file());
+        assert!(target.path().join("melodies/teams/1.ogg").is_file());
         assert!(
             !target.path().join("photos/9.png").exists(),
             "replaced completely"
@@ -825,6 +840,8 @@ mod tests {
     fn what_the_backup_lacks_is_removed() {
         let (source, db) = data_folder("Anna");
         fs::remove_dir_all(source.path().join("voices")).unwrap();
+        // As a backup made before there were melodies.
+        fs::remove_dir_all(source.path().join("melodies")).unwrap();
         let zip = backup_of(source.path(), &db);
         let (target, target_db) = data_folder("Bert");
         drop(target_db);
@@ -833,6 +850,7 @@ mod tests {
             .apply(target.path())
             .unwrap();
         assert!(!target.path().join("voices").exists());
+        assert!(!target.path().join("melodies").exists());
     }
 
     #[test]

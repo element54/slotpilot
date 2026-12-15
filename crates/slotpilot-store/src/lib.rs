@@ -11,6 +11,8 @@
 //! - presets of race views in the database ([`Preset`]);
 //! - driver and car photos as files in `photos/` ([`Photos`]), and the
 //!   logos of track profiles beside them in `tracks/` ([`TrackLogos`]);
+//! - winner melodies of drivers and teams as files in `melodies/`
+//!   ([`Melodies`]);
 //! - drivers and cars exported to and imported from a file each
 //!   ([`DriversFile`], [`CarsFile`]);
 //! - results of finished runs in the database, exported as JSON and CSV
@@ -34,6 +36,7 @@ pub mod device_pins;
 pub mod drivers;
 pub mod journal;
 pub mod lanes;
+pub mod melodies;
 pub mod photo_image;
 pub mod photos;
 pub mod presets;
@@ -73,6 +76,10 @@ pub use db::{Database, DbError};
 pub use device_pins::{DevicePin, KnownDevice};
 pub use drivers::{Driver, DriverId, DriverInput, DriverName};
 pub use lanes::LaneAssignment;
+pub use melodies::{
+    AudioType, MAX_MELODY_BYTES, MELODIES_FOLDER, Melodies, Melody, MelodyError, MelodyFile,
+    TeamMelodies, check_melody,
+};
 pub use photo_image::MAX_PHOTO_EDGE;
 pub use photos::{
     CarPhotos, ImageType, MAX_PHOTO_BYTES, Photo, PhotoError, PhotoFile, PhotoOwner, Photos,

@@ -13,7 +13,8 @@
 //! `only_the_parser_checks_devices_against_each_other_and_their_pins`).
 //! No other sample here relies on either. For drivers files (and the logo
 //! of an exported track profile), only the parser checks that a photo
-//! decodes to an image of its type and size, and that a short name stays 3
+//! decodes to an image of its type and size, that a melody is a sound file
+//! of its type and size, and that a short name stays 3
 //! characters when uppercased.
 
 use std::fs;
@@ -1618,13 +1619,18 @@ fn the_result_schema_refuses_what_the_reader_refuses() {
     }
 }
 
-const DRIVERS_SCHEMA: &str = include_str!("../../../schemas/slotpilot.drivers.v2.schema.json");
+const DRIVERS_SCHEMA: &str = include_str!("../../../schemas/slotpilot.drivers.v3.schema.json");
+/// Files written before the winner melodies, still imported.
+const DRIVERS_V2_SCHEMA: &str = include_str!("../../../schemas/slotpilot.drivers.v2.schema.json");
 /// Files written before the first and last names, still imported.
 const DRIVERS_V1_SCHEMA: &str = include_str!("../../../schemas/slotpilot.drivers.v1.schema.json");
 const CARS_SCHEMA: &str = include_str!("../../../schemas/slotpilot.cars.v1.schema.json");
 
 /// A PNG's first bytes, Base64-encoded: enough to count as a PNG.
 const PNG_BASE64: &str = "iVBORw0KGgoAAAANSUhEUg==";
+
+/// An ID3 tag's first bytes, Base64-encoded: enough to count as an MP3.
+const MP3_BASE64: &str = "SUQzBAAAAAAAAA==";
 
 /// An empty SVG drawing, Base64-encoded.
 const SVG_BASE64: &str = "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=";
@@ -1636,7 +1642,15 @@ fn drivers() -> Kind {
     }
 }
 
-/// Files of version 1 in the schema; the parser reads both versions.
+/// Files of version 2 in the schema; the parser reads every version.
+fn drivers_v2() -> Kind {
+    Kind {
+        validator: validator(DRIVERS_V2_SCHEMA),
+        ..drivers()
+    }
+}
+
+/// Files of version 1 in the schema; the parser reads every version.
 fn drivers_v1() -> Kind {
     Kind {
         validator: validator(DRIVERS_V1_SCHEMA),
@@ -1652,6 +1666,22 @@ fn cars() -> Kind {
 }
 
 fn drivers_sample() -> Value {
+    json!({
+        "format": "slotpilot.drivers",
+        "version": 3,
+        "exported_at": "2026-12-06T18:30:00Z",
+        "drivers": [
+            {"first_name": "Anna", "last_name": "Schmidt", "short_name": "SMI",
+             "spoken_name": "Anna Schmitt",
+             "photo": {"type": "image/png", "data": PNG_BASE64},
+             "melody": {"type": "audio/mpeg", "data": MP3_BASE64}},
+            {"first_name": "Bert", "last_name": null, "short_name": " ber ",
+             "spoken_name": null, "photo": null, "melody": null},
+        ],
+    })
+}
+
+fn drivers_v2_sample() -> Value {
     json!({
         "format": "slotpilot.drivers",
         "version": 2,
@@ -1697,12 +1727,15 @@ fn written_drivers_and_cars_match_their_schemas() {
     let db = slotpilot_store::Database::open_in_memory().unwrap();
     let folder = tempfile::tempdir().unwrap();
     let photos = slotpilot_store::Photos::new(folder.path());
+    let melodies = slotpilot_store::Melodies::new(folder.path());
     let none = slotpilot_store::Replace::default();
     let file = slotpilot_store::DriversFile::from_json(&drivers_sample().to_string()).unwrap();
-    db.import_drivers(&file, &none, &photos).unwrap();
+    db.import_drivers(&file, &none, &photos, &melodies).unwrap();
     let file = slotpilot_store::CarsFile::from_json(&cars_sample().to_string()).unwrap();
     db.import_cars(&file, &none, &photos.cars()).unwrap();
-    let written = db.export_drivers(&photos, "2026-12-06T18:30:00Z").unwrap();
+    let written = db
+        .export_drivers(&photos, &melodies, "2026-12-06T18:30:00Z")
+        .unwrap();
     drivers().agree(&serde_json::from_str(&written.to_json()).unwrap(), true);
     let written = db
         .export_cars(&photos.cars(), "2026-12-06T18:30:00Z")
@@ -1730,7 +1763,7 @@ fn the_drivers_schema_and_parser_agree() {
     for invalid in [
         set(&base, "format", json!("slotpilot.cars")),
         set(&base, "format", json!("slotpilot.roster")),
-        set(&base, "version", json!(3)),
+        set(&base, "version", json!(4)),
         without(&base, "drivers"),
         set(&base, "cars", json!([])),
         set(&base, "extra", json!(1)),
@@ -1746,6 +1779,28 @@ fn the_drivers_schema_and_parser_agree() {
         set(&base, "drivers/0/photo/data", json!("not base64!")),
         without(&base, "drivers/0/photo/data"),
         set(&base, "drivers/0/photo/extra", json!(1)),
+        set(&base, "drivers/0/melody/type", json!("audio/flac")),
+        set(&base, "drivers/0/melody/data", json!("not base64!")),
+        without(&base, "drivers/0/melody/type"),
+        set(&base, "drivers/0/melody/extra", json!(1)),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}
+
+#[test]
+fn the_schema_of_drivers_files_before_melodies_and_the_parser_agree() {
+    let kind = drivers_v2();
+    let base = drivers_v2_sample();
+    kind.agree(&base, true);
+    kind.agree(&without(&base, "exported_at"), true);
+    for invalid in [
+        set(
+            &base,
+            "drivers/0/melody",
+            json!({"type": "audio/mpeg", "data": MP3_BASE64}),
+        ),
+        set(&base, "drivers/0/photo/type", json!("image/gif")),
     ] {
         kind.agree(&invalid, false);
     }

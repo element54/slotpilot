@@ -1,12 +1,14 @@
 //! Drivers and cars as files, to move them to another SlotPilot. Each kind
 //! has a format of its own: `slotpilot.drivers` and `slotpilot.cars`, JSON
-//! with the photos (a car's image) embedded (described by
-//! `schemas/slotpilot.drivers.v2.schema.json` and
+//! with the photos (a car's image) embedded, a driver's winner melody too
+//! (described by `schemas/slotpilot.drivers.v3.schema.json` and
 //! `schemas/slotpilot.cars.v1.schema.json`), plus a CSV each without
 //! photos for spreadsheets. Ids are not part of them: they mean nothing
-//! elsewhere. Drivers files of version 1
-//! (`schemas/slotpilot.drivers.v1.schema.json`), with one name per driver,
-//! are still read, the name split as [`DriverName::split`] does.
+//! elsewhere. Drivers files of version 2
+//! (`schemas/slotpilot.drivers.v2.schema.json`), without melodies, and of
+//! version 1 (`schemas/slotpilot.drivers.v1.schema.json`), with one name
+//! per driver, are still read, the name split as [`DriverName::split`]
+//! does.
 //!
 //! Importing matches drivers (by "First Last") and cars by name, ignoring
 //! case and extra spaces. A name that exists already is skipped, unless the importer asks
@@ -23,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use crate::cars::CarInput;
 use crate::db::{Database, DbError};
 use crate::drivers::{DriverId, DriverInput, DriverName};
+use crate::melodies::{AudioType, MAX_MELODY_BYTES, Melodies, check_melody};
 use crate::photos::{CarPhotos, ImageType, MAX_PHOTO_BYTES, PhotoOwner, Photos};
 use crate::record::RecordError;
 
@@ -31,8 +34,10 @@ pub const DRIVERS_FORMAT: &str = "slotpilot.drivers";
 /// The `format` of a cars file.
 pub const CARS_FORMAT: &str = "slotpilot.cars";
 /// The version of drivers files that this SlotPilot writes; it also reads
-/// version 1.
-pub const DRIVERS_VERSION: u32 = 2;
+/// versions 1 and 2.
+pub const DRIVERS_VERSION: u32 = 3;
+/// The first version of drivers files with winner melodies.
+const MELODIES_SINCE: u32 = 3;
 /// The version of cars files that this SlotPilot writes and reads.
 pub const CARS_VERSION: u32 = 1;
 
@@ -41,6 +46,8 @@ pub const CARS_VERSION: u32 = 1;
 #[serde(deny_unknown_fields)]
 pub struct DriversFile {
     pub format: String,
+    /// [`DRIVERS_VERSION`] when written; as read for a file read, so an
+    /// older one is known not to speak of melodies.
     pub version: u32,
     /// When the file was written, in UTC.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -71,6 +78,9 @@ pub struct RosterDriver {
     pub spoken_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub photo: Option<RosterPhoto>,
+    /// The winner melody, since version 3.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub melody: Option<RosterMelody>,
 }
 
 /// A drivers file of version 1: one name per driver.
@@ -78,7 +88,6 @@ pub struct RosterDriver {
 #[serde(deny_unknown_fields)]
 struct DriversFileV1 {
     format: String,
-    #[allow(dead_code)]
     version: u32,
     #[serde(default)]
     exported_at: Option<String>,
@@ -100,7 +109,7 @@ impl From<DriversFileV1> for DriversFile {
     fn from(file: DriversFileV1) -> Self {
         DriversFile {
             format: file.format,
-            version: DRIVERS_VERSION,
+            version: file.version,
             exported_at: file.exported_at,
             drivers: file.drivers.into_iter().map(RosterDriver::from).collect(),
         }
@@ -116,6 +125,7 @@ impl From<RosterDriverV1> for RosterDriver {
             short_name: driver.short_name,
             spoken_name: driver.spoken_name,
             photo: driver.photo,
+            melody: None,
         }
     }
 }
@@ -147,6 +157,42 @@ pub struct RosterPhoto {
     pub mime: String,
     /// The image, Base64-encoded.
     pub data: String,
+}
+
+/// A driver's winner melody embedded in a drivers file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RosterMelody {
+    /// The MIME type: `audio/mpeg`, `audio/ogg` or `audio/wav`.
+    #[serde(rename = "type")]
+    pub mime: String,
+    /// The sound file, Base64-encoded.
+    pub data: String,
+}
+
+impl RosterMelody {
+    pub(crate) fn new(audio_type: AudioType, bytes: &[u8]) -> Self {
+        RosterMelody {
+            mime: audio_type.content_type().to_owned(),
+            data: BASE64.encode(bytes),
+        }
+    }
+
+    /// The sound file, if it is an MP3, Ogg or WAV file of the type it
+    /// claims and not larger than a melody may be.
+    pub fn bytes(&self) -> Result<Vec<u8>, String> {
+        if self.data.len() / 4 * 3 > MAX_MELODY_BYTES + 3 {
+            return Err("the melody is too large".to_owned());
+        }
+        let bytes = BASE64
+            .decode(self.data.as_bytes())
+            .map_err(|_| "the melody is not Base64".to_owned())?;
+        match check_melody(&bytes) {
+            Ok(audio_type) if audio_type.content_type() == self.mime => Ok(bytes),
+            Err(crate::MelodyError::TooLarge) => Err("the melody is too large".to_owned()),
+            _ => Err("the melody is not an MP3, Ogg or WAV file of its type".to_owned()),
+        }
+    }
 }
 
 /// Why a drivers or cars file was refused.
@@ -256,11 +302,14 @@ impl RosterDriver {
         }
     }
 
-    /// Checks the driver as if entered, and the photo.
+    /// Checks the driver as if entered, the photo and the melody.
     fn check(&self) -> Result<(), String> {
         self.input().checked().map_err(|error| error.to_string())?;
         if let Some(photo) = &self.photo {
             photo.bytes()?;
+        }
+        if let Some(melody) = &self.melody {
+            melody.bytes()?;
         }
         Ok(())
     }
@@ -327,13 +376,20 @@ fn check_entries<T>(
 }
 
 impl DriversFile {
-    /// Reads a drivers file and checks every driver and photo. One of
-    /// version 1 is taken as if written by this version.
+    /// Reads a drivers file and checks every driver, photo and melody.
+    /// One of version 1 has its names split; one before version 3 may not
+    /// hold melodies.
     pub fn from_json(json: &str) -> Result<Self, RosterFileError> {
         let file = match read_version(json, DRIVERS_FORMAT, DRIVERS_VERSION)? {
             (1, value) => parse::<DriversFileV1>(value)?.into(),
             (_, value) => parse::<DriversFile>(value)?,
         };
+        if file.version < MELODIES_SINCE && file.drivers.iter().any(|d| d.melody.is_some()) {
+            return Err(RosterFileError::Malformed(format!(
+                "unknown field `melody` in a file of version {}",
+                file.version
+            )));
+        }
         check_entries(&file.drivers, RosterDriver::check)?;
         Ok(file)
     }
@@ -397,7 +453,7 @@ impl CarsFile {
 #[derive(Debug)]
 pub enum ImportError {
     Record(RecordError),
-    /// A driver's photo or a car's image is not a usable image.
+    /// A driver's photo or melody, or a car's image, is not usable.
     Photo(String),
 }
 
@@ -431,10 +487,11 @@ impl From<rusqlite::Error> for ImportError {
 }
 
 impl Database {
-    /// Every driver with their photo, as a drivers file.
+    /// Every driver with their photo and melody, as a drivers file.
     pub fn export_drivers(
         &self,
         photos: &Photos,
+        melodies: &Melodies,
         exported_at: &str,
     ) -> Result<DriversFile, RecordError> {
         let mut drivers = Vec::new();
@@ -443,12 +500,17 @@ impl Database {
                 .read(driver.id)
                 .map_err(RecordError::Io)?
                 .map(|photo| RosterPhoto::new(photo.image_type, &photo.bytes));
+            let melody = melodies
+                .read(driver.id)
+                .map_err(RecordError::Io)?
+                .map(|melody| RosterMelody::new(melody.audio_type, &melody.bytes));
             drivers.push(RosterDriver {
                 first_name: driver.name.first,
                 last_name: driver.name.last,
                 short_name: driver.short_name,
                 spoken_name: driver.spoken_name,
                 photo,
+                melody,
             });
         }
         Ok(DriversFile {
@@ -490,23 +552,30 @@ impl Database {
 
     /// Adds the drivers of `file`, checked by [`DriversFile::from_json`].
     /// One whose name exists already is replaced if `replace` names it,
-    /// else skipped. A replaced driver gets the photo of the file, or none.
-    /// The database changes all at once or not at all; photos are written
-    /// afterwards.
+    /// else skipped. A replaced driver gets the photo of the file, or none,
+    /// and so the melody, unless the file is of a version before melodies,
+    /// which leaves the melody as it is. The database changes all at once
+    /// or not at all; photos and melodies are written afterwards.
     pub fn import_drivers(
         &self,
         file: &DriversFile,
         replace: &Replace,
         photos: &Photos,
+        melodies: &Melodies,
     ) -> Result<ImportCounts, ImportError> {
         let mut counts = ImportCounts::default();
         let mut new_photos: Vec<(DriverId, Option<Vec<u8>>)> = Vec::new();
+        let mut new_melodies: Vec<(DriverId, Option<Vec<u8>>)> = Vec::new();
         let tx = self.conn().unchecked_transaction()?;
         for driver in &file.drivers {
             let input = driver.input();
             let name = input.name().full();
             let photo = match &driver.photo {
                 Some(photo) => Some(photo.bytes().map_err(ImportError::Photo)?),
+                None => None,
+            };
+            let melody = match &driver.melody {
+                Some(melody) => Some(melody.bytes().map_err(ImportError::Photo)?),
                 None => None,
             };
             let existing = self
@@ -530,9 +599,13 @@ impl Database {
                 }
             };
             new_photos.push((id, photo));
+            if file.version >= MELODIES_SINCE {
+                new_melodies.push((id, melody));
+            }
         }
         tx.commit()?;
         write_photos(photos, new_photos, "driver");
+        write_melodies(melodies, new_melodies);
         Ok(counts)
     }
 
@@ -604,11 +677,26 @@ fn write_photos<Id: PhotoOwner>(
     }
 }
 
+/// Writes the melodies of an import (`None`: removes one); one that cannot
+/// be written is logged, since the drivers are in already.
+fn write_melodies(melodies: &Melodies, new_melodies: Vec<(DriverId, Option<Vec<u8>>)>) {
+    for (id, melody) in new_melodies {
+        let saved = match melody {
+            Some(bytes) => melodies.save(id, &bytes).map(drop),
+            None => melodies.remove(id).map_err(crate::MelodyError::Io),
+        };
+        if let Err(error) = saved {
+            tracing::error!("cannot write the melody of driver {}: {error}", id.0);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::melodies::tests::{MP3, OGG, WAV};
     use crate::photos::tests::png;
 
     fn driver(name: &str, short: &str) -> DriverInput {
@@ -623,9 +711,10 @@ mod tests {
         }
     }
 
-    fn sample() -> (tempfile::TempDir, Photos, Database) {
+    fn sample() -> (tempfile::TempDir, Photos, Melodies, Database) {
         let folder = tempfile::tempdir().unwrap();
         let photos = Photos::new(folder.path());
+        let melodies = Melodies::new(folder.path());
         let db = Database::open_in_memory().unwrap();
         let anna = db
             .create_driver(&DriverInput {
@@ -635,12 +724,18 @@ mod tests {
             .unwrap();
         db.create_driver(&driver("Bert", "BER")).unwrap();
         photos.save(anna.id, &png()).unwrap();
+        melodies.save(anna.id, MP3).unwrap();
         let porsche = db.create_car(&car("Porsche 911", Some("Carrera"))).unwrap();
         photos.cars().save(porsche.id, &png()).unwrap();
-        (folder, photos, db)
+        (folder, photos, melodies, db)
     }
 
     fn drivers_json(drivers: serde_json::Value) -> String {
+        json!({"format": "slotpilot.drivers", "version": 3, "drivers": drivers}).to_string()
+    }
+
+    /// A file as versions before melodies wrote it.
+    fn v2_drivers_json(drivers: serde_json::Value) -> String {
         json!({"format": "slotpilot.drivers", "version": 2, "drivers": drivers}).to_string()
     }
 
@@ -659,10 +754,12 @@ mod tests {
 
     #[test]
     fn a_drivers_export_holds_every_driver_with_their_photo() {
-        let (_folder, photos, db) = sample();
-        let file = db.export_drivers(&photos, "2026-12-06T18:30:00Z").unwrap();
+        let (_folder, photos, melodies, db) = sample();
+        let file = db
+            .export_drivers(&photos, &melodies, "2026-12-06T18:30:00Z")
+            .unwrap();
         assert_eq!(file.format, "slotpilot.drivers");
-        assert_eq!(file.version, 2);
+        assert_eq!(file.version, 3);
         assert_eq!(file.exported_at.as_deref(), Some("2026-12-06T18:30:00Z"));
         assert_eq!(file.drivers.len(), 2);
         let anna = &file.drivers[0];
@@ -673,12 +770,16 @@ mod tests {
         assert_eq!(photo.mime, "image/png");
         assert_eq!(photo.bytes().unwrap(), png());
         assert_eq!(file.drivers[1].photo, None);
+        let melody = anna.melody.as_ref().unwrap();
+        assert_eq!(melody.mime, "audio/mpeg");
+        assert_eq!(melody.bytes().unwrap(), MP3);
+        assert_eq!(file.drivers[1].melody, None);
         assert_eq!(DriversFile::from_json(&file.to_json()).unwrap(), file);
     }
 
     #[test]
     fn a_cars_export_holds_every_car_with_its_image() {
-        let (_folder, photos, db) = sample();
+        let (_folder, photos, _, db) = sample();
         let file = db
             .export_cars(&photos.cars(), "2026-12-06T18:30:00Z")
             .unwrap();
@@ -693,8 +794,8 @@ mod tests {
 
     #[test]
     fn drivers_and_cars_have_a_csv_each_without_photos() {
-        let (_folder, photos, db) = sample();
-        let drivers = db.export_drivers(&photos, "x").unwrap();
+        let (_folder, photos, melodies, db) = sample();
+        let drivers = db.export_drivers(&photos, &melodies, "x").unwrap();
         assert_eq!(
             lines(drivers.to_csv()),
             [
@@ -752,10 +853,10 @@ mod tests {
             DriversFile::from_json(roster),
             Err(RosterFileError::WrongFormat)
         );
-        let newer = r#"{"format": "slotpilot.drivers", "version": 3, "drivers": []}"#;
+        let newer = r#"{"format": "slotpilot.drivers", "version": 4, "drivers": []}"#;
         assert_eq!(
             DriversFile::from_json(newer),
-            Err(RosterFileError::UnsupportedVersion(3))
+            Err(RosterFileError::UnsupportedVersion(4))
         );
         assert!(matches!(
             DriversFile::from_json("not json"),
@@ -841,13 +942,14 @@ mod tests {
         let file = DriversFile::from_json(&json).unwrap();
         let folder = tempfile::tempdir().unwrap();
         let photos = Photos::new(folder.path());
+        let melodies = Melodies::new(folder.path());
         let db = Database::open_in_memory().unwrap();
-        db.import_drivers(&file, &Replace::default(), &photos)
+        db.import_drivers(&file, &Replace::default(), &photos, &melodies)
             .unwrap();
         let anna = db.drivers().unwrap()[0].id;
         let photo = photos.read(anna).unwrap().unwrap();
         assert_eq!(photo.image_type, ImageType::Svg);
-        let written = db.export_drivers(&photos, "x").unwrap();
+        let written = db.export_drivers(&photos, &melodies, "x").unwrap();
         assert_eq!(
             written.drivers[0].photo.as_ref().unwrap().mime,
             "image/svg+xml"
@@ -868,14 +970,20 @@ mod tests {
 
     #[test]
     fn importing_into_an_empty_database_creates_everything_with_photos() {
-        let (_folder, photos, db) = sample();
-        let drivers = db.export_drivers(&photos, "x").unwrap();
+        let (_folder, photos, melodies, db) = sample();
+        let drivers = db.export_drivers(&photos, &melodies, "x").unwrap();
         let cars = db.export_cars(&photos.cars(), "x").unwrap();
         let target_folder = tempfile::tempdir().unwrap();
         let target_photos = Photos::new(target_folder.path());
+        let target_melodies = Melodies::new(target_folder.path());
         let target = Database::open_in_memory().unwrap();
         let counts = target
-            .import_drivers(&drivers, &Replace::default(), &target_photos)
+            .import_drivers(
+                &drivers,
+                &Replace::default(),
+                &target_photos,
+                &target_melodies,
+            )
             .unwrap();
         assert_eq!(counts.created, 2);
         let counts = target
@@ -893,6 +1001,7 @@ mod tests {
         assert_eq!(cars, ["Porsche 911"]);
         let anna = &target.drivers().unwrap()[0];
         assert_eq!(target_photos.read(anna.id).unwrap().unwrap().bytes, png());
+        assert_eq!(target_melodies.read(anna.id).unwrap().unwrap().bytes, MP3);
         let porsche = target.cars().unwrap()[0].id;
         assert_eq!(
             target_photos.cars().read(porsche).unwrap().unwrap().bytes,
@@ -902,7 +1011,7 @@ mod tests {
 
     #[test]
     fn clashing_drivers_are_skipped_unless_replaced() {
-        let (_folder, photos, db) = sample();
+        let (_folder, photos, melodies, db) = sample();
         let file = DriversFile::from_json(&drivers_json(json!([
             {"first_name": " anna", "last_name": " schmidt ", "short_name": "ANS"},
             {"first_name": "BERT", "short_name": "BRT"},
@@ -910,7 +1019,7 @@ mod tests {
         ])))
         .unwrap();
         let counts = db
-            .import_drivers(&file, &Replace::new(["Anna Schmidt"]), &photos)
+            .import_drivers(&file, &Replace::new(["Anna Schmidt"]), &photos, &melodies)
             .unwrap();
         assert_eq!(
             counts,
@@ -936,7 +1045,7 @@ mod tests {
 
     #[test]
     fn clashing_cars_are_skipped_unless_replaced() {
-        let (_folder, photos, db) = sample();
+        let (_folder, photos, _, db) = sample();
         let photos = photos.cars();
         let file = CarsFile::from_json(&cars_json(json!([
             {"name": "porsche 911", "maker": "Other"},
@@ -971,7 +1080,7 @@ mod tests {
 
     #[test]
     fn a_file_of_version_1_is_still_read_and_its_names_split() {
-        let (_folder, photos, db) = sample();
+        let (_folder, photos, melodies, db) = sample();
         let file = DriversFile::from_json(&old_drivers_json(json!([
             {"name": " anna  SCHMIDT ", "short_name": "ANS", "spoken_name": "Anna",
              "photo": {"type": "image/png", "data": BASE64.encode(png())}},
@@ -979,7 +1088,7 @@ mod tests {
             {"name": "Cleo", "short_name": "CLE"},
         ])))
         .unwrap();
-        assert_eq!(file.version, DRIVERS_VERSION);
+        assert_eq!(file.version, 1);
         let names: Vec<_> = file
             .drivers
             .iter()
@@ -995,7 +1104,12 @@ mod tests {
         );
         // The name to replace as the old file writes it.
         let counts = db
-            .import_drivers(&file, &Replace::new([" anna  SCHMIDT "]), &photos)
+            .import_drivers(
+                &file,
+                &Replace::new([" anna  SCHMIDT "]),
+                &photos,
+                &melodies,
+            )
             .unwrap();
         assert_eq!((counts.created, counts.replaced, counts.skipped), (2, 1, 0));
         let drivers = db.drivers().unwrap();
@@ -1004,15 +1118,98 @@ mod tests {
         assert_eq!(photos.read(anna.id).unwrap().unwrap().bytes, png());
     }
 
+    fn with_melody(melody: serde_json::Value) -> serde_json::Value {
+        json!([{"first_name": "Anna", "last_name": "Schmidt", "short_name": "ANS",
+                "melody": melody}])
+    }
+
+    #[test]
+    fn melodies_must_be_sound_files_of_their_type() {
+        for (mime, bytes) in [("audio/mpeg", MP3), ("audio/ogg", OGG), ("audio/wav", WAV)] {
+            let json = drivers_json(with_melody(
+                json!({"type": mime, "data": BASE64.encode(bytes)}),
+            ));
+            let file = DriversFile::from_json(&json).unwrap();
+            assert_eq!(
+                file.drivers[0].melody.as_ref().unwrap().bytes().unwrap(),
+                bytes
+            );
+        }
+        let mut big = MP3.to_vec();
+        big.resize(MAX_MELODY_BYTES + 1, 0);
+        for melody in [
+            json!({"type": "audio/mpeg", "data": "not base64!"}),
+            json!({"type": "audio/ogg", "data": BASE64.encode(MP3)}),
+            json!({"type": "audio/mpeg", "data": BASE64.encode(png())}),
+            json!({"type": "audio/flac", "data": BASE64.encode(b"fLaC")}),
+            json!({"type": "audio/mpeg", "data": BASE64.encode(&big)}),
+        ] {
+            let json = drivers_json(with_melody(melody.clone()));
+            assert!(
+                matches!(
+                    DriversFile::from_json(&json),
+                    Err(RosterFileError::Entry(0, _))
+                ),
+                "{melody}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_file_of_version_2_is_still_read_but_holds_no_melodies() {
+        let json = v2_drivers_json(json!([{"first_name": "Anna", "short_name": "ANS"}]));
+        let file = DriversFile::from_json(&json).unwrap();
+        assert_eq!(file.version, 2);
+        let json = v2_drivers_json(with_melody(
+            json!({"type": "audio/mpeg", "data": BASE64.encode(MP3)}),
+        ));
+        assert!(matches!(
+            DriversFile::from_json(&json),
+            Err(RosterFileError::Malformed(_))
+        ));
+    }
+
+    #[test]
+    fn a_replaced_driver_gets_the_files_melody_unless_the_file_is_older() {
+        let (_folder, photos, melodies, db) = sample();
+        let anna = db.drivers().unwrap()[0].id;
+        let replace = Replace::new(["Anna Schmidt"]);
+        let old = DriversFile::from_json(&v2_drivers_json(json!([
+            {"first_name": "Anna", "last_name": "Schmidt", "short_name": "ANS"},
+        ])))
+        .unwrap();
+        db.import_drivers(&old, &replace, &photos, &melodies)
+            .unwrap();
+        assert_eq!(
+            melodies.read(anna).unwrap().unwrap().bytes,
+            MP3,
+            "a file of version 2 says nothing about melodies"
+        );
+        let ogg = DriversFile::from_json(&drivers_json(with_melody(
+            json!({"type": "audio/ogg", "data": BASE64.encode(OGG)}),
+        )))
+        .unwrap();
+        db.import_drivers(&ogg, &replace, &photos, &melodies)
+            .unwrap();
+        assert_eq!(melodies.read(anna).unwrap().unwrap().bytes, OGG);
+        let none = DriversFile::from_json(&drivers_json(json!([
+            {"first_name": "Anna", "last_name": "Schmidt", "short_name": "ANS"},
+        ])))
+        .unwrap();
+        db.import_drivers(&none, &replace, &photos, &melodies)
+            .unwrap();
+        assert_eq!(melodies.find(anna).unwrap(), None);
+    }
+
     #[test]
     fn a_first_name_of_two_words_stays_one_when_moved() {
-        let (_folder, photos, db) = sample();
+        let (_folder, photos, melodies, db) = sample();
         db.create_driver(&DriverInput {
             first_name: "Anna Lena".to_owned(),
             ..driver("", "ANL")
         })
         .unwrap();
-        let file = db.export_drivers(&photos, "x").unwrap();
+        let file = db.export_drivers(&photos, &melodies, "x").unwrap();
         let read = DriversFile::from_json(&file.to_json()).unwrap();
         let lena = read.drivers.iter().find(|d| d.short_name == "ANL").unwrap();
         assert_eq!(lena.first_name, "Anna Lena");
