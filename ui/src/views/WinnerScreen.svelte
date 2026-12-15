@@ -6,6 +6,7 @@
   // finish screen of a heat (HeatScreen) looks the same.
   import type { Snippet } from 'svelte';
   import Trophy from '@lucide/svelte/icons/trophy';
+  import Confetti from './Confetti.svelte';
   import DriverName from './DriverName.svelte';
   import ResultFrame from './ResultFrame.svelte';
   import ResultPodium from './ResultPodium.svelte';
@@ -80,6 +81,8 @@
   trackName={snapshot.track.name}
   {footer}
 >
+  <Confetti colors={[color(winner), 'var(--gold)', 'var(--accent)', 'var(--fastest)']} />
+
   {#if layout === 'podium'}
     <ResultPodium {podium} {lanes} trackLanes={snapshot.track.lanes} {drivers} crown={title} {t} />
 
