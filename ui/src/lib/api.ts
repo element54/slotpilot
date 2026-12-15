@@ -113,6 +113,8 @@ const knownCodes: Record<ApiErrorCode, true> = {
   unsupported_photo: true,
   invalid_svg: true,
   photo_too_large: true,
+  unsupported_melody: true,
+  melody_too_large: true,
   unknown_profile: true,
   invalid_profile: true,
   profile_in_use: true,
@@ -1237,6 +1239,7 @@ export function apiErrorText(
   return t(`api_error.${code}`, {
     seconds: error instanceof ApiError ? (error.retryAfterS ?? 1) : 1,
     min: MIN_PASSWORD_CHARS,
+    mib: MAX_PHOTO_BYTES / 1024 / 1024,
     min_h: MIN_SESSION_LIFETIME_H,
     max_h: MAX_SESSION_LIFETIME_H,
   });

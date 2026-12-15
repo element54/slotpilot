@@ -37,7 +37,7 @@ use crate::protocol::{
     PenaltyRulesDto, PodiumDto, PodiumRanking, PracticeDto, ProfileLists, ProfileRef,
     QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto, RefuelDto,
     RoundDto, RoundStandingsDto, SeatDto, SessionKind, Snapshot, SpeechDto, StandingDto,
-    StartLightsDto, StartOrder, Status, StopAndGoDto, StopAndGoRulesDto, TrackDto,
+    StartLightsDto, StartOrder, Status, StopAndGoDto, StopAndGoRulesDto, TeamRef, TrackDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -4674,7 +4674,27 @@ impl Session {
                 )
             }
         };
-        Some(podium::podium(ranking, &result, &drivers, &cars, record))
+        let teams: Vec<TeamRef> = run
+            .lanes
+            .iter()
+            .filter_map(|entry| entry.team.clone())
+            .chain(self.entrant_teams())
+            .collect();
+        let known = podium::Known {
+            drivers: &drivers,
+            cars: &cars,
+            teams: &teams,
+        };
+        Some(podium::podium(ranking, &result, known, record))
+    }
+
+    /// The teams among the entrants of a race in heats, if one is set up.
+    fn entrant_teams(&self) -> impl Iterator<Item = TeamRef> + '_ {
+        let entrants = match &self.heat {
+            Some(Heat::Meeting { entrants, .. }) => entrants.as_slice(),
+            _ => &[],
+        };
+        entrants.iter().filter_map(|entrant| entrant.team.clone())
     }
 
     /// The classification of heat `shown`, just driven, for the finish
@@ -4700,7 +4720,13 @@ impl Session {
         let result = results::heat_result(&info, meeting, shown, entrants, measured);
         let drivers: Vec<DriverRef> = entrants.iter().map(|e| e.driver.clone()).collect();
         let cars: Vec<CarRef> = entrants.iter().filter_map(|e| e.car.clone()).collect();
-        let mut podium = podium::podium(PodiumRanking::Race, &result, &drivers, &cars, None);
+        let teams: Vec<TeamRef> = self.entrant_teams().collect();
+        let known = podium::Known {
+            drivers: &drivers,
+            cars: &cars,
+            teams: &teams,
+        };
+        let mut podium = podium::podium(PodiumRanking::Race, &result, known, None);
         // The run's record only if it was driven in this heat.
         podium.track_record = run.record.clone().filter(|record| {
             podium
@@ -7561,6 +7587,7 @@ mod tests {
                 name: format!("Team {lane}"),
                 short_name: "TEA".into(),
                 spoken_name: None,
+                melody: None,
             }),
             drivers: vec![starter, relief],
         }
@@ -10550,6 +10577,41 @@ mod tests {
         assert_eq!(
             podium_rows(&podium),
             [(1, Some(0), None, 2, Some(8_000), Some(4_000))]
+        );
+    }
+
+    #[test]
+    fn the_podium_names_the_melody_of_each_driver_or_team() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        let mut solo = driver(1);
+        if let Some(driver) = &mut solo.driver {
+            driver.melody = Some("/api/drivers/2/melody?v=1".into());
+        }
+        let mut crew = team(0);
+        if let Some(team) = &mut crew.team {
+            team.melody = Some("/api/teams/1/melody?v=1".into());
+        }
+        // The starting driver's own melody is not the team's.
+        if let Some(driver) = &mut crew.driver {
+            driver.melody = Some("/api/drivers/1/melody?v=1".into());
+        }
+        setup.session.set_lane_entries(vec![crew, solo]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.pass(1, 5_000);
+        setup.command_at(9_000, Command::End).unwrap();
+        let podium = setup.session.snapshot().podium.unwrap();
+        let melodies: Vec<_> = podium
+            .entries
+            .iter()
+            .map(|entry| entry.melody.as_deref())
+            .collect();
+        assert_eq!(
+            melodies,
+            [
+                Some("/api/teams/1/melody?v=1"),
+                Some("/api/drivers/2/melody?v=1")
+            ]
         );
     }
 

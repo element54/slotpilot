@@ -1093,11 +1093,46 @@ export interface paths {
     post?: never;
     /**
      * Delete a driver
-     * @description With their photo; they leave their teams and lanes.
+     * @description With their photo and melody; they leave their teams and lanes.
      *
      *     Role: race control.
      */
     delete: operations['deleteDriver'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/drivers/{id}/melody': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A driver's winner melody
+     * @description For everyone: race views play it without a login. The address the
+     *     driver's `melody` gives carries a version, so it may be cached.
+     *
+     *     Role: none.
+     */
+    get: operations['getDriverMelody'];
+    /**
+     * Replace a driver's winner melody
+     * @description The request body is the sound file: MP3, Ogg or WAV, up to 2 MiB, told
+     *     by its first bytes. The service keeps it as it is; race views play it
+     *     instead of the fanfare when the driver wins, faded out after 15 s.
+     *
+     *     Role: race control.
+     */
+    put: operations['uploadDriverMelody'];
+    post?: never;
+    /**
+     * Delete a driver's winner melody
+     * @description Role: race control.
+     */
+    delete: operations['deleteDriverMelody'];
     options?: never;
     head?: never;
     patch?: never;
@@ -2298,9 +2333,45 @@ export interface paths {
     post?: never;
     /**
      * Delete a team
-     * @description Role: race control.
+     * @description With its melody.
+     *
+     *     Role: race control.
      */
     delete: operations['deleteTeam'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/teams/{id}/melody': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A team's winner melody
+     * @description For everyone: race views play it without a login. The address the
+     *     team's `melody` gives carries a version, so it may be cached.
+     *
+     *     Role: none.
+     */
+    get: operations['getTeamMelody'];
+    /**
+     * Replace a team's winner melody
+     * @description As a driver's: MP3, Ogg or WAV, up to 2 MiB, kept as it is. A team
+     *     without one wins to the fanfare, not to its starting driver's melody.
+     *
+     *     Role: race control.
+     */
+    put: operations['uploadTeamMelody'];
+    post?: never;
+    /**
+     * Delete a team's winner melody
+     * @description Role: race control.
+     */
+    delete: operations['deleteTeamMelody'];
     options?: never;
     head?: never;
     patch?: never;
@@ -3861,6 +3932,8 @@ export interface components {
       /** Format: int64 */
       id: number;
       last_name: string | null;
+      /** @description Where the winner melody is served, versioned; `None` without one. */
+      melody: string | null;
       /** @description The name on one line: "First Last". */
       name: string;
       /** @description Where the photo is served, versioned; `None` without a photo. */
@@ -3890,6 +3963,11 @@ export interface components {
       /** Format: int64 */
       id: number;
       last_name: string | null;
+      /**
+       * @description Where the winner melody is served, versioned as the photo; `None`
+       *     without one.
+       */
+      melody: string | null;
       /** @description The name on one line: "First Last". */
       name: string;
       /**
@@ -3906,8 +3984,8 @@ export interface components {
       spoken_name: string | null;
     };
     /**
-     * SlotPilot drivers, format version 2
-     * @description Drivers with their photos, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by first and last name together, ignoring case and extra spaces. Texts are trimmed on import; empty optional texts count as not given. Files of version 1, with one name per driver, are still imported: the last of several words becomes the last name.
+     * SlotPilot drivers, format version 3
+     * @description Drivers with their photos and winner melodies, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by first and last name together, ignoring case and extra spaces. Texts are trimmed on import; empty optional texts count as not given. Files of versions 1 and 2 are still imported; they hold no melodies, so replacing a driver from one keeps the driver's melody. In version 1 a driver has one name: the last of several words becomes the last name.
      */
     DriversFile: {
       drivers: components['schemas']['DriversFileDriver'][];
@@ -3916,16 +3994,24 @@ export interface components {
       /** @constant */
       format: 'slotpilot.drivers';
       /** @constant */
-      version: 2;
+      version: 3;
     };
     DriversFileDriver: {
       first_name: components['schemas']['DriversFileName'];
       last_name?: components['schemas']['DriversFileOptionalText'];
+      melody?: null | components['schemas']['DriversFileMelody'];
       photo?: null | components['schemas']['DriversFilePhoto'];
       /** @description 3 characters without spaces, for narrow displays; uppercased on import. */
       short_name: string;
       /** @description What announcements call the driver, if not by the first name. */
       spoken_name?: components['schemas']['DriversFileOptionalText'];
+    };
+    /** @description The driver's winner melody, played instead of the fanfare when they win: an MP3, Ogg or WAV file of at most 2 MiB, of the type named (told by its first bytes), kept as it is. */
+    DriversFileMelody: {
+      /** @description The sound file, Base64-encoded (standard alphabet, with padding). */
+      data: string;
+      /** @enum {unknown} */
+      type: 'audio/mpeg' | 'audio/ogg' | 'audio/wav';
     };
     /** @description Not empty after trimming. */
     DriversFileName: string;
@@ -4021,6 +4107,8 @@ export interface components {
      *     - `unsupported_photo` (415): Photos must be JPEG, PNG, WebP or SVG.
      *     - `invalid_svg` (415): An SVG image the service cannot read as SVG or make safe: not well-formed XML, no `svg` drawing, or a document type that declares entities.
      *     - `photo_too_large` (413): The photo is larger than the service accepts.
+     *     - `unsupported_melody` (415): Winner melodies must be MP3, Ogg or WAV files.
+     *     - `melody_too_large` (413): The melody is larger than the service accepts (2 MiB).
      *     - `unknown_profile` (404): No track or race profile with that id.
      *     - `invalid_profile` (400): The profile breaks a rule of its file format.
      *     - `profile_in_use` (409): The chosen profile cannot be deleted.
@@ -4122,6 +4210,8 @@ export interface components {
       | 'unsupported_photo'
       | 'invalid_svg'
       | 'photo_too_large'
+      | 'unsupported_melody'
+      | 'melody_too_large'
       | 'unknown_profile'
       | 'invalid_profile'
       | 'profile_in_use'
@@ -5023,6 +5113,13 @@ export interface components {
       /** @description Counting from 0; `None` in the overall result of a race in heats. */
       lane: number | null;
       laps: number;
+      /**
+       * @description Where the winner melody of the entry is served: the team's if a
+       *     team drove (none for a team without one, never the starting
+       *     driver's), else the driver's; `None` without one. Race views play
+       *     it instead of the fanfare when the entry wins.
+       */
+      melody: string | null;
       /** @description Counting from 1. */
       position: number;
       /** @description The team's name, if a team drove; `driver` then started. */
@@ -6393,6 +6490,8 @@ export interface components {
     Team: {
       /** Format: int64 */
       id: number;
+      /** @description Where the winner melody is served, versioned; `None` without one. */
+      melody: string | null;
       /** @description The drivers' ids, in the order they usually drive. */
       members: number[];
       name: string;
@@ -6419,6 +6518,12 @@ export interface components {
        * @description The saved team; `None` for drivers put together for the lane only.
        */
       id: number | null;
+      /**
+       * @description Where a saved team's winner melody is served, versioned as a
+       *     driver's photo; `None` without one, and always for drivers put
+       *     together for the lane only.
+       */
+      melody: string | null;
       name: string;
       /** @description Three characters, for narrow views. */
       short_name: string;
@@ -10498,6 +10603,199 @@ export interface operations {
       };
     };
   };
+  getDriverMelody: {
+    parameters: {
+      query?: {
+        /** @description The melody's version, as the driver's `melody` gives it; ignored */
+        v?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The driver's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The sound file as uploaded */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'audio/mpeg': unknown;
+          'audio/ogg': unknown;
+          'audio/wav': unknown;
+        };
+      };
+      /** @description No such driver, or no melody (`unknown_driver`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_driver';
+          };
+        };
+      };
+    };
+  };
+  uploadDriverMelody: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The driver's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    /** @description The sound file */
+    requestBody?: {
+      content: {
+        'audio/mpeg': unknown;
+        'audio/ogg': unknown;
+        'audio/wav': unknown;
+      };
+    };
+    responses: {
+      /** @description The driver with the new melody */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Driver'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such driver (`unknown_driver`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_driver';
+          };
+        };
+      };
+      /** @description Larger than 2 MiB (`melody_too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'melody_too_large';
+          };
+        };
+      };
+      /** @description No MP3, Ogg or WAV file (`unsupported_melody`) */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unsupported_melody';
+          };
+        };
+      };
+    };
+  };
+  deleteDriverMelody: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The driver's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted, or there was none */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such driver (`unknown_driver`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_driver';
+          };
+        };
+      };
+    };
+  };
   getDriverPhoto: {
     parameters: {
       query?: {
@@ -14252,6 +14550,199 @@ export interface operations {
     requestBody?: never;
     responses: {
       /** @description Deleted */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such team (`unknown_team`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_team';
+          };
+        };
+      };
+    };
+  };
+  getTeamMelody: {
+    parameters: {
+      query?: {
+        /** @description The melody's version, as the team's `melody` gives it; ignored */
+        v?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The team's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The sound file as uploaded */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'audio/mpeg': unknown;
+          'audio/ogg': unknown;
+          'audio/wav': unknown;
+        };
+      };
+      /** @description No such team, or no melody (`unknown_team`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_team';
+          };
+        };
+      };
+    };
+  };
+  uploadTeamMelody: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The team's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    /** @description The sound file */
+    requestBody?: {
+      content: {
+        'audio/mpeg': unknown;
+        'audio/ogg': unknown;
+        'audio/wav': unknown;
+      };
+    };
+    responses: {
+      /** @description The team with the new melody */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Team'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such team (`unknown_team`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_team';
+          };
+        };
+      };
+      /** @description Larger than 2 MiB (`melody_too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'melody_too_large';
+          };
+        };
+      };
+      /** @description No MP3, Ogg or WAV file (`unsupported_melody`) */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unsupported_melody';
+          };
+        };
+      };
+    };
+  };
+  deleteTeamMelody: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The team's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted, or there was none */
       204: {
         headers: {
           [name: string]: unknown;

@@ -1916,7 +1916,7 @@ pub(crate) mod tests {
 
     use serde_json::{Value, json};
     use slotpilot_store::{
-        CarInput, Database, DriverId, DriverInput, LaneAssignment, Photos, SpeechOutput,
+        CarInput, Database, DriverId, DriverInput, LaneAssignment, Melodies, Photos, SpeechOutput,
     };
     use tempfile::TempDir;
 
@@ -1947,7 +1947,7 @@ pub(crate) mod tests {
         let (sim, connection) = Simulator::new(SIMULATOR_LANES);
         let devices = DeviceGroup::single(crate::devices::stand_in(), connection.controller);
         let session = Session::new(devices, profiles.tracks, profiles.races).unwrap();
-        let roster = Roster::new(db, Photos::new(folder.path()));
+        let roster = Roster::new(db, Photos::new(folder.path()), Melodies::new(folder.path()));
         (
             App::new(session, sim, profile_dir, roster),
             connection.events,

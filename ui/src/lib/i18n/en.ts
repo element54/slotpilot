@@ -52,6 +52,9 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.unsupported_photo':
     'The photo cannot be read. Photos must be JPEG, PNG, WebP, HEIC or SVG.',
   'api_error.photo_too_large': 'The photo is too large (at most {mib} MB).',
+  'api_error.unsupported_melody':
+    'The file cannot be used as a melody. Melodies must be MP3, OGG or WAV.',
+  'api_error.melody_too_large': 'The melody is too large (at most 2 MB).',
   'api_error.invalid_svg':
     'The SVG image cannot be read or made safe (no well-formed SVG drawing, or with declarations of its own).',
   'roster.drivers': 'Drivers',

@@ -15,6 +15,7 @@ export function driverRef(id: number, name: string, more: Partial<DriverRef> = {
     short_name: name.slice(0, 3).toUpperCase(),
     spoken_name: null,
     photo: null,
+    melody: null,
     ...more,
   };
 }

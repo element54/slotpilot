@@ -338,6 +338,10 @@ error_codes! {
     InvalidSvg = UNSUPPORTED_MEDIA_TYPE,
     /// The photo is larger than the service accepts.
     PhotoTooLarge = PAYLOAD_TOO_LARGE,
+    /// Winner melodies must be MP3, Ogg or WAV files.
+    UnsupportedMelody = UNSUPPORTED_MEDIA_TYPE,
+    /// The melody is larger than the service accepts (2 MiB).
+    MelodyTooLarge = PAYLOAD_TOO_LARGE,
     /// No track or race profile with that id.
     UnknownProfile = NOT_FOUND,
     /// The profile breaks a rule of its file format.

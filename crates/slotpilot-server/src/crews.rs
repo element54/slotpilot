@@ -366,6 +366,7 @@ mod tests {
                 name: "Team".into(),
                 short_name: "TEA".into(),
                 spoken_name: None,
+                melody: None,
             }),
             drivers: vec![driver(7), driver(8)],
         };

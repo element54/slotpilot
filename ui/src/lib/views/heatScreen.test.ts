@@ -6,7 +6,10 @@ import { driverRef } from '../testDrivers';
 const entrant = (id: number, team: string | null = null): Entrant => ({
   driver: driverRef(id, `Driver ${id}`),
   car: null,
-  team: team === null ? null : { id: null, name: team, short_name: 'TEA', spoken_name: null },
+  team:
+    team === null
+      ? null
+      : { id: null, name: team, short_name: 'TEA', spoken_name: null, melody: null },
   drivers: [],
 });
 

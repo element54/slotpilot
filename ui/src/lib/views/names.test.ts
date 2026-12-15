@@ -79,7 +79,7 @@ describe('names of lanes, entrants and classified entries', () => {
   });
 
   it('of a team are one piece', () => {
-    const team = { id: null, name: 'Blue Sky', short_name: 'BLU', spoken_name: null };
+    const team = { id: null, name: 'Blue Sky', short_name: 'BLU', spoken_name: null, melody: null };
     const entrant: Entrant = { driver: max, car: null, team, drivers: [max, other] };
     const piece = { first: 'Blue Sky', last: null, alone: 'Blue Sky' };
     expect(entrantViewName(entrant, [])).toEqual(piece);

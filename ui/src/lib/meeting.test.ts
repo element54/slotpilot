@@ -153,7 +153,7 @@ describe('teams in a race in heats', () => {
     const entrant = {
       driver: driverRef(2, 'Bea'),
       car: null,
-      team: { id: 4, name: 'Racers', short_name: 'RAC', spoken_name: null },
+      team: { id: 4, name: 'Racers', short_name: 'RAC', spoken_name: null, melody: null },
       drivers: [driverRef(2, 'Bea'), driverRef(1, 'Anna')],
     };
     expect(entrantName(entrant)).toBe('Racers');

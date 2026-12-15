@@ -51,6 +51,9 @@ const de = {
   'api_error.unsupported_photo':
     'Das Foto lässt sich nicht lesen. Fotos müssen JPEG, PNG, WebP, HEIC oder SVG sein.',
   'api_error.photo_too_large': 'Das Foto ist zu groß (höchstens {mib} MB).',
+  'api_error.unsupported_melody':
+    'Die Datei lässt sich nicht als Melodie verwenden. Melodien müssen MP3, OGG oder WAV sein.',
+  'api_error.melody_too_large': 'Die Melodie ist zu groß (höchstens 2 MB).',
   'api_error.invalid_svg':
     'Das SVG-Bild lässt sich nicht lesen oder nicht sicher machen (keine gültige SVG-Zeichnung oder mit eigenen Deklarationen).',
   'roster.drivers': 'Fahrer',

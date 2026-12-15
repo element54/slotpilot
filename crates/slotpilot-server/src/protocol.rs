@@ -569,6 +569,12 @@ pub struct PodiumEntryDto {
     /// The team's name, if a team drove; `driver` then started.
     #[schema(required = true)]
     pub team: Option<String>,
+    /// Where the winner melody of the entry is served: the team's if a
+    /// team drove (none for a team without one, never the starting
+    /// driver's), else the driver's; `None` without one. Race views play
+    /// it instead of the fanfare when the entry wins.
+    #[schema(required = true)]
+    pub melody: Option<String>,
     /// The car driven, with its image.
     #[schema(required = true)]
     pub car: Option<CarRef>,
@@ -979,6 +985,10 @@ pub struct DriverRef {
     /// one; `None` without a photo.
     #[schema(required = true)]
     pub photo: Option<String>,
+    /// Where the winner melody is served, versioned as the photo; `None`
+    /// without one.
+    #[schema(required = true)]
+    pub melody: Option<String>,
 }
 
 impl DriverRef {
@@ -994,6 +1004,7 @@ impl DriverRef {
             short_name: short_name.to_owned(),
             spoken_name: None,
             photo: None,
+            melody: None,
         }
     }
 
@@ -1016,6 +1027,8 @@ struct JournaledDriver {
     short_name: String,
     spoken_name: Option<String>,
     photo: Option<String>,
+    #[serde(default)]
+    melody: Option<String>,
 }
 
 impl From<JournaledDriver> for DriverRef {
@@ -1032,6 +1045,7 @@ impl From<JournaledDriver> for DriverRef {
             short_name: driver.short_name,
             spoken_name: driver.spoken_name,
             photo: driver.photo,
+            melody: driver.melody,
         }
     }
 }
@@ -1079,6 +1093,12 @@ pub struct TeamRef {
     /// How announcements say the name; `None`: as written.
     #[schema(required = true)]
     pub spoken_name: Option<String>,
+    /// Where a saved team's winner melody is served, versioned as a
+    /// driver's photo; `None` without one, and always for drivers put
+    /// together for the lane only.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub melody: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
@@ -1575,6 +1595,7 @@ mod tests {
                             name: "Racers".into(),
                             short_name: "RAC".into(),
                             spoken_name: None,
+                            melody: Some("/api/teams/4/melody?v=1".into()),
                         }),
                         drivers: vec![DriverRef::named(8, "Bea", "BEA")],
                     },
@@ -1712,6 +1733,7 @@ mod tests {
                     lane: Some(1),
                     driver: None,
                     team: Some("Racers".into()),
+                    melody: Some("/api/teams/4/melody?v=1".into()),
                     car: None,
                     laps: 40,
                     time_ms: Some(245_312),
@@ -1743,13 +1765,14 @@ mod tests {
                     {"name": "Left", "color": "#3b82f6",
                      "driver": {"id": 7, "name": "Anna Berg", "first_name": "Anna",
                                 "last_name": "Berg", "short_name": "ANN",
-                                "spoken_name": "Anna", "photo": null},
+                                "spoken_name": "Anna", "photo": null,
+                                 "melody": null},
                      "car": {"id": 3, "name": "GT3", "scale": 24, "photo": "/api/cars/3/photo?v=1"},
                      "refuel": "start_finish", "length_cm": 1235, "scale": 32,
                      "team": {"id": 4, "name": "Racers", "short_name": "RAC",
-                              "spoken_name": null},
+                              "spoken_name": null, "melody": "/api/teams/4/melody?v=1"},
                      "drivers": [{"id": 8, "name": "Bea", "first_name": "Bea", "last_name": null, "short_name": "BEA",
-                                  "spoken_name": null, "photo": null}]},
+                                  "spoken_name": null, "photo": null, "melody": null}]},
                     {"name": null, "color": "#ef4444", "driver": null, "car": null,
                      "refuel": "zone", "length_cm": null, "scale": null,
                      "team": null, "drivers": []},
@@ -1776,7 +1799,8 @@ mod tests {
                      "pit_stops": 2, "pit_stops_open": 1,
                      "next_change": {"driver": {"id": 4, "name": "Bea", "first_name": "Bea",
                                                 "last_name": null, "short_name": "BEA",
-                                                "spoken_name": null, "photo": null},
+                                                "spoken_name": null, "photo": null,
+                                                 "melody": null},
                                      "in_ms": 42000}},
                 ],
                 "practice": {"ranking": "best_lap", "time_limit_ms": null},
@@ -1805,6 +1829,7 @@ mod tests {
                 "podium": {
                     "ranking": "race",
                     "entries": [{"position": 1, "car": null, "lane": 1, "driver": null, "team": "Racers",
+                                  "melody": "/api/teams/4/melody?v=1",
                                  "laps": 40,
                                  "time_ms": 245312, "best_lap_ms": 5874, "disqualified": false}],
                     "track_record": {"lane": 1, "driver": null, "time_ms": 5874,
@@ -2089,7 +2114,7 @@ mod tests {
                 "qualifying_result": false,
                 "entrants": [{"driver": {"id": 7, "name": "Anna", "first_name": "Anna",
                                          "last_name": null, "short_name": "ANN", "spoken_name": null,
-                                         "photo": null}, "car": null, "team": null,
+                                         "photo": null, "melody": null}, "car": null, "team": null,
                               "drivers": []}],
                 "heats": [{"round": "heats", "seats": [{"lane": 1, "driver": 7, "fuel": null}],
                            "driven": true}],
@@ -2145,7 +2170,8 @@ mod tests {
                 {"kind": "heat_over", "heat": 2},
                 {"kind": "false_start", "lane": 0, "aborted": true},
                 {"kind": "meeting_over", "winner": {"id": 3, "name": "Anna Berg",
-                    "first_name": "Anna", "last_name": "Berg", "short_name": "ANN", "spoken_name": "Anna", "photo": null}},
+                    "first_name": "Anna", "last_name": "Berg", "short_name": "ANN", "spoken_name": "Anna", "photo": null,
+                     "melody": null}},
                 {"kind": "qualifying_run_over", "lane": 1, "position": 3},
             ]})
         );

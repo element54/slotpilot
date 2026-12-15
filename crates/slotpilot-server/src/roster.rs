@@ -1,30 +1,56 @@
 //! Drivers, cars and who drives what on each lane, as the service shows them:
-//! a thin layer over the database and the photo folder.
+//! a thin layer over the database and the folders of photos and melodies.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::UNIX_EPOCH;
 
 use slotpilot_core::LockExt;
-use slotpilot_store::{Car, CarId, CarPhotos, Database, DbError, Driver, PhotoOwner, Photos, Team};
+use slotpilot_store::{
+    Car, CarId, CarPhotos, Database, DbError, Driver, Melodies, PhotoOwner, Photos, Team,
+    TeamMelodies,
+};
 
 use crate::protocol::{CarRef, DriverRef, EntrantDto, EntrantInput, LaneEntry, TeamRef};
 
-/// Shared access to drivers, cars, lane assignments and photos (cars'
-/// images among them).
+/// Shared access to drivers, cars, lane assignments, photos (cars' images
+/// among them) and winner melodies (teams' among them).
 #[derive(Clone)]
 pub struct Roster {
     db: Arc<Mutex<Database>>,
     photos: Arc<Photos>,
     car_photos: Arc<CarPhotos>,
+    melodies: Arc<Melodies>,
+    team_melodies: Arc<TeamMelodies>,
 }
 
 impl Roster {
-    pub fn new(db: Arc<Mutex<Database>>, photos: Photos) -> Self {
+    pub fn new(db: Arc<Mutex<Database>>, photos: Photos, melodies: Melodies) -> Self {
         Self {
             db,
             car_photos: Arc::new(photos.cars()),
             photos: Arc::new(photos),
+            team_melodies: Arc::new(melodies.teams()),
+            melodies: Arc::new(melodies),
+        }
+    }
+
+    /// The drivers' winner melodies.
+    pub fn melodies(&self) -> &Melodies {
+        &self.melodies
+    }
+
+    /// The teams' winner melodies.
+    pub fn team_melodies(&self) -> &TeamMelodies {
+        &self.team_melodies
+    }
+
+    /// A saved team as race views show it, with the address of its melody.
+    pub fn team_ref(&self, team: &Team) -> TeamRef {
+        TeamRef {
+            melody: melody_version(&self.team_melodies, team.id)
+                .map(|v| team_melody_url(team.id.0, v)),
+            ..team_ref(team)
         }
     }
 
@@ -67,6 +93,7 @@ impl Roster {
             short_name: driver.short_name.clone(),
             spoken_name: driver.spoken_name.clone(),
             photo: photo_version(&self.photos, driver.id).map(|v| photo_url(driver.id.0, v)),
+            melody: melody_version(&self.melodies, driver.id).map(|v| melody_url(driver.id.0, v)),
         }
     }
 
@@ -115,7 +142,7 @@ impl Roster {
                 .team
                 .and_then(|id| teams.iter().find(|team| team.id.0 == id));
             let team = match saved {
-                Some(team) => Some(team_ref(team)),
+                Some(team) => Some(self.team_ref(team)),
                 None if crew.len() > 1 => Some(spontaneous_team(&crew)),
                 None => None,
             };
@@ -153,7 +180,7 @@ impl Roster {
                     .collect();
                 let team = if assignment.is_team() {
                     Some(match assignment.team.and_then(|id| teams.get(&id)) {
-                        Some(team) => team_ref(team),
+                        Some(team) => self.team_ref(team),
                         None => spontaneous_team(&crew),
                     })
                 } else {
@@ -173,13 +200,14 @@ impl Roster {
     }
 }
 
-/// A saved team as race views show it.
+/// A saved team as race views show it, without its melody.
 pub fn team_ref(team: &Team) -> TeamRef {
     TeamRef {
         id: Some(team.id.0),
         name: team.name.clone(),
         short_name: team.short_name.clone(),
         spoken_name: team.spoken_name.clone(),
+        melody: None,
     }
 }
 
@@ -212,6 +240,7 @@ pub fn spontaneous_team(crew: &[DriverRef]) -> TeamRef {
         name,
         short_name,
         spoken_name: Some(spoken),
+        melody: None,
     }
 }
 
@@ -252,14 +281,47 @@ pub(crate) fn photo_version<Id: PhotoOwner + Clone>(
             return None;
         }
     };
-    let modified = std::fs::metadata(&file.path)
+    Some(modified_millis(&file.path))
+}
+
+/// When the melody of `owner` was last written, as its version; `None`
+/// without a melody.
+pub(crate) fn melody_version<Id: PhotoOwner + Clone>(
+    melodies: &Melodies<Id>,
+    owner: Id,
+) -> Option<u128> {
+    let file = match melodies.find(owner.clone()) {
+        Ok(file) => file?,
+        Err(error) => {
+            tracing::warn!(
+                "cannot look for the melody {} in {}: {error}",
+                owner.photo_key(),
+                melodies.folder().display()
+            );
+            return None;
+        }
+    };
+    Some(modified_millis(&file.path))
+}
+
+/// When the file at `path` was last written, in ms since 1970; 0 if the
+/// system cannot say.
+fn modified_millis(path: &std::path::Path) -> u128 {
+    std::fs::metadata(path)
         .and_then(|m| m.modified())
-        .ok();
-    Some(
-        modified
-            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-            .map_or(0, |since| since.as_millis()),
-    )
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |since| since.as_millis())
+}
+
+/// Where a driver's winner melody is served, versioned as a photo.
+pub fn melody_url(driver: i64, version: u128) -> String {
+    format!("/api/drivers/{driver}/melody?v={version}")
+}
+
+/// Where a team's winner melody is served, versioned as a photo.
+pub fn team_melody_url(team: i64, version: u128) -> String {
+    format!("/api/teams/{team}/melody?v={version}")
 }
 
 /// Where a car's image is served, versioned as a driver's photo.
@@ -284,7 +346,11 @@ pub mod tests {
     pub fn roster() -> (Roster, TempDir) {
         let folder = tempfile::tempdir().unwrap();
         let db = Database::open_in_memory().unwrap();
-        let roster = Roster::new(Arc::new(Mutex::new(db)), Photos::new(folder.path()));
+        let roster = Roster::new(
+            Arc::new(Mutex::new(db)),
+            Photos::new(folder.path()),
+            Melodies::new(folder.path()),
+        );
         (roster, folder)
     }
 
@@ -328,6 +394,7 @@ pub mod tests {
                 short_name: "BER".into(),
                 spoken_name: None,
                 photo: None,
+                melody: None,
             }
         );
     }
@@ -360,6 +427,19 @@ pub mod tests {
         assert!(
             photo.starts_with(&format!("/api/drivers/{}/photo?v=", anna.id.0)),
             "{photo}"
+        );
+    }
+
+    #[test]
+    fn a_melody_is_served_under_a_versioned_address() {
+        let (roster, _folder) = roster();
+        let anna = anna(&roster);
+        assert_eq!(roster.driver_ref(&anna).melody, None);
+        roster.melodies().save(anna.id, b"OggS\0").unwrap();
+        let melody = roster.driver_ref(&anna).melody.unwrap();
+        assert!(
+            melody.starts_with(&format!("/api/drivers/{}/melody?v=", anna.id.0)),
+            "{melody}"
         );
     }
 
@@ -560,6 +640,14 @@ pub mod tests {
             ["Bea", "Anna"]
         );
         assert_eq!(entry.team, Some(team_ref(&team)));
+        assert_eq!(entry.team.as_ref().unwrap().melody, None);
+        roster.team_melodies().save(team.id, b"OggS\0").unwrap();
+        let entry = &roster.lane_entries().unwrap()[0];
+        let melody = entry.team.as_ref().unwrap().melody.clone().unwrap();
+        assert!(
+            melody.starts_with(&format!("/api/teams/{}/melody?v=", team.id.0)),
+            "{melody}"
+        );
     }
 
     #[test]

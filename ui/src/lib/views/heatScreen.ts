@@ -25,6 +25,8 @@ export function roundSoFar(meeting: Meeting, heat: number): Podium {
       lane: null,
       driver: entrant?.driver ?? null,
       team: entrant?.team?.name ?? null,
+      // As the winner screen has it: a team's own, never its starter's.
+      melody: (entrant?.team ? entrant.team.melody : entrant?.driver.melody) ?? null,
       car: entrant?.car ?? null,
       laps: standing.laps,
       time_ms: standing.laps > 0 ? standing.time_ms : null,

@@ -45,7 +45,7 @@ describe('spokenText', () => {
   it('never says a last name, whatever the event', () => {
     const anna = driverRef(1, 'Anna Berg');
     const bea = driverRef(2, 'Bea Berg');
-    const team = { id: 4, name: 'Racers', short_name: 'RAC', spoken_name: null };
+    const team = { id: 4, name: 'Racers', short_name: 'RAC', spoken_name: null, melody: null };
     const drivers = [anna, bea];
     const t = (key: MessageKey, params?: Params) => translate('en', key, params);
     const name = (lane: number) => laneSpokenLabel([{ driver: drivers[lane] } as Lane], lane, t);

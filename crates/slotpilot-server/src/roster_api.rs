@@ -1,10 +1,10 @@
-//! The JSON HTTP API for drivers, teams, cars, driver photos and car images
-//! under `/api/drivers`, `/api/teams` and `/api/cars`, for race control and
-//! administrators,
-//! and their export and import, each kind on its own (a `slotpilot.drivers`
-//! or `slotpilot.cars` file with photos, or a CSV without photos).
-//! Photos and images are served to everyone, since race views show them without a
-//! login. `ui/src/lib/api.ts` mirrors it. After every change, the browsers
+//! The JSON HTTP API for drivers, teams, cars, driver photos, car images
+//! and the winner melodies of drivers and teams under `/api/drivers`,
+//! `/api/teams` and `/api/cars`, for race control and administrators, and
+//! their export and import, each kind on its own (a `slotpilot.drivers` file
+//! with photos and melodies or a `slotpilot.cars` file with images, or a CSV
+//! without them). Photos, images and melodies are served to everyone, since
+//! race views show and play them without a login. `ui/src/lib/api.ts` mirrors it. After every change, the browsers
 //! get a new snapshot, so lanes show the new names at once.
 
 use axum::Json;
@@ -17,8 +17,9 @@ use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{
     Car, CarId, CarInput, CarsFile, Driver, DriverId, DriverInput, DriversFile, ImageType,
-    ImportCounts, ImportError, Invalid, MAX_PHOTO_BYTES, Photo, PhotoError, RecordError, Replace,
-    RosterFileError, Team, TeamId, TeamInput, utc_timestamp,
+    ImportCounts, ImportError, Invalid, MAX_MELODY_BYTES, MAX_PHOTO_BYTES, Melodies, Melody,
+    MelodyError, Photo, PhotoError, PhotoOwner, RecordError, Replace, RosterFileError, Team,
+    TeamId, TeamInput, utc_timestamp,
 };
 
 use utoipa::ToSchema;
@@ -53,8 +54,17 @@ pub(crate) fn routes() -> OpenApiRouter<RosterState> {
             routes!(photo, upload_photo, delete_photo)
                 .layer(DefaultBodyLimit::max(MAX_PHOTO_BYTES + 1)),
         )
+        // Room for the largest melody; bigger ones are refused below.
+        .routes(
+            routes!(melody, upload_melody, delete_melody)
+                .layer(DefaultBodyLimit::max(MAX_MELODY_BYTES + 1)),
+        )
         .routes(routes!(teams, create_team))
         .routes(routes!(update_team, delete_team))
+        .routes(
+            routes!(team_melody, upload_team_melody, delete_team_melody)
+                .layer(DefaultBodyLimit::max(MAX_MELODY_BYTES + 1)),
+        )
         .routes(routes!(cars, create_car))
         .routes(routes!(update_car, delete_car))
         .routes(
@@ -92,6 +102,9 @@ struct DriverDto {
     /// Where the photo is served, versioned; `None` without a photo.
     #[schema(required = true)]
     photo: Option<String>,
+    /// Where the winner melody is served, versioned; `None` without one.
+    #[schema(required = true)]
+    melody: Option<String>,
 }
 
 /// A car.
@@ -144,6 +157,9 @@ struct TeamDto {
     spoken_name: Option<String>,
     /// The drivers' ids, in the order they usually drive.
     members: Vec<i64>,
+    /// Where the winner melody is served, versioned; `None` without one.
+    #[schema(required = true)]
+    melody: Option<String>,
 }
 
 impl From<TeamBody> for TeamInput {
@@ -157,15 +173,14 @@ impl From<TeamBody> for TeamInput {
     }
 }
 
-impl From<Team> for TeamDto {
-    fn from(team: Team) -> Self {
-        TeamDto {
-            id: team.id.0,
-            name: team.name,
-            short_name: team.short_name,
-            spoken_name: team.spoken_name,
-            members: team.members.into_iter().map(|id| id.0).collect(),
-        }
+fn team_dto(app: &App, team: Team) -> TeamDto {
+    TeamDto {
+        melody: app.roster().team_ref(&team).melody,
+        id: team.id.0,
+        name: team.name,
+        short_name: team.short_name,
+        spoken_name: team.spoken_name,
+        members: team.members.into_iter().map(|id| id.0).collect(),
     }
 }
 
@@ -235,6 +250,7 @@ fn driver_dto(app: &App, driver: &Driver) -> DriverDto {
         short_name: shown.short_name,
         spoken_name: driver.spoken_name.clone(),
         photo: shown.photo,
+        melody: shown.melody,
     }
 }
 
@@ -367,7 +383,7 @@ async fn update_driver(
 
 /// Delete a driver
 ///
-/// With their photo; they leave their teams and lanes.
+/// With their photo and melody; they leave their teams and lanes.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -394,6 +410,10 @@ async fn delete_driver(
             .db()
             .delete_driver(DriverId(id), roster.photos())
             .map_err(|e| record_error(e, ErrorCode::UnknownDriver))?;
+        roster
+            .melodies()
+            .remove(DriverId(id))
+            .map_err(|error| ApiError::Code(internal(error)))?;
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -578,6 +598,287 @@ async fn delete_photo(
     .await
 }
 
+/// A melody read (on a blocking thread) as the answer: the sound file with
+/// the type its first bytes told when it was saved, never sniffed by the
+/// browser, cacheable since its address carries a version.
+fn melody_response(
+    melody: Result<std::io::Result<Option<Melody>>, tokio::task::JoinError>,
+    unknown: ErrorCode,
+) -> Response {
+    match melody {
+        Ok(Ok(Some(melody))) => (
+            [
+                (
+                    header::CONTENT_TYPE,
+                    HeaderValue::from_static(melody.audio_type.content_type()),
+                ),
+                (
+                    header::CACHE_CONTROL,
+                    HeaderValue::from_static("public, max-age=86400"),
+                ),
+                (
+                    header::X_CONTENT_TYPE_OPTIONS,
+                    HeaderValue::from_static("nosniff"),
+                ),
+                // Opened on its own, it may play and do nothing else.
+                (
+                    header::CONTENT_SECURITY_POLICY,
+                    HeaderValue::from_static("default-src 'none'; sandbox"),
+                ),
+            ],
+            melody.bytes,
+        )
+            .into_response(),
+        Ok(Ok(None)) => ApiError::Code(unknown).into_response(),
+        Ok(Err(error)) => ApiError::Code(internal(error)).into_response(),
+        Err(error) => ApiError::Code(internal(error)).into_response(),
+    }
+}
+
+/// The body of a melody upload, or why it was refused.
+fn melody_body(body: Result<Bytes, BytesRejection>) -> Result<Bytes, ApiError> {
+    body.map_err(|rejection| {
+        ApiError::Code(if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            ErrorCode::MelodyTooLarge
+        } else {
+            ErrorCode::BadRequest
+        })
+    })
+}
+
+/// Why a melody was not saved, as the browser sees it.
+fn melody_error(error: MelodyError) -> ApiError {
+    ApiError::Code(match error {
+        MelodyError::UnsupportedType => ErrorCode::UnsupportedMelody,
+        MelodyError::TooLarge => ErrorCode::MelodyTooLarge,
+        error => internal(error),
+    })
+}
+
+/// Saves `body` as the melody of `owner` in `melodies`.
+fn save_melody<Id: PhotoOwner>(
+    melodies: &Melodies<Id>,
+    owner: Id,
+    body: &[u8],
+) -> Result<(), ApiError> {
+    melodies.save(owner, body).map(drop).map_err(melody_error)
+}
+
+/// A driver's winner melody
+///
+/// For everyone: race views play it without a login. The address the
+/// driver's `melody` gives carries a version, so it may be cached.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/drivers/{id}/melody",
+    tag = "drivers",
+    operation_id = "getDriverMelody",
+    extensions(("x-stability" = json!("experimental"))),
+    params(
+        ("id" = i64, Path, description = "The driver's id"),
+        ("v" = Option<String>, Query, description = "The melody's version, as the driver's \
+                                                     `melody` gives it; ignored"),
+    ),
+    responses(
+        (status = OK, description = "The sound file as uploaded",
+         content(("audio/mpeg"), ("audio/ogg"), ("audio/wav"))),
+        (status = NOT_FOUND, description = "No such driver, or no melody (`unknown_driver`)"),
+    )
+)]
+async fn melody(State(state): State<RosterState>, Path(id): Path<i64>) -> Response {
+    let app = state.app.clone();
+    let melody =
+        tokio::task::spawn_blocking(move || app.roster().melodies().read(DriverId(id))).await;
+    melody_response(melody, ErrorCode::UnknownDriver)
+}
+
+/// Replace a driver's winner melody
+///
+/// The request body is the sound file: MP3, Ogg or WAV, up to 2 MiB, told
+/// by its first bytes. The service keeps it as it is; race views play it
+/// instead of the fanfare when the driver wins, faded out after 15 s.
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/drivers/{id}/melody",
+    tag = "drivers",
+    operation_id = "uploadDriverMelody",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The driver's id")),
+    request_body(
+        description = "The sound file",
+        content(("audio/mpeg"), ("audio/ogg"), ("audio/wav"))
+    ),
+    responses(
+        (status = OK, description = "The driver with the new melody", body = DriverDto),
+        (status = NOT_FOUND, description = "No such driver (`unknown_driver`)"),
+        (status = PAYLOAD_TOO_LARGE, description = "Larger than 2 MiB (`melody_too_large`)"),
+        (status = UNSUPPORTED_MEDIA_TYPE, description = "No MP3, Ogg or WAV file \
+                                                         (`unsupported_melody`)"),
+        NeedsLogin,
+    )
+)]
+async fn upload_melody(
+    State(state): State<RosterState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Bytes, BytesRejection>,
+) -> ApiResult<Json<DriverDto>> {
+    let body = melody_body(body)?;
+    staff(&state, &headers, Access::Change, move |app| {
+        let driver = find_driver(app, DriverId(id))?;
+        save_melody(app.roster().melodies(), driver.id, &body)?;
+        Ok(Json(driver_dto(app, &driver)))
+    })
+    .await
+}
+
+/// Delete a driver's winner melody
+///
+/// Role: race control.
+#[utoipa::path(
+    delete,
+    path = "/api/drivers/{id}/melody",
+    tag = "drivers",
+    operation_id = "deleteDriverMelody",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The driver's id")),
+    responses(
+        (status = NO_CONTENT, description = "Deleted, or there was none"),
+        (status = NOT_FOUND, description = "No such driver (`unknown_driver`)"),
+        NeedsLogin,
+    )
+)]
+async fn delete_melody(
+    State(state): State<RosterState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    staff(&state, &headers, Access::Change, move |app| {
+        let driver = find_driver(app, DriverId(id))?;
+        app.roster()
+            .melodies()
+            .remove(driver.id)
+            .map_err(|error| ApiError::Code(internal(error)))?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+fn find_team(app: &App, id: TeamId) -> Result<Team, ApiError> {
+    app.roster()
+        .db()
+        .team(id)
+        .map_err(|error| ApiError::Code(internal(error)))?
+        .ok_or(ApiError::Code(ErrorCode::UnknownTeam))
+}
+
+/// A team's winner melody
+///
+/// For everyone: race views play it without a login. The address the
+/// team's `melody` gives carries a version, so it may be cached.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/teams/{id}/melody",
+    tag = "teams",
+    operation_id = "getTeamMelody",
+    extensions(("x-stability" = json!("experimental"))),
+    params(
+        ("id" = i64, Path, description = "The team's id"),
+        ("v" = Option<String>, Query, description = "The melody's version, as the team's \
+                                                     `melody` gives it; ignored"),
+    ),
+    responses(
+        (status = OK, description = "The sound file as uploaded",
+         content(("audio/mpeg"), ("audio/ogg"), ("audio/wav"))),
+        (status = NOT_FOUND, description = "No such team, or no melody (`unknown_team`)"),
+    )
+)]
+async fn team_melody(State(state): State<RosterState>, Path(id): Path<i64>) -> Response {
+    let app = state.app.clone();
+    let melody =
+        tokio::task::spawn_blocking(move || app.roster().team_melodies().read(TeamId(id))).await;
+    melody_response(melody, ErrorCode::UnknownTeam)
+}
+
+/// Replace a team's winner melody
+///
+/// As a driver's: MP3, Ogg or WAV, up to 2 MiB, kept as it is. A team
+/// without one wins to the fanfare, not to its starting driver's melody.
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/teams/{id}/melody",
+    tag = "teams",
+    operation_id = "uploadTeamMelody",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The team's id")),
+    request_body(
+        description = "The sound file",
+        content(("audio/mpeg"), ("audio/ogg"), ("audio/wav"))
+    ),
+    responses(
+        (status = OK, description = "The team with the new melody", body = TeamDto),
+        (status = NOT_FOUND, description = "No such team (`unknown_team`)"),
+        (status = PAYLOAD_TOO_LARGE, description = "Larger than 2 MiB (`melody_too_large`)"),
+        (status = UNSUPPORTED_MEDIA_TYPE, description = "No MP3, Ogg or WAV file \
+                                                         (`unsupported_melody`)"),
+        NeedsLogin,
+    )
+)]
+async fn upload_team_melody(
+    State(state): State<RosterState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Bytes, BytesRejection>,
+) -> ApiResult<Json<TeamDto>> {
+    let body = melody_body(body)?;
+    staff(&state, &headers, Access::Change, move |app| {
+        let team = find_team(app, TeamId(id))?;
+        save_melody(app.roster().team_melodies(), team.id, &body)?;
+        Ok(Json(team_dto(app, team)))
+    })
+    .await
+}
+
+/// Delete a team's winner melody
+///
+/// Role: race control.
+#[utoipa::path(
+    delete,
+    path = "/api/teams/{id}/melody",
+    tag = "teams",
+    operation_id = "deleteTeamMelody",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The team's id")),
+    responses(
+        (status = NO_CONTENT, description = "Deleted, or there was none"),
+        (status = NOT_FOUND, description = "No such team (`unknown_team`)"),
+        NeedsLogin,
+    )
+)]
+async fn delete_team_melody(
+    State(state): State<RosterState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    staff(&state, &headers, Access::Change, move |app| {
+        let team = find_team(app, TeamId(id))?;
+        app.roster()
+            .team_melodies()
+            .remove(team.id)
+            .map_err(|error| ApiError::Code(internal(error)))?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
 /// List teams
 ///
 /// Role: race control.
@@ -599,7 +900,9 @@ async fn teams(
             .db()
             .teams()
             .map_err(|error| ApiError::Code(internal(error)))?;
-        Ok(Json(teams.into_iter().map(TeamDto::from).collect()))
+        Ok(Json(
+            teams.into_iter().map(|team| team_dto(app, team)).collect(),
+        ))
     })
     .await
 }
@@ -636,7 +939,7 @@ async fn create_team(
             .db()
             .create_team(&body.into())
             .map_err(|e| record_error(e, ErrorCode::UnknownTeam))?;
-        Ok((StatusCode::CREATED, Json(team.into())))
+        Ok((StatusCode::CREATED, Json(team_dto(app, team))))
     })
     .await
 }
@@ -676,12 +979,14 @@ async fn update_team(
             .db()
             .update_team(TeamId(id), &body.into())
             .map_err(|e| record_error(e, ErrorCode::UnknownTeam))?;
-        Ok(Json(team.into()))
+        Ok(Json(team_dto(app, team)))
     })
     .await
 }
 
 /// Delete a team
+///
+/// With its melody.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -703,10 +1008,15 @@ async fn delete_team(
     Path(id): Path<i64>,
 ) -> ApiResult<StatusCode> {
     staff(&state, &headers, Access::Change, move |app| {
-        app.roster()
+        let roster = app.roster();
+        roster
             .db()
             .delete_team(TeamId(id))
             .map_err(|e| record_error(e, ErrorCode::UnknownTeam))?;
+        roster
+            .team_melodies()
+            .remove(TeamId(id))
+            .map_err(|error| ApiError::Code(internal(error)))?;
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -1003,7 +1313,9 @@ fn export(app: &App, kind: Kind, csv: bool) -> Result<String, ApiError> {
     let failed = |error: RecordError| ApiError::Code(internal(error));
     Ok(match kind {
         Kind::Drivers => {
-            let file = db.export_drivers(roster.photos(), &now).map_err(failed)?;
+            let file = db
+                .export_drivers(roster.photos(), roster.melodies(), &now)
+                .map_err(failed)?;
             if csv { file.to_csv() } else { file.to_json() }
         }
         Kind::Cars => {
@@ -1104,7 +1416,7 @@ async fn import(
         let counts = match kind {
             Kind::Drivers => {
                 let file = DriversFile::from_json(&json).map_err(refused)?;
-                db.import_drivers(&file, &replace, roster.photos())
+                db.import_drivers(&file, &replace, roster.photos(), roster.melodies())
                     .map_err(failed)?
             }
             Kind::Cars => {
@@ -1426,7 +1738,7 @@ mod tests {
             reply.json(),
             json!({"id": 1, "name": "Anna Berg", "first_name": "Anna", "last_name": "Berg",
                    "short_name": "BER",
-                   "spoken_name": null, "photo": null})
+                   "spoken_name": null, "photo": null, "melody": null})
         );
 
         let reply = f
@@ -1506,7 +1818,7 @@ mod tests {
         assert_eq!(
             reply.json(),
             json!({"id": 1, "name": "Racers", "short_name": "RAC", "spoken_name": null,
-                   "members": [anna]})
+                   "members": [anna], "melody": null})
         );
         let reply = f
             .call(
@@ -1757,6 +2069,119 @@ mod tests {
         assert_eq!(reply.json(), json!({"error": "unsupported_photo"}));
     }
 
+    /// An ID3 tag's first bytes: enough to count as an MP3 file.
+    const MP3: &[u8] = b"ID3\x04\0\0\0\0\0\0";
+
+    #[tokio::test]
+    async fn melodies_are_uploaded_played_to_everyone_and_removed() {
+        let f = fixture();
+        f.call(
+            Method::POST,
+            "/api/drivers",
+            Some(json!({"first_name": "Anna", "short_name": "ANN"})),
+        )
+        .await;
+        let put =
+            |path: &'static str, body: Vec<u8>| f.send(Method::PUT, path, true, "audio/mpeg", body);
+        let reply = put("/api/drivers/9/melody", MP3.to_vec()).await;
+        assert_eq!(reply.json(), json!({"error": "unknown_driver"}));
+        // Told by the first bytes, whatever the request says it is.
+        let reply = put("/api/drivers/1/melody", PNG.to_vec()).await;
+        assert_eq!(reply.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert_eq!(reply.json(), json!({"error": "unsupported_melody"}));
+        let mut largest = MP3.to_vec();
+        largest.resize(MAX_MELODY_BYTES, 0);
+        assert_eq!(
+            put("/api/drivers/1/melody", largest.clone()).await.status,
+            StatusCode::OK
+        );
+        largest.push(0);
+        let reply = put("/api/drivers/1/melody", largest.clone()).await;
+        assert_eq!(reply.status, StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(reply.json(), json!({"error": "melody_too_large"}));
+        largest.extend_from_slice(&[0; 1024]);
+        let reply = put("/api/drivers/1/melody", largest).await;
+        assert_eq!(reply.json(), json!({"error": "melody_too_large"}));
+
+        let reply = put("/api/drivers/1/melody", MP3.to_vec()).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let melody = reply.json()["melody"].as_str().unwrap().to_owned();
+        assert!(melody.starts_with("/api/drivers/1/melody?v="), "{melody}");
+        // Race views play it without a login.
+        let reply = f.send(Method::GET, &melody, false, "", Vec::new()).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.content_type.as_deref(), Some("audio/mpeg"));
+        assert_eq!(reply.headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+        assert_eq!(reply.bytes, MP3);
+        let export = f
+            .call(Method::GET, "/api/drivers/export.json", None)
+            .await
+            .json();
+        assert_eq!(export["drivers"][0]["melody"]["type"], "audio/mpeg");
+
+        let reply = f.call(Method::DELETE, "/api/drivers/1/melody", None).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+        let reply = f
+            .send(Method::GET, "/api/drivers/1/melody", false, "", Vec::new())
+            .await;
+        assert_eq!(reply.json(), json!({"error": "unknown_driver"}));
+
+        // Deleting the driver deletes the melody.
+        put("/api/drivers/1/melody", MP3.to_vec()).await;
+        f.call(Method::DELETE, "/api/drivers/1", None).await;
+        assert_eq!(f.app.roster().melodies().find(DriverId(1)).unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn teams_have_melodies_of_their_own() {
+        let f = fixture();
+        let team = json!({"name": "Racers", "short_name": "RAC"});
+        f.call(Method::POST, "/api/teams", Some(team)).await;
+        let reply = f
+            .send(
+                Method::PUT,
+                "/api/teams/9/melody",
+                true,
+                "audio/ogg",
+                MP3.to_vec(),
+            )
+            .await;
+        assert_eq!(reply.json(), json!({"error": "unknown_team"}));
+        let ogg = b"OggS\0\x02\0\0".to_vec();
+        let reply = f
+            .send(
+                Method::PUT,
+                "/api/teams/1/melody",
+                true,
+                "audio/ogg",
+                ogg.clone(),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let melody = reply.json()["melody"].as_str().unwrap().to_owned();
+        assert!(melody.starts_with("/api/teams/1/melody?v="), "{melody}");
+        assert_eq!(
+            f.call(Method::GET, "/api/teams", None).await.json()[0]["melody"],
+            melody.as_str()
+        );
+        let reply = f.send(Method::GET, &melody, false, "", Vec::new()).await;
+        assert_eq!(reply.content_type.as_deref(), Some("audio/ogg"));
+        assert_eq!(reply.bytes, ogg);
+        let reply = f.call(Method::DELETE, "/api/teams/1/melody", None).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+        assert_eq!(
+            f.call(Method::GET, "/api/teams", None).await.json()[0]["melody"],
+            json!(null)
+        );
+        f.send(Method::PUT, "/api/teams/1/melody", true, "audio/ogg", ogg)
+            .await;
+        f.call(Method::DELETE, "/api/teams/1", None).await;
+        assert_eq!(
+            f.app.roster().team_melodies().find(TeamId(1)).unwrap(),
+            None
+        );
+    }
+
     #[tokio::test]
     async fn managing_needs_a_login() {
         let f = fixture();
@@ -1867,7 +2292,7 @@ mod tests {
         assert_eq!(reply.status, StatusCode::OK);
         let drivers_file = reply.json();
         assert_eq!(drivers_file["format"], "slotpilot.drivers");
-        assert_eq!(drivers_file["version"], 2);
+        assert_eq!(drivers_file["version"], 3);
         assert_eq!(drivers_file["drivers"][0]["first_name"], "Anna");
         assert_eq!(drivers_file["drivers"][0]["last_name"], "Berg");
         assert_eq!(drivers_file["drivers"][0]["photo"]["type"], "image/png");

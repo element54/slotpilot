@@ -37,7 +37,14 @@ const lane = (patch: Partial<Lane>): Lane => ({
 });
 
 const teams: Team[] = [
-  { id: 4, name: 'Racers', short_name: 'RAC', spoken_name: null, members: [2, 1, 3] },
+  {
+    id: 4,
+    name: 'Racers',
+    short_name: 'RAC',
+    spoken_name: null,
+    members: [2, 1, 3],
+    melody: null,
+  },
 ];
 
 const single: Assignment = { driver: 1, car: 9, team: null, co_drivers: [] };
@@ -59,7 +66,7 @@ describe('assignmentOf', () => {
     ).toEqual(single);
     const team = lane({
       driver: driver(2),
-      team: { id: 4, name: 'Racers', short_name: 'RAC', spoken_name: null },
+      team: { id: 4, name: 'Racers', short_name: 'RAC', spoken_name: null, melody: null },
       drivers: [driver(2), driver(1)],
     });
     expect(assignmentOf(team)).toEqual({ driver: 2, car: null, team: 4, co_drivers: [1] });

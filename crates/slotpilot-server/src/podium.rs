@@ -4,26 +4,36 @@
 use slotpilot_store::RaceResult;
 
 use crate::protocol::{
-    CarRef, DriverRef, PodiumDto, PodiumEntryDto, PodiumRanking, RecordBeatenDto,
+    CarRef, DriverRef, PodiumDto, PodiumEntryDto, PodiumRanking, RecordBeatenDto, TeamRef,
 };
 
+/// The race views' parts of a classification, known from the run: the
+/// drivers (photos and melodies included), the cars and the teams.
+pub struct Known<'a> {
+    pub drivers: &'a [DriverRef],
+    pub cars: &'a [CarRef],
+    pub teams: &'a [TeamRef],
+}
+
 /// The classification of `result`, with the drivers as the race views
-/// show them (photos included) taken from `drivers` by id, the cars from
-/// `cars`.
+/// show them taken from `known` by id, and so the cars and the teams'
+/// melodies.
 pub fn podium(
     ranking: PodiumRanking,
     result: &RaceResult,
-    drivers: &[DriverRef],
-    cars: &[CarRef],
+    known: Known,
     track_record: Option<RecordBeatenDto>,
 ) -> PodiumDto {
+    let Known {
+        drivers,
+        cars,
+        teams,
+    } = known;
     let entries = result
         .entries
         .iter()
-        .map(|entry| PodiumEntryDto {
-            position: entry.position,
-            lane: entry.lane.map(|lane| lane - 1),
-            driver: entry.driver.as_ref().map(|driver| {
+        .map(|entry| {
+            let driver = entry.driver.as_ref().map(|driver| {
                 drivers
                     .iter()
                     .find(|known| known.id == driver.id)
@@ -31,8 +41,24 @@ pub fn podium(
                     .unwrap_or_else(|| {
                         DriverRef::named(driver.id, &driver.name, &driver.short_name)
                     })
-            }),
+            });
+            // A team without a melody of its own has none, not its
+            // starting driver's.
+            let melody = match &entry.team {
+                Some(team) => team
+                    .id
+                    .and_then(|id| teams.iter().find(|known| known.id == Some(id)))
+                    .and_then(|known| known.melody.clone()),
+                None => driver.as_ref().and_then(|driver| driver.melody.clone()),
+            };
+            (entry, driver, melody)
+        })
+        .map(|(entry, driver, melody)| PodiumEntryDto {
+            position: entry.position,
+            lane: entry.lane.map(|lane| lane - 1),
+            driver,
             team: entry.team.as_ref().map(|team| team.name.clone()),
+            melody,
             car: entry.car.as_ref().map(|car| {
                 cars.iter()
                     .find(|known| known.id == car.id)
@@ -63,7 +89,9 @@ fn millis(seconds: f64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use slotpilot_store::{ResultCar, ResultDriver, ResultEntry, ResultKind, ResultProfile};
+    use slotpilot_store::{
+        ResultCar, ResultDriver, ResultEntry, ResultKind, ResultProfile, ResultTeam,
+    };
 
     use super::*;
 
@@ -136,8 +164,11 @@ mod tests {
                 entry(2, Some(1), Some(8)),
                 entry(3, None, None),
             ]),
-            std::slice::from_ref(&known),
-            &[],
+            Known {
+                drivers: std::slice::from_ref(&known),
+                cars: &[],
+                teams: &[],
+            },
             None,
         );
         let first = &podium.entries[0];
@@ -171,8 +202,11 @@ mod tests {
         let podium = podium(
             PodiumRanking::Race,
             &result(vec![with_car(1, 3), with_car(2, 4), entry(3, None, None)]),
-            &[],
-            std::slice::from_ref(&known),
+            Known {
+                drivers: &[],
+                cars: std::slice::from_ref(&known),
+                teams: &[],
+            },
             None,
         );
         assert_eq!(podium.entries[0].car, Some(known));
@@ -180,5 +214,60 @@ mod tests {
         let second = podium.entries[1].car.as_ref().unwrap();
         assert_eq!((second.name.as_str(), &second.photo), ("Saved 4", &None));
         assert_eq!(podium.entries[2].car, None);
+    }
+
+    #[test]
+    fn each_entry_has_its_drivers_melody_or_its_teams() {
+        let melody = |path: &str| Some(format!("/api/{path}/melody?v=1"));
+        let drivers = [7, 8, 9].map(|id| DriverRef {
+            melody: melody(&format!("drivers/{id}")),
+            ..DriverRef::named(id, "Jonas", "JON")
+        });
+        let saved = |id: i64, melody: Option<String>| TeamRef {
+            id: Some(id),
+            name: "Team".into(),
+            short_name: "TEA".into(),
+            spoken_name: None,
+            melody,
+        };
+        let teams = [saved(1, melody("teams/1")), saved(2, None)];
+        let team = |id: Option<i64>| {
+            Some(ResultTeam {
+                id,
+                name: "Team".into(),
+                short_name: "TEA".into(),
+            })
+        };
+        let podium = podium(
+            PodiumRanking::Race,
+            &result(vec![
+                entry(1, Some(1), Some(7)),
+                ResultEntry {
+                    team: team(Some(1)),
+                    ..entry(2, Some(2), Some(8))
+                },
+                ResultEntry {
+                    team: team(Some(2)),
+                    ..entry(3, Some(3), Some(9))
+                },
+                ResultEntry {
+                    team: team(None),
+                    ..entry(4, Some(4), Some(7))
+                },
+                entry(5, Some(5), Some(6)),
+            ]),
+            Known {
+                drivers: &drivers,
+                cars: &[],
+                teams: &teams,
+            },
+            None,
+        );
+        let melodies: Vec<_> = podium.entries.iter().map(|e| e.melody.clone()).collect();
+        assert_eq!(
+            melodies,
+            [melody("drivers/7"), melody("teams/1"), None, None, None],
+            "a team without one has none, a driver no longer known none"
+        );
     }
 }

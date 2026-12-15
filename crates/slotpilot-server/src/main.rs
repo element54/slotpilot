@@ -99,7 +99,7 @@ use std::time::Duration;
 
 use axum::Router;
 use slotpilot_cc_sim::{SIMULATOR_LANES, Simulator};
-use slotpilot_store::{Database, Photos, ProfileDir, db};
+use slotpilot_store::{Database, Melodies, Photos, ProfileDir, db};
 use utoipa_axum::router::OpenApiRouter;
 
 use crate::app::{App, report_problems};
@@ -338,7 +338,7 @@ async fn serve(
     let data_dir = data_dir();
     let db = Arc::new(Mutex::new(open_database(&data_dir)));
     let auth = Auth::shared(db.clone());
-    let roster = Roster::new(db.clone(), Photos::new(&data_dir));
+    let roster = Roster::new(db.clone(), Photos::new(&data_dir), Melodies::new(&data_dir));
     let speech = Speech::detect(&data_dir);
     tracing::info!("speech: {}", speech.describe());
     let profile_dir = ProfileDir::new(data_dir);
