@@ -24,6 +24,7 @@ const base: Snapshot = {
   power_cut: [],
   penalties: [],
   chaos_switches: [],
+  sensor_bounce: [],
   corrections: [],
   podium: null,
   heat_podium: null,

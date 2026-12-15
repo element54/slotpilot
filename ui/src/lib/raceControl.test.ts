@@ -13,6 +13,7 @@ const snapshot = (part: Partial<Snapshot>) =>
     meeting: null,
     start_lights: null,
     chaos_switches: [],
+    sensor_bounce: [],
     track: { lanes: [{ name: 'Inside' }] },
     ...part,
   }) as unknown as Snapshot;

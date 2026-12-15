@@ -10,6 +10,7 @@ const snapshot = (state: string, red = 0) =>
     meeting: null,
     start_lights: red > 0 ? { red, green: false, yellow: false } : null,
     chaos_switches: [],
+    sensor_bounce: [],
     track: { lanes: [] },
   }) as unknown as Snapshot;
 

@@ -6175,6 +6175,14 @@ export interface components {
        *     `fuel` and the rest then come from the status's `mini`.
        */
       race_profile: components['schemas']['ProfileRef'];
+      /**
+       * @description Track lanes whose start/finish sensor seems to bounce, for race
+       *     control: more passes were rejected as too soon within a few laps
+       *     than the track profile allows; a lane stays listed until as many
+       *     laps passed without one. Empty in setup and when the race profile
+       *     turns the notice off.
+       */
+      sensor_bounce: number[];
       /** @description Leader first. Before the start, every lane in lane order. */
       standings: components['schemas']['Standing'][];
       start_lights: components['schemas']['StartLights'] | null;

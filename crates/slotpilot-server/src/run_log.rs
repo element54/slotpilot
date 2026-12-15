@@ -431,6 +431,16 @@ impl RunLog {
         self.push(moment, false, event);
     }
 
+    /// Track lane `lane`'s start/finish sensor seems to bounce: too many
+    /// of its passes were rejected as too soon of late.
+    pub fn sensor_bounce(&mut self, lane: usize, moment: &Moment) {
+        let event = ResultEvent {
+            lane: Some(lane + 1),
+            ..Self::event(ResultEventKind::SensorBounce, moment, moment.laps_of(lane))
+        };
+        self.push(moment, false, event);
+    }
+
     /// A car passed timing point `sector` on track lane `lane`, as
     /// `device` reported it; `pass` only for a pass ignored, e.g. one
     /// earlier than the last at start/finish.
@@ -851,6 +861,21 @@ mod tests {
             ]
         );
         assert_eq!(events[1].at_s, 5.321);
+    }
+
+    #[test]
+    fn a_bouncing_sensor_is_kept_with_its_lane_and_lap() {
+        let mut log = RunLog::default();
+        log.sensor_bounce(1, &moment(5_400, &[1, 3]));
+        let events = log.events(None);
+        let bounce: Vec<_> = events
+            .iter()
+            .map(|e| (e.kind, e.lane, e.lap, e.at_s, e.pass))
+            .collect();
+        assert_eq!(
+            bounce,
+            [(ResultEventKind::SensorBounce, Some(2), 3, 5.4, None)]
+        );
     }
 
     #[test]

@@ -9535,6 +9535,14 @@
             "$ref": "#/components/schemas/ProfileRef",
             "description": "The race profile chosen for races. A mini race has none: `mode`,\n`fuel` and the rest then come from the status's `mini`."
           },
+          "sensor_bounce": {
+            "description": "Track lanes whose start/finish sensor seems to bounce, for race\ncontrol: more passes were rejected as too soon within a few laps\nthan the track profile allows; a lane stays listed until as many\nlaps passed without one. Empty in setup and when the race profile\nturns the notice off.",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
           "standings": {
             "description": "Leader first. Before the start, every lane in lane order.",
             "items": {
@@ -9582,6 +9590,7 @@
           "track_power",
           "power_cut",
           "chaos_switches",
+          "sensor_bounce",
           "penalties",
           "corrections",
           "podium",

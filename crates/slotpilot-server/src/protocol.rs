@@ -480,6 +480,12 @@ pub struct Snapshot {
     /// The chaos switches that are on, by lane (`null`: one without a
     /// lane): nothing starts or resumes until they are off.
     pub chaos_switches: Vec<Option<usize>>,
+    /// Track lanes whose start/finish sensor seems to bounce, for race
+    /// control: more passes were rejected as too soon within a few laps
+    /// than the track profile allows; a lane stays listed until as many
+    /// laps passed without one. Empty in setup and when the race profile
+    /// turns the notice off.
+    pub sensor_bounce: Vec<usize>,
     /// The penalties of the run under way or just over (in a race in
     /// heats, of every heat driven so far), in order.
     pub penalties: Vec<PenaltyEntryDto>,
@@ -1688,6 +1694,7 @@ mod tests {
                 },
             ],
             chaos_switches: vec![Some(1), None],
+            sensor_bounce: vec![0],
             corrections: vec![CorrectionEntryDto {
                 id: 0,
                 heat: None,
@@ -1789,6 +1796,7 @@ mod tests {
                      "status": "pending", "lap": 1, "name": null, "source": "chaos"},
                 ],
                 "chaos_switches": [1, null],
+                "sensor_bounce": [0],
                 "corrections": [
                     {"id": 0, "heat": null, "lane": 1,
                      "correction": {"kind": "set_lap_time", "lap": 2, "time_ms": 4250},
