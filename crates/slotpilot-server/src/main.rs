@@ -50,6 +50,7 @@ mod display_address;
 mod firmware;
 mod journal;
 mod json_errors;
+mod keep_awake;
 mod lap_timing;
 mod latency;
 mod live;
@@ -618,11 +619,14 @@ async fn serve(
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(control::BUSY_INTERVAL);
         let mut told = None;
+        // While a run is under way, the computer does not go to sleep.
+        let awake = keep_awake::KeepAwake::start();
         loop {
             interval.tick().await;
             let busy = !busy_app.in_setup();
             if told.replace(busy) != Some(busy) {
                 control::report(&Event::Busy { busy });
+                awake.set(busy);
             }
         }
     });

@@ -84,6 +84,9 @@ utoipa-axum = "0.3"
 # crates.io instead of downloading them from GitHub while building, so the
 # service builds offline.
 utoipa-swagger-ui = { version = "10", default-features = false, features = ["axum", "vendored"] }
+# Keeping the computer from sleeping during a run: logind's inhibitor lock
+# (over zbus), SetThreadExecutionState on Windows, a power assertion on macOS.
+keepawake = { version = "0.6", default-features = false }
 # The desktop tray. On Linux StatusNotifierItem over D-Bus in pure Rust, so no
 # GTK or other system library is needed; zbus also asks the notification
 # service and logind.

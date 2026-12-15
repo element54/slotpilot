@@ -25,6 +25,7 @@ argon2.workspace = true
 axum.workspace = true
 http-body-util.workspace = true
 getrandom.workspace = true
+keepawake.workspace = true
 qrcode.workspace = true
 rust-embed.workspace = true
 serde.workspace = true
