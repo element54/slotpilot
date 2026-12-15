@@ -222,6 +222,20 @@ describe('Api', () => {
     expect(calls[1].init.body).toBe(JSON.stringify(choice));
   });
 
+  it('reads the address for displays and changes its setting', async () => {
+    const settings = { fixed: 'http://slotpilot.local:8080', automatic: { address: null } };
+    const { api, calls } = fakeApi(() => json(200, settings));
+    await api.displayAddress();
+    expect(await api.displayAddressSettings()).toEqual(settings);
+    await api.setDisplayAddressSettings({ fixed: 'http://slotpilot.local:8080' });
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
+      'GET /api/display-address',
+      'GET /api/settings/display-address',
+      'PUT /api/settings/display-address',
+    ]);
+    expect(calls[2].init.body).toBe(JSON.stringify({ fixed: 'http://slotpilot.local:8080' }));
+  });
+
   it('reads and saves the speech settings', async () => {
     const saved = {
       output: 'browser' as const,

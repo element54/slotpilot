@@ -51,6 +51,22 @@ export type Settings = Required<Schemas['LoginSettings']>;
  * UI always sends it. */
 export type BrowserSettings = Required<Schemas['BrowserSettings']>;
 
+/** The address displays and phones reach the service at, for links and QR
+ * codes: fixed by administrators, or worked out by the service (`null`
+ * with the reason if it found none). */
+export type DisplayAddress = Schemas['DisplayAddress'];
+
+/** Why the service found no address other devices reach it at. */
+export type NoDisplayAddress = Schemas['NoDisplayAddress'];
+
+/** The address for displays as administrators set it (`fixed`, `null`:
+ * worked out), with the one the service works out right now. */
+export type DisplayAddressSettings = Schemas['DisplayAddressSettings'];
+
+/** The address for displays to keep; `null`: worked out by the service.
+ * The UI always sends it. */
+export type DisplayAddressInput = Required<Schemas['DisplayAddressInput']>;
+
 /** What the displays speak (see `SpeechSettings` of the protocol); `voices`:
  * the voice of each language by its code, a language left out has the
  * default voice. */
@@ -715,6 +731,11 @@ export class Api {
     return this.#request('GET', '/api/presets');
   }
 
+  /** The address displays reach the service at; needs no login. */
+  displayAddress(): Promise<DisplayAddress> {
+    return this.#request('GET', '/api/display-address');
+  }
+
   /** One preset; needs no login, for displays. */
   preset(slug: string): Promise<Preset> {
     return this.#request('GET', `/api/presets/${encodeURIComponent(slug)}`);
@@ -925,6 +946,16 @@ export class Api {
 
   setBrowserSettings(settings: BrowserSettings): Promise<BrowserSettings> {
     return this.#request('PUT', '/api/settings/browser', settings);
+  }
+
+  /** The address for displays, fixed or worked out (administrators
+   * only). */
+  displayAddressSettings(): Promise<DisplayAddressSettings> {
+    return this.#request('GET', '/api/settings/display-address');
+  }
+
+  setDisplayAddressSettings(input: DisplayAddressInput): Promise<DisplayAddressSettings> {
+    return this.#request('PUT', '/api/settings/display-address', input);
   }
 
   /** What the displays speak and with which voice (administrators only). */

@@ -83,6 +83,7 @@
     service: 'service.title',
     login_settings: 'settings.login_title',
     browser_settings: 'browser_settings.title',
+    network_settings: 'network_settings.title',
     speech_settings: 'speech_settings.title',
     about: 'about.title',
     account: 'password.title',

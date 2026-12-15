@@ -33,6 +33,7 @@
   import ServicePage from './ServicePage.svelte';
   import ConnectorTestPage from './ConnectorTestPage.svelte';
   import BrowserSettingsPage from './BrowserSettingsPage.svelte';
+  import NetworkSettingsPage from './NetworkSettingsPage.svelte';
   import LoginSettingsPage from './LoginSettingsPage.svelte';
   import UsersPage from './UsersPage.svelte';
   import TokensPage from './TokensPage.svelte';
@@ -661,6 +662,8 @@
       />
     {:else if page === 'browser_settings' && me?.state === 'logged_in'}
       <BrowserSettingsPage {api} {t} onloginchange={recheckLogin} />
+    {:else if page === 'network_settings' && me?.state === 'logged_in'}
+      <NetworkSettingsPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'speech_settings' && me?.state === 'logged_in'}
       <SpeechSettingsPage {api} {t} {language} onloginchange={recheckLogin} />
     {:else if page === 'osrp_devices' && me?.state === 'logged_in'}

@@ -101,7 +101,10 @@ describe('menuFor', () => {
           'track_profiles',
           'users',
           'api_tokens',
-          ['settings', ['login_settings', 'browser_settings', 'speech_settings']],
+          [
+            'settings',
+            ['login_settings', 'browser_settings', 'network_settings', 'speech_settings'],
+          ],
           ['tools', ['track_test', 'connector_test', 'osrp_devices', 'backup', 'service']],
         ],
       ],
@@ -209,7 +212,12 @@ describe('pageAllowed', () => {
     });
     // No form for a new device: one is entered by hand on the list.
     expect(placeFromPath('/osrp-devices/new').editor).toBeNull();
-    for (const page of ['login_settings', 'browser_settings', 'speech_settings'] as const) {
+    for (const page of [
+      'login_settings',
+      'browser_settings',
+      'network_settings',
+      'speech_settings',
+    ] as const) {
       expect(pageAllowed(page, null)).toBe(false);
       expect(pageAllowed(page, 'race_control')).toBe(false);
       expect(pageAllowed(page, 'admin')).toBe(true);
@@ -239,6 +247,7 @@ describe('entriesOf', () => {
       'api_tokens',
       'login_settings',
       'browser_settings',
+      'network_settings',
       'speech_settings',
       'track_test',
       'connector_test',
@@ -291,6 +300,7 @@ describe('pageUrl', () => {
     expect(pageUrl('connector_test')).toBe('/connector-test');
     expect(pageUrl('login_settings')).toBe('/login-settings');
     expect(pageUrl('browser_settings')).toBe('/browser-settings');
+    expect(pageUrl('network_settings')).toBe('/network-settings');
     expect(pageUrl('speech_settings')).toBe('/speech-settings');
   });
 });
@@ -423,6 +433,7 @@ describe('isWidePage', () => {
       'race',
       'login_settings',
       'browser_settings',
+      'network_settings',
       'account',
       'login',
     ] as const) {
