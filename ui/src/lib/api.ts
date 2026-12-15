@@ -41,8 +41,9 @@ export const MIN_SESSION_LIFETIME_H = 1;
 export const MAX_SESSION_LIFETIME_H = 30 * 24;
 
 /** Service settings that administrators change: how long a new login
- * lasts, in hours. */
-export type Settings = Schemas['LoginSettings'];
+ * lasts, in hours, and whether race control is open to everyone without a
+ * login. The UI always sends both. */
+export type Settings = Required<Schemas['LoginSettings']>;
 
 /** What the service opens in a browser on its machine after the start:
  * nothing, the start page, or a preset by its slug (`preset`, with `open:

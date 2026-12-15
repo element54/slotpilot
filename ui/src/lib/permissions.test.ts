@@ -58,8 +58,15 @@ describe('roleOf', () => {
     expect(roleOf({ state: 'logged_in', user: { id: 1, name: 'Anna', role: 'admin' } })).toBe(
       'admin',
     );
-    expect(roleOf({ state: 'logged_out' })).toBeNull();
+    expect(roleOf({ state: 'logged_out', open_race_control: false })).toBeNull();
     expect(roleOf({ state: 'setup' })).toBeNull();
     expect(roleOf(null)).toBeNull();
+  });
+
+  it('is race control without a login while race control is open to everyone', () => {
+    expect(roleOf({ state: 'logged_out', open_race_control: true })).toBe('race_control');
+    expect(roleOf({ state: 'logged_in', user: { id: 1, name: 'Anna', role: 'admin' } })).toBe(
+      'admin',
+    );
   });
 });

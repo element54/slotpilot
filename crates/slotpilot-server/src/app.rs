@@ -92,7 +92,7 @@ impl Sender {
     pub fn of(caller: Option<&Caller>) -> Self {
         Self {
             role: caller.map(Caller::role),
-            giver: caller.map(Caller::giver),
+            giver: caller.and_then(Caller::giver),
         }
     }
 }

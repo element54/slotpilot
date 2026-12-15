@@ -94,6 +94,15 @@ pub fn websocket_credential(headers: &HeaderMap) -> Option<String> {
         .flatten()
 }
 
+/// Whether race control open to everyone without a login counts for the
+/// commands of a WebSocket: for programs (an `Authorization` header, even
+/// one that fails) and pages of this service, never for a page of another
+/// site, which could otherwise command the race from any browser that
+/// opens it.
+pub fn websocket_open_counts(headers: &HeaderMap) -> bool {
+    bearer_token(headers).is_some() || same_origin(headers)
+}
+
 /// Whether the request comes from a page of this service: the browser's
 /// `Origin`, if it sent one, names the host the request went to.
 pub fn same_origin(headers: &HeaderMap) -> bool {
@@ -165,7 +174,11 @@ pub enum Me {
     /// No user exists yet: create the first administrator.
     Setup,
     /// Nobody is logged in.
-    LoggedOut,
+    LoggedOut {
+        /// Race control is open to everyone without a login: this browser
+        /// has race control's rights without logging in.
+        open_race_control: bool,
+    },
     /// A user is logged in.
     LoggedIn { user: UserDto },
     /// A program sent an API token.
@@ -212,6 +225,13 @@ struct SettingsDto {
     /// How long a new login lasts, in hours: 1 to 720 (30 days).
     #[schema(minimum = 1, maximum = 720)]
     session_lifetime_h: u64,
+    /// Race control open to everyone without a login: whoever reaches the
+    /// service (every device in the network, programs without a token)
+    /// has race control's rights, over HTTP and the WebSocket; the admin
+    /// area stays closed and a login keeps its own role. Off if missing.
+    #[serde(default)]
+    #[schema(default = false)]
+    open_race_control: bool,
 }
 
 /// A new password for a user.
@@ -633,7 +653,9 @@ async fn me(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Json<Me>>
     let status = blocking(move || auth.status(token.as_deref())).await?;
     Ok(Json(match status {
         Status::Setup => Me::Setup,
-        Status::LoggedOut => Me::LoggedOut,
+        Status::LoggedOut { open } => Me::LoggedOut {
+            open_race_control: open,
+        },
         Status::LoggedIn(user) => Me::LoggedIn { user: user.into() },
         Status::Token(token) => Me::Token {
             token: TokenIdentity {
@@ -955,15 +977,24 @@ const SECONDS_PER_HOUR: u64 = 60 * 60;
 )]
 async fn settings(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Json<SettingsDto>> {
     let token = credential(&headers);
-    let lifetime = blocking(move || auth.session_lifetime(token.as_deref())).await?;
+    let (lifetime, open) = blocking(move || {
+        let token = token.as_deref();
+        Ok((
+            auth.session_lifetime(token)?,
+            auth.open_race_control(token)?,
+        ))
+    })
+    .await?;
     Ok(Json(SettingsDto {
         session_lifetime_h: lifetime.as_secs().div_ceil(SECONDS_PER_HOUR),
+        open_race_control: open,
     }))
 }
 
 /// Change the login settings
 ///
-/// Applies to logins made from now on.
+/// The lifetime applies to logins made from now on; opening race control
+/// to everyone applies at once.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -992,7 +1023,13 @@ async fn set_settings(
         .checked_mul(SECONDS_PER_HOUR)
         .map(Duration::from_secs)
         .ok_or(ApiError::Code(ErrorCode::InvalidLifetime))?;
-    blocking(move || auth.set_session_lifetime(token.as_deref(), lifetime)).await?;
+    let open = body.open_race_control;
+    blocking(move || {
+        let token = token.as_deref();
+        auth.set_session_lifetime(token, lifetime)?;
+        auth.set_open_race_control(token, open)
+    })
+    .await?;
     Ok(Json(body))
 }
 
@@ -1325,7 +1362,10 @@ mod tests {
             None,
         )
         .await;
-        assert_eq!(me, json!({"state": "logged_out"}));
+        assert_eq!(
+            me,
+            json!({"state": "logged_out", "open_race_control": false})
+        );
     }
 
     #[tokio::test]
@@ -1430,7 +1470,10 @@ mod tests {
             json!({"state": "logged_in", "user": {"id": 1, "name": "Anna", "role": "admin"}})
         );
         let reply = call(&service, Method::GET, "/api/me", None, None).await;
-        assert_eq!(reply.body, json!({"state": "logged_out"}));
+        assert_eq!(
+            reply.body,
+            json!({"state": "logged_out", "open_race_control": false})
+        );
 
         let reply = call(
             &service,
@@ -1470,7 +1513,10 @@ mod tests {
                 .contains("Max-Age=0")
         );
         let reply = call(&service, Method::GET, "/api/me", Some(&token), None).await;
-        assert_eq!(reply.body, json!({"state": "logged_out"}));
+        assert_eq!(
+            reply.body,
+            json!({"state": "logged_out", "open_race_control": false})
+        );
     }
 
     #[tokio::test]
@@ -1605,13 +1651,65 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn admins_open_race_control_to_everyone() {
+        let (service, admin) = with_admin().await;
+        let open = json!({"session_lifetime_h": 12, "open_race_control": true});
+        let reply = call(
+            &service,
+            Method::PUT,
+            "/api/settings",
+            Some(&admin),
+            Some(open.clone()),
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.body, open);
+        let reply = call(&service, Method::GET, "/api/settings", Some(&admin), None).await;
+        assert_eq!(reply.body, open);
+        let reply = call(&service, Method::GET, "/api/me", None, None).await;
+        assert_eq!(
+            reply.body,
+            json!({"state": "logged_out", "open_race_control": true})
+        );
+        // Without a login: still not the admin area, nor the settings.
+        for path in ["/api/settings", "/api/users"] {
+            let reply = call(&service, Method::GET, path, None, None).await;
+            assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{path}");
+        }
+        let reply = call(
+            &service,
+            Method::PUT,
+            "/api/settings",
+            None,
+            Some(json!({"session_lifetime_h": 12})),
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        // Left out, it is off.
+        let reply = call(
+            &service,
+            Method::PUT,
+            "/api/settings",
+            Some(&admin),
+            Some(json!({"session_lifetime_h": 12})),
+        )
+        .await;
+        assert_eq!(reply.body["open_race_control"], false);
+        let reply = call(&service, Method::GET, "/api/me", None, None).await;
+        assert_eq!(reply.body["open_race_control"], false);
+    }
+
+    #[tokio::test]
     async fn admins_set_how_long_logins_last() {
         let (service, admin) = with_admin().await;
         let reply = call(&service, Method::GET, "/api/settings", Some(&admin), None).await;
         assert_eq!(reply.status, StatusCode::OK);
-        assert_eq!(reply.body, json!({"session_lifetime_h": 12}));
+        assert_eq!(
+            reply.body,
+            json!({"session_lifetime_h": 12, "open_race_control": false})
+        );
 
-        let two = json!({"session_lifetime_h": 2});
+        let two = json!({"session_lifetime_h": 2, "open_race_control": false});
         let reply = call(
             &service,
             Method::PUT,
@@ -1743,7 +1841,10 @@ mod tests {
         assert_eq!(reply.status, StatusCode::NO_CONTENT);
         // Max's session has ended, and only the new password works.
         let reply = call(&service, Method::GET, "/api/me", Some(&max), None).await;
-        assert_eq!(reply.body, json!({"state": "logged_out"}));
+        assert_eq!(
+            reply.body,
+            json!({"state": "logged_out", "open_race_control": false})
+        );
         let reply = call(
             &service,
             Method::POST,

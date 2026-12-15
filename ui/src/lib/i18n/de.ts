@@ -401,6 +401,9 @@ const de = {
   'settings.login_title': 'Anmeldung',
   'settings.session_lifetime': 'Anmeldung gilt (Stunden)',
   'settings.session_lifetime_hint': 'Gilt für neue Anmeldungen; bestehende behalten ihr Ende.',
+  'settings.open_race_control': 'Rennleitung ohne Anmeldung freigeben',
+  'settings.open_race_control_hint':
+    'Achtung: Dann kann jeder, der den Dienst erreicht – jedes Gerät im Netzwerk, auch Programme über die API ohne Token –, Rennen steuern und Strafen, Ergebnisse, Rennprofile, Fahrer und Autos ändern. Der Admin-Bereich bleibt geschützt; wer sich anmeldet, behält seine eigene Rolle.',
   'settings.saved': 'Gespeichert.',
   'api_error.invalid_lifetime': 'Die Anmeldung muss zwischen {min_h} und {max_h} Stunden gelten.',
   'api_error.login_only':

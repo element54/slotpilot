@@ -50,7 +50,11 @@ pub const DOCS_PATH: &str = "/api/docs";
                        Operations that need a login list both. A bearer header wins over the \
                        cookie, also when its token fails (then there is no login). Requests \
                        that change something are refused from pages of other sites \
-                       (`forbidden`, by their `Origin`) unless they carry a token.\n\n\
+                       (`forbidden`, by their `Origin`) unless they carry a token. While an \
+                       administrator has opened race control to everyone (the login \
+                       settings' `open_race_control`), a request without a valid login has \
+                       race control's rights (`GET /api/me` says so); what needs an \
+                       administrator still answers `unauthorized` without a login.\n\n\
                        Every error answer carries a JSON body `{\"error\": code}` (schema \
                        `Error`); each code has one HTTP status, and each answer lists the codes \
                        it may carry. Besides, any operation may answer `internal` (500), \
@@ -85,7 +89,9 @@ pub const DOCS_PATH: &str = "/api/docs";
                        login cookie from a page of the service itself (browsers cannot set \
                        the header, and the cookie from a page of another site does not \
                        count). The login is checked again for every command, so a revoked \
-                       token counts no more. `chaos` and `probe_ack` need none. A refused \
+                       token counts no more. While race control is open to everyone, a \
+                       connection without a login gives race control's commands too, unless \
+                       it came from a page of another site. `chaos` and `probe_ack` need none. A refused \
                        command is answered only to its sender, with \
                        `error` and a code of `WsErrorCode`. The service sends WebSocket pings, \
                        which WebSocket libraries answer by themselves while the client reads; \

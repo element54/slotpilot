@@ -1795,7 +1795,8 @@ export interface paths {
     get: operations['getLoginSettings'];
     /**
      * Change the login settings
-     * @description Applies to logins made from now on.
+     * @description The lifetime applies to logins made from now on; opening race control
+     *     to everyone applies at once.
      *
      *     Role: administrator.
      */
@@ -4483,6 +4484,14 @@ export interface components {
     /** @description Service settings for administrators: `GET` and `PUT /api/settings`. */
     LoginSettings: {
       /**
+       * @description Race control open to everyone without a login: whoever reaches the
+       *     service (every device in the network, programs without a token)
+       *     has race control's rights, over HTTP and the WebSocket; the admin
+       *     area stays closed and a login keeps its own role. Off if missing.
+       * @default false
+       */
+      open_race_control?: boolean;
+      /**
        * Format: int64
        * @description How long a new login lasts, in hours: 1 to 720 (30 days).
        */
@@ -4506,6 +4515,11 @@ export interface components {
           state: 'setup';
         }
       | {
+          /**
+           * @description Race control is open to everyone without a login: this browser
+           *     has race control's rights without logging in.
+           */
+          open_race_control: boolean;
           /** @enum {string} */
           state: 'logged_out';
         }

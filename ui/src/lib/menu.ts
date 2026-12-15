@@ -129,18 +129,20 @@ export const lastEntry: Entry = { page: 'about' };
 /** The sections and groups folded away until this browser opens them. */
 const foldedByDefault: readonly Fold[] = ['views', 'admin', 'settings', 'tools'];
 
-/** Whether a user with `role` (`null`: not logged in) may open `page`. */
-export function pageAllowed(page: Page, role: Role | null): boolean {
-  if (page === 'login') return role === null;
-  if (page === 'account') return role !== null;
+/** Whether a user with `role` (`null`: none) may open `page`; `loggedIn`
+ * tells a login from race control open to everyone without one, which
+ * has race control's role but may still log in and has no account. */
+export function pageAllowed(page: Page, role: Role | null, loggedIn = role !== null): boolean {
+  if (page === 'login') return !loggedIn;
+  if (page === 'account') return loggedIn;
   const need = pageNeeds[page];
   return need === null || can(role, need);
 }
 
 /** The menu for `role`: public, views, race control, admin, each only with the
  * entries the role may open, and without empty sections or groups. */
-export function menuFor(role: Role | null): MenuSection[] {
-  const allowed = (entry: Entry) => !('page' in entry) || pageAllowed(entry.page, role);
+export function menuFor(role: Role | null, loggedIn = role !== null): MenuSection[] {
+  const allowed = (entry: Entry) => !('page' in entry) || pageAllowed(entry.page, role, loggedIn);
   return layout
     .map(({ section, items }) => ({
       section,

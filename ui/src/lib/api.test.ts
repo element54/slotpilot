@@ -199,14 +199,15 @@ describe('Api', () => {
   });
 
   it('reads and changes the service settings', async () => {
-    const { api, calls } = fakeApi(() => json(200, { session_lifetime_h: 8 }));
-    expect(await api.settings()).toEqual({ session_lifetime_h: 8 });
-    await api.setSettings({ session_lifetime_h: 8 });
+    const settings = { session_lifetime_h: 8, open_race_control: true };
+    const { api, calls } = fakeApi(() => json(200, settings));
+    expect(await api.settings()).toEqual(settings);
+    await api.setSettings(settings);
     expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
       'GET /api/settings',
       'PUT /api/settings',
     ]);
-    expect(calls[1].init.body).toBe(JSON.stringify({ session_lifetime_h: 8 }));
+    expect(calls[1].init.body).toBe(JSON.stringify(settings));
   });
 
   it('reads and changes what opens after the start', async () => {
@@ -312,7 +313,9 @@ describe('Api', () => {
 
   it('knows a session lifetime out of range', async () => {
     const { api } = fakeApi(() => json(400, { error: 'invalid_lifetime' }));
-    await expect(api.setSettings({ session_lifetime_h: 0 })).rejects.toMatchObject({
+    await expect(
+      api.setSettings({ session_lifetime_h: 0, open_race_control: false }),
+    ).rejects.toMatchObject({
       code: 'invalid_lifetime',
     });
   });

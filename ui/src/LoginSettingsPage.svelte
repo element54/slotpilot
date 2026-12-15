@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Settings of logins: how long a new login lasts. Administrators only.
+  // Settings of logins: how long a new login lasts, and race control open
+  // to everyone without a login. Administrators only.
   import { MAX_SESSION_LIFETIME_H, MIN_SESSION_LIFETIME_H, type Api, failureText } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import Check from '@lucide/svelte/icons/check';
@@ -15,13 +16,17 @@
 
   /** How long a new login lasts, in hours; `null` until read. */
   let lifetimeH = $state<number | null>(null);
+  /** Race control open to everyone without a login. */
+  let open = $state(false);
   let message = $state<{ text: string; ok: boolean } | null>(null);
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
   async function load() {
     try {
-      lifetimeH = (await api.settings()).session_lifetime_h;
+      const settings = await api.settings();
+      lifetimeH = settings.session_lifetime_h;
+      open = settings.open_race_control;
     } catch (error) {
       message = { text: failed(error), ok: false };
     }
@@ -33,8 +38,12 @@
     if (lifetimeH === null) return;
     message = null;
     try {
-      const saved = await api.setSettings({ session_lifetime_h: lifetimeH });
+      const saved = await api.setSettings({
+        session_lifetime_h: lifetimeH,
+        open_race_control: open,
+      });
       lifetimeH = saved.session_lifetime_h;
+      open = saved.open_race_control;
       message = { text: t('settings.saved'), ok: true };
     } catch (error) {
       message = { text: failed(error), ok: false };
@@ -57,6 +66,11 @@
     />
   </label>
   <p class="muted">{t('settings.session_lifetime_hint')}</p>
+  <label class="check">
+    <input type="checkbox" bind:checked={open} disabled={lifetimeH === null} />
+    {t('settings.open_race_control')}
+  </label>
+  <p class="warning">{t('settings.open_race_control_hint')}</p>
   {#if message}
     <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
       {message.text}

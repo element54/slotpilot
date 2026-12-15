@@ -158,6 +158,11 @@ describe('pageAllowed', () => {
   it('allows the account page to anyone logged in', () => {
     expect(pageAllowed('account', null)).toBe(false);
     expect(pageAllowed('account', 'race_control')).toBe(true);
+    // Race control open to everyone: its pages, but still the login.
+    expect(pageAllowed('login', 'race_control', false)).toBe(true);
+    expect(pageAllowed('account', 'race_control', false)).toBe(false);
+    expect(pageAllowed('drivers', 'race_control', false)).toBe(true);
+    expect(pageAllowed('users', 'race_control', false)).toBe(false);
   });
 
   it('follows the roles for the other pages', () => {

@@ -177,7 +177,7 @@ async fn with_giver<T: Send + 'static>(
     let token = credential(headers);
     let result = tokio::task::spawn_blocking(move || {
         let giver = if staff_only {
-            Some(auth.require(token.as_deref())?.giver())
+            auth.require(token.as_deref())?.giver()
         } else {
             None
         };

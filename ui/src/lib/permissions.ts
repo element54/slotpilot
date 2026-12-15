@@ -92,7 +92,10 @@ export function can(role: Role | null, action: Action): boolean {
   return role !== null && rank[role] >= rank[need];
 }
 
-/** The role of the logged-in user, else `null`. */
+/** The role of the logged-in user; without a login race control's while
+ * it is open to everyone, else `null`. */
 export function roleOf(me: Me | null): Role | null {
-  return me?.state === 'logged_in' ? me.user.role : null;
+  if (me?.state === 'logged_in') return me.user.role;
+  if (me?.state === 'logged_out' && me.open_race_control) return 'race_control';
+  return null;
 }

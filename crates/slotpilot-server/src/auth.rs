@@ -231,7 +231,11 @@ impl From<UserError> for AuthError {
 pub enum Status {
     /// No user exists yet: the first administrator has to be created.
     Setup,
-    LoggedOut,
+    /// Nobody is logged in; `open`: race control is open to everyone
+    /// without a login, who then has its rights.
+    LoggedOut {
+        open: bool,
+    },
     LoggedIn(User),
     /// A program with an API token.
     Token(ApiToken),
@@ -244,6 +248,9 @@ pub enum Caller {
     User(User),
     /// A program, with an API token.
     Token(ApiToken),
+    /// Anyone without a login while race control is open to everyone
+    /// (the setting `open_race_control`): race control's rights, no name.
+    Anyone,
 }
 
 impl Caller {
@@ -252,26 +259,29 @@ impl Caller {
         match self {
             Caller::User(user) => user.role,
             Caller::Token(token) => token.role,
+            Caller::Anyone => Role::RaceControl,
         }
     }
 
-    /// The name the logs keep for what the caller does.
-    pub fn giver(&self) -> CommandGiver {
+    /// The name the logs keep for what the caller does; none without a
+    /// login, which the logs show as such.
+    pub fn giver(&self) -> Option<CommandGiver> {
         let (name, token) = match self {
             Caller::User(user) => (&user.name, false),
             Caller::Token(token) => (&token.name, true),
+            Caller::Anyone => return None,
         };
-        CommandGiver {
+        Some(CommandGiver {
             name: name.clone(),
             token,
-        }
+        })
     }
 
-    /// The user, unless an API token sent the request.
+    /// The user, unless an API token sent the request or nobody logged in.
     pub fn user(&self) -> Option<&User> {
         match self {
             Caller::User(user) => Some(user),
-            Caller::Token(_) => None,
+            Caller::Token(_) | Caller::Anyone => None,
         }
     }
 }
@@ -376,18 +386,32 @@ impl Auth {
             .map(Caller::User))
     }
 
-    /// Who a credential belongs to, or [`AuthError::Unauthorized`].
+    /// Who a credential belongs to, as [`Auth::caller`]; without a valid
+    /// one [`Caller::Anyone`] while race control is open to everyone.
+    pub fn caller_or_anyone(&self, token: Option<&str>) -> Result<Option<Caller>, AuthError> {
+        if let Some(caller) = self.caller(token)? {
+            return Ok(Some(caller));
+        }
+        Ok(self.db().open_race_control()?.then_some(Caller::Anyone))
+    }
+
+    /// Who a credential belongs to, or [`AuthError::Unauthorized`]; without
+    /// one [`Caller::Anyone`] while race control is open to everyone.
     pub fn require(&self, token: Option<&str>) -> Result<Caller, AuthError> {
-        self.caller(token)?.ok_or(AuthError::Unauthorized)
+        self.caller_or_anyone(token)?.ok_or(AuthError::Unauthorized)
     }
 
     /// Who a credential belongs to, if their role is at least `role`:
-    /// [`AuthError::Unauthorized`] without a valid one,
+    /// [`AuthError::Unauthorized`] without a valid one (also while race
+    /// control is open to everyone, for what needs more than its rights),
     /// [`AuthError::Forbidden`] with a lesser role.
     pub fn require_role(&self, token: Option<&str>, role: Role) -> Result<Caller, AuthError> {
         let caller = self.require(token)?;
         if caller.role() < role {
-            return Err(AuthError::Forbidden);
+            return Err(match caller {
+                Caller::Anyone => AuthError::Unauthorized,
+                _ => AuthError::Forbidden,
+            });
         }
         Ok(caller)
     }
@@ -401,6 +425,7 @@ impl Auth {
         match self.require_admin(token)? {
             Caller::User(user) => Ok(user),
             Caller::Token(_) => Err(AuthError::LoginOnly),
+            Caller::Anyone => Err(AuthError::Unauthorized),
         }
     }
 
@@ -408,10 +433,13 @@ impl Auth {
         match self.caller(token)? {
             Some(Caller::User(user)) => return Ok(Status::LoggedIn(user)),
             Some(Caller::Token(token)) => return Ok(Status::Token(token)),
-            None => {}
+            Some(Caller::Anyone) | None => {}
         }
-        Ok(if self.db().has_users()? {
-            Status::LoggedOut
+        let db = self.db();
+        Ok(if db.has_users()? {
+            Status::LoggedOut {
+                open: db.open_race_control()?,
+            }
         } else {
             Status::Setup
         })
@@ -484,8 +512,10 @@ impl Auth {
         new: &str,
         client: IpAddr,
     ) -> Result<(), AuthError> {
-        let Caller::User(user) = self.require(token)? else {
-            return Err(AuthError::LoginOnly);
+        let user = match self.require(token)? {
+            Caller::User(user) => user,
+            Caller::Token(_) => return Err(AuthError::LoginOnly),
+            Caller::Anyone => return Err(AuthError::Unauthorized),
         };
         check_new_password(new)?;
         self.throttle
@@ -577,6 +607,20 @@ impl Auth {
             return Err(AuthError::InvalidLifetime);
         }
         Ok(self.db().set_session_lifetime(lifetime)?)
+    }
+
+    /// Whether race control is open to everyone without a login.
+    /// Administrators only.
+    pub fn open_race_control(&self, token: Option<&str>) -> Result<bool, AuthError> {
+        self.require_admin(token)?;
+        Ok(self.db().open_race_control()?)
+    }
+
+    /// Opens race control to everyone without a login, or closes it.
+    /// Administrators only.
+    pub fn set_open_race_control(&self, token: Option<&str>, open: bool) -> Result<(), AuthError> {
+        self.require_admin(token)?;
+        Ok(self.db().set_open_race_control(open)?)
     }
 
     /// Changes a user's role. Administrators only; the last administrator
@@ -792,7 +836,10 @@ mod tests {
             auth.status(Some(&login.token)).unwrap(),
             Status::LoggedIn(login.user)
         );
-        assert_eq!(auth.status(None).unwrap(), Status::LoggedOut);
+        assert_eq!(
+            auth.status(None).unwrap(),
+            Status::LoggedOut { open: false }
+        );
         assert!(matches!(
             auth.setup("Bert", "bert-password"),
             Err(AuthError::SetupDone)
@@ -982,6 +1029,80 @@ mod tests {
         );
         auth.delete_user(Some(&admin), max.id).unwrap();
         assert_eq!(auth.caller(Some(&staff)).unwrap(), None);
+    }
+
+    #[test]
+    fn race_control_open_to_everyone_gives_its_rights_without_a_login() {
+        let (auth, _now, admin) = with_admin();
+        auth.create_user(Some(&admin), "Max", "max-password", Role::RaceControl)
+            .unwrap();
+        let staff = auth
+            .login("Max", "max-password", "127.0.0.1".parse().unwrap())
+            .unwrap()
+            .token;
+        assert!(matches!(
+            auth.set_open_race_control(Some(&staff), true),
+            Err(AuthError::Forbidden)
+        ));
+        assert!(matches!(
+            auth.set_open_race_control(None, true),
+            Err(AuthError::Unauthorized)
+        ));
+        assert!(!auth.open_race_control(Some(&admin)).unwrap());
+        assert!(matches!(auth.require(None), Err(AuthError::Unauthorized)));
+
+        auth.set_open_race_control(Some(&admin), true).unwrap();
+        assert!(auth.open_race_control(Some(&admin)).unwrap());
+        assert_eq!(auth.status(None).unwrap(), Status::LoggedOut { open: true });
+        // Nobody logged in: race control's rights, no name.
+        assert_eq!(auth.caller(None).unwrap(), None);
+        let anyone = auth.require_role(None, Role::RaceControl).unwrap();
+        assert_eq!(anyone, Caller::Anyone);
+        assert_eq!(anyone.giver(), None);
+        assert_eq!(anyone.user(), None);
+        assert_eq!(
+            auth.caller_or_anyone(Some("x")).unwrap(),
+            Some(Caller::Anyone)
+        );
+        // The admin area stays closed, as without a login.
+        assert!(matches!(
+            auth.require_role(None, Role::Admin),
+            Err(AuthError::Unauthorized)
+        ));
+        assert!(matches!(auth.users(None), Err(AuthError::Unauthorized)));
+        assert!(matches!(
+            auth.set_open_race_control(None, false),
+            Err(AuthError::Unauthorized)
+        ));
+        assert!(matches!(
+            auth.create_token(None, "x", Role::RaceControl, None),
+            Err(AuthError::Unauthorized)
+        ));
+        assert!(matches!(
+            auth.change_password(None, "a", "new-password", "127.0.0.1".parse().unwrap()),
+            Err(AuthError::Unauthorized)
+        ));
+        // Logins keep their own role and name.
+        let anna = auth.require_role(Some(&admin), Role::Admin).unwrap();
+        assert_eq!(anna.giver().unwrap().name, "Anna");
+        assert!(matches!(
+            auth.require_role(Some(&staff), Role::Admin),
+            Err(AuthError::Forbidden)
+        ));
+        assert_eq!(
+            auth.require(Some(&staff)).unwrap().giver().unwrap().name,
+            "Max"
+        );
+
+        auth.set_open_race_control(Some(&admin), false).unwrap();
+        assert!(matches!(
+            auth.require_role(None, Role::RaceControl),
+            Err(AuthError::Unauthorized)
+        ));
+        assert_eq!(
+            auth.status(None).unwrap(),
+            Status::LoggedOut { open: false }
+        );
     }
 
     #[test]

@@ -392,6 +392,9 @@ const en: Record<keyof typeof de, Message> = {
   'settings.login_title': 'Login',
   'settings.session_lifetime': 'A login lasts (hours)',
   'settings.session_lifetime_hint': 'Applies to new logins; existing ones keep their end.',
+  'settings.open_race_control': 'Open race control without a login',
+  'settings.open_race_control_hint':
+    'Caution: then everyone who reaches the service – every device in the network, also programs using the API without a token – can control races and change penalties, results, race profiles, drivers and cars. The admin area stays protected; whoever logs in keeps their own role.',
   'settings.saved': 'Saved.',
   'api_error.invalid_lifetime': 'A login must last from {min_h} to {max_h} hours.',
   'api_error.login_only': 'Only a login as a user may do this, not an API token.',

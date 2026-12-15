@@ -15,6 +15,7 @@ pub const DEFAULT_SESSION_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60)
 const SESSION_LIFETIME_KEY: &str = "session_lifetime_s";
 const SETUP_CHOICES_KEY: &str = "setup_choices";
 const BROWSER_START_KEY: &str = "browser_start";
+const OPEN_RACE_CONTROL_KEY: &str = "open_race_control";
 const SPEECH_KEY: &str = "speech";
 const CORS_ORIGINS_KEY: &str = "cors_origins";
 const CERTIFICATE_DESIGN_KEY: &str = "certificate_design";
@@ -168,6 +169,16 @@ impl Database {
 
     pub fn set_setup_choices(&mut self, json: &str) -> Result<(), DbError> {
         self.set_setting(SETUP_CHOICES_KEY, json)
+    }
+
+    /// Whether everyone without a login has race control's rights; off
+    /// unless switched on (anything but `on` stored is off).
+    pub fn open_race_control(&self) -> Result<bool, DbError> {
+        Ok(self.setting(OPEN_RACE_CONTROL_KEY)?.as_deref() == Some("on"))
+    }
+
+    pub fn set_open_race_control(&mut self, open: bool) -> Result<(), DbError> {
+        self.set_setting(OPEN_RACE_CONTROL_KEY, if open { "on" } else { "off" })
     }
 
     /// What to open in a browser once the service has started; the start
@@ -471,6 +482,20 @@ mod tests {
         for value in ["soon", "preset:", "preset", "", "OFF"] {
             db.set_setting(BROWSER_START_KEY, value).unwrap();
             assert_eq!(db.browser_start().unwrap(), BrowserStart::Home, "{value}");
+        }
+    }
+
+    #[test]
+    fn race_control_is_closed_to_those_without_a_login_until_opened() {
+        let mut db = Database::open_in_memory().unwrap();
+        assert!(!db.open_race_control().unwrap());
+        db.set_open_race_control(true).unwrap();
+        assert!(db.open_race_control().unwrap());
+        db.set_open_race_control(false).unwrap();
+        assert!(!db.open_race_control().unwrap());
+        for broken in ["yes", "true", ""] {
+            db.set_setting(OPEN_RACE_CONTROL_KEY, broken).unwrap();
+            assert!(!db.open_race_control().unwrap(), "{broken}");
         }
     }
 

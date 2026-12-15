@@ -37,10 +37,20 @@ pub(crate) fn routes() -> OpenApiRouter<CommandState> {
 }
 
 /// Whoever sent the request: the user of its session cookie or its API
-/// token, `None` without a valid login.
+/// token; without a valid login anyone while race control is open to
+/// everyone, else `None`.
 fn caller(auth: &Auth, headers: &HeaderMap) -> ApiResult<Option<Caller>> {
     let token = credential(headers);
-    Ok(auth.caller(token.as_deref())?)
+    Ok(auth.caller_or_anyone(token.as_deref())?)
+}
+
+/// The role a refusal is judged by: none without a login, also while race
+/// control is open to everyone (so what needs more answers `unauthorized`,
+/// as the other endpoints do).
+fn login_role(caller: Option<&Caller>) -> Option<Role> {
+    caller
+        .filter(|caller| !matches!(caller, Caller::Anyone))
+        .map(Caller::role)
 }
 
 /// The API's error code for a command the WebSocket would refuse with
@@ -135,7 +145,7 @@ async fn run_command(
         state
             .app
             .command(message, Sender::of(caller.as_ref()))
-            .map_err(|code| ApiError::Code(refusal(code, caller.as_ref().map(Caller::role))))
+            .map_err(|code| ApiError::Code(refusal(code, login_role(caller.as_ref()))))
     })
     .await;
     match outcome {
@@ -334,6 +344,53 @@ mod tests {
             refused(StatusCode::UNAUTHORIZED, "unauthorized")
         );
         assert_eq!(f.state(), "setup");
+    }
+
+    #[tokio::test]
+    async fn race_control_open_to_everyone_takes_commands_without_a_login() {
+        let f = fixture();
+        f.app.roster().db().set_open_race_control(true).unwrap();
+        assert_eq!(f.run_anonymously(json!({"type": "start"})).await, DONE);
+        assert_eq!(f.run_anonymously(json!({"type": "pause"})).await, DONE);
+        // A login that is no longer valid is the same as none.
+        assert_eq!(
+            f.send(Some("no-such-session"), r#"{"type": "resume"}"#)
+                .await,
+            DONE
+        );
+        assert_eq!(f.state(), "running");
+        // A login keeps its own name in the log.
+        assert_eq!(f.run(json!({"type": "pause"})).await, DONE);
+        let page = f.app.roster().db().command_log(None, 10).unwrap();
+        let givers: Vec<_> = page
+            .entries
+            .iter()
+            .map(|entry| serde_json::to_value(&entry.command.by).unwrap())
+            .collect();
+        assert_eq!(
+            givers,
+            [
+                json!({"name": "Anna"}),
+                json!(null),
+                json!(null),
+                json!(null)
+            ]
+        );
+
+        // Pages of other sites still may not.
+        let request = test_support::request(Method::POST, "/api/commands", None)
+            .header(header::ORIGIN, "http://elsewhere.example")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(r#"{"type": "resume"}"#))
+            .unwrap();
+        let reply = test_support::send(&f.service, request).await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN);
+
+        f.app.roster().db().set_open_race_control(false).unwrap();
+        assert_eq!(
+            f.run_anonymously(json!({"type": "resume"})).await,
+            refused(StatusCode::UNAUTHORIZED, "unauthorized")
+        );
     }
 
     #[test]

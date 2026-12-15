@@ -188,7 +188,7 @@
     </button>
   </div>
   <nav>
-    {#each menuFor(role) as group (group.section)}
+    {#each menuFor(role, me?.state === 'logged_in') as group (group.section)}
       <details class="fold" open={isOpen(group.section)}>
         <summary onclick={(event) => toggleFold(event, group.section)}>
           <h2>{t(`nav.section.${group.section}`)}</h2>

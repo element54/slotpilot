@@ -8,7 +8,12 @@ describe('needsSetup', () => {
   });
 
   it('is over once a user exists, logged in or not', async () => {
-    expect(await needsSetup(async (): Promise<Me> => ({ state: 'logged_out' }))).toBe(false);
+    expect(
+      await needsSetup(async (): Promise<Me> => ({
+        state: 'logged_out',
+        open_race_control: false,
+      })),
+    ).toBe(false);
     expect(
       await needsSetup(async (): Promise<Me> => ({
         state: 'logged_in',

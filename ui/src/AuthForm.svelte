@@ -34,7 +34,7 @@
     } catch (failure) {
       // Someone else created the first administrator meanwhile.
       if (mode === 'setup' && failure instanceof ApiError && failure.code === 'setup_done') {
-        ondone({ state: 'logged_out' });
+        ondone({ state: 'logged_out', open_race_control: false });
         return;
       }
       error = apiErrorText(failure, t);

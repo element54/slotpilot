@@ -115,10 +115,12 @@
    * the analysis (`null`: none, so the results open instead). */
   let shownResult = $state<number | null>(resultFromSearch(window.location.search));
   const role = $derived(roleOf(me));
+  /** Logged in, not only race control open to everyone. */
+  const loggedIn = $derived(me?.state === 'logged_in');
 
   $effect(() => {
     // After a logout or a change of role, leave pages no longer allowed.
-    if (me !== null && !pageAllowed(page, role)) {
+    if (me !== null && !pageAllowed(page, role, loggedIn)) {
       page = 'race';
       editor = null;
     }
@@ -218,7 +220,7 @@
     try {
       await api.logout();
     } finally {
-      loginChanged({ state: 'logged_out' });
+      loginChanged({ state: 'logged_out', open_race_control: false });
       void refreshLogin();
     }
   }
@@ -632,11 +634,11 @@
         onclose={closeEditor}
         onloginchange={recheckLogin}
       />
-    {:else if page === 'command_log' && me?.state === 'logged_in'}
+    {:else if page === 'command_log' && role !== null}
       <CommandLogPage {api} {t} {language} {role} onloginchange={recheckLogin} />
     {:else if page === 'login_settings' && me?.state === 'logged_in'}
       <LoginSettingsPage {api} {t} onloginchange={recheckLogin} />
-    {:else if (page === 'drivers' || page === 'cars') && me?.state === 'logged_in'}
+    {:else if (page === 'drivers' || page === 'cars') && role !== null}
       {#key page}
         <RosterPage
           kind={page}
@@ -648,7 +650,7 @@
           onloginchange={recheckLogin}
         />
       {/key}
-    {:else if page === 'teams' && me?.state === 'logged_in'}
+    {:else if page === 'teams' && role !== null}
       <TeamsPage
         {api}
         {t}
@@ -707,7 +709,7 @@
       {#key shownResult}
         <EventLogPage {api} {t} {language} snapshot={snapshot ?? null} resultId={shownResult} />
       {/key}
-    {:else if (page === 'race_profiles' || page === 'track_profiles') && me?.state === 'logged_in'}
+    {:else if (page === 'race_profiles' || page === 'track_profiles') && role !== null}
       {#key page}
         <ProfilesPage
           {api}

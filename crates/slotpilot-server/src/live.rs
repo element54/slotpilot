@@ -22,7 +22,7 @@ use axum::routing::get;
 use serde::Deserialize;
 use tokio::time::{Instant, MissedTickBehavior};
 
-use crate::api::websocket_credential;
+use crate::api::{websocket_credential, websocket_open_counts};
 use crate::app::{App, Sender, error_json, heartbeat_json};
 use crate::auth::Auth;
 use crate::protocol::{ClientMessage, ErrorCode};
@@ -102,6 +102,9 @@ async fn websocket(
     // with the upgrade: an API token from any program, the login cookie
     // only from pages of this service.
     let token = websocket_credential(&headers);
+    // Race control open to everyone counts for programs and the service's
+    // own pages, not for a page of another site a browser has open.
+    let open_counts = websocket_open_counts(&headers);
     let display = params
         .ok()
         .and_then(|Query(params)| display_name(&params.display?));
@@ -110,6 +113,7 @@ async fn websocket(
             socket,
             service,
             token,
+            open_counts,
             address,
             display,
             unanswered: VecDeque::new(),
@@ -165,6 +169,9 @@ struct Client {
     /// The browser's session or the program's API token, checked again for
     /// every message (so a revoked token counts no more).
     token: Option<String>,
+    /// Whether race control open to everyone without a login counts for
+    /// this connection: not for one from a page of another site.
+    open_counts: bool,
     address: SocketAddr,
     display: Option<String>,
     /// The pings not answered yet, the oldest first: number and when sent.
@@ -291,7 +298,13 @@ impl Client {
             return Err(ErrorCode::TooLate);
         }
         let Service { app, auth, .. } = &self.service;
-        let caller = match auth.caller(self.token.as_deref()) {
+        let token = self.token.as_deref();
+        let caller = if self.open_counts {
+            auth.caller_or_anyone(token)
+        } else {
+            auth.caller(token)
+        };
+        let caller = match caller {
             Ok(caller) => caller,
             Err(error) => {
                 tracing::error!("cannot check the login: {error:?}");
@@ -482,6 +495,39 @@ mod tests {
         assert_eq!(
             command(&mut client, r#"{"type": "start"}"#, "running").await,
             None
+        );
+    }
+
+    #[tokio::test]
+    async fn race_control_open_to_everyone_counts_but_for_pages_of_other_sites() {
+        let f = fixture().await;
+        f.app.roster().db().set_open_race_control(true).unwrap();
+        let mut foreign = f.connect(&[(FOREIGN.0, FOREIGN.1.to_owned())]).await;
+        assert_eq!(
+            command(&mut foreign, r#"{"type": "start"}"#, "running")
+                .await
+                .as_deref(),
+            Some("unauthorized")
+        );
+        let own = ("origin", format!("http://{}", f.addr));
+        let mut page = f.connect(&[own]).await;
+        assert_eq!(
+            command(&mut page, r#"{"type": "start"}"#, "running").await,
+            None
+        );
+        // A program without a token.
+        let mut program = f.connect(&[]).await;
+        assert_eq!(
+            command(&mut program, r#"{"type": "pause"}"#, "paused").await,
+            None
+        );
+        // Closed again, from the next command on.
+        f.app.roster().db().set_open_race_control(false).unwrap();
+        assert_eq!(
+            command(&mut page, r#"{"type": "resume"}"#, "running")
+                .await
+                .as_deref(),
+            Some("unauthorized")
         );
     }
 
