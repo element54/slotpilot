@@ -1488,11 +1488,17 @@ const de = {
   'view.presets_hint':
     'Ein Preset speichert diese Einstellungen im Dienst. Anzeigen öffnen es per Link oder QR-Code ohne Anmeldung.',
   'view.presets_login': 'Zum Speichern von Presets erst in der Rennleitung anmelden.',
-  'view.presets_none': 'Noch keine Presets.',
+  'view.presets_none':
+    'Noch keine gespeicherten Rennansichten. Sie werden unter „Rennansicht einrichten“ gespeichert.',
   'view.preset_name': 'Name des Presets',
   'view.preset_save': 'Als neues Preset speichern',
   'view.preset_update': '„{name}“ aktualisieren',
-  'view.preset_load': 'Laden',
+  'view.tabs': 'Bereiche der Seite',
+  'view.tab.saved': 'Gespeicherte Rennansichten',
+  'view.tab.setup': 'Rennansicht einrichten',
+  'view.preset_edit': 'Bearbeiten',
+  'view.preset_qr': 'QR-Code',
+  'view.qr_enlarge': 'QR-Code groß anzeigen',
   'view.preset_open': 'Öffnen',
   'view.preset_delete': 'Löschen',
   'view.preset_confirm_delete':

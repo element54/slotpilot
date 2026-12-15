@@ -1471,11 +1471,16 @@ const en: Record<keyof typeof de, Message> = {
   'view.presets_hint':
     'A preset saves these settings in the service. Displays open it by link or QR code without a login.',
   'view.presets_login': 'Log in to race control first to save presets.',
-  'view.presets_none': 'No presets yet.',
+  'view.presets_none': 'No saved views yet. They are saved under “Set up a view”.',
   'view.preset_name': 'Preset name',
   'view.preset_save': 'Save as new preset',
   'view.preset_update': 'Update “{name}”',
-  'view.preset_load': 'Load',
+  'view.tabs': 'Parts of the page',
+  'view.tab.saved': 'Saved views',
+  'view.tab.setup': 'Set up a view',
+  'view.preset_edit': 'Edit',
+  'view.preset_qr': 'QR code',
+  'view.qr_enlarge': 'Show the QR code large',
   'view.preset_open': 'Open',
   'view.preset_delete': 'Delete',
   'view.preset_confirm_delete':

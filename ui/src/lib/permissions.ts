@@ -52,6 +52,9 @@ export type Action =
   | 'manage_settings'
   /** Send the announcements the service prepares ahead. */
   | 'prepare_speech'
+  /** Save, change and delete presets of race views; anyone may list and
+   * open them. */
+  | 'manage_presets'
   /** Stop all lanes at once; anyone may, also without a login. */
   | 'call_chaos';
 
@@ -78,6 +81,7 @@ const needs: Record<Action, Role | null> = {
   manage_service: 'admin',
   manage_settings: 'admin',
   prepare_speech: 'race_control',
+  manage_presets: 'race_control',
   call_chaos: null,
 };
 
