@@ -110,6 +110,9 @@ pub struct FakeState {
     pub update_chunk: usize,
     /// The update under way.
     update: Option<FakeUpdate>,
+    /// The most `CFG LINK`s one configuration takes (section 4.3: at least
+    /// 64); one more is `ERR too_long`.
+    pub max_links: usize,
     /// How long `UPDATE END` and `APPLY` take, as hashing on a device does;
     /// the same command again meanwhile is dropped.
     pub update_work: Duration,
@@ -551,6 +554,12 @@ impl FakeState {
         let Ok((line, signed)) = Line::parse_signed(text) else {
             return;
         };
+        // From the host only C, A and N lines are valid (section 2); a line
+        // of the device's kinds (e.g. echoed) is dropped and counts for
+        // nothing.
+        if !matches!(line.kind, Kind::Command | Kind::Ack | Kind::Nack) {
+            return;
+        }
         let first = line.fields.first().map(String::as_str);
         let greeting = line.kind == Kind::Command && matches!(first, Some("INFO" | "HELLO"));
         if !signed && !greeting && self.signing.contains(&self.current) {
@@ -721,6 +730,12 @@ impl FakeState {
     fn update_command(&mut self, id: u32, words: &[String]) {
         if !self.caps.iter().any(|cap| cap.starts_with("update")) {
             return self.err(id, "unsupported");
+        }
+        // While END or APPLY checks the image, another UPDATE is busy;
+        // other commands are answered as usual (section 8).
+        self.finish_work();
+        if self.working.is_some() {
+            return self.err(id, "busy");
         }
         match words.get(1).map(String::as_str) {
             // Its other slot still holds the firmware before (section 8).
@@ -1474,7 +1489,15 @@ impl FakeState {
                 let Some(collecting) = self.collecting.as_mut() else {
                     return self.err(id, "not_configured");
                 };
-                match collecting.add(words, Some(&pins)) {
+                let max_links = self.max_links;
+                let added = collecting.add(words, Some(&pins)).and_then(|()| {
+                    if collecting.links.len() > max_links {
+                        collecting.links.pop();
+                        return Err("too_long");
+                    }
+                    Ok(())
+                });
+                match added {
                     Ok(()) => self.ok(id, &[]),
                     Err(code) => {
                         self.spoiled.get_or_insert(code);
@@ -1851,6 +1874,7 @@ impl FakeDevice {
             update_max: 4096,
             update_chunk: 128,
             update: None,
+            max_links: 64,
             update_work: Duration::ZERO,
             working: None,
             applied: None,
