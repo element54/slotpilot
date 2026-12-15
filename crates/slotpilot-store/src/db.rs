@@ -170,6 +170,7 @@ const MIGRATIONS: &[Migration] = &[
         rows: Some(split_driver_names),
     },
     Migration::sql(OSRP_WITHOUT_SESSIONS),
+    Migration::sql(AUTO_BACKUP_STATE),
 ];
 
 /// Which device each device of a track profile connected to last.
@@ -204,6 +205,23 @@ const OSRP_WITHOUT_SESSIONS: &str = "
 DROP TABLE device_keys;
 DROP TABLE device_keys_pending;
 DELETE FROM settings WHERE key IN ('osrp_sessions', 'osrp_session', 'firmware_update');
+";
+
+/// What automatic backups did: since when they count (the update that
+/// brought them, so a backup planned before is not due at once), the last
+/// that worked and the last that failed.
+const AUTO_BACKUP_STATE: &str = "
+CREATE TABLE auto_backup_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    since INTEGER NOT NULL,
+    success_at INTEGER,
+    success_file TEXT,
+    failure_at INTEGER,
+    failure_kind TEXT,
+    failure_detail TEXT
+) STRICT;
+INSERT INTO auto_backup_state (id, since)
+    VALUES (1, CAST(strftime('%s', 'now') AS INTEGER));
 ";
 
 /// Splits the names that were one text.

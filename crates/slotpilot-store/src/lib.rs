@@ -19,10 +19,12 @@
 //!   ([`LoggedCommand`]);
 //! - the journal of the run under way, to rebuild it after a crash
 //!   ([`Database::append_journal`]);
-//! - a backup of all of it in one ZIP file, and restoring one ([`backup`]).
+//! - a backup of all of it in one ZIP file, and restoring one ([`backup`]),
+//!   also made by the service itself on a schedule ([`auto_backup`]).
 
 pub mod api_tokens;
 pub mod atomic_file;
+pub mod auto_backup;
 pub mod backup;
 pub mod cars;
 pub mod certificates;
@@ -51,6 +53,12 @@ pub mod users;
 
 pub use api_tokens::{ApiToken, NewApiToken};
 pub use atomic_file::{AtomicFile, CommitError, write_atomic, write_atomic_new};
+pub use auto_backup::{
+    AUTO_BACKUP_PREFIX, AutoBackupError, AutoBackupJob, AutoBackupSettings, AutoBackupState,
+    BackupDone, BackupFailure, BackupFailureKind, BackupFile, BackupFileKind, BackupNotice,
+    BackupSchedule, MAX_KEEP, SettingsProblem, Weekday, backup_files, local_time,
+    prune_auto_backups, unix_seconds,
+};
 pub use backup::{
     BACKUP_FORMAT, BACKUP_VERSION, BACKUPS_FOLDER, BackupError, Content, DatabaseCopy, Limits,
     Manifest, StagedRestore, stage_restore, write_backup, write_backup_of,
