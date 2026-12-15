@@ -89,6 +89,14 @@ const en: Record<keyof typeof de, Message> = {
   'car.image_none': 'No image',
   'car.image_choose': 'Choose image',
   'car.image_remove': 'Remove image',
+  'melody.title': 'Winner melody',
+  'melody.none': 'No melody',
+  'melody.choose': 'Choose melody',
+  'melody.remove': 'Remove melody',
+  'melody.hint':
+    'MP3, OGG or WAV, at most 2 MB. Plays instead of the fanfare when the driver wins, for at most 15 s.',
+  'melody.team_hint':
+    "MP3, OGG or WAV, at most 2 MB. Plays instead of the fanfare when the team wins, for at most 15 s. Without one the fanfare plays, not the starting driver's melody.",
   'car.makers_used': 'Makers used',
   'car.models_used': 'Models used',
   'car.classes_used': 'Classes used',
@@ -1084,6 +1092,9 @@ const en: Record<keyof typeof de, Message> = {
   'view.winner_screen': 'Winner screen after heats, races and qualifying',
   'view.start_lights': 'Start lights on the display',
   'view.track_logo': 'Track logo',
+  'view.own_sounds': 'Own sounds',
+  'view.own_sounds_hint':
+    'When a driver or team with a winner melody of their own wins, it plays instead of the fanfare (at most 15 s).',
   'winner.title': 'Winner',
   'winner.pole': 'Pole position',
   'winner.standings': 'Final standings',
@@ -1943,7 +1954,7 @@ const en: Record<keyof typeof de, Message> = {
   'backup.file_download': 'Download',
   'backup.file_restore': 'Restore',
   'roster.export_json': 'Export (JSON)',
-  'roster.export_json_photos': 'Export (JSON with photos)',
+  'roster.export_json_photos': 'Export (JSON with photos and melodies)',
   'roster.export_csv': 'Export (CSV)',
   'table.search': 'Search …',
   'table.count': '{shown} of {total}',

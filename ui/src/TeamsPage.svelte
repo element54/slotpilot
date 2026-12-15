@@ -1,11 +1,14 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { changeThenReload } from './lib/change';
   import { confirmDialog } from './lib/confirm';
   import DataTable from './DataTable.svelte';
   import IconButton from './IconButton.svelte';
+  import ImageUpload from './ImageUpload.svelte';
   import PickBox from './PickBox.svelte';
   import { type Api, type Driver, type Team, type TeamInput, failureText } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
+  import { applyImageChange, keepImage, shownImage, type ImageChange } from './lib/imageChange';
   import { suggestShortName } from './lib/lanes';
   import { sameEditor, type Editor } from './lib/menu';
   import { idEntries } from './lib/pick';
@@ -47,6 +50,19 @@
   let editing = $state<number | null>(null);
   let team = $state<TeamInput>(emptyTeam());
   let shortNameSuggested = $state(true);
+  /** The team's winner melody as saved, and what the form changes about it
+   * (sent when the team is saved). */
+  let savedMelody = $state<string | null>(null);
+  let melody = $state<ImageChange>(keepImage);
+
+  /** Changes the form's melody, letting go of a chosen one's address. */
+  function changeMelody(next: ImageChange) {
+    const before = untrack(() => melody);
+    if (before.kind === 'new') URL.revokeObjectURL(before.url);
+    melody = next;
+  }
+
+  $effect(() => () => changeMelody(keepImage));
 
   let loaded = $state(false);
   let filled: Editor | null = null;
@@ -108,6 +124,8 @@
 
   function fill(existing: Team | null) {
     editing = existing?.id ?? null;
+    savedMelody = existing?.melody ?? null;
+    changeMelody(keepImage);
     team =
       existing === null
         ? emptyTeam()
@@ -135,9 +153,17 @@
     event.preventDefault();
     const input = { ...team, spoken_name: team.spoken_name?.trim() || null };
     const id = editing;
-    const saved = await change(() =>
-      id === null ? api.createTeam(input) : api.updateTeam(id, input),
-    );
+    const sound = melody;
+    const hadMelody = savedMelody !== null;
+    const saved = await change(async () => {
+      const stored = id === null ? await api.createTeam(input) : await api.updateTeam(id, input);
+      // A new team keeps its id from here on, so saving again changes it.
+      editing = stored.id;
+      await applyImageChange(sound, hadMelody, {
+        upload: (blob) => api.uploadTeamMelody(stored.id, blob),
+        remove: () => api.deleteTeamMelody(stored.id),
+      });
+    });
     if (saved) onclose();
   }
 
@@ -266,6 +292,22 @@
         }}
         {t}
       />
+    </fieldset>
+    <fieldset class="plain">
+      <legend>{t('melody.title')}</legend>
+      <ImageUpload
+        {t}
+        kind="audio"
+        image={shownImage(savedMelody, melody)}
+        fallback={t('melody.none')}
+        chooseLabel={t('melody.choose')}
+        removeLabel={t('melody.remove')}
+        onerror={(text) => (error = text)}
+        onpick={(sound) =>
+          changeMelody({ kind: 'new', image: sound, url: URL.createObjectURL(sound) })}
+        onremove={() => changeMelody({ kind: 'remove' })}
+      />
+      <p class="hint">{t('melody.team_hint')}</p>
     </fieldset>
     <div class="buttons">
       <button class="primary" type="submit"><Check />{t('action.save')}</button>

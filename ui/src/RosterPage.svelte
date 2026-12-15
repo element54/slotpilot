@@ -86,6 +86,19 @@
   let driver = $state<DriverInput>(emptyDriver());
   /** Whether the short name still follows the name as it is typed. */
   let shortNameSuggested = $state(true);
+  /** The driver's winner melody as saved, and what the form changes about
+   * it (sent when the driver is saved). */
+  let savedMelody = $state<string | null>(null);
+  let melody = $state<ImageChange>(keepImage);
+
+  /** Changes the driver form's melody, letting go of a chosen one's address. */
+  function changeMelody(next: ImageChange) {
+    const before = untrack(() => melody);
+    if (before.kind === 'new') URL.revokeObjectURL(before.url);
+    melody = next;
+  }
+
+  $effect(() => () => changeMelody(keepImage));
 
   let editingCar = $state<number | null>(null);
   let car = $state<CarInput>(emptyCar());
@@ -271,6 +284,8 @@
   /** Fills the driver form with `existing` (`null`: a new driver). */
   function fillDriver(existing: Driver | null) {
     editingDriver = existing?.id ?? null;
+    savedMelody = existing?.melody ?? null;
+    changeMelody(keepImage);
     driver =
       existing === null
         ? emptyDriver()
@@ -291,9 +306,18 @@
       spoken_name: driver.spoken_name?.trim() || null,
     };
     const id = editingDriver;
-    const saved = await change(() =>
-      id === null ? api.createDriver(input) : api.updateDriver(id, input),
-    );
+    const sound = melody;
+    const hadMelody = savedMelody !== null;
+    const saved = await change(async () => {
+      const stored =
+        id === null ? await api.createDriver(input) : await api.updateDriver(id, input);
+      // A new driver keeps their id from here on, so saving again changes them.
+      editingDriver = stored.id;
+      await applyImageChange(sound, hadMelody, {
+        upload: (blob) => api.uploadMelody(stored.id, blob),
+        remove: () => api.deleteMelody(stored.id),
+      });
+    });
     if (saved) onclose();
   }
 
@@ -559,6 +583,22 @@
         autocomplete="off"
       />
     </label>
+    <fieldset class="plain">
+      <legend>{t('melody.title')}</legend>
+      <ImageUpload
+        {t}
+        kind="audio"
+        image={shownImage(savedMelody, melody)}
+        fallback={t('melody.none')}
+        chooseLabel={t('melody.choose')}
+        removeLabel={t('melody.remove')}
+        onerror={(text) => (error = text)}
+        onpick={(sound) =>
+          changeMelody({ kind: 'new', image: sound, url: URL.createObjectURL(sound) })}
+        onremove={() => changeMelody({ kind: 'remove' })}
+      />
+      <p class="hint">{t('melody.hint')}</p>
+    </fieldset>
     <div class="buttons">
       <button class="primary" type="submit"><Check />{t('action.save')}</button>
       <button type="button" onclick={onclose}><X />{t('action.cancel')}</button>

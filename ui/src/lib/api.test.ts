@@ -482,6 +482,23 @@ describe('Api', () => {
     expect(calls[1].init.headers).toEqual({ 'Content-Type': 'image/svg+xml' });
   });
 
+  it('uploads and removes winner melodies of drivers and teams as they are', async () => {
+    const { api, calls } = fakeApi(() => json(200, {}));
+    const melody = new Blob(['ID3'], { type: 'audio/mpeg' });
+    await api.uploadMelody(2, melody);
+    await api.uploadTeamMelody(4, melody);
+    await api.deleteMelody(2);
+    await api.deleteTeamMelody(4);
+    expect(calls.map((call) => `${call.init.method} ${call.url}`)).toEqual([
+      'PUT /api/drivers/2/melody',
+      'PUT /api/teams/4/melody',
+      'DELETE /api/drivers/2/melody',
+      'DELETE /api/teams/4/melody',
+    ]);
+    expect(calls[0].init.body).toBe(melody);
+    expect(calls[0].init.headers).toEqual({ 'Content-Type': 'audio/mpeg' });
+  });
+
   it('turns refusals into errors with their code', async () => {
     const { api } = fakeApi(() => json(429, { error: 'too_many_attempts', retry_after_s: 4 }));
     const error = await api.login('Anna', 'wrong').catch((e: unknown) => e);

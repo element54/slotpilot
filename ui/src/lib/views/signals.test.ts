@@ -121,6 +121,14 @@ describe('eventClip', () => {
     expect(log).toEqual(['tone bell', 'say final_lap']);
   });
 
+  it('hands the event to the tone, so a winner may get a melody instead', async () => {
+    const { log, make } = recorder();
+    const over: Announcement = { kind: 'race_over', winner: 0 };
+    const tone = (tone: Tone, event: Announcement) => make.tone(`${tone} of ${event.kind}` as Tone);
+    await eventClip(over, { say: [], tones: ['race_over'] }, { ...make, tone })?.play();
+    expect(log).toEqual(['tone fanfare of race_over']);
+  });
+
   it('plays only what is switched on', async () => {
     const { log, make } = recorder();
     await eventClip(final, { say: [], tones: ['final_lap'] }, make)?.play();

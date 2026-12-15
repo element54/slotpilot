@@ -75,6 +75,7 @@
   let winner = $state(start.winner);
   let startLights = $state(start.startLights);
   let trackLogo = $state(start.trackLogo);
+  let ownSounds = $state(start.ownSounds);
 
   const settings: ViewSettings = $derived({
     design,
@@ -88,6 +89,7 @@
     winner,
     startLights,
     trackLogo,
+    ownSounds,
   });
   const chosen = (lane: number) => lanes === null || lanes.includes(lane);
   const address = $derived(viewUrl(settings));
@@ -168,6 +170,7 @@
     winner = loaded.winner;
     startLights = loaded.startLights;
     trackLogo = loaded.trackLogo;
+    ownSounds = loaded.ownSounds;
     current = preset;
     presetName = preset.name;
     presetError = null;
@@ -376,6 +379,11 @@
                 {t('view.sound_on_display')}
               </label>
               {#if sound}
+                <label class="check">
+                  <input type="checkbox" bind:checked={ownSounds} />
+                  {t('view.own_sounds')}
+                </label>
+                <p class="hint">{t('view.own_sounds_hint')}</p>
                 {#if voiceHint !== null}
                   <p class="hint">{t(`view.voice.${voiceHint}`)}</p>
                 {/if}

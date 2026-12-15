@@ -89,10 +89,11 @@ export function eventTone(event: Announcement, tones: readonly ToneKind[]): Tone
   return tone !== null && tones.includes(event.kind as EventToneKind) ? tone : null;
 }
 
-/** How a display makes the sounds of an event: its tone, and its speech
- * (`null`: nothing to say). */
+/** How a display makes the sounds of an event: its tone (given the event,
+ * so the end of a race may play the winner's melody instead of the
+ * fanfare), and its speech (`null`: nothing to say). */
 interface EventSounds {
-  tone(tone: Tone): Clip;
+  tone(tone: Tone, event: Announcement): Clip;
   speech(event: Announcement): Clip | null;
 }
 
@@ -105,7 +106,7 @@ export function eventClip(
 ): Clip | null {
   const clips: Clip[] = [];
   const tone = eventTone(event, choice.tones);
-  if (tone !== null) clips.push(make.tone(tone));
+  if (tone !== null) clips.push(make.tone(tone, event));
   if (choice.say.includes(event.kind)) {
     const speech = make.speech(event);
     if (speech !== null) clips.push(speech);

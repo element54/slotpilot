@@ -1,19 +1,27 @@
 <script lang="ts">
-  // Picks, shows and removes one image (a driver's photo, a car's image):
-  // the file chosen is prepared in the browser (HEIC converted, large
-  // photos scaled down, SVG drawings sent as they are) and handed to
-  // `onpick`. `compact` is the form for table rows: two icon buttons and no
-  // preview; otherwise the image (or `fallback`) shows above the buttons.
+  // Picks, shows and removes one file a record has: an image (a driver's
+  // photo, a car's image) or, with `kind` audio, a sound (a winner melody).
+  // An image chosen is prepared in the browser (HEIC converted, large
+  // photos scaled down, SVG drawings sent as they are), a sound only
+  // checked (MP3, Ogg or WAV of at most 2 MB), and handed to `onpick`.
+  // `compact` is the form for table rows: two icon buttons and no preview;
+  // otherwise the image or a player to listen to the sound (or `fallback`)
+  // shows above the buttons.
   import { MAX_PHOTO_BYTES } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
+  import { MELODY_ACCEPT, melodyProblem, melodyProblemKey } from './lib/melody';
   import { PHOTO_ACCEPT, photoProblemKey, preparePhoto, PhotoProblem } from './lib/photo';
   import IconButton from './IconButton.svelte';
   import ImageOff from '@lucide/svelte/icons/image-off';
   import ImageUp from '@lucide/svelte/icons/image-up';
+  import Music from '@lucide/svelte/icons/music';
+  import VolumeX from '@lucide/svelte/icons/volume-x';
 
   interface Props {
     t: (key: MessageKey, params?: Params) => string;
-    /** Where the image is shown from; `null` without one. */
+    /** An image (the default) or a sound. */
+    kind?: 'image' | 'audio';
+    /** Where the image (or sound) is loaded from; `null` without one. */
     image: string | null;
     /** What shows instead of an image (not in `compact`). */
     fallback?: string;
@@ -35,6 +43,7 @@
 
   let {
     t,
+    kind = 'image',
     image,
     fallback = '',
     compact = false,
@@ -48,12 +57,29 @@
   }: Props = $props();
 
   let preparing = $state(false);
+  const audio = $derived(kind === 'audio');
+  const ChooseIcon = $derived(audio ? Music : ImageUp);
+  const RemoveIcon = $derived(audio ? VolumeX : ImageOff);
+
+  /** Checks a sound file and hands it on as it is. */
+  async function chooseSound(file: File) {
+    const problem = await melodyProblem(file);
+    if (problem !== null) {
+      onerror(t(melodyProblemKey(problem)));
+      return;
+    }
+    onpick(file);
+  }
 
   async function choose(input: HTMLInputElement) {
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
     onerror(null);
+    if (audio) {
+      await chooseSound(file);
+      return;
+    }
     preparing = true;
     onbusy?.(true);
     let prepared: Blob;
@@ -73,13 +99,13 @@
 
 {#snippet chooser()}
   <label class="button" class:icon-only={compact && !preparing} title={chooseLabel}>
-    <ImageUp />
+    <ChooseIcon />
     <span class:visually-hidden={compact && !preparing}>
       {preparing ? t('roster.photo_preparing') : chooseLabel}
     </span>
     <input
       type="file"
-      accept={PHOTO_ACCEPT}
+      accept={audio ? MELODY_ACCEPT : PHOTO_ACCEPT}
       hidden
       disabled={disabled || preparing}
       onchange={(event) => void choose(event.currentTarget)}
@@ -90,12 +116,14 @@
 {#if compact}
   {@render chooser()}
   {#if image && onremove}
-    <IconButton icon={ImageOff} label={removeLabel} onclick={onremove} />
+    <IconButton icon={RemoveIcon} label={removeLabel} onclick={onremove} />
   {/if}
 {:else}
   <div class="image-upload">
-    <div class="image-upload-preview">
-      {#if image}
+    <div class="image-upload-preview" class:audio>
+      {#if image && audio}
+        <audio controls preload="none" src={image}></audio>
+      {:else if image}
         <img src={image} alt="" />
       {:else}
         <span class="muted">{fallback}</span>
@@ -104,7 +132,7 @@
     <div class="buttons">
       {@render chooser()}
       {#if image && onremove}
-        <button type="button" onclick={onremove}><ImageOff />{removeLabel}</button>
+        <button type="button" onclick={onremove}><RemoveIcon />{removeLabel}</button>
       {/if}
     </div>
   </div>

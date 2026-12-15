@@ -88,6 +88,14 @@ const de = {
   'car.image_none': 'Kein Bild',
   'car.image_choose': 'Bild wählen',
   'car.image_remove': 'Bild entfernen',
+  'melody.title': 'Siegermelodie',
+  'melody.none': 'Keine eigene Melodie',
+  'melody.choose': 'Melodie wählen',
+  'melody.remove': 'Melodie entfernen',
+  'melody.hint':
+    'MP3, OGG oder WAV, höchstens 2 MB. Spielt statt der Fanfare, wenn der Fahrer gewinnt, höchstens 15 s lang.',
+  'melody.team_hint':
+    'MP3, OGG oder WAV, höchstens 2 MB. Spielt statt der Fanfare, wenn das Team gewinnt, höchstens 15 s lang. Ohne eigene Melodie spielt die Fanfare, nicht die Melodie des Startfahrers.',
   'car.makers_used': 'Verwendete Hersteller',
   'car.models_used': 'Verwendete Modelle',
   'car.classes_used': 'Verwendete Klassen',
@@ -1098,6 +1106,9 @@ const de = {
   'view.winner_screen': 'Siegerbildschirm nach Läufen, Rennen und Qualifying',
   'view.start_lights': 'Startampel auf der Anzeige',
   'view.track_logo': 'Bahnlogo',
+  'view.own_sounds': 'Eigene Töne',
+  'view.own_sounds_hint':
+    'Gewinnt ein Fahrer oder Team mit eigener Siegermelodie, spielt sie statt der Fanfare (höchstens 15 s).',
   'winner.title': 'Sieger',
   'winner.pole': 'Pole-Position',
   'winner.standings': 'Endstand',
@@ -1967,7 +1978,7 @@ const de = {
   'backup.file_download': 'Herunterladen',
   'backup.file_restore': 'Wiederherstellen',
   'roster.export_json': 'Exportieren (JSON)',
-  'roster.export_json_photos': 'Exportieren (JSON mit Fotos)',
+  'roster.export_json_photos': 'Exportieren (JSON mit Fotos und Melodien)',
   'roster.export_csv': 'Exportieren (CSV)',
   'table.search': 'Suchen …',
   'table.count': '{shown} von {total}',

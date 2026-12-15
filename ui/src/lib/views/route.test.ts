@@ -24,6 +24,7 @@ const quiet = {
   winner: true,
   startLights: true,
   trackLogo: true,
+  ownSounds: true,
 };
 
 describe('parseLanes', () => {
@@ -148,6 +149,7 @@ describe('parseRoute', () => {
         winner: true,
         startLights: true,
         trackLogo: true,
+        ownSounds: true,
       },
     });
   });
@@ -201,6 +203,17 @@ describe('parseRoute', () => {
     expect(logo('?track_logo=off')).toBe(false);
     expect(logo('?track_logo=on')).toBe(true);
     expect(logo('?track_logo=nope')).toBe(true);
+  });
+
+  it("plays the winners' own melodies unless the link says own_sounds=off", () => {
+    const own = (search: string) => {
+      const route = parseRoute('/view/tv', search);
+      return route.page === 'view' && route.settings.ownSounds;
+    };
+    expect(own('?sound=on')).toBe(true);
+    expect(own('?sound=on&own_sounds=off')).toBe(false);
+    expect(own('?own_sounds=on')).toBe(true);
+    expect(own('?own_sounds=nope')).toBe(true);
   });
 
   it('keeps the start light tones when the lights are hidden', () => {
@@ -278,6 +291,7 @@ describe('viewUrl', () => {
       winner: false,
       startLights: false,
       trackLogo: false,
+      ownSounds: false,
     };
     const url = new URL(viewUrl(settings), 'http://track');
     expect(parseRoute(url.pathname, url.search)).toEqual({ page: 'view', settings });
@@ -294,6 +308,7 @@ describe('viewUrl', () => {
       winner: true,
       startLights: true,
       trackLogo: true,
+      ownSounds: true,
     };
     expect(viewUrl(sound)).toBe('/view/tv?sound=on');
     expect(viewUrl({ ...sound, say: [] })).toBe('/view/tv?sound=on&say=');
@@ -303,6 +318,7 @@ describe('viewUrl', () => {
     expect(viewUrl({ ...sound, winner: false })).toBe('/view/tv?sound=on&winner=off');
     expect(viewUrl({ ...sound, startLights: false })).toBe('/view/tv?sound=on&start_lights=off');
     expect(viewUrl({ ...sound, trackLogo: false })).toBe('/view/tv?sound=on&track_logo=off');
+    expect(viewUrl({ ...sound, ownSounds: false })).toBe('/view/tv?sound=on&own_sounds=off');
   });
 });
 
@@ -319,6 +335,7 @@ describe('presets', () => {
     winner: false,
     startLights: false,
     trackLogo: false,
+    ownSounds: false,
   };
 
   it('links to a preset by its slug', () => {
@@ -353,6 +370,7 @@ describe('presets', () => {
         winner: 'no',
         start_lights: 'no',
         track_logo: 'no',
+        own_sounds: 'no',
         later: { anything: true },
       }),
     ).toEqual({
@@ -367,6 +385,7 @@ describe('presets', () => {
       winner: true,
       startLights: true,
       trackLogo: true,
+      ownSounds: true,
     });
     expect(viewFromPreset(null).design).toBe('tv');
   });
@@ -381,6 +400,12 @@ describe('presets', () => {
     expect(viewFromPreset({ design: 'tv', winner: true }).trackLogo).toBe(true);
     expect(viewFromPreset({ design: 'tv', track_logo: false }).trackLogo).toBe(false);
     expect(presetSettings({ ...settings, trackLogo: true }).track_logo).toBe(true);
+  });
+
+  it('plays own melodies with a preset saved before the option, not when it says so', () => {
+    expect(viewFromPreset({ design: 'tv', sound: true }).ownSounds).toBe(true);
+    expect(viewFromPreset({ design: 'tv', own_sounds: false }).ownSounds).toBe(false);
+    expect(presetSettings({ ...settings, ownSounds: true }).own_sounds).toBe(true);
   });
 });
 

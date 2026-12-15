@@ -726,6 +726,18 @@ ul.warning {
   object-fit: contain;
 }
 
+/* A sound to listen to: a player as wide as the form allows. */
+.image-upload-preview.audio {
+  width: min(100%, 320px);
+  height: auto;
+  min-height: 56px;
+  padding: 8px;
+}
+
+.image-upload-preview audio {
+  width: 100%;
+}
+
 /* A small image in a table row, e.g. a car's. */
 img.thumb,
 .thumb {

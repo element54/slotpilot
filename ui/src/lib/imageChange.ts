@@ -1,5 +1,6 @@
-// An image chosen in a form (a car's) that is sent only when the form is
-// saved: kept as it is, replaced by a new one, or removed.
+// An image (a car's) or a sound (a winner melody) chosen in a form, sent
+// only when the form is saved: kept as it is, replaced by a new one, or
+// removed.
 
 export type ImageChange =
   { kind: 'keep' } | { kind: 'new'; image: Blob; url: string } | { kind: 'remove' };

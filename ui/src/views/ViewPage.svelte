@@ -7,7 +7,8 @@
   // neither is saved, so a view does not change the settings of race control.
   // With sound, the view asks for a click first (browsers block audio until
   // then) and then plays the chosen tones and speaks the chosen events of its
-  // lanes and of the race, the tone first; the service's voices or the
+  // lanes and of the race, the tone first (at the end of a run the winner's
+  // own melody instead of the fanfare, unless switched off); the service's voices or the
   // browser's speak, as the speech settings say. The side menu is there but
   // closed, its button showing only while the mouse moves or the screen is
   // touched; arrow keys and swipes move on to the next design. The chaos
@@ -35,6 +36,7 @@
   } from '../lib/speech';
   import { isCountingDown, lightsSize, lightsTone } from '../lib/startLights';
   import { lightsBeep, toneClip } from '../lib/tones';
+  import { melodyClip, winnerMelody } from '../lib/melody';
   import type { Theme } from '../lib/theme';
   import { appendLog, isForLanes, startsAnew, type LogEntry } from '../lib/views/events';
   import { PHONE_LANES_KEY, phoneButtons, phoneLanes, rememberedLanes } from '../lib/views/phone';
@@ -283,7 +285,10 @@
       event,
       { say, tones: settings.tones },
       {
-        tone: toneClip,
+        tone: (tone, event) => {
+          const melody = winnerMelody(event, snapshot?.podium, settings.ownSounds);
+          return melody === null ? toneClip(tone) : melodyClip(melody);
+        },
         speech: (event) => {
           const short = speechSettings?.short.includes(event.kind) ?? false;
           const text = spokenText(event, spokenName, t, language, snapshot?.kind, short);

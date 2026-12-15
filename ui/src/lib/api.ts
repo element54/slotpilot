@@ -579,6 +579,18 @@ export class Api {
     return this.#request('DELETE', `/api/drivers/${id}/photo`);
   }
 
+  /** Sends a driver's winner melody as it is. */
+  uploadMelody(id: number, melody: Blob): Promise<Driver> {
+    return this.#send('PUT', `/api/drivers/${id}/melody`, {
+      headers: { 'Content-Type': melody.type || 'application/octet-stream' },
+      body: melody,
+    });
+  }
+
+  deleteMelody(id: number): Promise<void> {
+    return this.#request('DELETE', `/api/drivers/${id}/melody`);
+  }
+
   teams(): Promise<Team[]> {
     return this.#request('GET', '/api/teams');
   }
@@ -593,6 +605,18 @@ export class Api {
 
   deleteTeam(id: number): Promise<void> {
     return this.#request('DELETE', `/api/teams/${id}`);
+  }
+
+  /** Sends a team's winner melody as it is. */
+  uploadTeamMelody(id: number, melody: Blob): Promise<Team> {
+    return this.#send('PUT', `/api/teams/${id}/melody`, {
+      headers: { 'Content-Type': melody.type || 'application/octet-stream' },
+      body: melody,
+    });
+  }
+
+  deleteTeamMelody(id: number): Promise<void> {
+    return this.#request('DELETE', `/api/teams/${id}/melody`);
   }
 
   cars(): Promise<Car[]> {
