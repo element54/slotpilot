@@ -1078,6 +1078,23 @@ fn schema_and_parser_agree_on_bouncing_sensors() {
 }
 
 #[test]
+fn schema_and_parser_agree_on_the_ranking_of_a_race() {
+    let kind = race();
+    let base = race_sample();
+    let ranking = |value: Value| set(&base, "ranking", value);
+    for valid in [ranking(json!("distance")), ranking(json!("consistency"))] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [
+        ranking(Value::Null),
+        ranking(json!(1)),
+        ranking(json!("spread")),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}
+
+#[test]
 fn schema_and_parser_agree_on_driver_changes() {
     let kind = race();
     let base = race_sample();
@@ -1331,6 +1348,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
         penalties: Vec::new(),
         corrections: Vec::new(),
         standings_after: Vec::new(),
+        ranking: Default::default(),
     };
     // As if it were a heat: the standings after it, without lanes.
     let mut standing = result.entries[0].clone();
@@ -1350,6 +1368,9 @@ fn written_results_match_the_schema() {
         assert!(validator.is_valid(&value), "{value:#}");
     };
     check(&result);
+    result.ranking = slotpilot_store::ResultRanking::Consistency;
+    check(&result);
+    result.ranking = slotpilot_store::ResultRanking::Distance;
     result.kind = slotpilot_store::ResultKind::Practice;
     result.heat = None;
     result.length = None;
@@ -1567,6 +1588,8 @@ fn the_result_schema_refuses_what_the_reader_refuses() {
         set(&base, "kind", json!("final")),
         set(&base, "extra", json!(1)),
         set(&base, "mini", json!("yes")),
+        set(&base, "ranking", json!("spread")),
+        set(&base, "ranking", Value::Null),
         without(&base, "entries"),
         set(&base, "entries/0/extra", json!(1)),
         without(&base, "entries/0/laps"),

@@ -39,6 +39,10 @@
         }
       ]
     },
+    "ranking": {
+      "description": "Optional: what places the drivers of a race (also of each heat and of a race in heats; not practice, qualifying or mini races). distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first (of each heat), with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted come after the others, by laps. The goal and the finish are those of mode and finish either way; a race finished after the leader ends with the leader by laps. Missing: distance.",
+      "enum": ["distance", "consistency"]
+    },
     "sensor_bounce_notice": {
       "description": "Optional: whether race control is told of a lane whose start/finish sensor seems to bounce (more passes rejected as too soon than the track profile's sensor_bounce allows), on its page and in the event log, in races, mini races, qualifying and practice. Missing: true.",
       "type": "boolean"

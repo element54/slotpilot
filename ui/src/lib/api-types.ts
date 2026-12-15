@@ -5406,6 +5406,11 @@ export interface components {
         /** @description How long each participant drives. Default: 120 seconds. */
         length?: components['schemas']['RaceProfileLength'];
       };
+      /**
+       * @description Optional: what places the drivers of a race (also of each heat and of a race in heats; not practice, qualifying or mini races). distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first (of each heat), with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted come after the others, by laps. The goal and the finish are those of mode and finish either way; a race finished after the leader ends with the leader by laps. Missing: distance.
+       * @enum {unknown}
+       */
+      ranking?: 'distance' | 'consistency';
       /** @description Optional: the scale of every car in races under this profile, as the denominator of 1:n (32 for 1:32), for speeds scaled up to the real car. Missing: each car's own scale, if it has one. */
       scale?: number;
       /** @description Optional: whether race control is told of a lane whose start/finish sensor seems to bounce (more passes rejected as too soon than the track profile's sensor_bounce allows), on its page and in the event log, in races, mini races, qualifying and practice. Missing: true. */
@@ -5534,6 +5539,11 @@ export interface components {
       penalties?: components['schemas']['RaceResultPenalty'][];
       /** @description For a mini race, set up without a race profile, id and name are empty. */
       race_profile: components['schemas']['RaceResultProfile'];
+      /**
+       * @description What placed the entries of a race, a heat or the overall result of a race in heats. distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first of each heat, with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted after the others, by laps. Missing: distance.
+       * @enum {unknown}
+       */
+      ranking?: 'distance' | 'consistency';
       /** @description For a heat of a race in heats: the standings of its round right after it, the heats until it added up, as the overall result shows them (lane null, no lap times). Missing for anything else. */
       standings_after?: components['schemas']['RaceResultEntry'][];
       started_at: components['schemas']['RaceResultUtc'];

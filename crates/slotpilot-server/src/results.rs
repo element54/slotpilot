@@ -216,6 +216,7 @@ fn result(
         penalties: Vec::new(),
         corrections: Vec::new(),
         standings_after: Vec::new(),
+        ranking: Default::default(),
     }
 }
 

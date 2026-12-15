@@ -7,7 +7,7 @@ use std::cmp::Reverse;
 use serde::{Deserialize, Serialize};
 
 use crate::results::{
-    RaceResult, ResultDriver, ResultEntry, ResultEvent, ResultEventKind, ResultKind,
+    RaceResult, ResultDriver, ResultEntry, ResultEvent, ResultEventKind, ResultKind, ResultRanking,
 };
 
 /// What a penalty takes; times in milliseconds.
@@ -284,11 +284,26 @@ impl RaceResult {
         } else if kind != ResultKind::Meeting {
             entry.laps = gross.saturating_sub(laps);
         }
+        // A consistency race places by the spread first, while rated.
+        let consistency = matches!(kind, ResultKind::Race | ResultKind::Heat)
+            && self.ranking == ResultRanking::Consistency;
+        let scores: Vec<Option<std::time::Duration>> = (0..self.entries.len())
+            .map(|index| consistency.then(|| self.consistency_score(index)).flatten())
+            .collect();
         let mut order: Vec<(usize, ResultEntry)> = std::mem::take(&mut self.entries)
             .into_iter()
             .enumerate()
             .collect();
         order.sort_by(|(a_position, a), (b_position, b)| {
+            let by_spread = if consistency {
+                let (a_score, b_score) = (scores[*a_position], scores[*b_position]);
+                a_score
+                    .is_none()
+                    .cmp(&b_score.is_none())
+                    .then(a_score.cmp(&b_score))
+            } else {
+                std::cmp::Ordering::Equal
+            };
             let rank = match kind {
                 ResultKind::Qualifying => a.best_lap_s.is_none().cmp(&b.best_lap_s.is_none()).then(
                     a.best_lap_s
@@ -309,6 +324,7 @@ impl RaceResult {
             };
             a.disqualified
                 .cmp(&b.disqualified)
+                .then(by_spread)
                 .then(rank)
                 .then(a_position.cmp(b_position))
         });

@@ -344,7 +344,7 @@ async fn export_csv(
     Path(id): Path<i64>,
 ) -> ApiResult<Response> {
     with_db(&state, &headers, false, move |db| {
-        let csv = find(db, id)?.result.to_csv();
+        let csv = find(db, id)?.result.to_csv(&[]);
         Ok(download(id, ".csv", "text/csv; charset=utf-8", csv))
     })
     .await
@@ -1024,6 +1024,7 @@ mod tests {
             penalties: Vec::new(),
             corrections: Vec::new(),
             standings_after: Vec::new(),
+            ranking: Default::default(),
         }
     }
 

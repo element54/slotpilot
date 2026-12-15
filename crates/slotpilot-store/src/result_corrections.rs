@@ -153,7 +153,7 @@ impl RaceResult {
 
     /// The corrections in force for entry `index`, as the race logic
     /// applies them, on lane 0.
-    fn book(&self, index: usize) -> CorrectionBook {
+    pub(crate) fn book(&self, index: usize) -> CorrectionBook {
         let entry = &self.entries[index];
         let mut book = CorrectionBook::new();
         for record in &self.corrections {
@@ -165,7 +165,7 @@ impl RaceResult {
     }
 
     /// Entry `index`'s laps as timed.
-    fn raw_laps(&self, index: usize) -> Vec<TimedLap> {
+    pub(crate) fn raw_laps(&self, index: usize) -> Vec<TimedLap> {
         self.entries[index]
             .timed_laps
             .iter()

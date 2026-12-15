@@ -17,7 +17,7 @@ use slotpilot_core::{
     BounceRule, EmptyTank, FULL_TANK, FinishRule, FirstPass, FuelRules, GroupSeeding, LaneRotation,
     LaneSettings, MeetingFormat, MeetingRules, PauseRules, Penalty, PracticeEnd, PracticeRanking,
     PracticeRules, QualifyingLength, QualifyingRules, RaceClockOnPause, RaceMode, RaceRules,
-    RefuelPoint, Refuelling, RunningLapOnPause, StopAndGoRules, TrackSettings,
+    Ranking, RefuelPoint, Refuelling, RunningLapOnPause, StopAndGoRules, TrackSettings,
 };
 
 pub const TRACK_FORMAT: &str = "slotpilot.track";
@@ -1608,7 +1608,10 @@ impl RaceProfile {
             start_lights: file.start_lights.map(start_lights).transpose()?,
             rules: RaceRules {
                 stop_and_go,
-                ranking: Default::default(),
+                ranking: match file.ranking {
+                    RaceRankingFile::Distance => Ranking::Distance,
+                    RaceRankingFile::Consistency => Ranking::Consistency,
+                },
                 mode,
                 finish_rule: match file.finish {
                     FinishFile::EachDriver => FinishRule::EachDriver,
@@ -1728,6 +1731,10 @@ impl RaceProfile {
                 delay_s: delay.as_secs_f64(),
             }),
             sensor_bounce_notice: self.sensor_bounce_notice,
+            ranking: match rules.ranking {
+                Ranking::Distance => RaceRankingFile::Distance,
+                Ranking::Consistency => RaceRankingFile::Consistency,
+            },
         })
     }
 }
@@ -2549,6 +2556,24 @@ struct RaceFile {
     /// Written only when off.
     #[serde(default = "on", skip_serializing_if = "is_on")]
     sensor_bounce_notice: bool,
+    /// Written only for a consistency race.
+    #[serde(default, skip_serializing_if = "RaceRankingFile::is_distance")]
+    ranking: RaceRankingFile,
+}
+
+/// What places the drivers of a race.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum RaceRankingFile {
+    #[default]
+    Distance,
+    Consistency,
+}
+
+impl RaceRankingFile {
+    fn is_distance(&self) -> bool {
+        *self == RaceRankingFile::Distance
+    }
 }
 
 fn on() -> bool {
@@ -6074,6 +6099,35 @@ mod tests {
             "{written}"
         );
         assert_eq!(RaceProfile::from_json("short", &written), Ok(profile));
+    }
+
+    #[test]
+    fn a_race_profile_ranks_by_distance_unless_it_is_a_consistency_race() {
+        let profile = race(race_json()).unwrap();
+        assert_eq!(profile.rules.ranking, Ranking::Distance);
+        assert!(!profile.to_json().contains("\"ranking\": \"distance\""));
+        let mut value = race_json();
+        value["ranking"] = json!("consistency");
+        let profile = race(value).unwrap();
+        assert_eq!(profile.rules.ranking, Ranking::Consistency);
+        assert_eq!(
+            profile.meeting_rules().map(|rules| rules.race.ranking),
+            profile.meeting.map(|_| Ranking::Consistency)
+        );
+        let written = profile.to_json();
+        assert!(
+            written.contains("\"ranking\": \"consistency\""),
+            "{written}"
+        );
+        assert_eq!(RaceProfile::from_json("short", &written), Ok(profile));
+        let mut value = race_json();
+        value["ranking"] = json!("distance");
+        assert_eq!(race(value).unwrap().rules.ranking, Ranking::Distance);
+        let mut value = race_json();
+        value["ranking"] = json!("fastest");
+        assert!(race(value).is_err());
+        let mini = MiniRace::default();
+        assert_eq!(mini.profile().unwrap().rules.ranking, Ranking::Distance);
     }
 
     #[test]

@@ -6,6 +6,8 @@ use std::time::Duration;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
+use slotpilot_core::DEFAULT_OUTLIER_PERCENT;
+
 use crate::certificates::CertificateDesign;
 use crate::db::{Database, DbError};
 
@@ -22,6 +24,11 @@ const CORS_ORIGINS_KEY: &str = "cors_origins";
 const CERTIFICATE_DESIGN_KEY: &str = "certificate_design";
 const COMMAND_LOG_DAYS_KEY: &str = "command_log_days";
 const FIRMWARE_UPDATE_KEY: &str = "firmware_update";
+const OUTLIER_PERCENT_KEY: &str = "consistency_outlier_percent";
+
+/// The thresholds an administrator may set for the consistency rating's
+/// outliers: laps this many percent slower than the median are left out.
+pub const OUTLIER_PERCENTS: std::ops::RangeInclusive<u32> = 1..=1000;
 
 /// Who speaks the announcements of the displays.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -275,6 +282,23 @@ impl Database {
         self.set_setting(COMMAND_LOG_DAYS_KEY, &days.unwrap_or(0).to_string())
     }
 
+    /// How much slower than the median a lap may be, in percent, before
+    /// the consistency rating of results leaves it out; 50 unless set, or
+    /// if what is stored cannot be read.
+    pub fn consistency_outlier_percent(&self) -> Result<u32, DbError> {
+        Ok(self
+            .setting(OUTLIER_PERCENT_KEY)?
+            .and_then(|value| value.parse().ok())
+            .filter(|percent| OUTLIER_PERCENTS.contains(percent))
+            .unwrap_or(DEFAULT_OUTLIER_PERCENT))
+    }
+
+    /// Sets the threshold of [`Database::consistency_outlier_percent`],
+    /// one of [`OUTLIER_PERCENTS`].
+    pub fn set_consistency_outlier_percent(&mut self, percent: u32) -> Result<(), DbError> {
+        self.set_setting(OUTLIER_PERCENT_KEY, &percent.to_string())
+    }
+
     /// The firmware update last begun, as the service keeps it (JSON), so
     /// that it survives a restart of the service.
     pub fn firmware_update(&self) -> Result<Option<String>, DbError> {
@@ -405,6 +429,18 @@ mod tests {
         ] {
             db.set_browser_start(&start).unwrap();
             assert_eq!(db.browser_start().unwrap(), start);
+        }
+    }
+
+    #[test]
+    fn the_outlier_threshold_is_fifty_percent_until_set() {
+        let mut db = Database::open_in_memory().unwrap();
+        assert_eq!(db.consistency_outlier_percent().unwrap(), 50);
+        db.set_consistency_outlier_percent(80).unwrap();
+        assert_eq!(db.consistency_outlier_percent().unwrap(), 80);
+        for broken in ["", "x", "0", "1001", "-5"] {
+            db.set_setting(OUTLIER_PERCENT_KEY, broken).unwrap();
+            assert_eq!(db.consistency_outlier_percent().unwrap(), 50, "{broken}");
         }
     }
 

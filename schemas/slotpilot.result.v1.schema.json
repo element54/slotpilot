@@ -101,6 +101,10 @@
       "description": "For a heat of a race in heats: the standings of its round right after it, the heats until it added up, as the overall result shows them (lane null, no lap times). Missing for anything else.",
       "type": "array",
       "items": { "$ref": "#/$defs/entry" }
+    },
+    "ranking": {
+      "description": "What placed the entries of a race, a heat or the overall result of a race in heats. distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first of each heat, with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted after the others, by laps. Missing: distance.",
+      "enum": ["distance", "consistency"]
     }
   },
   "$defs": {

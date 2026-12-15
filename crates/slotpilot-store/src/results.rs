@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::certificates::{CertificateTexts, parse_texts};
 use crate::command_log::CommandGiver;
+use crate::consistency::EntryConsistency;
 use crate::db::{Database, DbError};
 use crate::profile::DeviceId;
 use crate::result_corrections::ResultCorrection;
@@ -563,6 +564,30 @@ pub struct RaceResult {
     /// lanes and lap times). Missing for anything else.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub standings_after: Vec<ResultEntry>,
+    /// What placed the entries of a race, a heat or the overall result of
+    /// a race in heats; written only for a consistency race.
+    #[serde(default, skip_serializing_if = "ResultRanking::is_distance")]
+    pub ranking: ResultRanking,
+}
+
+/// What placed the entries of a result.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ResultRanking {
+    /// Most laps, then who completed them first; practice and qualifying
+    /// by their own rules.
+    #[default]
+    Distance,
+    /// A consistency race: the smallest spread of the lap times, every lap
+    /// but the first of each run, with time penalties on top.
+    Consistency,
+}
+
+impl ResultRanking {
+    fn is_distance(&self) -> bool {
+        *self == ResultRanking::Distance
+    }
 }
 
 /// A saved result, as results are listed.
@@ -694,7 +719,12 @@ impl RaceResult {
     /// The result as CSV for spreadsheets: a header row, then one row per
     /// entry, best first, with one column per lap. Times in seconds with a
     /// decimal point; empty cells for values not given.
-    pub fn to_csv(&self) -> String {
+    ///
+    /// `consistency` is the consistency rating of each entry, as
+    /// [`RaceResult::consistency`] works it out (left empty where none is
+    /// given): its spread and the laps it left out, and in a consistency
+    /// race the spread that placed the entry.
+    pub fn to_csv(&self, consistency: &[EntryConsistency]) -> String {
         let laps = self
             .entries
             .iter()
@@ -718,13 +748,20 @@ impl RaceResult {
             "pit_stops",
             "team",
             "drivers",
+            "consistency_s",
+            "consistency_left_out",
         ]
         .iter()
         .map(|name| (*name).to_owned())
         .collect();
+        let by_spread = self.ranking == ResultRanking::Consistency;
+        if by_spread {
+            header.push("race_spread_s".to_owned());
+        }
         header.extend((1..=laps).map(|lap| format!("lap_{lap}")));
         let mut csv = csv_row(&header);
-        for entry in &self.entries {
+        for (index, entry) in self.entries.iter().enumerate() {
+            let rating = consistency.get(index);
             let mut row = vec![
                 entry.position.to_string(),
                 optional(entry.lane),
@@ -759,7 +796,14 @@ impl RaceResult {
                     .map(|d| d.name.as_str())
                     .collect::<Vec<_>>()
                     .join(" / "),
+                optional(rating.and_then(|rating| rating.spread_s).map(seconds)),
+                optional(rating.map(|rating| rating.left_out)),
             ];
+            if by_spread {
+                row.push(optional(
+                    rating.and_then(|rating| rating.race_spread_s).map(seconds),
+                ));
+            }
             row.extend(entry.lap_times_s.iter().map(|&lap| seconds(lap)));
             row.resize(header.len(), String::new());
             csv.push_str(&csv_row(&row));
@@ -1118,6 +1162,7 @@ pub(crate) mod tests {
             penalties: Vec::new(),
             corrections: Vec::new(),
             standings_after: Vec::new(),
+            ranking: Default::default(),
         }
     }
 
@@ -1371,21 +1416,36 @@ pub(crate) mod tests {
                 short_name: "CLE".to_owned(),
             },
         ];
-        let csv = result.to_csv();
+        let rating = EntryConsistency {
+            spread_s: Some(0.0425),
+            counted: 6,
+            left_out: 2,
+            race_spread_s: Some(1.25),
+        };
+        let csv = result.to_csv(&[rating]);
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert_eq!(
             lines[0],
-            "position,lane,driver,short_name,car,laps,time_s,best_lap_s,penalty_s,finished,heats,laps_deducted,disqualified,pit_stops,team,drivers,lap_1,lap_2"
+            "position,lane,driver,short_name,car,laps,time_s,best_lap_s,penalty_s,finished,heats,laps_deducted,disqualified,pit_stops,team,drivers,consistency_s,consistency_left_out,lap_1,lap_2"
         );
         assert_eq!(
             lines[1],
-            "1,2,\"Anna, \"\"the fast\"\"\",ANN,GT3,2,8.100,4.000,0.000,true,,0,false,0,,,4.100,4.000"
+            "1,2,\"Anna, \"\"the fast\"\"\",ANN,GT3,2,8.100,4.000,0.000,true,,0,false,0,,,0.043,2,4.100,4.000"
         );
         assert_eq!(
             lines[2],
-            "2,1,,,,1,9.500,4.500,5.000,false,,0,false,0,Team,Bea / Cleo,4.500,"
+            "2,1,,,,1,9.500,4.500,5.000,false,,0,false,0,Team,Bea / Cleo,,,4.500,"
         );
         assert_eq!(lines[3], "");
+        result.ranking = ResultRanking::Consistency;
+        let csv = result.to_csv(&[rating]);
+        let lines: Vec<&str> = csv.split("\r\n").collect();
+        assert!(lines[0].contains(",consistency_left_out,race_spread_s,lap_1,"));
+        assert!(
+            lines[1].ends_with(",0.043,2,1.250,4.100,4.000"),
+            "{}",
+            lines[1]
+        );
     }
 
     #[test]

@@ -31,6 +31,7 @@ pub mod backup;
 pub mod cars;
 pub mod certificates;
 pub mod command_log;
+pub mod consistency;
 pub mod db;
 pub mod device_pins;
 pub mod drivers;
@@ -72,6 +73,7 @@ pub use command_log::{
     CommandAction, CommandGiver, CommandLogEntry, CommandLogPage, CommandPenalty, CommandRun,
     LoggedCommand,
 };
+pub use consistency::EntryConsistency;
 pub use db::{Database, DbError};
 pub use device_pins::{DevicePin, KnownDevice};
 pub use drivers::{Driver, DriverId, DriverInput, DriverName};
@@ -107,7 +109,8 @@ pub use results::{
     RefuelPlace, ResultCar, ResultDevice, ResultDriver, ResultDriverChange, ResultEntry,
     ResultEvent, ResultEventKind, ResultHeat, ResultId, ResultKind, ResultLapTiming, ResultLength,
     ResultPenalty, ResultPenaltyError, ResultPenaltyKind, ResultPenaltyStatus, ResultPitStop,
-    ResultProfile, ResultRound, ResultTeam, ResultTimedLap, SavedResult, utc_timestamp,
+    ResultProfile, ResultRanking, ResultRound, ResultTeam, ResultTimedLap, SavedResult,
+    utc_timestamp,
 };
 pub use roster_file::{
     CARS_FORMAT, CARS_VERSION, CarsFile, DRIVERS_FORMAT, DRIVERS_VERSION, DriversFile,
@@ -115,7 +118,7 @@ pub use roster_file::{
     same_name,
 };
 pub use scale::{SCALES, valid_scale};
-pub use settings::{BrowserStart, SpeechOutput, SpeechSettings};
+pub use settings::{BrowserStart, OUTLIER_PERCENTS, SpeechOutput, SpeechSettings};
 pub use svg::SvgError;
 pub use teams::{Team, TeamId, TeamInput};
 pub use users::{Role, User, UserError};
