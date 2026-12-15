@@ -387,6 +387,12 @@ export const BACKUP_URL = '/api/backup';
 
 /** What restoring a backup reports. */
 export type Restored = Schemas['BackupRestored'];
+/** Automatic backups: settings, what they did, the service's backup files. */
+export type AutoBackupOverview = Schemas['AutoBackupOverview'];
+export type AutoBackupSettings = Schemas['AutoBackupSettings'];
+export type BackupFile = Schemas['BackupFile'];
+export type BackupNotice = Schemas['BackupNotice'];
+export type BackupFailureKind = Schemas['BackupFailureKind'];
 
 /** How the service runs, for the service page. */
 export type ServiceStatus = Schemas['ServiceStatus'];
@@ -639,6 +645,27 @@ export class Api {
       headers: { 'Content-Type': 'application/zip' },
       body: file,
     });
+  }
+
+  /** Automatic backups with the service's backup files (administrators). */
+  autoBackups(): Promise<AutoBackupOverview> {
+    return this.#request('GET', '/api/backup/auto');
+  }
+
+  /** Changes the settings of automatic backups (administrators). */
+  setAutoBackups(settings: AutoBackupSettings): Promise<AutoBackupOverview> {
+    return this.#request('PUT', '/api/backup/auto', settings satisfies AutoBackupSettings);
+  }
+
+  /** Makes an automatic backup at once; whether it worked is in the answer. */
+  runAutoBackup(): Promise<AutoBackupOverview> {
+    return this.#request('POST', '/api/backup/auto/run');
+  }
+
+  /** Replaces everything with the service's backup file `name`
+   * (administrators, in setup only). The login may end with it. */
+  restoreBackupFile(name: string): Promise<Restored> {
+    return this.#request('POST', `/api/backup/files/${encodeURIComponent(name)}/restore`);
   }
 
   /** How the service runs (administrators). */

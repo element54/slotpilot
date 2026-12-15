@@ -69,6 +69,7 @@
     type Page,
   } from './lib/menu';
   import { can, roleOf } from './lib/permissions';
+  import { backupNoticeKey } from './lib/backup';
   import { PrepareSender, prepareItems } from './lib/prepare';
   import { chaosKey, sectorKey, SimKeys } from './lib/simkeys';
   import { connected, controllerNotice, mainDevice, simulated } from './lib/controller';
@@ -583,6 +584,14 @@
           <p class="notice device-details" role="status">{deviceLabel(device, t)}</p>
         {/if}
       {/each}
+      {#if status?.backup}
+        <p class="notice" role="status">
+          {t(backupNoticeKey(status.backup))}
+          {#if can(role, 'manage_backups')}
+            <a href={pageUrl('backup')}>{t('backup.notice.open')}</a>
+          {/if}
+        </p>
+      {/if}
     {/if}
     {#if status?.recovery && can(role, 'control_race')}
       {@const recovery = status.recovery}

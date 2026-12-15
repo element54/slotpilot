@@ -1,13 +1,35 @@
 <script lang="ts">
   // Backup and restore of everything in one ZIP: database, profiles,
-  // driver photos and voices. Administrators only; a restore only in setup.
+  // driver photos and voices; automatic backups with their settings and
+  // the service's own backup files. Administrators only; a restore only in
+  // setup.
   import { formatWhen } from './lib/format';
   import { confirmDialog } from './lib/confirm';
-  import { BACKUP_URL, type Api, type Restored, failureText } from './lib/api';
+  import {
+    BACKUP_URL,
+    type Api,
+    type AutoBackupOverview,
+    type AutoBackupSettings,
+    type Restored,
+    failureText,
+  } from './lib/api';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { backupState } from './lib/transfer';
+  import {
+    MAX_KEEP,
+    WEEKDAYS,
+    backupFileUrl,
+    failureKey,
+    settingsProblem,
+    weekdayName,
+  } from './lib/backup';
+  import { formatSize } from './lib/speechSettings';
   import { pageUrl } from './lib/menu';
+  import IconButton from './IconButton.svelte';
+  import Check from '@lucide/svelte/icons/check';
   import Download from '@lucide/svelte/icons/download';
+  import HardDriveDownload from '@lucide/svelte/icons/hard-drive-download';
+  import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import Upload from '@lucide/svelte/icons/upload';
 
   interface Props {
@@ -30,7 +52,59 @@
   /** The restored data does not know this browser's login. */
   let loggedOut = $state(false);
 
+  /** Automatic backups as the service last told. */
+  let auto = $state<AutoBackupOverview | null>(null);
+  /** The settings as edited. */
+  let form = $state<AutoBackupSettings | null>(null);
+  let autoMessage = $state<{ text: string; ok: boolean } | null>(null);
+  let saveTried = $state(false);
+  let backingUp = $state(false);
+
   const restoreState = $derived(backupState({ file: file !== null, confirmed, inSetup, busy }));
+  const problem = $derived(form ? settingsProblem(form) : null);
+
+  const failed = (reason: unknown) => failureText(reason, t, onloginchange);
+
+  function show(overview: AutoBackupOverview) {
+    auto = overview;
+    form = { ...overview.settings, target: overview.settings.target ?? '' };
+  }
+
+  async function load() {
+    try {
+      show(await api.autoBackups());
+    } catch (reason) {
+      autoMessage = { text: failed(reason), ok: false };
+    }
+  }
+  void load();
+
+  async function save(event: SubmitEvent) {
+    event.preventDefault();
+    saveTried = true;
+    if (form === null || problem !== null) return;
+    const target = form.target?.trim() ?? '';
+    autoMessage = null;
+    try {
+      show(await api.setAutoBackups({ ...form, target: target === '' ? null : target }));
+      autoMessage = { text: t('settings.saved'), ok: true };
+      saveTried = false;
+    } catch (reason) {
+      autoMessage = { text: failed(reason), ok: false };
+    }
+  }
+
+  async function backUpNow() {
+    backingUp = true;
+    autoMessage = null;
+    try {
+      show(await api.runAutoBackup());
+    } catch (reason) {
+      autoMessage = { text: failed(reason), ok: false };
+    } finally {
+      backingUp = false;
+    }
+  }
 
   function chosen(input: HTMLInputElement) {
     file = input.files?.[0] ?? null;
@@ -39,25 +113,45 @@
     error = null;
   }
 
-  async function restore(event: SubmitEvent) {
-    event.preventDefault();
-    if (file === null || restoreState !== 'ready') return;
-    const question = t('backup.confirm_dialog', { name: file.name });
-    if (!(await confirmDialog(t, question, { danger: true }))) return;
+  /** Restores with `work` after asking about `name`. */
+  async function restoreWith(name: string, work: () => Promise<Restored>): Promise<boolean> {
+    const question = t('backup.confirm_dialog', { name });
+    if (!(await confirmDialog(t, question, { danger: true }))) return false;
     busy = true;
     error = null;
+    restored = null;
     try {
-      restored = await api.restoreBackup(file);
-      file = null;
-      confirmed = false;
+      restored = await work();
       loggedOut = (await api.me().catch(() => null))?.state !== 'logged_in';
       // Still logged in: reconnect, so this browser sees the restored data.
-      if (!loggedOut) onloginchange();
+      if (!loggedOut) {
+        onloginchange();
+        void load();
+      }
+      return true;
     } catch (reason) {
-      error = failureText(reason, t, onloginchange);
+      error = failed(reason);
+      return false;
     } finally {
       busy = false;
     }
+  }
+
+  async function restore(event: SubmitEvent) {
+    event.preventDefault();
+    const chosenFile = file;
+    if (chosenFile === null || restoreState !== 'ready') return;
+    if (await restoreWith(chosenFile.name, () => api.restoreBackup(chosenFile))) {
+      file = null;
+      confirmed = false;
+    }
+  }
+
+  function download(name: string) {
+    const link = document.createElement('a');
+    link.href = backupFileUrl(name);
+    link.download = name;
+    link.click();
   }
 </script>
 
@@ -116,7 +210,152 @@
       </div>
     </form>
   </div>
+
+  <div class="panel">
+    <h2>{t('backup.auto_title')}</h2>
+    <p class="muted">{t('backup.auto_hint')}</p>
+    {#if auto}
+      <p>{t('backup.folder', { folder: auto.folder })}</p>
+      {#if !auto.folder_available && auto.settings.target !== null}
+        <p class="error">{t('backup.folder_missing')}</p>
+      {/if}
+      <p>
+        {auto.last_success
+          ? t('backup.last_success', { when: formatWhen(auto.last_success.at * 1000, language) })
+          : t('backup.never')}
+      </p>
+      {#if auto.last_failure}
+        <p class:error={auto.notice === 'failed'}>
+          {t('backup.last_failure', { when: formatWhen(auto.last_failure.at * 1000, language) })}
+          {t(failureKey(auto.last_failure.kind))}
+          {#if auto.last_failure.kind === 'write_failed' && auto.last_failure.detail}<small
+              class="detail"
+            >
+              {auto.last_failure.detail}
+            </small>{/if}
+        </p>
+      {/if}
+      <div>
+        <button type="button" disabled={backingUp || busy} onclick={backUpNow}>
+          <HardDriveDownload />{backingUp ? t('backup.running') : t('backup.run_now')}
+        </button>
+      </div>
+    {/if}
+    {#if form}
+      <form class="form" onsubmit={save}>
+        <label>
+          <span>{t('backup.schedule')}</span>
+          <select bind:value={form.schedule}>
+            <option value="off">{t('backup.schedule.off')}</option>
+            <option value="daily">{t('backup.schedule.daily')}</option>
+            <option value="weekly">{t('backup.schedule.weekly')}</option>
+          </select>
+        </label>
+        {#if form.schedule === 'weekly'}
+          <label>
+            <span>{t('backup.weekday')}</span>
+            <select bind:value={form.weekday}>
+              {#each WEEKDAYS as day (day)}
+                <option value={day}>{weekdayName(day, language)}</option>
+              {/each}
+            </select>
+          </label>
+        {/if}
+        {#if form.schedule !== 'off'}
+          <label>
+            <span>{t('backup.time')}</span>
+            <input type="time" bind:value={form.time} required />
+          </label>
+        {/if}
+        <label class="check">
+          <input type="checkbox" bind:checked={form.after_race} />
+          <span>{t('backup.after_race')}</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" bind:checked={form.voices} />
+          <span>{t('backup.voices')}</span>
+        </label>
+        <label>
+          <span>{t('backup.target')}</span>
+          <input type="text" bind:value={form.target} autocomplete="off" spellcheck="false" />
+        </label>
+        <p class="hint">{t('backup.target_hint')}</p>
+        <label>
+          <span>{t('backup.keep')}</span>
+          <input type="number" bind:value={form.keep} min="1" max={MAX_KEEP} step="1" required />
+        </label>
+        {#if saveTried && problem}
+          <p class="error" role="alert">{t(`backup.problem.${problem}`)}</p>
+        {/if}
+        {#if autoMessage}
+          <p
+            class={autoMessage.ok ? 'success' : 'error'}
+            role={autoMessage.ok ? 'status' : 'alert'}
+          >
+            {autoMessage.text}
+          </p>
+        {/if}
+        <div>
+          <button type="submit"><Check />{t('action.save')}</button>
+        </div>
+      </form>
+    {:else if autoMessage}
+      <p class="error" role="alert">{autoMessage.text}</p>
+    {/if}
+  </div>
 </section>
+
+{#if auto}
+  <section class="panel wide files">
+    <h2>{t('backup.files_title')}</h2>
+    {#if auto.files.length === 0}
+      <p class="muted">{t('backup.files_none')}</p>
+    {:else}
+      <div class="table-frame compact">
+        <table>
+          <thead>
+            <tr>
+              <th>{t('backup.file_name')}</th>
+              <th>{t('backup.file_kind')}</th>
+              <th>{t('backup.file_when')}</th>
+              <th class="num">{t('backup.file_size')}</th>
+              <th><span class="visually-hidden">{t('backup.file_download')}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each auto.files as backup (backup.name)}
+              <tr>
+                <td><code>{backup.name}</code></td>
+                <td>{t(`backup.file_kind.${backup.kind}`)}</td>
+                <td>{formatWhen(backup.modified_at, language)}</td>
+                <td class="num">{formatSize(backup.size_bytes, language)}</td>
+                <td>
+                  <div class="row-actions nowrap">
+                    <IconButton
+                      icon={Download}
+                      label={t('backup.file_download')}
+                      onclick={() => download(backup.name)}
+                    />
+                    <IconButton
+                      icon={RotateCcw}
+                      label={t('backup.file_restore')}
+                      disabled={!inSetup || busy}
+                      onclick={() =>
+                        restoreWith(backup.name, () => api.restoreBackupFile(backup.name))}
+                    />
+                  </div>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+      {#if !inSetup}
+        <p class="muted">{t('backup.not_in_setup')}</p>
+      {/if}
+    {/if}
+  </section>
+{/if}
 
 <style>
   .backup {
@@ -126,8 +365,17 @@
     align-items: start;
   }
 
+  .files {
+    margin-top: 24px;
+  }
+
   h2,
   p {
     margin-top: 0;
+  }
+
+  .detail {
+    display: block;
+    overflow-wrap: anywhere;
   }
 </style>
