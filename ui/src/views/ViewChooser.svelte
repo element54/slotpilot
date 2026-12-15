@@ -4,18 +4,22 @@
   // first, then the design, theme, language, speech output and signal
   // tones. The link, or a preset saved in the service, opens the view on
   // any display without a login; both come with a QR code, shown large in
-  // an overlay when clicked.
+  // an overlay when clicked. Links and QR codes carry the address displays
+  // reach the service at where the page's own would not do (`linkBase`).
   import { confirmDialog } from '../lib/confirm';
   import Logo from '../Logo.svelte';
   import QrDialog from '../QrDialog.svelte';
   import Tabs from '../Tabs.svelte';
   import { chooserTabs, initialTab, type ChooserTab } from '../lib/views/chooser';
+  import { linkBase } from '../lib/displayAddress';
+  import { pageUrl } from '../lib/menu';
   import { can, roleOf } from '../lib/permissions';
   import { untrack } from 'svelte';
   import {
     Api,
     apiErrorText,
     qrUrl,
+    type DisplayAddress,
     type Me,
     type Preset,
     voicesFor,
@@ -87,11 +91,19 @@
   });
   const chosen = (lane: number) => lanes === null || lanes.includes(lane);
   const address = $derived(viewUrl(settings));
-  const origin = window.location.origin;
+  const api = new Api();
+
+  /** Where displays reach the service; `null` until known. */
+  let display = $state<DisplayAddress | null>(null);
+  api.displayAddress().then(
+    (answer) => (display = answer),
+    () => (display = null),
+  );
+  /** Where links and QR codes point: the page itself opens them here. */
+  const base = $derived(linkBase(window.location, display));
+  const origin = $derived(base.origin);
   const link = $derived(`${origin}${address}`);
   const empty = $derived(lanes !== null && lanes.length === 0);
-
-  const api = new Api();
 
   /** The voices of the service; `null` while loading. */
   let voices = $state<Voice[] | null>(null);
@@ -214,6 +226,17 @@
   }
 </script>
 
+{#snippet addressNote()}
+  {#if base.kind === 'unreachable'}
+    <p class="warning" role="status">
+      {t('view.address.unreachable', { reason: t(`display_address.reason.${base.reason}`) })}
+      <a href={pageUrl('network_settings')}>{t('view.address.settings_link')}</a>
+    </p>
+  {:else}
+    <p class="hint">{t(`view.address.${base.kind}`, { address: base.origin })}</p>
+  {/if}
+{/snippet}
+
 <main>
   <header>
     <Logo />
@@ -234,6 +257,7 @@
           {#if presets.length === 0}
             <p class="hint">{t('view.presets_none')}</p>
           {:else}
+            {@render addressNote()}
             <ul class="presets">
               {#each presets as preset (preset.slug)}
                 <li class:current={current?.slug === preset.slug}>
@@ -418,6 +442,7 @@
                 onfocus={(event) => event.currentTarget.select()}
               />
             </label>
+            {@render addressNote()}
             <div class="actions">
               <button onclick={copy} disabled={empty}>
                 {copied ? t('view.copied') : t('view.copy')}
