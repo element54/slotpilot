@@ -56,7 +56,6 @@ describe('testing a device of a track profile', () => {
   const relays = {
     ...newDeviceForm('relays', 'Relays', 'osrp_serial'),
     port: 'COM4',
-    watchdogS: 5,
   };
   const test: DeviceTest = {
     device: 'relays',
@@ -89,7 +88,7 @@ describe('testing a device of a track profile', () => {
     const form = connectionFormFrom(test.connection);
     expect(namesDevice(form, test)).toBe(true);
     expect(testSpec(form, 2, false, test)).toEqual({
-      connection: { kind: 'osrp_serial', port: 'COM4', watchdog_s: 5 },
+      connection: { kind: 'osrp_serial', port: 'COM4' },
       device: 'relays',
       raw: false,
     });

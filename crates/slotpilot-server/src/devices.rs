@@ -101,6 +101,7 @@ pub fn device_list(
                     state: link.state,
                     error: link.error,
                     detail: link.detail.clone(),
+                    found_config: link.found_config,
                     ..listed
                 },
                 None => listed,
@@ -114,7 +115,7 @@ pub fn device_list(
 fn unlinked(device: &DeviceProfile) -> DeviceDto {
     let wired = match Attach::of(&device.connection) {
         Attach::Simulator(_) => None,
-        Attach::Device { device, .. } => Some(device),
+        Attach::Device(device) => Some(device),
     };
     DeviceDto {
         id: device.id,
@@ -138,6 +139,7 @@ fn unlinked(device: &DeviceProfile) -> DeviceDto {
         },
         timing_inputs: false,
         accuracy_ms: None,
+        found_config: None,
     }
 }
 
@@ -147,7 +149,7 @@ fn unlinked(device: &DeviceProfile) -> DeviceDto {
 pub fn connection_of(device: &DeviceProfile) -> Option<Device> {
     match Attach::of(&device.connection) {
         Attach::Simulator(_) => None,
-        Attach::Device { device, .. } => Some(device),
+        Attach::Device(device) => Some(device),
     }
 }
 
@@ -866,6 +868,7 @@ mod tests {
             state: DeviceState::Failed,
             error: Some(crate::protocol::ControllerError::Port),
             detail: Some("no such file".into()),
+            found_config: None,
         }
     }
 
@@ -881,7 +884,7 @@ mod tests {
                 "on_failure": "pause", "state": "failed", "error": "port",
                 "detail": "no such file", "port": "/dev/ttyACM0", "box_number": null,
                 "address": null, "uid": null, "clock": "main", "timing_inputs": true,
-                "accuracy_ms": null,
+                "accuracy_ms": null, "found_config": null,
             }])
         );
     }
@@ -910,6 +913,7 @@ mod tests {
             state: DeviceState::Connected,
             error: None,
             detail: None,
+            found_config: None,
         };
         let mut group = DeviceGroup::single(main_id(), Fake::at(0));
         group.set_track(&track);

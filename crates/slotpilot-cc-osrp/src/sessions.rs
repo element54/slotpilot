@@ -1,789 +1,936 @@
 //! The host's side of the OSRP session vectors: every conversation in the
 //! specification's `test-vectors/sessions` that is meant for hosts is
-//! played to the connector, which plays the device, with the directives
-//! of the README there.
+//! played to the host's state machine ([`Host`]), with the test playing
+//! the device, on a simulated clock, as the README there says.
+//!
+//! `OSRP_TRACE=1` prints the wire.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver};
-use std::sync::{Arc, Mutex};
-use std::thread;
 use std::time::{Duration, Instant};
 
-use slotpilot_cc_wiring::{Input, LaneConfig, Level, Output, WiringConfig};
+use slotpilot_cc_wiring::Level;
 
-use crate::cfg::cfg_id;
-use crate::device::{Osrp, Reopen, Timing, begin};
-use crate::fake::broken;
-use crate::line::{Kind, Line};
+use crate::cfg::Setup;
+use crate::host::{Host, HostTiming, Mode, Note};
+use crate::line::{Kind, Line, crc16};
+use crate::message::{InputSetup, OutputSetup, Pull, field, level_text, parse_level};
 
-/// How long to wait for the host to do what a file says.
-const WAIT: Duration = Duration::from_secs(3);
-/// How often the device ticks, in real time.
-const TICK_EVERY: Duration = Duration::from_millis(100);
-/// Commands the host sends when it wants to.
-const LEFT_TO_HOST: [&str; 4] = ["PING", "TIME", "OUT", "RELEASE"];
+/// The step of the simulated clock.
+const STEP: Duration = Duration::from_millis(10);
+/// How often the test ticks while a connection is active.
+const TICK_EVERY: Duration = Duration::from_millis(250);
 
 fn folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../osrp/test-vectors/sessions")
 }
 
-/// The byte stream between the connector and the played device.
-#[derive(Default)]
-struct Pipe {
-    /// Which connection is open; streams of an older one are broken.
-    connection: u32,
-    open: bool,
-    to_host: VecDeque<u8>,
-    from_host: Vec<u8>,
+fn trace() -> bool {
+    std::env::var_os("OSRP_TRACE").is_some()
 }
 
-struct End(Arc<Mutex<Pipe>>, u32);
-
-impl Read for End {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        let mut pipe = self.0.lock().unwrap();
-        if !pipe.open || pipe.connection != self.1 {
-            return Err(broken());
-        }
-        if pipe.to_host.is_empty() {
-            drop(pipe);
-            thread::sleep(Duration::from_millis(1));
-            return Err(ErrorKind::TimedOut.into());
-        }
-        let n = buffer.len().min(pipe.to_host.len());
-        for (slot, byte) in buffer.iter_mut().zip(pipe.to_host.drain(..n)) {
-            *slot = byte;
-        }
-        Ok(n)
-    }
+/// A line of the file as written, with its checksum added.
+fn signed(text: &str) -> Line {
+    let crc = crc16(text.as_bytes());
+    Line::parse(&format!("{text} *{crc:04X}")).unwrap_or_else(|e| panic!("{text:?}: {e}"))
 }
 
-impl Write for End {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let mut pipe = self.0.lock().unwrap();
-        if !pipe.open || pipe.connection != self.1 {
-            return Err(broken());
-        }
-        pipe.from_host.extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-/// A line of a file, after its marker.
 #[derive(Debug, Clone)]
-enum Step {
+enum Entry {
+    /// `>`: the host sends it.
     Host(Line),
+    /// `<`: the device sends it.
     Device(Line),
-    DeviceRaw(String),
-    Directive(Vec<String>),
+    /// `<!`: bytes on the way to the host, as they are.
+    Raw(String),
+    /// `@…`: a directive and its words.
+    Directive(String, Vec<String>),
 }
 
-fn read_file(path: &Path) -> (Vec<String>, Vec<(usize, Step)>) {
-    let text = fs::read_to_string(path).unwrap();
-    let mut ends = Vec::new();
-    let mut steps = Vec::new();
-    for (index, line) in text.lines().enumerate() {
-        let number = index + 1;
-        let parse = |rest: &str| {
-            Line::parse(rest).unwrap_or_else(|e| panic!("{}:{number}: {e:?}", path.display()))
-        };
+fn parse(text: &str) -> Vec<Entry> {
+    let mut entries = Vec::new();
+    for line in text.lines() {
         if line.is_empty() || line.starts_with('#') {
             continue;
-        } else if let Some(rest) = line.strip_prefix("@for ") {
-            ends = rest.split(' ').map(str::to_owned).collect();
-        } else if let Some(rest) = line.strip_prefix("> ") {
-            steps.push((number, Step::Host(parse(rest))));
-        } else if let Some(rest) = line.strip_prefix("< ") {
-            steps.push((number, Step::Device(parse(rest))));
+        }
+        if let Some(rest) = line.strip_prefix(">! ") {
+            let _ = rest;
         } else if let Some(rest) = line.strip_prefix("<! ") {
-            steps.push((number, Step::DeviceRaw(rest.to_owned())));
-        } else if line.starts_with("<- ") || line.starts_with(">! ") {
-            // Lost on the way to the host, or not sent by a host.
+            entries.push(Entry::Raw(rest.to_owned()));
+        } else if line.starts_with("<- ") {
+        } else if let Some(rest) = line.strip_prefix("> ") {
+            entries.push(Entry::Host(signed(rest)));
+        } else if let Some(rest) = line.strip_prefix("< ") {
+            entries.push(Entry::Device(signed(rest)));
         } else if let Some(rest) = line.strip_prefix('@') {
-            steps.push((
-                number,
-                Step::Directive(rest.split(' ').map(str::to_owned).collect()),
-            ));
+            let mut words = rest.split(' ').map(str::to_owned);
+            let name = words.next().unwrap();
+            entries.push(Entry::Directive(name, words.collect()));
         } else {
-            panic!("{}:{number}: unknown line", path.display());
+            panic!("a line the README does not know: {line:?}");
         }
     }
-    (ends, steps)
+    entries
 }
 
-fn word(line: &Line) -> &str {
-    line.fields.first().map_or("", String::as_str)
+/// A configuration line as it means: defaults given, fields in any order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CfgLine {
+    In(InputSetup),
+    Out(OutputSetup),
 }
 
-fn is_cfg(line: &Line, what: &str) -> bool {
-    word(line) == "CFG" && line.fields.get(1).is_some_and(|w| w == what)
-}
-
-/// The host's wiring for the file's configuration: each `IN` a lane's
-/// sensor (active low), each `OUT` the relay of the lane in the same place
-/// (high = power on), and the watchdog time.
-fn host_setup(steps: &[(usize, Step)]) -> (WiringConfig, Timing) {
-    let mut sensors = Vec::new();
-    let mut relays = Vec::new();
-    let mut watchdog = Duration::from_secs(2);
-    for (_, step) in steps {
-        let Step::Host(line) = step else { continue };
-        if word(line) != "CFG" {
-            continue;
-        }
-        let number = || line.fields[2].parse::<u8>().unwrap();
-        match line.fields[1].as_str() {
-            "IN" => sensors.push(number()),
-            "OUT" => relays.push(number()),
-            "WATCHDOG" => watchdog = Duration::from_millis(line.fields[2].parse().unwrap()),
-            "END" => break,
-            _ => {}
-        }
-    }
-    let lanes = sensors
-        .iter()
-        .enumerate()
-        .map(|(index, &sensor)| {
-            LaneConfig::new(
-                Input {
-                    number: sensor,
-                    active: Level::Low,
-                },
-                relays.get(index).map(|&number| Output {
-                    number,
-                    on: Level::High,
-                }),
-            )
-        })
-        .collect();
-    let timing = Timing {
-        response_timeout: Duration::from_millis(200),
-        silence: Duration::from_millis(1_500),
-        resume_within: Duration::from_secs(3),
-        watchdog,
-        ..Timing::default()
+fn cfg_line(fields: &[String]) -> Option<CfgLine> {
+    let [cfg, kind, pin, rest @ ..] = fields else {
+        return None;
     };
-    (WiringConfig::new(lanes), timing)
-}
-
-/// With `OSRP_TRACE` set, every line on the wire is printed.
-fn trace(direction: &str, text: &str) {
-    if std::env::var_os("OSRP_TRACE").is_some() && !text.starts_with('T') {
-        eprintln!("{direction} {text}");
+    if cfg != "CFG" {
+        return None;
+    }
+    let pin: u8 = pin.parse().ok()?;
+    match kind.as_str() {
+        "IN" => Some(CfgLine::In(InputSetup {
+            pin,
+            pull: match field(rest, "pull").unwrap_or("none") {
+                "up" => Pull::Up,
+                "down" => Pull::Down,
+                _ => Pull::None,
+            },
+            debounce_us: field(rest, "debounce").map_or(0, |d| d.parse().unwrap()),
+            chaos: field(rest, "chaos").and_then(parse_level),
+        })),
+        "OUT" => Some(CfgLine::Out(OutputSetup {
+            pin,
+            off: field(rest, "off").and_then(parse_level)?,
+            chaos: field(rest, "chaos") != Some("0"),
+        })),
+        _ => None,
     }
 }
 
-fn signed(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    bytes.len() >= 6
-        && bytes[bytes.len() - 6] == b' '
-        && bytes[bytes.len() - 5] == b'*'
-        && bytes[bytes.len() - 4..]
-            .iter()
-            .all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(b))
+/// The configuration the file sends first, as the host is set up for it.
+fn file_setup(entries: &[Entry]) -> Setup {
+    let mut setup = Setup::default();
+    for entry in entries {
+        if let Entry::Host(line) = entry {
+            match cfg_line(&line.fields) {
+                Some(CfgLine::In(input)) => {
+                    setup.inputs.insert(input.pin, input);
+                }
+                Some(CfgLine::Out(output)) => {
+                    setup.outputs.insert(output.pin, output);
+                }
+                None if line.fields.starts_with(&["CFG".into(), "END".into()]) => break,
+                None => {}
+            }
+        }
+    }
+    setup
 }
 
-/// One file played to the connector.
+/// How the test's end of the connection is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Link {
+    /// No connection; the host gets through once `reachable`.
+    Down,
+    Up,
+    /// Carries no bytes, without either end noticing (`@vanish`).
+    Vanished,
+    /// The device sends nothing but `<!` lines (`@silence`).
+    Silent,
+}
+
 struct Player {
     name: String,
-    pipe: Arc<Mutex<Pipe>>,
-    /// The device clock, in µs.
-    clock: u64,
-    last_tick: Instant,
-    /// The host's lines not yet matched.
-    from_host: VecDeque<Line>,
-    /// Highest event acknowledged by the host.
-    acked: u32,
-    /// The file's command numbers to the host's, for this connection.
+    host: Host,
+    start: Instant,
+    /// The simulated time since the file began.
+    elapsed: Duration,
+    /// The device clock is `elapsed` plus this, in µs.
+    offset: i128,
+    /// The device clock stands still (waiting after `@connect`).
+    frozen: bool,
+    connected_ever: bool,
+    link: Link,
+    reachable: bool,
+    /// Numbers the host's connections.
+    connection: u32,
+    /// The device's identity and what it offers.
+    caps: Vec<String>,
+    pins: Vec<String>,
+
+    // This connection.
+    /// The last command number the host used on it.
+    last_number: Option<u32>,
+    /// A `HELLO` was answered on it: the test ticks.
+    active: bool,
+    last_tick: Duration,
+    /// File command numbers to the host's.
     numbers: HashMap<u32, u32>,
-    /// The lines each of the host's commands was answered with, by its
-    /// number, to answer a repetition.
-    answers: HashMap<u32, Vec<Line>>,
-    /// The file's answers to queries, to answer them again.
-    queries: HashMap<String, Vec<Line>>,
-    /// The file's configuration checksums to those of the host's lines.
-    checksums: HashMap<String, String>,
-    /// The checksum the device reported last.
-    reported_cfg: String,
-    /// A configuration the host sends unasked: its lines so far.
-    unasked_cfg: Option<Vec<Vec<String>>>,
-    /// Whether the file's next host line is `INFO`, matched as written;
-    /// any other `INFO` is answered by the test.
-    expects_info: bool,
-    /// The word of the host's last command on this connection.
-    last_command: String,
-    /// The host's last `HELLO` on this connection.
-    last_hello: Option<Line>,
-    /// The identity `@device` gives: `fw`, `board`, `uid`, `boot`.
-    device: Vec<String>,
-    /// The fields `INFO` is answered with, but `held`.
-    info: Vec<String>,
-    /// Whether a session exists, for `held` in `INFO`.
-    held: bool,
-    /// The clock at the host's last line that counts.
-    last_counting: u64,
-    /// Whether the file's configuration block is being matched.
-    expects_cfg: bool,
-    osrp: Option<Osrp>,
-    starting: Option<Receiver<Osrp>>,
-    taken_rx: Option<Receiver<u32>>,
+    /// The file's command by number, to know what a response is to.
+    file_commands: HashMap<u32, Line>,
+    /// Host commands not taken yet: line, device time, connection.
+    queued: Vec<(Line, i128, u32)>,
+    start_answered: bool,
+    gap_pending: bool,
+    /// The next event the host can take in, as far as the test knows.
+    expect_next: u32,
+
+    // The device.
+    shown: u32,
+    sent_events: u32,
+    hello_last: u32,
+    own: BTreeMap<u8, Level>,
+    outs: BTreeMap<u8, Level>,
+    ins: BTreeMap<u8, Level>,
+    collecting: Option<Setup>,
+    config: Option<Setup>,
+    cfg_ids: HashMap<String, String>,
+    io_since_event: bool,
+    last_io: Vec<(u8, Level)>,
+    file_io: Vec<(u8, Level)>,
+    wanted: BTreeMap<u8, Level>,
+
+    // What the host did.
+    acked: u32,
     taken: Vec<u32>,
+    failed: bool,
+    /// The device time of the latest `@at` or `@edge`.
+    not_before: i128,
+    /// The word of the file's next `>` command.
+    next_word: Option<String>,
 }
 
 impl Player {
-    fn fail(&self, line: usize, message: impl AsRef<str>) -> ! {
-        panic!("{}:{line}: {}", self.name, message.as_ref());
+    fn now(&self) -> Instant {
+        self.start + self.elapsed
     }
 
-    fn send_bytes(&mut self, text: &str) {
-        trace("<", text);
-        let mut pipe = self.pipe.lock().unwrap();
-        pipe.to_host.extend(text.as_bytes());
-        pipe.to_host.push_back(b'\n');
+    fn device_us(&self) -> i128 {
+        self.elapsed.as_micros() as i128 + self.offset
     }
 
-    fn send_line(&mut self, line: &Line) {
-        let text = line.encode();
-        self.send_bytes(&text);
-        if line.kind == Kind::Response {
-            let id = line.number.unwrap();
-            self.answers.entry(id).or_default().push(line.clone());
+    fn device_clock(&self) -> u64 {
+        u64::try_from(self.device_us()).expect("a device clock below 0")
+    }
+
+    /// Moves the clock on by `step` and lets the host do what is due.
+    fn step(&mut self, step: Duration) {
+        self.elapsed += step;
+        if self.frozen {
+            self.offset -= step.as_micros() as i128;
+        }
+        if self.link == Link::Down && self.reachable && !self.failed {
+            self.connection += 1;
+            self.link = Link::Up;
+            self.last_number = None;
+            self.active = false;
+            self.numbers.clear();
+            self.start_answered = false;
+            self.gap_pending = false;
+            let now = self.now();
+            self.host.connected(now);
+        }
+        let now = self.now();
+        self.host.poll(now);
+        self.pump();
+        if self.active && self.link == Link::Up && self.elapsed - self.last_tick >= TICK_EVERY {
+            self.last_tick = self.elapsed;
+            if self.start_answered && self.shown >= self.expect_next {
+                self.gap_pending = true;
+            }
+            let tick = Line::new(
+                Kind::Tick,
+                None,
+                vec![self.device_clock().to_string(), self.shown.to_string()],
+            );
+            self.send_to_host(&tick);
         }
     }
 
-    fn answer(&mut self, id: u32, fields: Vec<String>) {
-        let line = Line::new(Kind::Response, Some(id), fields);
-        self.send_line(&line);
-    }
-
-    /// Reads the host's lines, answers those left to it and keeps the
-    /// rest; ticks and keeps the host's acknowledgements.
-    fn pump(&mut self, at: usize) {
-        if let Some(starting) = &self.starting
-            && let Ok(osrp) = starting.try_recv()
-        {
-            self.osrp = Some(osrp);
-            self.starting = None;
-        }
-        if let Some(taken) = &self.taken_rx {
-            self.taken.extend(taken.try_iter());
-        }
-        if self.last_tick.elapsed() >= TICK_EVERY {
-            self.last_tick = Instant::now();
-            let tick = Line::new(Kind::Tick, None, vec![self.clock.to_string()]);
-            if self.pipe.lock().unwrap().open {
-                self.send_line(&tick);
+    /// Hands what the host did to the test, until it does nothing more.
+    fn pump(&mut self) {
+        loop {
+            let notes = self.host.take_notes();
+            if notes.is_empty() {
+                return;
+            }
+            for note in notes {
+                match note {
+                    Note::Send(line) => self.take_from_host(line),
+                    Note::Event { seq, .. } => self.taken.push(seq),
+                    Note::Broken => {
+                        if trace() {
+                            println!("[{}] host: connection broken", self.name);
+                        }
+                        self.link = Link::Down;
+                        self.active = false;
+                    }
+                    Note::Failed(failure) => {
+                        if trace() {
+                            println!("[{}] host failed: {failure}", self.name);
+                        }
+                        self.failed = true;
+                        self.link = Link::Down;
+                        self.active = false;
+                    }
+                    _ => {}
+                }
             }
         }
-        let texts: Vec<String> = {
-            let mut pipe = self.pipe.lock().unwrap();
-            let mut texts = Vec::new();
-            while let Some(end) = pipe.from_host.iter().position(|&b| b == b'\n') {
-                let raw: Vec<u8> = pipe.from_host.drain(..=end).collect();
-                let text = String::from_utf8_lossy(&raw[..raw.len() - 1]).into_owned();
-                texts.push(text.trim_end_matches('\r').to_owned());
-            }
-            texts
-        };
-        for text in texts {
-            trace(">", &text);
-            if !signed(&text) {
-                self.fail(at, format!("the host sent a line without checksum: {text}"));
-            }
-            let line = Line::parse(&text)
-                .unwrap_or_else(|e| self.fail(at, format!("the host sent [{text}]: {e:?}")));
-            self.take(line, at);
-        }
     }
 
-    fn take(&mut self, line: Line, at: usize) {
-        let id = line.number.unwrap_or(0);
+    fn send_to_host(&mut self, line: &Line) {
+        if trace() {
+            println!("[{}] < {}", self.name, line.encode());
+        }
+        let now = self.now();
+        self.host.receive(now, line.encode().as_bytes());
+        self.pump();
+    }
+
+    fn fail(&self, why: impl std::fmt::Display) -> ! {
+        panic!("{}: {why}", self.name);
+    }
+
+    /// The next `>` line of the file from `index` on, if any.
+    fn next_host_line(entries: &[Entry], index: usize) -> Option<&Line> {
+        entries[index..].iter().find_map(|entry| match entry {
+            Entry::Host(line) => Some(line),
+            _ => None,
+        })
+    }
+
+    fn take_from_host(&mut self, line: Line) {
+        if trace() {
+            println!("[{}] > {}", self.name, line.encode());
+        }
+        match self.link {
+            Link::Up => {}
+            Link::Silent | Link::Vanished | Link::Down => return,
+        }
         match line.kind {
             Kind::Ack => {
-                self.acked = self.acked.max(id);
-                return;
-            }
-            Kind::Command => {}
-            _ => {
-                self.from_host.push_back(line);
-                return;
-            }
-        }
-        // A HELLO sent again with its number (section 2) is answered again.
-        self.last_command = word(&line).to_owned();
-        let repeated = self.last_hello.as_ref() == Some(&line);
-        if word(&line) == "HELLO" {
-            self.last_hello = Some(line.clone());
-        }
-        // Lines that count (section 2): all but INFO and a HELLO, which
-        // counts once answered OK.
-        if !matches!(word(&line), "INFO" | "HELLO") {
-            self.last_counting = self.clock;
-        }
-        if word(&line) == "BYE" {
-            self.held = false;
-        }
-        if word(&line) == "INFO" && !self.expects_info {
-            // Held while a session exists: from a HELLO answered OK until
-            // BYE, a restart or 60 s past the host's last line that counts.
-            let held = self.held && self.clock < self.last_counting + 60_000_000;
-            let mut fields = vec!["OK".to_owned()];
-            fields.extend(self.info.iter().cloned());
-            fields.push(format!("held={}", u8::from(held)));
-            self.answer(id, fields);
-            return;
-        }
-        // A command sent again: answered again, as a device does.
-        if (word(&line) != "HELLO" || repeated)
-            && let Some(lines) = self.answers.get(&id)
-            && lines.last().is_some_and(word_is_final)
-        {
-            for line in lines.clone() {
-                let text = line.encode();
-                self.send_bytes(&text);
-            }
-            return;
-        }
-        if LEFT_TO_HOST.contains(&word(&line)) {
-            let mut fields = vec!["OK".to_owned()];
-            if matches!(word(&line), "PING" | "TIME") {
-                fields.push(self.clock.to_string());
-            }
-            self.answer(id, fields);
-        } else if let Some(lines) = self.queries.get(word(&line)).cloned() {
-            for mut reply in lines {
-                reply.number = Some(id);
-                self.send_line(&reply);
-            }
-        } else if is_cfg(&line, "BEGIN") && !self.expects_cfg {
-            self.unasked_cfg = Some(Vec::new());
-            self.answer(id, vec!["OK".into()]);
-        } else if word(&line) == "CFG" && self.unasked_cfg.is_some() {
-            if is_cfg(&line, "END") {
-                let lines = self.unasked_cfg.take().unwrap();
-                let sum = cfg_id(&lines).unwrap_or_else(|| self.fail(at, "unreadable CFG lines"));
-                if sum != self.reported_cfg {
-                    self.fail(at, "the host sent another configuration, unasked");
+                let s = line.number.unwrap();
+                if s > self.sent_events {
+                    self.fail(format!("A{s} for an event not sent"));
                 }
-                self.answer(id, vec!["OK".into(), format!("cfg={sum}")]);
-            } else {
-                let lines = self.unasked_cfg.as_mut().unwrap();
-                lines.push(line.fields[1..].to_vec());
-                self.answer(id, vec!["OK".into()]);
+                self.acked = self.acked.max(s);
             }
-        } else {
-            self.from_host.push_back(line);
+            Kind::Command => {
+                let number = line.number.unwrap();
+                if let Some(last) = self.last_number
+                    && number != last + 1
+                {
+                    self.fail(format!("command number {number} after {last}"));
+                }
+                self.last_number = Some(number);
+                let word = line.word().to_owned();
+                if self.gap_pending && word != "START" && word != "HELLO" {
+                    self.fail(format!("{word} after a gap instead of START"));
+                }
+                if word == "START" {
+                    self.gap_pending = false;
+                    self.start_answered = false;
+                }
+                self.track_config(&line);
+                match word.as_str() {
+                    "PING" => {
+                        let time = self.device_clock().to_string();
+                        self.answer(number, vec!["OK".into(), time]);
+                    }
+                    "IO" => self.answer_io(number),
+                    "OUT" => self.answer_out(number, &line),
+                    // The host's to send where the file has none next.
+                    "CAPS" | "PINS" if self.next_word.as_deref() != Some(word.as_str()) => {
+                        self.answer_caps_pins(number, &word);
+                    }
+                    _ => {
+                        let at = self.device_us();
+                        let connection = self.connection;
+                        self.queued.push((line, at, connection));
+                    }
+                }
+            }
+            _ => self.fail(format!("the host sent {line:?}")),
         }
     }
 
-    /// The host's next line that the file must match.
-    fn next_from_host(&mut self, at: usize, what: &str) -> Line {
-        let deadline = Instant::now() + WAIT;
-        loop {
-            self.pump(at);
-            if let Some(line) = self.from_host.pop_front() {
-                return line;
+    fn track_config(&mut self, line: &Line) {
+        let fields = &line.fields;
+        if fields.starts_with(&["CFG".into(), "BEGIN".into()]) {
+            self.collecting = Some(Setup::default());
+        } else if fields.starts_with(&["CFG".into(), "END".into()]) {
+            self.config = self.collecting.take();
+        } else if let (Some(collecting), Some(cfg)) = (&mut self.collecting, cfg_line(fields)) {
+            match cfg {
+                CfgLine::In(input) => {
+                    collecting.outputs.remove(&input.pin);
+                    collecting.inputs.insert(input.pin, input);
+                }
+                CfgLine::Out(output) => {
+                    collecting.inputs.remove(&output.pin);
+                    collecting.outputs.insert(output.pin, output);
+                }
             }
-            if Instant::now() > deadline {
-                self.fail(at, format!("the host did not send {what}"));
-            }
-            thread::sleep(Duration::from_millis(1));
         }
     }
 
-    fn wait(&mut self, at: usize, what: &str, mut done: impl FnMut(&Player) -> bool) {
-        let deadline = Instant::now() + WAIT;
-        loop {
-            self.pump(at);
-            if done(self) {
-                return;
-            }
-            if Instant::now() > deadline {
-                self.fail(at, format!("timed out waiting for {what}"));
-            }
-            thread::sleep(Duration::from_millis(1));
-        }
+    fn answer(&mut self, number: u32, fields: Vec<String>) {
+        let line = Line::new(Kind::Response, Some(number), fields);
+        self.send_to_host(&line);
     }
 
-    fn connect(&mut self, config: &WiringConfig, timing: Timing) {
-        let connection = {
-            let mut pipe = self.pipe.lock().unwrap();
-            pipe.connection += 1;
-            pipe.open = true;
-            pipe.to_host.clear();
-            pipe.from_host.clear();
-            pipe.connection
+    fn answer_io(&mut self, number: u32) {
+        let mut levels: Vec<(u8, Level)> = Vec::new();
+        if let Some(config) = &self.config {
+            for &pin in config.inputs.keys() {
+                levels.push((pin, self.ins.get(&pin).copied().unwrap_or(Level::High)));
+            }
+            for (&pin, output) in &config.outputs {
+                let level = self
+                    .outs
+                    .get(&pin)
+                    .or(self.own.get(&pin))
+                    .copied()
+                    .unwrap_or(output.off);
+                levels.push((pin, level));
+            }
+        }
+        levels.sort_by_key(|(pin, _)| *pin);
+        self.io_since_event = true;
+        self.last_io = levels.clone();
+        for (pin, level) in levels {
+            let words = vec!["LEVEL".into(), pin.to_string(), level_text(level).into()];
+            self.answer(number, words);
+        }
+        self.answer(number, vec!["OK".into()]);
+    }
+
+    fn answer_out(&mut self, number: u32, line: &Line) {
+        let Some(config) = self.config.clone() else {
+            self.fail("OUT without a configuration");
         };
-        self.numbers.clear();
-        self.answers.clear();
-        self.from_host.clear();
-        self.last_command.clear();
-        self.last_hello = None;
-        if self.osrp.is_some() || self.starting.is_some() {
-            return;
+        for field in &line.fields[1..] {
+            let (pin, level) = field.split_once('=').unwrap();
+            let pin: u8 = pin.parse().unwrap();
+            let level = parse_level(level).unwrap();
+            let Some(output) = config.outputs.get(&pin) else {
+                self.fail(format!(
+                    "OUT {pin}, which is no output of the configuration"
+                ));
+            };
+            let caught_up = self
+                .host
+                .taken()
+                .is_some_and(|taken| taken >= self.hello_last);
+            if level != output.off && !caught_up {
+                self.fail(format!(
+                    "output {pin} driven away from off before the events up to {} were taken in",
+                    self.hello_last
+                ));
+            }
+            self.outs.insert(pin, level);
         }
-        let pipe = self.pipe.clone();
-        let again = self.pipe.clone();
-        let reopen: Reopen<End> = Box::new(move || {
-            let pipe = again.lock().unwrap();
-            if pipe.open {
-                Ok(End(again.clone(), pipe.connection))
-            } else {
-                Err(crate::device::OpenError::NoAnswer)
-            }
-        });
-        let (taken_tx, taken_rx) = mpsc::channel();
-        let (started_tx, started_rx) = mpsc::channel();
-        let config = config.clone();
-        let name = self.name.clone();
-        thread::spawn(move || {
-            let port = End(pipe, connection);
-            match begin(port, Some(reopen), config, timing, None, Some(taken_tx)) {
-                Ok(osrp) => {
-                    let _ = started_tx.send(osrp);
-                }
-                Err(e) => panic!("{name}: the host could not set up the device: {e}"),
-            }
-        });
-        self.starting = Some(started_rx);
-        self.taken_rx = Some(taken_rx);
+        self.answer(number, vec!["OK".into()]);
     }
-}
 
-/// Plays `steps` from `index` on; the index after the configuration block
-/// when one is matched.
-fn play(path: &Path, steps: &[(usize, Step)]) {
-    let (config, timing) = host_setup(steps);
-    let mut player = Player {
-        name: path.display().to_string(),
-        pipe: Arc::new(Mutex::new(Pipe::default())),
-        clock: 0,
-        last_tick: Instant::now(),
-        from_host: VecDeque::new(),
-        acked: 0,
-        numbers: HashMap::new(),
-        answers: HashMap::new(),
-        queries: HashMap::new(),
-        checksums: HashMap::new(),
-        reported_cfg: "none".into(),
-        unasked_cfg: None,
-        expects_info: false,
-        last_command: String::new(),
-        last_hello: None,
-        device: Vec::new(),
-        info: Vec::new(),
-        held: false,
-        last_counting: 0,
-        expects_cfg: false,
-        osrp: None,
-        starting: None,
-        taken_rx: None,
-        taken: Vec::new(),
-    };
-    // Which command of the file each response belongs to, by its number.
-    let mut words_of: HashMap<u32, String> = HashMap::new();
-    let mut skipped: Vec<u32> = Vec::new();
-    let mut i = 0;
-    while i < steps.len() {
-        let (at, step) = &steps[i];
-        let at = *at;
-        match step {
-            Step::Directive(words) => match words[0].as_str() {
-                "device" => {
-                    player.device = words[1..]
-                        .iter()
-                        .filter(|w| {
-                            ["fw=", "board=", "uid=", "boot="]
-                                .iter()
-                                .any(|k| w.starts_with(k))
-                        })
-                        .cloned()
-                        .collect();
-                    player.info = info_before_hello(&player.device);
-                }
-                "power-on" => {
-                    player.info = info_before_hello(&player.device);
-                    player.held = false;
-                }
-                "at" => player.clock = words[1].parse().unwrap(),
-                "edge" => player.clock = words[3].parse().unwrap(),
-                "restart" => {
-                    player.clock = 0;
-                    // A new start: its boot and firmware, nobody greeted.
-                    for word in &words[1..] {
-                        let key = word.split('=').next().unwrap_or("");
-                        for field in &mut player.device {
-                            if field.starts_with(&format!("{key}=")) {
-                                *field = word.clone();
+    /// Runs the clock until the device clock reads `at`.
+    fn run_to(&mut self, at: i128) {
+        while self.device_us() < at {
+            let left = at - self.device_us();
+            let step = STEP.min(Duration::from_micros(left as u64));
+            self.step(step);
+        }
+    }
+
+    /// Runs the clock until `met`, at most `limit`.
+    fn run_until(&mut self, what: &str, limit: Duration, mut met: impl FnMut(&mut Player) -> bool) {
+        let until = self.elapsed + limit;
+        loop {
+            if met(self) {
+                return;
+            }
+            if self.elapsed >= until {
+                self.fail(format!("waited in vain for {what}"));
+            }
+            self.step(STEP);
+        }
+    }
+
+    /// Takes the host's command for the file's `>` line `expected`.
+    fn take_command(&mut self, expected: &Line, limit: Duration) -> Line {
+        let what = expected.fields.join(" ");
+        self.run_until(&what, limit, |player| !player.queued.is_empty());
+        let (line, at, connection) = self.queued.remove(0);
+        if at < self.not_before {
+            self.fail(format!("{what} came before its time"));
+        }
+        let _ = connection;
+        line
+    }
+
+    fn device_line(&mut self, line: &Line) {
+        let mut line = line.clone();
+        match line.kind {
+            Kind::Response => {
+                let file_number = line.number.unwrap();
+                let command = self.file_commands.get(&file_number).cloned();
+                let word = command.as_ref().map(|c| c.word().to_owned());
+                match word.as_deref() {
+                    // The test answers these itself.
+                    Some("PING" | "OUT") => return,
+                    Some("IO") => {
+                        if let Some(level) = crate::message::level_line(&line.fields) {
+                            self.file_io.push(level);
+                        } else if line.word() == "OK" {
+                            let file_io = std::mem::take(&mut self.file_io);
+                            if file_io != self.last_io {
+                                self.fail(format!(
+                                    "IO answered {:?}, the file says {file_io:?}",
+                                    self.last_io
+                                ));
                             }
                         }
+                        return;
                     }
-                    player.info = info_before_hello(&player.device);
-                    player.held = false;
+                    _ => {}
                 }
-                // The host gets a working connection, whatever the
-                // transport; one connection at a time.
-                "connect" => player.connect(&config, timing),
-                "disconnect" => {
-                    let mut pipe = player.pipe.lock().unwrap();
-                    pipe.open = false;
-                    pipe.connection += 1;
-                }
-                "taken" => {
-                    let want: Vec<u32> = words[1..].iter().map(|w| w.parse().unwrap()).collect();
-                    player.wait(at, "events to be taken", |p| p.taken.len() >= want.len());
-                    thread::sleep(Duration::from_millis(50));
-                    player.pump(at);
-                    if player.taken != want {
-                        player.fail(at, format!("the host took {:?}", player.taken));
-                    }
-                }
-                "end" => {
-                    player.wait(at, "the host to give up the session", |p| {
-                        p.osrp
-                            .as_ref()
-                            .is_some_and(|osrp| osrp.controller.ended().is_some())
-                    });
-                    return;
-                }
-                _ => {}
-            },
-            Step::DeviceRaw(text) => {
-                let text = text.clone();
-                player.send_bytes(&text);
-            }
-            Step::Device(line) => {
-                let mut line = line.clone();
-                if line.kind == Kind::Response {
-                    let n = line.number.unwrap();
-                    if skipped.contains(&n) {
-                        i += 1;
-                        continue;
-                    }
-                    let Some(&id) = player.numbers.get(&n) else {
-                        player.fail(at, format!("R{n} answers no command of the host"));
-                    };
-                    line.number = Some(id);
-                    if words_of.get(&n).is_some_and(|word| word == "HELLO")
-                        && line.fields.first().is_some_and(|w| w == "OK")
-                    {
-                        player.info = info_after_hello(&line.fields[1..]);
-                        player.held = true;
-                        player.last_counting = player.clock;
-                    }
-                    if let Some(word) = words_of.get(&n)
-                        && matches!(word.as_str(), "CAPS" | "PINS")
-                    {
-                        let answers = player.queries.entry(word.clone()).or_default();
-                        if answers.last().is_some_and(word_is_final) {
-                            answers.clear();
-                        }
-                        answers.push(line.clone());
-                    }
-                }
+                let Some(&number) = self.numbers.get(&file_number) else {
+                    self.fail(format!("R{file_number} to a command the host did not send"));
+                };
+                line.number = Some(number);
                 for field in &mut line.fields {
-                    if let Some(sum) = field.strip_prefix("cfg=") {
-                        let sum = player.checksums.get(sum).cloned().unwrap_or(sum.to_owned());
-                        player.reported_cfg = sum.clone();
-                        *field = format!("cfg={sum}");
+                    if let Some(id) = field.strip_prefix("cfg=")
+                        && let Some(ours) = self.cfg_ids.get(id)
+                    {
+                        *field = format!("cfg={ours}");
                     }
                 }
-                player.send_line(&line);
+                match word.as_deref() {
+                    Some("HELLO") if line.word() == "OK" => {
+                        self.active = true;
+                        self.last_tick = self.elapsed;
+                        self.hello_last = field(&line.fields, "last").unwrap().parse().unwrap();
+                        self.shown = self.shown.max(self.hello_last);
+                    }
+                    Some("START") if line.word() == "OK" => {
+                        self.start_answered = true;
+                        self.expect_next = field(&line.fields, "first").unwrap().parse().unwrap();
+                    }
+                    _ => {}
+                }
             }
-            Step::Host(line) => match line.kind {
-                Kind::Ack => {
-                    let s = line.number.unwrap();
-                    player.wait(at, &format!("A{s}"), |p| p.acked >= s);
+            Kind::Event => {
+                let seq = line.number.unwrap();
+                self.shown = self.shown.max(seq);
+                self.sent_events = self.sent_events.max(seq);
+                self.io_since_event = false;
+                if line.word() == "IN" {
+                    let pin: u8 = line.fields[1].parse().unwrap();
+                    self.ins.insert(pin, parse_level(&line.fields[2]).unwrap());
                 }
-                Kind::Command if LEFT_TO_HOST.contains(&word(line)) => {
-                    skipped.push(line.number.unwrap());
+                if seq == self.expect_next {
+                    self.expect_next += 1;
+                } else if seq > self.expect_next && self.start_answered {
+                    self.gap_pending = true;
                 }
-                Kind::Command if is_cfg(line, "BEGIN") => {
-                    i = match_cfg(&mut player, steps, i);
-                    continue;
+            }
+            Kind::Tick => {
+                let last: u32 = line.fields[1].parse().unwrap();
+                self.shown = self.shown.max(last);
+                if self.start_answered && last >= self.expect_next {
+                    self.gap_pending = true;
                 }
-                Kind::Command => {
-                    player.expects_info = word(line) == "INFO";
-                    let got = player.next_from_host(at, &format!("[{}]", show(line)));
-                    player.expects_info = false;
-                    if got.kind != Kind::Command || got.fields != line.fields {
-                        player.fail(
-                            at,
-                            format!("expected [{}], the host sent [{}]", show(line), show(&got)),
-                        );
-                    }
-                    let n = line.number.unwrap();
-                    player.numbers.insert(n, got.number.unwrap());
-                    words_of.insert(n, word(line).to_owned());
-                }
-                _ => {
-                    let got = player.next_from_host(at, &format!("[{}]", show(line)));
-                    if got != *line {
-                        player.fail(
-                            at,
-                            format!("expected [{}], the host sent [{}]", show(line), show(&got)),
-                        );
-                    }
-                }
-            },
+            }
+            _ => unreachable!(),
         }
-        i += 1;
+        self.send_to_host(&line);
     }
-    // Nothing more may be asked of the device than the file says.
-    let settle = Instant::now() + Duration::from_millis(300);
-    while Instant::now() < settle {
-        player.pump(steps.last().map_or(0, |s| s.0));
-        thread::sleep(Duration::from_millis(5));
-    }
-    if let Some(line) = player.from_host.front() {
-        let at = steps.last().map_or(0, |s| s.0);
-        player.fail(at, format!("the host also sent [{}]", show(line)));
-    }
-}
 
-/// What `INFO` says before any `HELLO` since the device started: the
-/// identity of `@device`, `proto=1.0`, an empty name, `conn=0`, `safe=0`.
-fn info_before_hello(device: &[String]) -> Vec<String> {
-    let get = |key: &str| {
-        device
-            .iter()
-            .find(|f| f.starts_with(&format!("{key}=")))
-            .cloned()
-            .unwrap_or_else(|| format!("{key}="))
-    };
-    vec![
-        "proto=1.0".into(),
-        get("fw"),
-        get("board"),
-        get("uid"),
-        "name=".into(),
-        get("boot"),
-        "conn=0".into(),
-        // Every device is safe from power-up (section 4.6).
-        "safe=1".into(),
-    ]
-}
-
-/// What `INFO` says after a `HELLO` answered with `fields`: the same
-/// values, in the order of `INFO`.
-fn info_after_hello(fields: &[String]) -> Vec<String> {
-    [
-        "proto", "fw", "board", "uid", "name", "boot", "conn", "safe",
-    ]
-    .iter()
-    .map(|key| {
-        fields
-            .iter()
-            .find(|f| f.starts_with(&format!("{key}=")))
-            .cloned()
-            .unwrap_or_else(|| format!("{key}="))
-    })
-    .collect()
-}
-
-fn word_is_final(line: &Line) -> bool {
-    matches!(word(line), "OK" | "ERR")
-}
-
-fn show(line: &Line) -> String {
-    let mut text = line.encode();
-    if signed(&text) {
-        text.truncate(text.len() - 6);
-    }
-    text
-}
-
-/// Matches the configuration block that starts at `steps[start]` against
-/// the host's lines, in any order; the index after the block.
-fn match_cfg(player: &mut Player, steps: &[(usize, Step)], start: usize) -> usize {
-    let at = steps[start].0;
-    let mut wanted: Vec<Vec<String>> = Vec::new();
-    let mut end = start + 1;
-    let mut end_line = None;
-    let mut file_sum = None;
-    while end < steps.len() {
-        match &steps[end].1 {
-            Step::Host(line) if is_cfg(line, "END") => end_line = Some(line.clone()),
-            Step::Host(line) => wanted.push(line.fields.clone()),
-            Step::Device(line) if end_line.is_some() => {
-                file_sum = line
-                    .fields
-                    .iter()
-                    .find_map(|f| f.strip_prefix("cfg=").map(str::to_owned));
-                end += 1;
-                break;
+    fn host_line(&mut self, entries: &[Entry], index: usize, expected: &Line) -> usize {
+        let after_connect = self.frozen;
+        let limit = if after_connect {
+            Duration::from_secs(10)
+        } else {
+            Duration::from_secs(1)
+        };
+        if expected.kind == Kind::Ack {
+            let s = expected.number.unwrap();
+            self.run_until(&format!("A{s}"), limit, |player| player.acked >= s);
+            return index + 1;
+        }
+        let file_number = expected.number.unwrap();
+        self.file_commands.insert(file_number, expected.clone());
+        match expected.word() {
+            "PING" => return index + 1,
+            "IO" => {
+                self.run_until("IO", limit, |player| player.io_since_event);
+                return index + 1;
+            }
+            "OUT" => {
+                let config = self.config.clone().expect("OUT after CFG END");
+                let mut levels = BTreeMap::new();
+                for field in &expected.fields[1..] {
+                    let (pin, level) = field.split_once('=').unwrap();
+                    let pin: u8 = pin.parse().unwrap();
+                    let level = parse_level(level).unwrap();
+                    levels.insert(pin, level);
+                    if config.outputs.get(&pin).is_some_and(|o| o.off != level) {
+                        self.wanted.insert(pin, level);
+                    } else {
+                        self.wanted.remove(&pin);
+                    }
+                }
+                self.host.want(self.wanted.clone());
+                self.run_until(&expected.fields.join(" "), limit, |player| {
+                    levels
+                        .iter()
+                        .all(|(pin, level)| player.outs.get(pin) == Some(level))
+                });
+                return index + 1;
+            }
+            "SET" => {
+                let (key, value) = expected.fields[1].split_once('=').unwrap();
+                let command = crate::message::Command::Set {
+                    key: key.into(),
+                    value: value.into(),
+                };
+                self.host.request(command, None);
+                let now = self.now();
+                self.host.poll(now);
+                self.pump();
             }
             _ => {}
         }
-        end += 1;
-    }
-    let end_line = end_line.unwrap_or_else(|| player.fail(at, "a CFG BEGIN without CFG END"));
-    player.expects_cfg = true;
-    let begin = player.next_from_host(at, "CFG BEGIN");
-    if !is_cfg(&begin, "BEGIN") {
-        player.fail(
-            at,
-            format!("expected [CFG BEGIN], the host sent [{}]", show(&begin)),
-        );
-    }
-    player.answer(begin.number.unwrap(), vec!["OK".into()]);
-    let mut sent: Vec<Vec<String>> = Vec::new();
-    loop {
-        let line = player.next_from_host(at, "the configuration");
-        let id = line.number.unwrap_or(0);
-        if is_cfg(&line, "END") {
-            if line.fields != end_line.fields {
-                player.fail(at, format!("expected [{}] at the end", show(&end_line)));
-            }
-            if !wanted.is_empty() {
-                player.fail(at, format!("the host left out {wanted:?}"));
-            }
-            let sum = cfg_id(&sent).unwrap_or_else(|| player.fail(at, "unreadable CFG lines"));
-            if let Some(file_sum) = file_sum {
-                player.checksums.insert(file_sum, sum.clone());
-            }
-            player.reported_cfg = sum.clone();
-            player.answer(id, vec!["OK".into(), format!("cfg={sum}")]);
-            break;
+        if expected.fields.starts_with(&["CFG".into(), "BEGIN".into()]) {
+            return self.config_group(entries, index, limit);
         }
-        let Some(index) = wanted.iter().position(|w| *w == line.fields) else {
-            player.fail(
-                at,
-                format!("the host sent [{}], not in the file", show(&line)),
-            );
-        };
-        wanted.remove(index);
-        sent.push(line.fields[1..].to_vec());
-        player.answer(id, vec!["OK".into()]);
+        let line = self.take_command(expected, limit);
+        if line.fields != expected.fields {
+            self.fail(format!(
+                "the host sent {:?}, the file {:?}",
+                line.fields, expected.fields
+            ));
+        }
+        if after_connect {
+            if expected.word() != "HELLO" {
+                self.fail("no HELLO first after @connect");
+            }
+            self.frozen = false;
+        }
+        self.numbers.insert(file_number, line.number.unwrap());
+        index + 1
     }
-    player.expects_cfg = false;
-    end
+
+    /// From `CFG BEGIN` to `CFG END`: the lines between in any order.
+    fn config_group(&mut self, entries: &[Entry], index: usize, limit: Duration) -> usize {
+        // Each `>` line of the group with the `<` lines right after it.
+        let mut parts: Vec<(Line, Vec<Line>)> = Vec::new();
+        let mut end = index;
+        for entry in &entries[index..] {
+            match entry {
+                Entry::Host(line) => {
+                    if parts
+                        .last()
+                        .is_some_and(|(last, _)| last.fields.get(1).is_some_and(|w| w == "END"))
+                    {
+                        break;
+                    }
+                    parts.push((line.clone(), Vec::new()));
+                }
+                Entry::Device(line) => parts.last_mut().unwrap().1.push(line.clone()),
+                _ => break,
+            }
+            end += 1;
+        }
+        let mut open: Vec<usize> = (0..parts.len()).collect();
+        while !open.is_empty() {
+            let line = self.take_command(&parts[open[0]].0, limit);
+            let found = open.iter().position(|&i| {
+                let expected = &parts[i].0;
+                match (cfg_line(&expected.fields), cfg_line(&line.fields)) {
+                    (Some(a), Some(b)) => a == b,
+                    (None, None) => {
+                        expected.fields.get(1) == line.fields.get(1)
+                            && (expected.fields.get(1).is_some_and(|w| w == "BEGIN")
+                                || i == parts.len() - 1)
+                    }
+                    _ => false,
+                }
+            });
+            let Some(found) = found else {
+                self.fail(format!(
+                    "the host sent {:?} in the configuration",
+                    line.fields
+                ));
+            };
+            let part = open.remove(found);
+            let (expected, answers) = parts[part].clone();
+            let file_number = expected.number.unwrap();
+            self.file_commands.insert(file_number, expected.clone());
+            self.numbers.insert(file_number, line.number.unwrap());
+            if let (Some(file_id), Some(id)) =
+                (field(&expected.fields, "id"), field(&line.fields, "id"))
+            {
+                self.cfg_ids.insert(file_id.to_owned(), id.to_owned());
+            }
+            for answer in &answers {
+                self.device_line(answer);
+            }
+        }
+        end
+    }
+
+    fn directive(&mut self, name: &str, words: &[String]) -> bool {
+        let at = |text: &str| -> i128 { text.parse().unwrap() };
+        match name {
+            "at" | "edge" => {
+                let time = at(words.last().unwrap());
+                if self.connected_ever {
+                    self.run_to(time);
+                } else {
+                    self.offset = time - self.elapsed.as_micros() as i128;
+                }
+                self.not_before = time;
+            }
+            "restart" => {
+                self.host_gone(Link::Down);
+                self.offset = -(self.elapsed.as_micros() as i128);
+                self.shown = 0;
+                self.sent_events = 0;
+                self.config = None;
+                self.collecting = None;
+                self.outs.clear();
+                self.ins.clear();
+                self.own.clear();
+                self.not_before = 0;
+            }
+            "connect" => {
+                self.connected_ever = true;
+                self.reachable = true;
+                self.frozen = true;
+                self.queued.clear();
+            }
+            "disconnect" => self.host_gone(Link::Down),
+            "vanish" => self.host_gone(Link::Vanished),
+            "silence" => self.host_gone(Link::Silent),
+            "own" => {
+                let pin: u8 = words[0].parse().unwrap();
+                self.own.insert(pin, parse_level(&words[1]).unwrap());
+            }
+            "taken" => {
+                let expected: Vec<u32> = words.iter().map(|w| w.parse().unwrap()).collect();
+                if self.taken != expected {
+                    self.fail(format!("took in {:?}, not {expected:?}", self.taken));
+                }
+            }
+            "end" => {
+                for _ in 0..20 {
+                    self.step(STEP);
+                }
+                if !self.failed {
+                    self.fail("the host did not leave the device");
+                }
+            }
+            _ => {}
+        }
+        name != "end"
+    }
+
+    fn host_gone(&mut self, link: Link) {
+        self.reachable = false;
+        self.active = false;
+        if link == Link::Down {
+            if self.link != Link::Down {
+                let now = self.now();
+                self.host.disconnected(now);
+                self.pump();
+            }
+            self.link = Link::Down;
+        } else if self.link == Link::Up {
+            self.link = link;
+        }
+    }
+}
+
+fn play(path: &Path) -> Option<()> {
+    let text = fs::read_to_string(path).unwrap();
+    let entries = parse(&text);
+    let Some(Entry::Directive(name, words)) = entries.first() else {
+        panic!("{path:?} does not begin with @for");
+    };
+    assert_eq!(name, "for");
+    if !words.iter().any(|w| w == "host") {
+        return None;
+    }
+    let name = path.file_name().unwrap().to_string_lossy().into_owned();
+    let mut uid = None;
+    let mut caps = vec!["io".to_owned()];
+    let mut pins = Vec::new();
+    let mut settings = false;
+    for entry in &entries {
+        if let Entry::Directive(directive, words) = entry {
+            match directive.as_str() {
+                "device" => {
+                    for word in words {
+                        if let Some(value) = word.strip_prefix("uid=") {
+                            uid = Some(value.to_owned());
+                        }
+                        if let Some(value) = word.strip_prefix("update=") {
+                            let (max, _) = value.split_once('/').unwrap();
+                            caps.push(format!("update max={max}"));
+                        }
+                    }
+                }
+                "pin" => pins.push(format!("PIN {}", words.join(" "))),
+                "setting" => settings = true,
+                _ => {}
+            }
+        }
+    }
+    if settings {
+        caps.insert(1, "settings".into());
+    }
+    let configures = entries.iter().any(
+        |entry| matches!(entry, Entry::Host(line) if line.fields.first().is_some_and(|w| w == "CFG")),
+    );
+    let manage = !configures
+        && entries
+            .iter()
+            .any(|entry| matches!(entry, Entry::Host(line) if line.word() == "SETTINGS"));
+    let start = Instant::now();
+    let mode = if manage {
+        Mode::Manage
+    } else {
+        let setup = file_setup(&entries);
+        Mode::Race(Box::new(move |_| Ok(setup.clone())))
+    };
+    let host = Host::new(mode, uid.as_deref(), HostTiming::default(), start);
+    let mut player = Player {
+        name,
+        host,
+        start,
+        elapsed: Duration::ZERO,
+        offset: 0,
+        frozen: false,
+        connected_ever: false,
+        link: Link::Down,
+        reachable: false,
+        connection: 0,
+        caps,
+        pins,
+        last_number: None,
+        active: false,
+        last_tick: Duration::ZERO,
+        numbers: HashMap::new(),
+        file_commands: HashMap::new(),
+        queued: Vec::new(),
+        start_answered: false,
+        gap_pending: false,
+        expect_next: 1,
+        shown: 0,
+        sent_events: 0,
+        hello_last: 0,
+        own: BTreeMap::new(),
+        outs: BTreeMap::new(),
+        ins: BTreeMap::new(),
+        collecting: None,
+        config: None,
+        cfg_ids: HashMap::new(),
+        io_since_event: false,
+        last_io: Vec::new(),
+        file_io: Vec::new(),
+        wanted: BTreeMap::new(),
+        acked: 0,
+        taken: Vec::new(),
+        failed: false,
+        not_before: 0,
+        next_word: None,
+    };
+    let mut index = 0;
+    while index < entries.len() {
+        player.next_word =
+            Player::next_host_line(&entries, index).map(|line| line.word().to_owned());
+        match &entries[index] {
+            Entry::Host(line) => {
+                index = player.host_line(&entries, index, line);
+                continue;
+            }
+            Entry::Device(line) => player.device_line(line),
+            Entry::Raw(text) if matches!(player.link, Link::Up | Link::Silent) => {
+                if trace() {
+                    println!("[{}] <! {text}", player.name);
+                }
+                let now = player.now();
+                player.host.receive(now, text.as_bytes());
+                player.pump();
+            }
+            Entry::Raw(_) => {}
+            Entry::Directive(name, words) => {
+                if !player.directive(name, words) {
+                    break;
+                }
+            }
+        }
+        index += 1;
+    }
+    if !player.queued.is_empty() {
+        let lines: Vec<String> = player.queued.iter().map(|(l, ..)| l.encode()).collect();
+        player.fail(format!(
+            "the host sent what the file does not have: {lines:?}"
+        ));
+    }
+    Some(())
+}
+
+impl Player {
+    /// Answers `CAPS` or `PINS` as `@device` and `@pin` say.
+    fn answer_caps_pins(&mut self, number: u32, word: &str) {
+        let lines: Vec<String> = if word == "CAPS" {
+            self.caps.iter().map(|cap| format!("CAP {cap}")).collect()
+        } else {
+            self.pins.clone()
+        };
+        for text in lines {
+            let words = text.split(' ').map(str::to_owned).collect();
+            self.answer(number, words);
+        }
+        self.answer(number, vec!["OK".into()]);
+    }
 }
 
 #[test]
-fn every_session_vector_for_hosts_plays_as_written() {
+fn every_host_vector_plays() {
+    let mut played = HashSet::new();
     let mut files: Vec<PathBuf> = fs::read_dir(folder())
-        .expect("the OSRP submodule is checked out")
+        .unwrap()
         .map(|entry| entry.unwrap().path())
         .filter(|path| path.extension().is_some_and(|e| e == "txt"))
         .collect();
     files.sort();
-    assert!(!files.is_empty());
-    let mut played = 0;
     for path in files {
-        let (ends, steps) = read_file(&path);
-        if !ends.iter().any(|end| end == "host") {
-            continue;
+        if play(&path).is_some() {
+            played.insert(path.file_name().unwrap().to_string_lossy().into_owned());
         }
-        play(&path, &steps);
-        played += 1;
     }
-    assert!(played > 0);
+    for name in [
+        "afresh.txt",
+        "break.txt",
+        "buffer.txt",
+        "crossing.txt",
+        "echo.txt",
+        "example.txt",
+        "gap.txt",
+        "lost-response.txt",
+        "settings-host.txt",
+        "setup.txt",
+        "silence.txt",
+        "stateless.txt",
+        "unknown.txt",
+        "wrong-device.txt",
+    ] {
+        assert!(played.contains(name), "{name} was not played");
+    }
 }

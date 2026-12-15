@@ -5,18 +5,16 @@ import {
   chosen,
   formValue,
   groupSettings,
-  isKey,
   lockedBecause,
   sortFoundDevices,
   refreshForm,
   showsFirmware,
-  showsKeys,
+  updatesHere,
   versionFromFileName,
   stillCleared,
   toggled,
   valueProblem,
   deviceNameProblem,
-  keyState,
 } from './controllerPage';
 
 function setting(fields: Partial<ControllerSetting>): ControllerSetting {
@@ -31,7 +29,6 @@ function setting(fields: Partial<ControllerSetting>): ControllerSetting {
     values: [],
     value: '0',
     empty: null,
-    auth: false,
     restart: false,
     pending: false,
     group: null,
@@ -47,7 +44,6 @@ const radios = setting({
   type_name: 'set',
   values: ['wifi', 'ble'],
   value: 'wifi,ble',
-  auth: true,
   group: 'Radio',
 });
 const password = setting({
@@ -89,25 +85,15 @@ describe('groupSettings', () => {
 });
 
 describe('lockedBecause', () => {
-  const free = {
-    mayChange: true,
-    transport: 'serial',
-    keyStored: false,
-  };
-
-  it('lets protected settings change only with a kept key', () => {
-    expect(lockedBecause(radios, free)).toBe('no_key');
-    expect(lockedBecause(radios, { ...free, keyStored: true })).toBeNull();
-  });
+  const free = { mayChange: true };
 
   it('locks types it does not know', () => {
     expect(lockedBecause(setting({ type: 'unknown', type_name: 'rgb' }), free)).toBe('unknown');
   });
 
-  it('sends secrets only over a serial link or Bluetooth LE', () => {
+  it('sends secrets over any link', () => {
     expect(lockedBecause(password, free)).toBeNull();
-    expect(lockedBecause(password, { ...free, transport: 'ble' })).toBeNull();
-    expect(lockedBecause(password, { ...free, transport: 'tcp' })).toBe('insecure');
+    expect(lockedBecause(radios, free)).toBeNull();
   });
 
   it('changes nothing during a run', () => {
@@ -184,34 +170,29 @@ describe('refreshForm', () => {
   });
 });
 
-describe('keys and firmware', () => {
+describe('firmware', () => {
   const device = {
     update_max: null,
-    bootloader: false,
+    transport: 'serial',
     settings: [brightness],
-  } as unknown as Parameters<typeof showsKeys>[0];
+  } as unknown as Parameters<typeof showsFirmware>[0];
 
-  it('shows keys and firmware only for what the device reports', () => {
-    expect(showsKeys(device)).toBe(false);
+  it('shows the firmware only for a device that can be updated', () => {
     expect(showsFirmware(device)).toBe(false);
-    expect(showsKeys({ ...device, settings: [radios] })).toBe(true);
-    expect(showsFirmware({ ...device, settings: [radios] })).toBe(false);
-    expect(showsKeys({ ...device, update_max: 4096 })).toBe(true);
     expect(showsFirmware({ ...device, update_max: 4096 })).toBe(true);
-    expect(showsFirmware({ ...device, bootloader: true })).toBe(true);
+  });
+
+  it('updates only over a serial link', () => {
+    expect(updatesHere({ ...device, update_max: 4096 })).toBe(true);
+    expect(updatesHere({ ...device, update_max: 4096, transport: 'tcp' })).toBe(false);
+    expect(updatesHere({ ...device, update_max: 4096, transport: 'ble' })).toBe(false);
+    expect(updatesHere(device)).toBe(false);
   });
 
   it('reads a version from a file name', () => {
     expect(versionFromFileName('osc-esp32s3-0.3.1.bin')).toBe('0.3.1');
     expect(versionFromFileName('firmware-1.2.bin')).toBe('1.2');
     expect(versionFromFileName('firmware.bin')).toBeNull();
-  });
-
-  it('takes keys of 64 hex digits', () => {
-    expect(isKey('ab'.repeat(32))).toBe(true);
-    expect(isKey('AB'.repeat(32))).toBe(true);
-    expect(isKey('ab'.repeat(31))).toBe(false);
-    expect(isKey('zz'.repeat(32))).toBe(false);
   });
 });
 
@@ -227,8 +208,6 @@ describe('devices found', () => {
     board: null,
     firmware: null,
     proto: null,
-    held: null,
-    safe: null,
     profile: false,
     managed: false,
     profile_device: null,
@@ -271,22 +250,5 @@ describe('deviceNameProblem', () => {
 
   it('judges the name as sent, without outer spaces', () => {
     expect(deviceNameProblem(`  ${'x'.repeat(32)}  `)).toBeNull();
-  });
-});
-
-describe('keyState', () => {
-  const state = (key_stored: boolean, key_on_device: boolean | null) =>
-    keyState({ key_stored, key_on_device });
-
-  it('says what the device and the service each have', () => {
-    expect(state(true, true)).toBe('both');
-    expect(state(false, true)).toBe('device_only');
-    expect(state(true, false)).toBe('stored_only');
-    expect(state(false, false)).toBe('none');
-  });
-
-  it('says only what the service keeps while the device is not asked', () => {
-    expect(state(true, null)).toBe('stored');
-    expect(state(false, null)).toBe('not_stored');
   });
 });

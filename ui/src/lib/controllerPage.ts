@@ -26,13 +26,8 @@ export function groupSettings(settings: ControllerSetting[]): SettingGroup[] {
 
 /** Why a setting cannot be changed here, if it cannot. */
 export type Locked =
-  /** The device protects it with its key, and SlotPilot keeps none of the
-   * device yet. */
-  | 'no_key'
   /** A type SlotPilot does not know: shown as text. */
   | 'unknown'
-  /** A secret, and the device is reached over the network (TCP). */
-  | 'insecure'
   /** A run is under way or the start lights count down. */
   | 'run';
 
@@ -40,16 +35,9 @@ export type Locked =
  * administrators see the page at all. */
 export function lockedBecause(
   setting: ControllerSetting,
-  context: {
-    mayChange: boolean;
-    transport: string | null;
-    keyStored: boolean;
-  },
+  context: { mayChange: boolean },
 ): Locked | null {
-  if (setting.auth && !context.keyStored) return 'no_key';
   if (setting.type === 'unknown') return 'unknown';
-  if (setting.type === 'secret' && context.transport !== 'serial' && context.transport !== 'ble')
-    return 'insecure';
   if (!context.mayChange) return 'run';
   return null;
 }
@@ -152,30 +140,21 @@ export function stillCleared(settings: ControllerSetting[], cleared: readonly st
   );
 }
 
-/** Whether the page shows the device's key: it has something a key
- * protects (an update, the bootloader, a protected setting). */
-export function showsKeys(device: ControllerDevice): boolean {
-  return (
-    device.update_max !== null ||
-    device.bootloader ||
-    device.settings.some((setting) => setting.auth)
-  );
+/** Whether the page shows the firmware part: the device can be updated
+ * (over USB only, which the part says while it is reached otherwise). */
+export function showsFirmware(device: ControllerDevice): boolean {
+  return device.update_max !== null;
 }
 
-/** Whether the page shows the firmware part: the device can be updated
- * over the connection or restarted into its bootloader. */
-export function showsFirmware(device: ControllerDevice): boolean {
-  return device.update_max !== null || device.bootloader;
+/** Whether the firmware can be updated as the device is reached now: over
+ * its serial link only. */
+export function updatesHere(device: ControllerDevice): boolean {
+  return device.update_max !== null && device.transport === 'serial';
 }
 
 /** A version in a file's name, e.g. `osc-esp32s3-0.3.1.bin` → `0.3.1`. */
 export function versionFromFileName(name: string): string | null {
   return /\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.]+)?/.exec(name.replace(/\.bin$/i, ''))?.[0] ?? null;
-}
-
-/** Whether a key typed is one: 64 hex digits. */
-export function isKey(text: string): boolean {
-  return /^[0-9a-fA-F]{64}$/.test(text.trim());
 }
 
 /** How a device found is named: its name, else its uid, else its link. */
@@ -206,21 +185,4 @@ export function deviceNameProblem(name: string): 'too_long' | 'bad_chars' | null
   if (/["\\\u0000-\u001f\u007f-\u009f]/.test(trimmed)) return 'bad_chars';
   if (new TextEncoder().encode(trimmed).length > MAX_DEVICE_NAME_BYTES) return 'too_long';
   return null;
-}
-
-/** What the page says about the key: what the device has (as it says when
- * asked) beside what the service keeps; only the latter while the device
- * is not asked or offers no proofs. */
-export function keyState(
-  device: Pick<ControllerDevice, 'key_stored' | 'key_on_device'>,
-): 'both' | 'device_only' | 'stored_only' | 'none' | 'stored' | 'not_stored' {
-  const stored = device.key_stored;
-  switch (device.key_on_device) {
-    case true:
-      return stored ? 'both' : 'device_only';
-    case false:
-      return stored ? 'stored_only' : 'none';
-    default:
-      return stored ? 'stored' : 'not_stored';
-  }
 }

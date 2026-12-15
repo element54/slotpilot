@@ -3,16 +3,16 @@
 //! listed only by what they give away without a connection (the USB
 //! serial ports and their USB descriptors, the network's mDNS
 //! announcements, the scan responses of the last Bluetooth LE search a
-//! page started), never connected to for the list; and one session at a
-//! time to manage one of them (settings, key, firmware), opened only when
-//! a page opens the device, only in setup, without the race's wiring, and
-//! closed once the page stops using it or a run begins.
+//! page started), never connected to for the list; and one connection at
+//! a time to manage one of them (settings, name, restart), opened only
+//! when a page opens the device, only in setup, without the race's wiring,
+//! and closed once the page stops using it or a run begins.
 
 use std::sync::{Arc, Mutex, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use slotpilot_cc_osrp::{self as osrp, Info, OpenError, OsrpController, Transport};
+use slotpilot_cc_osrp::{self as osrp, OpenError, OsrpController, Transport};
 use slotpilot_cc_wiring::serial::{self, PortName};
 use slotpilot_core::{LockExt, device_id::normalize_uid};
 use slotpilot_store::OsrpTarget;
@@ -25,9 +25,6 @@ use crate::osrp_ble::BleDeviceDto;
 const IDLE: Duration = Duration::from_secs(60);
 #[cfg(test)]
 const IDLE: Duration = Duration::from_secs(2);
-/// How long a device may take to answer `INFO` when it is asked before a
-/// session with it is opened.
-const INFO_WAIT: Duration = Duration::from_millis(1_500);
 
 /// A device found or named, by how it is reached: `serial:<port>`,
 /// `tcp:<uid>`, `tcp:<host>:<port>` (an IPv6 address in brackets) or
@@ -93,7 +90,7 @@ pub struct Announced {
 
 /// How devices are found and reached: the hardware, or fakes in tests.
 /// Listing (`ports`, `announced`, `nearby`) connects to no device; only
-/// `info` and `manage` do, when a page opens one.
+/// `manage` does, when a page opens one.
 pub trait Reach: Send + Sync {
     /// The USB serial ports, with their USB descriptors; never opened.
     fn ports(&self) -> Vec<PortName>;
@@ -101,16 +98,13 @@ pub trait Reach: Send + Sync {
     fn announced(&self) -> Vec<Announced>;
     /// What the last search over Bluetooth LE found.
     fn nearby(&self) -> Vec<BleDeviceDto>;
-    /// Asks the device `INFO`, which disturbs no race, and nothing else.
-    fn info(&self, target: &DeviceTarget) -> Result<Info, OpenError>;
-    /// Opens a session to manage the device (`osrp::manage`), going on
-    /// with `session` first if given (one of this service's lost without
-    /// `BYE`); never with one another host holds (`OpenError::Held`). The
-    /// network address connected to, if any.
+    /// Opens a connection to manage the device (`osrp::manage`), which
+    /// opens it again after a break within `timing`. The network address
+    /// connected to, if any.
     fn manage(
         &self,
         target: &DeviceTarget,
-        session: Option<&osrp::PriorSession>,
+        timing: osrp::Timing,
     ) -> Result<(osrp::Osrp, Option<String>), OpenError>;
 }
 
@@ -157,54 +151,51 @@ impl Reach for HardwareReach {
         self.bluetooth.search().devices
     }
 
-    fn info(&self, target: &DeviceTarget) -> Result<Info, OpenError> {
-        match target {
-            DeviceTarget::Serial(port) => {
-                osrp::identify(osrp::open_port(port)?, INFO_WAIT).map(|(info, _)| info)
-            }
-            DeviceTarget::Tcp(network) => {
-                let connected = self.network.connect(network)?;
-                osrp::identify(connected.stream, INFO_WAIT).map(|(info, _)| info)
-            }
-            DeviceTarget::Ble(uid) => {
-                let stream = self.bluetooth.connect(uid, osrp::Search::Everywhere)?;
-                osrp::identify(stream, INFO_WAIT).map(|(info, _)| info)
-            }
-        }
-    }
-
     fn manage(
         &self,
         target: &DeviceTarget,
-        session: Option<&osrp::PriorSession>,
+        timing: osrp::Timing,
     ) -> Result<(osrp::Osrp, Option<String>), OpenError> {
-        let timing = osrp::Timing::default();
-        let (device, address) = match target {
-            DeviceTarget::Serial(port) => {
-                let port = osrp::open_port(port)?;
-                (osrp::manage(port, timing, None, session)?, None)
+        let transport = target.transport();
+        match target {
+            DeviceTarget::Serial(path) => {
+                let again = path.clone();
+                let options = osrp::Options::new(timing)
+                    .over(transport)
+                    .reopening(Box::new(move || osrp::open_port(&again)));
+                Ok((osrp::manage(osrp::open_port(path)?, options)?, None))
             }
-            DeviceTarget::Tcp(network) => {
-                let connected = self.network.connect(network)?;
+            DeviceTarget::Tcp(at) => {
+                let connected = self.network.connect(at)?;
                 let address = connected.address();
-                let uid = connected.uid.clone();
-                let device = osrp::manage(connected.stream, timing, uid.as_deref(), session)?;
-                (device, address)
+                let (network, again) = (self.network.clone(), at.clone());
+                let options = osrp::Options::new(timing)
+                    .over(transport)
+                    .expecting(connected.uid.as_deref())
+                    .reopening(Box::new(move || {
+                        network.connect(&again).map(|connected| connected.stream)
+                    }));
+                Ok((osrp::manage(connected.stream, options)?, address))
             }
             DeviceTarget::Ble(uid) => {
                 let stream = self.bluetooth.connect(uid, osrp::Search::Everywhere)?;
-                (osrp::manage(stream, timing, Some(uid), session)?, None)
+                let (bluetooth, again) = (self.bluetooth.clone(), uid.clone());
+                let options = osrp::Options::new(timing)
+                    .over(transport)
+                    .expecting(Some(uid))
+                    .reopening(Box::new(move || {
+                        bluetooth.connect(&again, osrp::Search::Remembered)
+                    }));
+                Ok((osrp::manage(stream, options)?, None))
             }
-        };
-        device.controller.set_transport(target.transport());
-        Ok((device, address))
+        }
     }
 }
 
 /// Asks whether something holds now.
 pub type Check = Arc<dyn Fn() -> bool + Send + Sync>;
 
-/// The session to manage a device found, one at a time.
+/// The connection to manage a device found, one at a time.
 #[derive(Clone)]
 pub struct FoundDevices {
     inner: Arc<Inner>,
@@ -218,9 +209,6 @@ struct Inner {
     /// Whether the session must stay open whatever else: a firmware
     /// update of the device runs.
     busy: Mutex<Check>,
-    /// A session whose connection broke without `BYE`: the device keeps
-    /// it for 60 s, so the next session with that device goes on with it.
-    lost: Mutex<Option<(DeviceTarget, osrp::PriorSession)>>,
 }
 
 struct Session {
@@ -247,7 +235,6 @@ impl FoundDevices {
             session: Mutex::new(None),
             allowed: Mutex::new(Arc::new(|| true)),
             busy: Mutex::new(Arc::new(|| false)),
-            lost: Mutex::new(None),
         });
         let weak = Arc::downgrade(&inner);
         let _ = thread::Builder::new()
@@ -261,10 +248,6 @@ impl FoundDevices {
     pub fn set_rules(&self, allowed: Check, busy: Check) {
         *self.inner.allowed.lock_or_recover() = allowed;
         *self.inner.busy.lock_or_recover() = busy;
-    }
-
-    pub fn reach(&self) -> &dyn Reach {
-        self.inner.reach.as_ref()
     }
 
     /// The device managed now, if its session is open.
@@ -284,7 +267,7 @@ impl FoundDevices {
     }
 
     /// The session with `target`: the one open, or a new one (which ends
-    /// any other with `BYE`, so that device is free at once).
+    /// any other).
     pub fn open(&self, target: &DeviceTarget) -> Result<Managed, OpenError> {
         let mut session = self.inner.session.lock_or_recover();
         if let Some(open) = session.as_mut()
@@ -299,29 +282,12 @@ impl FoundDevices {
             });
         }
         if let Some(old) = session.take() {
-            end(&self.inner, old);
+            end(old);
         }
-        let lost = self
-            .inner
-            .lost
-            .lock_or_recover()
-            .clone()
-            .filter(|(lost, _)| lost == target)
-            .map(|(_, id)| id);
-        let (device, address) = match self.inner.reach.manage(target, lost.as_ref()) {
-            Ok(opened) => opened,
-            // Resumed, then cut short: the session goes on under its new
-            // id, to go on with next time.
-            Err(OpenError::Unfinished { session, error }) => {
-                *self.inner.lost.lock_or_recover() = Some((target.clone(), session));
-                return Err(*error);
-            }
-            Err(error) => return Err(error),
-        };
-        *self.inner.lost.lock_or_recover() = None;
+        let (device, address) = self.inner.reach.manage(target, osrp::Timing::default())?;
         let hello = device.controller.hello();
         tracing::info!(
-            "OSRP device {} ({}) on {}: a session to manage it",
+            "OSRP device {} ({}) on {}: connected to manage it",
             hello.uid,
             hello.board,
             target.link()
@@ -338,6 +304,17 @@ impl FoundDevices {
             used: Instant::now(),
         });
         Ok(managed)
+    }
+
+    /// Ends the session with `target`, if one is open, e.g. before a
+    /// firmware update opens a connection of its own.
+    pub fn close(&self, target: &DeviceTarget) {
+        let mut session = self.inner.session.lock_or_recover();
+        if session.as_ref().is_some_and(|open| open.target == *target)
+            && let Some(old) = session.take()
+        {
+            end(old);
+        }
     }
 }
 
@@ -358,26 +335,15 @@ fn reap(inner: &Weak<Inner>) {
         });
         if over && let Some(session) = session.take() {
             tracing::debug!("the session with {} ends", session.target.link());
-            end(&inner, session);
+            end(session);
         }
     }
 }
 
-/// Ends `session` with `BYE`, so the device is free at once; one whose
-/// connection broke without it is remembered, to go on with.
-fn end(inner: &Inner, session: Session) {
-    let controller = &session.device.controller;
-    if controller.ended().is_some() {
-        if let Some(id) = controller.session() {
-            let prior = osrp::PriorSession {
-                uid: controller.hello().uid,
-                session: id,
-            };
-            *inner.lost.lock_or_recover() = Some((session.target.clone(), prior));
-        }
-    } else {
-        controller.close();
-    }
+/// Ends `session`: with `BYE` if the device has no configuration, never
+/// over one in force (`OsrpController::close`).
+fn end(session: Session) {
+    session.device.controller.close();
 }
 
 #[cfg(test)]
@@ -466,20 +432,19 @@ pub(crate) mod tests {
             self.nearby.lock_or_recover().clone()
         }
 
-        fn info(&self, target: &DeviceTarget) -> Result<Info, OpenError> {
-            let stream = FakeDevice::connect(&self.find(target)?).map_err(OpenError::Connect)?;
-            osrp::identify(stream, Duration::from_secs(1)).map(|(info, _)| info)
-        }
-
         fn manage(
             &self,
             target: &DeviceTarget,
-            session: Option<&osrp::PriorSession>,
+            timing: osrp::Timing,
         ) -> Result<(osrp::Osrp, Option<String>), OpenError> {
-            let stream = FakeDevice::connect(&self.find(target)?).map_err(OpenError::Connect)?;
-            let device = osrp::manage(stream, osrp::Timing::default(), None, session)?;
-            device.controller.set_transport(target.transport());
-            Ok((device, None))
+            let fake = self.find(target)?;
+            let stream = FakeDevice::connect(&fake).map_err(OpenError::Connect)?;
+            let options = osrp::Options::new(timing)
+                .over(target.transport())
+                .reopening(Box::new(move || {
+                    FakeDevice::connect(&fake).map_err(OpenError::Connect)
+                }));
+            Ok((osrp::manage(stream, options)?, None))
         }
     }
 
@@ -491,11 +456,18 @@ pub(crate) mod tests {
             state.uid = uid.into();
             state.caps.push("settings".into());
             state.settings = vec![
-                slotpilot_cc_osrp::line::Line::parse(
-                    r#"R1 SETTING brightness int min=0 max=100 step=10 value=60 label="LED brightness""#,
-                )
-                .unwrap()
-                .fields,
+                [
+                    "brightness",
+                    "int",
+                    "min=0",
+                    "max=100",
+                    "step=10",
+                    "value=60",
+                ]
+                .map(str::to_owned)
+                .into_iter()
+                .chain(["label=LED brightness".to_owned()])
+                .collect(),
             ];
         }
         fake
@@ -584,38 +556,21 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_session_whose_connection_broke_goes_on_rather_than_being_held() {
+    fn a_device_with_a_configuration_in_force_is_left_without_bye() {
         let reach = FakeReach::default();
         let fake = fake_device("5BA2");
+        fake.lock().unwrap().cfg = Some("other".into());
         reach
             .ports
             .lock_or_recover()
             .insert("COM7".into(), fake.clone());
         let found_devices = FoundDevices::new(Arc::new(reach));
         let target = DeviceTarget::Serial("COM7".into());
-        let first = found_devices.open(&target).unwrap();
-        let id = first.controller.session().unwrap();
-        // The cable is pulled: no BYE, the device keeps the session.
-        fake.lock().unwrap().cut();
-        let until = Instant::now() + Duration::from_secs(10);
-        while found_devices.current().is_some() {
-            assert!(Instant::now() < until, "still open");
-            thread::sleep(Duration::from_millis(10));
-        }
-        // The resume is accepted, then the device falls silent: the new
-        // id is kept for the next try.
-        fake.lock().unwrap().mute.push("CAPS".into());
-        assert!(found_devices.open(&target).is_err());
-        let newer = fake.lock().unwrap().session.clone().unwrap();
-        assert_ne!(newer, id);
-        fake.lock().unwrap().mute.clear();
-        let again = found_devices.open(&target).unwrap();
-        assert!(again.controller.session().is_some());
+        found_devices.open(&target).unwrap();
+        found_devices.close(&target);
+        assert!(found_devices.current().is_none());
         let fake = fake.lock().unwrap();
-        for resumed in [&id, &newer] {
-            let line = format!("HELLO 1 resume={resumed}");
-            assert_eq!(fake.received_starting(&line).len(), 1, "{line}");
-        }
         assert!(fake.received_starting("BYE").is_empty());
+        assert_eq!(fake.cfg.as_deref(), Some("other"));
     }
 }

@@ -25,14 +25,7 @@
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { LED_BAUDS, ledSize, pictureMs, wledBaud } from './lib/ledLight';
   import { isOsrp } from './lib/osrp';
-  import {
-    MAX_DEVICES,
-    OSRP_WATCHDOG_MAX_S,
-    OSRP_WATCHDOG_MIN_S,
-    OSRP_WATCHDOG_S,
-    type DeviceForm,
-    type TrackForm,
-  } from './lib/profiles';
+  import { MAX_DEVICES, type DeviceForm, type TrackForm } from './lib/profiles';
   import Plug from '@lucide/svelte/icons/plug';
   import Plus from '@lucide/svelte/icons/plus';
   import Settings from '@lucide/svelte/icons/settings';
@@ -125,10 +118,6 @@
     track = added.form;
     chosen = added.id;
     addName = '';
-  }
-
-  function numberOf(input: HTMLInputElement): number | null {
-    return Number.isNaN(input.valueAsNumber) ? null : input.valueAsNumber;
   }
 </script>
 
@@ -284,19 +273,6 @@
       <p class="hint">{t('profiles.leds.setup_hint')}</p>
     {/if}
     {#if isOsrp(shown.kind)}
-      <label class="narrow">
-        <span>{t('profiles.watchdog')}</span>
-        <input
-          type="number"
-          min={OSRP_WATCHDOG_MIN_S}
-          max={OSRP_WATCHDOG_MAX_S}
-          step="0.1"
-          placeholder={String(OSRP_WATCHDOG_S)}
-          value={shown.watchdogS ?? ''}
-          oninput={(e) => (track.devices[shownIndex].watchdogS = numberOf(e.currentTarget))}
-        />
-      </label>
-      <p class="hint">{t('profiles.watchdog_hint')}</p>
       {#if shownKnown}
         <p class="hint">
           {t('profiles.pins_known', {

@@ -15,7 +15,6 @@ function setting(fields: Partial<ControllerSetting>): ControllerSetting {
     values: [],
     value: '50',
     empty: null,
-    auth: false,
     restart: false,
     pending: false,
     group: null,

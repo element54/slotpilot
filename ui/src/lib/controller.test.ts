@@ -28,6 +28,7 @@ const legacy: DeviceStatus = {
   clock: 'main',
   timing_inputs: true,
   accuracy_ms: null,
+  found_config: null,
 };
 
 describe('mainDevice', () => {

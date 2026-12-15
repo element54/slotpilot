@@ -5483,6 +5483,7 @@ mod tests {
                 state: crate::protocol::DeviceState::Connected,
                 error: None,
                 detail: None,
+                found_config: None,
             };
             let speech = SpeechDto {
                 output: slotpilot_store::SpeechOutput::Auto,
@@ -10952,7 +10953,6 @@ mod tests {
                 "Relay board",
                 slotpilot_store::ControllerChoice::OsrpSerial {
                     port: "/dev/ttyUSB1".into(),
-                    watchdog_ms: 2_000,
                 },
             )
         });
@@ -12041,7 +12041,6 @@ mod tests {
             "Sector board",
             slotpilot_store::ControllerChoice::OsrpSerial {
                 port: "/dev/ttyUSB1".into(),
-                watchdog_ms: 2_000,
             },
         ));
         let mut setup = Setup::with(vec![track], vec![race_profile("r", RaceMode::Laps(10))]);

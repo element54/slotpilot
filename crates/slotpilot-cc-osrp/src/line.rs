@@ -1,5 +1,5 @@
 //! OSRP lines: reading and writing one line, with its checksum, without
-//! knowing what it means.
+//! knowing what it means (section 2 of the specification).
 
 use std::fmt;
 
@@ -15,14 +15,10 @@ pub enum Kind {
     Response,
     /// `E<s>`: an event of the device with sequence number `s`.
     Event,
-    /// `A<s>`: the host has every event up to `s`.
+    /// `A<s>`: the host took in every event up to `s`.
     Ack,
-    /// `N<s>`: the host asks for the events from `s` on again.
-    Nack,
-    /// `T`: the device clock now.
+    /// `T <time> <last>`: the device clock now and its last event.
     Tick,
-    /// `L`: a log line of the device.
-    Log,
 }
 
 impl Kind {
@@ -32,9 +28,7 @@ impl Kind {
             Kind::Response => 'R',
             Kind::Event => 'E',
             Kind::Ack => 'A',
-            Kind::Nack => 'N',
             Kind::Tick => 'T',
-            Kind::Log => 'L',
         }
     }
 
@@ -44,26 +38,29 @@ impl Kind {
             'R' => Kind::Response,
             'E' => Kind::Event,
             'A' => Kind::Ack,
-            'N' => Kind::Nack,
             'T' => Kind::Tick,
-            'L' => Kind::Log,
             _ => return None,
         })
     }
 
-    /// The highest number a line of this kind may carry, or `None` for a
+    /// The highest number a line of this kind carries, or `None` for a
     /// kind without one.
     fn max_number(self) -> Option<u32> {
         match self {
             Kind::Command | Kind::Response => Some(u32::from(u16::MAX)),
-            Kind::Event | Kind::Ack | Kind::Nack => Some(u32::MAX),
-            Kind::Tick | Kind::Log => None,
+            Kind::Event | Kind::Ack => Some(u32::MAX),
+            Kind::Tick => None,
         }
+    }
+
+    /// Whether a device sends lines of this kind (else a host does).
+    pub fn from_device(self) -> bool {
+        matches!(self, Kind::Response | Kind::Event | Kind::Tick)
     }
 }
 
 /// One line: its kind, its number if the kind has one, and its fields
-/// after the first, quoted strings already unquoted.
+/// after the first, quoted strings already read as their content.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
     pub kind: Kind,
@@ -71,43 +68,43 @@ pub struct Line {
     pub fields: Vec<String>,
 }
 
-/// Why a line was refused.
+/// Why a line is not valid; it is dropped, whatever the fault.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LineError {
-    /// The checksum does not match.
+    /// More than [`MAX_LINE`] bytes without the line end.
+    TooLong,
+    /// No checksum, a wrong one, or one not of four upper-case hex
+    /// digits; also an empty line.
     BadCrc,
-    Empty,
     /// The first letter is no kind.
     BadKind,
-    /// A number is missing, zero or too large, or given where none belongs.
+    /// A number is missing, zero, has a leading zero or is too large, or
+    /// is given where none belongs.
     BadNumber,
     /// A command, response or event without a word.
     NoWord,
-    /// An empty field, a `*` outside quotes, a control character, or
-    /// fields after an acknowledgement.
+    /// An empty field, a `*` or a byte that is not printable ASCII
+    /// outside quotes, or an argument after `A`.
     BadField,
-    /// A quoted string that is not closed, or wrongly placed or escaped.
+    /// A quoted string that is not closed, wrongly placed or escaped, or
+    /// holds a control byte.
     BadQuote,
-    /// More than [`MAX_LINE`] bytes.
-    TooLong,
-    /// A line from the device without a checksum, which a host drops
-    /// (section 2); [`Line::parse`] itself takes such lines.
-    Unsigned,
+    /// A tick without its time and last event as two numbers.
+    BadTick,
 }
 
 impl LineError {
     /// The name the test vectors use.
     pub fn code(self) -> &'static str {
         match self {
+            LineError::TooLong => "too_long",
             LineError::BadCrc => "bad_crc",
-            LineError::Empty => "empty",
             LineError::BadKind => "bad_kind",
             LineError::BadNumber => "bad_number",
             LineError::NoWord => "no_word",
             LineError::BadField => "bad_field",
             LineError::BadQuote => "bad_quote",
-            LineError::TooLong => "too_long",
-            LineError::Unsigned => "unsigned",
+            LineError::BadTick => "bad_tick",
         }
     }
 }
@@ -137,6 +134,14 @@ pub fn crc16(bytes: &[u8]) -> u16 {
     crc
 }
 
+/// A decimal number as OSRP writes them: digits only, no leading zero.
+pub fn number<T: std::str::FromStr>(text: &str) -> Option<T> {
+    let plain = !text.is_empty()
+        && text.bytes().all(|b| b.is_ascii_digit())
+        && (text == "0" || !text.starts_with('0'));
+    plain.then(|| text.parse().ok()).flatten()
+}
+
 impl Line {
     /// A line of `kind` with `number` and `fields`.
     pub fn new(kind: Kind, number: Option<u32>, fields: Vec<String>) -> Line {
@@ -147,21 +152,28 @@ impl Line {
         }
     }
 
-    /// Reads one line, given without its line end.
+    /// Reads one line, given without its `\n`; a `\r` before it is
+    /// ignored.
     pub fn parse(text: &str) -> Result<Line, LineError> {
-        Line::parse_signed(text).map(|(line, _)| line)
+        Line::parse_bytes(text.as_bytes())
     }
 
-    /// Reads one line, given without its line end, and says whether it
-    /// carried a checksum (a right one: a wrong one is an error).
-    pub fn parse_signed(text: &str) -> Result<(Line, bool), LineError> {
-        if text.len() > MAX_LINE {
+    /// As [`parse`](Self::parse), from the bytes as they came.
+    pub fn parse_bytes(bytes: &[u8]) -> Result<Line, LineError> {
+        let bytes = bytes.strip_suffix(b"\r").unwrap_or(bytes);
+        if bytes.len() > MAX_LINE {
             return Err(LineError::TooLong);
         }
-        if text.is_empty() {
-            return Err(LineError::Empty);
-        }
-        let (content, signed) = strip_checksum(text)?;
+        let content = strip_checksum(bytes)?;
+        // Outside quotes only printable ASCII: bytes of UTF-8 are only
+        // ever inside quotes, which take them as they are.
+        let content = std::str::from_utf8(content).map_err(|_| {
+            if inside_quotes_only(content) {
+                LineError::BadQuote
+            } else {
+                LineError::BadField
+            }
+        })?;
         let mut fields = split(content)?.into_iter();
         let Some(Field::Token(first)) = fields.next() else {
             return Err(LineError::BadKind);
@@ -175,36 +187,37 @@ impl Line {
         let number = match kind.max_number() {
             None if digits.is_empty() => None,
             None => return Err(LineError::BadNumber),
-            Some(max) => {
-                if digits.is_empty()
-                    || digits.starts_with('0')
-                    || !digits.bytes().all(|b| b.is_ascii_digit())
-                {
-                    return Err(LineError::BadNumber);
-                }
-                let number = digits
-                    .parse::<u64>()
-                    .ok()
+            Some(max) => Some(
+                number::<u64>(digits)
                     .filter(|n| (1..=u64::from(max)).contains(n))
-                    .ok_or(LineError::BadNumber)?;
-                Some(number as u32)
-            }
+                    .ok_or(LineError::BadNumber)? as u32,
+            ),
         };
-        let fields: Vec<String> = fields.map(Field::into_string).collect();
+        let fields: Vec<Field> = fields.collect();
         match kind {
             Kind::Command | Kind::Response | Kind::Event if fields.is_empty() => {
-                Err(LineError::NoWord)
+                return Err(LineError::NoWord);
             }
-            Kind::Ack | Kind::Nack if !fields.is_empty() => Err(LineError::BadField),
-            _ => Ok((
-                Line {
-                    kind,
-                    number,
-                    fields,
-                },
-                signed,
-            )),
+            Kind::Ack if fields.iter().any(|field| !field.is_key_value()) => {
+                return Err(LineError::BadField);
+            }
+            Kind::Tick => {
+                let time = fields.first().and_then(Field::number::<u64>);
+                let last = fields.get(1).and_then(Field::number::<u32>);
+                if time.is_none()
+                    || last.is_none()
+                    || fields[2..].iter().any(|field| !field.is_key_value())
+                {
+                    return Err(LineError::BadTick);
+                }
+            }
+            _ => {}
         }
+        Ok(Line {
+            kind,
+            number,
+            fields: fields.into_iter().map(Field::into_string).collect(),
+        })
     }
 
     /// The line as sent, with its checksum and without the line end.
@@ -221,59 +234,82 @@ impl Line {
         let crc = crc16(text.as_bytes());
         format!("{text} *{crc:04X}")
     }
+
+    /// The first word, empty for a line without one.
+    pub fn word(&self) -> &str {
+        self.fields.first().map_or("", String::as_str)
+    }
 }
 
-/// The line without its checksum, which must match if there is one, and
-/// whether there was one. A last field outside quotes that begins with `*`
-/// is a checksum: four upper-case hex digits, else it is wrong.
-pub(crate) fn strip_checksum(text: &str) -> Result<(&str, bool), LineError> {
-    let Some(space) = last_space_outside_quotes(text) else {
-        return Ok((text, false));
+/// The line without its checksum, which must be there and match: the
+/// line ends in a space, `*` and four upper-case hex digits.
+fn strip_checksum(text: &[u8]) -> Result<&[u8], LineError> {
+    let [content @ .., b' ', b'*', a, b, c, d] = text else {
+        return Err(LineError::BadCrc);
     };
-    let last = &text[space + 1..];
-    let Some(digits) = last.strip_prefix('*') else {
-        return Ok((text, false));
-    };
+    let digits = [*a, *b, *c, *d];
     let upper_hex = |b: &u8| b.is_ascii_digit() || (b'A'..=b'F').contains(b);
-    if digits.len() != 4 || !digits.as_bytes().iter().all(upper_hex) {
+    if !digits.iter().all(upper_hex) {
         return Err(LineError::BadCrc);
     }
-    let content = &text[..space];
-    let given = u16::from_str_radix(digits, 16).map_err(|_| LineError::BadCrc)?;
-    if crc16(content.as_bytes()) == given {
-        Ok((content, true))
+    let given = std::str::from_utf8(&digits)
+        .ok()
+        .and_then(|digits| u16::from_str_radix(digits, 16).ok())
+        .ok_or(LineError::BadCrc)?;
+    if crc16(content) == given {
+        Ok(content)
     } else {
         Err(LineError::BadCrc)
     }
 }
 
-/// Where the last space outside a quoted string is.
-fn last_space_outside_quotes(text: &str) -> Option<usize> {
+/// Whether every byte that is not ASCII lies inside quotes, so that bytes
+/// that are no UTF-8 spoil a quoted string rather than a field.
+fn inside_quotes_only(bytes: &[u8]) -> bool {
     let mut quoted = false;
     let mut escaped = false;
-    let mut last = None;
-    for (at, byte) in text.bytes().enumerate() {
+    for &byte in bytes {
         match byte {
             _ if escaped => escaped = false,
             b'\\' if quoted => escaped = true,
             b'"' => quoted = !quoted,
-            b' ' if !quoted => last = Some(at),
+            byte if !byte.is_ascii() && !quoted => return false,
             _ => {}
         }
     }
-    last
+    true
 }
 
 enum Field {
     Token(String),
-    /// A quoted string, possibly after `key=`.
-    Quoted(String),
+    /// A quoted string, possibly after `key=`: whether alone, and its text
+    /// with the key.
+    Quoted {
+        alone: bool,
+        text: String,
+    },
 }
 
 impl Field {
     fn into_string(self) -> String {
         match self {
-            Field::Token(text) | Field::Quoted(text) => text,
+            Field::Token(text) | Field::Quoted { text, .. } => text,
+        }
+    }
+
+    /// Whether the field is `key=value`, which a receiver may ignore,
+    /// rather than an argument.
+    fn is_key_value(&self) -> bool {
+        match self {
+            Field::Token(text) => text.find('=').is_some_and(|at| at > 0),
+            Field::Quoted { alone, .. } => !alone,
+        }
+    }
+
+    fn number<T: std::str::FromStr>(&self) -> Option<T> {
+        match self {
+            Field::Token(text) => number(text),
+            Field::Quoted { .. } => None,
         }
     }
 }
@@ -284,18 +320,18 @@ fn split(content: &str) -> Result<Vec<Field>, LineError> {
     let mut chars = content.chars().peekable();
     loop {
         let mut token = String::new();
-        let mut quoted = false;
+        let mut quoted = None;
         while let Some(&c) = chars.peek() {
             match c {
                 ' ' => break,
                 '"' => {
                     // Only a whole field or right after `key=`.
-                    if !(token.is_empty() || token.ends_with('=')) || quoted {
+                    if !(token.is_empty() || token.ends_with('=')) || quoted.is_some() {
                         return Err(LineError::BadQuote);
                     }
                     chars.next();
+                    quoted = Some(token.is_empty());
                     token.push_str(&read_quoted(&mut chars)?);
-                    quoted = true;
                     if chars.peek().is_some_and(|&c| c != ' ') {
                         return Err(LineError::BadQuote);
                     }
@@ -308,13 +344,10 @@ fn split(content: &str) -> Result<Vec<Field>, LineError> {
                 _ => return Err(LineError::BadField),
             }
         }
-        if token.is_empty() && !quoted {
-            return Err(LineError::BadField);
-        }
-        fields.push(if quoted {
-            Field::Quoted(token)
-        } else {
-            Field::Token(token)
+        fields.push(match quoted {
+            Some(alone) => Field::Quoted { alone, text: token },
+            None if token.is_empty() => return Err(LineError::BadField),
+            None => Field::Token(token),
         });
         match chars.next() {
             None => return Ok(fields),
@@ -335,7 +368,7 @@ fn read_quoted(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Result<S
                 Some(c @ ('"' | '\\')) => text.push(c),
                 _ => return Err(LineError::BadQuote),
             },
-            Some(c) if c.is_control() => return Err(LineError::BadField),
+            Some(c) if c.is_control() => return Err(LineError::BadQuote),
             Some(c) => text.push(c),
         }
     }
@@ -385,6 +418,24 @@ mod tests {
             .map(|line| line.split('\t').collect())
     }
 
+    /// The bytes of a line of `lines.tsv`, `{HH}` standing for a byte.
+    fn bytes_of(text: &str) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        let mut rest = text.as_bytes();
+        while let Some((&first, tail)) = rest.split_first() {
+            if first == b'{' {
+                let hex = std::str::from_utf8(&tail[..2]).unwrap();
+                bytes.push(u8::from_str_radix(hex, 16).unwrap());
+                assert_eq!(tail[2], b'}', "{text}");
+                rest = &tail[3..];
+            } else {
+                bytes.push(first);
+                rest = tail;
+            }
+        }
+        bytes
+    }
+
     #[test]
     fn checksums_match_the_test_vectors() {
         let mut count = 0;
@@ -405,9 +456,11 @@ mod tests {
         let mut count = 0;
         for row in rows(LINE_VECTORS) {
             let text = row[1];
+            let bytes = bytes_of(text);
             match row[0] {
                 "ok" => {
-                    let line = Line::parse(text).unwrap_or_else(|e| panic!("{text:?}: {e}"));
+                    let line =
+                        Line::parse_bytes(&bytes).unwrap_or_else(|e| panic!("{text:?}: {e}"));
                     let number = (row[3] != "-").then(|| row[3].parse().unwrap());
                     let fields: Vec<String> = if row[4].is_empty() {
                         Vec::new()
@@ -415,11 +468,9 @@ mod tests {
                         row[4].split('|').map(str::to_owned).collect()
                     };
                     assert_eq!(line, Line::new(kind(row[2]), number, fields), "{text:?}");
-                    let signed = text.len() >= 6 && &text[text.len() - 6..text.len() - 4] == " *";
-                    assert_eq!(Line::parse_signed(text).unwrap().1, signed, "{text:?}");
                 }
                 "err" => assert_eq!(
-                    Line::parse(text).map_err(LineError::code),
+                    Line::parse_bytes(&bytes).map_err(LineError::code),
                     Err(row[2]),
                     "{text:?}"
                 ),
@@ -427,13 +478,13 @@ mod tests {
             }
             count += 1;
         }
-        assert!(count >= 40);
+        assert!(count >= 100);
     }
 
     #[test]
     fn encoded_lines_read_back_as_they_were() {
         for row in rows(LINE_VECTORS).filter(|row| row[0] == "ok") {
-            let line = Line::parse(row[1]).unwrap();
+            let line = Line::parse_bytes(&bytes_of(row[1])).unwrap();
             let encoded = line.encode();
             if encoded.len() <= MAX_LINE {
                 assert_eq!(Line::parse(&encoded), Ok(line), "{encoded:?}");
@@ -444,13 +495,13 @@ mod tests {
     #[test]
     fn encoding_signs_and_quotes_as_needed() {
         let line = Line::new(
-            Kind::Log,
-            None,
-            vec!["warn".into(), "say \"hi\"".into(), "name=Bahn 1".into()],
+            Kind::Command,
+            Some(3),
+            vec!["NAME".into(), "say \"hi\"".into(), "name=Bahn 1".into()],
         );
         let encoded = line.encode();
         let (content, crc) = encoded.rsplit_once(" *").unwrap();
-        assert_eq!(content, r#"L warn "say \"hi\"" name="Bahn 1""#);
+        assert_eq!(content, r#"C3 NAME "say \"hi\"" name="Bahn 1""#);
         assert_eq!(crc, format!("{:04X}", crc16(content.as_bytes())));
         assert_eq!(
             Line::new(Kind::Ack, Some(7), Vec::new()).encode(),

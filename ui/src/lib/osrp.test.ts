@@ -68,8 +68,6 @@ describe('devices over Bluetooth LE', () => {
   const ble = (name: string | null, uid: string | null): BleDevice => ({
     name,
     uid,
-    board: null,
-    firmware: null,
     reached: uid === null ? 'unidentified' : 'advertised',
   });
 

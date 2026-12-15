@@ -82,8 +82,7 @@ export function namesDevice(form: ConnectionForm, test: DeviceTest | null): bool
 /** What the service is asked to test: the connection the fields name, as
  * a track profile's device names it, with `lanes` for the simulator only.
  * While the fields name the device `test` of a track profile, its whole
- * connection (with the watchdog time, the simulator's options) and its
- * id. */
+ * connection (with the simulator's options) and its id. */
 export function testSpec(
   form: ConnectionForm,
   lanes: number,

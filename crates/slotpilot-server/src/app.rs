@@ -1664,40 +1664,6 @@ impl Target for App {
     fn changed(&self) {
         self.publish();
     }
-
-    /// The session kept with the OSRP device reached as `link`.
-    fn kept_session(&self, link: &str) -> Option<crate::connector::KeptSession> {
-        let json = self
-            .roster
-            .db()
-            .osrp_session(link)
-            .unwrap_or_else(|error| {
-                tracing::error!("{error}");
-                None
-            })?;
-        serde_json::from_str(&json)
-            .inspect_err(|error| tracing::warn!("the OSRP session kept cannot be read: {error}"))
-            .ok()
-    }
-
-    /// Keeps `session` with the OSRP device reached as `link`, or forgets
-    /// the one kept with it.
-    fn keep_session(&self, link: &str, session: Option<&crate::connector::KeptSession>) {
-        let mut db = self.roster.db();
-        let kept = match session {
-            Some(session) => match serde_json::to_string(session) {
-                Ok(json) => db.set_osrp_session(link, &json),
-                Err(error) => {
-                    tracing::error!("{error}");
-                    Ok(())
-                }
-            },
-            None => db.forget_osrp_session(link),
-        };
-        if let Err(error) = kept {
-            tracing::error!("cannot keep the OSRP session: {error}");
-        }
-    }
 }
 
 /// Writes a backup of `data_dir`, whose database is open as `db`.
@@ -1959,29 +1925,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_osrp_session_is_kept_in_the_database() {
-        let (app, _events, _folder) = app();
-        let link = "serial:/dev/ttyACM0";
-        assert_eq!(app.kept_session(link), None);
-        let session = crate::connector::KeptSession {
-            device: link.into(),
-            uid: "F00D".into(),
-            session: "5E55000000000001".into(),
-        };
-        let other = crate::connector::KeptSession {
-            device: "ble:BEEF".into(),
-            ..session.clone()
-        };
-        app.keep_session(link, Some(&session));
-        app.keep_session("ble:BEEF", Some(&other));
-        assert_eq!(app.kept_session(link), Some(session));
-        // Forgetting one keeps the other.
-        app.keep_session(link, None);
-        assert_eq!(app.kept_session(link), None);
-        assert_eq!(app.kept_session("ble:BEEF"), Some(other));
-    }
-
-    #[test]
     fn the_pins_of_a_device_are_known_after_it_connected() {
         let (app, _events, _folder) = app();
         assert_eq!(app.known_pins(Some("standard"), None), None);
@@ -2115,7 +2058,8 @@ pub(crate) mod tests {
                 "uid": null,
                 "clock": "main",
                 "timing_inputs": true,
-                "accuracy_ms": null
+                "accuracy_ms": null,
+                "found_config": null
             }])
         );
         assert_eq!(
@@ -2426,7 +2370,6 @@ pub(crate) mod tests {
         };
         let spec = |port: &str| TestSpec::Hardware {
             device: crate::connector::Device::LegacyDue(port.into()),
-            watchdog: None,
         };
 
         // The relays' device pauses the race when it fails, so nothing
@@ -3540,7 +3483,8 @@ pub(crate) mod tests {
                 "id": "relays", "name": "Relays", "kind": "osrp_tcp", "main": false,
                 "on_failure": "warn", "state": "connecting", "error": null, "detail": null,
                 "port": null, "box_number": null, "address": "10.0.0.5:7350", "uid": null,
-                "clock": "syncing", "timing_inputs": false, "accuracy_ms": null
+                "clock": "syncing", "timing_inputs": false, "accuracy_ms": null,
+                "found_config": null
             })
         );
         // A device that only warns when it fails does not hold the start.

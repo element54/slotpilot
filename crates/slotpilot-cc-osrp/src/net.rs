@@ -45,22 +45,17 @@ mod tests {
     use slotpilot_cc_wiring::{Input, LaneConfig, Level, WiringConfig};
 
     use super::*;
-    use crate::device::{Osrp, Timing, start_resuming};
+    use crate::device::{Options, Osrp, Transport, start};
     use crate::fake::listening;
 
     /// Opens the device at `host` and `port` and sets it up for `config`.
     /// After a break it connects again and goes on.
     fn open_tcp(host: &str, port: u16, config: WiringConfig) -> Result<Osrp, OpenError> {
         let again = host.to_owned();
-        let osrp = start_resuming(
-            connect_host(host, port)?,
-            Box::new(move || connect_host(&again, port)),
-            config,
-            Timing::default(),
-            None,
-        )?;
-        osrp.controller.set_transport(crate::Transport::Tcp);
-        Ok(osrp)
+        let options = Options::default()
+            .reopening(Box::new(move || connect_host(&again, port)))
+            .over(Transport::Tcp);
+        start(connect_host(host, port)?, config, options)
     }
 
     fn config() -> WiringConfig {
@@ -91,7 +86,7 @@ mod tests {
     fn another_device_than_the_one_asked_for_is_left_alone() {
         let (address, _state) = listening();
         let stream = connect(&[address]).unwrap();
-        let result = crate::start_expecting(stream, config(), Timing::default(), Some("FFFF"));
+        let result = start(stream, config(), Options::default().expecting(Some("FFFF")));
         assert!(matches!(
             result,
             Err(OpenError::WrongDevice { ref expected, .. }) if expected == "FFFF"
@@ -155,13 +150,16 @@ mod tests {
         // Still talking a while later: ticks, acknowledgements, keepalive.
         std::thread::sleep(Duration::from_secs(3));
         assert!(osrp.controller.ended().is_none());
-        // Another connection takes the device over, which breaks this
-        // one: it connects again and goes on without losing a pass.
-        let other = connect_host(host, port.parse().unwrap()).unwrap();
+        // Another connection takes the device over with HELLO: this one
+        // hears nothing more, connects again after 3 s and goes on without
+        // losing a pass.
+        let mut other = connect_host(host, port.parse().unwrap()).unwrap();
+        let hello = crate::message::Command::Hello.line(1).encode();
+        std::io::Write::write_all(&mut other, format!("{hello}\n").as_bytes()).unwrap();
         std::thread::sleep(Duration::from_millis(300));
         drop(other);
         let mut passes = 0;
-        let until = std::time::Instant::now() + Duration::from_secs(5);
+        let until = std::time::Instant::now() + Duration::from_secs(8);
         while std::time::Instant::now() < until {
             if let Ok(TrackEvent::Pass { lane: 0, .. }) = osrp
                 .connection

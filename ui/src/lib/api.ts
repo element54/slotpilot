@@ -142,19 +142,16 @@ const knownCodes: Record<ApiErrorCode, true> = {
   unknown_setting: true,
   invalid_setting_value: true,
   invalid_device_name: true,
-  setting_protected: true,
-  insecure_link: true,
+  serial_only: true,
   device_refused: true,
-  no_device_key: true,
-  device_has_key: true,
-  device_has_no_key: true,
-  invalid_key: true,
   update_running: true,
-  device_held: true,
+  old_firmware: true,
+  foreign_configuration: true,
   profile_device: true,
   no_osrp_device: true,
-  firmware_on_trial: true,
   wrong_board: true,
+  old_osrp_image: true,
+  firmware_on_trial: true,
   not_update_image: true,
   image_too_large: true,
   invalid_backup: true,
@@ -1042,40 +1039,6 @@ export class Api {
     return changed.restart;
   }
 
-  /** Sets a new key on the OSRP device (random unless given) over USB and
-   * keeps it. Administrators, in setup only. */
-  setControllerKey(key: string | null = null, device: string | null = null): Promise<void> {
-    return this.#request('POST', withDevice('/api/controller/key', device), {
-      key,
-    } satisfies Schemas['DeviceKeyChoice']);
-  }
-
-  /** The key kept for the OSRP device. Administrators. */
-  async controllerKey(device: string | null = null): Promise<string> {
-    const kept: Schemas['DeviceKey'] = await this.#request(
-      'GET',
-      withDevice('/api/controller/key', device),
-    );
-    return kept.key;
-  }
-
-  /** Clears the key on the OSRP device over USB and forgets it. */
-  clearControllerKey(device: string | null = null): Promise<void> {
-    return this.#request('DELETE', withDevice('/api/controller/key', device));
-  }
-
-  /** Keeps a key the OSRP device has already. */
-  storeControllerKey(key: string, device: string | null = null): Promise<void> {
-    return this.#request('PUT', withDevice('/api/controller/key/stored', device), {
-      key,
-    } satisfies Schemas['DeviceKey']);
-  }
-
-  /** Forgets the kept key; the device keeps it. */
-  forgetControllerKey(device: string | null = null): Promise<void> {
-    return this.#request('DELETE', withDevice('/api/controller/key/stored', device));
-  }
-
   /** What a firmware image is, held against the OSRP device. */
   checkFirmware(image: Blob, device: string | null = null): Promise<FirmwareCheck> {
     return this.#send('POST', withDevice('/api/controller/firmware/check', device), {
@@ -1084,8 +1047,9 @@ export class Api {
     });
   }
 
-  /** Begins updating the OSRP device with `image`; `firmwareUpdate`
-   * follows it. Administrators, in setup only. */
+  /** Begins updating the OSRP device with `image` over its serial link;
+   * `firmwareUpdate` follows it until the device kept the new firmware.
+   * Administrators, in setup only. */
   updateFirmware(image: Blob, version: string | null, device: string | null = null): Promise<void> {
     const query = new URLSearchParams();
     if (version) query.set('version', version);
@@ -1100,11 +1064,6 @@ export class Api {
   /** How the firmware update stands. */
   firmwareUpdate(): Promise<FirmwareUpdate> {
     return this.#request('GET', '/api/controller/firmware');
-  }
-
-  /** Restarts the OSRP device into its bootloader. Administrators. */
-  controllerBootloader(device: string | null = null): Promise<void> {
-    return this.#request('POST', withDevice('/api/controller/bootloader', device));
   }
 
   /** Names the OSRP device (empty for none). Administrators, in setup

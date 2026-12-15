@@ -7,8 +7,10 @@ import type { ComboOption } from './combo';
 import { OSRP_TCP_PORT, deviceAddress } from './osrp';
 
 /** `name · uid · board`, leaving out what the device does not say. */
-function title(device: { name: string | null; uid: string; board: string | null }): string {
-  return [device.name, device.uid, device.board].filter((part) => part !== null).join(' · ');
+function title(device: { name: string | null; uid: string; board?: string | null }): string {
+  return [device.name, device.uid, device.board ?? null]
+    .filter((part) => part !== null)
+    .join(' · ');
 }
 
 /** The options whose text or detail contains `query` (any case), each
@@ -66,8 +68,7 @@ export function hostPort(devices: OsrpDevice[], host: string): number | null {
 }
 
 /** The devices found nearby over Bluetooth LE that have a uid, to pick:
- * name, uid and board, how the search knows it (`reached`) and its
- * firmware below. */
+ * name and uid, how the search knows it (`reached`) below. */
 export function bleUidOptions(
   devices: BleDevice[],
   query: string,
@@ -81,9 +82,7 @@ export function bleUidOptions(
             {
               value: device.uid,
               text: title({ ...device, uid: device.uid }),
-              detail: [reached(device.reached), device.firmware]
-                .filter((part) => part !== null)
-                .join(' · '),
+              detail: reached(device.reached),
             },
           ],
     ),

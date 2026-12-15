@@ -23,8 +23,6 @@ const found = (link: string, fields: Partial<FoundDevice> = {}): FoundDevice => 
   board: null,
   firmware: null,
   proto: null,
-  held: null,
-  safe: null,
   profile: false,
   managed: false,
   profile_device: null,
@@ -90,9 +88,9 @@ describe('deviceRows', () => {
   it('lists the track profile’s devices first, then those found, then those remembered', () => {
     const rows = deviceRows(
       [
-        profileDevice('main', { uid: 'F00D', name: 'Basement', port: 'COM3', held: true }),
-        profileDevice('pit', { uid: 'B0A7', port: 'COM4', held: true }),
-        found('tcp:7C1F', { uid: '7C1F', address: '192.0.2.7:7350', held: true }),
+        profileDevice('main', { uid: 'F00D', name: 'Basement', port: 'COM3' }),
+        profileDevice('pit', { uid: 'B0A7', port: 'COM4' }),
+        found('tcp:7C1F', { uid: '7C1F', address: '192.0.2.7:7350' }),
         found('serial:COM3', { profile: true, profile_device: 'main', uid: 'F00D' }),
         found('serial:COM7', { uid: '5BA2', name: 'Spare' }),
       ],
@@ -111,7 +109,6 @@ describe('deviceRows', () => {
       uid: 'F00D',
       transport: 'serial',
       where: 'COM3',
-      held: true,
       profile: true,
       profileName: 'Start',
     });
@@ -123,11 +120,10 @@ describe('deviceRows', () => {
     });
     expect(spare).toMatchObject({ name: 'Spare', where: 'COM7', manual: true, missing: false });
     expect(spare.profileName).toBeNull();
-    expect(network).toMatchObject({ where: '192.0.2.7:7350', held: true, manual: false });
+    expect(network).toMatchObject({ where: '192.0.2.7:7350', manual: false });
     expect(byHand).toMatchObject({
       transport: 'tcp',
       where: 'osc.local:9000',
-      held: null,
       manual: true,
       missing: true,
     });
@@ -144,17 +140,17 @@ describe('deviceRows', () => {
     const rows = deviceRows(
       [
         found('serial:COM5', { usb: pico }),
-        found('serial:COM7', { uid: '5BA2', usb: pico, managed: true, held: true }),
+        found('serial:COM7', { uid: '5BA2', usb: pico, managed: true }),
         found('tcp:7C1F', { transport: 'tcp', uid: '7C1F', name: 'Keller' }),
       ],
       [],
     );
     const row = (id: string) => rows.find((each) => each.id === id)!;
     const [port, managed, network] = ['serial:COM5', 'serial:COM7', 'tcp:7C1F'].map(row);
-    expect(port).toMatchObject({ unopened: true, held: null, usb: pico, where: 'COM5' });
+    expect(port).toMatchObject({ unopened: true, usb: pico, where: 'COM5' });
     expect(rowName(port)).toBe('COM5');
-    expect(managed).toMatchObject({ unopened: false, held: true });
-    expect(network).toMatchObject({ unopened: false, held: null, usb: null });
+    expect(managed).toMatchObject({ unopened: false });
+    expect(network).toMatchObject({ unopened: false, usb: null });
   });
 
   it('lists a track profile device while it is away, never as an unopened port', () => {
@@ -163,7 +159,6 @@ describe('deviceRows', () => {
       id: 'profile:pit',
       transport: 'tcp',
       uid: null,
-      held: null,
       unopened: false,
     });
     const [serial] = deviceRows([profileDevice('pit', { port: 'COM4' })], []);

@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The parts of an OSRP device's page that need the device's key, each a
-  // tab of its own (`part`): the key itself (set over USB, entered, shown,
-  // cleared), or firmware updates and the bootloader. Shown only for what
-  // the device reports; nothing changes while a run is under way.
+  // The firmware tab of an OSRP device's page: an image checked and sent
+  // as an update, over USB only, followed until the device kept the new
+  // firmware. Shown only for a device that can be updated; nothing changes
+  // while a run is under way.
   import {
     type Api,
     type ControllerDevice,
@@ -11,73 +11,56 @@
     failureText,
   } from './lib/api';
   import { confirmDialog } from './lib/confirm';
-  import {
-    isKey,
-    keyState,
-    showsFirmware,
-    showsKeys,
-    versionFromFileName,
-  } from './lib/controllerPage';
+  import { showsFirmware, updatesHere, versionFromFileName } from './lib/controllerPage';
   import type { MessageKey, Params } from './lib/i18n';
   import { poll } from './lib/poll';
-  import Copy from '@lucide/svelte/icons/copy';
-  import Eye from '@lucide/svelte/icons/eye';
-  import KeyRound from '@lucide/svelte/icons/key-round';
   import Upload from '@lucide/svelte/icons/upload';
 
   interface Props {
     api: Api;
     t: (key: MessageKey, params?: Params) => string;
     device: ControllerDevice;
-    /** Which part to show. */
-    part: 'key' | 'firmware';
     /** The device shown (its link); `null`: the track profile's main device. */
     chosen?: string | null;
     /** Whether anything may change now: no run, no countdown. */
     mayChange: boolean;
-    /** Called when the device or what is kept of it may have changed. */
+    /** Called when the device may have changed. */
     onchanged: () => void;
     onloginchange: () => void;
+    /** Whether an update of this device is under way: sent, or waiting
+     * for the device to keep the new firmware. */
+    updating?: boolean;
   }
 
   let {
     api,
     t,
     device,
-    part,
     chosen = null,
     mayChange,
     onchanged,
     onloginchange,
+    updating = $bindable(false),
   }: Props = $props();
 
   /** How often a running update is asked about. */
   const POLL_MS = 500;
 
-  /** What the key panel says for each `keyState`. */
-  const keyText: Record<ReturnType<typeof keyState>, MessageKey> = {
-    both: 'controller_page.key.both',
-    device_only: 'controller_page.key.device_only',
-    stored_only: 'controller_page.key.stored_only',
-    none: 'controller_page.key.none_anywhere',
-    stored: 'controller_page.key.stored',
-    not_stored: 'controller_page.key.none',
-  };
-
   let message = $state<{ text: string; ok: boolean } | null>(null);
-  let entered = $state('');
-  let shownKey = $state<string | null>(null);
   let busy = $state(false);
   let image = $state<File | null>(null);
   let check = $state<FirmwareCheck | null>(null);
   let update = $state<FirmwareUpdate | null>(null);
 
-  const serial = $derived(device.transport === 'serial');
+  const serial = $derived(updatesHere(device));
   const version = $derived(
     check?.image.version ?? (image ? versionFromFileName(image.name) : null),
   );
   const going = (state: string | undefined) => state === 'running' || state === 'confirming';
   const running = $derived(going(update?.state));
+  $effect(() => {
+    updating = running && update?.uid === device.uid;
+  });
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
@@ -93,49 +76,6 @@
     } finally {
       busy = false;
     }
-  }
-
-  async function setKey() {
-    const text = device.key_stored
-      ? t('controller_page.key.replace_confirm')
-      : t('controller_page.key.set_confirm');
-    if (!(await confirmDialog(t, text))) return;
-    shownKey = null;
-    await act(() => api.setControllerKey(null, chosen), 'controller_page.key.set_done');
-  }
-
-  async function keepEntered(event: SubmitEvent) {
-    event.preventDefault();
-    if (!isKey(entered)) return;
-    await act(() => api.storeControllerKey(entered.trim(), chosen), 'controller_page.key.kept');
-    entered = '';
-  }
-
-  async function showKey() {
-    message = null;
-    try {
-      shownKey = await api.controllerKey(chosen);
-    } catch (problem) {
-      message = { text: failed(problem), ok: false };
-    }
-  }
-
-  async function copyKey() {
-    if (shownKey) await navigator.clipboard?.writeText(shownKey).catch(() => {});
-  }
-
-  async function clearKey() {
-    const sure = await confirmDialog(t, t('controller_page.key.clear_confirm'), { danger: true });
-    if (!sure) return;
-    shownKey = null;
-    await act(() => api.clearControllerKey(chosen), 'controller_page.key.cleared');
-  }
-
-  async function forgetKey() {
-    const sure = await confirmDialog(t, t('controller_page.key.forget_confirm'), { danger: true });
-    if (!sure) return;
-    shownKey = null;
-    await act(() => api.forgetControllerKey(chosen), 'controller_page.key.forgotten');
   }
 
   async function chooseImage(event: Event) {
@@ -179,16 +119,7 @@
     }
   }
 
-  $effect(() => {
-    if (part === 'firmware') return poll(follow, POLL_MS);
-  });
-
-  async function bootloader() {
-    if (!(await confirmDialog(t, t('controller_page.bootloader.confirm'), { danger: true }))) {
-      return;
-    }
-    await act(() => api.controllerBootloader(chosen), 'controller_page.bootloader.done');
-  }
+  $effect(() => poll(follow, POLL_MS));
 
   const updateError = (code: string): string =>
     ({
@@ -196,84 +127,40 @@
       rolled_back: t('controller_page.firmware.error.rolled_back', {
         before: update?.firmware_before ?? '–',
       }),
-      device_has_key: t('api_error.device_has_key'),
-      device_has_no_key: t('api_error.device_has_no_key'),
+      busy: t('api_error.foreign_configuration'),
       not_in_setup: t('api_error.not_in_setup'),
       too_large: t('api_error.image_too_large'),
+      too_long: t('api_error.image_too_large'),
       not_connected: t('controller_page.firmware.error.not_connected'),
       on_trial: t('api_error.firmware_on_trial'),
       not_kept: t('controller_page.firmware.error.not_kept', {
         after: update?.firmware_after ?? '–',
       }),
-      interrupted: t('controller_page.firmware.error.interrupted'),
     })[code] ?? t('api_error.device_refused');
 
   const kib = (bytes: number) => `${Math.ceil(bytes / 1024)} KiB`;
 </script>
 
-{#if part === 'key' && showsKeys(device)}
-  <section>
-    <p>{t(keyText[keyState(device)])}</p>
-    <p class="hint">{t('controller_page.key.hint')}</p>
-    {#if !serial}
-      <p class="hint">{t('controller_page.key.needs_cable')}</p>
-    {/if}
-    <div class="buttons">
-      <button type="button" disabled={busy || !mayChange || !serial} onclick={setKey}>
-        <KeyRound />{t('controller_page.key.set')}
-      </button>
-      {#if device.key_stored}
-        <button type="button" onclick={showKey}><Eye />{t('controller_page.key.show')}</button>
-        <button type="button" disabled={busy || !mayChange || !serial} onclick={clearKey}>
-          {t('controller_page.key.clear')}
-        </button>
-        <button type="button" disabled={busy} onclick={forgetKey}>
-          {t('controller_page.key.forget')}
-        </button>
-      {/if}
-    </div>
-    {#if shownKey}
-      <p class="key">
-        <code>{shownKey}</code>
-        <button type="button" onclick={copyKey}><Copy />{t('controller_page.key.copy')}</button>
-      </p>
-      <p class="hint">{t('controller_page.key.secret_hint')}</p>
-    {/if}
-    <form class="form" onsubmit={keepEntered}>
-      <label>
-        <span>{t('controller_page.key.enter')}</span>
-        <input
-          type="password"
-          autocomplete="off"
-          spellcheck="false"
-          placeholder={t('controller_page.key.enter_placeholder')}
-          bind:value={entered}
-        />
-      </label>
-      {#if entered && !isKey(entered)}
-        <p class="error" role="alert">{t('api_error.invalid_key')}</p>
-      {/if}
-      <div class="buttons">
-        <button type="submit" disabled={busy || !isKey(entered)}>
-          {t('controller_page.key.keep')}
-        </button>
-      </div>
-    </form>
-  </section>
-{/if}
-
-{#if part === 'firmware' && showsFirmware(device)}
+{#if showsFirmware(device)}
   <section>
     {#if device.update_max !== null}
       <p class="hint">
         {t('controller_page.firmware.hint', { now: device.firmware, max: kib(device.update_max) })}
       </p>
-      {#if !device.key_stored}
-        <p class="hint">{t('controller_page.firmware.needs_key')}</p>
+      {#if !serial}
+        <p class="hint">{t('controller_page.firmware.needs_usb')}</p>
+      {/if}
+      {#if device.trial}
+        <p class="hint">{t('api_error.firmware_on_trial')}</p>
       {/if}
       <label>
         <span>{t('controller_page.firmware.file')}</span>
-        <input type="file" accept=".bin,application/octet-stream" onchange={chooseImage} />
+        <input
+          type="file"
+          accept=".bin,application/octet-stream"
+          disabled={!serial}
+          onchange={chooseImage}
+        />
       </label>
       {#if check}
         <dl class="facts">
@@ -298,6 +185,9 @@
         </dl>
         {#if !check.fits}
           <p class="error" role="alert">{t('api_error.image_too_large')}</p>
+        {/if}
+        {#if check.image.old_osrp}
+          <p class="error" role="alert">{t('api_error.old_osrp_image')}</p>
         {/if}
         {#if check.image.update_image === false}
           <p class="error" role="alert">{t('api_error.not_update_image')}</p>
@@ -326,8 +216,10 @@
             disabled={busy ||
               running ||
               !mayChange ||
+              !serial ||
+              device.trial ||
               !check.fits ||
-              !device.key_stored ||
+              check.image.old_osrp ||
               check.image.update_image === false ||
               (check.board_matches === false && check.image.board !== null)}
             onclick={startUpdate}
@@ -342,6 +234,11 @@
             <p class="hint">
               {t('controller_page.firmware.confirming', { after: update.firmware_after ?? '–' })}
             </p>
+            {#if update.keep_in_s !== null}
+              <p class="hint">
+                {t('controller_page.firmware.keep_in', { seconds: update.keep_in_s })}
+              </p>
+            {/if}
           {:else if update.state === 'running'}
             <progress max={update.total} value={update.sent}></progress>
             <p class="hint">
@@ -378,18 +275,6 @@
         </div>
       {/if}
     {/if}
-    {#if device.bootloader}
-      <p class="hint">{t('controller_page.bootloader.hint')}</p>
-      <div class="buttons">
-        <button
-          type="button"
-          disabled={busy || running || !mayChange || !device.key_stored}
-          onclick={bootloader}
-        >
-          {t('controller_page.bootloader.button')}
-        </button>
-      </div>
-    {/if}
   </section>
 {/if}
 
@@ -404,13 +289,6 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-  }
-
-  .key {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
   }
 
   code {

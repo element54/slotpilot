@@ -196,3 +196,20 @@ export function clockNotices(
     ];
   });
 }
+
+const CONFIG_NOTICE_KEYS: Record<NonNullable<DeviceStatus['found_config']>, MessageKey> = {
+  foreign: 'race.devices.foreign_config',
+  other_wiring: 'race.devices.other_wiring',
+};
+
+/** What is said of an OSRP device that held a configuration not of this
+ * track profile when SlotPilot connected (another program's, or SlotPilot's
+ * for other wiring), which SlotPilot replaced; `null` for none. */
+export function configNotice(
+  device: Pick<DeviceStatus, 'found_config' | 'name' | 'id'>,
+  t: (key: MessageKey, params?: Params) => string,
+): string | null {
+  return device.found_config === null
+    ? null
+    : t(CONFIG_NOTICE_KEYS[device.found_config], { device: shownName(device) });
+}

@@ -82,8 +82,7 @@ export function connectionValid(form: ConnectionForm): boolean {
 
 /** The controller as a track profile names it (its `controller`), from
  * the fields of the chosen kind; without what only a track profile sets
- * (an OSRP device's watchdog time, what the simulator plays, the speed
- * of an LED light). */
+ * (what the simulator plays, the speed of an LED light). */
 export function controllerFile(form: ConnectionForm): TrackController {
   switch (form.kind) {
     case 'simulator':

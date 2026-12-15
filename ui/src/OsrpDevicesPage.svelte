@@ -139,11 +139,6 @@
     open(manualLink);
   }
 
-  const yesNo = (value: boolean | null) =>
-    value === null
-      ? t('osrp_devices.unknown')
-      : t(value ? 'controller_page.yes' : 'controller_page.no');
-
   const usbText = (row: DeviceRow) =>
     row.usb === null
       ? null
@@ -161,7 +156,6 @@
       label: t('osrp_devices.col.connection'),
       text: (row) => `${transportText(row)} ${row.where ?? ''}`,
     },
-    { id: 'held', label: t('osrp_devices.col.held') },
     { id: 'actions', label: '' },
   ]);
 </script>
@@ -255,8 +249,6 @@
         {:else if column.id === 'connection'}
           {transportText(row)}{#if row.where}{' · '}<code>{row.where}</code>{/if}
           {#if usbText(row)}<br /><span class="muted">{usbText(row)}</span>{/if}
-        {:else if column.id === 'held'}
-          {yesNo(row.held)}
         {:else}
           <span class="row-actions">
             <button type="button" onclick={() => open(row.id)}>

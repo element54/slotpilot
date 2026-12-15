@@ -27,7 +27,7 @@ import {
   type LedLightForm,
 } from './ledLight';
 import { trackPins, type PinPurpose } from './occupancy';
-import { OSRP_TCP_PORT, isOsrp, validHost, validTcpPort, validUid } from './osrp';
+import { OSRP_TCP_PORT, validHost, validTcpPort, validUid } from './osrp';
 import { RPI_GPIO_FIRST, RPI_GPIO_LAST, gpioJobs, isGpioPin } from './rpiGpio';
 import { scaleProblem } from './scale';
 import type { PinName } from './wiring';
@@ -109,14 +109,6 @@ export type DeviceFile = Schemas['TrackProfileDevice'];
 /** What happens when a device fails during a race: the race pauses, or
  * race control is only warned (no effect on the main device). */
 export type OnFailure = NonNullable<DeviceFile['on_failure']>;
-
-/** An OSRP device's watchdog time unless the track profile says
- * otherwise, and the range it may have, in seconds: those of the store
- * (Rust, `OSRP_WATCHDOG_MS` and `OSRP_WATCHDOG_RANGE`), tested against
- * the track schema's `osrpWatchdog`. */
-export const OSRP_WATCHDOG_S = 2;
-export const OSRP_WATCHDOG_MIN_S = 1.5;
-export const OSRP_WATCHDOG_MAX_S = 60;
 
 export type TrackFile = Schemas['TrackProfile'];
 
@@ -283,9 +275,6 @@ export interface DeviceForm extends ConnectionForm {
   /** Whether its clock times the race; exactly one device is. */
   main: boolean;
   onFailure: OnFailure;
-  /** An OSRP device's watchdog time in seconds; `null` for the usual.
-   * Kept while another kind is chosen. */
-  watchdogS: NumberField;
   /** Whether the simulator stops all cars at once, as a digital system,
    * instead of switching a relay per lane. */
   simHalts: boolean;
@@ -577,7 +566,6 @@ export function newDeviceForm(id: string, name: string, kind: ConnectionKind): D
     host: '',
     tcpPort: null,
     uid: '',
-    watchdogS: null,
     simHalts: false,
     simOwnLights: false,
     baud: LED_BAUDS[0],
@@ -648,12 +636,6 @@ function deviceForm(file: DeviceFile): DeviceForm {
         : '',
     boxNumber: connection.kind === 'legacy_usb_box' ? (connection.box_number ?? null) : null,
     ...tcpForm(connection),
-    watchdogS:
-      connection.kind === 'osrp_serial' ||
-      connection.kind === 'osrp_tcp' ||
-      connection.kind === 'osrp_ble'
-        ? (connection.watchdog_s ?? null)
-        : null,
     simHalts: connection.kind === 'simulator' && connection.halts === true,
     simOwnLights: connection.kind === 'simulator' && connection.own_start_lights === true,
     ...(connection.kind === 'adalight'
@@ -790,8 +772,8 @@ function tcpForm(
 }
 
 /** A device's connection, with what only a track profile sets: the
- * simulator's options, an OSRP device's watchdog time and an LED light's
- * speed unless the usual. */
+ * simulator's options and an LED light's speed unless the usual. An OSRP
+ * device's `watchdog_s` of older profiles is left out. */
 export function connectionFile(device: DeviceForm): ControllerFile {
   if (device.kind === 'simulator') {
     return {
@@ -808,23 +790,7 @@ export function connectionFile(device: DeviceForm): ControllerFile {
       ...(device.switchWled ? { switch_wled: true } : {}),
     };
   }
-  return isOsrp(controller.kind) ? { ...controller, ...watchdogFile(device) } : controller;
-}
-
-/** An OSRP device's watchdog time: left out if it is the usual. */
-function watchdogFile(device: DeviceForm): { watchdog_s?: number } {
-  if (device.watchdogS === null) return {};
-  const watchdog = roundSeconds(device.watchdogS);
-  return watchdog === OSRP_WATCHDOG_S ? {} : { watchdog_s: watchdog };
-}
-
-/** Whether the form's watchdog time is one the service takes. */
-function validWatchdog(value: NumberField): boolean {
-  if (value === null) return true;
-  const watchdog = roundSeconds(value);
-  return (
-    Number.isFinite(watchdog) && watchdog >= OSRP_WATCHDOG_MIN_S && watchdog <= OSRP_WATCHDOG_MAX_S
-  );
+  return controller;
 }
 
 /** A lane's refuel section: none for start/finish, the default. */
@@ -1254,7 +1220,7 @@ const TIMING_PURPOSES: ReadonlySet<PinPurpose['kind']> = new Set([
 
 /** What is missing from a device's connection fields: the legacy
  * controller's port, the USB box's box number, an OSRP device's address
- * or uid and its watchdog time; or a speed WLED lacks. */
+ * or uid; or a speed WLED lacks. */
 function connectionProblems(device: DeviceForm): Problem[] {
   const problems: Problem[] = [];
   const params = { device: device.name.trim() || device.id };
@@ -1273,9 +1239,6 @@ function connectionProblems(device: DeviceForm): Problem[] {
   }
   if (device.kind === 'osrp_ble' && !validUid(device.uid)) {
     problems.push({ key: 'profiles.devices.problem.uid', params });
-  }
-  if (isOsrp(device.kind) && !validWatchdog(device.watchdogS)) {
-    problems.push({ key: 'profiles.devices.problem.watchdog', params });
   }
   if (device.kind === 'legacy_usb_box' && !validBoxNumber(device.boxNumber)) {
     problems.push({ key: 'profiles.devices.problem.box_number', params });

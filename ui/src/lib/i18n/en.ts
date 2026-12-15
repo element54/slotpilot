@@ -336,8 +336,8 @@ const en: Record<keyof typeof de, Message> = {
     'the device refuses the connection, as it does when it is not paired with this computer. Open the pairing window at the device and pair it in the operating system’s Bluetooth settings (on a Raspberry Pi with bluetoothctl). If it was paired before, remove it there first: the device may have cleared its bond.',
   'controller.error.not_in_range':
     'no device with this uid answers over Bluetooth. Switch it on and bring it closer; a device never paired with this computer must be paired in the operating system first. During a run SlotPilot does not search, it only reconnects where the device was.',
-  'controller.error.held':
-    'another computer holds the controller; SlotPilot does not take it over on its own and keeps trying until it is free.',
+  'controller.error.old_firmware':
+    "the controller runs a firmware of an older OSRP, which SlotPilot no longer speaks: update it over USB with the firmware's own tool.",
   'controller.error.gpio_missing':
     'the service does not run on a Raspberry Pi, or its system shows no GPIO pins.',
   'controller.error.gpio_access':
@@ -595,9 +595,6 @@ const en: Record<keyof typeof de, Message> = {
     'Empty: the only Legacy USB-Box plugged in, whatever its number. Only several boxes need it. On Linux the service needs a udev rule for the box (see the README).',
   'profiles.port': 'Port',
   'profiles.port_hint': 'e.g. /dev/ttyACM0 or COM3',
-  'profiles.watchdog': 'Watchdog (s)',
-  'profiles.watchdog_hint':
-    'How long the controller hears nothing from SlotPilot before it cuts the track power. SlotPilot sends the value to the controller. A shorter break in the connection does not interrupt the race; a longer one pauses it from the cut on. 1.5 to 60 s; empty: 2 s.',
   'profiles.gpio_hint':
     'The pins of the Raspberry Pi SlotPilot runs on, by their GPIO (BCM) number, not by their place on the header. They take 3.3 V at most. Some may have another job: GPIO 2 and 3 (I2C, with a fixed pull-up), 7 to 11 (SPI), 14 and 15 (serial console).',
   'profiles.gpio_power_hint':
@@ -750,8 +747,6 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.devices.problem.wled_baud': '{device}: WLED cannot be switched to this speed.',
   'profiles.devices.problem.no_pins':
     '{device} is an LED start light and has no inputs or outputs, but a pin names it.',
-  'profiles.devices.problem.watchdog':
-    '{device}: the watchdog time must be between 1.5 and 60 seconds.',
   'profiles.devices.problem.box_number':
     '{device}: box numbers go from 1 to 255; leave it empty for the only box plugged in.',
   'profiles.devices.problem.pin_device': 'A pin names the device “{device}”, which does not exist.',
@@ -1676,7 +1671,7 @@ const en: Record<keyof typeof de, Message> = {
   'connector_test.log.chaos_lane': '{lane}: chaos button pressed',
   'connector_test.log.inputs': 'Inputs: {pins}',
   'connector_test.log.events_lost': 'Events lost in the controller: {count}',
-  'connector_test.log.power_cut': 'The controller cut the power (watchdog)',
+  'connector_test.log.power_cut': 'The controller cut the power',
   'connector_test.log.outputs': 'Outputs set directly: {pins}',
   'connector_test.log.outputs_back': 'Outputs handed back.',
   'wiring.page': 'Test track profile',
@@ -1780,18 +1775,8 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.invalid_device_name':
     'The controller does not take this name: at most 32 bytes, without quotes, backslashes and control characters.',
   'api_error.invalid_setting_value': 'The setting does not take this value.',
-  'api_error.setting_protected':
-    "This setting needs the controller's key; SlotPilot cannot change it yet.",
-  'api_error.insecure_link': 'SlotPilot does not send secrets over the network (TCP).',
   'api_error.device_refused': 'The controller refused or did not answer.',
-  'api_error.no_device_key': 'SlotPilot keeps no key of this controller. Set or enter one first.',
-  'api_error.device_has_key':
-    'The controller has a key SlotPilot does not keep. Enter it, or clear it at the controller (hold its button for 5 s).',
-  'api_error.device_has_no_key': 'The controller has no key. Set one first (over USB).',
-  'api_error.invalid_key': 'A key is 64 hex digits.',
   'api_error.update_running': 'A firmware update or upload runs already.',
-  'api_error.device_held':
-    'Another computer holds this device (or a lost session, which ends after 60 s).',
   'api_error.profile_device':
     'This is the controller of the chosen track profile; it is managed above as that one.',
   'api_error.no_osrp_device':
@@ -1799,6 +1784,14 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.firmware_on_trial':
     'The controller still runs the firmware of its last update on trial; it takes another update only once it kept that one.',
   'api_error.wrong_board': 'The firmware image is made for another board.',
+  'api_error.old_osrp_image':
+    'The firmware image speaks an older OSRP, which SlotPilot no longer speaks. Choose a newer image.',
+  'api_error.serial_only':
+    'A firmware update goes over USB only. Connect the controller by its USB cable and open it on its serial port.',
+  'api_error.old_firmware':
+    "The controller runs a firmware of an older OSRP, which SlotPilot no longer speaks. Update it over USB with the firmware's own tool.",
+  'api_error.foreign_configuration':
+    'The controller holds a configuration of another program. SlotPilot leaves it as it is; end that program first.',
   'api_error.not_update_image':
     'This image cannot be sent as an update, only flashed by cable (for the Arduino Due choose the “due_update” image).',
   'api_error.image_too_large':
@@ -1944,6 +1937,10 @@ const en: Record<keyof typeof de, Message> = {
   'race.devices.loose': '{device}: times only to ±{ms} ms',
   'race.devices.syncing': '{device}: matching its clock …',
   'race.devices.unsynced': '{device}: clock not matched, times as they arrive',
+  'race.devices.foreign_config':
+    '{device}: it held the configuration of another program, which SlotPilot replaced. Is another program meant to use it?',
+  'race.devices.other_wiring':
+    '{device}: it held SlotPilot’s configuration for other wiring, which SlotPilot replaced. Check that the track profile fits how it is wired.',
   'race.devices.missing': 'Not connected, the run goes on without them: {devices}.',
   'announce.driver_change': 'Driver change: {name} takes over',
   'view.say.driver_change': 'Driver change',
@@ -2045,7 +2042,7 @@ const en: Record<keyof typeof de, Message> = {
   'certificates.empty': 'No certificate chosen.',
   'osrp_devices.title': 'OSRP devices',
   'osrp_devices.intro':
-    'Every OSRP device: the chosen track profile’s, those found (USB, network, the last Bluetooth search) and those entered by hand. The list connects to no device: a USB port shows what its USB chip says, and whether an OSRP device answers there, or whether a device is held, shows once it is opened. Open a device to set it up, e.g. a spare.',
+    'Every OSRP device: the chosen track profile’s, those found (USB, network, the last Bluetooth search) and those entered by hand. The list connects to no device: a USB port shows what its USB chip says, and whether an OSRP device answers there shows once it is opened. Open a device to set it up, e.g. a spare.',
   'osrp_devices.none': 'No OSRP devices found.',
   'osrp_devices.manual': 'Connect by hand …',
   'osrp_devices.manual_title': 'Enter a device by hand',
@@ -2058,19 +2055,16 @@ const en: Record<keyof typeof de, Message> = {
   'osrp_devices.badge.profile_named': 'track profile’s device “{name}”',
   'osrp_devices.badge.manual': 'entered by hand',
   'osrp_devices.badge.unopened': 'an OSRP device? Known once opened',
-  'osrp_devices.unknown': 'unknown until opened',
   'osrp_devices.col.device': 'Device',
   'osrp_devices.col.board': 'Board',
   'osrp_devices.col.firmware': 'Firmware',
   'osrp_devices.col.connection': 'Connection',
-  'osrp_devices.col.held': 'Held',
   'osrp_devices.transport.serial': 'USB / serial',
   'osrp_devices.transport.tcp': 'Network',
   'osrp_devices.transport.ble': 'Bluetooth LE',
   'osrp_devices.tabs': 'Parts of the device',
   'osrp_devices.tab.overview': 'Overview',
   'osrp_devices.tab.settings': 'Settings',
-  'osrp_devices.tab.key': 'Key',
   'osrp_devices.tab.firmware': 'Firmware',
   'osrp_devices.profile_hint': 'The chosen track profile’s device, through the race’s connection.',
   'osrp_devices.profile_hint_named':
@@ -2078,15 +2072,10 @@ const en: Record<keyof typeof de, Message> = {
   'osrp_devices.profile_none': 'The chosen track profile uses {kind}, no OSRP device.',
   'controller_page.not_connected':
     'The controller of the chosen track profile ({kind}) is not connected. Race control shows how it stands.',
-  'controller_page.held_elsewhere':
-    'The controller of the chosen track profile ({kind}) has a session of another computer, or one of SlotPilot that was lost (e.g. in a crash); the controller ends it 60 s after its last line. SlotPilot tries again every few seconds. Otherwise: end the program on the other computer or restart the controller.',
   'controller_page.found.search': 'Search again',
   'controller_page.found.ble': 'Bluetooth search',
   'controller_page.found.chosen':
-    'Not the track profile’s device: SlotPilot holds it through a session of its own while this page shows it.',
-  'controller_page.found.held_hint':
-    'This device has a session of another computer, or a lost one of SlotPilot; it ends 60 s after its last line. Try again later, or restart the device.',
-  'controller_page.try_again': 'Try again',
+    'Not the track profile’s device: SlotPilot talks to it on a connection of its own while this page shows it, and leaves its configuration as it is.',
   'controller_page.no_osrp':
     'The chosen track profile uses {kind}, not an OSRP device. This page shows OSRP devices only.',
   'controller_page.uid': 'uid',
@@ -2103,14 +2092,14 @@ const en: Record<keyof typeof de, Message> = {
   'controller_page.firmware': 'Firmware',
   'controller_page.proto': 'Protocol',
   'controller_page.connection': 'Connection',
-  'controller_page.held': 'Held',
-  'controller_page.safe': 'Safe state',
   'controller_page.trial': 'on trial (not kept yet)',
   'controller_page.cfg': 'Configuration',
   'controller_page.cfg_none': 'none',
-  'controller_page.conn': 'Greetings since its start',
+  'controller_page.foreign_cfg':
+    'A configuration of another program ({cfg}) is in force on the controller. SlotPilot leaves it as it is: it does not restart or update the controller meanwhile.',
+  'controller_page.found_cfg':
+    'The controller held another configuration ({cfg}) when SlotPilot connected; SlotPilot replaced it with the track profile’s.',
   'controller_page.capabilities': 'Capabilities',
-  'controller_page.auth': 'Authentication',
   'controller_page.yes': 'yes',
   'controller_page.no': 'no',
   'controller_page.during_run':
@@ -2125,8 +2114,6 @@ const en: Record<keyof typeof de, Message> = {
   'controller_page.secret_clear': 'Clear the stored one',
   'controller_page.secret_keep': 'set – leave empty to keep it',
   'controller_page.locked.unknown': 'A kind of setting SlotPilot does not know: shown only.',
-  'controller_page.locked.insecure':
-    'SlotPilot does not send secrets over the network; set it over USB or Bluetooth LE.',
   'controller_page.problem.number': 'Enter a whole number.',
   'controller_page.problem.range': 'The value is outside the allowed range.',
   'controller_page.problem.step': 'The value does not fit the step.',
@@ -2137,11 +2124,9 @@ const en: Record<keyof typeof de, Message> = {
     'Saved. Some changes take effect only after the controller restarts.',
   'controller_page.restart': 'Restart the controller',
   'controller_page.restart_hint':
-    'The controller puts its outputs in the safe state, starts anew, and SlotPilot connects to it again. Only outside a run.',
+    'The controller switches its outputs off, starts anew, and SlotPilot connects to it again. Only outside a run, and not while another program’s configuration is in force on it.',
   'controller_page.restart_confirm': 'Restart the controller now?',
   'controller_page.restarting': 'The controller restarts; SlotPilot connects again in a moment.',
-  'controller_page.locked.no_key':
-    'The controller protects this setting with its key; SlotPilot does not keep it yet (see the Key tab).',
   // The settings the OSC firmware offers (oscSettings.ts).
   'osc_group.radio': 'Radio',
   'osc_setting.radios': 'Radios',
@@ -2160,44 +2145,8 @@ const en: Record<keyof typeof de, Message> = {
   'osc_setting.eth_netmask.help': 'Only used with a fixed IP address.',
   'osc_setting.eth_gateway': 'Gateway',
   'osc_setting.eth_gateway.help': 'Only used with a fixed IP address; empty for none.',
-  'controller_page.key.stored': 'SlotPilot keeps the key of this controller.',
-  'controller_page.key.none': 'SlotPilot keeps no key of this controller.',
-  'controller_page.key.both':
-    'The controller has a key, and SlotPilot keeps one. Whether they are the same shows at the next protected action.',
-  'controller_page.key.device_only':
-    'The controller has a key SlotPilot does not know: enter it here or clear it at the controller.',
-  'controller_page.key.stored_only':
-    'SlotPilot keeps a key, but the controller has none (e.g. cleared at the controller). Set one anew to use protected settings and updates.',
-  'controller_page.key.none_anywhere':
-    'The controller has no key. Without one, protected settings and the firmware cannot be changed.',
-  'controller_page.key.hint':
-    'With the key SlotPilot proves protected actions: firmware updates, the bootloader and protected settings. It is kept in the database and so in every backup.',
-  'controller_page.key.needs_cable':
-    'Setting or clearing a key needs a USB cable (a serial link), not the network or Bluetooth.',
-  'controller_page.key.set': 'Set key',
-  'controller_page.key.set_confirm': 'Make a new random key and set it on the controller?',
-  'controller_page.key.replace_confirm':
-    "Replace the controller's key with a new random one? The one before no longer counts.",
-  'controller_page.key.set_done': 'The key is set and kept.',
-  'controller_page.key.show': 'Show key',
-  'controller_page.key.copy': 'Copy',
-  'controller_page.key.secret_hint':
-    "Keep it secret: whoever knows the key can change the controller's firmware.",
-  'controller_page.key.clear': 'Clear key',
-  'controller_page.key.clear_confirm':
-    'Clear the key on the controller and forget it? Protected actions then need a new key first.',
-  'controller_page.key.cleared': 'The key is cleared on the controller.',
-  'controller_page.key.forget': 'Forget the kept key',
-  'controller_page.key.forget_confirm':
-    'Forget the kept key? The controller keeps it; without it SlotPilot can prove no protected action.',
-  'controller_page.key.forgotten': 'The kept key is forgotten.',
-  'controller_page.key.enter': 'Enter a key it has',
-  'controller_page.key.enter_placeholder': '64 hex digits',
-  'controller_page.key.keep': 'Keep',
-  'controller_page.key.kept': 'The key is kept.',
   'controller_page.firmware.hint':
-    'Now: firmware {now}. An image (.bin) of up to {max} can be uploaded; the controller checks it, restarts with it and goes back to the old firmware if it fails.',
-  'controller_page.firmware.needs_key': "An update needs the controller's key (see Key).",
+    'Now: firmware {now}. An image (.bin) of up to {max} can be uploaded over USB; the controller checks it, restarts with it, runs it on trial and goes back to the old firmware if it does not keep it.',
   'controller_page.firmware.file': 'Firmware image',
   'controller_page.firmware.size': 'Size',
   'controller_page.firmware.versions': 'Version',
@@ -2216,7 +2165,12 @@ const en: Record<keyof typeof de, Message> = {
   'controller_page.firmware.started': 'The update runs.',
   'controller_page.firmware.progress': '{sent} of {total} sent (attempt {attempt})',
   'controller_page.firmware.confirming':
-    'The controller runs firmware {after} on trial; SlotPilot holds the connection until it keeps it. Nothing starts meanwhile.',
+    'The controller runs firmware {after} on trial; SlotPilot keeps talking to it until it keeps it. Leave it connected and powered. Nothing starts meanwhile.',
+  'controller_page.firmware.keep_in': 'It keeps it in about {seconds} s.',
+  'controller_page.firmware.leave_confirm':
+    'The controller has not kept the new firmware yet. Leave this page anyway? The update goes on in the service; keep the controller connected and powered.',
+  'controller_page.firmware.needs_usb':
+    'A firmware update goes over USB only. Connect the controller by its USB cable and open it on its serial port.',
   'controller_page.firmware.done': 'Done: firmware {before} → {after}.',
   'controller_page.firmware.error.update_failed':
     'The controller found the image broken; the old firmware stays.',
@@ -2228,17 +2182,8 @@ const en: Record<keyof typeof de, Message> = {
     'The controller reports the same firmware as before. Check that the image was a new one.',
   'controller_page.firmware.warning.other_version':
     'The controller reports another firmware than the image ({version}).',
-  'controller_page.firmware.error.interrupted':
-    'SlotPilot stopped while it sent the image; the controller runs its firmware before. Please start the update again.',
   'controller_page.firmware.error.not_kept':
-    'The controller has not kept firmware {after} after 60 s of a good connection, as OSRP asks; it still runs it on trial, and a restart would bring back the firmware before.',
-  'controller_page.bootloader.hint':
-    "The controller can restart into its maker's bootloader, e.g. to be flashed over USB.",
-  'controller_page.bootloader.button': 'Restart into the bootloader',
-  'controller_page.bootloader.confirm':
-    'Restart the controller into its bootloader? It speaks no OSRP until its firmware runs again.',
-  'controller_page.bootloader.done':
-    'The controller is in its bootloader. Flash its firmware as its guide says (e.g. over USB); then it starts again and SlotPilot connects.',
+    'The controller has not kept firmware {after} after a minute of a good connection, as OSRP asks; it still runs it on trial, and a restart would bring back the firmware before.',
   'combo.show_list': 'Show the list',
   'combo.no_match': 'No entry matches',
 };

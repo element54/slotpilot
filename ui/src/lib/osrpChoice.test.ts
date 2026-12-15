@@ -17,8 +17,6 @@ function device(fields: Partial<OsrpDevice> & { uid: string }): OsrpDevice {
 
 function ble(fields: Partial<BleDevice>): BleDevice {
   return {
-    board: null,
-    firmware: null,
     name: null,
     reached: 'advertised',
     uid: null,
@@ -88,12 +86,12 @@ describe('bleUidOptions', () => {
 
   it('offers the devices with a uid, how they were reached below', () => {
     const devices = [
-      ble({ uid: 'AA01', name: 'Bahn', board: 'nrf52', firmware: '0.9', reached: 'advertised' }),
+      ble({ uid: 'AA01', name: 'Bahn', reached: 'advertised' }),
       ble({ uid: null, name: 'Fremd', reached: 'unidentified' }),
       ble({ uid: 'BB02', reached: 'remembered' }),
     ];
     expect(bleUidOptions(devices, '', reached)).toEqual([
-      { value: 'AA01', text: 'Bahn · AA01 · nrf52', detail: '<advertised> · 0.9' },
+      { value: 'AA01', text: 'Bahn · AA01', detail: '<advertised>' },
       { value: 'BB02', text: 'BB02', detail: '<remembered>' },
     ]);
   });

@@ -397,29 +397,18 @@ error_codes! {
     /// A name the OSRP device would not take: longer than 32 bytes, or
     /// with a quote, a backslash or a control character.
     InvalidDeviceName = BAD_REQUEST,
-    /// Changing this setting needs a proof with the device's key, which the
-    /// service cannot give yet.
-    SettingProtected = CONFLICT,
-    /// Not over this connection: a secret never over TCP, a key only over
-    /// a serial link (USB).
-    InsecureLink = CONFLICT,
+    /// Only over a serial link (USB): a firmware update.
+    SerialOnly = CONFLICT,
     /// The device refused or did not answer.
     DeviceRefused = BAD_GATEWAY,
-    /// No key of the OSRP device is kept: set or enter one first.
-    NoDeviceKey = CONFLICT,
-    /// The OSRP device has a key the service does not keep: enter it, or
-    /// clear it at the device.
-    DeviceHasKey = CONFLICT,
-    /// The OSRP device has no key: set one first (over USB).
-    DeviceHasNoKey = CONFLICT,
-    /// A key is 64 hex digits.
-    InvalidKey = BAD_REQUEST,
     /// A firmware update, or the upload of an image, runs already.
     UpdateRunning = CONFLICT,
-    /// Another host holds the OSRP device found (it has a session): another
-    /// computer, or a session of this service's it lost, which the device
-    /// ends 60 s after its last line.
-    DeviceHeld = CONFLICT,
+    /// The OSRP device runs a firmware of an older OSRP, which SlotPilot
+    /// no longer speaks: update it over USB with the firmware's own tool.
+    OldFirmware = CONFLICT,
+    /// The OSRP device holds a configuration that is not SlotPilot's, e.g.
+    /// of another program: it is left as it is.
+    ForeignConfiguration = CONFLICT,
     /// The OSRP device found is the one the chosen track profile uses:
     /// manage it as that one, never through a session of its own.
     ProfileDevice = CONFLICT,
@@ -428,6 +417,9 @@ error_codes! {
     NoOsrpDevice = CONFLICT,
     /// The firmware image is made for another board.
     WrongBoard = CONFLICT,
+    /// The firmware image is one of an older OSRP, which SlotPilot no
+    /// longer speaks.
+    OldOsrpImage = CONFLICT,
     /// The OSRP device still runs the firmware of its last update on
     /// trial: it takes another only once it kept that one (or restarted).
     FirmwareOnTrial = CONFLICT,

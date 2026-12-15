@@ -26,9 +26,6 @@ export interface DeviceRow {
   transport: Transport | null;
   /** Where it is: the port, the network address, else what its link names. */
   where: string | null;
-  /** Whether a host holds it; `null`: not known, as for every device
-   * found that is not opened (the list connects to none). */
-  held: boolean | null;
   /** What the USB descriptors of its serial port say, if known. */
   usb: UsbDevice | null;
   /** A serial port found: whether an OSRP device answers there is known
@@ -120,7 +117,6 @@ export function deviceRows(
       device.port ??
       device.address ??
       (device.profile ? null : (parseLink(device.link)?.where ?? null)),
-    held: device.held,
     usb: device.usb,
     unopened: !device.profile && device.transport === 'serial' && device.uid === null,
     profile: device.profile,
@@ -139,7 +135,6 @@ export function deviceRows(
       firmware: null,
       transport: parsed?.transport ?? null,
       where: parsed?.where ?? link,
-      held: null,
       usb: null,
       unopened: false,
       profile: false,

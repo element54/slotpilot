@@ -9,6 +9,7 @@ import {
   clockIssue,
   clockNotices,
   clockText,
+  configNotice,
   missingDevices,
   missingDevicesNotices,
 } from './deviceStatus';
@@ -37,6 +38,7 @@ const due: DeviceStatus = {
   clock: 'main',
   timing_inputs: true,
   accuracy_ms: null,
+  found_config: null,
 };
 
 const relays: DeviceStatus = {
@@ -283,5 +285,20 @@ describe('clockNotices', () => {
   it('warns of a clock being matched only during a run, else the start waits for it', () => {
     expect(clockNotices([matching], false, t)).toEqual([]);
     expect(clockNotices([matching], true, t)).toEqual(['Lap box: matching its clock …']);
+  });
+});
+
+describe('configNotice', () => {
+  const t = (key: string, params?: Record<string, unknown>) => `${key} ${JSON.stringify(params)}`;
+
+  it('says when a device held a configuration not of this track profile', () => {
+    const base = { id: 'relays', name: 'Relays', found_config: null };
+    expect(configNotice(base, t)).toBeNull();
+    expect(configNotice({ ...base, found_config: 'foreign' }, t)).toBe(
+      'race.devices.foreign_config {"device":"Relays"}',
+    );
+    expect(configNotice({ ...base, name: ' ', found_config: 'other_wiring' }, t)).toBe(
+      'race.devices.other_wiring {"device":"relays"}',
+    );
   });
 });

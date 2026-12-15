@@ -8,9 +8,6 @@ import {
   MAX_LANES,
   MAX_OUTPUT,
   MAX_START_LIGHTS,
-  OSRP_WATCHDOG_MAX_S,
-  OSRP_WATCHDOG_MIN_S,
-  OSRP_WATCHDOG_S,
   addChaosButton,
   addLane,
   addStartLight,
@@ -88,13 +85,12 @@ describe('track profiles', () => {
 
   it('read and write both example files of format 2', () => {
     expect(trackFileFrom(trackFormFrom(minimalExample as TrackFile))).toEqual(minimalExample);
-    // The form leaves out what is as by default: the usual TCP port and
-    // watchdog time of the relay board.
+    // The form leaves out what is as by default: the usual TCP port of
+    // the relay board.
     const full = structuredClone(fullExample) as TrackFile;
     const relays = full.devices[1].connection;
     if (relays.kind !== 'osrp_tcp' || !('host' in relays)) throw new Error('relays by address');
     delete relays.port;
-    delete relays.watchdog_s;
     expect(trackFileFrom(trackFormFrom(fullExample as TrackFile))).toEqual(full);
     // The relay board switches lane power, so it must pause the run when
     // it fails, and inputs that time laps go on the main device.
@@ -874,14 +870,6 @@ describe('track wiring', () => {
     expect(trackProblems(form)).toHaveLength(1);
   });
 
-  it('takes the watchdog times the track schema states, as the service has them', () => {
-    expect(trackSchema.$defs.osrpWatchdog).toMatchObject({
-      default: OSRP_WATCHDOG_S,
-      minimum: OSRP_WATCHDOG_MIN_S,
-      maximum: OSRP_WATCHDOG_MAX_S,
-    });
-  });
-
   it('takes the most lanes the track schema states, also with the simulator', () => {
     expect(trackSchema.properties.lanes.maxItems).toBe(MAX_LANES);
     expect(trackSchema.allOf[1].then.properties.lanes.maxItems).toBe(SIMULATOR_LANES);
@@ -895,55 +883,25 @@ describe('track wiring', () => {
     expect(trackSchema.$defs.startLightOutputs.properties.red.maxItems).toBe(RED_LIGHTS);
   });
 
-  it('reads and writes the watchdog time of an OSRP device', () => {
+  it('leaves out the watchdog time an older profile gives an OSRP device', () => {
     const osrp = on({ kind: 'osrp_tcp', uid: '7C1F', watchdog_s: 3.25 });
     const form = trackFormFrom(osrp);
-    const device = form.devices[0];
-    expect(device.watchdogS).toBe(3.25);
-    expect(trackFileFrom(form)).toEqual(osrp);
-    // Kept when the device moves to a serial port.
-    device.kind = 'osrp_serial';
-    device.port = 'COM4';
-    expect(trackFileFrom(form).devices[0].connection).toEqual({
-      kind: 'osrp_serial',
-      port: 'COM4',
-      watchdog_s: 3.25,
-    });
-    // Empty or the default: left out.
-    for (const usual of [null, 2]) {
-      device.watchdogS = usual;
-      expect(trackFileFrom(form).devices[0].connection).toEqual({
-        kind: 'osrp_serial',
-        port: 'COM4',
-      });
-    }
-    expect(trackFormFrom(wiredFile).devices[0].watchdogS).toBeNull();
-    for (const wrong of [0.5, 1.4, 61, Number.NaN]) {
-      device.watchdogS = wrong;
-      expect(trackProblems(form)).toEqual([
-        { key: 'profiles.devices.problem.watchdog', params: { device: 'Due' } },
-      ]);
-    }
-    // Other controllers have none.
-    device.kind = 'legacy_arduino_due';
     expect(trackProblems(form)).toEqual([]);
+    expect(trackFileFrom(form).devices[0].connection).toEqual({ kind: 'osrp_tcp', uid: '7C1F' });
   });
 
   it('reads and writes an OSRP device over Bluetooth LE by its uid', () => {
     const ble = on({ kind: 'osrp_ble', uid: '7C1F', watchdog_s: 3 });
     const form = trackFormFrom(ble);
     const device = form.devices[0];
-    expect([device.kind, device.uid, device.watchdogS]).toEqual(['osrp_ble', '7C1F', 3]);
-    expect(trackFileFrom(form)).toEqual(ble);
+    expect([device.kind, device.uid]).toEqual(['osrp_ble', '7C1F']);
+    expect(trackFileFrom(form).devices[0].connection).toEqual({ kind: 'osrp_ble', uid: '7C1F' });
     expect(trackProblems(form)).toEqual([]);
     device.uid = ' 7c1f ';
-    device.watchdogS = null;
     expect(trackFileFrom(form).devices[0].connection).toEqual({ kind: 'osrp_ble', uid: '7C1F' });
     device.uid = '';
-    device.watchdogS = 0.1;
     expect(trackProblems(form)).toEqual([
       { key: 'profiles.devices.problem.uid', params: { device: 'Due' } },
-      { key: 'profiles.devices.problem.watchdog', params: { device: 'Due' } },
     ]);
   });
 

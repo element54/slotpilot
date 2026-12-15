@@ -691,7 +691,7 @@ async fn test_start(
         } = body;
         let spec = match (Attach::of(&connection), lanes) {
             (Attach::Simulator(options), Some(lanes)) => TestSpec::Simulator { lanes, options },
-            (Attach::Device { device, watchdog }, None) => TestSpec::Hardware { device, watchdog },
+            (Attach::Device(device), None) => TestSpec::Hardware { device },
             _ => return Err(ApiError::Code(ErrorCode::BadRequest)),
         };
         state.test.start(spec, raw, device).map_err(test_error)?;
@@ -931,7 +931,7 @@ mod tests {
             .token;
         let test = ConnectorTest::new(
             app.links().clone(),
-            std::sync::Arc::new(|_: &crate::connector::Device, _, _, _| {
+            std::sync::Arc::new(|_: &crate::connector::Device, _, _| {
                 Err(slotpilot_cc_legacy::due::OpenError::NoAnswer.into())
             }),
             crate::connector_test::TestTiming::default(),
@@ -1478,7 +1478,7 @@ mod tests {
             json!({"connection": {"kind": "simulator"}, "lanes": 9}),
             json!({"connection": {"kind": "legacy_usb_box"}, "lanes": 2}),
             // Checked as in a track profile.
-            json!({"connection": {"kind": "osrp_serial", "port": "COM3", "watchdog_s": 1}}),
+            json!({"connection": {"kind": "osrp_serial", "port": "COM3", "watchdog_s": "1"}}),
             json!({"connection": {"kind": "osrp_serial", "port": "COM3", "raw": true}}),
             json!({"connection": {"kind": "legacy_usb_box"}, "kind": "legacy_usb_box"}),
             json!({"kind": "osrp_serial", "port": "COM3"}),

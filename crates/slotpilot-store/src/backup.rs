@@ -320,9 +320,7 @@ pub fn stage_restore<R: Read + Seek>(
     }
     let mut db = Database::open(&db_path).map_err(BackupError::Database)?;
     db.clear_journal().map_err(BackupError::Database)?;
-    db.forget_firmware_update()
-        .and_then(|()| db.forget_osrp_sessions())
-        .map_err(BackupError::Database)?;
+    db.forget_firmware_update().map_err(BackupError::Database)?;
     drop(db);
     fs::remove_file(dir.path().join(MANIFEST_FILE))?;
     let profiles = ProfileDir::new(dir.path()).load();
@@ -734,8 +732,6 @@ mod tests {
     fn a_firmware_update_kept_in_the_backup_is_not_restored() {
         let (source, mut db) = data_folder("Anna");
         db.set_firmware_update(r#"{"phase":"trial"}"#).unwrap();
-        db.set_osrp_session("tcp:F00D", r#"{"session":"1"}"#)
-            .unwrap();
         let zip = backup_of(source.path(), &db);
         let target = tempfile::tempdir().unwrap();
         stage(target.path(), &zip)
@@ -744,7 +740,6 @@ mod tests {
             .unwrap();
         let db = Database::open(&target.path().join(db::FILE_NAME)).unwrap();
         assert_eq!(db.firmware_update().unwrap(), None);
-        assert!(db.osrp_sessions().unwrap().is_empty());
     }
 
     #[test]

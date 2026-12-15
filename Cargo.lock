@@ -3296,7 +3296,6 @@ dependencies = [
  "btleplug",
  "dbus",
  "futures-util",
- "getrandom 0.4.3",
  "mdns-sd",
  "serde",
  "serialport",

@@ -75,6 +75,7 @@
   import {
     blocksStart,
     clockNotices,
+    configNotice,
     deviceLabel,
     deviceLevel,
     missingDevices,
@@ -563,6 +564,10 @@
       {/if}
       {#each deviceClockNotices as clockNotice (clockNotice)}
         <p class="notice" role="status">{clockNotice}</p>
+      {/each}
+      {#each devices as device (device.id)}
+        {@const found = configNotice(device, t)}
+        {#if found}<p class="notice" role="status">{found}</p>{/if}
       {/each}
       {#each devices as device (device.id)}
         {@const notice = controllerNotice(device, t)}

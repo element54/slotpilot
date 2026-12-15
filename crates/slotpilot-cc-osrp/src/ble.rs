@@ -19,8 +19,9 @@
 //!
 //! Devices are found by scanning for the service and are told apart only
 //! by their `uid`, never by their name or Bluetooth address: the uid the
-//! scan response carries as service data (AD type `0x21`), checked with
-//! `INFO` once connected, which disturbs no race. [`Bluetooth`] does that,
+//! scan response carries as service data (AD type `0x21`), checked again
+//! in the answer to `HELLO` once connected. [`Bluetooth`] connects only to
+//! a peripheral that advertises the uid asked for or had it before,
 //! remembers which peripheral had which uid (in memory) to reach it again
 //! without scanning, and lists the devices nearby for a page without
 //! connecting to any: by the uid their scan response carries, or as this
@@ -37,9 +38,6 @@ use std::time::Duration;
 
 use slotpilot_core::{LockExt, RwLockExt};
 use uuid::Uuid;
-
-use crate::device::{OpenError, identify};
-use crate::message::Info;
 
 /// The OSRP service.
 pub const SERVICE: Uuid = Uuid::from_u128(0xe851b854_500b_458e_b8c2_f2f49bc8574d);
@@ -70,8 +68,6 @@ pub enum BleError {
     /// needs an encrypted link: it is not paired with this computer, or its
     /// bond was cleared at the device.
     Subscribe(String),
-    /// The device was connected but did not answer `INFO`.
-    NoAnswer(String),
     /// No device with this uid was reached; `searched` tells whether a
     /// scan looked for it (not while a run is in progress).
     NotFound { uid: String, searched: bool },
@@ -90,9 +86,6 @@ impl std::fmt::Display for BleError {
                  operating system's Bluetooth settings, or remove it there and pair it \
                  again if its bond was cleared at the device"
             ),
-            BleError::NoAnswer(why) => {
-                write!(f, "the device does not answer over Bluetooth: {why}")
-            }
             BleError::NotFound {
                 uid,
                 searched: true,
@@ -241,15 +234,12 @@ pub enum Search {
 pub struct BleTiming {
     /// How long a scan listens for devices.
     pub scan: Duration,
-    /// How long to wait for a device's answer to `INFO`.
-    pub greet: Duration,
 }
 
 impl Default for BleTiming {
     fn default() -> BleTiming {
         BleTiming {
             scan: Duration::from_secs(6),
-            greet: Duration::from_secs(3),
         }
     }
 }
@@ -266,16 +256,13 @@ pub struct Nearby {
 /// How a device nearby is known; none is connected to for the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reached {
-    /// Its scan response named this uid; what the peripheral answered
-    /// `INFO` when this process last connected to it, if it did and with
-    /// that uid.
-    Advertised { uid: String, info: Option<Info> },
-    /// Its scan response has no uid, but the peripheral answered this when
+    /// Its scan response names this uid.
+    Advertised(String),
+    /// Its scan response has no uid, but the peripheral had this one when
     /// this process last connected to it (e.g. for a race).
-    Remembered(Info),
-    /// This service is connected to it now; what it answered then, if
-    /// known.
-    InUse(Option<Info>),
+    Remembered(String),
+    /// This service is connected to it now, with this uid if known.
+    InUse(Option<String>),
     /// Its scan response has no uid and this process never reached it:
     /// it cannot be told apart, and is not connected to to find out.
     Unidentified,
@@ -286,10 +273,18 @@ pub enum Reached {
 struct Memory {
     /// The peripheral that had each uid last.
     by_uid: BTreeMap<String, String>,
-    /// What each peripheral answered `INFO` last.
-    infos: BTreeMap<String, Info>,
     /// Peripherals with a stream open now.
     in_use: BTreeSet<String>,
+}
+
+impl Memory {
+    /// The uid the peripheral `id` had last.
+    fn uid_of(&self, id: &str) -> Option<String> {
+        self.by_uid
+            .iter()
+            .find(|(_, peripheral)| *peripheral == id)
+            .map(|(uid, _)| uid.clone())
+    }
 }
 
 /// Marks a peripheral as in use until dropped.
@@ -317,14 +312,6 @@ pub struct Bluetooth {
     scan_allowed: RwLock<ScanAllowed>,
 }
 
-/// What one attempt to reach a peripheral came to.
-enum Attempt {
-    Reached(BleStream),
-    /// Another device answered.
-    Other,
-    Failed(BleError),
-}
-
 impl Bluetooth {
     pub fn new(central: Arc<dyn Central>, timing: BleTiming) -> Bluetooth {
         Bluetooth {
@@ -348,12 +335,11 @@ impl Bluetooth {
     }
 
     /// Connects to the device whose uid is `uid` (any case) and returns
-    /// the stream to it, subscribed and asked `INFO` once. Tries the
-    /// peripheral that had the uid last first; with
-    /// [`Search::Everywhere`] then the others the system knows and, if
-    /// allowed, those a scan finds: those that advertise the uid first,
-    /// never those that advertise another. Other devices are only asked
-    /// `INFO`, which disturbs no race.
+    /// the stream to it, subscribed. Tries the peripheral that had the uid
+    /// last first; with [`Search::Everywhere`] then those the system knows
+    /// and, if allowed, those a scan finds, but only those that advertise
+    /// the uid: a peripheral is never connected to just to find out what
+    /// it is. The uid is checked again in the answer to `HELLO`.
     pub fn connect(&self, uid: &str, search: Search) -> Result<BleStream, BleError> {
         let _busy = self.busy.lock_or_recover();
         let uid = uid.to_ascii_uppercase();
@@ -362,11 +348,10 @@ impl Bluetooth {
         let remembered = self.memory.lock_or_recover().by_uid.get(&uid).cloned();
         if let Some(id) = remembered {
             tried.insert(id.clone());
-            match self.attempt(&id, &uid) {
-                Attempt::Reached(stream) => return Ok(stream),
-                Attempt::Failed(BleError::Subscribe(why)) => refused = Some(why),
-                Attempt::Failed(e) => tracing::debug!("OSRP: {uid} not at {id}: {e}"),
-                Attempt::Other => {}
+            match self.reach(&id, &uid) {
+                Ok(stream) => return Ok(stream),
+                Err(BleError::Subscribe(why)) => refused = Some(why),
+                Err(e) => tracing::debug!("OSRP: {uid} not at {id}: {e}"),
             }
         }
         let mut searched = false;
@@ -377,52 +362,39 @@ impl Bluetooth {
                 searched = true;
             }
             for scan in scans {
-                let mut found = self.central.peripherals(scan)?;
-                // Those that say they have the uid first; those that say
-                // they have another are left alone.
-                found.retain(|found| {
+                let found = self.central.peripherals(scan)?;
+                let found = found.into_iter().filter(|found| {
                     found
                         .uid
                         .as_ref()
-                        .is_none_or(|u| u.eq_ignore_ascii_case(&uid))
+                        .is_some_and(|u| u.eq_ignore_ascii_case(&uid))
                 });
-                found.sort_by_key(|found| found.uid.is_none());
                 for found in found {
                     let busy = self.memory.lock_or_recover().in_use.contains(&found.id);
                     if busy || !tried.insert(found.id.clone()) {
                         continue;
                     }
-                    match self.attempt(&found.id, &uid) {
-                        Attempt::Reached(stream) => return Ok(stream),
-                        Attempt::Failed(BleError::Subscribe(why)) => {
+                    match self.reach(&found.id, &uid) {
+                        Ok(stream) => return Ok(stream),
+                        Err(BleError::Subscribe(why)) => {
                             let name = found.name.as_deref().unwrap_or(&found.id);
                             refused = Some(format!("{name}: {why}"));
                         }
-                        Attempt::Failed(e) => {
-                            tracing::debug!("OSRP: {uid} not at {}: {e}", found.id);
-                        }
-                        Attempt::Other => {}
+                        Err(e) => tracing::debug!("OSRP: {uid} not at {}: {e}", found.id),
                     }
                 }
             }
         }
-        // A device that refused may well be the one: it cannot say its uid
-        // before it is paired.
         Err(match refused {
             Some(why) => BleError::Subscribe(why),
             None => BleError::NotFound { uid, searched },
         })
     }
 
-    /// Connects to `id` and keeps the stream if the device has `uid`.
-    fn attempt(&self, id: &str, uid: &str) -> Attempt {
-        let (info, mut stream) = match self.reach(id) {
-            Ok(reached) => reached,
-            Err(e) => return Attempt::Failed(e),
-        };
-        if !info.uid.eq_ignore_ascii_case(uid) {
-            return Attempt::Other;
-        }
+    /// Connects to `id`, subscribes and marks it in use as the one with
+    /// `uid`.
+    fn reach(&self, id: &str, uid: &str) -> Result<BleStream, BleError> {
+        let mut stream = BleStream::open(self.central.connect(id)?)?;
         let mut memory = self.memory.lock_or_recover();
         memory.by_uid.insert(uid.to_owned(), id.to_owned());
         memory.in_use.insert(id.to_owned());
@@ -430,22 +402,16 @@ impl Bluetooth {
             memory: self.memory.clone(),
             id: id.to_owned(),
         });
-        Attempt::Reached(stream)
+        Ok(stream)
     }
 
-    /// Connects to `id`, subscribes and asks the device `INFO`.
-    fn reach(&self, id: &str) -> Result<(Info, BleStream), BleError> {
-        let stream = BleStream::open(self.central.connect(id)?)?;
-        let (info, stream) = identify(stream, self.timing.greet).map_err(|e| match e {
-            OpenError::Ble(e) => e,
-            e => BleError::NoAnswer(e.to_string()),
-        })?;
-        let mut memory = self.memory.lock_or_recover();
-        memory.infos.insert(id.to_owned(), info.clone());
-        memory
+    /// Forgets that a peripheral had `uid`, e.g. when another device
+    /// answered there.
+    pub fn forget(&self, uid: &str) {
+        self.memory
+            .lock_or_recover()
             .by_uid
-            .insert(info.uid.to_ascii_uppercase(), id.to_owned());
-        Ok((info, stream))
+            .remove(&uid.to_ascii_uppercase());
     }
 
     /// Scans for devices and tells each one's uid without connecting to
@@ -465,17 +431,13 @@ impl Bluetooth {
                 if let Some(uid) = &uid {
                     memory.by_uid.insert(uid.to_ascii_uppercase(), id.clone());
                 }
-                let known = memory.infos.get(&id).cloned();
+                let known = memory.uid_of(&id);
                 if memory.in_use.contains(&id) {
-                    Reached::InUse(known)
+                    Reached::InUse(uid.or(known))
                 } else {
                     match (uid, known) {
-                        (Some(uid), info) => Reached::Advertised {
-                            // What it said before counts only for the same uid.
-                            info: info.filter(|info| info.uid.eq_ignore_ascii_case(&uid)),
-                            uid,
-                        },
-                        (None, Some(info)) => Reached::Remembered(info),
+                        (Some(uid), _) => Reached::Advertised(uid),
+                        (None, Some(uid)) => Reached::Remembered(uid),
                         (None, None) => Reached::Unidentified,
                     }
                 }
@@ -497,7 +459,7 @@ mod tests {
     use slotpilot_cc_wiring::{Input, LaneConfig, Level, WiringConfig};
 
     use super::*;
-    use crate::device::{Osrp, Reopen, Timing, start, start_resuming};
+    use crate::device::{OpenError, Options, Osrp, Reopen, start};
     use crate::fake::{FakeAir, FakeBle, FakeState};
 
     const WAIT: Duration = Duration::from_secs(3);
@@ -521,7 +483,6 @@ mod tests {
     fn timing() -> BleTiming {
         BleTiming {
             scan: Duration::from_millis(10),
-            greet: Duration::from_secs(2),
         }
     }
 
@@ -550,10 +511,10 @@ mod tests {
     }
 
     #[test]
-    fn a_session_runs_over_pieces_cut_anywhere() {
+    fn a_connection_runs_over_pieces_cut_anywhere() {
         let (air, ble, fake) = one_device(MIN_MTU);
         let stream = BleStream::open(air.connect("dev-1").unwrap()).unwrap();
-        let osrp = start(stream, config(), Timing::default()).unwrap();
+        let osrp = start(stream, config(), Options::default()).unwrap();
         assert_eq!(osrp.controller.hello().uid, "F00D");
         state(&fake).set_input(2, Level::Low);
         assert!(matches!(next(&osrp), TrackEvent::Pass { lane: 1, .. }));
@@ -561,12 +522,7 @@ mod tests {
         // Every write fits the MTU, and lines longer than a piece made it.
         assert!(ble.written.iter().all(|&n| (1..=20).contains(&n)));
         assert!(ble.written.contains(&20));
-        let fake = state(&fake);
-        assert!(
-            fake.received_starting("CFG IN").len() == 2,
-            "{:?}",
-            fake.received
-        );
+        assert_eq!(state(&fake).received_starting("CFG IN").len(), 2);
         // Notifications were cut at odd places and joined lines too.
         assert!(ble.notified.iter().any(|&n| n < 5));
         assert!(ble.notified.iter().all(|&n| n <= 20));
@@ -577,7 +533,7 @@ mod tests {
     fn a_larger_mtu_takes_whole_lines_in_one_write() {
         let (air, ble, _fake) = one_device(247);
         let stream = BleStream::open(air.connect("dev-1").unwrap()).unwrap();
-        let _osrp = start(stream, config(), Timing::default()).unwrap();
+        let _osrp = start(stream, config(), Options::default()).unwrap();
         let ble = ble.lock().unwrap();
         assert!(ble.written.iter().all(|&n| n <= 244));
         assert!(ble.written.iter().any(|&n| n > 20));
@@ -591,8 +547,8 @@ mod tests {
         assert_eq!(ble.lock().unwrap().dropped, 1);
         assert!(state(&fake).received.is_empty());
         // The stream subscribes first, so the device hears it.
-        let (info, _) = identify(BleStream::open(link).unwrap(), WAIT).unwrap();
-        assert_eq!(info.uid, "F00D");
+        let osrp = start(BleStream::open(link).unwrap(), config(), Options::default()).unwrap();
+        assert_eq!(osrp.controller.hello().uid, "F00D");
         assert_eq!(ble.lock().unwrap().dropped, 1);
     }
 
@@ -606,13 +562,26 @@ mod tests {
         let bluetooth = Bluetooth::new(air.clone(), timing());
         let stream = bluetooth.connect("f00d", Search::Everywhere).unwrap();
         assert_eq!(air.scans.load(Ordering::SeqCst), 1);
-        let osrp = start(stream, config(), Timing::default()).unwrap();
+        // The other one, advertising another uid, was never connected to.
+        assert_eq!(other.lock().unwrap().subscriptions, 0);
+        let osrp = start(stream, config(), Options::default()).unwrap();
         assert_eq!(osrp.controller.hello().uid, "F00D");
+        osrp.controller.close();
         drop(osrp);
         // Next time it is reached at once, without a scan.
         thread::sleep(Duration::from_millis(50));
         let _stream = bluetooth.connect("F00D", Search::Remembered).unwrap();
         assert_eq!(air.scans.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_device_without_its_uid_in_the_scan_response_is_not_connected_to() {
+        let (air, ble, _fake) = one_device(MIN_MTU);
+        ble.lock().unwrap().advertises_uid = false;
+        let bluetooth = Bluetooth::new(air, timing());
+        let error = bluetooth.connect("F00D", Search::Everywhere).err().unwrap();
+        assert!(matches!(error, BleError::NotFound { .. }), "{error:?}");
+        assert_eq!(ble.lock().unwrap().subscriptions, 0);
     }
 
     #[test]
@@ -671,8 +640,8 @@ mod tests {
                 .connect("F00D", Search::Remembered)
                 .map_err(OpenError::Ble)
         });
-        let osrp =
-            start_resuming(stream, reopen, config(), Timing::default(), Some("F00D")).unwrap();
+        let options = Options::default().expecting(Some("F00D")).reopening(reopen);
+        let osrp = start(stream, config(), options).unwrap();
         let scans = air.scans.load(Ordering::SeqCst);
         // The device goes out of range for a moment; a car passes.
         ble.lock().unwrap().in_range = false;
@@ -680,139 +649,68 @@ mod tests {
         thread::sleep(Duration::from_millis(300));
         ble.lock().unwrap().in_range = true;
         assert!(matches!(next(&osrp), TrackEvent::Pass { lane: 0, .. }));
-        wait_until("connected again", || {
-            state(&fake).received_starting("START").len() == 2
-        });
+        wait_until("connected again", || state(&fake).hellos >= 2);
         assert!(osrp.controller.ended().is_none());
         assert_eq!(air.scans.load(Ordering::SeqCst), scans, "scanned to go on");
+        assert_eq!(state(&fake).received_starting("CFG BEGIN").len(), 1);
     }
 
     #[test]
-    fn another_host_is_refused_while_one_holds_the_device() {
+    fn the_newest_hello_takes_over() {
         let (air, _ble, fake) = one_device(MIN_MTU);
         let ours = start(
             BleStream::open(air.connect("dev-1").unwrap()).unwrap(),
             config(),
-            Timing::default(),
+            Options::default(),
         )
         .unwrap();
-        // Another host on a second link asks INFO, hears held=1 and leaves
-        // the device alone.
         let theirs = start(
             BleStream::open(air.connect("dev-1").unwrap()).unwrap(),
             config(),
-            Timing::default(),
-        );
-        assert!(matches!(theirs, Err(OpenError::Held)));
+            Options::default(),
+        )
+        .unwrap();
+        // The same wiring: the configuration in force is taken as it is.
+        assert_eq!(state(&fake).received_starting("CFG BEGIN").len(), 1);
         state(&fake).set_input(1, Level::Low);
-        assert!(matches!(next(&ours), TrackEvent::Pass { lane: 0, .. }));
-        assert!(ours.controller.ended().is_none());
-        // Once ours says BYE, the other host may greet it.
+        assert!(matches!(next(&theirs), TrackEvent::Pass { lane: 0, .. }));
         drop(ours);
-        wait_until("BYE", || !state(&fake).received_starting("BYE").is_empty());
-        let theirs = start(
-            BleStream::open(air.connect("dev-1").unwrap()).unwrap(),
-            config(),
-            Timing::default(),
-        )
-        .unwrap();
-        state(&fake).set_input(1, Level::High);
-        assert!(matches!(next(&theirs), TrackEvent::Leave { lane: 0, .. }));
     }
 
     #[test]
     fn the_list_nearby_connects_to_no_device() {
         let air = Arc::new(FakeAir::default());
         let silent = air.add("dev-1", Some("OSRP Basement"), MIN_MTU);
+        silent.lock().unwrap().advertises_uid = false;
         let stranger = air.add("dev-2", Some("OSRP Garage"), MIN_MTU);
-        stranger.lock().unwrap().bonded = false;
+        stranger.lock().unwrap().device.lock().unwrap().uid = "BEEF".into();
         let ours = air.add("dev-3", None, MIN_MTU);
         ours.lock().unwrap().device.lock().unwrap().uid = "CAFE".into();
         let bluetooth = Bluetooth::new(air.clone(), timing());
         let _stream = bluetooth.connect("CAFE", Search::Everywhere).unwrap();
-        let subscriptions =
-            |ble: &Arc<Mutex<crate::fake::FakeBle>>| ble.lock().unwrap().subscriptions;
+        let subscriptions = |ble: &Arc<Mutex<FakeBle>>| ble.lock().unwrap().subscriptions;
         let before = [&silent, &stranger, &ours].map(subscriptions);
-        let device = silent.lock().unwrap().device.clone();
-        let infos = state(&device).received_starting("INFO").len();
         let nearby = bluetooth.nearby().unwrap();
         assert_eq!(nearby.len(), 3);
-        // Looking for CAFE asked the first INFO; the second, not paired,
-        // never answered, so it cannot be told apart.
-        assert!(matches!(&nearby[0].reached, Reached::Remembered(info) if info.uid == "F00D"));
-        assert_eq!(nearby[0].name.as_deref(), Some("OSRP Basement"));
-        assert_eq!(nearby[1].reached, Reached::Unidentified);
-        assert_eq!(nearby[1].name.as_deref(), Some("OSRP Garage"));
-        assert!(matches!(&nearby[2].reached, Reached::InUse(Some(info)) if info.uid == "CAFE"));
-        assert_eq!([&silent, &stranger, &ours].map(subscriptions), before);
-        assert_eq!(state(&device).received_starting("INFO").len(), infos);
-    }
-
-    #[test]
-    fn a_device_without_a_uid_never_reached_is_unidentified() {
-        let air = Arc::new(FakeAir::default());
-        let ble = air.add("dev-1", Some("OSRP Basement"), MIN_MTU);
-        let bluetooth = Bluetooth::new(air.clone(), timing());
-        let nearby = bluetooth.nearby().unwrap();
         assert_eq!(nearby[0].reached, Reached::Unidentified);
-        assert_eq!(ble.lock().unwrap().subscriptions, 0);
+        assert_eq!(nearby[0].name.as_deref(), Some("OSRP Basement"));
+        assert_eq!(nearby[1].reached, Reached::Advertised("BEEF".into()));
+        assert_eq!(nearby[2].reached, Reached::InUse(Some("CAFE".into())));
+        assert_eq!([&silent, &stranger, &ours].map(subscriptions), before);
     }
 
     #[test]
-    fn a_device_reached_before_is_listed_as_it_answered_then() {
+    fn a_device_reached_before_is_listed_with_its_uid() {
         let air = Arc::new(FakeAir::default());
         let ble = air.add("dev-1", Some("OSRP Basement"), MIN_MTU);
         let bluetooth = Bluetooth::new(air.clone(), timing());
         drop(bluetooth.connect("F00D", Search::Everywhere).unwrap());
+        ble.lock().unwrap().advertises_uid = false;
         thread::sleep(Duration::from_millis(50));
         let subscriptions = ble.lock().unwrap().subscriptions;
         let nearby = bluetooth.nearby().unwrap();
-        assert!(
-            matches!(&nearby[0].reached, Reached::Remembered(info) if info.uid == "F00D"),
-            "{:?}",
-            nearby[0].reached
-        );
+        assert_eq!(nearby[0].reached, Reached::Remembered("F00D".into()));
         assert_eq!(ble.lock().unwrap().subscriptions, subscriptions);
-    }
-
-    #[test]
-    fn a_device_that_advertises_its_uid_is_listed_without_connecting() {
-        let air = Arc::new(FakeAir::default());
-        let ble = air.add("dev-1", Some("OSRP Basement"), MIN_MTU);
-        ble.lock().unwrap().advertises_uid = true;
-        let bluetooth = Bluetooth::new(air.clone(), timing());
-        let nearby = bluetooth.nearby().unwrap();
-        assert_eq!(
-            nearby[0].reached,
-            Reached::Advertised {
-                uid: "F00D".into(),
-                info: None
-            }
-        );
-        assert_eq!(ble.lock().unwrap().subscriptions, 0);
-        // Once reached, what it answered then comes with its uid.
-        drop(bluetooth.connect("F00D", Search::Everywhere).unwrap());
-        thread::sleep(Duration::from_millis(50));
-        let nearby = bluetooth.nearby().unwrap();
-        assert!(matches!(
-            &nearby[0].reached,
-            Reached::Advertised { info: Some(info), .. } if info.board == "fake"
-        ));
-        assert_eq!(ble.lock().unwrap().subscriptions, 1);
-    }
-
-    #[test]
-    fn a_device_that_advertises_another_uid_is_not_connected_to() {
-        let air = Arc::new(FakeAir::default());
-        let other = air.add("dev-1", Some("OSRP Garage"), MIN_MTU);
-        other.lock().unwrap().device.lock().unwrap().uid = "BEEF".into();
-        other.lock().unwrap().advertises_uid = true;
-        let wanted = air.add("dev-2", None, MIN_MTU);
-        wanted.lock().unwrap().advertises_uid = true;
-        let bluetooth = Bluetooth::new(air.clone(), timing());
-        let _stream = bluetooth.connect("F00D", Search::Everywhere).unwrap();
-        assert_eq!(other.lock().unwrap().subscriptions, 0);
-        assert_eq!(wanted.lock().unwrap().subscriptions, 1);
     }
 
     #[test]

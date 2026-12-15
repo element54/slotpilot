@@ -15,7 +15,7 @@
     failureText,
   } from './lib/api';
   import { controllerKindKey, controllerNotice } from './lib/controller';
-  import { clockText, deviceLevel, deviceStateText } from './lib/deviceStatus';
+  import { clockText, configNotice, deviceLevel, deviceStateText } from './lib/deviceStatus';
   import { formatRaceClock } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
   import { laneNumber } from './lib/lanes';
@@ -318,6 +318,9 @@
         {:else}
           {deviceStateText(device.state, t)}
         {/if}
+        {#if configNotice(device, t)}<br /><span class="warning">
+            {configNotice(device, t)}
+          </span>{/if}
       </dd>
       {#if entry.io}
         <dt>{t('wiring.board')}</dt>

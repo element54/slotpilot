@@ -314,41 +314,16 @@ export interface paths {
      * @description The kind of controller of a device of the chosen track profile (the
      *     main one, or the one `device` names as `profile:<device id>`) and,
      *     while an OSRP device is connected for it, what the device says about
-     *     itself (asked afresh with `INFO`, unless `brief`), its capabilities and
-     *     its settings (read afresh, unless `brief`). Reading disturbs no race.
-     *     With `device` naming a device found, that device, opened through a
-     *     session of its own: this is where a device listed is first connected
-     *     to.
+     *     itself, its capabilities and its settings (read afresh, unless
+     *     `brief`). Reading disturbs no race. With `device` naming a device
+     *     found, that device, opened on a connection of its own: this is where a
+     *     device listed is first connected to.
      *
      *     Role: administrator.
      */
     get: operations['getController'];
     put?: never;
     post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/controller/bootloader': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Restart the OSRP device into its bootloader
-     * @description `BOOTLOADER`, proved with the kept key: the device restarts into its
-     *     maker's bootloader, e.g. to be flashed over USB, and speaks no OSRP
-     *     until its firmware starts again. Only in setup.
-     *
-     *     Role: administrator.
-     */
-    post: operations['restartControllerIntoBootloader'];
     delete?: never;
     options?: never;
     head?: never;
@@ -372,11 +347,11 @@ export interface paths {
      *     the last search over Bluetooth LE (`POST /api/diagnostics/ble` starts
      *     one) that advertise a uid or were reached before. The devices the
      *     chosen track profile uses and the one this page manages are described
-     *     from their sessions (a device found that is one of the track profile's
-     *     is marked `profile`, never managed on its own); `held` and `safe` are
-     *     unknown (`null`) for every other. Each one's `link` names it in the
-     *     other requests of the controller page (`device`), e.g. to set up a
-     *     spare device; a device is connected to only once it is opened.
+     *     from their connections (a device found that is one of the track
+     *     profile's is marked `profile`, never managed on its own). Each one's
+     *     `link` names it in the other requests of the controller page
+     *     (`device`), e.g. to set up a spare device; a device is connected to
+     *     only once it is opened.
      *
      *     Role: administrator.
      */
@@ -398,10 +373,9 @@ export interface paths {
     };
     /**
      * How the firmware update stands
-     * @description The last update, also from before a restart of the service: running
-     *     with its progress, on trial, done with the firmware the device reports
-     *     now, or failed and why (`interrupted` if the service stopped while it
-     *     sent the image).
+     * @description The last update since the service started: running with its progress,
+     *     on trial until the device keeps the new firmware, done with the
+     *     firmware the device reports now, or failed and why.
      *
      *     Role: administrator.
      */
@@ -409,11 +383,16 @@ export interface paths {
     put?: never;
     /**
      * Update the OSRP device's firmware
-     * @description Begins updating the connected device with the image: `UPDATE BEGIN`
-     *     proved with the kept key over the image's SHA-256, the image in blocks,
-     *     `END`, `APPLY`; the device then restarts with it and the service
-     *     connects again. If the connection breaks meanwhile, the update begins
-     *     again. `GET` follows it. Only in setup; each command checks that again.
+     * @description Begins updating the device with the image, only over a serial link
+     *     (USB): the service lets go of the device (a device of the track
+     *     profile is let go by the race's connection, which comes back once the
+     *     update is over), opens a connection of its own to it and sends
+     *     `UPDATE BEGIN` with the image's SHA-256, the image in blocks, `END`
+     *     and `APPLY`. The device restarts with it on trial; the service keeps
+     *     the connection until the device keeps it (`KEPT`, a little over a
+     *     minute later). If the connection breaks while the image is sent, the
+     *     update begins again. `GET` follows it. Only in setup; each command
+     *     checks that again.
      *
      *     Role: administrator.
      */
@@ -436,82 +415,14 @@ export interface paths {
     /**
      * Check a firmware image
      * @description Says what the image file is (size, and where the image says so, its
-     *     version, project and chip) and whether it fits the connected device;
-     *     nothing goes to the device.
+     *     version, project and chip, and whether it is a firmware of an older
+     *     OSRP) and whether it fits the connected device; nothing goes to the
+     *     device.
      *
      *     Role: administrator.
      */
     post: operations['checkControllerFirmware'];
     delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/controller/key': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Show the OSRP device's key
-     * @description The key kept for the connected device, e.g. to keep it elsewhere or to
-     *     give it to another service.
-     *
-     *     Role: administrator.
-     */
-    get: operations['getControllerKey'];
-    put?: never;
-    /**
-     * Set the OSRP device's key
-     * @description Sets a new key on the device with `KEY set` (a random one, or the one
-     *     given) and keeps it for the device's uid; while the device has a key,
-     *     the kept one proves the change. Only over a serial link (USB), only in
-     *     setup. A device whose key is not kept must have it cleared at the device
-     *     first (`device_has_key`).
-     *
-     *     Role: administrator.
-     */
-    post: operations['setControllerKey'];
-    /**
-     * Clear the OSRP device's key
-     * @description Clears the key on the device with `KEY clear`, proved with the kept
-     *     key, and forgets it. Only over a serial link (USB), only in setup.
-     *
-     *     Role: administrator.
-     */
-    delete: operations['clearControllerKey'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/controller/key/stored': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    /**
-     * Keep a key the OSRP device has
-     * @description Keeps the key given for the connected device, which has it already
-     *     (e.g. set by another service); nothing goes to the device.
-     *
-     *     Role: administrator.
-     */
-    put: operations['storeControllerKey'];
-    post?: never;
-    /**
-     * Forget the kept key of the OSRP device
-     * @description Forgets the key kept for the connected device; the device keeps it.
-     *
-     *     Role: administrator.
-     */
-    delete: operations['forgetControllerKey'];
     options?: never;
     head?: never;
     patch?: never;
@@ -527,10 +438,10 @@ export interface paths {
     get?: never;
     /**
      * Name the OSRP device
-     * @description The device stores the name (`NAME`, capability `persist`) and advertises
-     *     itself with it on the network and over Bluetooth LE from then on. Hosts
-     *     know a device by its uid, never by its name, so track profiles stay as
-     *     they are. Leading and trailing spaces are dropped. Only in setup.
+     * @description The device stores the name (`NAME`) and advertises itself with it on
+     *     the network and over Bluetooth LE from then on. Hosts know a device by
+     *     its uid, never by its name, so track profiles stay as they are. Leading
+     *     and trailing spaces are dropped. Only in setup.
      *
      *     Role: administrator.
      */
@@ -553,8 +464,11 @@ export interface paths {
     put?: never;
     /**
      * Restart the OSRP device
-     * @description The device enters the safe state and starts anew, e.g. so that changed
-     *     settings take effect; the service connects to it again. Only in setup.
+     * @description The device starts anew, e.g. so that changed settings take effect. A
+     *     device of the track profile is first let go by the race's connection
+     *     (`BYE`, which ends its configuration, as the device refuses a restart
+     *     while one is in force) and restarted on a connection of its own; the
+     *     service then connects to it again. Only in setup.
      *
      *     Role: administrator.
      */
@@ -575,11 +489,10 @@ export interface paths {
     get?: never;
     /**
      * Change settings of the OSRP device
-     * @description Changes them together, as the device takes them: all or none. Each
-     *     value is checked against the settings read afresh first. Settings the
-     *     device protects with its key (`auth`) are proved with the key kept for
-     *     the device (`setting_protected` without one); secrets are never sent
-     *     over TCP. Only in setup.
+     * @description Changes them one after the other, each value checked against the
+     *     settings read afresh first; a refused one stops the rest and those
+     *     changed before it are set back. Secrets (e.g. a Wi-Fi password) go
+     *     over any connection. Only in setup.
      *
      *     Role: administrator.
      */
@@ -2830,20 +2743,11 @@ export interface components {
      *     without connecting to it.
      */
     BleDevice: {
-      /**
-       * @description Its board and firmware as it answered when this service last
-       *     reached it; `null` if it never did since the service started.
-       */
-      board: string | null;
-      firmware: string | null;
-      /**
-       * @description Its advertised name, e.g. `OSRP Basement`, else the name it gave
-       *     when this service last reached it; `null` for neither.
-       */
+      /** @description Its advertised name, e.g. `OSRP Basement`; `null` for none. */
       name: string | null;
       reached: components['schemas']['BleReached'];
       /**
-       * @description Its uid: from its scan response, else as it answered when this
+       * @description Its uid: from its scan response, else the one it had when this
        *     service last reached it; `null` if neither, so it cannot be picked.
        */
       uid: string | null;
@@ -3325,55 +3229,40 @@ export interface components {
     ControllerDevice: {
       /** @description The network address, for a device on the network. */
       address: string | null;
-      /** @description The authentication methods it offers, e.g. `hmac`. */
-      auth: string | null;
       board: string;
       /** @description The id of this start of the device. */
       boot: string;
-      /** @description Whether it can restart into its maker's bootloader. */
-      bootloader: boolean;
       /** @description Its capabilities, as it reports them. */
       capabilities: components['schemas']['ControllerCapability'][];
-      /** @description The id of its configuration in force; `null` for none. */
+      /**
+       * @description The id of the configuration in force when it was last greeted;
+       *     `null` for none.
+       */
       cfg: string | null;
-      /**
-       * Format: int32
-       * @description How many hosts greeted it since it started.
-       */
-      conn: number;
       firmware: string;
-      /** @description Whether a host holds it now (this service, while connected). */
-      held: boolean;
       /**
-       * @description Whether the device has a key, as it says when asked (`AUTH`); `null`
-       *     if it offers no proofs, or while nothing is asked of it (a run, the
-       *     start lights). It does not say whether the key kept is the same.
+       * @description That configuration is not SlotPilot's (e.g. another program's): it
+       *     is left as it is, so the device refuses a restart and an update
+       *     until it ends.
        */
-      key_on_device: boolean | null;
+      foreign_cfg: boolean;
       /**
-       * @description Whether the service keeps a key of the device, to prove protected
-       *     actions with.
+       * @description The configuration the device held when this connection first
+       *     greeted it, if it was not this one's: another program's, or
+       *     SlotPilot's for another wiring. The race's connection replaced it.
        */
-      key_stored: boolean;
+      found_cfg: string | null;
       /** @description The name people gave it; empty for none. */
       name: string;
       /** @description The serial port, for a device on one. */
       port: string | null;
       /** @description The OSRP version it speaks, `major.minor`. */
       proto: string;
-      /** @description Whether it is in the safe state (outputs at their safe level). */
-      safe: boolean;
       /**
        * @description Its settings, in the order it shows them; empty without the
        *     capability `settings`.
        */
       settings: components['schemas']['ControllerSetting'][];
-      /**
-       * Format: int64
-       * @description How many times a setting changed at the device since the service
-       *     connected.
-       */
-      settings_changed: number;
       /** @description Why the settings could not be read, if so. */
       settings_error: string | null;
       transport: components['schemas']['Transport'] | null;
@@ -3386,7 +3275,7 @@ export interface components {
       /**
        * Format: int64
        * @description The largest firmware image it takes; `null` if it cannot be updated
-       *     over the connection (capability `update`).
+       *     (capability `update`). Updates go only over a serial link (USB).
        */
       update_max: number | null;
     };
@@ -3407,7 +3296,7 @@ export interface components {
       | 'bluetooth_unavailable'
       | 'not_paired'
       | 'not_in_range'
-      | 'held'
+      | 'old_firmware'
       | 'gpio_missing'
       | 'gpio_access'
       | 'gpio_in_use';
@@ -3455,14 +3344,6 @@ export interface components {
        */
       chosen: string | null;
       device: components['schemas']['ControllerDevice'] | null;
-      /**
-       * @description The OSRP device the track profile names has a session of another
-       *     host (`ERR held`; `INFO` says `held=1`), so the service cannot
-       *     connect to it and tries again every few seconds: another computer
-       *     holds it, or a session of this service's that it lost (e.g. in a
-       *     crash), which the device ends 60 s after its last line.
-       */
-      held_elsewhere: boolean;
       kind: components['schemas']['ControllerKind'];
       /**
        * @description Whether settings may change and the device may restart now: only in
@@ -3470,6 +3351,12 @@ export interface components {
        *     down.
        */
       may_change: boolean;
+      /**
+       * @description The OSRP device the track profile names runs a firmware of an older
+       *     OSRP, which SlotPilot no longer speaks: it has to be updated over
+       *     USB with the firmware's own tool first.
+       */
+      old_firmware: boolean;
       /**
        * @description The id of the track profile's device shown, `null` for a device
        *     found.
@@ -3483,11 +3370,6 @@ export interface components {
     };
     /** @description A setting as the device describes it. */
     ControllerSetting: {
-      /**
-       * @description Changing it needs a proof with the device's key, which the service
-       *     cannot give yet: shown read-only.
-       */
-      auth: boolean;
       /** @description For a secret: whether none is stored. */
       empty: boolean | null;
       /** @description A heading it is shown under, in English. */
@@ -3635,6 +3517,7 @@ export interface components {
       /** @description The system's own words about the failure, for finding the cause. */
       detail: string | null;
       error: components['schemas']['ControllerError'] | null;
+      found_config: components['schemas']['FoundConfig'] | null;
       /** @description The id the track profile gives it. */
       id: components['schemas']['DeviceId'];
       kind: components['schemas']['ControllerKind'];
@@ -3660,15 +3543,6 @@ export interface components {
     };
     /** @description The id of a device of a track profile: 1 to 32 characters, lower-case letters, digits, '-' and '_', starting with a letter or digit. */
     DeviceId: string;
-    /** @description A device's key. */
-    DeviceKey: {
-      /** @description 64 hex digits. */
-      key: string;
-    };
-    /** @description A key to set: given as 64 hex digits, or a new random one if left out. */
-    DeviceKeyChoice: {
-      key?: string | null;
-    };
     /**
      * @description How the connection to a device stands.
      * @enum {string}
@@ -3975,18 +3849,15 @@ export interface components {
      *     - `unknown_setting` (404): The OSRP device has no setting with that key.
      *     - `invalid_setting_value` (400): A value the device's setting does not take.
      *     - `invalid_device_name` (400): A name the OSRP device would not take: longer than 32 bytes, or with a quote, a backslash or a control character.
-     *     - `setting_protected` (409): Changing this setting needs a proof with the device's key, which the service cannot give yet.
-     *     - `insecure_link` (409): Not over this connection: a secret never over TCP, a key only over a serial link (USB).
+     *     - `serial_only` (409): Only over a serial link (USB): a firmware update.
      *     - `device_refused` (502): The device refused or did not answer.
-     *     - `no_device_key` (409): No key of the OSRP device is kept: set or enter one first.
-     *     - `device_has_key` (409): The OSRP device has a key the service does not keep: enter it, or clear it at the device.
-     *     - `device_has_no_key` (409): The OSRP device has no key: set one first (over USB).
-     *     - `invalid_key` (400): A key is 64 hex digits.
      *     - `update_running` (409): A firmware update, or the upload of an image, runs already.
-     *     - `device_held` (409): Another host holds the OSRP device found (it has a session): another computer, or a session of this service's it lost, which the device ends 60 s after its last line.
+     *     - `old_firmware` (409): The OSRP device runs a firmware of an older OSRP, which SlotPilot no longer speaks: update it over USB with the firmware's own tool.
+     *     - `foreign_configuration` (409): The OSRP device holds a configuration that is not SlotPilot's, e.g. of another program: it is left as it is.
      *     - `profile_device` (409): The OSRP device found is the one the chosen track profile uses: manage it as that one, never through a session of its own.
      *     - `no_osrp_device` (409): No OSRP device answers on the serial port opened: something else is plugged in there, or nothing that speaks OSRP yet.
      *     - `wrong_board` (409): The firmware image is made for another board.
+     *     - `old_osrp_image` (409): The firmware image is one of an older OSRP, which SlotPilot no longer speaks.
      *     - `firmware_on_trial` (409): The OSRP device still runs the firmware of its last update on trial: it takes another only once it kept that one (or restarted).
      *     - `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.
      *     - `image_too_large` (413): The firmware image is larger than the service or the device takes.
@@ -4077,18 +3948,15 @@ export interface components {
       | 'unknown_setting'
       | 'invalid_setting_value'
       | 'invalid_device_name'
-      | 'setting_protected'
-      | 'insecure_link'
+      | 'serial_only'
       | 'device_refused'
-      | 'no_device_key'
-      | 'device_has_key'
-      | 'device_has_no_key'
-      | 'invalid_key'
       | 'update_running'
-      | 'device_held'
+      | 'old_firmware'
+      | 'foreign_configuration'
       | 'profile_device'
       | 'no_osrp_device'
       | 'wrong_board'
+      | 'old_osrp_image'
       | 'firmware_on_trial'
       | 'not_update_image'
       | 'image_too_large'
@@ -4145,7 +4013,7 @@ export interface components {
        * @description The largest image the device takes.
        */
       max: number | null;
-      /** @description The SHA-256 of the image, upper-case hex. */
+      /** @description The SHA-256 of the image, lower-case hex. */
       sha256: string;
       /**
        * Format: int64
@@ -4167,6 +4035,11 @@ export interface components {
       board: string | null;
       /** @description The chip it is built for, e.g. `esp32s3`, if the image says. */
       chip: string | null;
+      /**
+       * @description The image carries the mark of an OSC firmware that speaks an older
+       *     OSRP, which SlotPilot no longer speaks: it is refused.
+       */
+      old_osrp: boolean;
       /** @description The name of the firmware's project, if the image says. */
       project: string | null;
       /**
@@ -4193,20 +4066,25 @@ export interface components {
        * @description Why it failed: `update_failed` (the device found the image broken),
        *     `rolled_back` (it came back with the firmware before the image's,
        *     or restarted while it ran the new one on trial, so it went back to
-       *     the old one), `device_has_key` (it has another key),
-       *     `device_has_no_key`, `not_in_setup`, `too_large`, `not_connected`
-       *     (it did not come back), `device_refused`, `interrupted` (the
-       *     service stopped while it sent the image), `not_kept` (still on
-       *     trial after 60 s of a good session: the device does not keep it as
-       *     it should; a restart now would bring back the firmware before),
-       *     `on_trial` (the device refused the update while the firmware it
-       *     runs is still on trial).
+       *     the old one), `not_in_setup`, `too_large`, `not_connected` (it could
+       *     not be reached, or did not come back), `device_refused`, `not_kept`
+       *     (still on trial well over a minute after it was greeted: the device
+       *     does not keep it as it should; a restart now would bring back the
+       *     firmware before), `on_trial` (the device refused the update while
+       *     the firmware it runs is still on trial), `busy` (the device has a
+       *     configuration in force, e.g. of another program).
        */
       error: string | null;
       /** @description The firmware the device reports after its restart. */
       firmware_after: string | null;
       /** @description The firmware before, as the device said. */
       firmware_before: string | null;
+      /**
+       * Format: int64
+       * @description While confirming: how many seconds are left until the device should
+       *     have kept the new firmware.
+       */
+      keep_in_s: number | null;
       /**
        * Format: int64
        * @description Bytes sent of the image in this attempt, and in all.
@@ -4230,12 +4108,18 @@ export interface components {
       warning: string | null;
     };
     /**
+     * @description A configuration an OSRP device held that was not the one the track
+     *     profile gives it.
+     * @enum {string}
+     */
+    FoundConfig: 'foreign' | 'other_wiring';
+    /**
      * @description An OSRP device of the chosen track profile, or one found besides or as
      *     one of those, as it is known without connecting to it: a USB serial
      *     port (not known to be an OSRP device until opened), a device announced
      *     on the network (its mDNS TXT record) or one in the last search over
      *     Bluetooth LE (its scan response). The track profile's devices and the
-     *     one this page manages are described from their sessions.
+     *     one this page manages are described from their connections.
      */
     FoundDevice: {
       /** @description The network address, for a device on the network. */
@@ -4243,26 +4127,20 @@ export interface components {
       board: string | null;
       firmware: string | null;
       /**
-       * @description Whether a host holds it now; known only for the track profile's
-       *     devices and the one this page manages, `null` (unknown until opened)
-       *     for every other.
-       */
-      held: boolean | null;
-      /**
        * @description How it is named in the other requests (`device`): a device of the
        *     track profile as `profile:<device id>`, one found by how it is
        *     reached, `serial:<port>`, `tcp:<uid>`, `tcp:<host>:<port>` or
        *     `ble:<uid>`.
        */
       link: string;
-      /** @description This page manages it now, through a session of its own. */
+      /** @description This page manages it now, through a connection of its own. */
       managed: boolean;
       name: string | null;
       /** @description The serial port, for a device on one. */
       port: string | null;
       /**
        * @description It is a device the chosen track profile uses: managed as that,
-       *     never through a session of its own.
+       *     never through a connection of its own.
        */
       profile: boolean;
       /** @description The id of the track profile's device it is, for one. */
@@ -4271,13 +4149,11 @@ export interface components {
       profile_name: string | null;
       /** @description The OSRP version it speaks, `major.minor`. */
       proto: string | null;
-      /** @description Whether it is in the safe state; known as `held` is. */
-      safe: boolean | null;
       transport: components['schemas']['Transport'];
       /**
        * @description What the device gives away without a connection (mDNS, the scan
-       *     response), or what its session says; `null` where not known. On a
-       *     serial port nothing is known until the device is opened.
+       *     response), or what its connection says; `null` where not known. On
+       *     a serial port nothing is known until the device is opened.
        */
       uid: string | null;
       usb: components['schemas']['UsbDevice'] | null;
@@ -6686,8 +6562,8 @@ export interface components {
       type: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/svg+xml';
     };
     /**
-     * @description Seconds without a word from SlotPilot before the OSRP device cuts the track power; sent to the device, so both use the same. A break shorter than it does not interrupt a race; a longer one pauses it from the cut on. Default 2, 1.5 to 60; whole milliseconds count.
-     * @default 2
+     * @deprecated
+     * @description No longer used: an OSRP device has no watchdog. Still taken, so profiles that set it load, and left out when the profile is written again.
      */
     TrackProfileOsrpWatchdog: number;
     TrackProfileOutput: {
@@ -7847,8 +7723,8 @@ export interface operations {
         device?: string;
         /**
          * @description For a device of the track profile: only what is known without asking
-         *     the device anything (no `INFO`, `SETTINGS` or `AUTH`), e.g. for a
-         *     list of devices. A device found is opened either way.
+         *     the device anything (no `SETTINGS`), e.g. for a list of devices. A
+         *     device found is opened either way.
          */
         brief?: boolean;
       };
@@ -7906,91 +7782,7 @@ export interface operations {
           };
         };
       };
-      /** @description A device found (`device`) needs a session of its own: not while a run is under way (`not_in_setup`), not while another computer holds it (`device_held`), not while it cannot be reached (`not_connected`), never the track profile's device (`profile_device`); on a serial port, no OSRP device answers (`no_osrp_device`) */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?:
-              | 'not_in_setup'
-              | 'device_held'
-              | 'not_connected'
-              | 'profile_device'
-              | 'no_osrp_device';
-          };
-        };
-      };
-    };
-  };
-  restartControllerIntoBootloader: {
-    parameters: {
-      query?: {
-        /**
-         * @description A device by its `link` from `GET /api/controller/devices`: one of
-         *     the chosen track profile (`profile:<device id>`) or one found
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by
-         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track
-         *     profile's main device if left out; a device of the track profile
-         *     however the link names it.
-         */
-        device?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The device restarts into its bootloader */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Not a device's link (`bad_request`) */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'bad_request';
-          };
-        };
-      };
-      /** @description No valid login (`unauthorized`). */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'unauthorized';
-          };
-        };
-      };
-      /**
-       * @description The login's role may not do this, or the request came from a page of
-       *     another site (`forbidden`).
-       */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'forbidden';
-          };
-        };
-      };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no bootloader to restart into (`unsupported`), no key of it is kept (`no_device_key`), or it has another key (`device_has_key`) or none (`device_has_no_key`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
+      /** @description A device found (`device`) needs a connection of its own: not while a run is under way (`not_in_setup`) or a firmware update runs (`update_running`), not while it cannot be reached (`not_connected`), never the track profile's device (`profile_device`); on a serial port, no OSRP device answers (`no_osrp_device`); it runs a firmware of an older OSRP, to be updated over USB first (`old_firmware`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -8002,24 +7794,9 @@ export interface operations {
               | 'not_in_setup'
               | 'update_running'
               | 'not_connected'
-              | 'unsupported'
-              | 'no_device_key'
-              | 'device_has_key'
-              | 'device_has_no_key'
-              | 'device_held'
-              | 'profile_device';
-          };
-        };
-      };
-      /** @description The device refused or did not answer (`device_refused`) */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'device_refused';
+              | 'profile_device'
+              | 'no_osrp_device'
+              | 'old_firmware';
           };
         };
       };
@@ -8190,7 +7967,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), no key of it is kept (`no_device_key`), an update or another upload runs (`update_running`), the image mark names another board (`wrong_board`), the firmware it runs is still on trial (`firmware_on_trial`), or the image cannot be sent as an update, as an Arduino Due image linked to be flashed by cable (`not_update_image`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), an update or another upload runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated (`unsupported`), only over a serial link (`serial_only`), the image mark names another board (`wrong_board`), the image is a firmware of an older OSRP (`old_osrp_image`), the firmware it runs is still on trial (`firmware_on_trial`), the device holds a configuration that is not SlotPilot's (`foreign_configuration`), or the image cannot be sent as an update, as an Arduino Due image linked to be flashed by cable (`not_update_image`). For a device found (`device`): it is the track profile's device (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -8203,12 +7980,14 @@ export interface operations {
               | 'update_running'
               | 'not_connected'
               | 'unsupported'
-              | 'no_device_key'
+              | 'serial_only'
               | 'wrong_board'
+              | 'old_osrp_image'
               | 'firmware_on_trial'
+              | 'foreign_configuration'
               | 'not_update_image'
-              | 'device_held'
-              | 'profile_device';
+              | 'profile_device'
+              | 'old_firmware';
           };
         };
       };
@@ -8298,7 +8077,7 @@ export interface operations {
           };
         };
       };
-      /** @description No OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), or another upload runs (`update_running`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
+      /** @description No OSRP device is connected (`not_connected`), it cannot be updated (`unsupported`), or another upload runs (`update_running`). For a device found (`device`): it is the track profile's device (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -8307,7 +8086,11 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?:
-              'not_connected' | 'unsupported' | 'update_running' | 'device_held' | 'profile_device';
+              | 'not_connected'
+              | 'unsupported'
+              | 'update_running'
+              | 'profile_device'
+              | 'old_firmware';
           };
         };
       };
@@ -8320,450 +8103,6 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'image_too_large';
-          };
-        };
-      };
-    };
-  };
-  getControllerKey: {
-    parameters: {
-      query?: {
-        /**
-         * @description A device by its `link` from `GET /api/controller/devices`: one of
-         *     the chosen track profile (`profile:<device id>`) or one found
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by
-         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track
-         *     profile's main device if left out; a device of the track profile
-         *     however the link names it.
-         */
-        device?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The key */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['DeviceKey'];
-        };
-      };
-      /** @description Not a device's link (`bad_request`) */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'bad_request';
-          };
-        };
-      };
-      /** @description No valid login (`unauthorized`). */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'unauthorized';
-          };
-        };
-      };
-      /**
-       * @description The login's role may not do this, or the request came from a page of
-       *     another site (`forbidden`).
-       */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'forbidden';
-          };
-        };
-      };
-      /** @description No OSRP device is connected (`not_connected`), or no key of it is kept (`no_device_key`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'not_connected' | 'no_device_key' | 'device_held' | 'profile_device';
-          };
-        };
-      };
-    };
-  };
-  setControllerKey: {
-    parameters: {
-      query?: {
-        /**
-         * @description A device by its `link` from `GET /api/controller/devices`: one of
-         *     the chosen track profile (`profile:<device id>`) or one found
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by
-         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track
-         *     profile's main device if left out; a device of the track profile
-         *     however the link names it.
-         */
-        device?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['DeviceKeyChoice'];
-      };
-    };
-    responses: {
-      /** @description Set and kept */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Not the expected JSON (`bad_request`), or no key of 64 hex digits (`invalid_key`) */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'bad_request' | 'invalid_key';
-          };
-        };
-      };
-      /** @description No valid login (`unauthorized`). */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'unauthorized';
-          };
-        };
-      };
-      /**
-       * @description The login's role may not do this, or the request came from a page of
-       *     another site (`forbidden`).
-       */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'forbidden';
-          };
-        };
-      };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), not over a serial link (`insecure_link`), or the device has a key that is not kept (`device_has_key`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?:
-              | 'not_in_setup'
-              | 'update_running'
-              | 'not_connected'
-              | 'insecure_link'
-              | 'device_has_key'
-              | 'device_held'
-              | 'profile_device';
-          };
-        };
-      };
-      /** @description The device refused or did not answer (`device_refused`) */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'device_refused';
-          };
-        };
-      };
-    };
-  };
-  clearControllerKey: {
-    parameters: {
-      query?: {
-        /**
-         * @description A device by its `link` from `GET /api/controller/devices`: one of
-         *     the chosen track profile (`profile:<device id>`) or one found
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by
-         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track
-         *     profile's main device if left out; a device of the track profile
-         *     however the link names it.
-         */
-        device?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Cleared and forgotten */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Not a device's link (`bad_request`) */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'bad_request';
-          };
-        };
-      };
-      /** @description No valid login (`unauthorized`). */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'unauthorized';
-          };
-        };
-      };
-      /**
-       * @description The login's role may not do this, or the request came from a page of
-       *     another site (`forbidden`).
-       */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'forbidden';
-          };
-        };
-      };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), not over a serial link (`insecure_link`), no key of it is kept (`no_device_key`), or the device has another key (`device_has_key`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?:
-              | 'not_in_setup'
-              | 'update_running'
-              | 'not_connected'
-              | 'insecure_link'
-              | 'no_device_key'
-              | 'device_has_key'
-              | 'device_held'
-              | 'profile_device';
-          };
-        };
-      };
-      /** @description The device refused or did not answer (`device_refused`) */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'device_refused';
-          };
-        };
-      };
-    };
-  };
-  storeControllerKey: {
-    parameters: {
-      query?: {
-        /**
-         * @description A device by its `link` from `GET /api/controller/devices`: one of
-         *     the chosen track profile (`profile:<device id>`) or one found
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by
-         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track
-         *     profile's main device if left out; a device of the track profile
-         *     however the link names it.
-         */
-        device?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['DeviceKey'];
-      };
-    };
-    responses: {
-      /** @description Kept */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Not the expected JSON (`bad_request`), or no key of 64 hex digits (`invalid_key`) */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'bad_request' | 'invalid_key';
-          };
-        };
-      };
-      /** @description No valid login (`unauthorized`). */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'unauthorized';
-          };
-        };
-      };
-      /**
-       * @description The login's role may not do this, or the request came from a page of
-       *     another site (`forbidden`).
-       */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'forbidden';
-          };
-        };
-      };
-      /** @description No OSRP device is connected (`not_connected`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'not_connected' | 'device_held' | 'profile_device';
-          };
-        };
-      };
-    };
-  };
-  forgetControllerKey: {
-    parameters: {
-      query?: {
-        /**
-         * @description A device by its `link` from `GET /api/controller/devices`: one of
-         *     the chosen track profile (`profile:<device id>`) or one found
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by
-         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track
-         *     profile's main device if left out; a device of the track profile
-         *     however the link names it.
-         */
-        device?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Forgotten, or none was kept */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Not a device's link (`bad_request`) */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'bad_request';
-          };
-        };
-      };
-      /** @description No valid login (`unauthorized`). */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'unauthorized';
-          };
-        };
-      };
-      /**
-       * @description The login's role may not do this, or the request came from a page of
-       *     another site (`forbidden`).
-       */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'forbidden';
-          };
-        };
-      };
-      /** @description No OSRP device is connected (`not_connected`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'not_connected' | 'device_held' | 'profile_device';
           };
         };
       };
@@ -8838,7 +8177,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), or it stores no name (`unsupported`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), or it stores no name (`unsupported`). For a device found (`device`): it is the track profile's device (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -8851,8 +8190,8 @@ export interface operations {
               | 'update_running'
               | 'not_connected'
               | 'unsupported'
-              | 'device_held'
-              | 'profile_device';
+              | 'profile_device'
+              | 'old_firmware';
           };
         };
       };
@@ -8935,7 +8274,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), or it cannot restart on request (`unsupported`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), or it holds a configuration that is not SlotPilot's (`foreign_configuration`). For a device found (`device`): it is the track profile's device (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -8947,9 +8286,9 @@ export interface operations {
               | 'not_in_setup'
               | 'update_running'
               | 'not_connected'
-              | 'unsupported'
-              | 'device_held'
-              | 'profile_device';
+              | 'foreign_configuration'
+              | 'profile_device'
+              | 'old_firmware';
           };
         };
       };
@@ -9050,7 +8389,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no settings (`unsupported`), the setting needs the device's key and none is kept (`setting_protected`), the device has another key (`device_has_key`) or none (`device_has_no_key`), or a secret over TCP (`insecure_link`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), or it has no settings (`unsupported`). For a device found (`device`): it is the track profile's device (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -9063,12 +8402,8 @@ export interface operations {
               | 'update_running'
               | 'not_connected'
               | 'unsupported'
-              | 'setting_protected'
-              | 'device_has_key'
-              | 'device_has_no_key'
-              | 'insecure_link'
-              | 'device_held'
-              | 'profile_device';
+              | 'profile_device'
+              | 'old_firmware';
           };
         };
       };

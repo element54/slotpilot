@@ -169,6 +169,7 @@ const MIGRATIONS: &[Migration] = &[
         sql: DRIVER_NAMES,
         rows: Some(split_driver_names),
     },
+    Migration::sql(OSRP_WITHOUT_SESSIONS),
 ];
 
 /// Which device each device of a track profile connected to last.
@@ -195,6 +196,14 @@ CREATE INDEX command_log_at ON command_log (at);
 const DRIVER_NAMES: &str = "
 ALTER TABLE drivers RENAME COLUMN name TO first_name;
 ALTER TABLE drivers ADD COLUMN last_name TEXT;
+";
+
+/// OSRP devices have neither keys nor sessions any more: the keys, the
+/// sessions kept and a firmware update kept in the form of before go.
+const OSRP_WITHOUT_SESSIONS: &str = "
+DROP TABLE device_keys;
+DROP TABLE device_keys_pending;
+DELETE FROM settings WHERE key IN ('osrp_sessions', 'osrp_session', 'firmware_update');
 ";
 
 /// Splits the names that were one text.
@@ -373,6 +382,48 @@ mod tests {
                 ..LaneAssignment::default()
             }
         );
+    }
+
+    #[test]
+    fn osrp_keys_sessions_and_old_updates_go() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join(FILE_NAME);
+        {
+            let conn = Connection::open(&path).unwrap();
+            for migration in &MIGRATIONS[..4] {
+                conn.execute_batch(migration.sql).unwrap();
+            }
+            conn.pragma_update(None, "user_version", 4).unwrap();
+            conn.execute_batch(
+                "INSERT INTO device_keys VALUES ('F00D', 'AB', 1);
+                 INSERT INTO device_keys_pending VALUES ('F00D', 'CD', 2);
+                 INSERT INTO settings (key, value) VALUES
+                    ('osrp_sessions', '{}'),
+                    ('osrp_session', '{}'),
+                    ('firmware_update', '{\"phase\":\"trial\"}'),
+                    ('x', '1');",
+            )
+            .unwrap();
+        }
+        let db = Database::open(&path).unwrap();
+        let tables: i64 = db
+            .conn()
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE name LIKE 'device_keys%'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(tables, 0);
+        let keys: Vec<String> = db
+            .conn()
+            .prepare("SELECT key FROM settings WHERE key NOT LIKE 'session%' ORDER BY key")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(keys, ["x"]);
     }
 
     #[test]

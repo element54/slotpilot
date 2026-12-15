@@ -41,8 +41,6 @@ pub struct Setting {
     pub value: Option<String>,
     /// For a secret: whether one is stored.
     pub empty: Option<bool>,
-    /// Changing it needs a proof (section 7.1).
-    pub auth: bool,
     /// A change takes effect only after a restart.
     pub restart: bool,
     /// The value stored waits for a restart.
@@ -142,7 +140,6 @@ impl Setting {
                 .flatten(),
             empty: matches!(kind, Kind::Secret { .. }).then(|| get("empty") != Some("0")),
             kind,
-            auth: flag("auth"),
             restart: flag("restart"),
             pending: flag("pending"),
             group: text("group"),
@@ -210,15 +207,19 @@ mod tests {
     use super::*;
     use crate::line::Line;
 
+    fn signed(text: &str) -> Line {
+        let crc = crate::line::crc16(text.as_bytes());
+        Line::parse(&format!("{text} *{crc:04X}")).unwrap()
+    }
+
     fn setting(text: &str) -> Setting {
-        let line = Line::parse(text).unwrap();
-        Setting::from_words(&line.fields).unwrap()
+        Setting::from_words(&signed(text).fields).unwrap()
     }
 
     #[test]
     fn settings_are_read_as_the_specification_shows() {
         let radios = setting(
-            r#"R13 SETTING radios set values=wifi,ble value=wifi,ble auth=1 restart=1 group="Radio" label="Radios""#,
+            r#"R13 SETTING radios set values=wifi,ble value=wifi,ble restart=1 group="Radio" label="Radios""#,
         );
         assert_eq!(
             radios,
@@ -229,7 +230,6 @@ mod tests {
                 },
                 value: Some("wifi,ble".into()),
                 empty: None,
-                auth: true,
                 restart: true,
                 pending: false,
                 group: Some("Radio".into()),
@@ -238,12 +238,12 @@ mod tests {
             }
         );
         let ssid = setting(
-            r#"R13 SETTING wifi_ssid text max=32 value="Basement" auth=1 restart=1 group="Radio" label="Wi-Fi network""#,
+            r#"R13 SETTING wifi_ssid text max=32 value="Basement" restart=1 group="Radio" label="Wi-Fi network""#,
         );
         assert_eq!(ssid.kind, Kind::Text { max: 32 });
         assert_eq!(ssid.value.as_deref(), Some("Basement"));
         let password = setting(
-            r#"R3 SETTING wifi_password secret max=63 empty=0 auth=1 restart=1 pending=1 group="Radio" label="Wi-Fi password""#,
+            r#"R3 SETTING wifi_password secret max=63 empty=0 restart=1 pending=1 group="Radio" label="Wi-Fi password""#,
         );
         assert_eq!(password.kind, Kind::Secret { max: 63 });
         assert_eq!(
@@ -287,10 +287,7 @@ mod tests {
         assert_eq!(odd.kind, Kind::Unknown("rgb".into()));
         assert_eq!(odd.check("00FF00"), Err(ValueError::Unknown));
         assert!(Setting::from_words(&["CAP".into(), "io".into()]).is_none());
-        assert!(
-            Setting::from_words(&Line::parse("R1 SETTING x int min=5 max=1").unwrap().fields)
-                .is_none()
-        );
+        assert!(Setting::from_words(&signed("R1 SETTING x int min=5 max=1").fields).is_none());
     }
 
     #[test]

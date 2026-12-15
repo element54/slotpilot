@@ -5,7 +5,7 @@
   // Raspberry Pi's own pins only what to know about them). One
   // look wherever a controller is chosen: the track profile editor, the
   // connector test and the OSRP devices page. What each page adds of its
-  // own (the simulator's options, a watchdog time) goes after it.
+  // own (the simulator's options) goes after it.
   import type { Api } from './lib/api';
   import { controllerKindKey } from './lib/controller';
   import {

@@ -343,8 +343,8 @@ const de = {
     'Das Gerät lehnt die Verbindung ab, wie es das tut, wenn es nicht mit diesem Rechner gekoppelt ist. Das Kopplungsfenster am Gerät öffnen und es in den Bluetooth-Einstellungen des Betriebssystems koppeln (auf einem Raspberry Pi mit bluetoothctl). War es schon gekoppelt, es dort zuerst entfernen: Das Gerät hat die Kopplung vielleicht gelöscht.',
   'controller.error.not_in_range':
     'Kein Gerät mit dieser uid antwortet über Bluetooth. Einschalten und näher heranbringen; ein Gerät, das nie mit diesem Rechner gekoppelt war, muss zuerst im Betriebssystem gekoppelt werden. Während eines Laufs sucht SlotPilot nicht, sondern verbindet sich nur dort neu, wo das Gerät war.',
-  'controller.error.held':
-    'Ein anderer Rechner hält die Zentrale. SlotPilot übernimmt sie nicht von selbst und versucht es weiter, bis sie frei ist.',
+  'controller.error.old_firmware':
+    'die Zentrale läuft mit einer Firmware eines älteren OSRP, das SlotPilot nicht mehr spricht: sie über USB mit dem Werkzeug der Firmware aktualisieren.',
   'controller.error.gpio_missing':
     'Der Dienst läuft nicht auf einem Raspberry Pi, oder dessen System zeigt keine GPIO-Pins.',
   'controller.error.gpio_access':
@@ -606,9 +606,6 @@ const de = {
     'Leer: die einzige angeschlossene Legacy USB-Box, egal mit welcher Nummer. Nur bei mehreren Boxen nötig. Unter Linux braucht der Dienst eine udev-Regel für die Box (siehe README).',
   'profiles.port': 'Anschluss (Port)',
   'profiles.port_hint': 'z. B. /dev/ttyACM0 oder COM3',
-  'profiles.watchdog': 'Watchdog (s)',
-  'profiles.watchdog_hint':
-    'So lange hört die Zentrale nichts von SlotPilot, bevor sie den Fahrstrom abschaltet. SlotPilot überträgt den Wert an die Zentrale. Ein kürzerer Verbindungsabbruch unterbricht das Rennen nicht, ein längerer pausiert es ab dem Abschalten. 1,5 bis 60 s, leer: 2 s.',
   'profiles.gpio_hint':
     'Die Pins des Raspberry Pi, auf dem SlotPilot läuft, nach ihrer GPIO-Nummer (BCM), nicht nach dem Platz auf der Stiftleiste. Sie vertragen höchstens 3,3 V. Einige haben vielleicht schon eine andere Aufgabe: GPIO 2 und 3 (I2C, mit festem Pull-up), 7 bis 11 (SPI), 14 und 15 (serielle Konsole).',
   'profiles.gpio_power_hint':
@@ -761,8 +758,6 @@ const de = {
     '{device}: WLED lässt sich nicht auf diese Geschwindigkeit umstellen.',
   'profiles.devices.problem.no_pins':
     '{device} ist eine LED-Startampel ohne Ein- und Ausgänge, aber ein Pin nennt sie.',
-  'profiles.devices.problem.watchdog':
-    '{device}: Die Watchdog-Zeit muss zwischen 1,5 und 60 Sekunden liegen.',
   'profiles.devices.problem.box_number':
     '{device}: Boxnummern gehen von 1 bis 255; leer lassen für die einzige angeschlossene Box.',
   'profiles.devices.problem.pin_device': 'Ein Pin nennt das Gerät „{device}“, das es nicht gibt.',
@@ -1695,7 +1690,7 @@ const de = {
   'connector_test.log.chaos_lane': '{lane}: Chaos-Taster gedrückt',
   'connector_test.log.inputs': 'Eingänge: {pins}',
   'connector_test.log.events_lost': 'Ereignisse in der Zentrale verloren: {count}',
-  'connector_test.log.power_cut': 'Die Zentrale hat den Fahrstrom abgeschaltet (Watchdog)',
+  'connector_test.log.power_cut': 'Die Zentrale hat den Fahrstrom abgeschaltet',
   'connector_test.log.outputs': 'Ausgänge direkt gesetzt: {pins}',
   'connector_test.log.outputs_back': 'Ausgänge freigegeben.',
   'wiring.page': 'Bahnprofil testen',
@@ -1800,20 +1795,8 @@ const de = {
   'api_error.invalid_device_name':
     'Diesen Namen nimmt die Zentrale nicht: höchstens 32 Byte, ohne Anführungszeichen, Backslash und Steuerzeichen.',
   'api_error.invalid_setting_value': 'Diesen Wert nimmt die Einstellung nicht.',
-  'api_error.setting_protected':
-    'Diese Einstellung braucht den Schlüssel der Zentrale; SlotPilot kann sie noch nicht ändern.',
-  'api_error.insecure_link': 'Geheimnisse sendet SlotPilot nicht über das Netzwerk (TCP).',
   'api_error.device_refused': 'Die Zentrale hat abgelehnt oder nicht geantwortet.',
-  'api_error.no_device_key':
-    'SlotPilot kennt den Schlüssel dieser Zentrale nicht. Erst einen setzen oder eintragen.',
-  'api_error.device_has_key':
-    'Die Zentrale hat einen Schlüssel, den SlotPilot nicht kennt. Ihn eintragen oder an der Zentrale löschen (Taste 5 s halten).',
-  'api_error.device_has_no_key':
-    'Die Zentrale hat keinen Schlüssel. Zuerst einen setzen (über USB).',
-  'api_error.invalid_key': 'Ein Schlüssel besteht aus 64 Hex-Ziffern.',
   'api_error.update_running': 'Es läuft bereits ein Firmware-Update oder Hochladen.',
-  'api_error.device_held':
-    'Ein anderer Rechner hält dieses Gerät (oder eine verlorene Sitzung, die nach 60 s endet).',
   'api_error.profile_device':
     'Das ist die Zentrale des gewählten Bahnprofils; sie wird oben als diese verwaltet.',
   'api_error.no_osrp_device':
@@ -1821,6 +1804,14 @@ const de = {
   'api_error.firmware_on_trial':
     'Die Zentrale läuft noch zur Probe mit der zuletzt aufgespielten Firmware; ein weiteres Update nimmt sie erst, wenn sie diese behalten hat.',
   'api_error.wrong_board': 'Das Firmware-Abbild ist für eine andere Platine.',
+  'api_error.old_osrp_image':
+    'Das Firmware-Abbild spricht ein älteres OSRP, das SlotPilot nicht mehr spricht. Ein neueres Abbild wählen.',
+  'api_error.serial_only':
+    'Ein Firmware-Update geht nur über USB. Die Zentrale per USB-Kabel anschließen und an ihrem seriellen Port öffnen.',
+  'api_error.old_firmware':
+    'Die Zentrale läuft mit einer Firmware eines älteren OSRP, das SlotPilot nicht mehr spricht. Sie über USB mit dem Werkzeug der Firmware aktualisieren.',
+  'api_error.foreign_configuration':
+    'Die Zentrale hat eine Konfiguration eines anderen Programms. SlotPilot lässt sie, wie sie ist; erst jenes Programm beenden.',
   'api_error.not_update_image':
     'Dieses Abbild lässt sich nicht als Update senden, nur per Kabel aufspielen (beim Arduino Due: das Abbild „due_update“ wählen).',
   'api_error.image_too_large':
@@ -1972,6 +1963,10 @@ const de = {
   'race.devices.loose': '{device}: Zeiten nur auf ±{ms} ms genau',
   'race.devices.syncing': '{device}: Uhr wird abgeglichen …',
   'race.devices.unsynced': '{device}: Uhr nicht abgeglichen, es zählt die Ankunftszeit',
+  'race.devices.foreign_config':
+    '{device}: Es hatte die Konfiguration eines anderen Programms, die SlotPilot ersetzt hat. Soll ein anderes Programm es nutzen?',
+  'race.devices.other_wiring':
+    '{device}: Es hatte eine Konfiguration von SlotPilot für eine andere Verdrahtung, die SlotPilot ersetzt hat. Prüfen, ob das Bahnprofil zur Verdrahtung passt.',
   'race.devices.missing': 'Nicht verbunden, der Lauf geht ohne sie weiter: {devices}.',
   'announce.driver_change': 'Fahrerwechsel: {name} übernimmt',
   'view.say.driver_change': 'Fahrerwechsel',
@@ -2074,7 +2069,7 @@ const de = {
   'certificates.empty': 'Keine Urkunde gewählt.',
   'osrp_devices.title': 'OSRP-Geräte',
   'osrp_devices.intro':
-    'Alle OSRP-Geräte: das des gewählten Bahnprofils, die gefundenen (USB, Netzwerk, letzte Bluetooth-Suche) und die von Hand angegebenen. Die Liste verbindet sich mit keinem Gerät: ein USB-Anschluss zeigt, was sein USB-Chip angibt; ob dort ein OSRP-Gerät antwortet oder ob ein Gerät gehalten wird, zeigt sich, sobald es geöffnet ist. Ein Gerät öffnen, um es einzurichten, z. B. ein Ersatzgerät.',
+    'Alle OSRP-Geräte: das des gewählten Bahnprofils, die gefundenen (USB, Netzwerk, letzte Bluetooth-Suche) und die von Hand angegebenen. Die Liste verbindet sich mit keinem Gerät: Ein USB-Anschluss zeigt, was sein USB-Chip angibt; ob dort ein OSRP-Gerät antwortet, zeigt sich, sobald es geöffnet ist. Ein Gerät öffnen, um es einzurichten, z. B. ein Ersatzgerät.',
   'osrp_devices.none': 'Keine OSRP-Geräte gefunden.',
   'osrp_devices.manual': 'Manuell verbinden …',
   'osrp_devices.manual_title': 'Gerät von Hand angeben',
@@ -2087,19 +2082,16 @@ const de = {
   'osrp_devices.badge.profile_named': 'Gerät „{name}“ des Bahnprofils',
   'osrp_devices.badge.manual': 'von Hand angegeben',
   'osrp_devices.badge.unopened': 'ein OSRP-Gerät? Zeigt sich beim Öffnen',
-  'osrp_devices.unknown': 'unbekannt bis geöffnet',
   'osrp_devices.col.device': 'Gerät',
   'osrp_devices.col.board': 'Board',
   'osrp_devices.col.firmware': 'Firmware',
   'osrp_devices.col.connection': 'Verbindung',
-  'osrp_devices.col.held': 'Gehalten',
   'osrp_devices.transport.serial': 'USB / seriell',
   'osrp_devices.transport.tcp': 'Netzwerk',
   'osrp_devices.transport.ble': 'Bluetooth LE',
   'osrp_devices.tabs': 'Bereiche des Geräts',
   'osrp_devices.tab.overview': 'Übersicht',
   'osrp_devices.tab.settings': 'Einstellungen',
-  'osrp_devices.tab.key': 'Schlüssel',
   'osrp_devices.tab.firmware': 'Firmware',
   'osrp_devices.profile_hint':
     'Das Gerät des gewählten Bahnprofils, über die Verbindung des Rennens.',
@@ -2108,15 +2100,10 @@ const de = {
   'osrp_devices.profile_none': 'Das gewählte Bahnprofil nutzt {kind}, kein OSRP-Gerät.',
   'controller_page.not_connected':
     'Die Zentrale des gewählten Bahnprofils ({kind}) ist nicht verbunden. Ihr Zustand steht in der Rennleitung.',
-  'controller_page.held_elsewhere':
-    'Die Zentrale des gewählten Bahnprofils ({kind}) hat eine Sitzung eines anderen Rechners – oder eine Sitzung von SlotPilot, die verloren ging (z. B. nach einem Absturz); die Zentrale beendet sie 60 s nach der letzten Zeile. SlotPilot versucht es alle paar Sekunden erneut. Sonst: das Programm auf dem anderen Rechner beenden oder die Zentrale neu starten.',
   'controller_page.found.search': 'Neu suchen',
   'controller_page.found.ble': 'Bluetooth-Suche',
   'controller_page.found.chosen':
-    'Nicht das Gerät des Bahnprofils: SlotPilot hält es über eine eigene Sitzung, solange diese Seite es zeigt.',
-  'controller_page.found.held_hint':
-    'Dieses Gerät hat eine Sitzung eines anderen Rechners oder eine verlorene von SlotPilot; sie endet 60 s nach ihrer letzten Zeile. Später erneut versuchen, oder das Gerät neu starten.',
-  'controller_page.try_again': 'Erneut versuchen',
+    'Nicht das Gerät des Bahnprofils: SlotPilot spricht über eine eigene Verbindung mit ihm, solange diese Seite es zeigt, und lässt seine Konfiguration, wie sie ist.',
   'controller_page.no_osrp':
     'Das gewählte Bahnprofil nutzt {kind}, kein OSRP-Gerät. Diese Seite zeigt nur OSRP-Geräte.',
   'controller_page.uid': 'uid',
@@ -2133,14 +2120,14 @@ const de = {
   'controller_page.firmware': 'Firmware',
   'controller_page.proto': 'Protokoll',
   'controller_page.connection': 'Verbindung',
-  'controller_page.held': 'Gehalten',
-  'controller_page.safe': 'Sicherer Zustand',
   'controller_page.trial': 'läuft zur Probe (noch nicht behalten)',
   'controller_page.cfg': 'Konfiguration',
   'controller_page.cfg_none': 'keine',
-  'controller_page.conn': 'Begrüßungen seit dem Start',
+  'controller_page.foreign_cfg':
+    'Auf der Zentrale gilt die Konfiguration eines anderen Programms ({cfg}). SlotPilot lässt sie, wie sie ist: Die Zentrale wird solange weder neu gestartet noch aktualisiert.',
+  'controller_page.found_cfg':
+    'Die Zentrale hatte eine andere Konfiguration ({cfg}), als SlotPilot sich verband; SlotPilot hat sie durch die des Bahnprofils ersetzt.',
   'controller_page.capabilities': 'Fähigkeiten',
-  'controller_page.auth': 'Authentifizierung',
   'controller_page.yes': 'ja',
   'controller_page.no': 'nein',
   'controller_page.during_run':
@@ -2157,8 +2144,6 @@ const de = {
   'controller_page.secret_keep': 'gesetzt – leer lassen, um es zu behalten',
   'controller_page.locked.unknown':
     'Eine Art von Einstellung, die SlotPilot nicht kennt: nur zur Ansicht.',
-  'controller_page.locked.insecure':
-    'Geheimnisse sendet SlotPilot nicht über das Netzwerk; über USB oder Bluetooth LE lässt es sich setzen.',
   'controller_page.problem.number': 'Bitte eine ganze Zahl eingeben.',
   'controller_page.problem.range': 'Der Wert liegt außerhalb des erlaubten Bereichs.',
   'controller_page.problem.step': 'Der Wert passt nicht zur Schrittweite.',
@@ -2169,11 +2154,9 @@ const de = {
     'Gespeichert. Einige Änderungen gelten erst nach einem Neustart der Zentrale.',
   'controller_page.restart': 'Zentrale neu starten',
   'controller_page.restart_hint':
-    'Die Zentrale schaltet die Ausgänge in den sicheren Zustand, startet neu und SlotPilot verbindet sich danach wieder. Nur außerhalb eines Laufs.',
+    'Die Zentrale schaltet ihre Ausgänge aus, startet neu und SlotPilot verbindet sich danach wieder. Nur außerhalb eines Laufs und nicht, solange die Konfiguration eines anderen Programms auf ihr gilt.',
   'controller_page.restart_confirm': 'Die Zentrale jetzt neu starten?',
   'controller_page.restarting': 'Die Zentrale startet neu; SlotPilot verbindet sich gleich wieder.',
-  'controller_page.locked.no_key':
-    'Diese Einstellung schützt die Zentrale mit ihrem Schlüssel; SlotPilot kennt ihn noch nicht (siehe Reiter „Schlüssel“).',
   // The settings the OSC firmware offers (oscSettings.ts).
   'osc_group.radio': 'Funk',
   'osc_setting.radios': 'Funkwege',
@@ -2193,46 +2176,8 @@ const de = {
   'osc_setting.eth_netmask.help': 'Gilt nur mit fester IP-Adresse.',
   'osc_setting.eth_gateway': 'Gateway',
   'osc_setting.eth_gateway.help': 'Gilt nur mit fester IP-Adresse; leer heißt keins.',
-  'controller_page.key.stored': 'SlotPilot kennt den Schlüssel dieser Zentrale.',
-  'controller_page.key.none': 'SlotPilot kennt keinen Schlüssel dieser Zentrale.',
-  'controller_page.key.both':
-    'Die Zentrale hat einen Schlüssel, und SlotPilot kennt einen. Ob es derselbe ist, zeigt sich bei der nächsten geschützten Aktion.',
-  'controller_page.key.device_only':
-    'Die Zentrale hat einen Schlüssel, den SlotPilot nicht kennt: hier eingeben oder an der Zentrale löschen.',
-  'controller_page.key.stored_only':
-    'SlotPilot kennt einen Schlüssel, die Zentrale hat aber keinen (z. B. an der Zentrale gelöscht). Neu setzen, um geschützte Einstellungen und Updates zu nutzen.',
-  'controller_page.key.none_anywhere':
-    'Die Zentrale hat keinen Schlüssel. Ohne ihn lassen sich geschützte Einstellungen und die Firmware nicht ändern.',
-  'controller_page.key.hint':
-    'Mit dem Schlüssel beweist SlotPilot geschützte Aktionen: Firmware-Updates, den Bootloader und geschützte Einstellungen. Er liegt in der Datenbank und damit in jeder Datensicherung.',
-  'controller_page.key.needs_cable':
-    'Einen Schlüssel setzen oder löschen geht nur über ein USB-Kabel (serielle Verbindung), nicht über das Netzwerk oder Bluetooth.',
-  'controller_page.key.set': 'Schlüssel setzen',
-  'controller_page.key.set_confirm':
-    'Einen neuen, zufälligen Schlüssel erzeugen und auf der Zentrale setzen?',
-  'controller_page.key.replace_confirm':
-    'Den Schlüssel der Zentrale durch einen neuen, zufälligen ersetzen? Der bisherige gilt danach nicht mehr.',
-  'controller_page.key.set_done': 'Der Schlüssel ist gesetzt und gespeichert.',
-  'controller_page.key.show': 'Schlüssel anzeigen',
-  'controller_page.key.copy': 'Kopieren',
-  'controller_page.key.secret_hint':
-    'Geheim halten: Wer den Schlüssel kennt, kann die Firmware der Zentrale ändern.',
-  'controller_page.key.clear': 'Schlüssel löschen',
-  'controller_page.key.clear_confirm':
-    'Den Schlüssel auf der Zentrale löschen und vergessen? Geschützte Aktionen gehen dann erst wieder mit einem neuen Schlüssel.',
-  'controller_page.key.cleared': 'Der Schlüssel ist auf der Zentrale gelöscht.',
-  'controller_page.key.forget': 'Gespeicherten Schlüssel vergessen',
-  'controller_page.key.forget_confirm':
-    'Den gespeicherten Schlüssel vergessen? Die Zentrale behält ihn; ohne ihn kann SlotPilot keine geschützten Aktionen mehr beweisen.',
-  'controller_page.key.forgotten': 'Der gespeicherte Schlüssel ist vergessen.',
-  'controller_page.key.enter': 'Vorhandenen Schlüssel eintragen',
-  'controller_page.key.enter_placeholder': '64 Hex-Ziffern',
-  'controller_page.key.keep': 'Speichern',
-  'controller_page.key.kept': 'Der Schlüssel ist gespeichert.',
   'controller_page.firmware.hint':
-    'Jetzt: Firmware {now}. Ein Abbild (.bin) bis {max} lässt sich hochladen; die Zentrale prüft es, startet damit neu und fällt bei einem Fehler auf die alte Firmware zurück.',
-  'controller_page.firmware.needs_key':
-    'Ein Update braucht den Schlüssel der Zentrale (siehe Schlüssel).',
+    'Jetzt: Firmware {now}. Ein Abbild (.bin) bis {max} lässt sich über USB hochladen; die Zentrale prüft es, startet damit neu, lässt es zur Probe laufen und fällt auf die alte Firmware zurück, wenn sie es nicht behält.',
   'controller_page.firmware.file': 'Firmware-Abbild',
   'controller_page.firmware.size': 'Größe',
   'controller_page.firmware.versions': 'Version',
@@ -2251,7 +2196,12 @@ const de = {
   'controller_page.firmware.started': 'Das Update läuft.',
   'controller_page.firmware.progress': '{sent} von {total} gesendet (Versuch {attempt})',
   'controller_page.firmware.confirming':
-    'Die Zentrale läuft mit Firmware {after} zur Probe; SlotPilot hält die Verbindung, bis sie sie behält. Bis dahin startet nichts.',
+    'Die Zentrale läuft mit Firmware {after} zur Probe; SlotPilot spricht weiter mit ihr, bis sie sie behält. Sie angeschlossen und eingeschaltet lassen. Bis dahin startet nichts.',
+  'controller_page.firmware.keep_in': 'Sie behält sie in etwa {seconds} s.',
+  'controller_page.firmware.leave_confirm':
+    'Die Zentrale hat die neue Firmware noch nicht behalten. Die Seite trotzdem verlassen? Das Update läuft im Dienst weiter; die Zentrale angeschlossen und eingeschaltet lassen.',
+  'controller_page.firmware.needs_usb':
+    'Ein Firmware-Update geht nur über USB. Die Zentrale per USB-Kabel anschließen und an ihrem seriellen Port öffnen.',
   'controller_page.firmware.done': 'Fertig: Firmware {before} → {after}.',
   'controller_page.firmware.error.update_failed':
     'Die Zentrale hat das Abbild als fehlerhaft erkannt; die alte Firmware bleibt.',
@@ -2263,17 +2213,8 @@ const de = {
     'Die Zentrale meldet dieselbe Firmware wie vorher. Bitte prüfen, ob das Abbild neu war.',
   'controller_page.firmware.warning.other_version':
     'Die Zentrale meldet eine andere Firmware als die des Abbilds ({version}).',
-  'controller_page.firmware.error.interrupted':
-    'SlotPilot wurde beendet, während es das Abbild sendete; die Zentrale läuft mit ihrer bisherigen Firmware. Bitte das Update erneut starten.',
   'controller_page.firmware.error.not_kept':
-    'Die Zentrale hat Firmware {after} nach 60 s guter Verbindung noch nicht behalten, wie OSRP es verlangt; sie läuft weiter zur Probe, ein Neustart brächte die Firmware davor zurück.',
-  'controller_page.bootloader.hint':
-    'Die Zentrale kann in den Bootloader ihres Herstellers neu starten, etwa um sie per USB zu flashen.',
-  'controller_page.bootloader.button': 'In den Bootloader starten',
-  'controller_page.bootloader.confirm':
-    'Die Zentrale in ihren Bootloader neu starten? Bis ihre Firmware wieder läuft, spricht sie kein OSRP.',
-  'controller_page.bootloader.done':
-    'Die Zentrale ist im Bootloader. Jetzt die Firmware so aufspielen, wie es ihre Anleitung beschreibt (z. B. per USB); danach startet sie wieder und SlotPilot verbindet sich.',
+    'Die Zentrale hat Firmware {after} nach einer Minute guter Verbindung noch nicht behalten, wie OSRP es verlangt; sie läuft weiter zur Probe, ein Neustart brächte die Firmware davor zurück.',
   'combo.show_list': 'Liste zeigen',
   'combo.no_match': 'Kein Eintrag passt',
 } as const satisfies Record<string, Message>;

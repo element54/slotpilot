@@ -3,17 +3,11 @@
   // link: one of the chosen track profile's (`profile:<device id>`, through
   // the race's connection) or another, through a session of its own. In
   // tabs: what it says about itself (renaming and restarting it), its
-  // settings as it describes them (grouped, changed together in one form),
-  // its key and its firmware. Tabs show only for the capabilities the
-  // device reports. Administrators only; nothing
-  // changes while a run is under way or the start lights count down.
-  import {
-    type Api,
-    ApiError,
-    type ControllerPage,
-    type ControllerSetting,
-    failureText,
-  } from './lib/api';
+  // settings as it describes them (grouped, changed together in one form)
+  // and its firmware. Tabs show only for the capabilities the device
+  // reports. Administrators only; nothing changes while a run is under way
+  // or the start lights count down.
+  import { type Api, type ControllerPage, type ControllerSetting, failureText } from './lib/api';
   import { confirmDialog } from './lib/confirm';
   import { controllerKindKey } from './lib/controller';
   import {
@@ -32,12 +26,11 @@
   import { choiceLabel, groupLabel, settingHelp, settingLabel } from './lib/oscSettings';
   import { isProfileId, linkOf } from './lib/osrpDevices';
   import { poll } from './lib/poll';
-  import { showsFirmware, showsKeys } from './lib/controllerPage';
-  import ControllerKeyFirmware from './ControllerKeyFirmware.svelte';
+  import { showsFirmware } from './lib/controllerPage';
+  import ControllerFirmware from './ControllerFirmware.svelte';
   import Tabs from './Tabs.svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Check from '@lucide/svelte/icons/check';
-  import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 
   interface Props {
@@ -71,8 +64,9 @@
   /** Whether the device shown is one of the track profile's. */
   // svelte-ignore state_referenced_locally
   const ofProfile = isProfileId(id);
-  /** Another computer holds the device shown, not the track profile's. */
-  let selectedHeld = $state(false);
+  /** Whether an update of the device is under way (sent, or waiting for
+   * the device to keep the new firmware). */
+  let updating = $state(false);
 
   const device = $derived(page?.device ?? null);
   const settings = $derived(device?.settings ?? []);
@@ -82,11 +76,7 @@
   const hasSettings = $derived(
     device?.capabilities.some((cap) => cap.name === 'settings') ?? false,
   );
-  const context = $derived({
-    mayChange: page?.may_change ?? false,
-    transport: device?.transport ?? null,
-    keyStored: device?.key_stored ?? false,
-  });
+  const context = $derived({ mayChange: page?.may_change ?? false });
   const changes = $derived(changesOf(settings, form, cleared));
   const problems = $derived(
     settings.filter(
@@ -138,19 +128,31 @@
       cleared = stillCleared(next.device?.settings ?? [], cleared);
       page = next;
       error = null;
-      selectedHeld = false;
     } catch (problem) {
       if (asked !== selected) return;
-      if (asked !== null && problem instanceof ApiError && problem.code === 'device_held') {
-        selectedHeld = true;
-        error = null;
-      } else {
-        error = failed(problem);
-      }
+      error = failed(problem);
     }
   }
 
   $effect(() => poll(ask, POLL_MS));
+
+  /** Back to the list; while an update waits for the device to keep the
+   * new firmware, only once confirmed, since the device should stay
+   * connected and powered until then. */
+  async function close() {
+    if (updating && !(await confirmDialog(t, t('controller_page.firmware.leave_confirm')))) {
+      return;
+    }
+    onclose();
+  }
+
+  // Closing the browser tab meanwhile asks too.
+  $effect(() => {
+    if (!updating) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  });
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
@@ -188,16 +190,15 @@
 
   const yesNo = (value: boolean) => t(value ? 'controller_page.yes' : 'controller_page.no');
 
-  type Tab = 'overview' | 'settings' | 'key' | 'firmware';
+  type Tab = 'overview' | 'settings' | 'firmware';
   let tab = $state<Tab>('overview');
   const tabs = $derived(
     device === null
       ? []
-      : (['overview', 'settings', 'key', 'firmware'] as const).filter(
+      : (['overview', 'settings', 'firmware'] as const).filter(
           (each) =>
             each === 'overview' ||
             (each === 'settings' && hasSettings) ||
-            (each === 'key' && showsKeys(device)) ||
             (each === 'firmware' && showsFirmware(device)),
         ),
   );
@@ -214,9 +215,7 @@
 
   /** What a locked setting says why; a run and the role say it elsewhere. */
   const lockedText: Partial<Record<Locked, MessageKey>> = {
-    no_key: 'controller_page.locked.no_key',
     unknown: 'controller_page.locked.unknown',
-    insecure: 'controller_page.locked.insecure',
   };
 
   function shown(setting: ControllerSetting): string {
@@ -241,7 +240,7 @@
 
 <section class="panel editor">
   <div class="editor-head">
-    <button type="button" onclick={onclose}><ArrowLeft />{t('table.back')}</button>
+    <button type="button" onclick={close}><ArrowLeft />{t('table.back')}</button>
     <h2>{title}</h2>
   </div>
   <p class="hint">
@@ -253,18 +252,11 @@
       {t('controller_page.found.chosen')}
     {/if}
   </p>
-  {#if selectedHeld}
-    <p>{t('controller_page.found.held_hint')}</p>
-    <div class="buttons">
-      <button type="button" onclick={() => void ask()}>
-        <RefreshCw />{t('controller_page.try_again')}
-      </button>
-    </div>
-  {:else if page === null}
+  {#if page === null}
     {#if !error}<p class="muted" role="status">{t('state.loading')}</p>{/if}
   {:else if device === null}
-    {#if page.held_elsewhere}
-      <p>{t('controller_page.held_elsewhere', { kind: t(controllerKindKey(page.kind)) })}</p>
+    {#if page.old_firmware}
+      <p class="error" role="alert">{t('api_error.old_firmware')}</p>
     {:else}
       <p class="muted">
         {page.kind.startsWith('osrp_')
@@ -275,6 +267,15 @@
   {:else}
     {#if !page.may_change}
       <p class="hint">{t('controller_page.during_run')}</p>
+    {/if}
+    {#if device.foreign_cfg}
+      <p class="warning" role="status">
+        {t('controller_page.foreign_cfg', { cfg: device.cfg ?? '' })}
+      </p>
+    {:else if device.found_cfg !== null}
+      <p class="warning" role="status">
+        {t('controller_page.found_cfg', { cfg: device.found_cfg })}
+      </p>
     {/if}
     <Tabs
       tabs={tabs.map((each) => ({ id: each, label: t(`osrp_devices.tab.${each}`) }))}
@@ -344,29 +345,23 @@
             <dd>
               {t(controllerKindKey(page.kind))}{#if where}{' · '}<code>{where}</code>{/if}
             </dd>
-            <dt>{t('controller_page.held')}</dt>
-            <dd>{yesNo(device.held)}</dd>
-            <dt>{t('controller_page.safe')}</dt>
-            <dd>{yesNo(device.safe)}</dd>
             <dt>{t('controller_page.cfg')}</dt>
             <dd class="mono">{device.cfg ?? t('controller_page.cfg_none')}</dd>
-            <dt>{t('controller_page.conn')}</dt>
-            <dd>{device.conn}</dd>
             <dt>{t('controller_page.capabilities')}</dt>
             <dd>
               {device.capabilities.map((cap) => [cap.name, ...cap.fields].join(' ')).join(', ') ||
                 '–'}
             </dd>
-            {#if device.auth}
-              <dt>{t('controller_page.auth')}</dt>
-              <dd>{device.auth}</dd>
-            {/if}
           </dl>
           {#if hasSettings}
             <h3 class="subhead">{t('controller_page.restart')}</h3>
             <p class="hint">{t('controller_page.restart_hint')}</p>
             <div class="buttons">
-              <button type="button" disabled={!page.may_change} onclick={restart}>
+              <button
+                type="button"
+                disabled={!page.may_change || device.foreign_cfg || updating}
+                onclick={restart}
+              >
                 <RotateCcw />{t('controller_page.restart')}
               </button>
             </div>
@@ -512,17 +507,22 @@
               </div>
             {/if}
           </form>
-        {:else}
-          <ControllerKeyFirmware
-            {api}
-            {t}
-            {device}
-            part={tab}
-            chosen={selected}
-            mayChange={page.may_change}
-            onchanged={() => void ask()}
-            {onloginchange}
-          />
+        {/if}
+        <!-- Kept while another tab is shown, so an update is followed
+             until the device kept the new firmware. -->
+        {#if showsFirmware(device)}
+          <div class="tab-part" hidden={tab !== 'firmware'}>
+            <ControllerFirmware
+              {api}
+              {t}
+              {device}
+              bind:updating
+              chosen={selected}
+              mayChange={page.may_change}
+              onchanged={() => void ask()}
+              {onloginchange}
+            />
+          </div>
         {/if}
       </div>
     </Tabs>
@@ -551,6 +551,16 @@
 
   .rename input[aria-invalid='true'] {
     border-color: var(--fuel-empty);
+  }
+
+  .tab-part {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .tab-part[hidden] {
+    display: none;
   }
 
   .tab-body {

@@ -535,7 +535,6 @@ async fn serve(
             controller_api::ControllerState::new(
                 auth.clone(),
                 app.clone(),
-                db.clone(),
                 std::sync::Arc::new(osrp_devices::HardwareReach {
                     network: osrp_network.clone(),
                     bluetooth: osrp_bluetooth.clone(),

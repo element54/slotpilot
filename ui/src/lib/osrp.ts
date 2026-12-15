@@ -13,8 +13,7 @@ const osrpKinds = {
   osrp_ble: true,
 } satisfies Record<OsrpKind, true>;
 
-/** Whether a kind of controller speaks OSRP, so it names its pins and
- * has a watchdog time. */
+/** Whether a kind of controller speaks OSRP, so it names its pins. */
 export function isOsrp(kind: string): kind is OsrpKind {
   return Object.hasOwn(osrpKinds, kind);
 }

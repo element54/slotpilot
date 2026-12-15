@@ -156,20 +156,13 @@ pub struct SearchDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[schema(as = BleDevice)]
 pub struct BleDeviceDto {
-    /// Its advertised name, e.g. `OSRP Basement`, else the name it gave
-    /// when this service last reached it; `null` for neither.
+    /// Its advertised name, e.g. `OSRP Basement`; `null` for none.
     #[schema(required = true)]
     pub name: Option<String>,
-    /// Its uid: from its scan response, else as it answered when this
+    /// Its uid: from its scan response, else the one it had when this
     /// service last reached it; `null` if neither, so it cannot be picked.
     #[schema(required = true)]
     pub uid: Option<String>,
-    /// Its board and firmware as it answered when this service last
-    /// reached it; `null` if it never did since the service started.
-    #[schema(required = true)]
-    pub board: Option<String>,
-    #[schema(required = true)]
-    pub firmware: Option<String>,
     pub reached: BleReached,
 }
 
@@ -179,8 +172,8 @@ pub struct BleDeviceDto {
 pub enum BleReached {
     /// Its scan response names its uid (as the OSRP specification asks).
     Advertised,
-    /// Its scan response has no uid; it is known as it answered when this
-    /// service last reached it (e.g. for a race).
+    /// Its scan response has no uid; it is known by the uid it had when
+    /// this service last reached it (e.g. for a race).
     Remembered,
     /// This service is connected to it now.
     InUse,
@@ -191,23 +184,15 @@ pub enum BleReached {
 
 impl BleDeviceDto {
     fn of(nearby: Nearby) -> BleDeviceDto {
-        let (uid, info, reached) = match nearby.reached {
-            Reached::Advertised { uid, info } => (Some(uid), info, BleReached::Advertised),
-            Reached::Remembered(info) => (None, Some(info), BleReached::Remembered),
-            Reached::InUse(info) => (None, info, BleReached::InUse),
-            Reached::Unidentified => (None, None, BleReached::Unidentified),
+        let (uid, reached) = match nearby.reached {
+            Reached::Advertised(uid) => (Some(uid), BleReached::Advertised),
+            Reached::Remembered(uid) => (Some(uid), BleReached::Remembered),
+            Reached::InUse(uid) => (uid, BleReached::InUse),
+            Reached::Unidentified => (None, BleReached::Unidentified),
         };
         BleDeviceDto {
-            name: nearby.name.or_else(|| {
-                info.as_ref()
-                    .map(|info| info.name.clone())
-                    .filter(|name| !name.is_empty())
-            }),
-            uid: uid
-                .or_else(|| info.as_ref().map(|info| info.uid.clone()))
-                .map(|uid| uid.to_ascii_uppercase()),
-            board: info.as_ref().map(|info| info.board.clone()),
-            firmware: info.as_ref().map(|info| info.firmware.clone()),
+            name: nearby.name,
+            uid: uid.map(|uid| uid.to_ascii_uppercase()),
             reached,
         }
     }
@@ -227,7 +212,6 @@ pub(crate) mod tests {
             Box::new(move || air.clone()),
             BleTiming {
                 scan: Duration::from_millis(10),
-                greet: Duration::from_secs(2),
             },
         )
     }
@@ -248,9 +232,9 @@ pub(crate) mod tests {
     fn a_search_lists_the_devices_nearby_without_connecting() {
         let air = Arc::new(FakeAir::default());
         let advertising = air.add("a", Some("OSRP Basement"), 23);
-        advertising.lock().unwrap().advertises_uid = true;
         let silent = air.add("b", Some("OSRP Garage"), 23);
         silent.lock().unwrap().device.lock().unwrap().uid = "BEEF".into();
+        silent.lock().unwrap().advertises_uid = false;
         let bluetooth = fake(&air);
         assert!(bluetooth.start_search());
         let search = searched(&bluetooth);
@@ -258,21 +242,22 @@ pub(crate) mod tests {
         assert_eq!(search.devices.len(), 2);
         assert_eq!(search.devices[0].uid.as_deref(), Some("F00D"));
         assert_eq!(search.devices[0].reached, BleReached::Advertised);
-        assert_eq!(search.devices[0].board, None, "never reached");
         assert_eq!(search.devices[1].name.as_deref(), Some("OSRP Garage"));
         assert_eq!(search.devices[1].uid, None);
         assert_eq!(search.devices[1].reached, BleReached::Unidentified);
         for ble in [&advertising, &silent] {
             assert_eq!(ble.lock().unwrap().subscriptions, 0);
         }
-        // Once reached for a race, the device without a uid is known.
+        // Once reached (while it advertised its uid), the device is known
+        // by it.
+        silent.lock().unwrap().advertises_uid = true;
         drop(bluetooth.connect("BEEF", Search::Everywhere).unwrap());
+        silent.lock().unwrap().advertises_uid = false;
         thread::sleep(Duration::from_millis(50));
         assert!(bluetooth.start_search());
         let search = searched(&bluetooth);
         assert_eq!(search.devices[1].uid.as_deref(), Some("BEEF"));
         assert_eq!(search.devices[1].reached, BleReached::Remembered);
-        assert_eq!(search.devices[1].board.as_deref(), Some("fake"));
     }
 
     #[test]

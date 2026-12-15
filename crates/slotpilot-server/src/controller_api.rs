@@ -1,16 +1,17 @@
 //! The JSON HTTP API under `/api/controller` for the page that shows the
 //! OSRP devices of the chosen track profile (each through the service's
 //! connection to it, `device=profile:<device id>`), and the other OSRP
-//! devices found (each through a session of its own, `device`): what it
-//! is, its settings as it describes them, changing them and restarting the
-//! device, its key (kept by uid in the database), firmware updates and its
-//! bootloader. Administrators only. Nothing changes while a run is under
-//! way or the start lights count down.
+//! devices found (each through a connection of its own, `device`): what it
+//! is, its settings as it describes them, changing them, naming and
+//! restarting the device, and firmware updates over a serial link.
+//! Administrators only. Nothing changes while a run is under way or the
+//! start lights count down.
 //! `ui/src/lib/api.ts` mirrors it.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::body::Body;
@@ -20,55 +21,51 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
 use serde::{Deserialize, Serialize};
-use slotpilot_cc_osrp::auth::Key;
+use sha2::{Digest, Sha256};
 use slotpilot_cc_osrp::settings::{Kind, Setting};
-use slotpilot_cc_osrp::{OsrpController, RequestError, SettingsError, Transport, message};
-use slotpilot_core::LockExt;
-use slotpilot_store::{ControllerKind, Database, OsrpTarget, Role};
+use slotpilot_cc_osrp::{self as osrp, OsrpController, RequestError, SettingsError, Transport};
+use slotpilot_store::{ControllerKind, OsrpTarget, Role};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::app::App;
-use crate::auth::{Auth, unix_now};
+use crate::auth::Auth;
 use crate::connector::{Device, Link, same_port};
 use crate::devices::DeviceId;
 use crate::diag_api::UsbDeviceDto;
 use crate::firmware::{
-    FirmwareUpdates, ImageInfo, MAX_IMAGE_BYTES, Source, UpdateJob, UpdateStatus, fits_board,
-    inspect, link_source,
+    FirmwareUpdates, ImageInfo, MAX_IMAGE_BYTES, UPDATE_TIMING, UpdateJob, UpdateStatus,
+    fits_board, inspect,
 };
 use crate::openapi::NeedsLogin;
 use crate::osrp_devices::{DeviceTarget, FoundDevices, Reach};
 
-/// How long `INFO` may take when the page asks.
-const INFO_WAIT: Duration = Duration::from_secs(2);
+/// How long a serial port may stay taken after the service's own
+/// connection to the device let go of it.
+const PORT_WAIT: Duration = Duration::from_secs(5);
 
 #[derive(Clone)]
 pub struct ControllerState {
     pub auth: Auth,
     pub app: App,
-    /// Where the devices' keys are kept.
-    pub db: Arc<Mutex<Database>>,
     pub firmware: FirmwareUpdates,
     /// One firmware image taken in at a time.
     pub uploads: Arc<tokio::sync::Semaphore>,
-    /// The devices found besides the track profile's, and the session to
-    /// manage one of them.
+    /// The devices found besides the track profile's, and the connection
+    /// to manage one of them.
     pub found_devices: FoundDevices,
+    /// How devices are reached, also for a connection of their own (a
+    /// firmware update, a restart).
+    pub reach: Arc<dyn Reach>,
 }
 
 impl ControllerState {
     /// The page's state; devices are found and reached through `reach`.
-    pub fn new(
-        auth: Auth,
-        app: App,
-        db: Arc<Mutex<Database>>,
-        reach: Arc<dyn Reach>,
-    ) -> ControllerState {
-        let firmware = FirmwareUpdates::new(app.firmware_updating(), db.clone());
-        let found_devices = FoundDevices::new(reach);
+    pub fn new(auth: Auth, app: App, reach: Arc<dyn Reach>) -> ControllerState {
+        let firmware = FirmwareUpdates::new(app.firmware_updating());
+        let found_devices = FoundDevices::new(reach.clone());
         found_devices.set_rules(
             {
                 let app = app.clone();
@@ -79,43 +76,20 @@ impl ControllerState {
                 Arc::new(move || firmware.running())
             },
         );
-        // An update whose image a device took before the service
-        // restarted goes on.
-        firmware.resume(|target| {
-            if let Some(id) = target.and_then(profile_id) {
-                return profile_source(&app, id);
-            }
-            match target.and_then(DeviceTarget::parse) {
-                Some(target) => found_source(&found_devices, target),
-                None => link_source(app.link().clone()),
-            }
-        });
         ControllerState {
             firmware,
             auth,
             app,
-            db,
             uploads: Arc::new(tokio::sync::Semaphore::new(1)),
             found_devices,
+            reach,
         }
     }
-}
-
-/// Where the track profile's device `id` is reached again: through its link,
-/// as the chosen track profile has it then.
-fn profile_source(app: &App, id: DeviceId) -> Source {
-    let app = app.clone();
-    Arc::new(move || app.links().get(&id).and_then(|link| link.osrp()))
 }
 
 /// How a request names a device of the chosen track profile (`device`):
 /// `profile:` and the device's id in the track profile.
 const PROFILE_LINK: &str = "profile:";
-
-/// The link that names the track profile's device `id` in requests.
-fn profile_link(id: &DeviceId) -> String {
-    format!("{PROFILE_LINK}{id}")
-}
 
 /// The device id `link` names as a device of the track profile, if it is
 /// such a link.
@@ -123,15 +97,9 @@ fn profile_id(link: &str) -> Option<DeviceId> {
     link.strip_prefix(PROFILE_LINK).and_then(DeviceId::new)
 }
 
-/// Where a device found is reached again: its session, or a new one.
-fn found_source(found_devices: &FoundDevices, target: DeviceTarget) -> Source {
-    let found_devices = found_devices.clone();
-    Arc::new(move || {
-        found_devices
-            .open(&target)
-            .ok()
-            .map(|managed| managed.controller)
-    })
+/// The link that names the track profile's device `id` in requests.
+fn profile_link(id: &DeviceId) -> String {
+    format!("{PROFILE_LINK}{id}")
 }
 
 /// Which device a request is about.
@@ -159,8 +127,8 @@ struct PageQuery {
     /// however the link names it.
     device: Option<String>,
     /// For a device of the track profile: only what is known without asking
-    /// the device anything (no `INFO`, `SETTINGS` or `AUTH`), e.g. for a
-    /// list of devices. A device found is opened either way.
+    /// the device anything (no `SETTINGS`), e.g. for a list of devices. A
+    /// device found is opened either way.
     #[serde(default)]
     brief: bool,
 }
@@ -171,13 +139,13 @@ enum Choice {
     /// A device of the chosen track profile, by its id, through the
     /// service's connection to it.
     Profile(DeviceId),
-    /// A device found, through a session of its own.
+    /// A device found, through a connection of its own.
     Found(DeviceTarget),
 }
 
 /// The device `device` names; the track profile's main device for none,
 /// and a device of the track profile for a link that names one, so that
-/// none of the race's devices is ever greeted by a second session.
+/// none of the race's devices is ever greeted on a second connection.
 fn choose(app: &App, device: Option<&str>) -> Result<Choice, ApiError> {
     let Some(link) = device else {
         return Ok(Choice::Profile(main_id(app)));
@@ -219,7 +187,7 @@ fn profile_device(app: &App, target: &DeviceTarget) -> Option<(DeviceId, Link)> 
     app.links()
         .all()
         .into_iter()
-        .find(|(_, link)| is_linked_device(link, target, app))
+        .find(|(_, link)| is_linked_device(link, target))
 }
 
 /// The device of the chosen track profile whose uid is `uid`, with its
@@ -228,19 +196,19 @@ fn profile_uid(app: &App, uid: &str) -> Option<(DeviceId, Link)> {
     app.links()
         .all()
         .into_iter()
-        .find(|(_, link)| has_uid(link, uid, app))
+        .find(|(_, link)| has_uid(link, uid))
 }
 
 /// Whether `target` is the device `link` connects: its port, or its uid
 /// as the track profile names it or as the device connected says.
-fn is_linked_device(link: &Link, target: &DeviceTarget, app: &App) -> bool {
+fn is_linked_device(link: &Link, target: &DeviceTarget) -> bool {
     match target {
         DeviceTarget::Serial(port) => link
             .wanted_device()
             .as_ref()
             .and_then(Device::port)
             .is_some_and(|wanted| same_port(wanted, port)),
-        DeviceTarget::Tcp(OsrpTarget::Uid(uid)) | DeviceTarget::Ble(uid) => has_uid(link, uid, app),
+        DeviceTarget::Tcp(OsrpTarget::Uid(uid)) | DeviceTarget::Ble(uid) => has_uid(link, uid),
         DeviceTarget::Tcp(address @ OsrpTarget::Address { .. }) => link
             .wanted_device()
             .as_ref()
@@ -250,9 +218,8 @@ fn is_linked_device(link: &Link, target: &DeviceTarget, app: &App) -> bool {
 }
 
 /// Whether `uid` is the uid of the device `link` connects: as the track
-/// profile names it, as the device connected says, or as the session kept
-/// with it says.
-fn has_uid(link: &Link, uid: &str, app: &App) -> bool {
+/// profile names it, or as the device connected says.
+fn has_uid(link: &Link, uid: &str) -> bool {
     let named = link
         .wanted_device()
         .as_ref()
@@ -261,21 +228,27 @@ fn has_uid(link: &Link, uid: &str, app: &App) -> bool {
     let connected = link
         .osrp()
         .is_some_and(|osrp| osrp.hello().uid.eq_ignore_ascii_case(uid));
-    let kept = link
-        .wanted_device()
-        .and_then(|device| device.link())
-        .and_then(|link| crate::connector::Target::kept_session(app, &link))
-        .is_some_and(|kept| kept.uid.eq_ignore_ascii_case(uid));
-    named || connected || kept
+    named || connected
 }
 
-/// What opening a session with the device found `target` came to.
-fn open_error(target: &DeviceTarget, error: slotpilot_cc_osrp::OpenError) -> ApiError {
+/// How the track profile's device `link` is reached, for a connection of
+/// its own; `None` for a device that is no OSRP device.
+fn profile_target(link: &Link) -> Option<DeviceTarget> {
+    match link.wanted_device()? {
+        Device::Osrp(port) => Some(DeviceTarget::Serial(port)),
+        Device::OsrpTcp(target) => Some(DeviceTarget::Tcp(target)),
+        Device::OsrpBle(uid) => Some(DeviceTarget::Ble(uid)),
+        _ => None,
+    }
+}
+
+/// What opening a connection to the device found `target` came to.
+fn open_error(target: &DeviceTarget, error: osrp::OpenError) -> ApiError {
     match error {
-        slotpilot_cc_osrp::OpenError::Held => ApiError::Code(ErrorCode::DeviceHeld),
+        osrp::OpenError::OldFirmware => ApiError::Code(ErrorCode::OldFirmware),
         error if no_osrp_device(target, &error) => ApiError::Code(ErrorCode::NoOsrpDevice),
         error => {
-            tracing::warn!("cannot open a session with the OSRP device: {error}");
+            tracing::warn!("cannot connect to the OSRP device: {error}");
             ApiError::Code(ErrorCode::NotConnected)
         }
     }
@@ -283,10 +256,12 @@ fn open_error(target: &DeviceTarget, error: slotpilot_cc_osrp::OpenError) -> Api
 
 /// Whether `error` says that nothing speaking OSRP is on the serial port
 /// `target` names: a port lists no device before it is opened.
-fn no_osrp_device(target: &DeviceTarget, error: &slotpilot_cc_osrp::OpenError) -> bool {
-    use slotpilot_cc_osrp::OpenError;
+fn no_osrp_device(target: &DeviceTarget, error: &osrp::OpenError) -> bool {
     matches!(target, DeviceTarget::Serial(_))
-        && matches!(error, OpenError::NoAnswer | OpenError::Malformed(_))
+        && matches!(
+            error,
+            osrp::OpenError::NoAnswer | osrp::OpenError::Malformed(_)
+        )
 }
 
 /// The kind of controller a device found is, by how it is reached.
@@ -296,6 +271,58 @@ fn found_kind(target: &DeviceTarget) -> ControllerKind {
         DeviceTarget::Tcp(_) => ControllerKind::OsrpTcp,
         DeviceTarget::Ble(_) => ControllerKind::OsrpBle,
     }
+}
+
+/// Opens `target` to manage it, trying again for a while as long as its
+/// serial port is still taken (e.g. by the service's own connection that
+/// just let go of it).
+fn open_apart(
+    reach: &dyn Reach,
+    target: &DeviceTarget,
+    timing: osrp::Timing,
+) -> Result<osrp::Osrp, osrp::OpenError> {
+    let until = Instant::now() + PORT_WAIT;
+    loop {
+        match reach.manage(target, timing) {
+            Ok((device, _)) => return Ok(device),
+            Err(osrp::OpenError::Port(_) | osrp::OpenError::Io(_)) if Instant::now() < until => {
+                thread::sleep(Duration::from_millis(100));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+/// Lets go of the track profile's device `link`: its connection is
+/// suspended and ended (with `BYE`, so the race's configuration ends) until
+/// [`Link::suspend`] gives it back.
+fn let_go(link: &Link) {
+    let connected = link.osrp();
+    link.suspend(true);
+    if let Some(connected) = connected {
+        connected.close();
+    }
+}
+
+/// Runs `work` on a connection of its own to the track profile's device
+/// `link`, with the race's connection ended meanwhile: e.g. `RESTART`,
+/// which a device refuses while a configuration is in force.
+fn apart<T>(
+    state: &ControllerState,
+    link: &Link,
+    work: impl FnOnce(&OsrpController) -> Result<T, ApiError>,
+) -> Result<T, ApiError> {
+    let target = profile_target(link).ok_or(ApiError::Code(ErrorCode::NotConnected))?;
+    let_go(link);
+    let result = open_apart(state.reach.as_ref(), &target, osrp::Timing::default())
+        .map_err(|error| open_error(&target, error))
+        .and_then(|device| {
+            let done = work(&device.controller);
+            device.controller.close();
+            done
+        });
+    link.suspend(false);
+    result
 }
 
 pub fn router(state: ControllerState) -> OpenApiRouter {
@@ -312,11 +339,8 @@ pub(crate) fn routes() -> OpenApiRouter<ControllerState> {
         .routes(routes!(change_settings))
         .routes(routes!(restart))
         .routes(routes!(set_name))
-        .routes(routes!(set_key, export_key, clear_key))
-        .routes(routes!(store_key, forget_key))
         .routes(routes!(check_firmware))
         .routes(routes!(update_firmware, firmware_status))
-        .routes(routes!(bootloader))
 }
 
 /// Runs `work` where it may block, after checking the login's role.
@@ -353,12 +377,10 @@ pub struct ControllerPageDto {
     /// setup, never while a run is under way or the start lights count
     /// down.
     pub may_change: bool,
-    /// The OSRP device the track profile names has a session of another
-    /// host (`ERR held`; `INFO` says `held=1`), so the service cannot
-    /// connect to it and tries again every few seconds: another computer
-    /// holds it, or a session of this service's that it lost (e.g. in a
-    /// crash), which the device ends 60 s after its last line.
-    pub held_elsewhere: bool,
+    /// The OSRP device the track profile names runs a firmware of an older
+    /// OSRP, which SlotPilot no longer speaks: it has to be updated over
+    /// USB with the firmware's own tool first.
+    pub old_firmware: bool,
     /// The device found that is shown (its `link`), `null` for a device
     /// of the chosen track profile.
     #[schema(required = true)]
@@ -394,21 +416,22 @@ pub struct OsrpDeviceDto {
     /// The network address, for a device on the network.
     #[schema(required = true)]
     pub address: Option<String>,
-    /// How many hosts greeted it since it started.
-    pub conn: u32,
-    /// Whether a host holds it now (this service, while connected).
-    pub held: bool,
-    /// Whether it is in the safe state (outputs at their safe level).
-    pub safe: bool,
     /// Whether the firmware it runs was applied by an update and is on
     /// trial, not kept yet: a restart now brings back the firmware before.
     pub trial: bool,
-    /// The id of its configuration in force; `null` for none.
+    /// The id of the configuration in force when it was last greeted;
+    /// `null` for none.
     #[schema(required = true)]
     pub cfg: Option<String>,
-    /// The authentication methods it offers, e.g. `hmac`.
+    /// That configuration is not SlotPilot's (e.g. another program's): it
+    /// is left as it is, so the device refuses a restart and an update
+    /// until it ends.
+    pub foreign_cfg: bool,
+    /// The configuration the device held when this connection first
+    /// greeted it, if it was not this one's: another program's, or
+    /// SlotPilot's for another wiring. The race's connection replaced it.
     #[schema(required = true)]
-    pub auth: Option<String>,
+    pub found_cfg: Option<String>,
     /// Its capabilities, as it reports them.
     pub capabilities: Vec<CapabilityDto>,
     /// Its settings, in the order it shows them; empty without the
@@ -417,23 +440,10 @@ pub struct OsrpDeviceDto {
     /// Why the settings could not be read, if so.
     #[schema(required = true)]
     pub settings_error: Option<String>,
-    /// How many times a setting changed at the device since the service
-    /// connected.
-    pub settings_changed: u64,
-    /// Whether the service keeps a key of the device, to prove protected
-    /// actions with.
-    pub key_stored: bool,
-    /// Whether the device has a key, as it says when asked (`AUTH`); `null`
-    /// if it offers no proofs, or while nothing is asked of it (a run, the
-    /// start lights). It does not say whether the key kept is the same.
-    #[schema(required = true)]
-    pub key_on_device: Option<bool>,
     /// The largest firmware image it takes; `null` if it cannot be updated
-    /// over the connection (capability `update`).
+    /// (capability `update`). Updates go only over a serial link (USB).
     #[schema(required = true)]
     pub update_max: Option<u64>,
-    /// Whether it can restart into its maker's bootloader.
-    pub bootloader: bool,
 }
 
 /// A capability of the device.
@@ -490,9 +500,6 @@ pub struct SettingDto {
     /// For a secret: whether none is stored.
     #[schema(required = true)]
     pub empty: Option<bool>,
-    /// Changing it needs a proof with the device's key, which the service
-    /// cannot give yet: shown read-only.
-    pub auth: bool,
     /// A change takes effect only after a restart.
     pub restart: bool,
     /// The value stored waits for a restart.
@@ -520,7 +527,6 @@ impl SettingDto {
             values: Vec::new(),
             value: setting.value,
             empty: setting.empty,
-            auth: setting.auth,
             restart: setting.restart,
             pending: setting.pending,
             group: setting.group,
@@ -562,22 +568,22 @@ impl SettingDto {
     }
 }
 
-/// What the device says about itself. In setup it is asked afresh (`INFO`,
-/// `SETTINGS`); while a run is under way or the start lights count down,
-/// nothing is asked, so that no command stands between the race and its
-/// outputs, and the settings read last are shown.
+/// Whether the configuration `cfg` is not SlotPilot's.
+fn foreign(cfg: Option<&str>) -> bool {
+    cfg.is_some_and(|cfg| !osrp::cfg::is_ours(cfg))
+}
+
+/// What the device says about itself. In setup its settings are read
+/// afresh (`SETTINGS`); while a run is under way or the start lights count
+/// down, nothing is asked, so that no command stands between the race and
+/// its outputs, and the settings read last are shown.
 fn device_of(
     osrp: &OsrpController,
     quiet: bool,
-    key_stored: bool,
     port: Option<String>,
     address: Option<String>,
 ) -> OsrpDeviceDto {
     let hello = osrp.hello();
-    let info = (!quiet)
-        .then(|| osrp.request(message::Command::Info, INFO_WAIT).ok())
-        .flatten()
-        .and_then(|answer| message::Info::from_fields(&answer.fields).ok());
     let (settings, settings_error) = if !osrp.has("settings") {
         (Vec::new(), None)
     } else if quiet {
@@ -591,9 +597,7 @@ fn device_of(
     let settings: Vec<SettingDto> = settings.into_iter().map(SettingDto::of).collect();
     OsrpDeviceDto {
         uid: hello.uid.clone(),
-        name: info
-            .as_ref()
-            .map_or(hello.name.clone(), |info| info.name.clone()),
+        name: hello.name.clone(),
         board: hello.board.clone(),
         firmware: hello.firmware.clone(),
         proto: format!("{}.{}", hello.proto.0, hello.proto.1),
@@ -601,35 +605,24 @@ fn device_of(
         transport: osrp.transport(),
         port,
         address,
-        conn: info.as_ref().map_or(hello.conn, |info| info.conn),
-        held: info.as_ref().is_none_or(|info| info.held),
-        safe: info.as_ref().map_or(osrp.safe(), |info| info.safe),
-        trial: info.as_ref().map_or(hello.trial, |info| info.trial),
+        trial: hello.trial == Some(true),
+        foreign_cfg: foreign(hello.cfg.as_deref()),
         cfg: hello.cfg.clone(),
-        auth: hello.auth.clone(),
+        found_cfg: osrp.found_cfg(),
         capabilities: osrp
             .caps()
             .iter()
-            .filter(|words| words.first().is_some_and(|w| w == "CAP") && words.len() > 1)
-            .map(|words| CapabilityDto {
-                name: words[1].clone(),
-                fields: words[2..].to_vec(),
+            .map(|cap| CapabilityDto {
+                name: cap.name.clone(),
+                fields: cap.fields.clone(),
             })
             .collect(),
         settings,
         settings_error,
-        settings_changed: osrp.settings_changed(),
-        key_stored,
-        key_on_device: if quiet {
-            None
-        } else {
-            osrp.has_key(None).ok().flatten()
-        },
         update_max: osrp
             .has("update")
             .then(|| osrp.update_max().map(|max| max as u64))
             .flatten(),
-        bootloader: osrp.has("bootloader"),
     }
 }
 
@@ -638,11 +631,10 @@ fn device_of(
 /// The kind of controller of a device of the chosen track profile (the
 /// main one, or the one `device` names as `profile:<device id>`) and,
 /// while an OSRP device is connected for it, what the device says about
-/// itself (asked afresh with `INFO`, unless `brief`), its capabilities and
-/// its settings (read afresh, unless `brief`). Reading disturbs no race.
-/// With `device` naming a device found, that device, opened through a
-/// session of its own: this is where a device listed is first connected
-/// to.
+/// itself, its capabilities and its settings (read afresh, unless
+/// `brief`). Reading disturbs no race. With `device` naming a device
+/// found, that device, opened on a connection of its own: this is where a
+/// device listed is first connected to.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -655,11 +647,12 @@ fn device_of(
     responses(
         (status = BAD_REQUEST, description = "Not a device's link (`bad_request`)"),
         (status = OK, description = "The controller", body = ControllerPageDto),
-        (status = CONFLICT, description = "A device found (`device`) needs a session of its \
-            own: not while a run is under way (`not_in_setup`), not while another computer \
-            holds it (`device_held`), not while it cannot be reached (`not_connected`), never \
-            the track profile's device (`profile_device`); on a serial port, no OSRP device \
-            answers (`no_osrp_device`)"),
+        (status = CONFLICT, description = "A device found (`device`) needs a connection of its \
+            own: not while a run is under way (`not_in_setup`) or a firmware update runs \
+            (`update_running`), not while it cannot be reached (`not_connected`), never the \
+            track profile's device (`profile_device`); on a serial port, no OSRP device \
+            answers (`no_osrp_device`); it runs a firmware of an older OSRP, to be updated \
+            over USB first (`old_firmware`)"),
         NeedsLogin,
     )
 )]
@@ -676,21 +669,16 @@ async fn get_controller(
                 let status = link.status();
                 Ok(Json(ControllerPageDto {
                     kind: status.kind,
-                    device: link
-                        .osrp()
-                        .map(|osrp| {
-                            let key_stored = stored_key(state, &osrp.hello().uid)?.is_some();
-                            Ok::<_, ApiError>(device_of(
-                                &osrp,
-                                chosen.brief || !app.waits_in_setup(),
-                                key_stored,
-                                status.port.clone(),
-                                status.address.clone(),
-                            ))
-                        })
-                        .transpose()?,
+                    device: link.osrp().map(|osrp| {
+                        device_of(
+                            &osrp,
+                            chosen.brief || !app.waits_in_setup(),
+                            status.port.clone(),
+                            status.address.clone(),
+                        )
+                    }),
                     may_change: app.waits_in_setup(),
-                    held_elsewhere: link.held_elsewhere(),
+                    old_firmware: link.old_firmware(),
                     chosen: None,
                     profile_device: Some(id),
                     profile_name: app.device_name(&id),
@@ -699,16 +687,15 @@ async fn get_controller(
             Choice::Found(target) => {
                 let managed = found_to_change(state, &target)?;
                 let osrp = &managed.controller;
-                let key_stored = stored_key(state, &osrp.hello().uid)?.is_some();
                 let port = match &target {
                     DeviceTarget::Serial(port) => Some(port.clone()),
                     _ => None,
                 };
                 Ok(Json(ControllerPageDto {
                     kind: found_kind(&target),
-                    device: Some(device_of(osrp, false, key_stored, port, managed.address)),
+                    device: Some(device_of(osrp, false, port, managed.address)),
                     may_change: app.waits_in_setup(),
-                    held_elsewhere: false,
+                    old_firmware: false,
                     chosen: Some(target.link()),
                     profile_device: None,
                     profile_name: None,
@@ -724,7 +711,7 @@ async fn get_controller(
 /// port (not known to be an OSRP device until opened), a device announced
 /// on the network (its mDNS TXT record) or one in the last search over
 /// Bluetooth LE (its scan response). The track profile's devices and the
-/// one this page manages are described from their sessions.
+/// one this page manages are described from their connections.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = FoundDevice)]
 pub struct FoundDeviceDto {
@@ -745,8 +732,8 @@ pub struct FoundDeviceDto {
     #[schema(required = true)]
     pub address: Option<String>,
     /// What the device gives away without a connection (mDNS, the scan
-    /// response), or what its session says; `null` where not known. On a
-    /// serial port nothing is known until the device is opened.
+    /// response), or what its connection says; `null` where not known. On
+    /// a serial port nothing is known until the device is opened.
     #[schema(required = true)]
     pub uid: Option<String>,
     #[schema(required = true)]
@@ -758,18 +745,10 @@ pub struct FoundDeviceDto {
     /// The OSRP version it speaks, `major.minor`.
     #[schema(required = true)]
     pub proto: Option<String>,
-    /// Whether a host holds it now; known only for the track profile's
-    /// devices and the one this page manages, `null` (unknown until opened)
-    /// for every other.
-    #[schema(required = true)]
-    pub held: Option<bool>,
-    /// Whether it is in the safe state; known as `held` is.
-    #[schema(required = true)]
-    pub safe: Option<bool>,
     /// It is a device the chosen track profile uses: managed as that,
-    /// never through a session of its own.
+    /// never through a connection of its own.
     pub profile: bool,
-    /// This page manages it now, through a session of its own.
+    /// This page manages it now, through a connection of its own.
     pub managed: bool,
     /// The id of the track profile's device it is, for one.
     #[schema(required = true, value_type = Option<String>)]
@@ -795,8 +774,6 @@ impl FoundDeviceDto {
             board: None,
             firmware: None,
             proto: None,
-            held: None,
-            safe: None,
             profile: false,
             managed: false,
             profile_device: None,
@@ -807,7 +784,6 @@ impl FoundDeviceDto {
     /// The track profile's device `id`, as it is known through its link.
     fn of_profile(app: &App, id: DeviceId, link: &Link, transport: Transport) -> FoundDeviceDto {
         let status = link.status();
-        let osrp = link.osrp();
         let found = FoundDeviceDto {
             link: profile_link(&id),
             transport,
@@ -819,20 +795,18 @@ impl FoundDeviceDto {
             board: None,
             firmware: None,
             proto: None,
-            held: (osrp.is_some() || link.held_elsewhere()).then_some(true),
-            safe: osrp.as_ref().map(|osrp| osrp.safe()),
             profile: true,
             managed: false,
             profile_device: Some(id),
             profile_name: app.device_name(&id),
         };
-        match &osrp {
+        match link.osrp() {
             Some(osrp) => found.with_hello(&osrp.hello()),
             None => found,
         }
     }
 
-    fn with_hello(mut self, hello: &slotpilot_cc_osrp::Hello) -> FoundDeviceDto {
+    fn with_hello(mut self, hello: &osrp::Hello) -> FoundDeviceDto {
         self.uid = Some(hello.uid.clone());
         self.name = Some(hello.name.clone()).filter(|name| !name.is_empty());
         self.board = Some(hello.board.clone());
@@ -857,10 +831,10 @@ fn osrp_transport(kind: ControllerKind) -> Option<Transport> {
 /// devices announced on the network and those in the last search over
 /// Bluetooth LE that have a uid, none connected to. A device found that is
 /// one of the track profile's, and the one this page manages, are
-/// described from their sessions.
+/// described from their connections.
 fn find_devices(state: &ControllerState) -> Vec<FoundDeviceDto> {
     let app = &state.app;
-    let reach = state.found_devices.reach();
+    let reach = state.reach.as_ref();
     let managed = state.found_devices.current();
     let mut devices: Vec<FoundDeviceDto> = app
         .links()
@@ -878,14 +852,10 @@ fn find_devices(state: &ControllerState) -> Vec<FoundDeviceDto> {
             found.profile_name = app.device_name(&id);
             if let Some(osrp) = link.osrp() {
                 found = found.with_hello(&osrp.hello());
-                found.held = Some(true);
-                found.safe = Some(osrp.safe());
             }
         } else if let Some(managed) = managed.as_ref().filter(|managed| managed.target == *target) {
             found = found.with_hello(&managed.controller.hello());
             found.managed = true;
-            found.held = Some(true);
-            found.safe = Some(managed.controller.safe());
             found.address = found.address.or(managed.address.clone());
         }
         found
@@ -915,8 +885,6 @@ fn find_devices(state: &ControllerState) -> Vec<FoundDeviceDto> {
         let target = DeviceTarget::Ble(uid);
         let mut found = FoundDeviceDto::new(&target);
         found.name = nearby.name;
-        found.board = nearby.board;
-        found.firmware = nearby.firmware;
         devices.push(known(found, &target));
     }
     devices
@@ -932,11 +900,11 @@ fn find_devices(state: &ControllerState) -> Vec<FoundDeviceDto> {
 /// the last search over Bluetooth LE (`POST /api/diagnostics/ble` starts
 /// one) that advertise a uid or were reached before. The devices the
 /// chosen track profile uses and the one this page manages are described
-/// from their sessions (a device found that is one of the track profile's
-/// is marked `profile`, never managed on its own); `held` and `safe` are
-/// unknown (`null`) for every other. Each one's `link` names it in the
-/// other requests of the controller page (`device`), e.g. to set up a
-/// spare device; a device is connected to only once it is opened.
+/// from their connections (a device found that is one of the track
+/// profile's is marked `profile`, never managed on its own). Each one's
+/// `link` names it in the other requests of the controller page
+/// (`device`), e.g. to set up a spare device; a device is connected to
+/// only once it is opened.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -977,8 +945,20 @@ pub struct SettingsChanged {
     pub restart: bool,
 }
 
+/// Refuses a change while a run is under way, the start lights count down
+/// or a firmware update runs.
+fn may_change(state: &ControllerState) -> Result<(), ApiError> {
+    if !state.app.waits_in_setup() {
+        return Err(ApiError::Code(ErrorCode::NotInSetup));
+    }
+    if state.firmware.running() {
+        return Err(ApiError::Code(ErrorCode::UpdateRunning));
+    }
+    Ok(())
+}
+
 /// The device a request is about, while nothing runs: no run, no
-/// countdown, no firmware update. A device found gets a session of its
+/// countdown, no firmware update. A device found gets a connection of its
 /// own.
 fn device_to_change(
     state: &ControllerState,
@@ -986,14 +966,8 @@ fn device_to_change(
 ) -> Result<Arc<OsrpController>, ApiError> {
     match choice {
         Choice::Profile(id) => {
-            let app = &state.app;
-            if !app.waits_in_setup() {
-                return Err(ApiError::Code(ErrorCode::NotInSetup));
-            }
-            if state.firmware.running() {
-                return Err(ApiError::Code(ErrorCode::UpdateRunning));
-            }
-            link_of(app, id)?
+            may_change(state)?;
+            link_of(&state.app, id)?
                 .osrp()
                 .ok_or(ApiError::Code(ErrorCode::NotConnected))
         }
@@ -1001,65 +975,61 @@ fn device_to_change(
     }
 }
 
-/// The session with the device found `target`, while nothing runs.
+/// The connection to the device found `target`, while nothing runs. A
+/// serial port is first known to have an OSRP device here. A device that
+/// turns out to be one of the track profile's is left at once, without
+/// `BYE`, and refused: the race's connection takes it back.
 fn found_to_change(
     state: &ControllerState,
     target: &DeviceTarget,
 ) -> Result<crate::osrp_devices::Managed, ApiError> {
-    if !state.app.waits_in_setup() {
-        return Err(ApiError::Code(ErrorCode::NotInSetup));
-    }
-    if state.firmware.running() {
-        return Err(ApiError::Code(ErrorCode::UpdateRunning));
-    }
-    // Never a session of its own with the race's device, however it is
-    // reached: asked INFO first, before any session is opened. A serial
-    // port is first known to have an OSRP device here.
-    let open = state
-        .found_devices
-        .current()
-        .is_some_and(|managed| managed.target == *target);
-    if !open {
-        match state.found_devices.reach().info(target) {
-            Ok(info) if profile_uid(&state.app, &info.uid).is_some() => {
-                return Err(ApiError::Code(ErrorCode::ProfileDevice));
-            }
-            Err(error) if no_osrp_device(target, &error) => {
-                return Err(ApiError::Code(ErrorCode::NoOsrpDevice));
-            }
-            _ => {}
-        }
-    }
-    state
+    may_change(state)?;
+    let managed = state
         .found_devices
         .open(target)
-        .map_err(|error| open_error(target, error))
+        .map_err(|error| open_error(target, error))?;
+    if profile_uid(&state.app, &managed.controller.hello().uid).is_some() {
+        state.found_devices.close(target);
+        return Err(ApiError::Code(ErrorCode::ProfileDevice));
+    }
+    Ok(managed)
+}
+
+/// The device a request is about, for what changes nothing on it: the
+/// track profile's whatever runs; a device found only while nothing runs,
+/// since it needs a connection of its own.
+fn device_for(state: &ControllerState, choice: &Choice) -> Result<Arc<OsrpController>, ApiError> {
+    match choice {
+        Choice::Profile(id) => link_of(&state.app, id)?
+            .osrp()
+            .ok_or(ApiError::Code(ErrorCode::NotConnected)),
+        Choice::Found(_) => device_to_change(state, choice),
+    }
 }
 
 /// Asked right before each command goes to the device: a run may have
 /// begun since the request came.
-fn in_setup(app: &App) -> slotpilot_cc_osrp::device::Guard {
+fn in_setup(app: &App) -> osrp::Guard {
     let app = app.clone();
     Arc::new(move || app.waits_in_setup())
 }
 
 fn settings_error(error: SettingsError) -> ApiError {
     ApiError::Code(match error {
-        SettingsError::Unsupported => ErrorCode::Unsupported,
+        SettingsError::Unsupported | SettingsError::Missing(_) => ErrorCode::Unsupported,
         SettingsError::NoSuchSetting(_) => ErrorCode::UnknownSetting,
-        SettingsError::Protected(_) => ErrorCode::SettingProtected,
-        SettingsError::InsecureLink(_) => ErrorCode::InsecureLink,
         SettingsError::Value(..) => ErrorCode::InvalidSettingValue,
-        SettingsError::NoKey => ErrorCode::NoDeviceKey,
-        SettingsError::NotSerial => ErrorCode::InsecureLink,
-        SettingsError::Missing(_) => ErrorCode::Unsupported,
-        SettingsError::DeviceHasKey => ErrorCode::DeviceHasKey,
-        SettingsError::DeviceHasNoKey => ErrorCode::DeviceHasNoKey,
+        SettingsError::NotSerial => ErrorCode::SerialOnly,
         SettingsError::ApplyUnanswered => ErrorCode::DeviceRefused,
         SettingsError::TooLarge { .. } => ErrorCode::ImageTooLarge,
         SettingsError::InvalidName => ErrorCode::InvalidDeviceName,
         SettingsError::Request(RequestError::Closed) => ErrorCode::NotConnected,
         SettingsError::Request(RequestError::NotNow) => ErrorCode::NotInSetup,
+        // A configuration in force: another program's, since the race's
+        // is ended first.
+        SettingsError::Request(RequestError::Refused(code, _)) if code == "busy" => {
+            ErrorCode::ForeignConfiguration
+        }
         SettingsError::Request(e) => {
             tracing::warn!("OSRP device: {e}");
             ErrorCode::DeviceRefused
@@ -1069,11 +1039,10 @@ fn settings_error(error: SettingsError) -> ApiError {
 
 /// Change settings of the OSRP device
 ///
-/// Changes them together, as the device takes them: all or none. Each
-/// value is checked against the settings read afresh first. Settings the
-/// device protects with its key (`auth`) are proved with the key kept for
-/// the device (`setting_protected` without one); secrets are never sent
-/// over TCP. Only in setup.
+/// Changes them one after the other, each value checked against the
+/// settings read afresh first; a refused one stops the rest and those
+/// changed before it are set back. Secrets (e.g. a Wi-Fi password) go
+/// over any connection. Only in setup.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -1090,12 +1059,10 @@ fn settings_error(error: SettingsError) -> ApiError {
             value the setting does not take (`invalid_setting_value`)"),
         (status = NOT_FOUND, description = "The device has no such setting (`unknown_setting`)"),
         (status = CONFLICT, description = "A run is under way or the start lights count down \
-            (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no \
-            settings (`unsupported`), the setting needs the device's key and none is kept \
-            (`setting_protected`), the device has another key (`device_has_key`) or none (`device_has_no_key`), or a secret \
-            over TCP (`insecure_link`). \
-            For a device found (`device`): another computer holds it (`device_held`), or it is \
-            the track profile's device (`profile_device`)"),
+            (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is \
+            connected (`not_connected`), or it has no settings (`unsupported`). \
+            For a device found (`device`): it is the track profile's device \
+            (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`)"),
         (status = BAD_GATEWAY, description = "The device refused or did not answer \
             (`device_refused`)"),
         NeedsLogin,
@@ -1111,10 +1078,9 @@ async fn change_settings(
     with_role(&state, &headers, Role::Admin, move |state, _| {
         let osrp = device_to_change(state, &choose(&state.app, chosen.device.as_deref())?)?;
         let changes: Vec<(String, String)> = body.changes.into_iter().collect();
-        let guard = Some(in_setup(&state.app));
-        let restart = with_keys(state, &osrp.hello().uid, |key| {
-            osrp.change_settings_with(&changes, guard.clone(), key)
-        })?;
+        let restart = osrp
+            .change_settings(&changes, Some(in_setup(&state.app)))
+            .map_err(settings_error)?;
         tracing::info!(
             "OSRP device {}: settings changed: {:?}",
             osrp.hello().uid,
@@ -1127,8 +1093,11 @@ async fn change_settings(
 
 /// Restart the OSRP device
 ///
-/// The device enters the safe state and starts anew, e.g. so that changed
-/// settings take effect; the service connects to it again. Only in setup.
+/// The device starts anew, e.g. so that changed settings take effect. A
+/// device of the track profile is first let go by the race's connection
+/// (`BYE`, which ends its configuration, as the device refuses a restart
+/// while one is in force) and restarted on a connection of its own; the
+/// service then connects to it again. Only in setup.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -1142,10 +1111,11 @@ async fn change_settings(
         (status = BAD_REQUEST, description = "Not a device's link (`bad_request`)"),
         (status = NO_CONTENT, description = "The device restarts"),
         (status = CONFLICT, description = "A run is under way or the start lights count down \
-            (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), or it cannot \
-            restart on request (`unsupported`). \
-            For a device found (`device`): another computer holds it (`device_held`), or it is \
-            the track profile's device (`profile_device`)"),
+            (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is \
+            connected (`not_connected`), or it holds a configuration that is not SlotPilot's \
+            (`foreign_configuration`). \
+            For a device found (`device`): it is the track profile's device \
+            (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`)"),
         (status = BAD_GATEWAY, description = "The device refused or did not answer \
             (`device_refused`)"),
         NeedsLogin,
@@ -1157,10 +1127,26 @@ async fn restart(
     headers: HeaderMap,
 ) -> ApiResult<StatusCode> {
     with_role(&state, &headers, Role::Admin, move |state, _| {
-        let osrp = device_to_change(state, &choose(&state.app, chosen.device.as_deref())?)?;
-        osrp.restart(Some(in_setup(&state.app)))
-            .map_err(settings_error)?;
-        tracing::info!("OSRP device {}: restarted on request", osrp.hello().uid);
+        let guard = in_setup(&state.app);
+        let uid = match choose(&state.app, chosen.device.as_deref())? {
+            Choice::Profile(id) => {
+                may_change(state)?;
+                let link = link_of(&state.app, &id)?;
+                if link.osrp().is_none() {
+                    return Err(ApiError::Code(ErrorCode::NotConnected));
+                }
+                apart(state, &link, |osrp| {
+                    osrp.restart(Some(guard)).map_err(settings_error)?;
+                    Ok(osrp.hello().uid)
+                })?
+            }
+            choice @ Choice::Found(_) => {
+                let osrp = device_to_change(state, &choice)?;
+                osrp.restart(Some(guard)).map_err(settings_error)?;
+                osrp.hello().uid
+            }
+        };
+        tracing::info!("OSRP device {uid}: restarted on request");
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -1178,10 +1164,10 @@ struct NameBody {
 
 /// Name the OSRP device
 ///
-/// The device stores the name (`NAME`, capability `persist`) and advertises
-/// itself with it on the network and over Bluetooth LE from then on. Hosts
-/// know a device by its uid, never by its name, so track profiles stay as
-/// they are. Leading and trailing spaces are dropped. Only in setup.
+/// The device stores the name (`NAME`) and advertises itself with it on
+/// the network and over Bluetooth LE from then on. Hosts know a device by
+/// its uid, never by its name, so track profiles stay as they are. Leading
+/// and trailing spaces are dropped. Only in setup.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -1199,8 +1185,8 @@ struct NameBody {
         (status = CONFLICT, description = "A run is under way or the start lights count down \
             (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is \
             connected (`not_connected`), or it stores no name (`unsupported`). \
-            For a device found (`device`): another computer holds it (`device_held`), or it is \
-            the track profile's device (`profile_device`)"),
+            For a device found (`device`): it is the track profile's device \
+            (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`)"),
         (status = BAD_GATEWAY, description = "The device refused or did not answer \
             (`device_refused`)"),
         NeedsLogin,
@@ -1217,384 +1203,13 @@ async fn set_name(
         let osrp = device_to_change(state, &choose(&state.app, chosen.device.as_deref())?)?;
         let name = body.name.trim();
         osrp.set_name(name, Some(in_setup(&state.app)))
-            .map_err(settings_error)?;
+            .map_err(|error| match error {
+                SettingsError::Request(RequestError::Refused(code, _)) if code == "unsupported" => {
+                    ApiError::Code(ErrorCode::Unsupported)
+                }
+                error => settings_error(error),
+            })?;
         tracing::info!("OSRP device {}: named {name:?}", osrp.hello().uid);
-        Ok(StatusCode::NO_CONTENT)
-    })
-    .await
-}
-
-/// The key kept for the device `uid`, if any.
-fn stored_key(state: &ControllerState, uid: &str) -> Result<Option<Key>, ApiError> {
-    let db = state.db.lock_or_recover();
-    let kept = db.device_key(uid).map_err(|error| {
-        tracing::error!("{error}");
-        ApiError::Code(ErrorCode::Internal)
-    })?;
-    Ok(kept.and_then(|hex| Key::from_hex(&hex)))
-}
-
-/// The keys the device `uid` may have: the kept one, then one on its way
-/// whose `KEY set` went unanswered.
-fn keys_of(state: &ControllerState, uid: &str) -> Result<Vec<Key>, ApiError> {
-    let db = state.db.lock_or_recover();
-    let internal = |error: slotpilot_store::DbError| {
-        tracing::error!("{error}");
-        ApiError::Code(ErrorCode::Internal)
-    };
-    let kept = db.device_key(uid).map_err(internal)?;
-    let pending = db.pending_device_keys(uid).map_err(internal)?;
-    Ok(kept
-        .into_iter()
-        .chain(pending)
-        .filter_map(|hex| Key::from_hex(&hex))
-        .collect())
-}
-
-/// A key on its way that a command proved with it and answered `OK`
-/// showed to be the device's becomes the kept one.
-fn key_found(db: &Mutex<Database>, uid: &str, key: &Key) {
-    let db = db.lock_or_recover();
-    let pending = db.pending_device_keys(uid).unwrap_or_default();
-    if pending
-        .iter()
-        .any(|pending| Key::from_hex(pending).as_ref() == Some(key))
-    {
-        if let Err(error) = db.confirm_device_key(uid, &key.to_hex(), unix_now()) {
-            tracing::error!("{error}");
-        } else {
-            tracing::info!("OSRP device {uid}: the key on its way is the one it has");
-        }
-    }
-}
-
-/// Runs `action` with each key the device may have until one is the
-/// device's (any answer but `DeviceHasKey`); without a key kept, with
-/// none (an action needing one then says so).
-fn with_keys<T>(
-    state: &ControllerState,
-    uid: &str,
-    action: impl Fn(Option<&Key>) -> Result<T, SettingsError>,
-) -> Result<T, ApiError> {
-    let keys = keys_of(state, uid)?;
-    if keys.is_empty() {
-        return action(None).map_err(settings_error);
-    }
-    let mut result = Err(SettingsError::DeviceHasKey);
-    for key in &keys {
-        result = action(Some(key));
-        if !matches!(result, Err(SettingsError::DeviceHasKey)) {
-            // Only an answer `OK` to the proved command shows the key.
-            if result.is_ok() {
-                key_found(&state.db, uid, key);
-            }
-            break;
-        }
-    }
-    result.map_err(settings_error)
-}
-
-fn keep_key(state: &ControllerState, uid: &str, key: &Key) -> Result<(), ApiError> {
-    let now = unix_now();
-    let db = state.db.lock_or_recover();
-    db.set_device_key(uid, &key.to_hex(), now).map_err(|error| {
-        tracing::error!("{error}");
-        ApiError::Code(ErrorCode::Internal)
-    })
-}
-
-/// The device a request is about, for what changes nothing on it: the
-/// track profile's whatever runs; a device found only while nothing runs,
-/// since it needs a session of its own.
-fn device_for(state: &ControllerState, choice: &Choice) -> Result<Arc<OsrpController>, ApiError> {
-    match choice {
-        Choice::Profile(id) => link_of(&state.app, id)?
-            .osrp()
-            .ok_or(ApiError::Code(ErrorCode::NotConnected)),
-        Choice::Found(_) => device_to_change(state, choice),
-    }
-}
-
-/// A key to set: given as 64 hex digits, or a new random one if left out.
-#[derive(Debug, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-#[schema(as = DeviceKeyChoice)]
-struct KeyChoice {
-    #[serde(default)]
-    key: Option<String>,
-}
-
-/// A device's key.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-#[schema(as = DeviceKey)]
-pub struct KeyDto {
-    /// 64 hex digits.
-    pub key: String,
-}
-
-fn key_of(text: &str) -> Result<Key, ApiError> {
-    Key::from_hex(text).ok_or(ApiError::Code(ErrorCode::InvalidKey))
-}
-
-/// Set the OSRP device's key
-///
-/// Sets a new key on the device with `KEY set` (a random one, or the one
-/// given) and keeps it for the device's uid; while the device has a key,
-/// the kept one proves the change. Only over a serial link (USB), only in
-/// setup. A device whose key is not kept must have it cleared at the device
-/// first (`device_has_key`).
-///
-/// Role: administrator.
-#[utoipa::path(
-    post,
-    path = "/api/controller/key",
-    tag = "controller",
-    operation_id = "setControllerKey",
-    extensions(("x-stability" = json!("experimental"))),
-    params(Chosen),
-    request_body = KeyChoice,
-    responses(
-        (status = NO_CONTENT, description = "Set and kept"),
-        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), or no key \
-            of 64 hex digits (`invalid_key`)"),
-        (status = CONFLICT, description = "A run is under way or the start lights count down \
-            (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), not over a serial \
-            link (`insecure_link`), or the device has a key that is not kept \
-            (`device_has_key`). \
-            For a device found (`device`): another computer holds it (`device_held`), or it is \
-            the track profile's device (`profile_device`)"),
-        (status = BAD_GATEWAY, description = "The device refused or did not answer \
-            (`device_refused`)"),
-        NeedsLogin,
-    )
-)]
-async fn set_key(
-    State(state): State<ControllerState>,
-    Query(chosen): Query<Chosen>,
-    headers: HeaderMap,
-    body: Result<Json<KeyChoice>, JsonRejection>,
-) -> ApiResult<StatusCode> {
-    let Json(body) = body?;
-    with_role(&state, &headers, Role::Admin, move |state, _| {
-        let new = match body.key.as_deref() {
-            Some(text) => key_of(text)?,
-            None => Key::random(),
-        };
-        let osrp = device_to_change(state, &choose(&state.app, chosen.device.as_deref())?)?;
-        let uid = osrp.hello().uid;
-        let candidates = keys_of(state, &uid)?;
-        // Kept as on its way first, beside any older one still unresolved:
-        // if the answer is lost, the device may have any of them, and the
-        // next proof finds out which.
-        {
-            let db = state.db.lock_or_recover();
-            db.add_pending_device_key(&uid, &new.to_hex(), unix_now())
-                .map_err(|error| {
-                    tracing::error!("{error}");
-                    ApiError::Code(ErrorCode::Internal)
-                })?;
-        }
-        let mut result = if candidates.is_empty() {
-            osrp.set_key(&new, None)
-        } else {
-            Err(SettingsError::DeviceHasKey)
-        };
-        for current in &candidates {
-            result = osrp.set_key(&new, Some(current));
-            if !matches!(result, Err(SettingsError::DeviceHasKey)) {
-                break;
-            }
-        }
-        let db = state.db.lock_or_recover();
-        let stored = match &result {
-            Ok(()) => db.confirm_device_key(&uid, &new.to_hex(), unix_now()),
-            // Unknown whether it took it: both stay known.
-            Err(SettingsError::Request(RequestError::NoAnswer | RequestError::Closed)) => {
-                tracing::warn!(
-                    "OSRP device {uid}: no answer to KEY set; the new key is kept as pending"
-                );
-                Ok(())
-            }
-            Err(_) => db.forget_pending_device_key(&uid, &new.to_hex()),
-        };
-        stored.map_err(|error| {
-            tracing::error!("{error}");
-            ApiError::Code(ErrorCode::Internal)
-        })?;
-        result.map_err(settings_error)?;
-        tracing::info!("OSRP device {uid}: key set and kept");
-        Ok(StatusCode::NO_CONTENT)
-    })
-    .await
-}
-
-/// Show the OSRP device's key
-///
-/// The key kept for the connected device, e.g. to keep it elsewhere or to
-/// give it to another service.
-///
-/// Role: administrator.
-#[utoipa::path(
-    get,
-    path = "/api/controller/key",
-    tag = "controller",
-    operation_id = "getControllerKey",
-    extensions(("x-stability" = json!("experimental"))),
-    params(Chosen),
-    responses(
-        (status = BAD_REQUEST, description = "Not a device's link (`bad_request`)"),
-        (status = OK, description = "The key", body = KeyDto),
-        (status = CONFLICT, description = "No OSRP device is connected (`not_connected`), or no \
-            key of it is kept (`no_device_key`). \
-            For a device found (`device`): another computer holds it (`device_held`), or it is \
-            the track profile's device (`profile_device`)"),
-        NeedsLogin,
-    )
-)]
-async fn export_key(
-    State(state): State<ControllerState>,
-    Query(chosen): Query<Chosen>,
-    headers: HeaderMap,
-) -> ApiResult<Json<KeyDto>> {
-    with_role(&state, &headers, Role::Admin, move |state, _| {
-        let osrp = device_for(state, &choose(&state.app, chosen.device.as_deref())?)?;
-        let key =
-            stored_key(state, &osrp.hello().uid)?.ok_or(ApiError::Code(ErrorCode::NoDeviceKey))?;
-        Ok(Json(KeyDto { key: key.to_hex() }))
-    })
-    .await
-}
-
-/// Clear the OSRP device's key
-///
-/// Clears the key on the device with `KEY clear`, proved with the kept
-/// key, and forgets it. Only over a serial link (USB), only in setup.
-///
-/// Role: administrator.
-#[utoipa::path(
-    delete,
-    path = "/api/controller/key",
-    tag = "controller",
-    operation_id = "clearControllerKey",
-    extensions(("x-stability" = json!("experimental"))),
-    params(Chosen),
-    responses(
-        (status = BAD_REQUEST, description = "Not a device's link (`bad_request`)"),
-        (status = NO_CONTENT, description = "Cleared and forgotten"),
-        (status = CONFLICT, description = "A run is under way or the start lights count down \
-            (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), not over a serial \
-            link (`insecure_link`), no key of it is kept (`no_device_key`), or the device has \
-            another key (`device_has_key`). \
-            For a device found (`device`): another computer holds it (`device_held`), or it is \
-            the track profile's device (`profile_device`)"),
-        (status = BAD_GATEWAY, description = "The device refused or did not answer \
-            (`device_refused`)"),
-        NeedsLogin,
-    )
-)]
-async fn clear_key(
-    State(state): State<ControllerState>,
-    Query(chosen): Query<Chosen>,
-    headers: HeaderMap,
-) -> ApiResult<StatusCode> {
-    with_role(&state, &headers, Role::Admin, move |state, _| {
-        let osrp = device_to_change(state, &choose(&state.app, chosen.device.as_deref())?)?;
-        let uid = osrp.hello().uid;
-        if keys_of(state, &uid)?.is_empty() {
-            return Err(ApiError::Code(ErrorCode::NoDeviceKey));
-        }
-        with_keys(state, &uid, |key| match key {
-            Some(key) => osrp.clear_key(key),
-            None => Err(SettingsError::NoKey),
-        })?;
-        forget(state, &uid)?;
-        tracing::info!("OSRP device {uid}: key cleared");
-        Ok(StatusCode::NO_CONTENT)
-    })
-    .await
-}
-
-fn forget(state: &ControllerState, uid: &str) -> Result<(), ApiError> {
-    let db = state.db.lock_or_recover();
-    db.forget_device_key(uid)
-        .and_then(|_| db.forget_pending_device_keys(uid))
-        .map_err(|error| {
-            tracing::error!("{error}");
-            ApiError::Code(ErrorCode::Internal)
-        })?;
-    Ok(())
-}
-
-/// Keep a key the OSRP device has
-///
-/// Keeps the key given for the connected device, which has it already
-/// (e.g. set by another service); nothing goes to the device.
-///
-/// Role: administrator.
-#[utoipa::path(
-    put,
-    path = "/api/controller/key/stored",
-    tag = "controller",
-    operation_id = "storeControllerKey",
-    extensions(("x-stability" = json!("experimental"))),
-    params(Chosen),
-    request_body = KeyDto,
-    responses(
-        (status = NO_CONTENT, description = "Kept"),
-        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), or no key \
-            of 64 hex digits (`invalid_key`)"),
-        (status = CONFLICT, description = "No OSRP device is connected (`not_connected`). \
-            For a device found (`device`): another computer holds it (`device_held`), or it is \
-            the track profile's device (`profile_device`)"),
-        NeedsLogin,
-    )
-)]
-async fn store_key(
-    State(state): State<ControllerState>,
-    Query(chosen): Query<Chosen>,
-    headers: HeaderMap,
-    body: Result<Json<KeyDto>, JsonRejection>,
-) -> ApiResult<StatusCode> {
-    let Json(body) = body?;
-    with_role(&state, &headers, Role::Admin, move |state, _| {
-        let key = key_of(&body.key)?;
-        let osrp = device_for(state, &choose(&state.app, chosen.device.as_deref())?)?;
-        keep_key(state, &osrp.hello().uid, &key)?;
-        Ok(StatusCode::NO_CONTENT)
-    })
-    .await
-}
-
-/// Forget the kept key of the OSRP device
-///
-/// Forgets the key kept for the connected device; the device keeps it.
-///
-/// Role: administrator.
-#[utoipa::path(
-    delete,
-    path = "/api/controller/key/stored",
-    tag = "controller",
-    operation_id = "forgetControllerKey",
-    extensions(("x-stability" = json!("experimental"))),
-    params(Chosen),
-    responses(
-        (status = BAD_REQUEST, description = "Not a device's link (`bad_request`)"),
-        (status = NO_CONTENT, description = "Forgotten, or none was kept"),
-        (status = CONFLICT, description = "No OSRP device is connected (`not_connected`). \
-            For a device found (`device`): another computer holds it (`device_held`), or it is \
-            the track profile's device (`profile_device`)"),
-        NeedsLogin,
-    )
-)]
-async fn forget_key(
-    State(state): State<ControllerState>,
-    Query(chosen): Query<Chosen>,
-    headers: HeaderMap,
-) -> ApiResult<StatusCode> {
-    with_role(&state, &headers, Role::Admin, move |state, _| {
-        let osrp = device_for(state, &choose(&state.app, chosen.device.as_deref())?)?;
-        forget(state, &osrp.hello().uid)?;
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -1619,16 +1234,16 @@ pub struct FirmwareCheck {
     /// Whether the image's chip fits the board; `null` if it cannot be told.
     #[schema(required = true)]
     pub board_matches: Option<bool>,
-    /// The SHA-256 of the image, upper-case hex.
+    /// The SHA-256 of the image, lower-case hex.
     pub sha256: String,
 }
+
+/// How long an upload of an image may take.
+const UPLOAD_TIME: Duration = Duration::from_secs(300);
 
 /// The image of an upload, read only once an administrator is logged in
 /// and no other image is being taken in (`update_running`), so that
 /// nobody else can make the service hold large bodies.
-/// How long an upload of an image may take.
-const UPLOAD_TIME: Duration = Duration::from_secs(300);
-
 async fn image_body(
     state: &ControllerState,
     headers: &HeaderMap,
@@ -1666,8 +1281,9 @@ async fn image_body(
 /// Check a firmware image
 ///
 /// Says what the image file is (size, and where the image says so, its
-/// version, project and chip) and whether it fits the connected device;
-/// nothing goes to the device.
+/// version, project and chip, and whether it is a firmware of an older
+/// OSRP) and whether it fits the connected device; nothing goes to the
+/// device.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -1683,10 +1299,9 @@ async fn image_body(
         (status = BAD_REQUEST, description = "No image, or the upload broke off or took longer \
             than five minutes (`bad_request`)"),
         (status = CONFLICT, description = "No OSRP device is connected (`not_connected`), it \
-            cannot be updated over the connection (`unsupported`), or another upload runs \
-            (`update_running`). \
-            For a device found (`device`): another computer holds it (`device_held`), or it is \
-            the track profile's device (`profile_device`)"),
+            cannot be updated (`unsupported`), or another upload runs (`update_running`). \
+            For a device found (`device`): it is the track profile's device \
+            (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`)"),
         (status = PAYLOAD_TOO_LARGE, description = "Larger than 16 MiB (`image_too_large`)"),
         NeedsLogin,
     )
@@ -1723,7 +1338,10 @@ fn check(osrp: &OsrpController, image: &[u8]) -> Result<FirmwareCheck, ApiError>
         image: info,
         board: hello.board,
         firmware: hello.firmware,
-        sha256: slotpilot_cc_osrp::auth::sha256_hex(image),
+        sha256: Sha256::digest(image)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect(),
     })
 }
 
@@ -1740,11 +1358,16 @@ struct UpdateQuery {
 
 /// Update the OSRP device's firmware
 ///
-/// Begins updating the connected device with the image: `UPDATE BEGIN`
-/// proved with the kept key over the image's SHA-256, the image in blocks,
-/// `END`, `APPLY`; the device then restarts with it and the service
-/// connects again. If the connection breaks meanwhile, the update begins
-/// again. `GET` follows it. Only in setup; each command checks that again.
+/// Begins updating the device with the image, only over a serial link
+/// (USB): the service lets go of the device (a device of the track
+/// profile is let go by the race's connection, which comes back once the
+/// update is over), opens a connection of its own to it and sends
+/// `UPDATE BEGIN` with the image's SHA-256, the image in blocks, `END`
+/// and `APPLY`. The device restarts with it on trial; the service keeps
+/// the connection until the device keeps it (`KEPT`, a little over a
+/// minute later). If the connection breaks while the image is sent, the
+/// update begins again. `GET` follows it. Only in setup; each command
+/// checks that again.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -1760,14 +1383,16 @@ struct UpdateQuery {
         (status = BAD_REQUEST, description = "No image, or the upload broke off or took longer \
             than five minutes (`bad_request`)"),
         (status = CONFLICT, description = "A run is under way or the start lights count down \
-            (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated \
-            over the connection (`unsupported`), no key of it is kept (`no_device_key`), an \
-            update or another upload runs (`update_running`), the image mark names \
-            another board (`wrong_board`), the firmware it runs is still on trial \
-            (`firmware_on_trial`), or the image cannot be sent as an update, as an \
-            Arduino Due image linked to be flashed by cable (`not_update_image`). \
-            For a device found (`device`): another computer holds it (`device_held`), or it is \
-            the track profile's device (`profile_device`)"),
+            (`not_in_setup`), an update or another upload runs (`update_running`), no OSRP \
+            device is connected (`not_connected`), it cannot be updated (`unsupported`), \
+            only over a serial link (`serial_only`), the image mark names another board \
+            (`wrong_board`), the image is a firmware of an older OSRP (`old_osrp_image`), \
+            the firmware it runs is still on trial (`firmware_on_trial`), the device holds \
+            a configuration that is not SlotPilot's (`foreign_configuration`), or the image \
+            cannot be sent as an update, as an Arduino Due image linked to be flashed by \
+            cable (`not_update_image`). \
+            For a device found (`device`): it is the track profile's device \
+            (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`)"),
         (status = PAYLOAD_TOO_LARGE, description = "Larger than 16 MiB or than the device takes \
             (`image_too_large`)"),
         NeedsLogin,
@@ -1783,9 +1408,18 @@ async fn update_firmware(
     with_role(&state, &headers, Role::Admin, move |state, _| {
         let choice = choose(&state.app, query.device.as_deref())?;
         let osrp = device_to_change(state, &choice)?;
+        if !osrp.has("update") {
+            return Err(ApiError::Code(ErrorCode::Unsupported));
+        }
+        if osrp.transport() != Some(Transport::Serial) {
+            return Err(ApiError::Code(ErrorCode::SerialOnly));
+        }
         let checked = check(&osrp, &body)?;
         if !checked.fits {
             return Err(ApiError::Code(ErrorCode::ImageTooLarge));
+        }
+        if checked.image.old_osrp {
+            return Err(ApiError::Code(ErrorCode::OldOsrpImage));
         }
         // An image whose image mark names another board is refused; one
         // of another chip only warned of.
@@ -1795,43 +1429,39 @@ async fn update_firmware(
         if checked.image.update_image == Some(false) {
             return Err(ApiError::Code(ErrorCode::NotUpdateImage));
         }
+        let before = osrp.hello();
         // A firmware still on trial takes no update (section 8).
-        let on_trial = osrp
-            .request(message::Command::Info, INFO_WAIT)
-            .ok()
-            .and_then(|answer| message::Info::from_fields(&answer.fields).ok())
-            .map_or(osrp.hello().trial, |info| info.trial);
-        if on_trial {
+        if before.trial == Some(true) {
             return Err(ApiError::Code(ErrorCode::FirmwareOnTrial));
         }
-        let uid = osrp.hello().uid;
-        let keys = keys_of(state, &uid)?;
-        if keys.is_empty() {
-            return Err(ApiError::Code(ErrorCode::NoDeviceKey));
+        // Nor does a device with another program's configuration in
+        // force, which is left as it is.
+        if matches!(choice, Choice::Found(_)) && before.cfg.is_some() {
+            return Err(ApiError::Code(ErrorCode::ForeignConfiguration));
         }
-        let db = state.db.clone();
+        let (target, finish): (DeviceTarget, Box<dyn FnOnce() + Send>) = match &choice {
+            Choice::Profile(id) => {
+                let link = link_of(&state.app, id)?;
+                let target =
+                    profile_target(&link).ok_or(ApiError::Code(ErrorCode::NotConnected))?;
+                let_go(&link);
+                (target, Box::new(move || link.suspend(false)))
+            }
+            Choice::Found(target) => {
+                state.found_devices.close(target);
+                (target.clone(), Box::new(|| {}))
+            }
+        };
+        let reach = state.reach.clone();
         let job = UpdateJob {
             image: body.to_vec(),
             image_version: checked.image.version,
             named_version: query.version,
-            keys,
-            key_found: Box::new(move |key| key_found(&db, &uid, key)),
+            open: Box::new(move || open_apart(reach.as_ref(), &target, UPDATE_TIMING)),
+            finish,
             guard: in_setup(&state.app),
         };
-        let (source, target) = match choice {
-            // The job keeps the device's link, whichever device is the
-            // main one meanwhile.
-            Choice::Profile(id) => (
-                link_source(link_of(&state.app, &id)?),
-                Some(profile_link(&id)),
-            ),
-
-            Choice::Found(target) => {
-                let link = target.link();
-                (found_source(&state.found_devices, target), Some(link))
-            }
-        };
-        if !state.firmware.start(source, target, osrp, job) {
+        if !state.firmware.start(&before, job) {
             return Err(ApiError::Code(ErrorCode::UpdateRunning));
         }
         Ok(StatusCode::ACCEPTED)
@@ -1841,10 +1471,9 @@ async fn update_firmware(
 
 /// How the firmware update stands
 ///
-/// The last update, also from before a restart of the service: running
-/// with its progress, on trial, done with the firmware the device reports
-/// now, or failed and why (`interrupted` if the service stopped while it
-/// sent the image).
+/// The last update since the service started: running with its progress,
+/// on trial until the device keeps the new firmware, done with the
+/// firmware the device reports now, or failed and why.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -1865,62 +1494,6 @@ async fn firmware_status(
     .await
 }
 
-/// Restart the OSRP device into its bootloader
-///
-/// `BOOTLOADER`, proved with the kept key: the device restarts into its
-/// maker's bootloader, e.g. to be flashed over USB, and speaks no OSRP
-/// until its firmware starts again. Only in setup.
-///
-/// Role: administrator.
-#[utoipa::path(
-    post,
-    path = "/api/controller/bootloader",
-    tag = "controller",
-    operation_id = "restartControllerIntoBootloader",
-    extensions(("x-stability" = json!("experimental"))),
-    params(Chosen),
-    responses(
-        (status = BAD_REQUEST, description = "Not a device's link (`bad_request`)"),
-        (status = NO_CONTENT, description = "The device restarts into its bootloader"),
-        (status = CONFLICT, description = "A run is under way or the start lights count down \
-            (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no bootloader \
-            to restart into (`unsupported`), no key of it is kept (`no_device_key`), or it has \
-            another key (`device_has_key`) or none (`device_has_no_key`). \
-            For a device found (`device`): another computer holds it (`device_held`), or it is \
-            the track profile's device (`profile_device`)"),
-        (status = BAD_GATEWAY, description = "The device refused or did not answer \
-            (`device_refused`)"),
-        NeedsLogin,
-    )
-)]
-async fn bootloader(
-    State(state): State<ControllerState>,
-    Query(chosen): Query<Chosen>,
-    headers: HeaderMap,
-) -> ApiResult<StatusCode> {
-    with_role(&state, &headers, Role::Admin, move |state, _| {
-        let osrp = device_to_change(state, &choose(&state.app, chosen.device.as_deref())?)?;
-        if !osrp.has("bootloader") {
-            return Err(ApiError::Code(ErrorCode::Unsupported));
-        }
-        let uid = osrp.hello().uid;
-        if keys_of(state, &uid)?.is_empty() {
-            return Err(ApiError::Code(ErrorCode::NoDeviceKey));
-        }
-        let guard = in_setup(&state.app);
-        with_keys(state, &uid, |key| match key {
-            Some(key) => osrp.bootloader(key, Some(guard.clone())),
-            None => Err(SettingsError::NoKey),
-        })?;
-        tracing::info!(
-            "OSRP device {}: restarted into its bootloader",
-            osrp.hello().uid
-        );
-        Ok(StatusCode::NO_CONTENT)
-    })
-    .await
-}
-
 #[cfg(test)]
 mod tests {
     use std::net::{IpAddr, Ipv4Addr};
@@ -1929,22 +1502,19 @@ mod tests {
 
     use axum::Router;
     use axum::body::Body;
-
     use axum::http::{Method, StatusCode, header};
     use serde_json::{Value, json};
     use slotpilot_cc_osrp::fake::{FakeDevice, FakeState};
-    use slotpilot_cc_osrp::line::Line;
     use slotpilot_cc_wiring::{Input, LaneConfig, Level, WiringConfig};
     use slotpilot_store::Database;
     use tempfile::TempDir;
     use tower::ServiceExt;
 
     use super::*;
-    use crate::test_support::{self, Login};
-
     use crate::app::tests::app;
     use crate::connector::Device;
     use crate::openapi::assert_matches;
+    use crate::test_support::{self, Login};
 
     struct Fixture {
         /// The devices found, on fake ports and a fake network.
@@ -1953,17 +1523,10 @@ mod tests {
         app: App,
         admin: String,
         race_control: String,
-        db: Arc<Mutex<Database>>,
         _folder: TempDir,
     }
 
     fn fixture() -> Fixture {
-        fixture_with(|_| {})
-    }
-
-    /// As `fixture`, with the database prepared first, as a service
-    /// restarted finds it.
-    fn fixture_with(prepare: impl FnOnce(&mut Database)) -> Fixture {
         let (app, _events, folder) = app();
         let auth = Auth::new(Database::open_in_memory().unwrap());
         let admin = auth.setup("Anna", "anna-password").unwrap().token;
@@ -1973,21 +1536,61 @@ mod tests {
             .login("Bert", "bert-password", IpAddr::V4(Ipv4Addr::LOCALHOST))
             .unwrap()
             .token;
-        let mut db = Database::open_in_memory().unwrap();
-        prepare(&mut db);
-        let db = Arc::new(Mutex::new(db));
         let reach = Arc::new(crate::osrp_devices::tests::FakeReach::default());
         Fixture {
             reach: reach.clone(),
-            service: router(ControllerState::new(auth, app.clone(), db.clone(), reach))
+            service: router(ControllerState::new(auth, app.clone(), reach))
                 .split_for_parts()
                 .0,
             app,
             admin,
             race_control,
-            db,
             _folder: folder,
         }
+    }
+
+    /// The wiring the fake devices are configured with.
+    fn one_lane() -> WiringConfig {
+        WiringConfig::new(vec![LaneConfig::new(
+            Input {
+                number: 1,
+                active: Level::Low,
+            },
+            None,
+        )])
+    }
+
+    /// The settings of the fake devices, as `SETTINGS` gives them.
+    fn settings() -> Vec<Vec<String>> {
+        [
+            vec![
+                "radios",
+                "set",
+                "values=wifi,ble",
+                "value=wifi,ble",
+                "restart=1",
+            ],
+            vec![
+                "brightness",
+                "int",
+                "min=0",
+                "max=100",
+                "step=10",
+                "unit=%",
+                "value=60",
+            ],
+            vec!["colour", "rgb", "value=FF0000"],
+        ]
+        .into_iter()
+        .zip(["Radios", "LED brightness", "Colour"])
+        .map(|(words, label)| {
+            words
+                .into_iter()
+                .map(str::to_owned)
+                .chain([format!("label={label}")])
+                .collect()
+        })
+        .collect()
     }
 
     impl Fixture {
@@ -2001,7 +1604,8 @@ mod tests {
             test_support::call(&self.service, method, path, token, body).await
         }
 
-        /// Connects a fake OSRP device with settings on a serial port.
+        /// Connects a fake OSRP device with settings on a serial port, as
+        /// the race's connection does.
         fn connect_device(&self) -> (slotpilot_cc_osrp::Osrp, Arc<Mutex<FakeState>>) {
             self.connect_with(|_| {})
         }
@@ -2014,7 +1618,8 @@ mod tests {
             self.connect_on(&self.app.link(), "COM3", change)
         }
 
-        /// As `connect_with`, on `link` at the serial port `port`.
+        /// As `connect_with`, on `link` at the serial port `port`, where
+        /// a connection of its own also reaches the device.
         fn connect_on(
             &self,
             link: &crate::connector::Link,
@@ -2022,115 +1627,21 @@ mod tests {
             change: impl FnOnce(&mut FakeState),
         ) -> (slotpilot_cc_osrp::Osrp, Arc<Mutex<FakeState>>) {
             let (device, fake) = FakeDevice::new();
-            change(&mut fake.lock().unwrap());
             {
                 let mut fake = fake.lock().unwrap();
                 fake.caps.push("settings".into());
-                fake.settings = [
-                    r#"SETTING radios set values=wifi,ble value=wifi,ble auth=1 restart=1 group="Radio" label="Radios""#,
-                    r#"SETTING brightness int min=0 max=100 step=10 unit=% value=60 label="LED brightness""#,
-                    r#"SETTING colour rgb value=FF0000 label="Colour""#,
-                ]
-                .iter()
-                .map(|text| Line::parse(&format!("R1 {text}")).unwrap().fields)
-                .collect();
+                fake.settings = settings();
+                change(&mut fake);
             }
-            let config = WiringConfig::new(vec![LaneConfig::new(
-                Input {
-                    number: 1,
-                    active: Level::Low,
-                },
-                None,
-            )]);
-            let osrp =
-                slotpilot_cc_osrp::start(device, config, slotpilot_cc_osrp::Timing::default())
-                    .unwrap();
-            osrp.controller.set_transport(Transport::Serial);
-            link.connect_osrp(Device::Osrp(port.into()), osrp.controller.clone());
-            (osrp, fake)
-        }
-
-        /// Connects again to the fake device `fake`, as the service does
-        /// after it restarted.
-        /// It goes on with the session the device still has, as the
-        /// service does with the id it kept.
-        fn reconnect(&self, fake: &Arc<Mutex<FakeState>>) -> slotpilot_cc_osrp::Osrp {
-            self.reconnect_on(&self.app.link(), "COM3", fake)
-        }
-
-        /// As `reconnect`, on `link` at the serial port `port`.
-        fn reconnect_on(
-            &self,
-            link: &crate::connector::Link,
-            port: &str,
-            fake: &Arc<Mutex<FakeState>>,
-        ) -> slotpilot_cc_osrp::Osrp {
-            let kept = {
-                let fake = fake.lock().unwrap();
-                fake.session
-                    .clone()
-                    .map(|session| slotpilot_cc_osrp::PriorSession {
-                        uid: fake.uid.clone(),
-                        session,
-                    })
-            };
-            let stream = FakeDevice::connect(fake).unwrap();
-            let config = WiringConfig::new(vec![LaneConfig::new(
-                Input {
-                    number: 1,
-                    active: Level::Low,
-                },
-                None,
-            )]);
-            let osrp = slotpilot_cc_osrp::start_session(
-                stream,
-                config,
-                slotpilot_cc_osrp::Timing::default(),
-                None,
-                kept.as_ref(),
-            )
-            .unwrap();
-            osrp.controller.set_transport(Transport::Serial);
-            link.connect_osrp(Device::Osrp(port.into()), osrp.controller.clone());
-            osrp
-        }
-
-        /// As `reconnect`, but a break is bridged by resuming the
-        /// session, as the service's own connection does.
-        fn reconnect_resuming(&self, fake: &Arc<Mutex<FakeState>>) -> slotpilot_cc_osrp::Osrp {
-            let stream = FakeDevice::connect(fake).unwrap();
-            let again = fake.clone();
-            let reopen: slotpilot_cc_osrp::Reopen<FakeDevice> = Box::new(move || {
-                FakeDevice::connect(&again).map_err(slotpilot_cc_osrp::OpenError::Connect)
-            });
-            let config = WiringConfig::new(vec![LaneConfig::new(
-                Input {
-                    number: 1,
-                    active: Level::Low,
-                },
-                None,
-            )]);
-            let osrp = slotpilot_cc_osrp::start_resuming(
-                stream,
-                reopen,
-                config,
-                slotpilot_cc_osrp::Timing::default(),
-                None,
-            )
-            .unwrap();
-            osrp.controller.set_transport(Transport::Serial);
-            self.app
-                .link()
-                .connect_osrp(Device::Osrp("COM3".into()), osrp.controller.clone());
-            osrp
-        }
-
-        fn keep_key(&self, key: &Key) {
-            self.db
+            self.reach
+                .ports
                 .lock()
                 .unwrap()
-                .set_device_key("F00D", &key.to_hex(), 1)
-                .unwrap();
+                .insert(port.into(), fake.clone());
+            let options = slotpilot_cc_osrp::Options::default().over(Transport::Serial);
+            let osrp = slotpilot_cc_osrp::start(device, one_lane(), options).unwrap();
+            link.connect_osrp(Device::Osrp(port.into()), osrp.controller.clone());
+            (osrp, fake)
         }
 
         /// Sends a raw body.
@@ -2164,7 +1675,7 @@ mod tests {
                 "kind": "simulator",
                 "device": null,
                 "may_change": true,
-                "held_elsewhere": false,
+                "old_firmware": false,
                 "chosen": null,
                 "profile_device": "simulator",
                 "profile_name": "Simulator",
@@ -2180,8 +1691,10 @@ mod tests {
         assert_eq!(device["uid"], "F00D");
         assert_eq!(device["transport"], "serial");
         assert_eq!(device["port"], "COM3");
-        // This service holds it.
-        assert_eq!(device["held"], true);
+        assert_eq!(
+            (&device["foreign_cfg"], &device["found_cfg"]),
+            (&json!(false), &Value::Null)
+        );
         assert_eq!(
             device["capabilities"],
             json!([{"name": "io", "fields": []}, {"name": "settings", "fields": []}])
@@ -2189,7 +1702,7 @@ mod tests {
         let settings = device["settings"].as_array().unwrap();
         assert_eq!(settings.len(), 3);
         assert_eq!(settings[0]["type"], "set");
-        assert_eq!(settings[0]["auth"], true);
+        assert_eq!(settings[0]["restart"], true);
         assert_eq!(settings[0]["values"], json!(["wifi", "ble"]));
         assert_eq!(settings[1]["type"], "int");
         assert_eq!(settings[1]["step"], 10);
@@ -2206,8 +1719,6 @@ mod tests {
         let (_osrp, fake) = f.connect_device();
         let path = "/api/controller/settings";
         let change = |key: &str, value: &str| Some(json!({"changes": {key: value}}));
-        // Race control changes nothing there, not even what the device
-        // does not protect.
         let (status, _) = f
             .send(
                 Some(&f.race_control),
@@ -2224,8 +1735,11 @@ mod tests {
             .await;
         assert_eq!((status, json), (StatusCode::OK, json!({"restart": false})));
         assert!(fake.lock().unwrap().settings[1].contains(&"value=80".to_owned()));
+        let (status, json) = f
+            .send(token, Method::PUT, path, change("radios", "ble"))
+            .await;
+        assert_eq!((status, json), (StatusCode::OK, json!({"restart": true})));
         for (key, value, status, code) in [
-            ("radios", "ble", StatusCode::CONFLICT, "setting_protected"),
             (
                 "brightness",
                 "85",
@@ -2264,12 +1778,7 @@ mod tests {
             (StatusCode::CONFLICT, &json!("not_in_setup"))
         );
         let (status, _) = f
-            .send(
-                Some(&f.admin),
-                Method::POST,
-                "/api/controller/restart",
-                None,
-            )
+            .send(token, Method::POST, "/api/controller/restart", None)
             .await;
         assert_eq!(status, StatusCode::CONFLICT);
         let (_, page) = f.send(token, Method::GET, "/api/controller", None).await;
@@ -2278,7 +1787,19 @@ mod tests {
         // Nothing is asked of the device while the run is under way.
         let fake = fake.lock().unwrap();
         assert!(fake.received_starting("SETTINGS").is_empty());
-        assert_eq!(fake.received_starting("INFO").len(), 1);
+        assert!(fake.received_starting("BYE").is_empty());
+    }
+
+    /// Waits until `check` holds for the fake device.
+    async fn until_fake(fake: &Arc<Mutex<FakeState>>, check: impl Fn(&FakeState) -> bool) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while !check(&fake.lock().unwrap()) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the device never got there"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
     }
 
     #[tokio::test]
@@ -2290,20 +1811,22 @@ mod tests {
             (status, &json["error"]),
             (StatusCode::CONFLICT, &json!("not_connected"))
         );
-        let (osrp, fake) = f.connect_device();
+        let (_osrp, fake) = f.connect_device();
         let (status, _) = f
             .send(Some(&f.race_control), Method::POST, path, None)
             .await;
         assert_eq!(status, StatusCode::FORBIDDEN);
         let boot = fake.lock().unwrap().boot.clone();
-        let (status, _) = f.send(Some(&f.admin), Method::POST, path, None).await;
-        assert_eq!(status, StatusCode::NO_CONTENT);
-        let deadline = std::time::Instant::now() + Duration::from_secs(3);
-        while fake.lock().unwrap().boot == boot {
-            assert!(std::time::Instant::now() < deadline, "no restart");
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        drop(osrp);
+        let (status, json) = f.send(Some(&f.admin), Method::POST, path, None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{json}");
+        until_fake(&fake, |fake| fake.boot != boot).await;
+        // The race's configuration ended first, as the device refuses a
+        // restart while one is in force; the race's connection comes back.
+        assert_eq!(fake.lock().unwrap().received_starting("BYE").len(), 1);
+        assert_ne!(
+            f.app.link().status().state,
+            crate::protocol::DeviceState::Testing
+        );
     }
 
     #[tokio::test]
@@ -2318,8 +1841,8 @@ mod tests {
             (status, &json["error"]),
             (StatusCode::CONFLICT, &json!("not_connected"))
         );
-        // A device that stores nothing takes no name.
-        let (osrp, _) = f.connect_device();
+        // A device that stores no name takes none.
+        let (osrp, _) = f.connect_with(|fake| fake.no_name = true);
         let (status, json) = f
             .send(Some(&f.admin), Method::PUT, path, body("Bahn"))
             .await;
@@ -2328,7 +1851,7 @@ mod tests {
             (StatusCode::CONFLICT, &json!("unsupported"))
         );
         drop(osrp);
-        let (_osrp, fake) = f.connect_with(|fake| fake.caps.push("persist".into()));
+        let (_osrp, fake) = f.connect_device();
         let (status, _) = f
             .send(Some(&f.race_control), Method::PUT, path, body("Bahn"))
             .await;
@@ -2344,7 +1867,7 @@ mod tests {
             .send(Some(&f.admin), Method::PUT, path, body("  Keller Bahn "))
             .await;
         assert_eq!(status, StatusCode::NO_CONTENT);
-        assert_eq!(fake.lock().unwrap().device_name, "Keller Bahn");
+        assert_eq!(fake.lock().unwrap().name, "Keller Bahn");
         let (_, page) = f
             .send(Some(&f.admin), Method::GET, "/api/controller", None)
             .await;
@@ -2352,32 +1875,44 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_page_says_when_another_host_holds_the_device() {
+    async fn the_page_says_when_the_device_runs_a_firmware_of_an_older_osrp() {
         let f = fixture();
-        f.app.link().held_by_another();
+        f.app.link().old_firmware_found();
         let (_, page) = f
             .send(Some(&f.admin), Method::GET, "/api/controller", None)
             .await;
-        assert_eq!(page["held_elsewhere"], true);
+        assert_eq!(page["old_firmware"], true);
         assert_eq!(page["device"], Value::Null);
     }
 
+    fn by_link(found: &Value, link: &str) -> Value {
+        found
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|device| device["link"] == link)
+            .cloned()
+            .unwrap_or_else(|| panic!("{link} not in {found}"))
+    }
+
     #[tokio::test]
-    async fn devices_found_are_listed_and_a_found_device_is_set_up_through_a_session_of_its_own() {
+    async fn devices_found_are_listed_and_a_found_device_is_set_up_on_a_connection_of_its_own() {
         let f = fixture();
         let (_osrp, profile) = f.connect_device();
         let other = crate::osrp_devices::tests::fake_device("5BA2");
-        let held = crate::osrp_devices::tests::fake_device("7C1F");
-        held.lock().unwrap().held_elsewhere = true;
+        let old = crate::osrp_devices::tests::fake_device("7C1F");
+        old.lock().unwrap().old_firmware = true;
         {
-            let mut ports = f.reach.ports.lock().unwrap();
-            ports.insert("COM3".into(), profile.clone());
-            ports.insert("COM7".into(), other.clone());
+            f.reach
+                .ports
+                .lock()
+                .unwrap()
+                .insert("COM7".into(), other.clone());
             f.reach
                 .network
                 .lock()
                 .unwrap()
-                .insert("7C1F".into(), held.clone());
+                .insert("7C1F".into(), old.clone());
         }
         let admin = Some(f.admin.as_str());
         let (status, _) = f
@@ -2393,30 +1928,18 @@ mod tests {
             .send(admin, Method::GET, "/api/controller/devices", None)
             .await;
         assert_eq!(status, StatusCode::OK);
-        let by_link = |link: &str| {
-            found
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|device| device["link"] == link)
-                .cloned()
-                .unwrap_or_else(|| panic!("{link} not in {found}"))
-        };
-        let own = by_link("serial:COM3");
+        let own = by_link(&found, "serial:COM3");
         assert_eq!(
-            (&own["profile"], &own["uid"], &own["held"]),
-            (&json!(true), &json!("F00D"), &json!(true))
+            (&own["profile"], &own["uid"]),
+            (&json!(true), &json!("F00D"))
         );
         // A serial port is not known to have an OSRP device until opened.
-        let port = by_link("serial:COM7");
-        assert_eq!(
-            (&port["uid"], &port["held"], &port["safe"]),
-            (&Value::Null, &Value::Null, &Value::Null)
-        );
+        let port = by_link(&found, "serial:COM7");
+        assert_eq!(port["uid"], Value::Null);
         assert_eq!(port["usb"]["product"], "Pico 2");
         assert_eq!(port["usb"]["vid"], 0x2E8A);
         // A device on the network, as its announcement says.
-        let announced = by_link("tcp:7C1F");
+        let announced = by_link(&found, "tcp:7C1F");
         assert_eq!(
             (
                 &announced["name"],
@@ -2425,17 +1948,15 @@ mod tests {
             ),
             (&json!("Keller"), &json!("1.2.0"), &json!("1.0"))
         );
-        assert_eq!(announced["held"], Value::Null);
         assert_eq!(announced["address"], "192.0.2.7:7350");
         let schema =
             json!({"type": "array", "items": {"$ref": "#/components/schemas/FoundDevice"}});
         assert_matches(schema, &found);
         // Listing connected to no device, not even the track profile's.
         assert_eq!(f.reach.opened.load(Ordering::SeqCst), 0);
-        for fake in [&profile, &other, &held] {
-            assert_eq!(fake.lock().unwrap().received_starting("INFO").len(), {
-                usize::from(Arc::ptr_eq(fake, &profile))
-            });
+        let greeted = profile.lock().unwrap().received.len();
+        for fake in [&other, &old] {
+            assert!(fake.lock().unwrap().received.is_empty());
         }
         // Nor does the page's summary of the track profile's device ask it.
         let (status, page) = f
@@ -2443,9 +1964,9 @@ mod tests {
             .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(page["device"]["uid"], "F00D");
-        assert_eq!(profile.lock().unwrap().received_starting("INFO").len(), 1);
+        assert_eq!(profile.lock().unwrap().received.len(), greeted);
 
-        // The found device, through a session of its own.
+        // The found device, on a connection of its own.
         let (status, page) = f
             .send(
                 admin,
@@ -2474,36 +1995,20 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert!(other.lock().unwrap().settings[0].contains(&"value=80".to_owned()));
         assert!(profile.lock().unwrap().settings[1].contains(&"value=60".to_owned()));
-        let (status, _) = f
-            .send(
-                admin,
-                Method::POST,
-                "/api/controller/key?device=serial:COM7",
-                Some(json!({})),
-            )
-            .await;
-        assert_eq!(status, StatusCode::NO_CONTENT);
-        assert!(f.db.lock().unwrap().device_key("5BA2").unwrap().is_some());
         {
             let other = other.lock().unwrap();
-            assert!(other.key.is_some());
             for never in ["CFG", "START", "OUT"] {
                 assert!(other.received_starting(never).is_empty(), "{never}");
             }
-            assert_eq!(other.received_starting("HELLO").len(), 1, "one session");
+            assert_eq!(other.received_starting("HELLO").len(), 1, "one connection");
         }
         let (_, found) = f
             .send(admin, Method::GET, "/api/controller/devices", None)
             .await;
-        let managed = found
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|device| device["link"] == "serial:COM7")
-            .unwrap();
+        let managed = by_link(&found, "serial:COM7");
         assert_eq!(
-            (&managed["managed"], &managed["uid"], &managed["held"]),
-            (&json!(true), &json!("5BA2"), &json!(true))
+            (&managed["managed"], &managed["uid"]),
+            (&json!(true), &json!("5BA2"))
         );
 
         // The track profile's device, named by its port, is the race's.
@@ -2520,19 +2025,60 @@ mod tests {
             (&Value::Null, &json!("F00D"))
         );
 
-        // Another computer holds the one on the network: never greeted.
+        // The one on the network runs a firmware of an older OSRP.
         let (status, json) = f
             .send(admin, Method::GET, "/api/controller?device=tcp:7C1F", None)
             .await;
         assert_eq!(
             (status, &json["error"]),
-            (StatusCode::CONFLICT, &json!("device_held"))
+            (StatusCode::CONFLICT, &json!("old_firmware"))
         );
-        assert!(held.lock().unwrap().received_starting("HELLO").is_empty());
         let (status, _) = f
             .send(admin, Method::GET, "/api/controller?device=usb:1", None)
             .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn a_device_with_another_programs_configuration_is_left_as_it_is() {
+        let f = fixture();
+        let other = crate::osrp_devices::tests::fake_device("5BA2");
+        other.lock().unwrap().cfg = Some("club2".into());
+        f.reach
+            .ports
+            .lock()
+            .unwrap()
+            .insert("COM7".into(), other.clone());
+        let admin = Some(f.admin.as_str());
+        let (status, page) = f
+            .send(
+                admin,
+                Method::GET,
+                "/api/controller?device=serial:COM7",
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        assert_eq!(
+            (&page["device"]["cfg"], &page["device"]["foreign_cfg"]),
+            (&json!("club2"), &json!(true))
+        );
+        let (status, json) = f
+            .send(
+                admin,
+                Method::POST,
+                "/api/controller/restart?device=serial:COM7",
+                None,
+            )
+            .await;
+        assert_eq!(
+            (status, &json["error"]),
+            (StatusCode::CONFLICT, &json!("foreign_configuration"))
+        );
+        // Its configuration stays.
+        let other = other.lock().unwrap();
+        assert!(other.received_starting("BYE").is_empty());
+        assert_eq!(other.cfg.as_deref(), Some("club2"));
     }
 
     #[tokio::test]
@@ -2580,16 +2126,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_track_profile_device_gets_no_session_of_its_own_however_it_is_named() {
+    async fn the_track_profile_device_found_on_another_name_is_left_to_the_race() {
         let f = fixture();
         let (_osrp, profile) = f.connect_device();
-        // The same device on another name, e.g. a link to its port.
+        // The same device on another name, e.g. a link to its port: it is
+        // known only once it answers, and then left at once, without BYE.
         f.reach
             .ports
             .lock()
             .unwrap()
             .insert("COM9".into(), profile.clone());
-        let hellos = profile.lock().unwrap().received_starting("HELLO").len();
+        let cfg = profile.lock().unwrap().cfg.clone();
+        assert!(cfg.is_some());
         let (status, json) = f
             .send(
                 Some(&f.admin),
@@ -2602,11 +2150,14 @@ mod tests {
             (status, &json["error"]),
             (StatusCode::CONFLICT, &json!("profile_device"))
         );
-        assert_eq!(
-            profile.lock().unwrap().received_starting("HELLO").len(),
-            hellos
-        );
-        // Named by its port in another case, as Windows allows.
+        {
+            let profile = profile.lock().unwrap();
+            assert!(profile.received_starting("BYE").is_empty());
+            assert_eq!(profile.cfg, cfg, "the race's configuration stays");
+        }
+        // Named by its port in another case, as Windows allows, it is the
+        // race's device at once.
+        let hellos = profile.lock().unwrap().received_starting("HELLO").len();
         let (_, page) = f
             .send(
                 Some(&f.admin),
@@ -2616,6 +2167,10 @@ mod tests {
             )
             .await;
         assert_eq!(page["chosen"], Value::Null);
+        assert_eq!(
+            profile.lock().unwrap().received_starting("HELLO").len(),
+            hellos
+        );
     }
 
     /// A track with two OSRP devices on serial ports: the main one on
@@ -2655,18 +2210,20 @@ mod tests {
         f.app
             .handle(r#"{"type":"select_track","id":"two"}"#, staff)
             .unwrap();
-        let link = |id: &str| {
-            f.app
-                .links()
-                .get(&slotpilot_store::DeviceId::new(id).unwrap())
-                .unwrap()
-        };
-        let (main, start) = f.connect_on(&link("start"), "COM3", |_| {});
-        let (second, pit) = f.connect_on(&link("pit"), "COM4", |fake| {
+        let (main, start) = f.connect_on(&pit_link(f, "start"), "COM3", |_| {});
+        let (second, pit) = f.connect_on(&pit_link(f, "pit"), "COM4", |fake| {
             fake.uid = "B0A7".into();
             change(fake);
         });
         ([main, second], start, pit)
+    }
+
+    /// The link of the chosen track profile's device `id`.
+    fn pit_link(f: &Fixture, id: &str) -> crate::connector::Link {
+        f.app
+            .links()
+            .get(&slotpilot_store::DeviceId::new(id).unwrap())
+            .unwrap()
     }
 
     #[tokio::test]
@@ -2682,7 +2239,7 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .take_while(|device| device["profile"] == true)
+            .filter(|device| device["link"].as_str().unwrap().starts_with("profile:"))
             .map(|device| {
                 (
                     device["link"].clone(),
@@ -2690,7 +2247,6 @@ mod tests {
                     device["profile_name"].clone(),
                     device["uid"].clone(),
                     device["port"].clone(),
-                    device["held"].clone(),
                 )
             })
             .collect();
@@ -2703,7 +2259,6 @@ mod tests {
                     json!("Start"),
                     json!("F00D"),
                     json!("COM3"),
-                    json!(true)
                 ),
                 (
                     json!("profile:pit"),
@@ -2711,7 +2266,6 @@ mod tests {
                     json!("Pit lane"),
                     json!("B0A7"),
                     json!("COM4"),
-                    json!(true)
                 ),
             ]
         );
@@ -2780,15 +2334,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn no_device_of_the_track_profile_gets_a_second_session() {
+    async fn a_device_of_the_track_profile_named_by_its_port_or_uid_is_managed_through_its_link() {
         let f = fixture();
         let (_osrp, _start, pit) = two_devices(&f, |_| {});
-        // The pit lane's device on another name, and on the network.
-        f.reach
-            .ports
-            .lock()
-            .unwrap()
-            .insert("COM9".into(), pit.clone());
         f.reach
             .network
             .lock()
@@ -2796,20 +2344,6 @@ mod tests {
             .insert("B0A7".into(), pit.clone());
         let hellos = pit.lock().unwrap().received_starting("HELLO").len();
         let admin = Some(f.admin.as_str());
-        let (status, json) = f
-            .send(
-                admin,
-                Method::GET,
-                "/api/controller?device=serial:COM9",
-                None,
-            )
-            .await;
-        assert_eq!(
-            (status, &json["error"]),
-            (StatusCode::CONFLICT, &json!("profile_device"))
-        );
-        assert_eq!(pit.lock().unwrap().received_starting("HELLO").len(), hellos);
-        // Named by its port or uid, it is managed through its own link.
         for link in ["serial:com4", "tcp:B0A7", "ble:b0a7"] {
             let (status, page) = f
                 .send(
@@ -2828,45 +2362,9 @@ mod tests {
         let (_, found) = f
             .send(admin, Method::GET, "/api/controller/devices", None)
             .await;
-        let announced = found
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|device| device["link"] == "tcp:B0A7")
-            .unwrap();
+        let announced = by_link(&found, "tcp:B0A7");
         assert_eq!(announced["profile"], true);
         assert_eq!(announced["profile_device"], "pit");
-    }
-
-    #[tokio::test]
-    async fn the_firmware_of_a_further_device_is_updated_through_its_own_link() {
-        let f = fixture();
-        let (_osrp, start, pit) = two_devices(&f, updatable);
-        f.db.lock()
-            .unwrap()
-            .set_device_key("B0A7", &key1().to_hex(), 1)
-            .unwrap();
-        let (status, json) = f
-            .send_bytes(
-                "/api/controller/firmware?device=profile:pit",
-                versioned_image(),
-            )
-            .await;
-        assert_eq!(status, StatusCode::ACCEPTED, "{json}");
-        until_fake(&pit, |fake| fake.firmware == "0.2.0").await;
-        let pit_link = f
-            .app
-            .links()
-            .get(&slotpilot_store::DeviceId::new("pit").unwrap())
-            .unwrap();
-        let _again = f.reconnect_on(&pit_link, "COM4", &pit);
-        let status = update_ended(&f).await;
-        assert_eq!(status["state"], "done", "{status}");
-        assert_eq!(status["uid"], "B0A7");
-        assert_eq!(status["firmware_after"], "0.2.0");
-        assert_eq!(start.lock().unwrap().firmware, "0.1.0");
-        let kept = f.db.lock().unwrap().firmware_update().unwrap().unwrap();
-        assert!(kept.contains("profile:pit"), "{kept}");
     }
 
     #[test]
@@ -2908,15 +2406,11 @@ mod tests {
             crate::osrp_ble::BleDeviceDto {
                 name: Some("OSRP Garage".into()),
                 uid: Some("AB12".into()),
-                board: None,
-                firmware: None,
                 reached: crate::osrp_ble::BleReached::Advertised,
             },
             crate::osrp_ble::BleDeviceDto {
                 name: Some("OSRP Attic".into()),
                 uid: None,
-                board: None,
-                firmware: None,
                 reached: crate::osrp_ble::BleReached::Unidentified,
             },
         ]);
@@ -2940,7 +2434,6 @@ mod tests {
             crate::connector::Wanted::Hardware {
                 device: Device::Osrp("COM3".into()),
                 config: WiringConfig::new(Vec::new()),
-                watchdog: None,
             },
         );
         let (_, found) = f
@@ -2948,7 +2441,7 @@ mod tests {
             .await;
         assert_eq!(links(&found)[0], "profile:simulator");
         assert_eq!(links(&found)[1..], all);
-        assert_eq!(found[0]["held"], Value::Null);
+        assert_eq!(found[0]["uid"], Value::Null);
         assert_eq!(found[1]["profile"], true);
 
         assert_eq!(f.reach.opened.load(Ordering::SeqCst), 0);
@@ -2981,7 +2474,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn no_session_with_a_device_found_while_a_run_is_under_way() {
+    async fn no_connection_to_a_device_found_while_a_run_is_under_way() {
         let f = fixture();
         f.reach.ports.lock().unwrap().insert(
             "COM7".into(),
@@ -3012,262 +2505,15 @@ mod tests {
         assert_eq!(f.reach.opened.load(Ordering::SeqCst), 0);
     }
 
-    #[tokio::test]
-    async fn the_firmware_of_a_found_device_is_updated_and_kept_through_sessions_of_its_own() {
-        let f = fixture();
-        let other = crate::osrp_devices::tests::fake_device("5BA2");
-        updatable(&mut other.lock().unwrap());
-        f.reach
-            .ports
-            .lock()
-            .unwrap()
-            .insert("COM7".into(), other.clone());
-        f.db.lock()
-            .unwrap()
-            .set_device_key("5BA2", &key1().to_hex(), 1)
-            .unwrap();
-        let (status, json) = f
-            .send_bytes(
-                "/api/controller/firmware?device=serial:COM7",
-                versioned_image(),
-            )
-            .await;
-        assert_eq!(status, StatusCode::ACCEPTED, "{json}");
-        // The device restarts with the image; a new session holds it on
-        // trial until it keeps it.
-        let status = update_ended(&f).await;
-        assert_eq!(status["state"], "done", "{status}");
-        assert_eq!(status["uid"], "5BA2");
-        assert_eq!(status["firmware_after"], "0.2.0");
-        assert_eq!(other.lock().unwrap().firmware, "0.2.0");
-        let kept = f.db.lock().unwrap().firmware_update().unwrap().unwrap();
-        assert!(kept.contains("serial:COM7"), "{kept}");
-    }
-
-    fn key1() -> Key {
-        Key::new(std::array::from_fn(|i| i as u8))
-    }
-
-    #[tokio::test]
-    async fn administrators_set_a_new_key_over_usb_and_export_it() {
-        let f = fixture();
-        let (osrp, fake) = f.connect_device();
-        let admin = Some(f.admin.as_str());
-        // The device says it has no key yet.
-        let (_, page) = f.send(admin, Method::GET, "/api/controller", None).await;
-        assert_eq!(page["device"]["key_on_device"], false);
-        let (status, _) = f
-            .send(
-                Some(&f.race_control),
-                Method::POST,
-                "/api/controller/key",
-                Some(json!({})),
-            )
-            .await;
-        assert_eq!(status, StatusCode::FORBIDDEN);
-        let (status, json) = f
-            .send(admin, Method::GET, "/api/controller/key", None)
-            .await;
-        assert_eq!(
-            (status, &json["error"]),
-            (StatusCode::CONFLICT, &json!("no_device_key"))
-        );
-        let (status, _) = f
-            .send(admin, Method::POST, "/api/controller/key", Some(json!({})))
-            .await;
-        assert_eq!(status, StatusCode::NO_CONTENT);
-        let (_, json) = f
-            .send(admin, Method::GET, "/api/controller/key", None)
-            .await;
-        let kept = Key::from_hex(json["key"].as_str().unwrap()).unwrap();
-        assert_eq!(fake.lock().unwrap().key, Some(kept.clone()));
-        let (_, page) = f.send(admin, Method::GET, "/api/controller", None).await;
-        assert_eq!(page["device"]["key_stored"], true);
-        assert_eq!(page["device"]["key_on_device"], true);
-        // A new one is proved with the kept one.
-        let (status, _) = f
-            .send(
-                admin,
-                Method::POST,
-                "/api/controller/key",
-                Some(json!({"key": key1().to_hex()})),
-            )
-            .await;
-        assert_eq!(status, StatusCode::NO_CONTENT);
-        assert_eq!(fake.lock().unwrap().key, Some(key1()));
-        // Never over TCP.
-        osrp.controller.set_transport(Transport::Tcp);
-        let (status, json) = f
-            .send(admin, Method::POST, "/api/controller/key", Some(json!({})))
-            .await;
-        assert_eq!(
-            (status, &json["error"]),
-            (StatusCode::CONFLICT, &json!("insecure_link"))
-        );
-        osrp.controller.set_transport(Transport::Serial);
-        // Cleared with a proof, and forgotten.
-        let (status, _) = f
-            .send(admin, Method::DELETE, "/api/controller/key", None)
-            .await;
-        assert_eq!(status, StatusCode::NO_CONTENT);
-        assert_eq!(fake.lock().unwrap().key, None);
-        let (status, _) = f
-            .send(admin, Method::GET, "/api/controller/key", None)
-            .await;
-        assert_eq!(status, StatusCode::CONFLICT);
-    }
-
-    #[tokio::test]
-    async fn a_key_the_device_has_is_entered_before_it_can_be_changed() {
-        let f = fixture();
-        let (_osrp, fake) = f.connect_with(|fake| fake.key = Some(key1()));
-        let admin = Some(f.admin.as_str());
-        let (status, json) = f
-            .send(admin, Method::POST, "/api/controller/key", Some(json!({})))
-            .await;
-        assert_eq!(
-            (status, &json["error"]),
-            (StatusCode::CONFLICT, &json!("device_has_key"))
-        );
-        let (status, json) = f
-            .send(
-                admin,
-                Method::PUT,
-                "/api/controller/key/stored",
-                Some(json!({"key": "12"})),
-            )
-            .await;
-        assert_eq!(
-            (status, &json["error"]),
-            (StatusCode::BAD_REQUEST, &json!("invalid_key"))
-        );
-        let (status, _) = f
-            .send(
-                admin,
-                Method::PUT,
-                "/api/controller/key/stored",
-                Some(json!({"key": key1().to_hex().to_lowercase()})),
-            )
-            .await;
-        assert_eq!(status, StatusCode::NO_CONTENT);
-        let (status, _) = f
-            .send(admin, Method::POST, "/api/controller/key", Some(json!({})))
-            .await;
-        assert_eq!(status, StatusCode::NO_CONTENT);
-        assert_ne!(fake.lock().unwrap().key, Some(key1()));
-        let (status, _) = f
-            .send(admin, Method::DELETE, "/api/controller/key/stored", None)
-            .await;
-        assert_eq!(status, StatusCode::NO_CONTENT);
-    }
-
-    #[tokio::test]
-    async fn protected_settings_are_changed_by_administrators_with_the_kept_key() {
-        let f = fixture();
-        let (_osrp, fake) = f.connect_with(|fake| fake.key = Some(key1()));
-        let path = "/api/controller/settings";
-        let change = Some(json!({"changes": {"radios": "ble"}}));
-        // Known after the page read them.
-        f.send(Some(&f.admin), Method::GET, "/api/controller", None)
-            .await;
-        let (status, _) = f
-            .send(Some(&f.race_control), Method::PUT, path, change.clone())
-            .await;
-        assert_eq!(status, StatusCode::FORBIDDEN);
-        let (status, json) = f
-            .send(Some(&f.admin), Method::PUT, path, change.clone())
-            .await;
-        assert_eq!(
-            (status, &json["error"]),
-            (StatusCode::CONFLICT, &json!("setting_protected"))
-        );
-        f.keep_key(&key1());
-        let (status, json) = f.send(Some(&f.admin), Method::PUT, path, change).await;
-        assert_eq!((status, json), (StatusCode::OK, json!({"restart": true})));
-        assert!(fake.lock().unwrap().settings[0].contains(&"value=ble".to_owned()));
-    }
-
-    #[tokio::test]
-    async fn the_firmware_is_checked_updated_and_followed() {
-        let f = fixture();
-        let (_osrp, fake) = f.connect_with(|fake| {
-            fake.caps.push("update max=4096".into());
-            fake.key = Some(key1());
-        });
-        let image: Vec<u8> = "OSRP test image, version 0.2.0. "
-            .bytes()
-            .cycle()
-            .take(300)
-            .collect();
-        let (status, check) = f
-            .send_bytes("/api/controller/firmware/check", image.clone())
-            .await;
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(check["fits"], true);
-        assert_eq!(check["max"], 4096);
-        assert_eq!(check["firmware"], "0.1.0");
-        let (status, json) = f
-            .send_bytes("/api/controller/firmware?version=0.2.0", image.clone())
-            .await;
-        assert_eq!(
-            (status, &json["error"]),
-            (StatusCode::CONFLICT, &json!("no_device_key"))
-        );
-        f.keep_key(&key1());
-        let (status, _) = f
-            .send_bytes("/api/controller/firmware?version=0.2.0", image)
-            .await;
-        assert_eq!(status, StatusCode::ACCEPTED);
-        // The device restarts; the service connects to it again.
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
-        while fake.lock().unwrap().firmware != "0.2.0" {
-            assert!(std::time::Instant::now() < deadline, "not applied");
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-        let _again = f.reconnect(&fake);
-        let status = update_ended(&f).await;
-        assert_eq!(status["state"], "done", "{status}");
-        assert_eq!(status["firmware_before"], "0.1.0");
-        assert_eq!(status["firmware_after"], "0.2.0");
-        assert_eq!(status["sent"], 300);
-        // Kept, so a restart of the service shows it again.
-        let kept = f.db.lock().unwrap().firmware_update().unwrap().unwrap();
-        let kept: Value = serde_json::from_str(&kept).unwrap();
-        assert_eq!(kept["status"], status);
-        assert_eq!(kept["phase"], "over");
-        let schema = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
-        assert_matches(schema("FirmwareUpdate"), &status);
-        assert_matches(schema("FirmwareCheck"), &check);
-    }
-
-    #[tokio::test]
-    async fn a_device_without_a_bootloader_or_update_says_so() {
-        let f = fixture();
-        let (_osrp, _fake) = f.connect_device();
-        let admin = Some(f.admin.as_str());
-        let (status, json) = f
-            .send(admin, Method::POST, "/api/controller/bootloader", None)
-            .await;
-        assert_eq!(
-            (status, &json["error"]),
-            (StatusCode::CONFLICT, &json!("unsupported"))
-        );
-        let (status, json) = f
-            .send_bytes("/api/controller/firmware/check", vec![1, 2, 3])
-            .await;
-        assert_eq!(
-            (status, &json["error"]),
-            (StatusCode::CONFLICT, &json!("unsupported"))
-        );
-        let (_, page) = f.send(admin, Method::GET, "/api/controller", None).await;
-        assert_eq!(page["device"]["update_max"], Value::Null);
-        assert_eq!(page["device"]["bootloader"], false);
-    }
-
-    /// A fake device that can be updated, with `key1` set.
+    /// A fake device that can be updated.
     fn updatable(fake: &mut FakeState) {
         fake.caps.push("update max=4096".into());
-        fake.key = Some(key1());
+    }
+
+    /// A fake device that never keeps a firmware on trial by itself.
+    fn never_keeping(fake: &mut FakeState) {
+        updatable(fake);
+        fake.keep_after = Duration::from_secs(3_600);
     }
 
     fn test_image() -> Vec<u8> {
@@ -3276,6 +2522,13 @@ mod tests {
             .cycle()
             .take(300)
             .collect()
+    }
+
+    /// An ESP-IDF image of the version `0.2.0`.
+    fn versioned_image() -> Vec<u8> {
+        let mut image = crate::firmware::tests::esp_image(9, "0.2.0", "osc");
+        image.resize(600, 0x5A);
+        image
     }
 
     /// The update once it is no longer running.
@@ -3299,25 +2552,6 @@ mod tests {
             );
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-    }
-
-    /// Waits until `check` holds for the fake device.
-    async fn until_fake(fake: &Arc<Mutex<FakeState>>, check: impl Fn(&FakeState) -> bool) {
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
-        while !check(&fake.lock().unwrap()) {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "the device never got there"
-            );
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    }
-
-    /// An ESP-IDF image of the version `0.2.0`.
-    fn versioned_image() -> Vec<u8> {
-        let mut image = crate::firmware::tests::esp_image(9, "0.2.0", "osc");
-        image.resize(600, 0x5A);
-        image
     }
 
     /// Waits until the update stands as `state`.
@@ -3344,19 +2578,102 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_image_that_does_not_start_is_rolled_back_and_said_so() {
+    async fn the_firmware_is_checked_updated_and_kept() {
         let f = fixture();
         let (_osrp, fake) = f.connect_with(|fake| {
             updatable(fake);
+            fake.image_firmware = Some("0.2.0".into());
+        });
+        let image = test_image();
+        let (status, check) = f
+            .send_bytes("/api/controller/firmware/check", image.clone())
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(check["fits"], true);
+        assert_eq!(check["max"], 4096);
+        assert_eq!(check["firmware"], "0.1.0");
+        assert_eq!(check["image"]["old_osrp"], false);
+        let (status, json) = f
+            .send_bytes("/api/controller/firmware?version=0.2.0", image)
+            .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{json}");
+        // The race's connection let go of the device, with BYE, while the
+        // update has a connection of its own.
+        assert_eq!(
+            f.app.link().status().state,
+            crate::protocol::DeviceState::Testing
+        );
+        let status = update_ended(&f).await;
+        assert_eq!(status["state"], "done", "{status}");
+        assert_eq!(status["firmware_before"], "0.1.0");
+        assert_eq!(status["firmware_after"], "0.2.0");
+        assert_eq!(status["sent"], 300);
+        {
+            let fake = fake.lock().unwrap();
+            assert_eq!(fake.firmware, "0.2.0");
+            assert!(!fake.trial, "kept");
+            assert_eq!(fake.received_starting("UPDATE BEGIN").len(), 1);
+            assert!(!fake.received_starting("BYE").is_empty());
+        }
+        // The race's connection comes back once the update let go.
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while f.app.link().status().state == crate::protocol::DeviceState::Testing {
+            assert!(std::time::Instant::now() < deadline, "still suspended");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let schema = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
+        assert_matches(schema("FirmwareUpdate"), &status);
+        assert_matches(schema("FirmwareCheck"), &check);
+    }
+
+    #[tokio::test]
+    async fn the_firmware_goes_only_over_a_serial_link() {
+        let f = fixture();
+        let (device, fake) = FakeDevice::new();
+        updatable(&mut fake.lock().unwrap());
+        let options = slotpilot_cc_osrp::Options::default().over(Transport::Tcp);
+        let osrp = slotpilot_cc_osrp::start(device, one_lane(), options).unwrap();
+        f.app.link().connect_osrp(
+            Device::OsrpTcp(OsrpTarget::Uid("F00D".into())),
+            osrp.controller.clone(),
+        );
+        let (status, json) = f.send_bytes("/api/controller/firmware", test_image()).await;
+        assert_eq!(
+            (status, &json["error"]),
+            (StatusCode::CONFLICT, &json!("serial_only"))
+        );
+        assert!(fake.lock().unwrap().received_starting("UPDATE").is_empty());
+        assert!(fake.lock().unwrap().received_starting("BYE").is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_device_without_update_says_so() {
+        let f = fixture();
+        let (_osrp, _fake) = f.connect_device();
+        let (status, json) = f
+            .send_bytes("/api/controller/firmware/check", vec![1, 2, 3])
+            .await;
+        assert_eq!(
+            (status, &json["error"]),
+            (StatusCode::CONFLICT, &json!("unsupported"))
+        );
+        let (_, page) = f
+            .send(Some(&f.admin), Method::GET, "/api/controller", None)
+            .await;
+        assert_eq!(page["device"]["update_max"], Value::Null);
+    }
+
+    #[tokio::test]
+    async fn an_image_that_does_not_start_is_rolled_back_and_said_so() {
+        let f = fixture();
+        let (_osrp, _fake) = f.connect_with(|fake| {
+            updatable(fake);
             fake.roll_back = true;
         });
-        f.keep_key(&key1());
         let (status, _) = f
             .send_bytes("/api/controller/firmware", versioned_image())
             .await;
         assert_eq!(status, StatusCode::ACCEPTED);
-        until_fake(&fake, |fake| fake.boot != "B007").await;
-        let _again = f.reconnect(&fake);
         let status = update_ended(&f).await;
         assert_eq!(status["state"], "failed", "{status}");
         assert_eq!(status["error"], "rolled_back");
@@ -3367,14 +2684,11 @@ mod tests {
     async fn a_new_firmware_counts_only_once_kept_and_nothing_starts_meanwhile() {
         let f = fixture();
         let (_osrp, fake) = f.connect_with(|fake| {
-            updatable(fake);
-            fake.keep_after = None;
+            never_keeping(fake);
+            fake.image_firmware = Some("0.2.0".into());
         });
-        f.keep_key(&key1());
         f.send_bytes("/api/controller/firmware", versioned_image())
             .await;
-        until_fake(&fake, |fake| fake.firmware == "0.2.0").await;
-        let _again = f.reconnect(&fake);
         update_in(&f, "confirming").await;
         let staff = Some(Role::RaceControl);
         f.app
@@ -3386,47 +2700,40 @@ mod tests {
         );
         // It crashes on trial: back on the old firmware.
         fake.lock().unwrap().crash();
-        let _after = f.reconnect(&fake);
         let status = update_ended(&f).await;
         assert_eq!(status["state"], "failed", "{status}");
         assert_eq!(status["error"], "rolled_back");
         assert_eq!(status["firmware_after"], "0.1.0");
-        assert_eq!(f.app.handle(r#"{"type":"start"}"#, staff), Ok(()));
+        assert_ne!(
+            f.app.handle(r#"{"type":"start"}"#, staff),
+            Err(crate::protocol::ErrorCode::UpdateRunning)
+        );
     }
 
     #[tokio::test]
-    async fn a_device_that_does_not_keep_the_firmware_is_reported_after_a_good_session() {
+    async fn a_device_that_does_not_keep_the_firmware_is_reported() {
         let f = fixture();
         let (_osrp, fake) = f.connect_with(|fake| {
-            updatable(fake);
-            // It breaks the rule of section 8: it never keeps one.
-            fake.keep_after = None;
+            never_keeping(fake);
+            fake.image_firmware = Some("0.2.0".into());
         });
-        f.keep_key(&key1());
         f.send_bytes("/api/controller/firmware", versioned_image())
             .await;
-        until_fake(&fake, |fake| fake.firmware == "0.2.0").await;
-        let again = f.reconnect_resuming(&fake);
-        update_in(&f, "confirming").await;
-        tokio::time::sleep(Duration::from_millis(1_000)).await;
-        // The cable is pulled for a moment: the connection goes on, and the
-        // time of a good session begins again.
-        fake.lock().unwrap().cut();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while again.controller.resumes() == 0 {
-            assert!(std::time::Instant::now() < deadline, "not resumed");
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        let resumed = std::time::Instant::now();
+        let confirming = update_in(&f, "confirming").await;
+        assert!(confirming["keep_in_s"].is_u64(), "{confirming}");
         let status = update_ended(&f).await;
         assert_eq!(status["state"], "failed", "{status}");
         assert_eq!(status["error"], "not_kept");
-        assert!(
-            resumed.elapsed() >= Duration::from_millis(1_300),
-            "gave up {:?} after the break",
-            resumed.elapsed()
-        );
-        // On trial still: no other update is taken.
+        assert!(fake.lock().unwrap().trial);
+    }
+
+    #[tokio::test]
+    async fn a_firmware_on_trial_takes_no_update() {
+        let f = fixture();
+        let (_osrp, fake) = f.connect_with(|fake| {
+            updatable(fake);
+            fake.trial = true;
+        });
         let (_, page) = f
             .send(Some(&f.admin), Method::GET, "/api/controller", None)
             .await;
@@ -3438,317 +2745,80 @@ mod tests {
             (status, &json["error"]),
             (StatusCode::CONFLICT, &json!("firmware_on_trial"))
         );
-    }
-
-    #[tokio::test]
-    async fn a_device_that_kept_the_firmware_at_once_is_done_at_once() {
-        let f = fixture();
-        let (_osrp, fake) = f.connect_with(updatable);
-        f.keep_key(&key1());
-        f.send_bytes("/api/controller/firmware", versioned_image())
-            .await;
-        until_fake(&fake, |fake| fake.firmware == "0.2.0").await;
-        fake.lock().unwrap().keep();
-        let _again = f.reconnect(&fake);
-        let status = update_ended(&f).await;
-        assert_eq!(status["state"], "done", "{status}");
-        assert_eq!(status["firmware_after"], "0.2.0");
-    }
-
-    /// An update kept in the database as `phase`, of the device `F00D`
-    /// from 0.1.0 to 0.2.0.
-    fn kept_update(state: &str, phase: &str) -> String {
-        json!({
-            "status": {
-                "state": state, "uid": "F00D", "sent": 300, "total": 300,
-                "attempt": 1, "firmware_before": "0.1.0", "version": "0.2.0",
-                "firmware_after": null, "error": null, "warning": null, "detail": null,
-            },
-            "phase": phase,
-            "boot": "B007",
-            "versions": {"image": "0.2.0", "named": null},
-        })
-        .to_string()
-    }
-
-    #[tokio::test]
-    async fn an_update_cut_off_by_a_restart_while_sending_is_shown_as_interrupted() {
-        let f = fixture_with(|db| {
-            db.set_firmware_update(&kept_update("running", "sending"))
-                .unwrap();
-        });
-        let status = update_ended(&f).await;
-        assert_eq!(status["state"], "failed", "{status}");
-        assert_eq!(status["error"], "interrupted");
-        assert!(
-            !f.app
-                .firmware_updating()
-                .load(std::sync::atomic::Ordering::SeqCst)
-        );
-        let kept = f.db.lock().unwrap().firmware_update().unwrap().unwrap();
-        assert!(kept.contains("interrupted"), "{kept}");
-    }
-
-    #[tokio::test]
-    async fn an_update_on_trial_goes_on_after_a_restart_of_the_service() {
-        // The device took the image (its start on trial is B007) and the
-        // service restarted.
-        let f = fixture_with(|db| {
-            db.set_firmware_update(&kept_update("confirming", "trial"))
-                .unwrap();
-        });
-        let staff = Some(Role::RaceControl);
-        f.app
-            .handle(r#"{"type":"select_kind","kind":"practice"}"#, staff)
-            .unwrap();
-        // Nothing starts until the device kept the image.
-        assert_eq!(
-            f.app.handle(r#"{"type":"start"}"#, staff),
-            Err(crate::protocol::ErrorCode::UpdateRunning)
-        );
-        let (_osrp, _fake) = f.connect_with(|fake| fake.firmware = "0.2.0".into());
-        let status = update_ended(&f).await;
-        assert_eq!(status["state"], "done", "{status}");
-        assert_eq!(status["firmware_after"], "0.2.0");
-        assert_eq!(f.app.handle(r#"{"type":"start"}"#, staff), Ok(()));
-    }
-
-    #[tokio::test]
-    async fn the_phase_applying_is_kept_before_apply_goes_out() {
-        let f = fixture();
-        let (_osrp, fake) = f.connect_with(updatable);
-        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
-        let updates = FirmwareUpdates::new(
-            Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            db.clone(),
-        );
-        // The guard is asked right before each command goes out; the last
-        // one is APPLY's.
-        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
-        let (guard_db, guard_seen) = (db.clone(), seen.clone());
-        let job = UpdateJob {
-            image: test_image(),
-            image_version: None,
-            named_version: Some("0.2.0".into()),
-            keys: vec![key1()],
-            key_found: Box::new(|_| {}),
-            guard: Arc::new(move || {
-                let kept = guard_db.lock().unwrap().firmware_update().unwrap();
-                let phase = kept
-                    .and_then(|kept| serde_json::from_str::<Value>(&kept).ok())
-                    .map(|kept| kept["phase"].as_str().unwrap_or("").to_owned())
-                    .unwrap_or_default();
-                guard_seen.lock().unwrap().push(phase);
-                true
-            }),
-        };
-        let device = f.app.link().osrp().unwrap();
-        assert!(updates.start(link_source(f.app.link().clone()), None, device, job));
-        until_fake(&fake, |fake| fake.firmware == "0.2.0").await;
-        let seen = seen.lock().unwrap();
-        assert_eq!(
-            seen.last().map(String::as_str),
-            Some("applying"),
-            "{seen:?}"
-        );
-        assert!(
-            seen[..seen.len() - 1]
-                .iter()
-                .all(|phase| phase == "sending")
-        );
-    }
-
-    #[tokio::test]
-    async fn an_update_cut_off_while_applying_goes_on_if_the_device_took_the_image() {
-        // APPLY was about to go out when the service stopped; the device
-        // came back on another start, with the image.
-        let f = fixture_with(|db| {
-            db.set_firmware_update(&kept_update("running", "applying"))
-                .unwrap();
-        });
-        let (_osrp, _fake) = f.connect_with(|fake| {
-            fake.boot = "B008".into();
-            fake.firmware = "0.2.0".into();
-        });
-        let status = update_ended(&f).await;
-        assert_eq!(status["state"], "done", "{status}");
-        // Still on the same start: APPLY never went out.
-        let f = fixture_with(|db| {
-            db.set_firmware_update(&kept_update("running", "applying"))
-                .unwrap();
-        });
-        let (_osrp, _fake) = f.connect_device();
-        let status = update_ended(&f).await;
-        assert_eq!(status["state"], "failed", "{status}");
-        assert_eq!(status["error"], "interrupted");
-    }
-
-    #[tokio::test]
-    async fn a_device_back_on_the_old_firmware_after_a_restart_rolled_back() {
-        let f = fixture_with(|db| {
-            db.set_firmware_update(&kept_update("running", "applied"))
-                .unwrap();
-        });
-        // Another start, on the firmware before.
-        let (_osrp, _fake) = f.connect_with(|fake| fake.boot = "B008".into());
-        let status = update_ended(&f).await;
-        assert_eq!(status["state"], "failed", "{status}");
-        assert_eq!(status["error"], "rolled_back");
+        assert!(fake.lock().unwrap().received_starting("BYE").is_empty());
     }
 
     #[tokio::test]
     async fn a_version_from_the_file_name_alone_never_makes_a_rollback() {
         let f = fixture();
-        let (_osrp, fake) = f.connect_with(|fake| {
+        let (_osrp, _fake) = f.connect_with(|fake| {
             updatable(fake);
             fake.image_firmware = Some("0.2.0-pico".into());
         });
-        f.keep_key(&key1());
         // No version in the image; the name says another than it is.
         f.send_bytes("/api/controller/firmware?version=9.9.9", test_image())
             .await;
-        until_fake(&fake, |fake| fake.firmware != "0.1.0").await;
-        let _again = f.reconnect(&fake);
         let status = update_ended(&f).await;
         assert_eq!(status["state"], "done", "{status}");
         assert_eq!(status["warning"], "other_version");
     }
 
     #[tokio::test]
-    async fn an_apply_whose_answer_is_lost_is_not_flashed_again() {
+    async fn the_firmware_of_a_further_device_is_updated_through_its_own_port() {
         let f = fixture();
-        let (_osrp, fake) = f.connect_with(|fake| {
+        let (_osrp, start, pit) = two_devices(&f, |fake| {
             updatable(fake);
-            fake.lose_apply_answer = true;
+            fake.image_firmware = Some("0.2.0".into());
         });
-        f.keep_key(&key1());
-        f.send_bytes("/api/controller/firmware?version=0.2.0", test_image())
-            .await;
-        until_fake(&fake, |fake| fake.firmware == "0.2.0").await;
-        let _again = f.reconnect(&fake);
-        let status = update_ended(&f).await;
-        assert_eq!(status["state"], "done", "{status}");
-        assert_eq!(status["attempt"], 1);
-        assert_eq!(
-            fake.lock().unwrap().received_starting("UPDATE BEGIN").len(),
-            1
-        );
-    }
-
-    #[tokio::test]
-    async fn a_broken_connection_begins_the_update_again_three_times_at_most() {
-        for breaks in [1, 3] {
-            let f = fixture();
-            let (_osrp, fake) = f.connect_with(|fake| {
-                updatable(fake);
-                fake.cut_updates = breaks;
-            });
-            f.keep_key(&key1());
-            f.send_bytes("/api/controller/firmware?version=0.2.0", test_image())
-                .await;
-            let mut kept = Vec::new();
-            for cut in 1..=breaks {
-                until_fake(&fake, move |fake| fake.cut_updates == breaks - cut).await;
-                if cut < 3 {
-                    // The cable back in: the service goes on with the
-                    // session it kept.
-                    kept.push(f.reconnect(&fake));
-                }
-            }
-            if breaks == 1 {
-                // The device restarts with the image: connected anew.
-                until_fake(&fake, |fake| fake.firmware == "0.2.0").await;
-                kept.push(f.reconnect(&fake));
-            }
-            let status = update_ended(&f).await;
-            if breaks == 1 {
-                assert_eq!(status["state"], "done", "{status}");
-                assert_eq!(status["attempt"], 2);
-            } else {
-                assert_eq!(status["state"], "failed", "{status}");
-                assert_eq!(status["attempt"], 3);
-                assert_eq!(status["error"], "not_connected");
-            }
-        }
-    }
-
-    #[tokio::test]
-    async fn nothing_starts_while_an_update_runs() {
-        let f = fixture();
-        let (_osrp, fake) = f.connect_with(|fake| {
-            updatable(fake);
-            fake.update_work = Duration::from_secs(2);
-        });
-        f.keep_key(&key1());
-        f.send_bytes("/api/controller/firmware?version=0.2.0", test_image())
-            .await;
-        until_fake(&fake, |fake| {
-            !fake.received_starting("UPDATE END").is_empty()
-        })
-        .await;
-        let staff = Some(Role::RaceControl);
-        f.app
-            .handle(r#"{"type":"select_kind","kind":"practice"}"#, staff)
-            .unwrap();
-        assert_eq!(
-            f.app.handle(r#"{"type":"start"}"#, staff),
-            Err(crate::protocol::ErrorCode::UpdateRunning)
-        );
-    }
-
-    #[tokio::test]
-    async fn keys_whose_answers_were_lost_are_found_by_the_next_proof() {
-        let f = fixture();
-        let (_osrp, fake) = f.connect_with(|fake| fake.key = Some(key1()));
-        f.keep_key(&key1());
-        let admin = Some(f.admin.as_str());
-        let mut sent: Vec<String> = Vec::new();
-        let mut kept = Vec::new();
-        // Twice the answer is lost: every key sent stays known.
-        for _ in 0..2 {
-            fake.lock().unwrap().lose_key_answer = true;
-            let (status, _) = f
-                .send(admin, Method::POST, "/api/controller/key", Some(json!({})))
-                .await;
-            assert!(
-                status.is_client_error() || status.is_server_error(),
-                "{status}"
-            );
-            let new = fake.lock().unwrap().key.clone().unwrap();
-            assert!(new != key1() && !sent.contains(&new.to_hex()));
-            sent.insert(0, new.to_hex());
-            assert_eq!(
-                f.db.lock().unwrap().pending_device_keys("F00D").unwrap(),
-                sent
-            );
-            // The cable back in: the device answers again.
-            {
-                let mut fake = fake.lock().unwrap();
-                fake.cut();
-                fake.silent = false;
-            }
-            kept.push(f.reconnect(&fake));
-        }
-        // The next protected action finds the key the device has.
-        let (status, _) = f
-            .send(
-                admin,
-                Method::PUT,
-                "/api/controller/settings",
-                Some(json!({"changes": {"radios": "ble"}})),
+        let (status, json) = f
+            .send_bytes(
+                "/api/controller/firmware?device=profile:pit",
+                versioned_image(),
             )
             .await;
-        assert_eq!(status, StatusCode::OK);
-        let db = f.db.lock().unwrap();
-        assert_eq!(db.device_key("F00D").unwrap(), Some(sent[0].clone()));
-        assert!(db.pending_device_keys("F00D").unwrap().is_empty());
+        assert_eq!(status, StatusCode::ACCEPTED, "{json}");
+        let status = update_ended(&f).await;
+        assert_eq!(status["state"], "done", "{status}");
+        assert_eq!(status["uid"], "B0A7");
+        assert_eq!(status["firmware_after"], "0.2.0");
+        assert_eq!(pit.lock().unwrap().firmware, "0.2.0");
+        let start = start.lock().unwrap();
+        assert_eq!(start.firmware, "0.1.0");
+        assert!(start.received_starting("BYE").is_empty(), "left alone");
     }
 
     #[tokio::test]
-    async fn an_image_marked_for_another_board_is_refused() {
+    async fn the_firmware_of_a_found_device_is_updated_on_a_connection_of_its_own() {
         let f = fixture();
-        let (_osrp, _fake) = f.connect_with(updatable);
-        f.keep_key(&key1());
+        let other = crate::osrp_devices::tests::fake_device("5BA2");
+        {
+            let mut other = other.lock().unwrap();
+            updatable(&mut other);
+            other.image_firmware = Some("0.2.0".into());
+        }
+        f.reach
+            .ports
+            .lock()
+            .unwrap()
+            .insert("COM7".into(), other.clone());
+        let (status, json) = f
+            .send_bytes(
+                "/api/controller/firmware?device=serial:COM7",
+                versioned_image(),
+            )
+            .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{json}");
+        let status = update_ended(&f).await;
+        assert_eq!(status["state"], "done", "{status}");
+        assert_eq!(status["uid"], "5BA2");
+        assert_eq!(status["firmware_after"], "0.2.0");
+        assert_eq!(other.lock().unwrap().firmware, "0.2.0");
+    }
+
+    #[tokio::test]
+    async fn images_of_another_board_or_an_older_osrp_are_refused() {
+        let f = fixture();
+        let (_osrp, fake) = f.connect_with(updatable);
         let image = crate::firmware::tests::marked_image("pico2w", "0.4.0", 0);
         let (_, check) = f
             .send_bytes("/api/controller/firmware/check", image.clone())
@@ -3761,6 +2831,19 @@ mod tests {
             (status, &json["error"]),
             (StatusCode::CONFLICT, &json!("wrong_board"))
         );
+        let mut old = vec![0u8; 64];
+        old.extend_from_slice(b"\x7fOSC image mark\x02fake");
+        old.resize(256, 0);
+        let (_, check) = f
+            .send_bytes("/api/controller/firmware/check", old.clone())
+            .await;
+        assert_eq!(check["image"]["old_osrp"], true);
+        let (status, json) = f.send_bytes("/api/controller/firmware", old).await;
+        assert_eq!(
+            (status, &json["error"]),
+            (StatusCode::CONFLICT, &json!("old_osrp_image"))
+        );
+        assert!(fake.lock().unwrap().received_starting("UPDATE").is_empty());
     }
 
     #[tokio::test]
@@ -3770,7 +2853,6 @@ mod tests {
             updatable(fake);
             fake.board = "arduino-due".into();
         });
-        f.keep_key(&key1());
         let cable = crate::firmware::tests::marked_image("arduino-due", "0.4.0", 0x0008_0151);
         let (_, check) = f
             .send_bytes("/api/controller/firmware/check", cable.clone())
@@ -3806,36 +2888,48 @@ mod tests {
 
     #[tokio::test]
     async fn an_update_stops_when_the_guard_says_no_more() {
-        let f = fixture();
-        let (_osrp, fake) = f.connect_with(|fake| {
-            updatable(fake);
-            fake.update_work = Duration::from_secs(2);
-        });
+        let (_, fake) = FakeDevice::new();
+        {
+            let mut fake = fake.lock().unwrap();
+            fake.caps.push("update".into());
+            fake.update_chunk = 16;
+        }
         let allowed = Arc::new(std::sync::atomic::AtomicBool::new(true));
         let guard_allows = allowed.clone();
         let updates = FirmwareUpdates::default();
+        let opened = fake.clone();
+        let (finished, ended) = std::sync::mpsc::channel();
         let job = UpdateJob {
             image: (0..4_000).map(|i| (i % 251) as u8).collect(),
             image_version: None,
             named_version: Some("0.2.0".into()),
-            keys: vec![key1()],
-            key_found: Box::new(|_| {}),
+            open: Box::new(move || {
+                let stream = FakeDevice::connect(&opened).map_err(osrp::OpenError::Connect)?;
+                let options = osrp::Options::new(UPDATE_TIMING).over(Transport::Serial);
+                osrp::manage(stream, options)
+            }),
+            finish: Box::new(move || {
+                let _ = finished.send(());
+            }),
             guard: Arc::new(move || guard_allows.load(std::sync::atomic::Ordering::SeqCst)),
         };
-        let device = f.app.link().osrp().unwrap();
-        assert!(updates.start(link_source(f.app.link().clone()), None, device, job));
-        // A run about to begin while the device checks the image: APPLY
-        // must not go out.
+        let before = {
+            let stream = FakeDevice::connect(&fake).unwrap();
+            let device = osrp::manage(stream, osrp::Options::default()).unwrap();
+            let hello = device.controller.hello();
+            device.controller.close();
+            hello
+        };
+        assert!(updates.start(&before, job));
+        // A run about to begin while the image is sent: nothing more goes
+        // out, APPLY least of all.
         until_fake(&fake, |fake| {
-            !fake.received_starting("UPDATE END").is_empty()
+            fake.received_starting("UPDATE DATA").len() > 5
         })
         .await;
         allowed.store(false, std::sync::atomic::Ordering::SeqCst);
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
-        while updates.running() {
-            assert!(std::time::Instant::now() < deadline);
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+        ended.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert!(!updates.running());
         let status = updates.status();
         assert_eq!(status.state, crate::firmware::UpdateState::Failed);
         assert_eq!(status.error.as_deref(), Some("not_in_setup"));

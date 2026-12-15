@@ -650,6 +650,24 @@ pub struct DeviceDto {
     /// whose clock is not matched.
     #[schema(required = true)]
     pub accuracy_ms: Option<u32>,
+    /// What an OSRP device held when the service connected to it, if it
+    /// was not the configuration the track profile gives it: another
+    /// program's, or SlotPilot's for another wiring. The service set up
+    /// its own; the device may be wired for something else.
+    #[schema(required = true)]
+    pub found_config: Option<FoundConfig>,
+}
+
+/// A configuration an OSRP device held that was not the one the track
+/// profile gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FoundConfig {
+    /// Not SlotPilot's: another program's.
+    Foreign,
+    /// SlotPilot's, but for another wiring, e.g. of another track profile
+    /// or another service.
+    OtherWiring,
 }
 
 /// How a device's clock is matched to the main device's, whose clock
@@ -724,9 +742,9 @@ pub enum ControllerError {
     /// range, switched off, or (while a run is under way, when the service
     /// does not scan) not where it was last.
     NotInRange,
-    /// Another host holds the OSRP device: the service does not take it
-    /// over on its own and tries again.
-    Held,
+    /// The OSRP device runs a firmware of an older OSRP: it has to be
+    /// updated over USB first.
+    OldFirmware,
     /// The service does not run on a Raspberry Pi, or its system shows no
     /// GPIO pins.
     GpioMissing,
@@ -1805,6 +1823,7 @@ mod tests {
                     clock: DeviceClock::Main,
                     timing_inputs: true,
                     accuracy_ms: None,
+                    found_config: None,
                 },
                 DeviceDto {
                     id: DeviceId::new("relays").unwrap(),
@@ -1822,6 +1841,7 @@ mod tests {
                     clock: DeviceClock::Synced,
                     timing_inputs: true,
                     accuracy_ms: Some(2),
+                    found_config: Some(FoundConfig::Foreign),
                 },
             ],
             speech: SpeechDto {
@@ -1883,7 +1903,8 @@ mod tests {
                         "uid": null,
                         "clock": "main",
                         "timing_inputs": true,
-                        "accuracy_ms": null
+                        "accuracy_ms": null,
+                        "found_config": null
                     },
                     {
                         "id": "relays",
@@ -1900,7 +1921,8 @@ mod tests {
                         "uid": null,
                         "clock": "synced",
                         "timing_inputs": true,
-                        "accuracy_ms": 2
+                        "accuracy_ms": 2,
+                        "found_config": "foreign"
                     }
                 ],
                 "speech": {

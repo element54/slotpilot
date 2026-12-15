@@ -64,12 +64,8 @@ pub enum TestSpec {
     /// A simulator of its own with `lanes`, playing what `options` say.
     Simulator { lanes: usize, options: SimOptions },
     /// A real device instead of the simulator: a legacy controller or an
-    /// OSRP device, with an OSRP device's watchdog time (`None`: the
-    /// usual).
-    Hardware {
-        device: Device,
-        watchdog: Option<Duration>,
-    },
+    /// OSRP device.
+    Hardware { device: Device },
 }
 
 impl TestSpec {
@@ -585,15 +581,9 @@ impl From<LegacyUsbBox> for Opened {
     }
 }
 
-/// Opens a hardware controller with, for an OSRP device, its watchdog time,
-/// and a sink for every byte.
+/// Opens a hardware controller with a sink for every byte.
 pub type TestOpener = Arc<
-    dyn Fn(
-            &Device,
-            WiringConfig,
-            Option<Duration>,
-            Box<dyn FnMut(Traffic) + Send>,
-        ) -> Result<Opened, Failure>
+    dyn Fn(&Device, WiringConfig, Box<dyn FnMut(Traffic) + Send>) -> Result<Opened, Failure>
         + Send
         + Sync,
 >;
@@ -602,17 +592,15 @@ pub type TestOpener = Arc<
 pub fn hardware_test_opener(network: OsrpNetwork, bluetooth: OsrpBluetooth) -> TestOpener {
     use slotpilot_cc_legacy::{due, usbbox};
     use slotpilot_cc_wiring::Tap;
-    Arc::new(move |device, config, watchdog, sink| match device {
+    Arc::new(move |device, config, sink| match device {
         Device::OsrpBle(uid) => {
-            let timing = crate::connector::osrp_timing(watchdog);
-            crate::connector::open_osrp_ble(&bluetooth, uid, config, timing, |stream| {
+            crate::connector::open_osrp_ble(&bluetooth, uid, config, |stream| {
                 Tap::new(stream, crate::controller_log::redact_osrp_sets(sink))
             })
             .map(Opened::from)
         }
         Device::OsrpTcp(target) => {
-            let timing = crate::connector::osrp_timing(watchdog);
-            crate::connector::open_osrp_tcp(&network, target, config, timing, |stream| {
+            crate::connector::open_osrp_tcp(&network, target, config, |stream| {
                 Tap::new(stream, crate::controller_log::redact_osrp_sets(sink))
             })
             .map(|(device, _)| Opened::from(device))
@@ -633,7 +621,8 @@ pub fn hardware_test_opener(network: OsrpNetwork, bluetooth: OsrpBluetooth) -> T
                 slotpilot_cc_osrp::start(
                     Tap::new(port, crate::controller_log::redact_osrp_sets(sink)),
                     config,
-                    crate::connector::osrp_timing(watchdog),
+                    slotpilot_cc_osrp::Options::default()
+                        .over(slotpilot_cc_osrp::Transport::Serial),
                 )
             })
             .map(Opened::from)
@@ -646,7 +635,6 @@ pub fn hardware_test_opener(network: OsrpNetwork, bluetooth: OsrpBluetooth) -> T
         Device::Adalight(_) => Err(Failure {
             error: crate::protocol::ControllerError::Wiring,
             detail: None,
-            kept: None,
         }),
     })
 }
@@ -1087,7 +1075,7 @@ impl ConnectorTest {
     /// session at a time, so its links are suspended as a legacy
     /// controller's port is.
     fn run_hardware(&self, spec: &TestSpec) {
-        let TestSpec::Hardware { device, watchdog } = spec else {
+        let TestSpec::Hardware { device } = spec else {
             return;
         };
         let suspended = self.links.suspend_matching(device);
@@ -1096,7 +1084,7 @@ impl ConnectorTest {
             let Some(config) = spec.config(&pins) else {
                 break;
             };
-            if !self.hardware_on(device, *watchdog, config) {
+            if !self.hardware_on(device, config) {
                 break;
             }
             let (port, box_number) = spec.place();
@@ -1113,12 +1101,7 @@ impl ConnectorTest {
 
     /// Tests the controller until the test ends (`false`) or its pins are
     /// chosen anew (`true`: open it again).
-    fn hardware_on(
-        &self,
-        device: &Device,
-        watchdog: Option<Duration>,
-        config: WiringConfig,
-    ) -> bool {
+    fn hardware_on(&self, device: &Device, config: WiringConfig) -> bool {
         let deadline = Instant::now() + self.timing.port_retry;
         let opened = loop {
             let test = self.clone();
@@ -1139,7 +1122,7 @@ impl ConnectorTest {
                     });
                 }
             });
-            match (self.opener)(device, config.clone(), watchdog, sink) {
+            match (self.opener)(device, config.clone(), sink) {
                 Ok(opened) => break opened,
                 // The service's own connection may still hold the device.
                 Err(Failure {
@@ -1388,7 +1371,7 @@ pub(crate) mod tests {
 
     /// Opens a fake Arduino Due on any port.
     pub(crate) fn fake_legacy_due_test_opener() -> TestOpener {
-        Arc::new(|device, config, _watchdog, sink| match device {
+        Arc::new(|device, config, sink| match device {
             Device::LegacyDue(_) => {
                 let (board, _state) = FakeBoard::new();
                 start(Tap::new(board, sink), config, timing())
@@ -1413,9 +1396,8 @@ pub(crate) mod tests {
     }
 
     /// As [`fixture`], with a fake USB box with box number 1 and a fake
-    /// OSRP device on any port; each opened box's and device's state (the
-    /// device's with the watchdog time it was opened with) comes out of the
-    /// last two channels.
+    /// OSRP device on any port; each opened box's and device's state comes
+    /// out of the last two channels.
     #[allow(clippy::type_complexity)]
     fn fixture_with_legacy_usb_boxes(
         idle_stop: Duration,
@@ -1424,10 +1406,7 @@ pub(crate) mod tests {
         Links,
         std::sync::mpsc::Receiver<Arc<Mutex<FakeState>>>,
         std::sync::mpsc::Receiver<Arc<Mutex<FakeBoxState>>>,
-        std::sync::mpsc::Receiver<(
-            Arc<Mutex<slotpilot_cc_osrp::fake::FakeState>>,
-            Option<Duration>,
-        )>,
+        std::sync::mpsc::Receiver<Arc<Mutex<slotpilot_cc_osrp::fake::FakeState>>>,
     ) {
         let (osrp_sender, devices) = std::sync::mpsc::channel();
         let osrp_sender = Mutex::new(osrp_sender);
@@ -1436,7 +1415,7 @@ pub(crate) mod tests {
         let (box_sender, boxes) = std::sync::mpsc::channel();
         let box_sender = Mutex::new(box_sender);
         let busy = Arc::new(Mutex::new(2));
-        let opener: TestOpener = Arc::new(move |device, config, watchdog, sink| {
+        let opener: TestOpener = Arc::new(move |device, config, sink| {
             let port = match device {
                 Device::LegacyDue(port) => port,
                 Device::LegacyUsbBox(None | Some(1)) => {
@@ -1473,11 +1452,11 @@ pub(crate) mod tests {
                         (9, "R1".into(), "out".into()),
                         (10, "R2".into(), "out".into()),
                     ]);
-                    let _ = osrp_sender.lock().unwrap().send((state, watchdog));
+                    let _ = osrp_sender.lock().unwrap().send(state);
                     return slotpilot_cc_osrp::start(
                         Tap::new(fake, sink),
                         config,
-                        slotpilot_cc_osrp::Timing::default(),
+                        slotpilot_cc_osrp::Options::default(),
                     )
                     .map(Opened::from)
                     .map_err(Failure::from);
@@ -1526,11 +1505,9 @@ pub(crate) mod tests {
         }));
         let spec = TestSpec::Hardware {
             device: Device::Osrp("/dev/ttyACM1".into()),
-            watchdog: Some(Duration::from_secs(3)),
         };
         test.start(spec, true, None).unwrap();
-        let (fake, watchdog) = devices.recv_timeout(WAIT).unwrap();
-        assert_eq!(watchdog, Some(Duration::from_secs(3)));
+        let fake = devices.recv_timeout(WAIT).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
         assert_eq!(testing(&links), ["serial"]);
         assert_eq!(status.kind, Some(ControllerKind::OsrpSerial));
@@ -1597,7 +1574,7 @@ pub(crate) mod tests {
             choose(10, PinModeDto::Output, PullDto::None),
         ])
         .unwrap();
-        let (fake, _) = devices.recv_timeout(WAIT).unwrap();
+        let fake = devices.recv_timeout(WAIT).unwrap();
         let status = wait_for(&test, |s| {
             s.state == TestState::Connected
                 && s.pin_setup
@@ -1634,7 +1611,6 @@ pub(crate) mod tests {
     fn legacy_due(port: &str) -> TestSpec {
         TestSpec::Hardware {
             device: Device::LegacyDue(port.into()),
-            watchdog: None,
         }
     }
 
@@ -1748,7 +1724,7 @@ pub(crate) mod tests {
         // A pin another program has is left to it.
         pi.take(18, "pwm");
         let header = pi.clone();
-        let opener: TestOpener = Arc::new(move |_, config, _, _| {
+        let opener: TestOpener = Arc::new(move |_, config, _| {
             slotpilot_cc_rpigpio::start(&header, config)
                 .map(Opened::from)
                 .map_err(Failure::from)
@@ -1763,7 +1739,6 @@ pub(crate) mod tests {
         );
         let spec = TestSpec::Hardware {
             device: Device::RpiGpio,
-            watchdog: None,
         };
         test.start(spec, false, None).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
@@ -1807,7 +1782,6 @@ pub(crate) mod tests {
         // A pin in use is named.
         let spec = TestSpec::Hardware {
             device: Device::RpiGpio,
-            watchdog: None,
         };
         test.start(spec, false, None).unwrap();
         wait_for(&test, |s| s.state == TestState::Connected);
@@ -1826,7 +1800,6 @@ pub(crate) mod tests {
         let (test, links, _boards, boxes, _devices) = fixture_with_legacy_usb_boxes(WAIT);
         let spec = |number| TestSpec::Hardware {
             device: Device::LegacyUsbBox(number),
-            watchdog: None,
         };
         assert_eq!(
             test.start(spec(Some(0)), false, None),

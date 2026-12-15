@@ -21,8 +21,8 @@ use std::fs;
 use serde_json::{Value, json};
 use slotpilot_store::{
     LED_BAUDS, LED_BRIGHTNESS, MAX_DEVICES, MAX_INPUT, MAX_LANES, MAX_LEDS, MAX_OUTPUT,
-    MAX_RED_LIGHTS, MAX_START_LIGHTS, MAX_TIMING_POINTS, OSRP_TCP_PORT, OSRP_WATCHDOG_MS,
-    OSRP_WATCHDOG_RANGE, ProfileDir, RaceProfile, SIMULATOR_LANES, TrackProfile, WLED_BAUDS,
+    MAX_RED_LIGHTS, MAX_START_LIGHTS, MAX_TIMING_POINTS, OSRP_TCP_PORT, ProfileDir, RaceProfile,
+    SIMULATOR_LANES, TrackProfile, WLED_BAUDS,
 };
 
 const TRACK_SCHEMA: &str = include_str!("../../../schemas/slotpilot.track.v2.schema.json");
@@ -352,6 +352,12 @@ fn schema_and_parser_agree_on_track_profiles() {
             "devices/0/connection",
             json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": 60}),
         ),
+        // A watchdog time of before is taken whatever it is.
+        set(
+            &wired,
+            "devices/0/connection",
+            json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": 0}),
+        ),
         set(
             &wired,
             "devices/0/connection",
@@ -475,21 +481,6 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(
             &wired,
             "devices/0/connection",
-            json!({"kind": "osrp_tcp", "uid": "AB", "watchdog_s": 0}),
-        ),
-        set(
-            &wired,
-            "devices/0/connection",
-            json!({"kind": "osrp_tcp", "uid": "AB", "watchdog_s": 1.4}),
-        ),
-        set(
-            &wired,
-            "devices/0/connection",
-            json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": 61}),
-        ),
-        set(
-            &wired,
-            "devices/0/connection",
             json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": "2"}),
         ),
         set(
@@ -512,11 +503,6 @@ fn schema_and_parser_agree_on_track_profiles() {
             &wired,
             "devices/0/connection",
             json!({"kind": "osrp_ble", "uid": "AB", "host": "a"}),
-        ),
-        set(
-            &wired,
-            "devices/0/connection",
-            json!({"kind": "osrp_ble", "uid": "AB", "watchdog_s": 0}),
         ),
         set(
             &without(&wired, "lanes/0/sensor"),
@@ -2282,20 +2268,6 @@ fn the_track_schema_states_the_usual_osrp_port() {
         at_address["properties"]["port"]["default"],
         json!(OSRP_TCP_PORT)
     );
-}
-
-#[test]
-fn the_track_schema_states_the_parsers_osrp_watchdog() {
-    let schema: Value = serde_json::from_str(TRACK_SCHEMA).unwrap();
-    let watchdog = &schema["$defs"]["osrpWatchdog"];
-    let seconds = |ms: u32| json!(f64::from(ms) / 1000.0);
-    for (key, ms) in [
-        ("default", OSRP_WATCHDOG_MS),
-        ("minimum", *OSRP_WATCHDOG_RANGE.start()),
-        ("maximum", *OSRP_WATCHDOG_RANGE.end()),
-    ] {
-        assert_eq!(watchdog[key].as_f64(), seconds(ms).as_f64(), "{key}");
-    }
 }
 
 #[test]
