@@ -79,11 +79,31 @@ pub struct Runtime<D> {
     /// Other starts that wait for the end.
     waiting: Vec<Waiting>,
     reach: Reach,
+    /// Where the service started last said phones reach it, if it did.
+    told_reach: Option<Reach>,
     autostart_on: bool,
     look_again_at: Instant,
     hidden_at: Option<Instant>,
     shown: Option<Menu>,
     over: bool,
+}
+
+/// Where phones reach the service: where its own service said they do
+/// (the address administrators fixed, or the one it worked out), else
+/// worked out here from where it listens with `work_out`: for a service of
+/// another start, or one too old to say it. `listen` is where the service
+/// is set to listen.
+fn phone_reach(
+    told: Option<&Reach>,
+    state: &State,
+    listen: SocketAddr,
+    work_out: impl FnOnce(SocketAddr) -> Reach,
+) -> Reach {
+    match (told, state) {
+        (Some(told), State::Starting | State::Running { .. }) => told.clone(),
+        (_, State::Running { address, .. }) => work_out(*address),
+        _ => work_out(listen),
+    }
 }
 
 impl<D: Desktop> Runtime<D> {
@@ -99,6 +119,7 @@ impl<D: Desktop> Runtime<D> {
         let (machine, effects) = Machine::new(now);
         let mut runtime = Runtime {
             reach: Reach::NoNetwork,
+            told_reach: None,
             logs: Logs::load(&config.data_dir),
             config,
             desktop,
@@ -164,6 +185,11 @@ impl<D: Desktop> Runtime<D> {
             Msg::Clicked(item) => self.clicked(item),
             Msg::Heard(which, heard) if which == self.started => match heard {
                 Heard::Event(Event::Log { log, on, error }) => self.told_of_log(log, on, error),
+                Heard::Event(Event::DisplayAddress { reach }) => {
+                    tracing::info!("the service: phones reach it at {reach:?}");
+                    self.told_reach = Some(reach);
+                    self.look_again_at = Instant::now();
+                }
                 Heard::Event(event) => {
                     tracing::info!("the service: {event:?}");
                     // Listening now: phones reach it there.
@@ -350,6 +376,7 @@ impl<D: Desktop> Runtime<D> {
         };
         self.started += 1;
         self.logs.forget_told();
+        self.told_reach = None;
         let (which, sender) = (self.started, self.sender.clone());
         let service = Service::start(
             program,
@@ -431,11 +458,12 @@ impl<D: Desktop> Runtime<D> {
             return;
         }
         self.look_again_at = now + LOOK_AGAIN;
-        let listen = match self.machine.state() {
-            State::Running { address, .. } => *address,
-            _ => self.config.listen,
-        };
-        self.reach = lan::reach(listen);
+        self.reach = phone_reach(
+            self.told_reach.as_ref(),
+            self.machine.state(),
+            self.config.listen,
+            lan::reach,
+        );
         self.autostart_on = self.autostart.as_ref().is_some_and(Autostart::is_on);
     }
 
@@ -476,6 +504,8 @@ mod tests {
         Status(String),
         /// The entries of the logs, enabled and checked.
         Logs([(bool, bool); 2]),
+        /// The entry with the address for phones.
+        Lan(String),
         Asked(Question, Answer),
         Told(Message),
         Url(String),
@@ -501,6 +531,10 @@ mod tests {
                 (entry.enabled, entry.checked == Some(true))
             });
             let _ = self.0.send(Seen::Logs(logs));
+            let lan = menu.entries().find(|entry| entry.item == Item::Lan);
+            let _ = self
+                .0
+                .send(Seen::Lan(lan.expect("an entry for phones").label.clone()));
         }
         fn ask(&mut self, question: Question, answer: Box<dyn FnOnce(bool) + Send>) {
             let _ = self.0.send(Seen::Asked(question, Answer(answer)));
@@ -581,6 +615,11 @@ mod tests {
                     return seen;
                 }
             }
+        }
+
+        /// Waits until the entry for phones says `wanted`.
+        fn lan(&self, wanted: &str) {
+            self.see(|seen| matches!(seen, Seen::Lan(lan) if lan == wanted).then_some(()));
         }
 
         fn status(&self, wanted: &str) {
@@ -666,6 +705,57 @@ mod tests {
         tray.thread.join().unwrap();
         let port = first.trim_end_matches('/').rsplit(':').next().unwrap();
         assert!(std::net::TcpStream::connect(format!("127.0.0.1:{port}")).is_err());
+    }
+
+    #[test]
+    fn phones_get_the_address_the_service_tells() {
+        let Some(server) = server() else { return };
+        let tray = Tray::start(Some(server), "127.0.0.1:0");
+        tray.status(ENGLISH.running);
+        tray.lan(ENGLISH.lan_local_only);
+        // As the service says when administrators fix an address.
+        let fixed = Reach::At("http://slotpilot.local:8080".into());
+        let event = Event::DisplayAddress { reach: fixed };
+        tray.sender
+            .send(Msg::Heard(1, Heard::Event(event)))
+            .unwrap();
+        tray.lan(
+            &ENGLISH
+                .lan
+                .replace("{address}", "http://slotpilot.local:8080"),
+        );
+        tray.click(Item::Lan);
+        assert_eq!(tray.url(), "http://slotpilot.local:8080/view");
+        tray.quit();
+    }
+
+    #[test]
+    fn without_word_from_its_service_it_works_the_address_out_itself() {
+        let running: State = State::Running {
+            address: "0.0.0.0:8080".parse().unwrap(),
+            busy: false,
+        };
+        let listen: SocketAddr = "0.0.0.0:9000".parse().unwrap();
+        let fixed = Reach::At("http://slotpilot.local:8080".into());
+        let own = |at: SocketAddr| Reach::At(format!("http://192.168.1.20:{}", at.port()));
+        // An older service says nothing.
+        assert_eq!(
+            phone_reach(None, &running, listen, own),
+            Reach::At("http://192.168.1.20:8080".into())
+        );
+        assert_eq!(phone_reach(Some(&fixed), &running, listen, own), fixed);
+        assert_eq!(
+            phone_reach(Some(&fixed), &State::Starting, listen, own),
+            fixed
+        );
+        // Another start's service, or none: what this tray works out.
+        for state in [State::External, State::Stopped] {
+            assert_eq!(
+                phone_reach(Some(&fixed), &state, listen, own),
+                Reach::At("http://192.168.1.20:9000".into()),
+                "{state:?}"
+            );
+        }
     }
 
     #[test]
