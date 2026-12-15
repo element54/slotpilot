@@ -1136,7 +1136,11 @@ async fn restart(
                     return Err(ApiError::Code(ErrorCode::NotConnected));
                 }
                 apart(state, &link, |osrp| {
-                    osrp.restart(Some(guard)).map_err(settings_error)?;
+                    // This connection does not go on with the device: it
+                    // ends with the answer, so it neither comes back after
+                    // the restart nor says `BYE` there.
+                    osrp.restart_and_close(Some(guard))
+                        .map_err(settings_error)?;
                     Ok(osrp.hello().uid)
                 })?
             }
@@ -1822,7 +1826,13 @@ mod tests {
         until_fake(&fake, |fake| fake.boot != boot).await;
         // The race's configuration ended first, as the device refuses a
         // restart while one is in force; the race's connection comes back.
-        assert_eq!(fake.lock().unwrap().received_starting("BYE").len(), 1);
+        // The connection of its own ends with the restart: nothing more
+        // reaches the device on it, so no `BYE` after the restart.
+        let fake = fake.lock().unwrap();
+        assert_eq!(fake.received_starting("BYE").len(), 1);
+        assert_eq!(fake.received.last().map(String::as_str), Some("RESTART"));
+        assert_eq!(fake.connections, 2, "the race's and the restart's");
+        drop(fake);
         assert_ne!(
             f.app.link().status().state,
             crate::protocol::DeviceState::Testing
