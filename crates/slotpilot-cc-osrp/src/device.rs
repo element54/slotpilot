@@ -510,7 +510,33 @@ where
         let watchdog_ms = u32::try_from(timing.watchdog.as_millis())
             .unwrap_or(u32::MAX)
             .clamp(MIN_WATCHDOG_MS, MAX_WATCHDOG_MS);
-        let plan = Plan::new(&config, &pins, watchdog_ms)?;
+        let mut plan = Plan::new(&config, &pins, watchdog_ms)?;
+        let mut cfg = hello.cfg.clone();
+        if mode.manage {
+            tracing::debug!("{NAME}: a session to manage the device; its configuration stays");
+        } else if cfg.as_deref() != Some(plan.id().as_str()) {
+            cfg = match configure(wire, &plan, persist) {
+                // More links than the device takes (section 4.3): set up
+                // without them, from CFG BEGIN, as the refused line
+                // spoiled the collection. Chaos then cuts the power only
+                // through the host.
+                Err(OpenError::Refused(code, _))
+                    if code == "too_long" && !plan.links.is_empty() =>
+                {
+                    tracing::warn!(
+                        "{NAME}: the device does not take the {} links from chaos inputs to \
+                         relays; set up without them, so chaos cuts the power only through \
+                         the race",
+                        plan.links.len()
+                    );
+                    plan.links.clear();
+                    configure(wire, &plan, persist)?
+                }
+                other => other?,
+            };
+        } else {
+            tracing::debug!("{NAME}: the device keeps its configuration");
+        }
         let link_levels: BTreeMap<u8, Level> = plan
             .links
             .iter()
@@ -519,25 +545,6 @@ where
                 _ => None,
             })
             .collect();
-        let mut cfg = hello.cfg.clone();
-        if mode.manage {
-            tracing::debug!("{NAME}: a session to manage the device; its configuration stays");
-        } else if cfg.as_deref() != Some(plan.id().as_str()) {
-            for command in plan.commands(persist) {
-                let response = wire.request(&command)?;
-                if matches!(command, Command::CfgEnd { .. }) {
-                    cfg = crate::message::field(&response.fields, "cfg").map(str::to_owned);
-                    if cfg.as_deref() != Some(plan.id().as_str()) {
-                        tracing::warn!(
-                            "{NAME}: the device reports the configuration {cfg:?}, not {}",
-                            plan.id()
-                        );
-                    }
-                }
-            }
-        } else {
-            tracing::debug!("{NAME}: the device keeps its configuration");
-        }
         let now = wire.time()?;
         let mut mask: Inputs = 0;
         if !mode.manage {
@@ -925,6 +932,29 @@ impl Plan {
             .chain([Command::CfgEnd { save }])
             .collect()
     }
+}
+
+/// Sends `plan` from `CFG BEGIN` to `CFG END`; the `cfg` the device
+/// reports then.
+fn configure<P: Read + Write>(
+    wire: &mut Wire<P>,
+    plan: &Plan,
+    save: bool,
+) -> Result<Option<String>, OpenError> {
+    let mut cfg = None;
+    for command in plan.commands(save) {
+        let response = wire.request(&command)?;
+        if matches!(command, Command::CfgEnd { .. }) {
+            cfg = crate::message::field(&response.fields, "cfg").map(str::to_owned);
+            if cfg.as_deref() != Some(plan.id().as_str()) {
+                tracing::warn!(
+                    "{NAME}: the device reports the configuration {cfg:?}, not {}",
+                    plan.id()
+                );
+            }
+        }
+    }
+    Ok(cfg)
 }
 
 /// The level that switches an output's load on (`on`) or off.
@@ -3174,6 +3204,95 @@ mod tests {
         state(&fake).caps.push("persist".into());
         let _osrp = start(device, config(), timing()).unwrap();
         assert!(state(&fake).saved);
+    }
+
+    /// What is logged at warning level while `run` runs on this thread.
+    fn warnings<T>(run: impl FnOnce() -> T) -> (T, String) {
+        #[derive(Clone, Default)]
+        struct Captured(Arc<Mutex<Vec<u8>>>);
+        impl io::Write for Captured {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let captured = Captured::default();
+        let writer = captured.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::WARN)
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish();
+        let result = tracing::subscriber::with_default(subscriber, run);
+        let text = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
+        (result, text)
+    }
+
+    #[test]
+    fn a_device_that_takes_fewer_links_is_set_up_without_them() {
+        let (device, fake) = FakeDevice::new();
+        let again = fake.clone();
+        let reopen: Reopen<FakeDevice> =
+            Box::new(move || FakeDevice::connect(&again).map_err(OpenError::Connect));
+        state(&fake).max_links = 1;
+        let (osrp, logged) =
+            warnings(|| start_resuming(device, reopen, config(), timing(), None).unwrap());
+        assert!(logged.contains("the 2 links"), "{logged}");
+        let configured = state(&fake).received_starting("CFG");
+        // The refused link spoiled the collection: begun again without.
+        assert_eq!(
+            configured
+                .iter()
+                .filter(|l| l.ends_with("CFG BEGIN"))
+                .count(),
+            2
+        );
+        let again: Vec<&String> = configured
+            .iter()
+            .skip_while(|l| !l.contains("CFG LINK"))
+            .skip_while(|l| !l.ends_with("CFG BEGIN"))
+            .collect();
+        assert!(again.iter().all(|l| !l.contains("CFG LINK")), "{again:?}");
+        let mut plan = Plan::new(&config(), &fake_pins(), 2_000).unwrap();
+        plan.links.clear();
+        assert_eq!(osrp.controller.hello().cfg, Some(plan.id()));
+        assert_eq!(
+            state(&fake).cfg.as_ref().map(|c| c.1.clone()),
+            Some(plan.id())
+        );
+        assert!(state(&fake).links.is_empty());
+        // Chaos still reaches the race, but the device holds no relay.
+        wait_until("power on", || state(&fake).outs.len() == 1);
+        state(&fake).set_input(5, Level::Low);
+        assert!(matches!(
+            next(&osrp),
+            TrackEvent::ChaosSwitch { on: true, .. }
+        ));
+        assert!(state(&fake).held.is_empty());
+        assert_eq!(outputs_now(&fake), [(3, Level::High), (4, Level::High)]);
+        // A break resumes the session: the device's configuration is the
+        // one the connector set up, so nothing is configured again.
+        state(&fake).cut();
+        state(&fake).set_input(2, Level::Low);
+        assert!(matches!(next(&osrp), TrackEvent::Pass { lane: 1, .. }));
+        assert_eq!(osrp.controller.resumes(), 1);
+        assert_eq!(
+            state(&fake).received_starting("CFG").len(),
+            configured.len()
+        );
+    }
+
+    #[test]
+    fn a_device_that_takes_just_the_links_gets_them_all() {
+        let (device, fake) = FakeDevice::new();
+        state(&fake).max_links = 2;
+        let (_osrp, logged) = warnings(|| start(device, config(), timing()).unwrap());
+        assert_eq!(logged, "");
+        assert_eq!(state(&fake).links.len(), 2);
+        assert_eq!(state(&fake).received_starting("CFG BEGIN").len(), 1);
     }
 
     #[test]

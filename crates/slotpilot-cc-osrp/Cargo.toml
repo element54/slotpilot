@@ -38,3 +38,6 @@ fake = []
 # Describes the types the service's HTTP API gives in its OpenAPI
 # specification.
 openapi = ["dep:utoipa"]
+
+[dev-dependencies]
+tracing-subscriber.workspace = true

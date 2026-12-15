@@ -3306,6 +3306,7 @@ dependencies = [
  "slotpilot-core",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "utoipa",
  "uuid",
 ]
