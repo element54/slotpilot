@@ -1,6 +1,7 @@
 //! Race logic: modes, laps, times, fuel, qualifying, heats and scoring, free of hardware and network code.
 
 pub mod announce;
+pub mod bounce;
 pub mod correction;
 pub mod device_id;
 pub mod fuel;
@@ -22,6 +23,7 @@ pub mod time;
 pub const MAX_LANES: usize = 16;
 
 pub use announce::{Announcement, Announcer};
+pub use bounce::{BounceRule, BounceWatch};
 pub use correction::{
     Correction, CorrectionBook, CorrectionError, CorrectionId, CorrectionRecord, TimedLap,
 };
