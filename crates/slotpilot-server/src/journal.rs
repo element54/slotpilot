@@ -50,6 +50,12 @@ pub enum JournalEntry {
         /// before it was recorded.
         #[serde(default)]
         rules_version: u32,
+        /// The track record on the track profile when the run began, in ms,
+        /// so that a replay finds the laps of the run that beat it; `None`
+        /// without a lap saved on the track, and in journals written before
+        /// it was recorded.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        track_record_ms: Option<u64>,
     },
     /// A run got this id, for its results, at `utc`; a restart begins a
     /// new run.

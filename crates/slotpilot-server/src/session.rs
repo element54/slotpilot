@@ -402,6 +402,9 @@ struct Replay {
     runs: VecDeque<(String, String)>,
     /// When the command being replayed was given, in UTC.
     utc: String,
+    /// The journal knows the track record from before the run, so the
+    /// laps replayed are held against it as they were.
+    track_record: bool,
 }
 
 /// The race clock continues from `session_at` when the controller clock
@@ -559,6 +562,7 @@ impl Session {
             qualifying_result: self.qualifying_result.clone(),
             heat_plan: HEAT_PLAN_VERSION,
             rules_version: RULES_VERSION,
+            track_record_ms: self.track_record_ms(),
         }
     }
 
@@ -577,6 +581,7 @@ impl Session {
             qualifying_result,
             heat_plan: _,
             rules_version,
+            track_record_ms,
         } = entry
         else {
             return Err(SessionError::NotAllowed);
@@ -615,6 +620,12 @@ impl Session {
         self.order = *order;
         self.draw = draw.clone();
         self.qualifying_result = qualifying_result.clone();
+        if let Some(record) = track_record_ms
+            && let Some(replay) = &mut self.replay
+        {
+            self.track_record = Some((track_id.clone(), Some(*record)));
+            replay.track_record = true;
+        }
         Ok(())
     }
 
@@ -635,6 +646,7 @@ impl Session {
                 })
                 .collect(),
             utc: results::now_utc(),
+            track_record: false,
         });
         let mut last = Timestamp::from_millis(clock_ms.unwrap_or(0));
         let mut outcome = Ok(());
@@ -956,7 +968,6 @@ impl Session {
     }
 
     /// The track record of the chosen track profile as last set, in ms.
-    #[cfg(test)]
     pub fn track_record_ms(&self) -> Option<u64> {
         match &self.track_record {
             Some((track, record)) if *track == self.track.id => *record,
@@ -966,12 +977,16 @@ impl Session {
 
     /// Announces a track record if the fastest lap of the run under way
     /// beats the one saved. Not without a lap saved before, so the first
-    /// lap on a new track is no record.
+    /// lap on a new track is no record. A replay holds the laps against
+    /// the record from before the run, as its journal has it, so a run
+    /// continued after a crash keeps the record it beat and does not
+    /// announce it again.
     fn check_track_record(&mut self, at: Timestamp) {
         let Some((track, Some(record))) = &self.track_record else {
             return;
         };
-        if *track != self.track.id || self.replay.is_some() {
+        let unknown = self.replay.as_ref().is_some_and(|r| !r.track_record);
+        if *track != self.track.id || unknown {
             return;
         }
         let record = *record;
@@ -10552,6 +10567,107 @@ mod tests {
         assert_eq!((record.time_ms, record.previous_ms), (3_000, 4_000));
         assert_eq!(record.lane, None);
         assert_eq!(record.driver.map(|d| d.id), Some(2));
+    }
+
+    /// A race of two laps whose track record before the run was 4.000,
+    /// interrupted by a crash after lane 1 beat it with 3.900 and lane 0,
+    /// finished, with 3.800, and
+    /// continued in a service started anew, which looked the record up
+    /// again from the saved results: the run's laps are not among them.
+    fn recovered_after_track_records() -> (Setup, Setup) {
+        let start = || {
+            let mut setup = Setup::new(RaceMode::Laps(2));
+            setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+            setup.session.set_track_record("a", Some(4_000));
+            setup
+        };
+        let mut before = start();
+        before.command_at(0, Command::Start).unwrap();
+        before.pass(0, 4_000);
+        before.pass(1, 3_900);
+        before.pass(0, 7_800);
+        assert_eq!(track_records(&mut before), [(1, 3_900), (0, 3_800)]);
+        let mut journal = Vec::new();
+        journal_of(&mut before, &mut journal);
+        let mut after = start();
+        after.session.offer_recovery(journal, Some(8_000));
+        after.session.recover().unwrap();
+        (before, after)
+    }
+
+    fn logged_track_records(setup: &Setup) -> Vec<(Option<usize>, Option<f64>)> {
+        let (_, result) = setup.session.run_result().unwrap();
+        result
+            .events
+            .iter()
+            .filter(|e| e.kind == ResultEventKind::TrackRecord)
+            .map(|e| (e.lane, e.time_s))
+            .collect()
+    }
+
+    #[test]
+    fn a_recovered_run_keeps_the_track_record_it_beat() {
+        let (before, mut after) = recovered_after_track_records();
+        assert_eq!(logged_track_records(&after), logged_track_records(&before));
+        // Race control ends it at once, without another lap.
+        after.command_at(500, Command::End).unwrap();
+        let record = after
+            .session
+            .snapshot()
+            .podium
+            .unwrap()
+            .track_record
+            .unwrap();
+        assert_eq!((record.time_ms, record.previous_ms), (3_800, 4_000));
+        assert_eq!(record.lane, Some(0));
+        assert_eq!(record.driver.map(|d| d.id), Some(1));
+        assert_eq!(
+            logged_track_records(&after),
+            [(Some(2), Some(3.9)), (Some(1), Some(3.8))]
+        );
+    }
+
+    #[test]
+    fn a_recovered_run_does_not_announce_its_track_record_again() {
+        let (_, mut after) = recovered_after_track_records();
+        after.command_at(500, Command::Resume).unwrap();
+        after.pass(1, 4_500);
+        assert_eq!(after.session.snapshot().state, RaceStatus::Over);
+        assert_eq!(track_records(&mut after), []);
+        assert_eq!(logged_track_records(&after).len(), 2);
+        let record = after
+            .session
+            .snapshot()
+            .podium
+            .unwrap()
+            .track_record
+            .unwrap();
+        assert_eq!((record.time_ms, record.previous_ms), (3_800, 4_000));
+    }
+
+    #[test]
+    fn a_journal_without_the_track_record_replays_no_records() {
+        let mut before = Setup::new(RaceMode::Laps(2));
+        before.session.set_track_record("a", Some(4_000));
+        before.command_at(0, Command::Start).unwrap();
+        before.pass(1, 3_900);
+        let mut journal = Vec::new();
+        journal_of(&mut before, &mut journal);
+        // As written before journals kept the record.
+        let Some(JournalEntry::Begin {
+            track_record_ms, ..
+        }) = journal.first_mut()
+        else {
+            panic!("the journal begins the run");
+        };
+        assert_eq!(*track_record_ms, Some(4_000));
+        *track_record_ms = None;
+        let mut after = Setup::new(RaceMode::Laps(2));
+        after.session.set_track_record("a", Some(3_000));
+        after.session.offer_recovery(journal, Some(4_000));
+        after.session.recover().unwrap();
+        assert_eq!(logged_track_records(&after), []);
+        assert_eq!(after.session.track_record_ms(), Some(3_000));
     }
 
     #[test]
