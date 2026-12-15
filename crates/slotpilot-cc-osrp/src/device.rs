@@ -350,6 +350,7 @@ where
         wanted: None,
         tickets: HashMap::new(),
         jobs: HashMap::new(),
+        last: None,
         watching: false,
         close_asked: false,
         passes,
@@ -592,6 +593,8 @@ struct Job {
     command: Command,
     guard: Option<Guard>,
     reply: Sender<Result<Response, RequestError>>,
+    /// The connection ends with the command's answer, if it is `OK`.
+    last: bool,
 }
 
 /// What waits for the answer to a command given through the controller.
@@ -922,6 +925,16 @@ impl OsrpController {
         Ok(())
     }
 
+    /// As [`restart`](Self::restart), for a host that does not go on with
+    /// the device: the connection ends with the answer, without `BYE` and
+    /// without connecting again (section 4.7), so nothing reaches the
+    /// device after its restart on this connection.
+    pub fn restart_and_close(&self, guard: Option<Guard>) -> Result<(), SettingsError> {
+        self.submit(Command::Restart, guard, true)?
+            .wait(SETTINGS_WAIT)?;
+        Ok(())
+    }
+
     /// Gives the device a name and has it stored (`NAME`; empty for
     /// none): at most 32 bytes of UTF-8, without `"`, `\` and control
     /// characters. A device that cannot store one answers `unsupported`.
@@ -959,7 +972,7 @@ impl OsrpController {
         wait: Duration,
         guard: Option<Guard>,
     ) -> Result<Response, RequestError> {
-        self.submit(command, guard)?.wait(wait)
+        self.submit(command, guard, false)?.wait(wait)
     }
 
     /// For a command the device may work on for long (`WAIT`).
@@ -971,7 +984,14 @@ impl OsrpController {
         self.request_guarded(command, UPDATE_PATIENCE, guard)
     }
 
-    fn submit(&self, command: Command, guard: Option<Guard>) -> Result<Ticket, RequestError> {
+    /// Hands `command` to the runner; with `last`, the connection ends
+    /// with its answer, if it is `OK`.
+    fn submit(
+        &self,
+        command: Command,
+        guard: Option<Guard>,
+        last: bool,
+    ) -> Result<Ticket, RequestError> {
         let (reply, answer) = mpsc::channel();
         let id = {
             let mut state = self.shared.lock();
@@ -985,6 +1005,7 @@ impl OsrpController {
                 command,
                 guard,
                 reply,
+                last,
             });
             id
         };
@@ -1082,6 +1103,8 @@ struct Runner<P> {
     tickets: HashMap<u64, Sender<Result<Response, RequestError>>>,
     /// Job ids to tickets, to take a request back.
     jobs: HashMap<u64, u64>,
+    /// The ticket whose `OK` ends the connection.
+    last: Option<u64>,
     watching: bool,
     /// The host was told to close.
     close_asked: bool,
@@ -1156,6 +1179,9 @@ impl<P: Read + Write> Runner<P> {
         }
         for job in jobs {
             let ticket = self.host.request(job.command, job.guard);
+            if job.last {
+                self.last = Some(ticket);
+            }
             self.tickets.insert(ticket, job.reply);
             self.jobs.insert(job.id, ticket);
         }
@@ -1329,10 +1355,19 @@ impl<P: Read + Write> Runner<P> {
                     self.shared.lock().settings = Some(settings);
                 }
                 Note::Answer { ticket, result } => {
+                    let last = self.last == Some(ticket) && result.is_ok();
+                    if last {
+                        // The controller is closed before whoever waits
+                        // hears the answer.
+                        self.shared.lock().closing = true;
+                    }
                     if let Some(reply) = self.tickets.remove(&ticket) {
                         let _ = reply.send(result);
                     }
                     self.jobs.retain(|_, t| *t != ticket);
+                    if last {
+                        return Err(Stop::Ended(Ended::Closed));
+                    }
                 }
                 Note::Broken => {
                     let now = Instant::now();
@@ -1713,6 +1748,20 @@ mod tests {
         assert_eq!(state(&fake).name, "Basement");
         osrp.controller.close();
         assert_eq!(state(&fake).received_starting("BYE").len(), 1);
+    }
+
+    #[test]
+    fn a_restart_that_ends_the_connection_sends_nothing_after_it() {
+        let (osrp, fake) = managed();
+        let boot = state(&fake).boot.clone();
+        osrp.controller.restart_and_close(None).unwrap();
+        wait_until("the restart", || state(&fake).boot != boot);
+        wait_until("the end", || osrp.controller.ended().is_some());
+        osrp.controller.close();
+        assert_eq!(osrp.controller.ended(), Some(Ended::Closed));
+        let fake = state(&fake);
+        assert_eq!(fake.connections, 1, "not connected again");
+        assert_eq!(fake.received.last().map(String::as_str), Some("RESTART"));
     }
 
     #[test]

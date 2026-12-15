@@ -774,6 +774,14 @@ impl FakeState {
         }
     }
 
+    /// The restart `RESTART` or `APPLY` asked for.
+    fn restart_asked(&mut self) {
+        self.restart();
+        if std::mem::take(&mut self.pending_trial) {
+            self.trial = true;
+        }
+    }
+
     /// Sets up what the device runs after the restart `APPLY` asked for.
     fn restart_after_apply(&mut self, before: String) {
         if self.roll_back {
@@ -953,6 +961,18 @@ impl Write for FakeDevice {
     }
 }
 
+impl Drop for FakeDevice {
+    /// A device that answered `RESTART` or `APPLY` restarts also when the
+    /// host lets go of the connection before reading on.
+    fn drop(&mut self) {
+        if let Ok(mut state) = self.0.lock()
+            && state.restarting
+        {
+            state.restart_asked();
+        }
+    }
+}
+
 impl Read for FakeDevice {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         let mut state = self.0.lock().unwrap();
@@ -962,10 +982,7 @@ impl Read for FakeDevice {
         state.current = self.1;
         let empty = state.conn().outgoing.is_empty();
         if empty && state.restarting {
-            state.restart();
-            if std::mem::take(&mut state.pending_trial) {
-                state.trial = true;
-            }
+            state.restart_asked();
             return Err(broken());
         }
         if empty && state.active == Some(self.1) && !state.silent {
