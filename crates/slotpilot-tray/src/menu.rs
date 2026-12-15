@@ -4,8 +4,8 @@
 use std::net::SocketAddr;
 
 use slotpilot_control::Log;
+use slotpilot_control::lan::Reach;
 
-use crate::lan::Reach;
 use crate::logs::{self, PerLog};
 use crate::machine::{Problem, Request, State, Then};
 use crate::text::Texts;

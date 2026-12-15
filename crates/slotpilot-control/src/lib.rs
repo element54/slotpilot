@@ -1,8 +1,9 @@
 //! What the SlotPilot service and the program that starts and watches it
 //! (the desktop tray) agree on: the private channel between the two
 //! ([`Command`] and [`Event`]), how a restart is left to the supervisor,
-//! where the service listens and keeps its data, and how both open a page
-//! in the browser.
+//! where the service listens and keeps its data, at which address other
+//! devices on the network reach it, and how both open a page in the
+//! browser.
 //!
 //! The channel is the service's standard input and output. Started with
 //! [`CONTROL_FLAG`], the service reads a [`Command`] per line from standard
@@ -12,6 +13,7 @@
 //! which tells them apart from what else is printed there. Only the program
 //! that started the service holds the channel, so it needs no login.
 
+pub mod lan;
 pub mod open;
 pub mod place;
 

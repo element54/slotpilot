@@ -1,8 +1,9 @@
-//! Which address phones on the local network reach the service at.
+//! Which address phones on the local network reach the service at, as
+//! the service tells its displays and the tray shows it.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 
-use slotpilot_control::place::url_of;
+use crate::place::url_of;
 
 /// Where other devices reach the service.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -3347,8 +3347,10 @@ name = "slotpilot-control"
 version = "0.1.0"
 dependencies = [
  "dirs",
+ "if-addrs",
  "serde",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]
@@ -3424,7 +3426,6 @@ version = "0.1.0"
 dependencies = [
  "dirs",
  "getrandom 0.4.3",
- "if-addrs",
  "image",
  "ksni",
  "rfd",

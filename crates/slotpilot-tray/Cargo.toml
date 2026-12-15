@@ -14,7 +14,6 @@ workspace = true
 slotpilot-control.workspace = true
 dirs.workspace = true
 getrandom.workspace = true
-if-addrs.workspace = true
 serde_json.workspace = true
 sys-locale.workspace = true
 tracing.workspace = true

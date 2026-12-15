@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
+use slotpilot_control::lan::{self, Reach};
 use slotpilot_control::place::base_url;
 use slotpilot_control::{Command as Order, Event, Log};
 
@@ -13,7 +14,6 @@ use crate::autostart::{Autostart, AutostartError};
 use crate::child::{Heard, Service};
 use crate::desktop::{Desktop, Message, Question};
 use crate::instance::{Waiting, Wish};
-use crate::lan::{self, Reach};
 use crate::logs::{Logs, PerLog};
 use crate::machine::{Effect, Input, Machine, Notice, Problem, Request, State};
 use crate::menu::{self, Item, Menu, View};
