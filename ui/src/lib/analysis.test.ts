@@ -50,15 +50,14 @@ describe('analysisEntries', () => {
 });
 
 describe('lapStats', () => {
-  it('has the best lap, average, spread and count', () => {
+  it('has the best lap, average and count', () => {
     const stats = lapStats([6, 6.2, 5.8]);
     expect(stats.best).toBe(5.8);
     expect(stats.average).toBeCloseTo(6);
-    expect(stats.spread).toBeCloseTo(Math.sqrt(0.08 / 3));
     expect(stats.laps).toBe(3);
   });
 
-  it('leaves laps far slower than usual out of average and spread', () => {
+  it('leaves laps far slower than usual out of the average', () => {
     // A pause or a stop to refuel.
     const stats = lapStats([6, 6.2, 5.8, 14]);
     expect(stats.average).toBeCloseTo(6);
@@ -67,7 +66,7 @@ describe('lapStats', () => {
   });
 
   it('has nothing without laps', () => {
-    expect(lapStats([])).toEqual({ best: null, average: null, spread: null, laps: 0 });
+    expect(lapStats([])).toEqual({ best: null, average: null, laps: 0 });
   });
 });
 

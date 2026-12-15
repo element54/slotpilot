@@ -129,6 +129,9 @@ export type LampFile = Schemas['TrackProfileLampOutput'];
 type LengthFile = Schemas['RaceProfileLength'];
 
 export type Finish = RaceFile['finish'];
+/** How a race places its drivers: by distance, or by the smallest spread
+ * of their lap times (a consistency race). */
+export type RaceRanking = NonNullable<RaceFile['ranking']>;
 type RunningLap = RaceFile['pause']['running_lap'];
 export type RaceClock = RaceFile['pause']['race_clock'];
 export type PracticeRanking = NonNullable<NonNullable<RaceFile['practice']>['ranking']>;
@@ -321,6 +324,7 @@ export interface RaceForm {
   laps: NumberField;
   durationMin: NumberField;
   finish: Finish;
+  ranking: RaceRanking;
   /** Whether a lane loses its power once its driver has finished. */
   laneOffOn: boolean;
   /** Whether race control is told of a bouncing sensor. */
@@ -1522,6 +1526,7 @@ export function newRaceForm(): RaceForm {
     laps: 10,
     durationMin: 5,
     finish: 'each_driver',
+    ranking: 'distance',
     laneOffOn: false,
     laneOffDelayS: LANE_OFF_DELAY_S,
     bounceNotice: true,
@@ -2071,6 +2076,7 @@ export function raceFormFrom(file: RaceFile): RaceForm {
     laps: file.mode.kind === 'laps' ? file.mode.laps : form.laps,
     durationMin: file.mode.kind === 'time' ? minutes(file.mode.duration_s) : form.durationMin,
     finish: file.finish,
+    ranking: file.ranking ?? 'distance',
     laneOffOn: laneOff != null,
     laneOffDelayS: laneOff?.delay_s ?? LANE_OFF_DELAY_S,
     bounceNotice: file.sensor_bounce_notice ?? true,
@@ -2117,6 +2123,7 @@ export function raceFileFrom(form: RaceForm): RaceFile {
     name: form.name.trim(),
     mode: length(form.mode, form.laps, form.durationMin),
     finish: form.finish,
+    ...(form.ranking === 'consistency' ? { ranking: form.ranking } : {}),
     ...(form.laneOffOn
       ? { lane_off_at_finish: { delay_s: roundSeconds(form.laneOffDelayS ?? 0) } }
       : {}),

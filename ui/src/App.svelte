@@ -40,6 +40,7 @@
   import ConnectorTestPage from './ConnectorTestPage.svelte';
   import BrowserSettingsPage from './BrowserSettingsPage.svelte';
   import NetworkSettingsPage from './NetworkSettingsPage.svelte';
+  import ResultSettingsPage from './ResultSettingsPage.svelte';
   import LoginSettingsPage from './LoginSettingsPage.svelte';
   import UsersPage from './UsersPage.svelte';
   import TokensPage from './TokensPage.svelte';
@@ -91,6 +92,7 @@
   import { deviceTestFrom } from './lib/connectorTest';
   import { shortcutFor, usesKey } from './lib/shortcuts';
   import { gapLabel, sessionTitle } from './lib/session';
+  import { offMeanText, spreadText } from './lib/views/standings';
   import {
     isRace,
     usesFuel,
@@ -689,6 +691,8 @@
       <BrowserSettingsPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'network_settings' && me?.state === 'logged_in'}
       <NetworkSettingsPage {api} {t} onloginchange={recheckLogin} />
+    {:else if page === 'result_settings' && me?.state === 'logged_in'}
+      <ResultSettingsPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'speech_settings' && me?.state === 'logged_in'}
       <SpeechSettingsPage {api} {t} {language} onloginchange={recheckLogin} />
     {:else if page === 'osrp_devices' && me?.state === 'logged_in'}
@@ -855,7 +859,13 @@
               <th class="number">{t('column.laps')}</th>
               <th class="number">{t('column.last')}</th>
               <th class="number">{t('column.best')}</th>
-              <th class="number">{t('column.gap')}</th>
+              <th class="number">
+                {t(
+                  snapshot.standings.some((standing) => standing.consistency)
+                    ? 'column.spread'
+                    : 'column.gap',
+                )}
+              </th>
               {#if withFuel}<th class="fuel">{t('column.fuel')}</th>{/if}
             </tr>
           </thead>
@@ -902,7 +912,18 @@
                 <td class="number">{formatLapTime(standing.last_lap_ms)}</td>
                 <td class="number">{formatLapTime(standing.best_lap_ms)}</td>
                 <td class="number">
-                  {gapLabel(standing.gap, t)}
+                  {#if standing.consistency}
+                    {spreadText(standing.consistency)}
+                    {#if standing.consistency.last_off_mean_ms !== null}
+                      <div class="muted">
+                        {t('view.last_off_mean', {
+                          time: offMeanText(standing.consistency.last_off_mean_ms),
+                        })}
+                      </div>
+                    {/if}
+                  {:else}
+                    {gapLabel(standing.gap, t)}
+                  {/if}
                   {#if standing.penalty_ms > 0}
                     <div class="penalty">
                       {t('standing.penalty', { time: formatLapTime(standing.penalty_ms) })}

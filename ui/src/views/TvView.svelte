@@ -18,7 +18,7 @@
   import { gridColumns, hasBothPictures } from '../lib/views/layout';
   import { anyLastName, laneViewName } from '../lib/views/names';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
-  import { fastestLap, raceGapText, viewRows } from '../lib/views/standings';
+  import { fastestLap, offMeanText, raceGapText, viewRows } from '../lib/views/standings';
   import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
 
@@ -140,8 +140,15 @@
               {/if}
             </div>
             <div class="tile">
-              <div class="label">{t('view.gap')}</div>
+              <div class="label">{t(entry?.consistency ? 'view.spread' : 'view.gap')}</div>
               <div class="value mono">{(entry && raceGapText(snapshot.kind, entry, t)) || '–'}</div>
+              {#if entry?.consistency && entry.consistency.last_off_mean_ms !== null}
+                <div class="speed mono">
+                  {t('view.last_off_mean', {
+                    time: offMeanText(entry.consistency.last_off_mean_ms),
+                  })}
+                </div>
+              {/if}
               {#if entry && entry.penalty_ms > 0}
                 <div class="penalty">
                   {t('standing.penalty', { time: formatLapTime(entry.penalty_ms) })}

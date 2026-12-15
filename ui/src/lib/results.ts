@@ -1,6 +1,6 @@
 // Logic of the results page: titles, lengths, times and grouping.
 
-import type { ResultLength, ResultSummary } from './api';
+import type { EntryConsistency, ResultEntry, ResultLength, ResultSummary } from './api';
 import { formatClock, formatLapTime } from './format';
 import type { Translate } from './i18n';
 
@@ -43,6 +43,29 @@ export function resultLength(length: ResultLength | null, t: Translate): string 
 /** Seconds as a lap time, `–` if none. */
 export function formatSeconds(seconds: number | null): string {
   return formatLapTime(seconds === null ? null : Math.round(seconds * 1_000));
+}
+
+/** A spread of lap times (their standard deviation) in seconds: `±0.049`;
+ * `–` for none, as for a driver not rated (fewer than five laps counted). */
+export function formatSpread(seconds: number | null | undefined): string {
+  return seconds === null || seconds === undefined ? '–' : `±${formatSeconds(seconds)}`;
+}
+
+/** The index of the most consistent driver of a result: the smallest
+ * spread among those rated and not disqualified, of equal ones the better
+ * placed; `null` when nobody is rated. `consistency` is in the order of
+ * the entries, as the service answers it. */
+export function mostConsistent(
+  entries: readonly Pick<ResultEntry, 'disqualified'>[],
+  consistency: readonly EntryConsistency[],
+): number | null {
+  let best: number | null = null;
+  entries.forEach((entry, index) => {
+    const spread = consistency[index]?.spread_s ?? null;
+    if (entry.disqualified || spread === null) return;
+    if (best === null || spread < (consistency[best].spread_s ?? Infinity)) best = index;
+  });
+  return best;
 }
 
 /** Results grouped by run, in the order the newest of each run comes;

@@ -1529,6 +1529,18 @@ describe('penalties', () => {
   });
 });
 
+describe('the ranking of a race', () => {
+  it('is by distance unless the profile makes it a consistency race', () => {
+    const form = raceFormFrom(raceFile);
+    expect(form.ranking).toBe('distance');
+    expect(newRaceForm().ranking).toBe('distance');
+    expect(raceFileFrom(form)).not.toHaveProperty('ranking');
+    form.ranking = 'consistency';
+    expect(raceFileFrom(form).ranking).toBe('consistency');
+    expect(raceFormFrom({ ...raceFile, ranking: 'consistency' }).ranking).toBe('consistency');
+  });
+});
+
 describe('a lane off at the finish', () => {
   it('is left out unless chosen', () => {
     const form = raceFormFrom(raceFile);

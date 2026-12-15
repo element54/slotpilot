@@ -3,7 +3,9 @@ import type { ResultSummary } from './api';
 import { translate } from './i18n';
 import {
   formatSeconds,
+  formatSpread,
   groupRuns,
+  mostConsistent,
   raceProfileName,
   resultLength,
   resultTitle,
@@ -61,6 +63,34 @@ describe('results', () => {
     expect(formatSeconds(4.1)).toBe('4.100');
     expect(formatSeconds(64.321)).toBe('1:04.321');
     expect(formatSeconds(null)).toBe('–');
+  });
+
+  it('formats spreads with a plus-minus sign', () => {
+    expect(formatSpread(0.0485)).toBe('±0.049');
+    expect(formatSpread(1.25)).toBe('±1.250');
+    expect(formatSpread(null)).toBe('–');
+    expect(formatSpread(undefined)).toBe('–');
+  });
+
+  it('finds the most consistent driver among those rated and not disqualified', () => {
+    const rated = (spread_s: number | null) => ({
+      spread_s,
+      counted: 6,
+      left_out: 0,
+      race_spread_s: null,
+    });
+    const entries = [
+      { disqualified: false },
+      { disqualified: true },
+      { disqualified: false },
+      { disqualified: false },
+    ];
+    const consistency = [rated(0.2), rated(0.01), rated(null), rated(0.1)];
+    expect(mostConsistent(entries, consistency)).toBe(3);
+    // Of equal spreads the better placed.
+    expect(mostConsistent(entries, [rated(0.1), rated(0.1), rated(0.1), rated(0.1)])).toBe(0);
+    expect(mostConsistent(entries, [rated(null), rated(0.1), rated(null), rated(null)])).toBe(null);
+    expect(mostConsistent(entries, [])).toBe(null);
   });
 
   it('groups the results of a run, overall result first', () => {

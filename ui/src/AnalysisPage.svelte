@@ -2,17 +2,18 @@
   // The analysis of a saved result, a page of its own opened from the
   // results and the event log: every lap time of the run per lane as a
   // chart (each lane's best lap marked, laps with a pause shaded), each
-  // driver's best lap, average, consistency and laps, with the best time
+  // driver's best lap, average, consistency rating and laps, the most
+  // consistent driver, with the best time
   // of each sector, the ideal lap and the top speed where timing points
   // and speed traps measured them (and every lap's sectors to unfold), and
   // the race events with their lap.
   import { entryName, teamDrivers } from './lib/teams';
-  import { apiErrorText, type Api, type RaceResult } from './lib/api';
+  import { apiErrorText, type Api, type EntryConsistency, type SavedResult } from './lib/api';
   import { formatLapTime, formatWhen } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
   import { laneName } from './lib/lanes';
   import type { Snapshot } from './lib/protocol';
-  import { raceProfileName, resultTitle } from './lib/results';
+  import { formatSpread, mostConsistent, raceProfileName, resultTitle } from './lib/results';
   import { logUrl } from './lib/eventLog';
   import { speedOf, timingSummary } from './lib/timing';
   import { formatSpeed } from './lib/views/speed';
@@ -46,13 +47,16 @@
     language: string;
     t: (key: MessageKey, params?: Params) => string;
   } = $props();
-  let result = $state<RaceResult | null>(null);
+  let result = $state<SavedResult['result'] | null>(null);
+  /** The service's consistency rating, in the order of the entries. */
+  let consistency = $state<EntryConsistency[]>([]);
   /** Why there is nothing to show: the request failed. */
   let problem = $state<string | null>(null);
   let loaded = $state(false);
 
-  function show(next: RaceResult) {
-    result = next;
+  function show(saved: SavedResult) {
+    result = saved.result;
+    consistency = saved.consistency;
     problem = null;
     loaded = true;
   }
@@ -65,7 +69,7 @@
 
   // The saved result is read once.
   $effect(() => {
-    api.result(resultId).then((saved) => show(saved.result), fail);
+    api.result(resultId).then(show, fail);
   });
 
   const entries = $derived(result ? analysisEntries(result.entries, null) : []);
@@ -102,7 +106,15 @@
 
   const seconds = (value: number | null) =>
     formatLapTime(value === null ? null : Math.round(value * 1_000));
-  const spread = (value: number | null) => (value === null ? '–' : value.toFixed(2));
+  /** The consistency rating of `entry`. */
+  const ratingOf = (entry: SavedResult['result']['entries'][number]) =>
+    result ? consistency[result.entries.indexOf(entry)] : undefined;
+  /** The most consistent driver, if anyone is rated. */
+  const steadiest = $derived.by(() => {
+    if (result === null) return null;
+    const index = mostConsistent(result.entries, consistency);
+    return index === null ? null : result.entries[index];
+  });
   const tickLabel = (value: number) => `${Number(value.toFixed(2))} s`;
   /** A speed of `entry` in km/h, scaled up if its car's scale is known. */
   const speedText = (metresPerSecond: number | undefined, scale: number | undefined) =>
@@ -205,9 +217,25 @@
       {/if}
     </section>
 
+    {#if steadiest}
+      <section class="card award">
+        <dl>
+          <div>
+            <dt>{t('analysis.most_consistent')}</dt>
+            <dd>
+              {entryName(steadiest) ??
+                (steadiest.lane === null ? '–' : laneName(trackLanes, steadiest.lane - 1, t))}
+              <span class="stood mono">{formatSpread(ratingOf(steadiest)?.spread_s)}</span>
+            </dd>
+          </div>
+        </dl>
+      </section>
+    {/if}
+
     <div class="cards">
       {#each entries as row (row.lane)}
         {@const stats = lapStats(row.entry.lap_times_s)}
+        {@const rating = ratingOf(row.entry)}
         {@const timing = timingSummary(row.entry)}
         <section class="card driver" style:--lane-color={colorOf(row.lane)}>
           <h2>{labelOf(row.lane)}</h2>
@@ -222,7 +250,12 @@
             </div>
             <div>
               <dt>{t('analysis.spread')}</dt>
-              <dd class="mono">{spread(stats.spread)}</dd>
+              <dd class="mono">
+                {formatSpread(rating?.spread_s)}
+                {#if rating && rating.left_out > 0}
+                  <span class="stood">{t('results.left_out', { count: rating.left_out })}</span>
+                {/if}
+              </dd>
             </div>
             <div>
               <dt>{t('analysis.laps')}</dt>
@@ -406,6 +439,10 @@
     padding: calc(20 * var(--v)) calc(24 * var(--v));
     box-sizing: border-box;
     min-height: 0;
+  }
+
+  .award dl {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .chart {

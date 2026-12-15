@@ -107,6 +107,14 @@ describe('gapText', () => {
     );
     expect(qualifying.entries.map((e) => gapText(e, qualifying, t))).toEqual(['', '+0.124', '–']);
   });
+
+  it('gives no gap after a consistency race, which places by the spread, but the time', () => {
+    const consistency = podium(
+      [entry(1, { laps: 30, time_ms: 120_000 }), entry(2, { laps: 40, time_ms: 100_500 })],
+      'consistency',
+    );
+    expect(consistency.entries.map((e) => gapText(e, consistency, t))).toEqual(['', '1:40.500']);
+  });
 });
 
 describe('fastestEntry', () => {

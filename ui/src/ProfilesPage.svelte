@@ -1325,6 +1325,16 @@
               {/if}
             </div>
             <label>
+              <span>{t('profiles.ranking')}</span>
+              <select bind:value={race.ranking}>
+                <option value="distance">{t('profiles.ranking.distance')}</option>
+                <option value="consistency">{t('profiles.ranking.consistency')}</option>
+              </select>
+            </label>
+            {#if race.ranking === 'consistency'}
+              <p class="hint">{t('profiles.ranking.consistency_hint')}</p>
+            {/if}
+            <label>
               <span>{t('profiles.finish')}</span>
               <select bind:value={race.finish}>
                 <option value="each_driver">{t('profiles.finish.each_driver')}</option>

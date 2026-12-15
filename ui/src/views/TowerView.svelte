@@ -17,7 +17,7 @@
   import { denseRows } from '../lib/views/layout';
   import { laneViewName } from '../lib/views/names';
   import { formatSpeed, lapSpeeds, showsSpeed } from '../lib/views/speed';
-  import { fastestLap, viewRows } from '../lib/views/standings';
+  import { fastestLap, offMeanText, spreadText, viewRows } from '../lib/views/standings';
   import { draftWidth, nameLines, towerColumns } from '../lib/views/tower';
   import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
@@ -42,6 +42,9 @@
   );
   const lines = $derived(nameLines(rows.length, innerWidth, innerHeight));
   const withInterval = $derived(layout.some(({ column }) => column === 'interval'));
+  /** A consistency race shows the spread and the last lap's deviation from
+   * the driver's mean in place of the gap and the interval. */
+  const consistency = $derived(rows.some((row) => row.consistency !== null));
   /** The driver's name takes the rest. */
   const columns = $derived(
     layout
@@ -84,9 +87,9 @@
       <span>{t('column.best')}</span>
       {#if withSpeed}<span>{t('view.kmh')}</span>{/if}
       {#if race}
-        <span>{t('view.gap')}</span>
+        <span>{t(consistency ? 'view.spread' : 'view.gap')}</span>
       {/if}
-      {#if withInterval}<span>{t('view.interval')}</span>{/if}
+      {#if withInterval}<span>{t(consistency ? 'view.off_mean' : 'view.interval')}</span>{/if}
       {#if withFuel}<span>{t('column.fuel')}</span>{/if}
     </div>
 
@@ -125,7 +128,7 @@
           {/if}
           {#if race}
             <span class="mono muted">
-              {gapLabel(entry.gap, t) || '–'}
+              {entry.consistency ? spreadText(entry.consistency) : gapLabel(entry.gap, t) || '–'}
               {#if entry.penalty_ms > 0}
                 <span class="penalty">
                   {t('standing.penalty', { time: formatLapTime(entry.penalty_ms) })}
@@ -143,7 +146,11 @@
             </span>
           {/if}
           {#if withInterval}
-            <span class="mono muted">{gapLabel(entry.interval, t) || '–'}</span>
+            <span class="mono muted">
+              {(entry.consistency
+                ? offMeanText(entry.consistency.last_off_mean_ms)
+                : gapLabel(entry.interval, t)) || '–'}
+            </span>
           {/if}
           {#if withFuel}
             <span class="tank">

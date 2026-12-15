@@ -5,6 +5,7 @@
   import type { MessageKey, Params } from './lib/i18n';
   import { entrantName, entrantOf } from './lib/meeting';
   import type { Meeting, MeetingStanding } from './lib/protocol';
+  import { spreadText } from './lib/views/standings';
 
   let {
     meeting,
@@ -23,6 +24,8 @@
 </script>
 
 {#snippet table(standings: MeetingStanding[])}
+  <!-- A consistency race places by the spread over the heats. -->
+  {@const spread = standings.some((standing) => standing.consistency)}
   <div class="table-frame">
     <table>
       <thead>
@@ -33,6 +36,7 @@
           <th class="num">{t('meeting.time')}</th>
           <th class="num">{t('column.best')}</th>
           <th class="num">{t('meeting.heats_driven')}</th>
+          {#if spread}<th class="num">{t('column.spread')}</th>{/if}
         </tr>
       </thead>
       <tbody>
@@ -47,6 +51,11 @@
             <td class="num">{formatLapTime(standing.time_ms)}</td>
             <td class="num">{formatLapTime(standing.best_lap_ms)}</td>
             <td class="num">{standing.heats}</td>
+            {#if spread}
+              <td class="num">
+                {standing.consistency ? spreadText(standing.consistency) : '–'}
+              </td>
+            {/if}
           </tr>
         {/each}
       </tbody>

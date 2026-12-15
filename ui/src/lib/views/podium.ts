@@ -53,12 +53,14 @@ export function entryResult(entry: PodiumEntry, podium: Podium, t: Translate): s
 }
 
 /** How far `entry` is behind the winner: laps or time in a race, the best
- * lap after a qualifying; empty for the winner, `–` when it cannot be
+ * lap after a qualifying, the time after a consistency race; empty for the winner, `–` when it cannot be
  * told. */
 export function gapText(entry: PodiumEntry, podium: Podium, t: Translate): string {
   const leader = podium.entries[0];
   if (entry === leader) return '';
   if (entry.disqualified) return t('winner.disqualified');
+  // A consistency race places by the spread: more laps may come after.
+  if (podium.ranking === 'consistency') return formatLapTime(entry.time_ms);
   if (podium.ranking === 'qualifying') {
     return entry.best_lap_ms !== null && leader.best_lap_ms !== null
       ? `+${formatLapTime(entry.best_lap_ms - leader.best_lap_ms)}`

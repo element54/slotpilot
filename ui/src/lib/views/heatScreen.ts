@@ -34,7 +34,9 @@ export function roundSoFar(meeting: Meeting, heat: number): Podium {
       disqualified: false,
     };
   });
-  return { ranking: 'race', entries, track_record: null };
+  // A consistency race places by the spread, which only it carries.
+  const consistency = standings.some((standing) => standing.consistency);
+  return { ranking: consistency ? 'consistency' : 'race', entries, track_record: null };
 }
 
 /** The ids of the drivers on the lanes a display chose in heat `heat`, whom

@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { Standing } from '../protocol';
 import { translate, type MessageKey, type Params } from '../i18n';
-import { fastestLap, gapBetween, raceGapText, shownLanes, viewRows } from './standings';
+import {
+  fastestLap,
+  gapBetween,
+  offMeanText,
+  raceGapText,
+  shownLanes,
+  spreadText,
+  viewRows,
+} from './standings';
 
 function standing(lane: number, laps: number, rest: Partial<Standing> = {}): Standing {
   return {
@@ -199,5 +207,40 @@ describe('raceGapText', () => {
   it('is empty outside a race and before the first lap', () => {
     expect(raceGapText('practice', rows[1], t)).toBe('');
     expect(raceGapText('race', { ...rows[1], laps: 0 }, t)).toBe('');
+  });
+});
+
+describe('a consistency race', () => {
+  const t = (key: MessageKey, params?: Params) => translate('en', key, params);
+  const even = { spread_ms: 49, laps: 5, rated: true, last_off_mean_ms: -40 };
+  const early = { spread_ms: 120, laps: 2, rated: false, last_off_mean_ms: 60 };
+  const rows = viewRows(
+    [
+      standing(1, 6, { consistency: even }),
+      standing(0, 3, { consistency: early, gap: { kind: 'laps', laps: 3 } }),
+    ],
+    null,
+    'race',
+  );
+
+  it('shows the spread in place of the gap, in brackets while it does not count yet', () => {
+    expect(rows.map((row) => row.consistency)).toEqual([even, early]);
+    expect(raceGapText('race', rows[0], t)).toBe('±0.049');
+    expect(raceGapText('race', rows[1], t)).toBe('(±0.120)');
+    expect(spreadText({ ...even, spread_ms: null })).toBe('–');
+    expect(spreadText({ ...even, spread_ms: 61_250 })).toBe('±1:01.250');
+  });
+
+  it('says how far the last lap was off the mean', () => {
+    expect(offMeanText(-40)).toBe('-0.040');
+    expect(offMeanText(60)).toBe('+0.060');
+    expect(offMeanText(0)).toBe('±0.000');
+    expect(offMeanText(null)).toBe('');
+  });
+
+  it('has no spread outside a race', () => {
+    const practice = viewRows([standing(1, 6, { consistency: even })], null, 'practice');
+    expect(practice[0].consistency).toBeNull();
+    expect(viewRows(standings, null, 'race')[0].consistency).toBeNull();
   });
 });

@@ -6,6 +6,7 @@
 import Siren from '@lucide/svelte/icons/siren';
 import type { LucideIcon } from '@lucide/svelte';
 import AppWindow from '@lucide/svelte/icons/app-window';
+import Sigma from '@lucide/svelte/icons/sigma';
 import Network from '@lucide/svelte/icons/network';
 import Cable from '@lucide/svelte/icons/cable';
 import CircuitBoard from '@lucide/svelte/icons/circuit-board';
@@ -78,6 +79,7 @@ export const pageIcons: Record<Page, LucideIcon> = {
   browser_settings: AppWindow,
   network_settings: Network,
   speech_settings: Volume2,
+  result_settings: Sigma,
   about: Info,
   account: UserRound,
   login: LogIn,

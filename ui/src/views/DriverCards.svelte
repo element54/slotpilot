@@ -16,7 +16,7 @@
   import { gapLabel } from '../lib/session';
   import { carAhead, fuelHint } from '../lib/views/cockpit';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
-  import { fastestLap, type ViewRow } from '../lib/views/standings';
+  import { fastestLap, offMeanText, spreadText, type ViewRow } from '../lib/views/standings';
   import { countdown } from '../lib/teams';
 
   let {
@@ -49,7 +49,16 @@
 
 {#snippet rivals()}
   <div class="driver-card">
-    {#if race}
+    {#if entry?.consistency}
+      <!-- A consistency race: how evenly the driver laps, not the car ahead. -->
+      <div class="driver-card-label">{t('view.spread')}</div>
+      <div class="big mono">{spreadText(entry.consistency)}</div>
+      {#if entry.consistency.last_off_mean_ms !== null}
+        <div class="hint">
+          {t('view.last_off_mean', { time: offMeanText(entry.consistency.last_off_mean_ms) })}
+        </div>
+      {/if}
+    {:else if race}
       <div class="driver-card-label">{t('cockpit.ahead')}</div>
       {#if ahead}
         <div class="big mono">{gapLabel(ahead.gap, t) || '–'}</div>

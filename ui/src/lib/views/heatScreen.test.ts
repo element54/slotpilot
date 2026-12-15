@@ -75,6 +75,18 @@ describe('roundSoFar', () => {
       [3, 'Driver 3', 0, null],
     ]);
     expect(entries.every((e) => e.lane === null)).toBe(true);
+    expect(roundSoFar(meeting([heat('heats', [], true)], 0, [prelims]), 0).ranking).toBe('race');
+  });
+
+  it('is a consistency race when the standings carry a spread', () => {
+    const consistency = { spread_ms: 49, laps: 6, rated: true, last_off_mean_ms: null };
+    const spread = {
+      ...prelims,
+      standings: prelims.standings.map((s) => ({ ...s, consistency })),
+    };
+    expect(roundSoFar(meeting([heat('heats', [], true)], 0, [spread]), 0).ranking).toBe(
+      'consistency',
+    );
   });
 
   it('keeps to the round of the heat driven', () => {

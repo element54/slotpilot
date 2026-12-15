@@ -49,6 +49,8 @@ export type MiniRace = Schemas['MiniRace'];
 export type Mode = Schemas['Mode'];
 export type Gap = Schemas['Gap'];
 export type Standing = Schemas['Standing'];
+/** How evenly a driver laps in a consistency race. */
+export type LiveConsistency = Schemas['LiveConsistency'];
 export type ChangeRule = Schemas['ChangeRule'];
 export type NextChange = Schemas['NextChange'];
 export type StopAndGo = Schemas['StopAndGo'];

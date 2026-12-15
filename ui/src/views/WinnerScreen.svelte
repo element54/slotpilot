@@ -147,10 +147,12 @@
               <div class="value mono">{formatLapTime(winner.time_ms)}</div>
             </div>
           {/if}
-          <div class="tile">
-            <div class="label">{t('winner.margin')}</div>
-            <div class="value mono">{gapText(podium.entries[1], podium, t)}</div>
-          </div>
+          {#if podium.ranking !== 'consistency'}
+            <div class="tile">
+              <div class="label">{t('winner.margin')}</div>
+              <div class="value mono">{gapText(podium.entries[1], podium, t)}</div>
+            </div>
+          {/if}
           <div class="tile">
             <div class="label">{t('winner.laps')}</div>
             <div class="value mono">{winner.laps}</div>
@@ -184,7 +186,9 @@
           <span>{t('winner.lane')}</span>
           <span>{t('view.driver')}</span>
           <span>{t('view.laps_short')}</span>
-          <span class="right">{t('view.gap')}</span>
+          <span class="right">
+            {t(podium.ranking === 'consistency' ? 'winner.total_time' : 'view.gap')}
+          </span>
         </div>
         {#each podium.entries as entry (entry.position)}
           <div

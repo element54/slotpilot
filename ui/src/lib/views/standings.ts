@@ -6,6 +6,7 @@ import {
   usesFuel,
   type Fuel,
   type Gap,
+  type LiveConsistency,
   type NextChange,
   type SessionKind,
   type Standing,
@@ -13,6 +14,7 @@ import {
 } from '../protocol';
 import type { Translate } from '../i18n';
 import { gapLabel } from '../session';
+import { formatLapTime } from '../format';
 
 export interface ViewRow {
   lane: number;
@@ -48,6 +50,9 @@ export interface ViewRow {
   pit_stops_open: number | null;
   /** The planned driver change of a team; `null` if none. */
   next_change: NextChange | null;
+  /** How evenly the driver laps, in a consistency race only, which shows
+   * it in place of the gap. */
+  consistency: LiveConsistency | null;
 }
 
 /** The lanes a view shows: the chosen ones the track has, else all. */
@@ -109,16 +114,35 @@ export function viewRows(
       pit_stops: standing.pit_stops,
       pit_stops_open: race ? standing.pit_stops_open : null,
       next_change: standing.next_change ?? null,
+      consistency: race ? (standing.consistency ?? null) : null,
     });
     above = standing;
   });
   return rows;
 }
 
-/** How a row stands in a race: leading, else its gap to the leader; empty
- * outside a race, before its first lap or without a gap. */
+/** How a row stands in a race: leading, else its gap to the leader, or in
+ * a consistency race its spread; empty outside a race, before its first lap
+ * or without a gap. */
 export function raceGapText(kind: SessionKind, row: ViewRow, t: Translate): string {
   if (kind !== 'race' || row.laps === 0) return '';
+  if (row.consistency !== null) return spreadText(row.consistency);
   if (row.position === 1) return t('view.leads');
   return gapLabel(row.gap, t);
+}
+
+/** A driver's spread in a consistency race: `±0.049`, in brackets while
+ * too few laps count to place the driver by it; `–` before it has one. */
+export function spreadText(consistency: LiveConsistency): string {
+  if (consistency.spread_ms === null) return '–';
+  const spread = `±${formatLapTime(consistency.spread_ms)}`;
+  return consistency.rated ? spread : `(${spread})`;
+}
+
+/** How far a lap was off the driver's mean: `+0.060` slower, `-0.040`
+ * faster; empty without one. */
+export function offMeanText(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined) return '';
+  const sign = ms > 0 ? '+' : ms < 0 ? '-' : '±';
+  return `${sign}${formatLapTime(Math.abs(ms))}`;
 }

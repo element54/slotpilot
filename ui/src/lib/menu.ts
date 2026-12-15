@@ -29,6 +29,7 @@ export const pages = [
   'browser_settings',
   'network_settings',
   'speech_settings',
+  'result_settings',
   'about',
   'account',
   'login',
@@ -78,6 +79,7 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   browser_settings: 'manage_settings',
   network_settings: 'manage_settings',
   speech_settings: 'manage_settings',
+  result_settings: 'manage_settings',
   about: null,
 };
 
@@ -110,6 +112,7 @@ const layout: MenuSection[] = [
           { page: 'browser_settings' },
           { page: 'network_settings' },
           { page: 'speech_settings' },
+          { page: 'result_settings' },
         ],
       },
       {
@@ -229,6 +232,7 @@ const paths: Record<Page, string> = {
   browser_settings: '/browser-settings',
   network_settings: '/network-settings',
   speech_settings: '/speech-settings',
+  result_settings: '/result-settings',
   about: '/about',
   account: '/account',
   login: '/login',

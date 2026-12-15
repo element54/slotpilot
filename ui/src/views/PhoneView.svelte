@@ -17,7 +17,7 @@
   import { fuelWarningKey, fuelWarnings } from '../lib/views/phone';
   import { laneViewName } from '../lib/views/names';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
-  import { viewRows } from '../lib/views/standings';
+  import { offMeanText, spreadText, viewRows } from '../lib/views/standings';
   import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
 
@@ -81,9 +81,16 @@
               // The name is the lane's own when nobody drives on it.
               info?.driver ? laneNumber(t, entry.lane + 1) : null,
               ranked && isRace(snapshot.kind)
-                ? entry.position === 1
-                  ? t('view.leads')
-                  : gapLabel(entry.gap, t) || '–'
+                ? entry.consistency
+                  ? `${t('view.spread')} ${spreadText(entry.consistency)}`
+                  : entry.position === 1
+                    ? t('view.leads')
+                    : gapLabel(entry.gap, t) || '–'
+                : null,
+              entry.consistency && entry.consistency.last_off_mean_ms !== null
+                ? t('view.last_off_mean', {
+                    time: offMeanText(entry.consistency.last_off_mean_ms),
+                  })
                 : null,
               entry.penalty_ms > 0
                 ? t('standing.penalty', { time: formatLapTime(entry.penalty_ms) })

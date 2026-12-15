@@ -103,7 +103,13 @@ describe('menuFor', () => {
           'api_tokens',
           [
             'settings',
-            ['login_settings', 'browser_settings', 'network_settings', 'speech_settings'],
+            [
+              'login_settings',
+              'browser_settings',
+              'network_settings',
+              'speech_settings',
+              'result_settings',
+            ],
           ],
           ['tools', ['track_test', 'connector_test', 'osrp_devices', 'backup', 'service']],
         ],
@@ -217,6 +223,7 @@ describe('pageAllowed', () => {
       'browser_settings',
       'network_settings',
       'speech_settings',
+      'result_settings',
     ] as const) {
       expect(pageAllowed(page, null)).toBe(false);
       expect(pageAllowed(page, 'race_control')).toBe(false);
@@ -249,6 +256,7 @@ describe('entriesOf', () => {
       'browser_settings',
       'network_settings',
       'speech_settings',
+      'result_settings',
       'track_test',
       'connector_test',
       'osrp_devices',
@@ -300,6 +308,7 @@ describe('pageUrl', () => {
     expect(pageUrl('connector_test')).toBe('/connector-test');
     expect(pageUrl('login_settings')).toBe('/login-settings');
     expect(pageUrl('browser_settings')).toBe('/browser-settings');
+    expect(pageUrl('result_settings')).toBe('/result-settings');
     expect(pageUrl('network_settings')).toBe('/network-settings');
     expect(pageUrl('speech_settings')).toBe('/speech-settings');
   });
@@ -434,6 +443,7 @@ describe('isWidePage', () => {
       'login_settings',
       'browser_settings',
       'network_settings',
+      'result_settings',
       'account',
       'login',
     ] as const) {

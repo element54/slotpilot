@@ -50,6 +50,12 @@ export type Settings = Required<Schemas['LoginSettings']>;
  * 'preset'`). The service always sends `preset` and takes it missing; the
  * UI always sends it. */
 export type BrowserSettings = Required<Schemas['BrowserSettings']>;
+/** How saved results are worked out when shown. */
+export type ResultSettings = Schemas['ResultSettings'];
+/** The range of the threshold for outliers of the consistency rating, in
+ * percent slower than the driver's median lap. */
+export const MIN_OUTLIER_PERCENT = 1;
+export const MAX_OUTLIER_PERCENT = 1000;
 
 /** The address displays and phones reach the service at, for links and QR
  * codes: fixed by administrators, or worked out by the service (`null`
@@ -357,6 +363,9 @@ export type LiveRun = Schemas['LiveRun'];
 /** A result as the list shows it. */
 export type ResultSummary = Schemas['ResultSummary'];
 export type SavedResult = Schemas['SavedResult'];
+/** How evenly an entry of a saved result lapped, in the order of its
+ * entries. */
+export type EntryConsistency = Schemas['EntryConsistency'];
 
 /** The texts on a result's certificates: event, place, date and the line
  * under the signature. */
@@ -988,6 +997,20 @@ export class Api {
   /** Changes the service settings (administrators only). */
   setSettings(settings: Settings): Promise<Settings> {
     return this.#request('PUT', '/api/settings', settings);
+  }
+
+  /** How saved results are worked out (administrators only). */
+  resultSettings(): Promise<ResultSettings> {
+    return this.#request('GET', '/api/settings/results');
+  }
+
+  /** Changes how saved results are worked out (administrators only). */
+  setResultSettings(settings: ResultSettings): Promise<ResultSettings> {
+    return this.#request(
+      'PUT',
+      '/api/settings/results',
+      settings satisfies Schemas['ResultSettings'],
+    );
   }
 
   /** What opens in a browser after the service starts (administrators

@@ -24,6 +24,7 @@
   import { formatSpeed } from './lib/views/speed';
   import {
     formatSeconds,
+    formatSpread,
     groupRuns,
     markedLapTimes,
     resultLength,
@@ -331,6 +332,8 @@
     {@const result = open.result}
     {@const overall = result.kind === 'meeting'}
     {@const withPits = !overall && result.entries.some((e) => (e.pit_stops ?? []).length > 0)}
+    {@const consistency = open.consistency}
+    {@const raceSpread = consistency.some((c) => c.race_spread_s !== null)}
     <div class="actions no-print">
       <button onclick={onclose}><ArrowLeft />{t('results.back')}</button>
       <button onclick={() => window.print()}><Printer />{t('results.print')}</button>
@@ -394,10 +397,15 @@
               <th class="num">{t('results.column.best')}</th>
               <th class="num">{t('results.column.penalty')}</th>
               {#if withPits}<th class="num">{t('results.column.pit_stops')}</th>{/if}
+              {#if raceSpread}<th class="num">{t('results.column.race_spread')}</th>{/if}
+              <th class="num" title={t('results.consistency_hint')}>
+                {t('results.column.consistency')}
+              </th>
             </tr>
           </thead>
           <tbody>
-            {#each result.entries as entry (entry.position)}
+            {#each result.entries as entry, index (entry.position)}
+              {@const rating = consistency[index]}
               <tr>
                 <td class="num">{entry.position}</td>
                 {#if !overall}<td class="num">{entry.lane ?? ''}</td>{/if}
@@ -434,6 +442,13 @@
                 {#if withPits}
                   <td class="num" title={pitTitle(entry)}>{(entry.pit_stops ?? []).length}</td>
                 {/if}
+                {#if raceSpread}<td class="num">{formatSpread(rating?.race_spread_s)}</td>{/if}
+                <td class="num">
+                  {formatSpread(rating?.spread_s)}
+                  {#if rating && rating.left_out > 0}
+                    <div class="muted">{t('results.left_out', { count: rating.left_out })}</div>
+                  {/if}
+                </td>
               </tr>
             {/each}
           </tbody>

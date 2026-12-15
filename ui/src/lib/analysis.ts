@@ -25,8 +25,9 @@ export function analysisUrl(result: number): string {
 }
 
 /** Laps this much slower than a lane's usual lap were disturbed (a pause,
- * an off, a stop to refuel): they are left out of the average and the
- * spread, and the chart cuts them off at the top. */
+ * an off, a stop to refuel): they are left out of the average, and the
+ * chart cuts them off at the top. How even the laps were is the service's
+ * consistency rating instead. */
 const DISTURBED_FACTOR = 1.3;
 
 /** A result's row on a track lane, counted from 0. */
@@ -56,23 +57,15 @@ interface LapStats {
   best: number | null;
   /** Of the laps that were not disturbed. */
   average: number | null;
-  /** The standard deviation of those laps: how even they were. */
-  spread: number | null;
   laps: number;
 }
 
 export function lapStats(times: number[]): LapStats {
   const usual = median(times);
-  if (usual === null) return { best: null, average: null, spread: null, laps: 0 };
+  if (usual === null) return { best: null, average: null, laps: 0 };
   const clean = times.filter((time) => time <= usual * DISTURBED_FACTOR);
   const average = clean.reduce((sum, time) => sum + time, 0) / clean.length;
-  const variance = clean.reduce((sum, time) => sum + (time - average) ** 2, 0) / clean.length;
-  return {
-    best: Math.min(...times),
-    average,
-    spread: Math.sqrt(variance),
-    laps: times.length,
-  };
+  return { best: Math.min(...times), average, laps: times.length };
 }
 
 /** The lap time axis, in seconds: from `min` up to `max` in `step`s. */

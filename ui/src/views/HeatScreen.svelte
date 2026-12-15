@@ -80,7 +80,9 @@
             <span>{t('view.driver')}</span>
             <span class="right">{t('view.laps_short')}</span>
             <span class="right">{t('view.best_lap')}</span>
-            <span class="right">{t('view.gap')}</span>
+            <span class="right">
+              {t(podium.ranking === 'consistency' ? 'winner.total_time' : 'view.gap')}
+            </span>
           </div>
           {#each podium.entries as entry, index (entry.position)}
             <div
@@ -148,7 +150,9 @@
           <span>{t('view.driver')}</span>
           <span class="right">{t('meeting.heats_driven')}</span>
           <span class="right">{t('view.laps_short')}</span>
-          <span class="right">{t('view.gap')}</span>
+          <span class="right">
+            {t(standings.ranking === 'consistency' ? 'winner.total_time' : 'view.gap')}
+          </span>
         </div>
         {#each standings.entries as entry, index (entry.position)}
           <div
