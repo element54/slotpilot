@@ -4,7 +4,9 @@
 //! database (`slotpilot.db`, written with `VACUUM INTO` while the service
 //! runs), the track and race profiles (`tracks/`, `races/`), the driver
 //! photos (`photos/`) and the speech voices (`voices/`). Caches, such as
-//! the speech cache, and earlier backups (`backups/`) are left out.
+//! the speech cache, and earlier backups (`backups/`) are left out. A
+//! backup may leave out the voices ([`Content`]); its manifest then says
+//! so, and restoring it keeps the voices there are.
 //!
 //! Restoring happens in two steps. [`stage_restore`] unpacks an archive
 //! into a hidden folder in the data folder and checks it (manifest, format
@@ -59,6 +61,31 @@ pub struct Manifest {
     pub app_version: String,
     /// When the backup was made, in UTC, e.g. `2026-12-06T18:30:00Z`.
     pub created_at: String,
+    /// Whether the backup holds the speech voices; written only when it
+    /// does not, so backups with voices stay as before.
+    #[serde(default = "holds_voices", skip_serializing_if = "is_true")]
+    pub voices: bool,
+}
+
+fn holds_voices() -> bool {
+    true
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
+}
+
+/// What a backup holds besides the database, the profiles and the photos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Content {
+    /// The speech voices, which may be large.
+    pub voices: bool,
+}
+
+impl Default for Content {
+    fn default() -> Self {
+        Content { voices: true }
+    }
 }
 
 /// How much an archive to restore may hold: a guard against archives that
@@ -173,18 +200,58 @@ pub fn write_backup<W: Write + Seek>(
     created_at: &str,
     out: W,
 ) -> Result<W, BackupError> {
-    let scratch = tempfile::Builder::new()
-        .prefix(".backup-")
-        .tempdir_in(data_dir)?;
-    let db_copy = scratch.path().join(db::FILE_NAME);
-    db.copy_to(&db_copy).map_err(BackupError::Database)?;
+    let copy = DatabaseCopy::take(data_dir, db)?;
+    write_backup_of(
+        data_dir,
+        &copy,
+        Content::default(),
+        app_version,
+        created_at,
+        out,
+    )
+}
 
+/// A consistent copy of the database, taken for a backup, so the database
+/// itself is free again while the rest is packed. Removed when dropped.
+#[derive(Debug)]
+pub struct DatabaseCopy {
+    scratch: TempDir,
+}
+
+impl DatabaseCopy {
+    /// Copies the database `db` of the data folder `data_dir` into a hidden
+    /// folder there.
+    pub fn take(data_dir: &Path, db: &Database) -> Result<Self, BackupError> {
+        let scratch = tempfile::Builder::new()
+            .prefix(".backup-")
+            .tempdir_in(data_dir)?;
+        db.copy_to(&scratch.path().join(db::FILE_NAME))
+            .map_err(BackupError::Database)?;
+        Ok(DatabaseCopy { scratch })
+    }
+
+    fn path(&self) -> PathBuf {
+        self.scratch.path().join(db::FILE_NAME)
+    }
+}
+
+/// Writes a backup of the data folder `data_dir` with the database `copy`
+/// and what `content` asks for to `out`.
+pub fn write_backup_of<W: Write + Seek>(
+    data_dir: &Path,
+    copy: &DatabaseCopy,
+    content: Content,
+    app_version: &str,
+    created_at: &str,
+    out: W,
+) -> Result<W, BackupError> {
     let mut zip = ZipWriter::new(out);
     let manifest = Manifest {
         format: BACKUP_FORMAT.to_owned(),
         version: BACKUP_VERSION,
         app_version: app_version.to_owned(),
         created_at: created_at.to_owned(),
+        voices: content.voices,
     };
     zip.start_file(MANIFEST_FILE, options(MANIFEST_FILE, 0))?;
     zip.write_all(
@@ -192,8 +259,11 @@ pub fn write_backup<W: Write + Seek>(
             .expect("the manifest serializes")
             .as_bytes(),
     )?;
-    add_file(&mut zip, &db_copy, db::FILE_NAME)?;
+    add_file(&mut zip, &copy.path(), db::FILE_NAME)?;
     for folder in FOLDERS {
+        if folder == VOICES_FOLDER && !content.voices {
+            continue;
+        }
         add_folder(&mut zip, &data_dir.join(folder), folder)?;
     }
     Ok(zip.finish()?)
@@ -397,7 +467,7 @@ fn check_place(path: &Path, is_dir: bool, shown: &str) -> Result<(), BackupError
 impl StagedRestore {
     /// Replaces the database, the profiles, the photos and the voices in
     /// `data_dir` with those of the backup; what the backup lacks is
-    /// removed. Everything is moved in by renaming; if one step fails, the
+    /// removed, but the voices stay if the backup left them out. Everything is moved in by renaming; if one step fails, the
     /// steps before it are undone. The database must not be open.
     pub fn apply(self, data_dir: &Path) -> Result<(), BackupError> {
         self.apply_with(data_dir, |from, to| fs::rename(from, to))
@@ -412,7 +482,13 @@ impl StagedRestore {
             .prefix(".restore-old-")
             .tempdir_in(data_dir)?;
         let mut names: Vec<String> = vec![db::FILE_NAME.to_owned()];
-        names.extend(FOLDERS.iter().map(|folder| (*folder).to_owned()));
+        let voices = self.manifest.voices;
+        names.extend(
+            FOLDERS
+                .iter()
+                .filter(|folder| voices || **folder != VOICES_FOLDER)
+                .map(|folder| (*folder).to_owned()),
+        );
         names.extend(
             DB_SIDE_FILES
                 .iter()
@@ -572,8 +648,67 @@ mod tests {
                 version: 1,
                 app_version: "1.2.3".to_owned(),
                 created_at: "2026-12-06T18:30:00Z".to_owned(),
+                voices: true,
             }
         );
+    }
+
+    fn backup_without_voices(dir: &Path, db: &Database) -> Vec<u8> {
+        let copy = DatabaseCopy::take(dir, db).unwrap();
+        write_backup_of(
+            dir,
+            &copy,
+            Content { voices: false },
+            "1.2.3",
+            "2026-12-06T18:30:00Z",
+            Cursor::new(Vec::new()),
+        )
+        .unwrap()
+        .into_inner()
+    }
+
+    #[test]
+    fn a_backup_without_voices_leaves_them_out_and_says_so() {
+        let (folder, db) = data_folder("Anna");
+        let zip = backup_without_voices(folder.path(), &db);
+        let names = names(&zip);
+        assert!(!names.iter().any(|n| n.starts_with("voices")), "{names:?}");
+        assert!(names.contains(&"photos/1.png".to_owned()));
+        let manifest = read_manifest(&mut ZipArchive::new(Cursor::new(zip)).unwrap()).unwrap();
+        assert!(!manifest.voices);
+    }
+
+    #[test]
+    fn restoring_a_backup_without_voices_keeps_the_voices_there() {
+        let (source, db) = data_folder("Anna");
+        let zip = backup_without_voices(source.path(), &db);
+        let (target, target_db) = data_folder("Bert");
+        drop(target_db);
+        fs::write(target.path().join("voices/de/own.onnx"), b"own").unwrap();
+        stage(target.path(), &zip)
+            .unwrap()
+            .apply(target.path())
+            .unwrap();
+        assert_eq!(
+            fs::read(target.path().join("voices/de/own.onnx")).unwrap(),
+            b"own"
+        );
+        let db = Database::open(&target.path().join(db::FILE_NAME)).unwrap();
+        let drivers: Vec<_> = db
+            .drivers()
+            .unwrap()
+            .into_iter()
+            .map(|d| d.name.full())
+            .collect();
+        assert_eq!(drivers, ["Anna"]);
+    }
+
+    #[test]
+    fn a_backup_of_before_the_choice_of_voices_holds_them() {
+        let text = manifest_json(BACKUP_FORMAT, 1);
+        let zip = zip_of(&[("manifest.json", &text)]);
+        let manifest = read_manifest(&mut ZipArchive::new(Cursor::new(zip)).unwrap()).unwrap();
+        assert!(manifest.voices);
     }
 
     #[test]

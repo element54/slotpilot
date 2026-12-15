@@ -52,8 +52,8 @@ pub mod users;
 pub use api_tokens::{ApiToken, NewApiToken};
 pub use atomic_file::{AtomicFile, CommitError, write_atomic, write_atomic_new};
 pub use backup::{
-    BACKUP_FORMAT, BACKUP_VERSION, BACKUPS_FOLDER, BackupError, Limits, Manifest, StagedRestore,
-    stage_restore, write_backup,
+    BACKUP_FORMAT, BACKUP_VERSION, BACKUPS_FOLDER, BackupError, Content, DatabaseCopy, Limits,
+    Manifest, StagedRestore, stage_restore, write_backup, write_backup_of,
 };
 pub use cars::{Car, CarId, CarInput};
 pub use certificates::{CertificateDesign, CertificateTexts, MAX_CERTIFICATE_TEXT_CHARS};
