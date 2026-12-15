@@ -5180,7 +5180,11 @@ export interface components {
     Podium: {
       /** @description In classification order. */
       entries: components['schemas']['PodiumEntry'][];
-      /** @description `qualifying`: ranked by best lap, the first on pole. */
+      /**
+       * @description `qualifying`: ranked by best lap, the first on pole;
+       *     `consistency`: a consistency race, placed by the spread of the lap
+       *     times, so there is no gap to the winner.
+       */
       ranking: components['schemas']['PodiumRanking'];
       track_record: components['schemas']['RecordBeaten'] | null;
     };
@@ -5214,7 +5218,7 @@ export interface components {
       time_ms: number | null;
     };
     /** @enum {string} */
-    PodiumRanking: 'race' | 'qualifying';
+    PodiumRanking: 'race' | 'qualifying' | 'consistency';
     /** @description How practice runs, from the race profile. */
     Practice: {
       ranking: components['schemas']['PracticeRanking'];

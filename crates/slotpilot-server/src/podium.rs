@@ -1,7 +1,7 @@
 //! The winner screen's classification: a run's result as the race views
 //! show it once the run is over.
 
-use slotpilot_store::RaceResult;
+use slotpilot_store::{RaceResult, ResultRanking};
 
 use crate::protocol::{
     CarRef, DriverRef, PodiumDto, PodiumEntryDto, PodiumRanking, RecordBeatenDto, TeamRef,
@@ -76,6 +76,11 @@ pub fn podium(
             disqualified: entry.disqualified,
         })
         .collect();
+    // A consistency race places by the spread, so no gap applies.
+    let ranking = match (ranking, result.ranking) {
+        (PodiumRanking::Race, ResultRanking::Consistency) => PodiumRanking::Consistency,
+        (ranking, _) => ranking,
+    };
     PodiumDto {
         ranking,
         entries,
@@ -150,6 +155,22 @@ mod tests {
             standings_after: Vec::new(),
             ranking: Default::default(),
         }
+    }
+
+    #[test]
+    fn a_consistency_race_is_ranked_as_one() {
+        let known = || Known {
+            drivers: &[],
+            cars: &[],
+            teams: &[],
+        };
+        let mut race = result(vec![entry(1, Some(1), Some(7))]);
+        race.ranking = ResultRanking::Consistency;
+        let podium = podium(PodiumRanking::Race, &race, known(), None);
+        assert_eq!(podium.ranking, PodiumRanking::Consistency);
+        race.ranking = ResultRanking::Distance;
+        let podium = super::podium(PodiumRanking::Race, &race, known(), None);
+        assert_eq!(podium.ranking, PodiumRanking::Race);
     }
 
     #[test]

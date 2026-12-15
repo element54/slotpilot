@@ -6273,7 +6273,7 @@
           },
           "ranking": {
             "$ref": "#/components/schemas/PodiumRanking",
-            "description": "`qualifying`: ranked by best lap, the first on pole."
+            "description": "`qualifying`: ranked by best lap, the first on pole;\n`consistency`: a consistency race, placed by the spread of the lap\ntimes, so there is no gap to the winner."
           },
           "track_record": {
             "oneOf": [
@@ -6387,7 +6387,8 @@
       "PodiumRanking": {
         "enum": [
           "race",
-          "qualifying"
+          "qualifying",
+          "consistency"
         ],
         "type": "string"
       },

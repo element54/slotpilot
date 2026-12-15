@@ -541,7 +541,9 @@ pub struct Status {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = Podium)]
 pub struct PodiumDto {
-    /// `qualifying`: ranked by best lap, the first on pole.
+    /// `qualifying`: ranked by best lap, the first on pole;
+    /// `consistency`: a consistency race, placed by the spread of the lap
+    /// times, so there is no gap to the winner.
     pub ranking: PodiumRanking,
     /// In classification order.
     pub entries: Vec<PodiumEntryDto>,
@@ -555,6 +557,7 @@ pub struct PodiumDto {
 pub enum PodiumRanking {
     Race,
     Qualifying,
+    Consistency,
 }
 
 /// One driver of a classification; times in ms.
