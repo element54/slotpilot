@@ -1,7 +1,8 @@
 //! The JSON HTTP API for presets of race views under `/api/presets`.
-//! Race control and administrators list, create, change and delete them;
-//! `GET /api/presets/{slug}` is public, because a display opens a preset
-//! by link or QR code without a login. `ui/src/lib/api.ts` mirrors it.
+//! Race control and administrators create, change and delete them; listing
+//! them and `GET /api/presets/{slug}` are public, because displays open a
+//! preset by link or QR code and the view chooser lists them without a
+//! login (a preset holds only what a view shows, nothing secret). `ui/src/lib/api.ts` mirrors it.
 
 use std::sync::{Arc, Mutex};
 
@@ -150,20 +151,23 @@ async fn with_db<T: Send + 'static>(
 
 /// List presets
 ///
-/// Role: race control.
+/// For everyone: the view chooser lists them without a login, to open
+/// them or show their QR codes.
+///
+/// Role: none.
 #[utoipa::path(
     get,
     path = "/api/presets",
     tag = "presets",
     operation_id = "listPresets",
     extensions(("x-stability" = json!("stable"))),
-    responses((status = OK, description = "Every preset", body = Vec<PresetDto>), NeedsLogin)
+    responses((status = OK, description = "Every preset", body = Vec<PresetDto>))
 )]
 async fn presets(
     State(state): State<PresetState>,
     headers: HeaderMap,
 ) -> ApiResult<Json<Vec<PresetDto>>> {
-    with_db(&state, &headers, true, |db| {
+    with_db(&state, &headers, false, |db| {
         let presets = db.presets().map_err(internal)?;
         Ok(Json(presets.into_iter().map(PresetDto::from).collect()))
     })
@@ -397,10 +401,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn everyone_lists_the_presets() {
+        let f = fixture();
+        let (status, list) = f.call(Method::GET, "/api/presets", false, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(list, json!([]));
+        f.call(Method::POST, "/api/presets", true, Some(tv())).await;
+        let (status, list) = f.call(Method::GET, "/api/presets", false, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(list[0]["slug"], "tv");
+        assert_eq!(list[0]["name"], "TV");
+    }
+
+    #[tokio::test]
     async fn managing_presets_needs_a_login() {
         let f = fixture();
         for (method, path, body) in [
-            (Method::GET, "/api/presets", None),
             (Method::POST, "/api/presets", Some(tv())),
             (Method::PUT, "/api/presets/tv", Some(tv())),
             (Method::DELETE, "/api/presets/tv", None),

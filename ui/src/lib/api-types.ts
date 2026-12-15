@@ -1197,7 +1197,10 @@ export interface paths {
     };
     /**
      * List presets
-     * @description Role: race control.
+     * @description For everyone: the view chooser lists them without a login, to open
+     *     them or show their QR codes.
+     *
+     *     Role: none.
      */
     get: operations['listPresets'];
     put?: never;
@@ -10870,33 +10873,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Preset'][];
-        };
-      };
-      /** @description No valid login (`unauthorized`). */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'unauthorized';
-          };
-        };
-      };
-      /**
-       * @description The login's role may not do this, or the request came from a page of
-       *     another site (`forbidden`).
-       */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'] & {
-            /** @enum {string} */
-            error?: 'forbidden';
-          };
         };
       };
     };

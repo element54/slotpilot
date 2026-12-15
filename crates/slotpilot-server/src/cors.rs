@@ -51,6 +51,7 @@ const PUBLIC_READS: &[&str] = &[
     "/api/speech",
     "/api/speech/voices",
     "/api/qr",
+    "/api/presets",
     "/api/presets/{slug}",
 ];
 
