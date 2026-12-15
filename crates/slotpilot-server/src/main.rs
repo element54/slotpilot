@@ -28,6 +28,7 @@ mod about_api;
 mod api;
 mod app;
 mod auth;
+mod auto_backup;
 mod backup_api;
 mod browser;
 mod bytes;
@@ -456,6 +457,22 @@ async fn serve(
             interval.tick().await;
             let app = log_app.clone();
             let _ = tokio::task::spawn_blocking(move || app.expire_command_log()).await;
+        }
+    });
+
+    let backup_app = app.clone();
+    tokio::spawn(async move {
+        // The first time at once, so a backup missed while the computer was
+        // off is made at the start.
+        let mut interval = tokio::time::interval(auto_backup::CHECK_INTERVAL);
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            interval.tick().await;
+            let app = backup_app.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                auto_backup::check(&app, std::time::SystemTime::now())
+            })
+            .await;
         }
     });
 

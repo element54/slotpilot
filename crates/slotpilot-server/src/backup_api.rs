@@ -8,22 +8,32 @@
 //! of what was there is written to `backups/` in the data folder first.
 //! The restored database brings its own users and logins, so the browser
 //! may have to log in again afterwards.
+//!
+//! Automatic backups (see `auto_backup.rs`): `GET`/`PUT /api/backup/auto`
+//! give and set their settings with what they did and the backups there
+//! are, `POST /api/backup/auto/run` makes one at once, and
+//! `/api/backup/files/{name}` downloads (`GET`) or restores (`POST …/restore`)
+//! one of the service's own backup files: an automatic one in the folder
+//! set, or one made before a restore in `backups/` of the data folder.
 
 use std::fs::File;
 use std::io::{Seek, SeekFrom, Write};
-use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use axum::Json;
 use axum::body::Body;
-use axum::extract::State;
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use futures_util::StreamExt;
 use serde::Serialize;
-use slotpilot_core::LockExt;
-use slotpilot_store::{BackupError, DbError, Limits, Role, utc_timestamp};
+use slotpilot_store::{
+    AutoBackupSettings, BACKUPS_FOLDER, BackupDone, BackupError, BackupFailure, BackupFile,
+    BackupFileKind, BackupNotice, DbError, Limits, Role, SettingsProblem, backup_files,
+    utc_timestamp,
+};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -31,6 +41,7 @@ use utoipa_axum::routes;
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::app::{App, RestoreError};
 use crate::auth::Auth;
+use crate::auto_backup;
 use crate::openapi::NeedsLogin;
 
 /// The largest archive accepted for a restore: 2 GiB, room for many voices.
@@ -40,9 +51,6 @@ pub const MAX_UPLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 pub struct BackupState {
     pub auth: Auth,
     pub app: App,
-    /// Held while a backup is written or one is restored, so neither reads
-    /// the data folder while the other changes it.
-    pub busy: Arc<Mutex<()>>,
     /// How much a restored archive may hold.
     pub limits: Limits,
     pub max_upload_bytes: u64,
@@ -53,7 +61,6 @@ impl BackupState {
         BackupState {
             auth,
             app,
-            busy: Arc::default(),
             limits: Limits::default(),
             max_upload_bytes: MAX_UPLOAD_BYTES,
         }
@@ -71,6 +78,10 @@ pub(crate) fn routes() -> OpenApiRouter<BackupState> {
     OpenApiRouter::new()
         .routes(routes!(download))
         .routes(routes!(restore))
+        .routes(routes!(auto_overview, set_auto_settings))
+        .routes(routes!(run_auto))
+        .routes(routes!(download_file))
+        .routes(routes!(restore_file_named))
 }
 
 fn internal(error: impl std::fmt::Display) -> ApiError {
@@ -114,7 +125,7 @@ async fn admin<T: Send + 'static>(
 )]
 async fn download(State(state): State<BackupState>, headers: HeaderMap) -> ApiResult<Response> {
     let (file, length, name) = admin(&state, &headers, |state| {
-        let _busy = state.busy.lock_or_recover();
+        let _busy = state.app.backup_lock();
         let now = SystemTime::now();
         // Unnamed, so it goes away by itself once sent.
         let file = tempfile::tempfile_in(state.app.data_dir()).map_err(internal)?;
@@ -124,18 +135,7 @@ async fn download(State(state): State<BackupState>, headers: HeaderMap) -> ApiRe
         Ok((file, length, backup_name(now)))
     })
     .await?;
-    let stream = tokio_util::io::ReaderStream::new(tokio::fs::File::from_std(file));
-    let mut response = Body::from_stream(stream).into_response();
-    let headers = response.headers_mut();
-    headers.insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/zip"),
-    );
-    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
-    if let Ok(value) = HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")) {
-        headers.insert(header::CONTENT_DISPOSITION, value);
-    }
-    Ok(response)
+    Ok(zip_response(file, length, &name))
 }
 
 /// The file name of a backup made at `now`, e.g.
@@ -218,11 +218,290 @@ async fn restore(
         file.write_all(&chunk).map_err(internal)?;
     }
     admin(&state, &headers, move |state| {
-        let _busy = state.busy.lock_or_recover();
+        let _busy = state.app.backup_lock();
         restore_file(state, file)
     })
     .await
     .map(Json)
+}
+
+/// Automatic backups as the backup page shows them.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = AutoBackupOverview)]
+struct Overview {
+    settings: AutoBackupSettings,
+    /// The folder automatic backups go to, as the service sees it.
+    folder: String,
+    /// Whether that folder is there now.
+    folder_available: bool,
+    /// The last automatic backup that worked.
+    #[schema(required = true)]
+    last_success: Option<BackupDone>,
+    /// The last automatic backup that failed.
+    #[schema(required = true)]
+    last_failure: Option<BackupFailure>,
+    /// What race control is told, if anything.
+    #[schema(required = true)]
+    notice: Option<BackupNotice>,
+    /// The service's own backups, newest first: the automatic ones in the
+    /// folder, those made before a restore in the data folder.
+    files: Vec<BackupFile>,
+}
+
+fn overview(app: &App) -> Result<Overview, ApiError> {
+    let Some((settings, state)) = auto_backup::read(app) else {
+        return Err(ApiError::Code(ErrorCode::Internal));
+    };
+    let now = SystemTime::now();
+    let (folder, _) = auto_backup::folder(app.data_dir(), &settings);
+    let mut files = backup_files(&folder, BackupFileKind::Auto).unwrap_or_else(|error| {
+        tracing::warn!("cannot list the backups in {}: {error}", folder.display());
+        Vec::new()
+    });
+    let safety = app.data_dir().join(BACKUPS_FOLDER);
+    files.extend(backup_files(&safety, BackupFileKind::Safety).unwrap_or_default());
+    files.sort_by_key(|file| std::cmp::Reverse(file.modified_at.clone()));
+    Ok(Overview {
+        notice: slotpilot_store::auto_backup::notice(
+            &settings,
+            &state,
+            slotpilot_store::unix_seconds(now),
+        ),
+        folder: folder.to_string_lossy().into_owned(),
+        folder_available: folder.is_dir(),
+        settings,
+        last_success: state.last_success,
+        last_failure: state.last_failure,
+        files,
+    })
+}
+
+/// Automatic backups
+///
+/// Their settings, the folder they go to, the last that worked and the
+/// last that failed, and the service's own backup files.
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/backup/auto",
+    tag = "backup",
+    operation_id = "getAutoBackups",
+    extensions(("x-stability" = json!("experimental"))),
+    responses(
+        (status = OK, description = "Automatic backups", body = Overview),
+        NeedsLogin,
+    )
+)]
+async fn auto_overview(
+    State(state): State<BackupState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Overview>> {
+    admin(&state, &headers, |state| overview(&state.app))
+        .await
+        .map(Json)
+}
+
+/// Change the settings of automatic backups
+///
+/// When (off, daily or weekly at a local time; also after each race that
+/// ended), with or without the voices, into which folder (an absolute
+/// path, or `null` for `backups/` in the data folder) and how many are
+/// kept. Answers as `GET /api/backup/auto` does.
+///
+/// Role: administrator.
+#[utoipa::path(
+    put,
+    path = "/api/backup/auto",
+    tag = "backup",
+    operation_id = "setAutoBackupSettings",
+    extensions(("x-stability" = json!("experimental"))),
+    request_body = AutoBackupSettings,
+    responses(
+        (status = OK, description = "Automatic backups", body = Overview),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), or a time \
+                                              that is not `HH:MM`, fewer than 1 or more than \
+                                              1000 to keep, or a folder that is not an \
+                                              absolute path (`invalid_backup_settings`)"),
+        NeedsLogin,
+    )
+)]
+async fn set_auto_settings(
+    State(state): State<BackupState>,
+    headers: HeaderMap,
+    body: Result<Json<AutoBackupSettings>, JsonRejection>,
+) -> ApiResult<Json<Overview>> {
+    let Json(settings) = body?;
+    admin(&state, &headers, move |state| {
+        let settings = settings
+            .checked()
+            .map_err(|_: SettingsProblem| ApiError::Code(ErrorCode::InvalidBackupSettings))?;
+        state
+            .app
+            .roster()
+            .db()
+            .set_auto_backup_settings(&settings)
+            .map_err(internal)?;
+        auto_backup::refresh_notice(&state.app, SystemTime::now());
+        overview(&state.app)
+    })
+    .await
+    .map(Json)
+}
+
+/// Make an automatic backup now
+///
+/// As the settings say, whatever the schedule; not while a run is under
+/// way. Whether it worked shows in the answer, as `GET /api/backup/auto`
+/// gives it.
+///
+/// Role: administrator.
+#[utoipa::path(
+    post,
+    path = "/api/backup/auto/run",
+    tag = "backup",
+    operation_id = "runAutoBackup",
+    extensions(("x-stability" = json!("experimental"))),
+    responses(
+        (status = OK, description = "Automatic backups", body = Overview),
+        (status = CONFLICT, description = "A run is under way (`not_in_setup`)"),
+        NeedsLogin,
+    )
+)]
+async fn run_auto(
+    State(state): State<BackupState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Overview>> {
+    admin(&state, &headers, |state| {
+        let app = &state.app;
+        {
+            let _busy = app.backup_lock();
+            if app.is_live() {
+                return Err(ApiError::Code(ErrorCode::NotInSetup));
+            }
+            let Some((settings, _)) = auto_backup::read(app) else {
+                return Err(ApiError::Code(ErrorCode::Internal));
+            };
+            let _ = auto_backup::run(app, &settings, SystemTime::now());
+        }
+        auto_backup::refresh_notice(app, SystemTime::now());
+        overview(app)
+    })
+    .await
+    .map(Json)
+}
+
+/// Where the service's own backup file `name` is, if there is one.
+fn backup_file(app: &App, name: &str) -> Result<std::path::PathBuf, ApiError> {
+    let unknown = || ApiError::Code(ErrorCode::UnknownBackup);
+    let folder = match BackupFileKind::of(name).ok_or_else(unknown)? {
+        BackupFileKind::Auto => {
+            let (settings, _) = auto_backup::read(app).ok_or_else(unknown)?;
+            auto_backup::folder(app.data_dir(), &settings).0
+        }
+        BackupFileKind::Safety => app.data_dir().join(BACKUPS_FOLDER),
+    };
+    let path = folder.join(name);
+    if path.is_file() {
+        Ok(path)
+    } else {
+        Err(unknown())
+    }
+}
+
+/// Download a backup file of the service
+///
+/// An automatic backup, or one made before a restore, by its name as
+/// `GET /api/backup/auto` lists it.
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/backup/files/{name}",
+    tag = "backup",
+    operation_id = "downloadBackupFile",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("name" = String, Path, description = "The file's name")),
+    responses(
+        (status = OK, description = "The backup", content(("application/zip")),
+         headers(("Content-Disposition" = String, description = "The file name"))),
+        (status = NOT_FOUND, description = "No such backup file (`unknown_backup`)"),
+        NeedsLogin,
+    )
+)]
+async fn download_file(
+    State(state): State<BackupState>,
+    headers: HeaderMap,
+    Path(name): Path<String>,
+) -> ApiResult<Response> {
+    let (file, length, name) = admin(&state, &headers, move |state| {
+        let path = backup_file(&state.app, &name)?;
+        let file = File::open(&path).map_err(|_| ApiError::Code(ErrorCode::UnknownBackup))?;
+        let length = file.metadata().map_err(internal)?.len();
+        Ok((file, length, name))
+    })
+    .await?;
+    Ok(zip_response(file, length, &name))
+}
+
+/// Restore a backup file of the service
+///
+/// As `POST /api/backup/restore` does with an upload, from an automatic
+/// backup or one made before a restore, by its name as
+/// `GET /api/backup/auto` lists it; only in setup.
+///
+/// Role: administrator.
+#[utoipa::path(
+    post,
+    path = "/api/backup/files/{name}/restore",
+    tag = "backup",
+    operation_id = "restoreBackupFile",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("name" = String, Path, description = "The file's name")),
+    responses(
+        (status = OK, description = "Restored", body = Restored),
+        (status = BAD_REQUEST, description = "The file is no SlotPilot backup or a broken one \
+                                              (`invalid_backup`)"),
+        (status = NOT_FOUND, description = "No such backup file (`unknown_backup`)"),
+        (status = CONFLICT, description = "Not in setup (`not_in_setup`), or the backup was \
+                                           made by a newer SlotPilot (`backup_too_new`)"),
+        (status = PAYLOAD_TOO_LARGE, description = "Larger than the service accepts \
+                                                    (`backup_too_large`)"),
+        NeedsLogin,
+    )
+)]
+async fn restore_file_named(
+    State(state): State<BackupState>,
+    headers: HeaderMap,
+    Path(name): Path<String>,
+) -> ApiResult<Json<Restored>> {
+    admin(&state, &headers, move |state| {
+        if !state.app.waits_in_setup() {
+            return Err(ApiError::Code(ErrorCode::NotInSetup));
+        }
+        let _busy = state.app.backup_lock();
+        let path = backup_file(&state.app, &name)?;
+        let file = File::open(&path).map_err(|_| ApiError::Code(ErrorCode::UnknownBackup))?;
+        restore_file(state, file)
+    })
+    .await
+    .map(Json)
+}
+
+/// A ZIP file to download as `name`.
+fn zip_response(file: File, length: u64, name: &str) -> Response {
+    let stream = tokio_util::io::ReaderStream::new(tokio::fs::File::from_std(file));
+    let mut response = Body::from_stream(stream).into_response();
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/zip"),
+    );
+    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
+    if let Ok(value) = HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")) {
+        headers.insert(header::CONTENT_DISPOSITION, value);
+    }
+    response
 }
 
 fn restore_file(state: &BackupState, mut file: File) -> Result<Restored, ApiError> {
@@ -237,6 +516,7 @@ fn restore_file(state: &BackupState, mut file: File) -> Result<Restored, ApiErro
             RestoreError::NotInSetup => ApiError::Code(ErrorCode::NotInSetup),
             RestoreError::Backup(error) => backup_error(error),
         })?;
+    auto_backup::refresh_notice(app, SystemTime::now());
     tracing::info!(
         "restored a backup made {} by SlotPilot {}; the data before is in {}",
         manifest.created_at,
@@ -271,6 +551,7 @@ mod tests {
     use axum::Router;
     use std::io::Cursor;
     use std::net::{IpAddr, Ipv4Addr};
+    use std::sync::{Arc, Mutex};
 
     use axum::http::{Method, StatusCode};
     use serde_json::Value;
@@ -307,7 +588,6 @@ mod tests {
         let service = router(BackupState {
             auth,
             app: app.clone(),
-            busy: Arc::default(),
             limits,
             max_upload_bytes,
         })
@@ -520,5 +800,224 @@ mod tests {
         let reply = f.restore(zip).await;
         assert_eq!(reply.status, StatusCode::CONFLICT);
         assert_eq!(reply.json()["error"], "not_in_setup");
+    }
+
+    async fn auto(f: &Fixture) -> Value {
+        let reply = f
+            .call(Method::GET, "/api/backup/auto", Some(&f.admin), Vec::new())
+            .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        reply.json()
+    }
+
+    async fn set_auto(f: &Fixture, settings: Value) -> Reply {
+        let request =
+            test_support::request(Method::PUT, "/api/backup/auto", Some(f.admin.as_str()))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(settings.to_string()))
+                .unwrap();
+        let reply = test_support::send(&f.service, request).await;
+        Reply {
+            status: reply.status,
+            headers: reply.headers,
+            body: reply.bytes.to_vec(),
+        }
+    }
+
+    fn settings_json(target: Option<&str>) -> Value {
+        serde_json::json!({
+            "schedule": "weekly",
+            "weekday": "sunday",
+            "time": "22:30",
+            "after_race": true,
+            "voices": true,
+            "target": target,
+            "keep": 3,
+        })
+    }
+
+    #[tokio::test]
+    async fn automatic_backups_are_daily_at_three_into_the_data_folder_at_first() {
+        let f = fixture();
+        let json = auto(&f).await;
+        crate::openapi::assert_matches(
+            serde_json::json!({"$ref": "#/components/schemas/AutoBackupOverview"}),
+            &json,
+        );
+        assert_eq!(json["settings"]["schedule"], "daily");
+        assert_eq!(json["settings"]["time"], "03:00");
+        assert_eq!(json["settings"]["voices"], false);
+        assert_eq!(json["settings"]["keep"], 10);
+        assert_eq!(json["settings"]["target"], Value::Null);
+        let folder = f.folder.path().join("backups");
+        assert_eq!(json["folder"], folder.to_string_lossy().as_ref());
+        assert_eq!(json["folder_available"], false);
+        assert_eq!(json["last_success"], Value::Null);
+        assert_eq!(json["files"], serde_json::json!([]));
+    }
+
+    #[tokio::test]
+    async fn administrators_set_automatic_backups() {
+        let f = fixture();
+        let stick = f.folder.path().join("stick");
+        let target = stick.to_string_lossy().into_owned();
+        let reply = set_auto(&f, settings_json(Some(&target))).await;
+        assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.json());
+        let json = reply.json();
+        assert_eq!(json["settings"], settings_json(Some(&target)));
+        assert_eq!(json["folder"], target.as_str());
+        assert_eq!(auto(&f).await["settings"], settings_json(Some(&target)));
+        for wrong in [
+            serde_json::json!({"time": "3 Uhr"}),
+            serde_json::json!({"keep": 0}),
+            serde_json::json!({"target": "relative/folder"}),
+        ] {
+            let mut settings = settings_json(None);
+            settings
+                .as_object_mut()
+                .unwrap()
+                .extend(wrong.as_object().unwrap().clone());
+            let reply = set_auto(&f, settings).await;
+            assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+            assert_eq!(reply.json()["error"], "invalid_backup_settings");
+        }
+        let reply = f
+            .call(
+                Method::GET,
+                "/api/backup/auto",
+                Some(&f.race_control),
+                Vec::new(),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn a_backup_made_at_once_is_listed_downloaded_and_restored() {
+        let f = fixture();
+        f.add_driver("Anna");
+        let reply = f
+            .call(
+                Method::POST,
+                "/api/backup/auto/run",
+                Some(&f.admin),
+                Vec::new(),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let json = reply.json();
+        let name = json["last_success"]["file"].as_str().unwrap().to_owned();
+        assert!(name.starts_with("slotpilot-auto-"), "{name}");
+        assert_eq!(json["folder_available"], true);
+        assert_eq!(json["files"][0]["name"], name.as_str());
+        assert_eq!(json["files"][0]["kind"], "auto");
+
+        let reply = f
+            .call(
+                Method::GET,
+                &format!("/api/backup/files/{name}"),
+                Some(&f.admin),
+                Vec::new(),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert!(reply.body.starts_with(b"PK"));
+        let disposition = reply.headers[header::CONTENT_DISPOSITION].to_str().unwrap();
+        assert!(disposition.contains(&name));
+
+        f.add_driver("Bert");
+        let reply = f
+            .call(
+                Method::POST,
+                &format!("/api/backup/files/{name}/restore"),
+                Some(&f.admin),
+                Vec::new(),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.json());
+        assert_eq!(f.drivers(), ["Anna"]);
+        // The backup made before the restore is listed too.
+        let files = auto(&f).await["files"].clone();
+        let kinds: Vec<&str> = files
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|file| file["kind"].as_str().unwrap())
+            .collect();
+        assert!(kinds.contains(&"safety"), "{kinds:?}");
+    }
+
+    #[tokio::test]
+    async fn only_the_services_own_backup_files_are_given() {
+        let f = fixture();
+        std::fs::write(f.folder.path().join("slotpilot.db.copy"), b"x").unwrap();
+        for name in [
+            "slotpilot-auto-20261214T030000Z.zip",
+            "notes.txt",
+            "..%2Fslotpilot.db",
+            "slotpilot-backup-20261214T030000Z.zip",
+        ] {
+            let reply = f
+                .call(
+                    Method::GET,
+                    &format!("/api/backup/files/{name}"),
+                    Some(&f.admin),
+                    Vec::new(),
+                )
+                .await;
+            assert_eq!(reply.status, StatusCode::NOT_FOUND, "{name}");
+            assert_eq!(reply.json()["error"], "unknown_backup");
+        }
+        let reply = f
+            .call(
+                Method::GET,
+                "/api/backup/files/slotpilot-auto-20261214T030000Z.zip",
+                Some(&f.race_control),
+                Vec::new(),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn no_backup_is_made_at_once_while_a_run_is_under_way() {
+        let f = fixture();
+        f.app
+            .handle(r#"{"type":"start"}"#, Some(Role::RaceControl))
+            .unwrap();
+        let reply = f
+            .call(
+                Method::POST,
+                "/api/backup/auto/run",
+                Some(&f.admin),
+                Vec::new(),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::CONFLICT);
+        assert_eq!(reply.json()["error"], "not_in_setup");
+    }
+
+    #[tokio::test]
+    async fn a_failed_backup_is_shown_with_why() {
+        let f = fixture();
+        let stick = f.folder.path().join("stick");
+        let reply = set_auto(&f, settings_json(Some(&stick.to_string_lossy()))).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let reply = f
+            .call(
+                Method::POST,
+                "/api/backup/auto/run",
+                Some(&f.admin),
+                Vec::new(),
+            )
+            .await;
+        let json = reply.json();
+        assert_eq!(json["last_failure"]["kind"], "target_missing");
+        assert_eq!(json["notice"], "failed");
+        assert_eq!(json["folder_available"], false);
+        crate::openapi::assert_matches(
+            serde_json::json!({"$ref": "#/components/schemas/AutoBackupOverview"}),
+            &json,
+        );
     }
 }

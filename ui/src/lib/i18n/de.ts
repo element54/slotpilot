@@ -1820,6 +1820,9 @@ const de = {
   'api_error.invalid_backup': 'Diese Datei ist keine brauchbare SlotPilot-Sicherung.',
   'api_error.backup_too_new': 'Diese Sicherung stammt von einem neueren SlotPilot.',
   'api_error.backup_too_large': 'Die Sicherung ist größer, als der Dienst annimmt.',
+  'api_error.invalid_backup_settings':
+    'Diese Einstellungen gehen nicht: Uhrzeit als HH:MM, 1 bis 1000 Sicherungen aufheben, der Ordner als vollständiger Pfad.',
+  'api_error.unknown_backup': 'Diese Sicherungsdatei gibt es nicht (mehr).',
   'api_error.invalid_roster': 'Die Datei mit Fahrern oder Fahrzeugen ist ungültig.',
   'api_error.profile_exists': 'Ein Profil mit dieser Kennung gibt es schon.',
   'api_error.unknown_entry': 'Diesen Eintrag gibt es im Ergebnis nicht.',

@@ -434,6 +434,12 @@ error_codes! {
     BackupTooNew = CONFLICT,
     /// The backup is larger than the service accepts.
     BackupTooLarge = PAYLOAD_TOO_LARGE,
+    /// The settings of automatic backups are not usable: a time that is
+    /// not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder
+    /// that is not an absolute path.
+    InvalidBackupSettings = BAD_REQUEST,
+    /// No backup file of the service has this name.
+    UnknownBackup = NOT_FOUND,
     /// The file is not a roster file of drivers and cars, or a broken one.
     InvalidRoster = BAD_REQUEST,
     /// A profile with this id exists already.

@@ -787,6 +787,121 @@
         ],
         "type": "object"
       },
+      "AutoBackupOverview": {
+        "description": "Automatic backups as the backup page shows them.",
+        "properties": {
+          "files": {
+            "description": "The service's own backups, newest first: the automatic ones in the\nfolder, those made before a restore in the data folder.",
+            "items": {
+              "$ref": "#/components/schemas/BackupFile"
+            },
+            "type": "array"
+          },
+          "folder": {
+            "description": "The folder automatic backups go to, as the service sees it.",
+            "type": "string"
+          },
+          "folder_available": {
+            "description": "Whether that folder is there now.",
+            "type": "boolean"
+          },
+          "last_failure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BackupFailure",
+                "description": "The last automatic backup that failed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_success": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BackupDone",
+                "description": "The last automatic backup that worked."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notice": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BackupNotice",
+                "description": "What race control is told, if anything."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "settings": {
+            "$ref": "#/components/schemas/AutoBackupSettings"
+          }
+        },
+        "required": [
+          "settings",
+          "folder",
+          "folder_available",
+          "last_success",
+          "last_failure",
+          "notice",
+          "files"
+        ],
+        "type": "object"
+      },
+      "AutoBackupSettings": {
+        "additionalProperties": false,
+        "description": "When and where the service backs up by itself, as administrators set\nit.",
+        "properties": {
+          "after_race": {
+            "description": "Also back up after each race that ended (a race, a mini race, a\nrace in heats as a whole).",
+            "type": "boolean"
+          },
+          "keep": {
+            "description": "How many automatic backups are kept, 1 to 1000; older ones are\ndeleted.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/BackupSchedule",
+            "description": "Off, daily or weekly. Daily by default."
+          },
+          "target": {
+            "description": "The folder the backups go to, as an absolute path, e.g. a USB stick\nor a network drive the system has mounted; `null` for `backups/`\nin the data folder.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "time": {
+            "description": "The time of day, local, as `HH:MM`; `03:00` by default.",
+            "type": "string"
+          },
+          "voices": {
+            "description": "Whether the backups hold the speech voices, which may be large.",
+            "type": "boolean"
+          },
+          "weekday": {
+            "$ref": "#/components/schemas/Weekday",
+            "description": "The day of a weekly backup."
+          }
+        },
+        "required": [
+          "schedule",
+          "weekday",
+          "time",
+          "after_race",
+          "voices",
+          "target",
+          "keep"
+        ],
+        "type": "object"
+      },
       "AutomaticDisplayAddress": {
         "description": "The address the service works out by itself right now.",
         "properties": {
@@ -806,6 +921,100 @@
           "address"
         ],
         "type": "object"
+      },
+      "BackupDone": {
+        "description": "A backup that worked.",
+        "properties": {
+          "at": {
+            "description": "When, in Unix seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "file": {
+            "description": "The file's name in its folder.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "file"
+        ],
+        "type": "object"
+      },
+      "BackupFailure": {
+        "description": "A backup that failed.",
+        "properties": {
+          "at": {
+            "description": "When, in Unix seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "detail": {
+            "description": "What the system said.",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BackupFailureKind"
+          }
+        },
+        "required": [
+          "at",
+          "kind",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "BackupFailureKind": {
+        "description": "Why an automatic backup failed.",
+        "enum": [
+          "target_missing",
+          "write_failed"
+        ],
+        "type": "string"
+      },
+      "BackupFile": {
+        "description": "A backup file of the service in a folder.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/BackupFileKind"
+          },
+          "modified_at": {
+            "description": "When the file was last written, in UTC, e.g. `2026-12-15T03:00:04Z`.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The file's name, which says when it was made, in UTC.",
+            "type": "string"
+          },
+          "size_bytes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "size_bytes",
+          "modified_at"
+        ],
+        "type": "object"
+      },
+      "BackupFileKind": {
+        "description": "What kind of backup a file is, by its name.",
+        "enum": [
+          "auto",
+          "safety"
+        ],
+        "type": "string"
+      },
+      "BackupNotice": {
+        "description": "What race control is told about automatic backups.",
+        "enum": [
+          "failed",
+          "outdated"
+        ],
+        "type": "string"
       },
       "BackupRestored": {
         "description": "What a restore reports.",
@@ -828,6 +1037,15 @@
           "app_version"
         ],
         "type": "object"
+      },
+      "BackupSchedule": {
+        "description": "How often a backup is planned.",
+        "enum": [
+          "off",
+          "daily",
+          "weekly"
+        ],
+        "type": "string"
       },
       "BleDevice": {
         "description": "A device nearby that offers the OSRP service, as the search found it\nwithout connecting to it.",
@@ -3592,7 +3810,7 @@
         "type": "object"
       },
       "ErrorCode": {
-        "description": "Why a request was refused. Each code comes with one HTTP status:\n\n- `bad_request` (400): The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.\n- `unauthorized` (401): No valid login.\n- `forbidden` (403): The role may not do this, or the request comes from another site.\n- `setup_done` (409): The first administrator exists already.\n- `wrong_credentials` (401): Wrong user name or password.\n- `too_many_attempts` (429): Too many failed logins; `retry_after_s` says when to try again.\n- `invalid_name` (400): The name of a user or API token must not be empty, longer than 40 characters or hold control characters.\n- `password_too_short` (400): The password is shorter than allowed.\n- `password_too_long` (400): The password is longer than allowed.\n- `name_taken` (409): A user of this name exists already.\n- `unknown_user` (404): No user with that id.\n- `last_admin` (409): The last administrator cannot be deleted or demoted.\n- `own_account` (409): Administrators cannot delete their own account.\n- `invalid_lifetime` (400): A login must last from 1 hour to 30 days, in whole hours.\n- `login_only` (403): Only a user's login may do this, not an API token.\n- `invalid_expiry` (400): An API token expires after 1 to 3650 days, or never.\n- `unknown_token` (404): No API token with that id.\n- `invalid_origin` (400): A web address must be `http://` or `https://`, a host and maybe a port, nothing else; at most 32.\n- `invalid_display_address` (400): An address for displays must be `http://` or `https://`, a host and maybe a port, nothing else.\n- `unknown_driver` (404): No driver with that id.\n- `unknown_car` (404): No car with that id.\n- `unknown_team` (404): No team with that id.\n- `driver_twice` (400): A driver is listed twice in a team or on a lane.\n- `empty_name` (400): A name must not be empty.\n- `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.\n- `invalid_scale` (400): A car's scale is 1:1 to 1:1000.\n- `unsupported_photo` (415): Photos must be JPEG, PNG, WebP or SVG.\n- `invalid_svg` (415): An SVG image the service cannot read as SVG or make safe: not well-formed XML, no `svg` drawing, or a document type that declares entities.\n- `photo_too_large` (413): The photo is larger than the service accepts.\n- `unknown_profile` (404): No track or race profile with that id.\n- `invalid_profile` (400): The profile breaks a rule of its file format.\n- `profile_in_use` (409): The chosen profile cannot be deleted.\n- `last_profile` (409): The last track or race profile cannot be deleted.\n- `name_too_long` (400): A name is longer than allowed.\n- `unknown_preset` (404): No view preset with that slug.\n- `unknown_voice` (404): A voice that cannot speak the language it was chosen for.\n- `unknown_result` (404): No saved result with that id.\n- `no_run` (404): Nothing runs: no live result.\n- `text_too_long` (400): The text to speak is longer than the service accepts.\n- `speech_unavailable` (503): No speech engine is installed.\n- `speech_busy` (503): Too many announcements wait to be spoken; try again later.\n- `not_in_setup` (409): Only in setup, not while a run is under way or offered for recovery.\n- `not_connected` (409): The track controller is not connected.\n- `not_allowed` (409): The command does not fit the state of the race now.\n- `no_profiles` (409): The profile folder has no usable track or race profile.\n- `no_entrants` (409): A race in heats needs at least one driver.\n- `not_simulated` (409): The simulator is not the track's controller.\n- `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.\n- `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.\n- `websocket_only` (400): The command is taken over the WebSocket only.\n- `unknown_lane` (404): The track has no such lane.\n- `no_relay` (409): The lane has no relay in the track profile.\n- `test_running` (409): A connector test runs already.\n- `test_not_running` (409): No connector test runs.\n- `unsupported` (409): The controller, or the connector under test, cannot do this.\n- `unknown_setting` (404): The OSRP device has no setting with that key.\n- `invalid_setting_value` (400): A value the device's setting does not take.\n- `invalid_device_name` (400): A name the OSRP device would not take: longer than 32 bytes, or with a quote, a backslash or a control character.\n- `serial_only` (409): Only over a serial link (USB): a firmware update.\n- `device_refused` (502): The device refused or did not answer.\n- `update_running` (409): A firmware update, or the upload of an image, runs already.\n- `old_firmware` (409): The OSRP device runs a firmware of an older OSRP, which SlotPilot no longer speaks: update it over USB with the firmware's own tool.\n- `foreign_configuration` (409): The OSRP device holds a configuration that is not SlotPilot's, e.g. of another program: it is left as it is.\n- `profile_device` (409): The OSRP device found is the one the chosen track profile uses: manage it as that one, never through a session of its own.\n- `no_osrp_device` (409): No OSRP device answers on the serial port opened: something else is plugged in there, or nothing that speaks OSRP yet.\n- `wrong_board` (409): The firmware image is made for another board.\n- `old_osrp_image` (409): The firmware image is one of an older OSRP, which SlotPilot no longer speaks.\n- `firmware_on_trial` (409): The OSRP device still runs the firmware of its last update on trial: it takes another only once it kept that one (or restarted).\n- `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.\n- `image_too_large` (413): The firmware image is larger than the service or the device takes.\n- `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.\n- `backup_too_new` (409): The backup was made by a newer SlotPilot.\n- `backup_too_large` (413): The backup is larger than the service accepts.\n- `invalid_roster` (400): The file is not a roster file of drivers and cars, or a broken one.\n- `profile_exists` (409): A profile with this id exists already.\n- `unknown_entry` (404): The result has no such entry to penalise.\n- `unknown_penalty` (404): The result has no such penalty.\n- `penalty_revoked` (409): The penalty was already taken back.\n- `penalty_not_allowed` (409): This kind of penalty does not exist in this kind of result.\n- `unknown_correction` (404): The result has no such correction.\n- `correction_not_allowed` (409): This kind of result takes no corrections: practice and the overall result of a race in heats.\n- `no_such_lap` (409): The entry has no such lap to correct.\n- `invalid_lap_time` (409): The lap time must be above 0 and end before the next lap does.\n- `invalid_laps` (409): Laps to add or take off must not be 0 nor leave fewer than none.\n- `not_latest_correction` (409): Only the latest correction of an entry still in force can be taken back.\n- `run_under_way` (409): The result belongs to the run under way; race control changes it.\n- `catalog_unavailable` (502): The Piper voice catalogue on the internet cannot be read.\n- `voice_exists` (409): A voice of this name is installed already.\n- `download_running` (409): A voice download runs already.\n- `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).\n- `voice_too_large` (413): The voice is larger than the service accepts.\n- `shutting_down` (409): The service stops or restarts already.\n- `too_large` (413): The request body is larger than the service accepts.\n- `not_found` (404): No such endpoint.\n- `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.\n- `internal` (500): Something went wrong in the service; its log says what.",
+        "description": "Why a request was refused. Each code comes with one HTTP status:\n\n- `bad_request` (400): The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.\n- `unauthorized` (401): No valid login.\n- `forbidden` (403): The role may not do this, or the request comes from another site.\n- `setup_done` (409): The first administrator exists already.\n- `wrong_credentials` (401): Wrong user name or password.\n- `too_many_attempts` (429): Too many failed logins; `retry_after_s` says when to try again.\n- `invalid_name` (400): The name of a user or API token must not be empty, longer than 40 characters or hold control characters.\n- `password_too_short` (400): The password is shorter than allowed.\n- `password_too_long` (400): The password is longer than allowed.\n- `name_taken` (409): A user of this name exists already.\n- `unknown_user` (404): No user with that id.\n- `last_admin` (409): The last administrator cannot be deleted or demoted.\n- `own_account` (409): Administrators cannot delete their own account.\n- `invalid_lifetime` (400): A login must last from 1 hour to 30 days, in whole hours.\n- `login_only` (403): Only a user's login may do this, not an API token.\n- `invalid_expiry` (400): An API token expires after 1 to 3650 days, or never.\n- `unknown_token` (404): No API token with that id.\n- `invalid_origin` (400): A web address must be `http://` or `https://`, a host and maybe a port, nothing else; at most 32.\n- `invalid_display_address` (400): An address for displays must be `http://` or `https://`, a host and maybe a port, nothing else.\n- `unknown_driver` (404): No driver with that id.\n- `unknown_car` (404): No car with that id.\n- `unknown_team` (404): No team with that id.\n- `driver_twice` (400): A driver is listed twice in a team or on a lane.\n- `empty_name` (400): A name must not be empty.\n- `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.\n- `invalid_scale` (400): A car's scale is 1:1 to 1:1000.\n- `unsupported_photo` (415): Photos must be JPEG, PNG, WebP or SVG.\n- `invalid_svg` (415): An SVG image the service cannot read as SVG or make safe: not well-formed XML, no `svg` drawing, or a document type that declares entities.\n- `photo_too_large` (413): The photo is larger than the service accepts.\n- `unknown_profile` (404): No track or race profile with that id.\n- `invalid_profile` (400): The profile breaks a rule of its file format.\n- `profile_in_use` (409): The chosen profile cannot be deleted.\n- `last_profile` (409): The last track or race profile cannot be deleted.\n- `name_too_long` (400): A name is longer than allowed.\n- `unknown_preset` (404): No view preset with that slug.\n- `unknown_voice` (404): A voice that cannot speak the language it was chosen for.\n- `unknown_result` (404): No saved result with that id.\n- `no_run` (404): Nothing runs: no live result.\n- `text_too_long` (400): The text to speak is longer than the service accepts.\n- `speech_unavailable` (503): No speech engine is installed.\n- `speech_busy` (503): Too many announcements wait to be spoken; try again later.\n- `not_in_setup` (409): Only in setup, not while a run is under way or offered for recovery.\n- `not_connected` (409): The track controller is not connected.\n- `not_allowed` (409): The command does not fit the state of the race now.\n- `no_profiles` (409): The profile folder has no usable track or race profile.\n- `no_entrants` (409): A race in heats needs at least one driver.\n- `not_simulated` (409): The simulator is not the track's controller.\n- `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.\n- `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.\n- `websocket_only` (400): The command is taken over the WebSocket only.\n- `unknown_lane` (404): The track has no such lane.\n- `no_relay` (409): The lane has no relay in the track profile.\n- `test_running` (409): A connector test runs already.\n- `test_not_running` (409): No connector test runs.\n- `unsupported` (409): The controller, or the connector under test, cannot do this.\n- `unknown_setting` (404): The OSRP device has no setting with that key.\n- `invalid_setting_value` (400): A value the device's setting does not take.\n- `invalid_device_name` (400): A name the OSRP device would not take: longer than 32 bytes, or with a quote, a backslash or a control character.\n- `serial_only` (409): Only over a serial link (USB): a firmware update.\n- `device_refused` (502): The device refused or did not answer.\n- `update_running` (409): A firmware update, or the upload of an image, runs already.\n- `old_firmware` (409): The OSRP device runs a firmware of an older OSRP, which SlotPilot no longer speaks: update it over USB with the firmware's own tool.\n- `foreign_configuration` (409): The OSRP device holds a configuration that is not SlotPilot's, e.g. of another program: it is left as it is.\n- `profile_device` (409): The OSRP device found is the one the chosen track profile uses: manage it as that one, never through a session of its own.\n- `no_osrp_device` (409): No OSRP device answers on the serial port opened: something else is plugged in there, or nothing that speaks OSRP yet.\n- `wrong_board` (409): The firmware image is made for another board.\n- `old_osrp_image` (409): The firmware image is one of an older OSRP, which SlotPilot no longer speaks.\n- `firmware_on_trial` (409): The OSRP device still runs the firmware of its last update on trial: it takes another only once it kept that one (or restarted).\n- `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.\n- `image_too_large` (413): The firmware image is larger than the service or the device takes.\n- `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.\n- `backup_too_new` (409): The backup was made by a newer SlotPilot.\n- `backup_too_large` (413): The backup is larger than the service accepts.\n- `invalid_backup_settings` (400): The settings of automatic backups are not usable: a time that is not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path.\n- `unknown_backup` (404): No backup file of the service has this name.\n- `invalid_roster` (400): The file is not a roster file of drivers and cars, or a broken one.\n- `profile_exists` (409): A profile with this id exists already.\n- `unknown_entry` (404): The result has no such entry to penalise.\n- `unknown_penalty` (404): The result has no such penalty.\n- `penalty_revoked` (409): The penalty was already taken back.\n- `penalty_not_allowed` (409): This kind of penalty does not exist in this kind of result.\n- `unknown_correction` (404): The result has no such correction.\n- `correction_not_allowed` (409): This kind of result takes no corrections: practice and the overall result of a race in heats.\n- `no_such_lap` (409): The entry has no such lap to correct.\n- `invalid_lap_time` (409): The lap time must be above 0 and end before the next lap does.\n- `invalid_laps` (409): Laps to add or take off must not be 0 nor leave fewer than none.\n- `not_latest_correction` (409): Only the latest correction of an entry still in force can be taken back.\n- `run_under_way` (409): The result belongs to the run under way; race control changes it.\n- `catalog_unavailable` (502): The Piper voice catalogue on the internet cannot be read.\n- `voice_exists` (409): A voice of this name is installed already.\n- `download_running` (409): A voice download runs already.\n- `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).\n- `voice_too_large` (413): The voice is larger than the service accepts.\n- `shutting_down` (409): The service stops or restarts already.\n- `too_large` (413): The request body is larger than the service accepts.\n- `not_found` (404): No such endpoint.\n- `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.\n- `internal` (500): Something went wrong in the service; its log says what.",
         "enum": [
           "bad_request",
           "unauthorized",
@@ -3667,6 +3885,8 @@
           "invalid_backup",
           "backup_too_new",
           "backup_too_large",
+          "invalid_backup_settings",
+          "unknown_backup",
           "invalid_roster",
           "profile_exists",
           "unknown_entry",
@@ -9724,6 +9944,17 @@
       "Status": {
         "description": "What changes rarely, as the message `status`: sent to every client on\nconnecting, whenever something in it changes, and again to a client\nthat missed messages.",
         "properties": {
+          "backup": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BackupNotice",
+                "description": "Whether race control should hear of the automatic backups: the\nlast one failed, or the last that worked is over a week old."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "devices": {
             "description": "The devices of the chosen track profile, in its order, and how the\nconnection to each stands.",
             "items": {
@@ -9760,6 +9991,7 @@
           }
         },
         "required": [
+          "backup",
           "speech",
           "devices",
           "recovery",
@@ -11607,6 +11839,18 @@
         ],
         "type": "object"
       },
+      "Weekday": {
+        "enum": [
+          "monday",
+          "tuesday",
+          "wednesday",
+          "thursday",
+          "friday",
+          "saturday",
+          "sunday"
+        ],
+        "type": "string"
+      },
       "WsErrorCode": {
         "description": "Why a command over the WebSocket was refused, as the message `error`\nsays; `POST /api/commands` answers the HTTP error code of the same name\ninstead (`bad_message` there is `bad_request`).",
         "enum": [
@@ -11781,6 +12025,622 @@
           }
         ],
         "summary": "Download a backup",
+        "tags": [
+          "backup"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/backup/auto": {
+      "get": {
+        "description": "Their settings, the folder they go to, the last that worked and the\nlast that failed, and the service's own backup files.\n\nRole: administrator.",
+        "operationId": "getAutoBackups",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutoBackupOverview"
+                }
+              }
+            },
+            "description": "Automatic backups"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Automatic backups",
+        "tags": [
+          "backup"
+        ],
+        "x-stability": "experimental"
+      },
+      "put": {
+        "description": "When (off, daily or weekly at a local time; also after each race that\nended), with or without the voices, into which folder (an absolute\npath, or `null` for `backups/` in the data folder) and how many are\nkept. Answers as `GET /api/backup/auto` does.\n\nRole: administrator.",
+        "operationId": "setAutoBackupSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutoBackupSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutoBackupOverview"
+                }
+              }
+            },
+            "description": "Automatic backups"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request",
+                            "invalid_backup_settings"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`), or a time that is not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path (`invalid_backup_settings`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Change the settings of automatic backups",
+        "tags": [
+          "backup"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/backup/auto/run": {
+      "post": {
+        "description": "As the settings say, whatever the schedule; not while a run is under\nway. Whether it worked shows in the answer, as `GET /api/backup/auto`\ngives it.\n\nRole: administrator.",
+        "operationId": "runAutoBackup",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutoBackupOverview"
+                }
+              }
+            },
+            "description": "Automatic backups"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "not_in_setup"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "A run is under way (`not_in_setup`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Make an automatic backup now",
+        "tags": [
+          "backup"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/backup/files/{name}": {
+      "get": {
+        "description": "An automatic backup, or one made before a restore, by its name as\n`GET /api/backup/auto` lists it.\n\nRole: administrator.",
+        "operationId": "downloadBackupFile",
+        "parameters": [
+          {
+            "description": "The file's name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {}
+            },
+            "description": "The backup",
+            "headers": {
+              "Content-Disposition": {
+                "description": "The file name",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_backup"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such backup file (`unknown_backup`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Download a backup file of the service",
+        "tags": [
+          "backup"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/backup/files/{name}/restore": {
+      "post": {
+        "description": "As `POST /api/backup/restore` does with an upload, from an automatic\nbackup or one made before a restore, by its name as\n`GET /api/backup/auto` lists it; only in setup.\n\nRole: administrator.",
+        "operationId": "restoreBackupFile",
+        "parameters": [
+          {
+            "description": "The file's name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupRestored"
+                }
+              }
+            },
+            "description": "Restored"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "invalid_backup"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The file is no SlotPilot backup or a broken one (`invalid_backup`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_backup"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such backup file (`unknown_backup`)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "not_in_setup",
+                            "backup_too_new"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not in setup (`not_in_setup`), or the backup was made by a newer SlotPilot (`backup_too_new`)"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "backup_too_large"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Larger than the service accepts (`backup_too_large`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Restore a backup file of the service",
         "tags": [
           "backup"
         ],

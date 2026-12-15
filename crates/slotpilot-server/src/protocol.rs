@@ -506,6 +506,10 @@ pub struct Snapshot {
 /// that missed messages.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct Status {
+    /// Whether race control should hear of the automatic backups: the
+    /// last one failed, or the last that worked is over a week old.
+    #[schema(required = true)]
+    pub backup: Option<slotpilot_store::BackupNotice>,
     /// What the displays speak, as administrators set it.
     pub speech: SpeechDto,
     /// The devices of the chosen track profile, in its order, and how the
@@ -1806,6 +1810,7 @@ mod tests {
     #[test]
     fn writes_the_status() {
         let status = Status {
+            backup: Some(slotpilot_store::BackupNotice::Failed),
             devices: vec![
                 DeviceDto {
                     id: DeviceId::new("due").unwrap(),
@@ -1887,6 +1892,7 @@ mod tests {
             value,
             json!({
                 "type": "status",
+                "backup": "failed",
                 "devices": [
                     {
                         "id": "due",

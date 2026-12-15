@@ -15,9 +15,10 @@ use slotpilot_cc_adalight::Lamp;
 use slotpilot_cc_sim::{SIMULATOR_LANES, SimError, Simulator};
 use slotpilot_core::LockExt;
 use slotpilot_store::{
-    AtomicFile, BACKUPS_FOLDER, BackupError, CarId, CommandAction, CommandGiver, Database,
-    DevicePin, DriverId, Invalid, LaneAssignment, LoggedCommand, OnFailure, ProfileDir, Profiles,
-    RecordError, Role, SpeechSettings, StagedRestore, TeamId, db, utc_timestamp,
+    AtomicFile, BACKUPS_FOLDER, BackupError, BackupNotice, CarId, CommandAction, CommandGiver,
+    Content, Database, DatabaseCopy, DevicePin, DriverId, Invalid, LaneAssignment, LoggedCommand,
+    OnFailure, ProfileDir, Profiles, RecordError, ResultKind, Role, SpeechSettings, StagedRestore,
+    TeamId, db, utc_timestamp,
 };
 use tokio::sync::broadcast::{self, error::RecvError};
 
@@ -76,6 +77,13 @@ pub struct App {
     /// The status last sent to every browser, as JSON; sent again only
     /// when it changes.
     status_sent: Arc<Mutex<Option<String>>>,
+    /// Held while a backup is written or one is restored, so neither reads
+    /// the data folder while the other changes it.
+    backup_busy: Arc<Mutex<()>>,
+    /// A race ended since the last automatic backup that worked.
+    race_ended: Arc<AtomicBool>,
+    /// What race control is told about automatic backups.
+    backup_notice: Arc<Mutex<Option<BackupNotice>>>,
 }
 
 /// Who sends a command: what their login lets them do, and the name the
@@ -411,6 +419,9 @@ impl App {
             power_test: Arc::default(),
             speech: Arc::default(),
             status_sent: Arc::default(),
+            backup_busy: Arc::default(),
+            race_ended: Arc::default(),
+            backup_notice: Arc::default(),
         };
         app.read_track_logos(&mut app.session());
         app.load_speech_settings();
@@ -625,10 +636,53 @@ impl App {
         self.profile_dir.root()
     }
 
-    /// Writes a backup of the data folder to `out`, made at `now`.
+    /// Writes a backup of the data folder with everything to `out`, made
+    /// at `now`. Call it holding [`backup_lock`](Self::backup_lock).
     pub fn write_backup<W: Write + Seek>(&self, out: W, now: SystemTime) -> Result<W, BackupError> {
+        let copy = self.copy_database()?;
+        slotpilot_store::write_backup_of(
+            self.data_dir(),
+            &copy,
+            Content::default(),
+            env!("CARGO_PKG_VERSION"),
+            &utc_timestamp(now),
+            out,
+        )
+    }
+
+    /// A consistent copy of the database for a backup; the database is
+    /// held only while it is copied.
+    pub fn copy_database(&self) -> Result<DatabaseCopy, BackupError> {
         let db = self.roster.db();
-        backup_to(self.data_dir(), &db, out, now)
+        DatabaseCopy::take(self.data_dir(), &db)
+    }
+
+    /// Held while a backup is written or one is restored.
+    pub fn backup_lock(&self) -> MutexGuard<'_, ()> {
+        self.backup_busy.lock_or_recover()
+    }
+
+    /// Whether a race ended since the last automatic backup that worked.
+    pub fn race_ended(&self) -> bool {
+        self.race_ended.load(Ordering::SeqCst)
+    }
+
+    /// Forgets that a race ended, once an automatic backup worked.
+    pub fn forget_race_ended(&self) {
+        self.race_ended.store(false, Ordering::SeqCst);
+    }
+
+    /// Tells race control about automatic backups, if that changed.
+    pub fn set_backup_notice(&self, notice: Option<BackupNotice>) {
+        let changed = {
+            let mut current = self.backup_notice.lock_or_recover();
+            let changed = *current != notice;
+            *current = notice;
+            changed
+        };
+        if changed {
+            self.publish_status();
+        }
     }
 
     /// Replaces the database, the profiles, the photos and the voices with
@@ -828,7 +882,9 @@ impl App {
                 voices: speech.voices.clone(),
             }
         };
-        self.session().status(&links, speech)
+        let mut status = self.session().status(&links, speech);
+        status.backup = *self.backup_notice.lock_or_recover();
+        status
     }
 
     /// Whether device `id` of the track is connected.
@@ -1241,6 +1297,9 @@ impl App {
         for change in changes {
             let outcome = match &change {
                 ResultChange::Save { run, result } => {
+                    if matches!(result.kind, ResultKind::Race | ResultKind::Meeting) {
+                        self.race_ended.store(true, Ordering::SeqCst);
+                    }
                     db.save_or_replace_result(run, result).map(drop)
                 }
                 ResultChange::Forget { run } => db.delete_run(run).map(drop),

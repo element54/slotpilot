@@ -70,6 +70,109 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/backup/auto': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Automatic backups
+     * @description Their settings, the folder they go to, the last that worked and the
+     *     last that failed, and the service's own backup files.
+     *
+     *     Role: administrator.
+     */
+    get: operations['getAutoBackups'];
+    /**
+     * Change the settings of automatic backups
+     * @description When (off, daily or weekly at a local time; also after each race that
+     *     ended), with or without the voices, into which folder (an absolute
+     *     path, or `null` for `backups/` in the data folder) and how many are
+     *     kept. Answers as `GET /api/backup/auto` does.
+     *
+     *     Role: administrator.
+     */
+    put: operations['setAutoBackupSettings'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/backup/auto/run': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Make an automatic backup now
+     * @description As the settings say, whatever the schedule; not while a run is under
+     *     way. Whether it worked shows in the answer, as `GET /api/backup/auto`
+     *     gives it.
+     *
+     *     Role: administrator.
+     */
+    post: operations['runAutoBackup'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/backup/files/{name}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download a backup file of the service
+     * @description An automatic backup, or one made before a restore, by its name as
+     *     `GET /api/backup/auto` lists it.
+     *
+     *     Role: administrator.
+     */
+    get: operations['downloadBackupFile'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/backup/files/{name}/restore': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Restore a backup file of the service
+     * @description As `POST /api/backup/restore` does with an upload, from an automatic
+     *     backup or one made before a restore, by its name as
+     *     `GET /api/backup/auto` lists it; only in setup.
+     *
+     *     Role: administrator.
+     */
+    post: operations['restoreBackupFile'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/backup/restore': {
     parameters: {
       query?: never;
@@ -2723,6 +2826,53 @@ export interface components {
       /** @description The role a request with the token has. */
       role: components['schemas']['Role'];
     };
+    /** @description Automatic backups as the backup page shows them. */
+    AutoBackupOverview: {
+      /**
+       * @description The service's own backups, newest first: the automatic ones in the
+       *     folder, those made before a restore in the data folder.
+       */
+      files: components['schemas']['BackupFile'][];
+      /** @description The folder automatic backups go to, as the service sees it. */
+      folder: string;
+      /** @description Whether that folder is there now. */
+      folder_available: boolean;
+      last_failure: components['schemas']['BackupFailure'] | null;
+      last_success: components['schemas']['BackupDone'] | null;
+      notice: components['schemas']['BackupNotice'] | null;
+      settings: components['schemas']['AutoBackupSettings'];
+    };
+    /**
+     * @description When and where the service backs up by itself, as administrators set
+     *     it.
+     */
+    AutoBackupSettings: {
+      /**
+       * @description Also back up after each race that ended (a race, a mini race, a
+       *     race in heats as a whole).
+       */
+      after_race: boolean;
+      /**
+       * Format: int32
+       * @description How many automatic backups are kept, 1 to 1000; older ones are
+       *     deleted.
+       */
+      keep: number;
+      /** @description Off, daily or weekly. Daily by default. */
+      schedule: components['schemas']['BackupSchedule'];
+      /**
+       * @description The folder the backups go to, as an absolute path, e.g. a USB stick
+       *     or a network drive the system has mounted; `null` for `backups/`
+       *     in the data folder.
+       */
+      target: string | null;
+      /** @description The time of day, local, as `HH:MM`; `03:00` by default. */
+      time: string;
+      /** @description Whether the backups hold the speech voices, which may be large. */
+      voices: boolean;
+      /** @description The day of a weekly backup. */
+      weekday: components['schemas']['Weekday'];
+    };
     /** @description The address the service works out by itself right now. */
     AutomaticDisplayAddress: {
       /** @description `null` if the service found none. */
@@ -2730,6 +2880,52 @@ export interface components {
       /** @description Why there is no address; only without one. */
       reason?: components['schemas']['NoDisplayAddress'];
     };
+    /** @description A backup that worked. */
+    BackupDone: {
+      /**
+       * Format: int64
+       * @description When, in Unix seconds.
+       */
+      at: number;
+      /** @description The file's name in its folder. */
+      file: string;
+    };
+    /** @description A backup that failed. */
+    BackupFailure: {
+      /**
+       * Format: int64
+       * @description When, in Unix seconds.
+       */
+      at: number;
+      /** @description What the system said. */
+      detail: string;
+      kind: components['schemas']['BackupFailureKind'];
+    };
+    /**
+     * @description Why an automatic backup failed.
+     * @enum {string}
+     */
+    BackupFailureKind: 'target_missing' | 'write_failed';
+    /** @description A backup file of the service in a folder. */
+    BackupFile: {
+      kind: components['schemas']['BackupFileKind'];
+      /** @description When the file was last written, in UTC, e.g. `2026-12-15T03:00:04Z`. */
+      modified_at: string;
+      /** @description The file's name, which says when it was made, in UTC. */
+      name: string;
+      /** Format: int64 */
+      size_bytes: number;
+    };
+    /**
+     * @description What kind of backup a file is, by its name.
+     * @enum {string}
+     */
+    BackupFileKind: 'auto' | 'safety';
+    /**
+     * @description What race control is told about automatic backups.
+     * @enum {string}
+     */
+    BackupNotice: 'failed' | 'outdated';
     /** @description What a restore reports. */
     BackupRestored: {
       app_version: string;
@@ -2738,6 +2934,11 @@ export interface components {
       /** @description Where the backup of what was there before is, in the data folder. */
       safety_backup: string;
     };
+    /**
+     * @description How often a backup is planned.
+     * @enum {string}
+     */
+    BackupSchedule: 'off' | 'daily' | 'weekly';
     /**
      * @description A device nearby that offers the OSRP service, as the search found it
      *     without connecting to it.
@@ -3864,6 +4065,8 @@ export interface components {
      *     - `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.
      *     - `backup_too_new` (409): The backup was made by a newer SlotPilot.
      *     - `backup_too_large` (413): The backup is larger than the service accepts.
+     *     - `invalid_backup_settings` (400): The settings of automatic backups are not usable: a time that is not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path.
+     *     - `unknown_backup` (404): No backup file of the service has this name.
      *     - `invalid_roster` (400): The file is not a roster file of drivers and cars, or a broken one.
      *     - `profile_exists` (409): A profile with this id exists already.
      *     - `unknown_entry` (404): The result has no such entry to penalise.
@@ -3963,6 +4166,8 @@ export interface components {
       | 'invalid_backup'
       | 'backup_too_new'
       | 'backup_too_large'
+      | 'invalid_backup_settings'
+      | 'unknown_backup'
       | 'invalid_roster'
       | 'profile_exists'
       | 'unknown_entry'
@@ -6133,6 +6338,7 @@ export interface components {
      *     that missed messages.
      */
     Status: {
+      backup: components['schemas']['BackupNotice'] | null;
       /**
        * @description The devices of the chosen track profile, in its order, and how the
        *     connection to each stands.
@@ -6737,6 +6943,8 @@ export interface components {
     Voices: {
       voices: components['schemas']['Voice'][];
     };
+    /** @enum {string} */
+    Weekday: 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
     /**
      * @description Why a command over the WebSocket was refused, as the message `error`
      *     says; `POST /api/commands` answers the HTTP error code of the same name
@@ -6854,6 +7062,337 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  getAutoBackups: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Automatic backups */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AutoBackupOverview'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  setAutoBackupSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AutoBackupSettings'];
+      };
+    };
+    responses: {
+      /** @description Automatic backups */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AutoBackupOverview'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), or a time that is not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path (`invalid_backup_settings`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'invalid_backup_settings';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  runAutoBackup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Automatic backups */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AutoBackupOverview'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description A run is under way (`not_in_setup`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'not_in_setup';
+          };
+        };
+      };
+    };
+  };
+  downloadBackupFile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The file's name */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The backup */
+      200: {
+        headers: {
+          /** @description The file name */
+          'Content-Disposition'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/zip': unknown;
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such backup file (`unknown_backup`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_backup';
+          };
+        };
+      };
+    };
+  };
+  restoreBackupFile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The file's name */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Restored */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BackupRestored'];
+        };
+      };
+      /** @description The file is no SlotPilot backup or a broken one (`invalid_backup`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'invalid_backup';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such backup file (`unknown_backup`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_backup';
+          };
+        };
+      };
+      /** @description Not in setup (`not_in_setup`), or the backup was made by a newer SlotPilot (`backup_too_new`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'not_in_setup' | 'backup_too_new';
+          };
+        };
+      };
+      /** @description Larger than the service accepts (`backup_too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'backup_too_large';
           };
         };
       };

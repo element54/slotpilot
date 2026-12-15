@@ -157,6 +157,8 @@ const knownCodes: Record<ApiErrorCode, true> = {
   invalid_backup: true,
   backup_too_new: true,
   backup_too_large: true,
+  invalid_backup_settings: true,
+  unknown_backup: true,
   invalid_roster: true,
   profile_exists: true,
   unknown_entry: true,

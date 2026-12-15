@@ -1800,6 +1800,9 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.invalid_backup': 'This file is not a usable SlotPilot backup.',
   'api_error.backup_too_new': 'This backup was made by a newer SlotPilot.',
   'api_error.backup_too_large': 'The backup is larger than the service accepts.',
+  'api_error.invalid_backup_settings':
+    'These settings cannot be used: the time must be HH:MM, 1 to 1000 backups kept, and the folder an absolute path.',
+  'api_error.unknown_backup': 'This backup file does not exist (any more).',
   'api_error.invalid_roster': 'The file of drivers or cars is invalid.',
   'api_error.profile_exists': 'A profile with this id exists already.',
   'api_error.unknown_entry': 'The result has no such entry.',
