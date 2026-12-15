@@ -334,6 +334,7 @@ impl Qualifying {
         };
         let rules = RaceRules {
             stop_and_go: Default::default(),
+            ranking: Default::default(),
             mode,
             finish_rule: FinishRule::EachDriver,
             pause: self.rules.pause,

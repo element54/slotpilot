@@ -3,6 +3,7 @@
 use std::cmp::Reverse;
 use std::time::Duration;
 
+use crate::consistency::{RaceSpread, last_off_mean_ms, race_spread};
 use crate::correction::{
     Correction, CorrectionBook, CorrectionError, CorrectionId, CorrectionRecord, TimedLap,
 };
@@ -64,6 +65,23 @@ pub struct RaceRules {
     /// `None` for a race without fuel.
     pub fuel: Option<FuelRules>,
     pub stop_and_go: StopAndGoRules,
+    /// What places the drivers.
+    pub ranking: Ranking,
+}
+
+/// What places the drivers of a race.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Ranking {
+    /// Most laps, then who completed them first.
+    #[default]
+    Distance,
+    /// A consistency race: the smallest spread of the lap times, every lap
+    /// but the first ([`race_spread`]), with time penalties on top; on a
+    /// tie more laps. Drivers with fewer than
+    /// [`RATED_LAPS`](crate::consistency::RATED_LAPS) laps counted come
+    /// after those rated, by laps. The goal (laps or time) and the finish
+    /// stay as in any race.
+    Consistency,
 }
 
 /// Where the car of a lane stands to refuel: the lane's refuel point.
@@ -188,6 +206,18 @@ pub struct Standing {
     pub disqualified: bool,
     /// The stop-and-go this driver still has to serve, if any.
     pub stop_and_go: Option<StopAndGoDue>,
+    /// In a consistency race, the spread of this driver's laps; `None` in
+    /// any other.
+    pub consistency: Option<LiveConsistency>,
+}
+
+/// How evenly a driver laps in a consistency race.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LiveConsistency {
+    pub spread: RaceSpread,
+    /// How far the last lap is off the mean of the counted laps, in
+    /// milliseconds, slower above 0; `None` until it is one of them.
+    pub last_off_mean_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone)]
@@ -837,14 +867,24 @@ impl Race {
         }
     }
 
+    /// Who is ahead on the track: the most laps, also in a consistency
+    /// race, where it decides who finishes after the leader.
     fn leader(&self) -> Option<usize> {
-        self.ranking().first().copied()
+        self.distance_ranking().first().copied()
+    }
+
+    /// Lane indices, leader first, as the race's ranking places them.
+    fn ranking(&self) -> Vec<usize> {
+        match self.rules.ranking {
+            Ranking::Distance => self.distance_ranking(),
+            Ranking::Consistency => self.consistency_ranking(),
+        }
     }
 
     /// Lane indices, leader first: most laps (without those taken off),
     /// then who completed their laps first (penalties added), then lane
     /// order; the disqualified last.
-    fn ranking(&self) -> Vec<usize> {
+    fn distance_ranking(&self) -> Vec<usize> {
         let mut order: Vec<usize> = (0..self.lanes.len()).collect();
         order.sort_by_key(|&lane| {
             (
@@ -855,6 +895,41 @@ impl Race {
             )
         });
         order
+    }
+
+    /// Lane indices, best first, in a consistency race: the smallest
+    /// spread with time penalties on top, then more laps; those not rated
+    /// yet after them by laps; then as in a race by distance.
+    fn consistency_ranking(&self) -> Vec<usize> {
+        let mut order: Vec<usize> = (0..self.lanes.len()).collect();
+        order.sort_by_cached_key(|&lane| {
+            let score = self.spread(lane).score(self.penalty(lane));
+            (
+                self.penalties.disqualified(lane),
+                score.is_none(),
+                score,
+                Reverse(self.net_laps(lane)),
+                self.crossed(lane),
+                lane,
+            )
+        });
+        order
+    }
+
+    /// The spread of `lane`'s laps as a consistency race counts them.
+    fn spread(&self, lane: usize) -> RaceSpread {
+        race_spread([self.laps(lane).as_slice()])
+    }
+
+    /// How evenly `lane` laps, in a consistency race; `None` in any other.
+    fn live_consistency(&self, lane: usize) -> Option<LiveConsistency> {
+        (self.rules.ranking == Ranking::Consistency).then(|| {
+            let laps = self.laps(lane);
+            LiveConsistency {
+                spread: race_spread([laps.as_slice()]),
+                last_off_mean_ms: last_off_mean_ms(&laps),
+            }
+        })
     }
 
     /// When `lane` completed its last counted lap, with its penalties added.
@@ -881,16 +956,18 @@ impl Race {
                 let timed = self.laps(lane);
                 let laps = self.net_laps(lane);
                 let disqualified = self.penalties.disqualified(lane);
-                let gap = if position == 0 || leader_laps == 0 || disqualified {
-                    None
-                } else if laps < leader_laps {
-                    Some(Gap::Laps(leader_laps - laps))
-                } else {
-                    self.crossed(lane)
-                        .zip(leader_crossed)
-                        .and_then(|(own, leaders)| own.since(leaders))
-                        .map(Gap::Time)
-                };
+                let consistency = self.live_consistency(lane);
+                let gap =
+                    if position == 0 || leader_laps == 0 || disqualified || consistency.is_some() {
+                        None
+                    } else if laps < leader_laps {
+                        Some(Gap::Laps(leader_laps - laps))
+                    } else {
+                        self.crossed(lane)
+                            .zip(leader_crossed)
+                            .and_then(|(own, leaders)| own.since(leaders))
+                            .map(Gap::Time)
+                    };
                 Standing {
                     lane,
                     laps,
@@ -902,6 +979,7 @@ impl Race {
                     laps_deducted: self.penalties.laps(lane),
                     disqualified,
                     stop_and_go: self.penalties.due(lane, timer.lap_count()),
+                    consistency,
                 }
             })
             .collect()
@@ -952,6 +1030,7 @@ mod tests {
     fn race_with(lanes: usize, mode: RaceMode, pause: PauseRules) -> Race {
         let rules = RaceRules {
             stop_and_go: Default::default(),
+            ranking: Default::default(),
             mode,
             finish_rule: FinishRule::EachDriver,
             pause,
@@ -963,6 +1042,7 @@ mod tests {
     fn race(lanes: usize, mode: RaceMode, finish_rule: FinishRule) -> Race {
         let rules = RaceRules {
             stop_and_go: Default::default(),
+            ranking: Default::default(),
             mode,
             finish_rule,
             pause: CONTINUE,
@@ -1251,6 +1331,100 @@ mod tests {
 
     fn order(race: &Race) -> Vec<usize> {
         race.standings().iter().map(|s| s.lane).collect()
+    }
+
+    fn consistency_race(lanes: usize, mode: RaceMode, finish_rule: FinishRule) -> Race {
+        let mut rules = race(lanes, mode, finish_rule).rules;
+        rules.ranking = Ranking::Consistency;
+        Race::start(track(lanes), rules, START)
+    }
+
+    /// Drives `laps` (in milliseconds) on `lane`, the first pass after the
+    /// first lap time.
+    fn drive(race: &mut Race, lane: usize, laps: &[u64]) {
+        let mut at = 0;
+        for lap in laps {
+            at += lap;
+            race.record(lane, t(at));
+        }
+    }
+
+    #[test]
+    fn a_consistency_race_places_by_the_smallest_spread() {
+        let mut race = consistency_race(2, RaceMode::Laps(20), FinishRule::EachDriver);
+        drive(
+            &mut race,
+            0,
+            &[3_000, 3_000, 3_500, 3_000, 3_500, 3_000, 3_500],
+        );
+        drive(&mut race, 1, &[4_000, 4_000, 4_100, 4_000, 4_100, 4_000]);
+        assert_eq!(order(&race), [1, 0]);
+        let even = standing(&race, 1);
+        assert_eq!(even.gap, None);
+        let consistency = even.consistency.unwrap();
+        assert_eq!(consistency.spread.counted, 5);
+        assert_eq!(
+            consistency.spread.spread,
+            Some(Duration::from_micros(48_990))
+        );
+        assert_eq!(consistency.last_off_mean_ms, Some(-40));
+        assert_eq!(
+            standing(&race, 0).consistency.unwrap().spread.spread,
+            Some(ms(250))
+        );
+    }
+
+    #[test]
+    fn a_distance_race_has_no_spread() {
+        let mut race = race(1, RaceMode::Laps(20), FinishRule::EachDriver);
+        drive(&mut race, 0, &[3_000, 3_000, 3_000]);
+        assert_eq!(standing(&race, 0).consistency, None);
+    }
+
+    #[test]
+    fn fewer_than_five_laps_come_after_the_rated_by_laps() {
+        let mut race = consistency_race(3, RaceMode::Laps(20), FinishRule::EachDriver);
+        drive(&mut race, 0, &[3_000, 3_000, 3_000, 3_000, 3_000]);
+        drive(&mut race, 1, &[3_000, 3_000, 4_000, 3_000, 4_000, 3_000]);
+        drive(&mut race, 2, &[3_000, 3_000, 3_000]);
+        assert_eq!(order(&race), [1, 0, 2]);
+        assert_eq!(standing(&race, 0).consistency.unwrap().spread.rated(), None);
+    }
+
+    #[test]
+    fn on_the_same_spread_more_laps_win() {
+        let mut race = consistency_race(2, RaceMode::Laps(20), FinishRule::EachDriver);
+        drive(&mut race, 0, &[3_000; 6]);
+        drive(&mut race, 1, &[3_000; 7]);
+        assert_eq!(order(&race), [1, 0]);
+    }
+
+    #[test]
+    fn time_penalties_add_to_the_spread_and_the_disqualified_come_last() {
+        let mut race = consistency_race(3, RaceMode::Laps(20), FinishRule::EachDriver);
+        drive(&mut race, 0, &[3_000; 6]);
+        drive(&mut race, 1, &[3_000, 3_000, 3_200, 3_000, 3_200, 3_000]);
+        drive(&mut race, 2, &[3_000; 6]);
+        assert_eq!(order(&race), [0, 2, 1]);
+        race.penalize(0, Penalty::Time(ms(1_000)), t(20_000))
+            .unwrap();
+        race.penalize(2, Penalty::Disqualified, t(20_000)).unwrap();
+        assert_eq!(order(&race), [1, 0, 2]);
+    }
+
+    #[test]
+    fn the_leader_by_distance_ends_a_consistency_race_after_the_leader() {
+        let mut race = consistency_race(2, RaceMode::Laps(7), FinishRule::AfterLeader);
+        // Lane 1 is even but slow; lane 0 reaches the goal first.
+        drive(&mut race, 1, &[4_000, 4_000, 4_000, 4_000, 4_000, 4_000]);
+        drive(
+            &mut race,
+            0,
+            &[3_000, 3_000, 3_500, 3_000, 3_500, 3_000, 3_500],
+        );
+        assert!(standing(&race, 0).finished);
+        assert_eq!(race.record(1, t(28_000)), RacePass::Finished(ms(4_000)));
+        assert_eq!(order(&race), [1, 0]);
     }
 
     #[test]
@@ -1685,6 +1859,7 @@ mod tests {
     fn fuel_race(lanes: usize, empty_tank: EmptyTank) -> Race {
         let rules = RaceRules {
             stop_and_go: Default::default(),
+            ranking: Default::default(),
             mode: RaceMode::Laps(100),
             finish_rule: FinishRule::EachDriver,
             pause: CONTINUE,

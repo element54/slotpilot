@@ -2,6 +2,7 @@
 
 pub mod announce;
 pub mod bounce;
+pub mod consistency;
 pub mod correction;
 pub mod device_id;
 pub mod fuel;
@@ -24,6 +25,10 @@ pub const MAX_LANES: usize = 16;
 
 pub use announce::{Announcement, Announcer};
 pub use bounce::{BounceRule, BounceWatch};
+pub use consistency::{
+    Consistency, DEFAULT_OUTLIER_PERCENT, RATED_LAPS, RaceSpread, RatedLap, consistency,
+    race_spread,
+};
 pub use correction::{
     Correction, CorrectionBook, CorrectionError, CorrectionId, CorrectionRecord, TimedLap,
 };
@@ -47,9 +52,9 @@ pub use qualifying::{
 };
 pub use qualifying_announce::{QualifyingAnnouncement, QualifyingAnnouncer};
 pub use race::{
-    ControlError, FinishRule, Gap, LaneSettings, PauseRules, Race, RaceClockOnPause, RaceMode,
-    RacePass, RaceRejection, RaceRules, RaceState, RefuelPoint, RunningLapOnPause, Standing,
-    TrackSettings,
+    ControlError, FinishRule, Gap, LaneSettings, LiveConsistency, PauseRules, Race,
+    RaceClockOnPause, RaceMode, RacePass, RaceRejection, RaceRules, RaceState, Ranking,
+    RefuelPoint, RunningLapOnPause, Standing, TrackSettings,
 };
 pub use start_lights::{Lights, StartLights};
 pub use sync::{CondvarExt, LockExt, RwLockExt};

@@ -4,6 +4,7 @@
 use std::cmp::Reverse;
 use std::time::Duration;
 
+use crate::consistency::{RaceSpread, race_spread};
 use crate::correction::{Correction, CorrectionError, CorrectionId, CorrectionRecord};
 use crate::fuel::{FULL_TANK, FuelGauge, Tank};
 use crate::heats::{GroupSeeding, LaneRotation, Seat, group_heats, rotation_heats};
@@ -11,7 +12,8 @@ use crate::lap::Rejection;
 use crate::penalty::{Penalty, PenaltyError, PenaltyId, PenaltyRecord};
 use crate::qualifying::ParticipantId;
 use crate::race::{
-    ControlError, Race, RacePass, RaceRejection, RaceRules, RaceState, Standing, TrackSettings,
+    ControlError, Race, RacePass, RaceRejection, RaceRules, RaceState, Ranking, Standing,
+    TrackSettings,
 };
 use crate::time::Timestamp;
 
@@ -185,6 +187,13 @@ pub struct MeetingStanding {
     pub best_lap: Option<Duration>,
     /// How many heats the participant has finished driving.
     pub heats: usize,
+    /// In a consistency race, the spread of the laps of the heats counted,
+    /// each without its first lap and none of a heat the participant was
+    /// disqualified in; `None` in any other race.
+    pub spread: Option<RaceSpread>,
+    /// The time penalties of the heats counted, but those the participant
+    /// was disqualified in.
+    pub penalty: Duration,
 }
 
 /// A meeting: more drivers than lanes, in heats that race control starts
@@ -806,26 +815,40 @@ impl Meeting {
             time: Duration::ZERO,
             best_lap: None,
             heats: 0,
+            spread: None,
+            penalty: Duration::ZERO,
         };
         let heats = self
             .heats
             .iter()
             .zip(&self.results)
             .zip(&self.driven)
+            .enumerate()
             .take(until);
-        for ((_, results), &driven) in heats.filter(|((heat, _), _)| heat.round == round) {
-            let Some(result) = results.iter().find(|r| r.participant == participant) else {
+        let mut laps: Vec<Vec<Duration>> = Vec::new();
+        for (index, ((_, results), &driven)) in
+            heats.filter(|(_, ((heat, _), _))| heat.round == round)
+        {
+            let Some(seat) = results.iter().position(|r| r.participant == participant) else {
                 continue;
             };
+            let result = &results[seat];
             if !result.disqualified {
                 total.laps += result.laps;
                 total.time += result.last_lap_completed.unwrap_or_default();
+                total.penalty += result.penalty;
+                if let Some(race) = self.heat_race_of(index) {
+                    laps.push(race.laps(seat));
+                }
             }
             total.best_lap = match (total.best_lap, result.best_lap) {
                 (Some(a), Some(b)) => Some(a.min(b)),
                 (a, b) => a.or(b),
             };
             total.heats += usize::from(driven);
+        }
+        if self.rules.race.ranking == Ranking::Consistency {
+            total.spread = Some(race_spread(laps.iter().map(Vec::as_slice)));
         }
         total
     }
@@ -842,7 +865,10 @@ impl Meeting {
         let mut order: Vec<(usize, usize)> = among.iter().copied().enumerate().collect();
         order.sort_by_cached_key(|&(position, index)| {
             let total = self.totals_until(round, index, until);
-            (Reverse(total.laps), total.time, position)
+            // By distance there is no score: the same for all.
+            let score = total.spread.map(|spread| spread.score(total.penalty));
+            let unrated = score.is_some_and(|score| score.is_none());
+            (unrated, score, Reverse(total.laps), total.time, position)
         });
         order.into_iter().map(|(_, index)| index).collect()
     }
@@ -969,6 +995,7 @@ mod tests {
         MeetingRules {
             race: RaceRules {
                 stop_and_go: Default::default(),
+                ranking: Default::default(),
                 mode: RaceMode::Laps(laps),
                 finish_rule: FinishRule::EachDriver,
                 pause: PauseRules {
@@ -1020,6 +1047,65 @@ mod tests {
 
     fn order(standings: &[MeetingStanding]) -> Vec<ParticipantId> {
         standings.iter().map(|s| s.participant).collect()
+    }
+
+    // Consistency races.
+
+    /// Drives the next heat with each participant's lap times.
+    fn drive_each(meeting: &mut Meeting, start: u64, laps: &[(ParticipantId, &[u64])]) {
+        let seats = meeting.heats()[meeting.current_heat().unwrap_or(0)]
+            .seats
+            .clone();
+        let lanes: Vec<(usize, &[u64])> = seats
+            .iter()
+            .map(|seat| {
+                let (_, times) = laps.iter().find(|(p, _)| *p == seat.participant).unwrap();
+                (seat.lane, *times)
+            })
+            .collect();
+        drive(meeting, start, &lanes);
+    }
+
+    #[test]
+    fn a_consistency_race_in_heats_places_by_the_spread_over_all_heats() {
+        let mut rules = rules(4, ROTATION);
+        rules.race.ranking = Ranking::Consistency;
+        let mut meeting = Meeting::new(track(2), rules, vec![0, 1], vec![A, B]).unwrap();
+        drive_each(
+            &mut meeting,
+            0,
+            &[
+                (A, &[3_000, 3_000, 3_500, 3_000]),
+                (B, &[4_000, 4_000, 4_100, 4_000]),
+            ],
+        );
+        // One heat: three laps counted each, none rated yet; A has driven
+        // its laps sooner.
+        assert_eq!(order(&meeting.standings()), [A, B]);
+        drive_each(
+            &mut meeting,
+            100_000,
+            &[
+                (A, &[3_000, 3_500, 3_000, 3_500]),
+                (B, &[4_000, 4_100, 4_000, 4_100]),
+            ],
+        );
+        let standings = meeting.standings();
+        assert_eq!(order(&standings), [B, A]);
+        let spread = standings[0].spread.unwrap();
+        assert_eq!((spread.counted, spread.spread), (6, Some(ms(50))));
+        assert_eq!(standings[1].spread.unwrap().spread, Some(ms(250)));
+    }
+
+    #[test]
+    fn a_race_in_heats_by_distance_has_no_spread() {
+        let mut meeting = two_heats();
+        drive(
+            &mut meeting,
+            0,
+            &[(0, &[4_000, 4_000]), (1, &[4_500, 4_500])],
+        );
+        assert!(meeting.standings().iter().all(|s| s.spread.is_none()));
     }
 
     // Penalties.
@@ -1264,6 +1350,8 @@ mod tests {
                 time: ms(10_000),
                 best_lap: Some(ms(2_000)),
                 heats: 2,
+                spread: None,
+                penalty: Duration::ZERO,
             }
         );
         assert_eq!(standings[2].time, ms(14_000));

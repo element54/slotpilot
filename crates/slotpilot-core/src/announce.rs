@@ -387,6 +387,7 @@ mod tests {
     fn rules(mode: RaceMode, finish_rule: FinishRule, pause: PauseRules) -> RaceRules {
         RaceRules {
             stop_and_go: Default::default(),
+            ranking: Default::default(),
             mode,
             finish_rule,
             pause,

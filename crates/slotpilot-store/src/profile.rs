@@ -1608,6 +1608,7 @@ impl RaceProfile {
             start_lights: file.start_lights.map(start_lights).transpose()?,
             rules: RaceRules {
                 stop_and_go,
+                ranking: Default::default(),
                 mode,
                 finish_rule: match file.finish {
                     FinishFile::EachDriver => FinishRule::EachDriver,
@@ -5134,6 +5135,7 @@ mod tests {
             profile.rules,
             RaceRules {
                 stop_and_go: Default::default(),
+                ranking: Default::default(),
                 mode: RaceMode::Laps(10),
                 finish_rule: FinishRule::AfterLeader,
                 pause: PauseRules {

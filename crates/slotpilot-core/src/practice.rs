@@ -93,6 +93,7 @@ impl Practice {
         };
         let race_rules = RaceRules {
             stop_and_go: Default::default(),
+            ranking: Default::default(),
             mode,
             finish_rule: FinishRule::EachDriver,
             pause: rules.pause,
