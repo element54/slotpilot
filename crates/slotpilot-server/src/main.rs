@@ -19,9 +19,10 @@
 //! browser as the browser settings say, unless `--no-browser` is given
 //! (see `browser.rs`).
 //!
-//! Ctrl-C, `SIGTERM` and the service page stop it gracefully; the service
-//! page also restarts it (see `shutdown.rs`). A program that starts the
-//! service can control it through its standard input (see `control.rs`).
+//! Ctrl-C, `SIGTERM`, `SIGHUP` and the service page stop it gracefully;
+//! the service page also restarts it (see `shutdown.rs`). A program that
+//! starts the service can control it through its standard input (see
+//! `control.rs`).
 
 mod about_api;
 mod api;

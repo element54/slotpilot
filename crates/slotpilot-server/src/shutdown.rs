@@ -1,6 +1,7 @@
 //! Stopping and restarting the service. Both go the same graceful way,
 //! whether an administrator asked on the service page, Ctrl-C was pressed
-//! or the system asked the service to end (`SIGTERM`): it stops taking
+//! or the system asked the service to end (`SIGTERM`, or `SIGHUP` when its
+//! terminal closed): it stops taking
 //! connections, lets the answers under way go out, closes the controller
 //! connections (an OSRP device gets `BYE`) and only then ends.
 //!
@@ -107,8 +108,8 @@ impl Shutdown {
         }
     }
 
-    /// Asks for a stop on Ctrl-C or `SIGTERM`; a second Ctrl-C ends at
-    /// once.
+    /// Asks for a stop on Ctrl-C, `SIGTERM` or `SIGHUP`; a second one ends
+    /// at once.
     pub fn on_signals(&self) {
         let shutdown = self.clone();
         tokio::spawn(async move {
@@ -128,21 +129,29 @@ impl Shutdown {
     }
 }
 
-/// Waits for Ctrl-C, on Unix also for `SIGTERM`, on Windows also for the
-/// console closing, a logout or a shutdown (which leave a few seconds).
+/// Waits for Ctrl-C, on Unix also for `SIGTERM` and `SIGHUP` (the
+/// terminal it runs in closed, which would otherwise end it at once,
+/// without `BYE` to its devices), on Windows also for the console closing,
+/// a logout or a shutdown (which leave a few seconds).
 async fn terminated() {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{SignalKind, signal};
-        match signal(SignalKind::terminate()) {
-            Ok(mut term) => {
+        match (
+            signal(SignalKind::terminate()),
+            signal(SignalKind::hangup()),
+        ) {
+            (Ok(mut term), Ok(mut hangup)) => {
                 tokio::select! {
                     _ = tokio::signal::ctrl_c() => {}
                     _ = term.recv() => {}
+                    _ = hangup.recv() => {}
                 }
                 return;
             }
-            Err(error) => tracing::warn!("cannot listen for SIGTERM: {error}"),
+            (Err(error), _) | (_, Err(error)) => {
+                tracing::warn!("cannot listen for SIGTERM and SIGHUP: {error}");
+            }
         }
     }
     #[cfg(windows)]
