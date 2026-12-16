@@ -648,10 +648,27 @@ impl AutoBackupJob<'_> {
 /// Deletes the oldest automatic backups in `folder` so that `keep` stay,
 /// and half-written ones left behind; returns the names deleted. Nothing
 /// else in the folder is touched.
-pub fn prune_auto_backups(folder: &Path, keep: u32) -> io::Result<Vec<String>> {
-    let files = backup_files(folder, BackupFileKind::Auto)?;
+///
+/// `written`, the backup just written, always stays and counts as the
+/// newest, whatever its name says: names carry the time of the host's
+/// clock, which may be behind (a Raspberry Pi without a clock of its own
+/// before it has the time from the network) or was once ahead. After it
+/// come the backups named no later than it, newest first, then those
+/// named later, whose names the clock got wrong at some time, newest
+/// first, so that they go before any others and never stay for good.
+/// The names decide, not the times the files were written: those come
+/// from the same clock (or a network drive's) and change when files are
+/// copied.
+pub fn prune_auto_backups(folder: &Path, keep: u32, written: &str) -> io::Result<Vec<String>> {
+    let newest = sort_key(written);
+    let mut files: Vec<BackupFile> = backup_files(folder, BackupFileKind::Auto)?
+        .into_iter()
+        .filter(|file| file.name != written)
+        .collect();
+    // Stable, so each part stays newest first.
+    files.sort_by_key(|file| sort_key(&file.name) > newest);
     let mut deleted = Vec::new();
-    for file in files.iter().skip(keep as usize) {
+    for file in files.iter().skip((keep as usize).saturating_sub(1)) {
         fs::remove_file(folder.join(&file.name))?;
         deleted.push(file.name.clone());
     }
@@ -1099,7 +1116,7 @@ mod tests {
             touch(dir, name);
         }
         fs::create_dir(dir.join("slotpilot-auto-20261209T030000Z.zip")).unwrap();
-        let deleted = prune_auto_backups(dir, 3).unwrap();
+        let deleted = prune_auto_backups(dir, 3, "slotpilot-auto-20261213T030000Z.zip").unwrap();
         assert_eq!(
             deleted,
             [
@@ -1122,6 +1139,87 @@ mod tests {
     }
 
     #[test]
+    fn a_backup_made_while_the_clock_is_behind_is_kept() {
+        // A Raspberry Pi without a clock of its own, before it has the
+        // time from the network, names its backup after 1970.
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path();
+        for name in [
+            "slotpilot-auto-20261210T030000Z.zip",
+            "slotpilot-auto-20261211T030000Z.zip",
+            "slotpilot-auto-20261212T030000Z.zip",
+            "slotpilot-auto-20261212T030000Z-2.zip",
+            "slotpilot-auto-20261213T030000Z.zip",
+            "slotpilot-auto-19700101T000012Z.zip",
+        ] {
+            touch(dir, name);
+        }
+        let deleted = prune_auto_backups(dir, 3, "slotpilot-auto-19700101T000012Z.zip").unwrap();
+        assert_eq!(
+            deleted,
+            [
+                "slotpilot-auto-20261212T030000Z.zip",
+                "slotpilot-auto-20261211T030000Z.zip",
+                "slotpilot-auto-20261210T030000Z.zip"
+            ]
+        );
+        assert_eq!(
+            left(dir),
+            [
+                "slotpilot-auto-19700101T000012Z.zip",
+                "slotpilot-auto-20261212T030000Z-2.zip",
+                "slotpilot-auto-20261213T030000Z.zip",
+            ]
+        );
+    }
+
+    #[test]
+    fn backups_named_while_the_clock_was_ahead_go_first() {
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path();
+        for name in [
+            "slotpilot-auto-20261210T030000Z.zip",
+            "slotpilot-auto-20261211T030000Z.zip",
+            "slotpilot-auto-20991230T030000Z.zip",
+            "slotpilot-auto-20991231T030000Z.zip",
+            "slotpilot-auto-20261216T030000Z.zip",
+        ] {
+            touch(dir, name);
+        }
+        let deleted = prune_auto_backups(dir, 3, "slotpilot-auto-20261216T030000Z.zip").unwrap();
+        assert_eq!(
+            deleted,
+            [
+                "slotpilot-auto-20991231T030000Z.zip",
+                "slotpilot-auto-20991230T030000Z.zip"
+            ]
+        );
+        // From then on the oldest go, as always.
+        touch(dir, "slotpilot-auto-20261217T030000Z.zip");
+        let deleted = prune_auto_backups(dir, 3, "slotpilot-auto-20261217T030000Z.zip").unwrap();
+        assert_eq!(deleted, ["slotpilot-auto-20261210T030000Z.zip"]);
+        assert_eq!(
+            left(dir),
+            [
+                "slotpilot-auto-20261211T030000Z.zip",
+                "slotpilot-auto-20261216T030000Z.zip",
+                "slotpilot-auto-20261217T030000Z.zip",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_backup_just_written_stays_even_if_only_one_is_kept() {
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path();
+        touch(dir, "slotpilot-auto-20261213T030000Z.zip");
+        touch(dir, "slotpilot-auto-20261201T030000Z.zip");
+        let deleted = prune_auto_backups(dir, 1, "slotpilot-auto-20261201T030000Z.zip").unwrap();
+        assert_eq!(deleted, ["slotpilot-auto-20261213T030000Z.zip"]);
+        assert_eq!(left(dir), ["slotpilot-auto-20261201T030000Z.zip"]);
+    }
+
+    #[test]
     fn half_written_backups_go_only_once_they_are_old() {
         let folder = tempfile::tempdir().unwrap();
         let dir = folder.path();
@@ -1134,7 +1232,7 @@ mod tests {
             .unwrap()
             .set_modified(old)
             .unwrap();
-        let deleted = prune_auto_backups(dir, 10).unwrap();
+        let deleted = prune_auto_backups(dir, 10, "slotpilot-auto-20261213T030000Z.zip").unwrap();
         assert_eq!(deleted, [".slotpilot-auto-old.tmp"]);
         assert_eq!(left(dir), [".slotpilot-auto-abc.tmp"]);
     }

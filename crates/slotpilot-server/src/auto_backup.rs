@@ -105,7 +105,7 @@ pub fn run(
                 tracing::error!("cannot note the automatic backup: {error}");
             }
             app.forget_race_ended();
-            match prune_auto_backups(&folder, settings.keep) {
+            match prune_auto_backups(&folder, settings.keep, &done.file) {
                 Ok(deleted) => {
                     for name in deleted {
                         tracing::info!("old automatic backup deleted: {name}");
@@ -144,6 +144,7 @@ pub fn run(
 mod tests {
     use std::fs;
     use std::sync::{Arc, Mutex};
+    use std::time::UNIX_EPOCH;
 
     use slotpilot_store::{
         BackupFileKind, BackupNotice, BackupSchedule, Database, Role, backup_files, db,
@@ -317,5 +318,23 @@ mod tests {
         assert_eq!(names.len(), 2);
         assert!(backups.join("before-restore-20200101T000000Z.zip").exists());
         assert!(backups.join("mine.zip").exists());
+    }
+
+    #[test]
+    fn a_backup_made_while_the_clock_is_behind_stays_where_it_says() {
+        let (app, folder) = app();
+        settings(&app, |s| s.keep = 2);
+        let settings = read(&app).unwrap().0;
+        let start = SystemTime::now();
+        for second in 0..2 {
+            run(&app, &settings, start + Duration::from_secs(second)).unwrap();
+        }
+        // Started again before the clock was set: it says 1970.
+        let done = run(&app, &settings, UNIX_EPOCH + Duration::from_secs(12)).unwrap();
+        let backups = folder.path().join("backups");
+        assert!(backups.join(&done.file).exists());
+        let names = backups_in(&backups);
+        assert_eq!(names.len(), 2);
+        assert!(names.contains(&done.file));
     }
 }
