@@ -34,7 +34,10 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   PNPM_VERSION: "12.24.0"
-  NODE_VERSION: "24"
+  # Exact versions, so a release is built with what was tried before; raise
+  # them by hand (Dependabot only raises the actions).
+  NODE_VERSION: "24.24.0"
+  RUST_VERSION: "1.100.1"
 
 jobs:
   build:
@@ -82,7 +85,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
-          toolchain: stable
+          toolchain: ${{ env.RUST_VERSION }}
           targets: ${{ matrix.target }}
       - name: Build the service and the tray
         run: packaging/build.sh ${{ matrix.target }}
@@ -125,12 +128,24 @@ jobs:
       - run: shellcheck -S warning -x packaging/*.sh packaging/*/*.sh packaging/appimage/AppRun packaging/debian/slotpilot/p*
 
   debian:
-    name: ${{ matrix.image }} ${{ matrix.arch }}
+    name: ${{ matrix.image.name }} ${{ matrix.arch }}
     needs: build
     strategy:
       fail-fast: false
       matrix:
-        image: ["debian:12", "debian:13", "ubuntu:22.04", "ubuntu:24.04", "ubuntu:26.04"]
+        # Pinned by the digest of the multi-architecture index; raise by
+        # hand with the digest the registry gives the tag then.
+        image:
+          - name: "debian:12"
+            ref: debian:12@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75
+          - name: "debian:13"
+            ref: debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+          - name: "ubuntu:22.04"
+            ref: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
+          - name: "ubuntu:24.04"
+            ref: ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
+          - name: "ubuntu:26.04"
+            ref: ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
         arch: [x86_64, aarch64]
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     steps:
@@ -141,7 +156,7 @@ jobs:
           path: dist/packages
       - name: Install, run, upgrade and remove the packages
         run: |
-          docker run --rm -v "$PWD:/src:ro" ${{ matrix.image }} \
+          docker run --rm -v "$PWD:/src:ro" ${{ matrix.image.ref }} \
             /src/packaging/test/deb.sh /src/dist/packages
 
   # The runner is a virtual machine with systemd, thrown away afterwards.

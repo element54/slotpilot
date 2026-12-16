@@ -30,9 +30,11 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # Same as the version the release workflow uses.
+  # Same as the versions the packages workflow builds releases with. Rust
+  # is the latest stable here (and the minimum version below), so new
+  # lints and breakage show up early; releases use a fixed version.
   PNPM_VERSION: "12.24.0"
-  NODE_VERSION: "24"
+  NODE_VERSION: "24.24.0"
 
 jobs:
   check:
