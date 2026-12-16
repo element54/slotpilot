@@ -110,7 +110,7 @@ MIT (full text in `LICENSE`, held by “The SlotPilot contributors”; GPL-3.0-o
   - Types: `feat` and `fix`, plus `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `style`.
   - Scope is the crate name without the `slotpilot-` prefix (`core`, `cc`, `cc-sim`, `cc-legacy`, `cc-osrp`, `cc-wiring`, `cc-rpigpio`, `cc-adalight`, `store`, `control`, `server`, `tray`, `ui`), `packaging` for `packaging/` (all package kinds, Arch and Windows included), or `osrp` for the `osrp/` submodule. Leave it out for changes across the whole repo; the workflows in `.github/` are type `ci` without a scope.
   - Mark a breaking change with `!` and a `BREAKING CHANGE:` footer.
-- Commit types map to version bumps: `feat` raises MINOR, `fix` raises PATCH, and a breaking change raises MAJOR (MINOR before 1.0.0).
+- Commit types map to version bumps: `feat` raises MINOR, `fix` raises PATCH, and a breaking change raises MAJOR (MINOR before 1.0.0; `[bump]` in `cliff.toml` makes `git-cliff --bumped-version` follow this).
 
 ## Test-driven development
 

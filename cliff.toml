@@ -36,11 +36,11 @@ body = """
 {{ "  " }}- {{ commit.breaking_description | split(pat="\n\n") | first | replace(from="\n", to=" ") | trim | upper_first }}\
 {% endif %}
 {%- endfor %}
-{% endfor %}
+{% endfor %}\n
 """
 # git-cliff strips the leading spaces of template lines, hence {{ "  " }} for the nested list above.
 footer = """
-{%- set repo_url = "https://github.com/element54/slotpilot" %}
+{%- set repo_url = "https://github.com/element54/slotpilot" -%}
 {% for release in releases -%}
 {% if release.version -%}
 {% if release.previous and release.previous.version -%}
@@ -88,3 +88,11 @@ filter_commits = false
 tag_pattern = "v[0-9].*"
 topo_order = false
 sort_commits = "oldest"
+
+# For `git-cliff --bumped-version` and `--bump`: before 1.0.0 a breaking change raises the
+# minor version, from 1.0.0 on the major one (see CLAUDE.md); `feat` always raises the minor
+# version, `fix` and the rest the patch version. Without a tag yet, the next version is v0.1.0.
+[bump]
+breaking_always_bump_major = false
+features_always_bump_minor = true
+initial_tag = "v0.1.0"

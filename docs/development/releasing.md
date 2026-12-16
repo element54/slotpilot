@@ -17,7 +17,7 @@ Versions follow [SemVer 2.0.0](https://semver.org/): `MAJOR.MINOR.PATCH`. Commit
 
 The biggest step wins: one `feat` among twenty `fix` commits makes a MINOR release.
 
-Nobody computes the version for you; pick it by hand from the table. git-cliff can suggest one (`git-cliff --bumped-version`), but `cliff.toml` has no `[bump]` settings, so it uses git-cliff's defaults, and those raise MAJOR for a breaking change also before 1.0.0 (a breaking `feat` after `v0.1.0` suggests `v1.0.0`). That is not this project's rule.
+Pick the version from the table. `git-cliff --bumped-version` suggests one by the same rules (`[bump]` in `cliff.toml`): `v0.1.0` while there is no tag, then MINOR for a breaking change before 1.0.0 and MAJOR from 1.0.0 on. Check its suggestion against the table: it also suggests a PATCH release when only `docs`, `refactor`, `perf` or `build` commits came since, where the table needs no release at all.
 
 A pre-release carries a suffix, such as `1.3.0-rc.1` (tag `v1.3.0-rc.1`). It is published as a GitHub pre-release and its docs never become `latest/` (below).
 
@@ -70,6 +70,8 @@ Releases are the tags matching `v[0-9].*`. Until the tag exists, the new commits
 ```sh
 git-cliff --tag v0.2.0 -o CHANGELOG.md
 ```
+
+`git-cliff --bump -o CHANGELOG.md` does the same with the version it suggests (above).
 
 The repository prescribes neither this step nor a commit message for the version bump and the changelog. Keep in mind that `chore` commits stay out of the changelog, other types do not.
 
