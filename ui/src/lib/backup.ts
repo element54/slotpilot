@@ -1,8 +1,12 @@
-// Automatic backups on the backup page and race control's notice about
-// them. Mirrors the checks of the service's `AutoBackupSettings::checked`
+// The backup page's tabs, automatic backups on it and race control's
+// notice about them. Mirrors the checks of the service's `AutoBackupSettings::checked`
 // (crates/slotpilot-store/src/auto_backup.rs).
 import type { AutoBackupSettings, BackupFailureKind, BackupNotice } from './api';
 import type { MessageKey } from './i18n';
+
+/** The tabs of the backup page, in order; the first shows when it opens. */
+export const BACKUP_TABS = ['auto', 'download', 'restore'] as const;
+export type BackupTab = (typeof BACKUP_TABS)[number];
 
 /** The weekdays in the order the page offers them. */
 export const WEEKDAYS = [

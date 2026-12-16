@@ -2257,11 +2257,13 @@ const en: Record<keyof typeof de, Message> = {
   'service.follow': 'Follow',
   'service.download': 'Download log',
   'backup.title': 'Backup',
-  'backup.download_title': 'Back up',
+  'backup.tabs': 'Parts of the backup page',
+  'backup.tab.auto': 'Automatic backups',
+  'backup.tab.download': 'Back up',
+  'backup.tab.restore': 'Restore',
   'backup.download_hint':
     'One ZIP file with the database (users, drivers, cars, results, settings, presets), the track profiles with their logos, the race profiles, the driver photos, the car images and the voices.',
   'backup.download': 'Download backup',
-  'backup.restore_title': 'Restore',
   'backup.restore_hint':
     'Replaces everything – database, profiles, photos and voices – with the contents of a backup. Before that, the service keeps a backup of the current state in its data folder. Users and logins come from the backup, so you may have to log in again.',
   'backup.file': 'Backup file (ZIP)',
@@ -2281,7 +2283,6 @@ const en: Record<keyof typeof de, Message> = {
   'backup.failure.target_missing':
     'The folder is not there (USB stick not plugged in, network drive not mounted?).',
   'backup.failure.write_failed': 'The backup could not be written.',
-  'backup.auto_title': 'Automatic backup',
   'backup.auto_hint':
     'The service backs up by itself into a folder: the data folder, a USB stick or a network drive the system has mounted. Never during a run; a backup missed while the computer was off follows at the next start.',
   'backup.schedule': 'When',

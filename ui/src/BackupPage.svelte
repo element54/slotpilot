@@ -1,6 +1,7 @@
 <script lang="ts">
   // Backup and restore of everything in one ZIP: database, profiles,
-  // driver photos and voices; automatic backups with their settings and
+  // driver photos and voices, in tabs: automatic backups with their
+  // settings, backing up by hand, and restoring from an upload or one of
   // the service's own backup files. Administrators only; a restore only in
   // setup.
   import { formatWhen } from './lib/format';
@@ -16,8 +17,10 @@
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { backupState } from './lib/transfer';
   import {
+    BACKUP_TABS,
     MAX_KEEP,
     WEEKDAYS,
+    type BackupTab,
     backupFileUrl,
     failureKey,
     settingsProblem,
@@ -26,6 +29,7 @@
   import { formatSize } from './lib/speechSettings';
   import { pageUrl } from './lib/menu';
   import IconButton from './IconButton.svelte';
+  import Tabs from './Tabs.svelte';
   import Check from '@lucide/svelte/icons/check';
   import Download from '@lucide/svelte/icons/download';
   import HardDriveDownload from '@lucide/svelte/icons/hard-drive-download';
@@ -44,6 +48,8 @@
 
   let { api, t, language, inSetup, onloginchange }: Props = $props();
 
+  /** The tab shown; automatic backups when the page opens. */
+  let tab = $state<BackupTab>(BACKUP_TABS[0]);
   let file = $state<File | null>(null);
   let confirmed = $state(false);
   let busy = $state(false);
@@ -159,219 +165,237 @@
   <p class="error" role="alert">{error}</p>
 {/if}
 
-<section class="backup">
-  <div class="panel">
-    <h2>{t('backup.download_title')}</h2>
-    <p class="muted">{t('backup.download_hint')}</p>
-    <div>
-      <a class="button primary" href={BACKUP_URL} download>
-        <Download />{t('backup.download')}
-      </a>
-    </div>
-  </div>
-
-  <div class="panel">
-    <h2>{t('backup.restore_title')}</h2>
-    <p class="muted">{t('backup.restore_hint')}</p>
-    {#if restored}
-      <p class="success" role="status">
-        {t('backup.restored', {
-          created_at: formatWhen(restored.created_at, language),
-          version: restored.app_version,
-          path: restored.safety_backup,
-        })}
-      </p>
-      {#if loggedOut}
-        <p role="status">{t('backup.relogin')}</p>
-        <div><a class="button primary" href={pageUrl('login')}>{t('backup.login')}</a></div>
-      {/if}
-    {/if}
-    <form class="form" onsubmit={restore}>
-      <label>
-        <span>{t('backup.file')}</span>
-        <input
-          type="file"
-          accept="application/zip,.zip"
-          disabled={busy}
-          onchange={(event) => chosen(event.currentTarget)}
-        />
-      </label>
-      <label class="check">
-        <input type="checkbox" bind:checked={confirmed} disabled={busy || file === null} />
-        <span>{t('backup.confirm')}</span>
-      </label>
-      {#if restoreState === 'not_in_setup'}
-        <p class="muted">{t('backup.not_in_setup')}</p>
-      {/if}
-      <div>
-        <button class="primary" type="submit" disabled={restoreState !== 'ready'}>
-          <Upload />{busy ? t('backup.restoring') : t('backup.restore')}
-        </button>
-      </div>
-    </form>
-  </div>
-
-  <div class="panel">
-    <h2>{t('backup.auto_title')}</h2>
-    <p class="muted">{t('backup.auto_hint')}</p>
-    {#if auto}
-      <p>{t('backup.folder', { folder: auto.folder })}</p>
-      {#if !auto.folder_available && auto.settings.target !== null}
-        <p class="error">{t('backup.folder_missing')}</p>
-      {/if}
-      <p>
-        {auto.last_success
-          ? t('backup.last_success', { when: formatWhen(auto.last_success.at * 1000, language) })
-          : t('backup.never')}
-      </p>
-      {#if auto.last_failure}
-        <p class:error={auto.notice === 'failed'}>
-          {t('backup.last_failure', { when: formatWhen(auto.last_failure.at * 1000, language) })}
-          {t(failureKey(auto.last_failure.kind))}
-          {#if auto.last_failure.kind === 'write_failed' && auto.last_failure.detail}<small
-              class="detail"
-            >
-              {auto.last_failure.detail}
-            </small>{/if}
-        </p>
-      {/if}
-      <div>
-        <button type="button" disabled={backingUp || busy} onclick={backUpNow}>
-          <HardDriveDownload />{backingUp ? t('backup.running') : t('backup.run_now')}
-        </button>
-      </div>
-    {/if}
-    {#if form}
-      <form class="form" onsubmit={save}>
-        <label>
-          <span>{t('backup.schedule')}</span>
-          <select bind:value={form.schedule}>
-            <option value="off">{t('backup.schedule.off')}</option>
-            <option value="daily">{t('backup.schedule.daily')}</option>
-            <option value="weekly">{t('backup.schedule.weekly')}</option>
-          </select>
-        </label>
-        {#if form.schedule === 'weekly'}
-          <label>
-            <span>{t('backup.weekday')}</span>
-            <select bind:value={form.weekday}>
-              {#each WEEKDAYS as day (day)}
-                <option value={day}>{weekdayName(day, language)}</option>
-              {/each}
-            </select>
-          </label>
-        {/if}
-        {#if form.schedule !== 'off'}
-          <label>
-            <span>{t('backup.time')}</span>
-            <input type="time" bind:value={form.time} required />
-          </label>
-        {/if}
-        <label class="check">
-          <input type="checkbox" bind:checked={form.after_race} />
-          <span>{t('backup.after_race')}</span>
-        </label>
-        <label class="check">
-          <input type="checkbox" bind:checked={form.voices} />
-          <span>{t('backup.voices')}</span>
-        </label>
-        <label>
-          <span>{t('backup.target')}</span>
-          <input type="text" bind:value={form.target} autocomplete="off" spellcheck="false" />
-        </label>
-        <p class="hint">{t('backup.target_hint')}</p>
-        <label>
-          <span>{t('backup.keep')}</span>
-          <input type="number" bind:value={form.keep} min="1" max={MAX_KEEP} step="1" required />
-        </label>
-        {#if saveTried && problem}
-          <p class="error" role="alert">{t(`backup.problem.${problem}`)}</p>
-        {/if}
-        {#if autoMessage}
-          <p
-            class={autoMessage.ok ? 'success' : 'error'}
-            role={autoMessage.ok ? 'status' : 'alert'}
-          >
-            {autoMessage.text}
+<section class="panel wide backup">
+  <h2>{t('backup.title')}</h2>
+  <Tabs
+    tabs={BACKUP_TABS.map((id) => ({ id, label: t(`backup.tab.${id}`) }))}
+    bind:selected={tab}
+    label={t('backup.tabs')}
+    id="backup"
+  >
+    <div class="tab-body">
+      {#if tab === 'auto'}
+        <p class="muted">{t('backup.auto_hint')}</p>
+        {#if auto}
+          <p>{t('backup.folder', { folder: auto.folder })}</p>
+          {#if !auto.folder_available && auto.settings.target !== null}
+            <p class="error">{t('backup.folder_missing')}</p>
+          {/if}
+          <p>
+            {auto.last_success
+              ? t('backup.last_success', {
+                  when: formatWhen(auto.last_success.at * 1000, language),
+                })
+              : t('backup.never')}
           </p>
+          {#if auto.last_failure}
+            <p class:error={auto.notice === 'failed'}>
+              {t('backup.last_failure', {
+                when: formatWhen(auto.last_failure.at * 1000, language),
+              })}
+              {t(failureKey(auto.last_failure.kind))}
+              {#if auto.last_failure.kind === 'write_failed' && auto.last_failure.detail}<small
+                  class="detail"
+                >
+                  {auto.last_failure.detail}
+                </small>{/if}
+            </p>
+          {/if}
+          <div>
+            <button type="button" disabled={backingUp || busy} onclick={backUpNow}>
+              <HardDriveDownload />{backingUp ? t('backup.running') : t('backup.run_now')}
+            </button>
+          </div>
         {/if}
+        {#if form}
+          <form class="form" onsubmit={save}>
+            <label>
+              <span>{t('backup.schedule')}</span>
+              <select bind:value={form.schedule}>
+                <option value="off">{t('backup.schedule.off')}</option>
+                <option value="daily">{t('backup.schedule.daily')}</option>
+                <option value="weekly">{t('backup.schedule.weekly')}</option>
+              </select>
+            </label>
+            {#if form.schedule === 'weekly'}
+              <label>
+                <span>{t('backup.weekday')}</span>
+                <select bind:value={form.weekday}>
+                  {#each WEEKDAYS as day (day)}
+                    <option value={day}>{weekdayName(day, language)}</option>
+                  {/each}
+                </select>
+              </label>
+            {/if}
+            {#if form.schedule !== 'off'}
+              <label>
+                <span>{t('backup.time')}</span>
+                <input type="time" bind:value={form.time} required />
+              </label>
+            {/if}
+            <label class="check">
+              <input type="checkbox" bind:checked={form.after_race} />
+              <span>{t('backup.after_race')}</span>
+            </label>
+            <label class="check">
+              <input type="checkbox" bind:checked={form.voices} />
+              <span>{t('backup.voices')}</span>
+            </label>
+            <label>
+              <span>{t('backup.target')}</span>
+              <input type="text" bind:value={form.target} autocomplete="off" spellcheck="false" />
+            </label>
+            <p class="hint">{t('backup.target_hint')}</p>
+            <label>
+              <span>{t('backup.keep')}</span>
+              <input
+                type="number"
+                bind:value={form.keep}
+                min="1"
+                max={MAX_KEEP}
+                step="1"
+                required
+              />
+            </label>
+            {#if saveTried && problem}
+              <p class="error" role="alert">{t(`backup.problem.${problem}`)}</p>
+            {/if}
+            {#if autoMessage}
+              <p
+                class={autoMessage.ok ? 'success' : 'error'}
+                role={autoMessage.ok ? 'status' : 'alert'}
+              >
+                {autoMessage.text}
+              </p>
+            {/if}
+            <div>
+              <button type="submit"><Check />{t('action.save')}</button>
+            </div>
+          </form>
+        {:else if autoMessage}
+          <p class="error" role="alert">{autoMessage.text}</p>
+        {/if}
+      {:else if tab === 'download'}
+        <p class="muted">{t('backup.download_hint')}</p>
         <div>
-          <button type="submit"><Check />{t('action.save')}</button>
+          <a class="button primary" href={BACKUP_URL} download>
+            <Download />{t('backup.download')}
+          </a>
         </div>
-      </form>
-    {:else if autoMessage}
-      <p class="error" role="alert">{autoMessage.text}</p>
-    {/if}
-  </div>
-</section>
+      {:else}
+        <p class="muted">{t('backup.restore_hint')}</p>
+        {#if restored}
+          <p class="success" role="status">
+            {t('backup.restored', {
+              created_at: formatWhen(restored.created_at, language),
+              version: restored.app_version,
+              path: restored.safety_backup,
+            })}
+          </p>
+          {#if loggedOut}
+            <p role="status">{t('backup.relogin')}</p>
+            <div><a class="button primary" href={pageUrl('login')}>{t('backup.login')}</a></div>
+          {/if}
+        {/if}
+        <form class="form" onsubmit={restore}>
+          <label>
+            <span>{t('backup.file')}</span>
+            <input
+              type="file"
+              accept="application/zip,.zip"
+              disabled={busy}
+              onchange={(event) => chosen(event.currentTarget)}
+            />
+          </label>
+          <label class="check">
+            <input type="checkbox" bind:checked={confirmed} disabled={busy || file === null} />
+            <span>{t('backup.confirm')}</span>
+          </label>
+          {#if restoreState === 'not_in_setup'}
+            <p class="muted">{t('backup.not_in_setup')}</p>
+          {/if}
+          <div>
+            <button class="primary" type="submit" disabled={restoreState !== 'ready'}>
+              <Upload />{busy ? t('backup.restoring') : t('backup.restore')}
+            </button>
+          </div>
+        </form>
 
-{#if auto}
-  <section class="panel wide files">
-    <h2>{t('backup.files_title')}</h2>
-    {#if auto.files.length === 0}
-      <p class="muted">{t('backup.files_none')}</p>
-    {:else}
-      <div class="table-frame compact">
-        <table>
-          <thead>
-            <tr>
-              <th>{t('backup.file_name')}</th>
-              <th>{t('backup.file_kind')}</th>
-              <th>{t('backup.file_when')}</th>
-              <th class="num">{t('backup.file_size')}</th>
-              <th><span class="visually-hidden">{t('backup.file_download')}</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each auto.files as backup (backup.name)}
-              <tr>
-                <td><code>{backup.name}</code></td>
-                <td>{t(`backup.file_kind.${backup.kind}`)}</td>
-                <td>{formatWhen(backup.modified_at, language)}</td>
-                <td class="num">{formatSize(backup.size_bytes, language)}</td>
-                <td>
-                  <div class="row-actions nowrap">
-                    <IconButton
-                      icon={Download}
-                      label={t('backup.file_download')}
-                      onclick={() => download(backup.name)}
-                    />
-                    <IconButton
-                      icon={RotateCcw}
-                      label={t('backup.file_restore')}
-                      disabled={!inSetup || busy}
-                      onclick={() =>
-                        restoreWith(backup.name, () => api.restoreBackupFile(backup.name))}
-                    />
-                  </div>
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-      {#if !inSetup}
-        <p class="muted">{t('backup.not_in_setup')}</p>
+        {#if auto}
+          <h3>{t('backup.files_title')}</h3>
+          {#if auto.files.length === 0}
+            <p class="muted">{t('backup.files_none')}</p>
+          {:else}
+            <div class="table-frame compact">
+              <table>
+                <thead>
+                  <tr>
+                    <th>{t('backup.file_name')}</th>
+                    <th>{t('backup.file_kind')}</th>
+                    <th>{t('backup.file_when')}</th>
+                    <th class="num">{t('backup.file_size')}</th>
+                    <th><span class="visually-hidden">{t('backup.file_download')}</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each auto.files as backup (backup.name)}
+                    <tr>
+                      <td><code>{backup.name}</code></td>
+                      <td>{t(`backup.file_kind.${backup.kind}`)}</td>
+                      <td>{formatWhen(backup.modified_at, language)}</td>
+                      <td class="num">{formatSize(backup.size_bytes, language)}</td>
+                      <td>
+                        <div class="row-actions nowrap">
+                          <IconButton
+                            icon={Download}
+                            label={t('backup.file_download')}
+                            onclick={() => download(backup.name)}
+                          />
+                          <IconButton
+                            icon={RotateCcw}
+                            label={t('backup.file_restore')}
+                            disabled={!inSetup || busy}
+                            onclick={() =>
+                              restoreWith(backup.name, () => api.restoreBackupFile(backup.name))}
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+            {#if !inSetup}
+              <p class="muted">{t('backup.not_in_setup')}</p>
+            {/if}
+          {/if}
+        {/if}
       {/if}
-    {/if}
-  </section>
-{/if}
+    </div>
+  </Tabs>
+</section>
 
 <style>
   .backup {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
-    gap: 24px;
-    align-items: start;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
 
-  .files {
-    margin-top: 24px;
+  .tab-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
   }
 
   h2,
+  h3,
   p {
-    margin-top: 0;
+    margin: 0;
+  }
+
+  h3 {
+    margin-top: 12px;
   }
 
   .detail {

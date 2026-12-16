@@ -2283,11 +2283,13 @@ const de = {
   'service.follow': 'Mitlaufen',
   'service.download': 'Protokoll herunterladen',
   'backup.title': 'Datensicherung',
-  'backup.download_title': 'Sichern',
+  'backup.tabs': 'Bereiche der Datensicherung',
+  'backup.tab.auto': 'Automatisch sichern',
+  'backup.tab.download': 'Sichern',
+  'backup.tab.restore': 'Wiederherstellen',
   'backup.download_hint':
     'Eine ZIP-Datei mit der Datenbank (Benutzer, Fahrer, Autos, Ergebnisse, Einstellungen, Voreinstellungen), den Streckenprofilen mit ihren Logos, den Rennprofilen, den Fahrerfotos, den Fahrzeugbildern und den Stimmen.',
   'backup.download': 'Sicherung herunterladen',
-  'backup.restore_title': 'Wiederherstellen',
   'backup.restore_hint':
     'Ersetzt alles – Datenbank, Profile, Fotos und Stimmen – durch den Inhalt einer Sicherung. Vorher legt der Dienst eine Sicherung des jetzigen Stands in seinem Datenordner ab. Benutzer und Anmeldungen kommen aus der Sicherung; eventuell musst du dich neu anmelden.',
   'backup.file': 'Sicherungsdatei (ZIP)',
@@ -2308,7 +2310,6 @@ const de = {
   'backup.failure.target_missing':
     'Den Ordner gibt es nicht (USB-Stick nicht eingesteckt, Netzlaufwerk nicht verbunden?).',
   'backup.failure.write_failed': 'Die Sicherung ließ sich nicht schreiben.',
-  'backup.auto_title': 'Automatisch sichern',
   'backup.auto_hint':
     'Der Dienst sichert von selbst in einen Ordner: den Datenordner, einen USB-Stick oder ein vom System eingehängtes Netzlaufwerk. Nie während eines Laufs; eine Sicherung, die ausfiel, weil der Rechner aus war, folgt beim nächsten Start.',
   'backup.schedule': 'Wann',

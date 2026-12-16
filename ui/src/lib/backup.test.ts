@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BACKUP_TABS,
   WEEKDAYS,
   backupFileUrl,
   backupNoticeKey,
@@ -70,5 +71,11 @@ describe('backupFileUrl', () => {
     expect(backupFileUrl('slotpilot-auto-20261214T030000Z.zip')).toBe(
       '/api/backup/files/slotpilot-auto-20261214T030000Z.zip',
     );
+  });
+});
+
+describe('BACKUP_TABS', () => {
+  it('opens on automatic backups, then backing up and restoring', () => {
+    expect(BACKUP_TABS).toEqual(['auto', 'download', 'restore']);
   });
 });
