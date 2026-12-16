@@ -2711,3 +2711,71 @@ fn series_files_match_the_schema() {
     wrong["tie_break"] = Value::from("coin");
     assert!(!validator.is_valid(&wrong));
 }
+
+const EVENING_SCHEMA: &str = include_str!("../../../schemas/slotpilot.evening.v1.schema.json");
+
+#[test]
+fn evening_files_match_the_schema() {
+    use slotpilot_store::{
+        Evening, EveningFile, EveningOverview, OverviewCell, OverviewCompetitor, OverviewRow,
+        OverviewSection, SectionKind, SectionStatus,
+    };
+    let evening = Evening::new("Night", "2026-12-16T18:00:00Z".to_owned(), Vec::new());
+    let overview = EveningOverview {
+        sections: vec![
+            OverviewSection {
+                kind: SectionKind::Race,
+                race_profile: "main".to_owned(),
+                profile_name: "Main".to_owned(),
+                status: SectionStatus::Done,
+                result: Some(4),
+                started_at: Some("2026-12-16T19:00:00Z".to_owned()),
+            },
+            OverviewSection {
+                kind: SectionKind::Practice,
+                race_profile: "free".to_owned(),
+                profile_name: "Free".to_owned(),
+                status: SectionStatus::Skipped,
+                result: None,
+                started_at: None,
+            },
+        ],
+        final_race: Some(0),
+        final_decided: true,
+        pole_from: None,
+        fastest_lap_s: Some(4.2),
+        rows: vec![OverviewRow {
+            competitor: OverviewCompetitor {
+                key: "d1".to_owned(),
+                name: "Anna".to_owned(),
+                short_name: "ANN".to_owned(),
+                driver: Some(1),
+                team: false,
+            },
+            place: Some(5),
+            place_to: Some(8),
+            disqualified: false,
+            cells: vec![
+                Some(OverviewCell {
+                    place: 5,
+                    place_to: Some(8),
+                    laps: 12,
+                    best_lap_s: Some(4.2),
+                    disqualified: false,
+                }),
+                None,
+            ],
+            pole: false,
+            best_lap_s: Some(4.2),
+            fastest_lap: true,
+        }],
+    };
+    let file = EveningFile::new(&evening, &overview, "2026-12-16T22:00:00Z".to_owned());
+    let json: Value = serde_json::from_str(&file.to_json()).unwrap();
+    let validator = validator(EVENING_SCHEMA);
+    assert!(validator.is_valid(&json), "{json:#}");
+    assert_eq!(json["final_race"], 1);
+    let mut wrong = json.clone();
+    wrong["sections"][0]["kind"] = Value::from("mini");
+    assert!(!validator.is_valid(&wrong));
+}

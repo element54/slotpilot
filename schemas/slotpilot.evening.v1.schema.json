@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SlotPilot race evening, format version 1",
+  "description": "The overview of a race evening as it stood when the file was written: its sections and one row per driver or team. Written by SlotPilot for other programs; not read back.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "exported_at",
+    "name",
+    "started_at",
+    "finished_at",
+    "sections",
+    "final_race",
+    "final_decided",
+    "fastest_lap_s",
+    "rows"
+  ],
+  "properties": {
+    "format": { "const": "slotpilot.evening" },
+    "version": { "const": 1 },
+    "exported_at": {
+      "description": "When the file was written, in UTC, e.g. 2026-12-16T22:30:00Z.",
+      "type": "string"
+    },
+    "name": { "type": "string" },
+    "started_at": { "description": "When the evening began, in UTC.", "type": "string" },
+    "finished_at": {
+      "description": "When race control finished the evening, in UTC; null while it is open.",
+      "type": ["string", "null"]
+    },
+    "sections": {
+      "description": "The plan of the evening, in order.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/section" }
+    },
+    "final_race": {
+      "description": "The number of the final race's section, counting from 1; while it is not driven, the last race driven; null before any race.",
+      "type": ["integer", "null"],
+      "minimum": 1
+    },
+    "final_decided": {
+      "description": "Whether final_race is the evening's final race, not only the last race driven so far.",
+      "type": "boolean"
+    },
+    "fastest_lap_s": { "$ref": "#/$defs/optional_seconds" },
+    "rows": {
+      "description": "By place in the final race; those not in it after, by their best lap.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/row" }
+    }
+  },
+  "$defs": {
+    "optional_seconds": { "type": ["number", "null"], "minimum": 0 },
+    "optional_place": { "type": ["integer", "null"], "minimum": 1 },
+    "kind": { "enum": ["practice", "qualifying", "race"] },
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "kind", "race_profile", "profile_name", "status", "result"],
+      "properties": {
+        "number": { "type": "integer", "minimum": 1 },
+        "kind": { "$ref": "#/$defs/kind" },
+        "race_profile": { "description": "The race profile's id.", "type": "string" },
+        "profile_name": { "description": "The race profile's name when the evening began.", "type": "string" },
+        "status": {
+          "description": "pending: still to drive; done: driven; skipped: race control skipped it.",
+          "enum": ["pending", "done", "skipped"]
+        },
+        "result": {
+          "description": "The id of the result that counts in the installation that wrote the file; null while not driven.",
+          "type": ["integer", "null"]
+        }
+      }
+    },
+    "competitor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "name", "short_name", "driver", "team"],
+      "properties": {
+        "key": {
+          "description": "Tells rows apart: d<id> a driver, t<id> a saved team, n<name> a team put together for a race.",
+          "type": "string"
+        },
+        "name": { "type": "string" },
+        "short_name": { "type": "string" },
+        "driver": { "description": "The driver's id; null for a team.", "type": ["integer", "null"] },
+        "team": { "type": "boolean" }
+      }
+    },
+    "cell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["place", "place_to", "laps", "best_lap_s", "disqualified"],
+      "properties": {
+        "place": { "description": "Counting from 1; the first of a shared place.", "type": "integer", "minimum": 1 },
+        "place_to": { "description": "The last place shared in a tournament bracket.", "$ref": "#/$defs/optional_place" },
+        "laps": { "type": "integer", "minimum": 0 },
+        "best_lap_s": { "$ref": "#/$defs/optional_seconds" },
+        "disqualified": { "type": "boolean" }
+      }
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "competitor",
+        "place",
+        "place_to",
+        "disqualified",
+        "cells",
+        "pole",
+        "best_lap_s",
+        "fastest_lap"
+      ],
+      "properties": {
+        "competitor": { "$ref": "#/$defs/competitor" },
+        "place": { "description": "The place in the final race; null if not in it.", "$ref": "#/$defs/optional_place" },
+        "place_to": { "$ref": "#/$defs/optional_place" },
+        "disqualified": { "description": "Disqualified in the final race.", "type": "boolean" },
+        "cells": {
+          "description": "One per section, in the order of the sections; null where the section was not driven or not with this competitor.",
+          "type": "array",
+          "items": { "oneOf": [{ "$ref": "#/$defs/cell" }, { "type": "null" }] }
+        },
+        "pole": { "description": "First of the qualifying before the final race.", "type": "boolean" },
+        "best_lap_s": { "description": "The best lap of the evening.", "$ref": "#/$defs/optional_seconds" },
+        "fastest_lap": { "description": "Holds the fastest lap of the evening.", "type": "boolean" }
+      }
+    }
+  }
+}

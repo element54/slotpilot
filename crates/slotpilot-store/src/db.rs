@@ -172,6 +172,7 @@ const MIGRATIONS: &[Migration] = &[
     Migration::sql(OSRP_WITHOUT_SESSIONS),
     Migration::sql(AUTO_BACKUP_STATE),
     Migration::sql(SERIES),
+    Migration::sql(EVENINGS),
 ];
 
 /// Which device each device of a track profile connected to last.
@@ -255,6 +256,23 @@ CREATE INDEX series_rounds_series ON series_rounds (series_id);
 CREATE INDEX series_rounds_race ON series_rounds (race_result);
 CREATE INDEX series_rounds_qualifying ON series_rounds (qualifying_result);
 ALTER TABLE results ADD COLUMN imported INTEGER NOT NULL DEFAULT 0;
+";
+
+/// Race evenings: templates of their sections, and the evenings driven
+/// or under way with where each stands (`state` is JSON).
+const EVENINGS: &str = "
+CREATE TABLE evening_templates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    sections TEXT NOT NULL
+) STRICT;
+CREATE TABLE evenings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    finished_at TEXT,
+    state TEXT NOT NULL
+) STRICT;
 ";
 
 /// Splits the names that were one text.

@@ -20,6 +20,9 @@
 //!   and teams worked out from them ([`statistics`]);
 //! - race series with their rounds and points schemes, their tables worked
 //!   out from the results assigned ([`series`]);
+//! - race evenings: templates of their sections and the evenings with
+//!   where each stands ([`evening`]), their overview worked out from the
+//!   results of their runs ([`evening_overview`]);
 //! - the log of race control's commands, apart from the results
 //!   ([`LoggedCommand`]);
 //! - the journal of the run under way, to rebuild it after a crash
@@ -38,6 +41,8 @@ pub mod consistency;
 pub mod db;
 pub mod device_pins;
 pub mod drivers;
+pub mod evening;
+pub mod evening_overview;
 pub mod journal;
 pub mod lanes;
 pub mod melodies;
@@ -86,6 +91,15 @@ pub use consistency::EntryConsistency;
 pub use db::{Database, DbError};
 pub use device_pins::{DevicePin, KnownDevice};
 pub use drivers::{Driver, DriverId, DriverInput, DriverName};
+pub use evening::{
+    Evening, EveningError, EveningId, EveningRun, EveningSection, EveningSeries, EveningTemplate,
+    EveningTemplateId, EveningTemplateInput, MAX_EVENING_NAME_CHARS, MAX_EVENING_SECTIONS,
+    SectionKind, SectionStatus, TemplateSection,
+};
+pub use evening_overview::{
+    EVENING_FORMAT, EVENING_VERSION, EveningFile, EveningOverview, OverviewCell,
+    OverviewCompetitor, OverviewRow, OverviewSection, evening_csv, evening_overview,
+};
 pub use lanes::LaneAssignment;
 pub use melodies::{
     AudioType, MAX_MELODY_BYTES, MELODIES_FOLDER, Melodies, Melody, MelodyError, MelodyFile,
