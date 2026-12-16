@@ -275,7 +275,7 @@
     {/if}
   </section>
 
-  <section class="panel wide signup-list">
+  <section class="panel settings signup-list">
     <h2>{t('signup.list.title')}</h2>
     {#if desk !== null && pending.length === 0}
       <p class="muted">{t('signup.list.none_pending')}</p>

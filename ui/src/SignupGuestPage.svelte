@@ -371,8 +371,8 @@
 
   .car-choice {
     display: flex;
-    flex-wrap: wrap;
-    gap: 4px 16px;
+    flex-direction: column;
+    gap: 4px;
   }
 
   form input,
