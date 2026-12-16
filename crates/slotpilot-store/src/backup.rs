@@ -16,11 +16,19 @@
 //! [`StagedRestore::apply`] then swaps everything in by renaming, which is
 //! quick and undone if it fails half-way. Whoever holds the database open
 //! must close it before `apply` and open it again afterwards.
+//!
+//! A crash may cut either step off. While `apply` swaps, a marker in the
+//! data folder ([`APPLYING_FILE`]) names the folders and what is swapped;
+//! [`recover_restore`], called at the start before the database is
+//! opened, completes such a restore (everything it needs was checked
+//! before the first swap) and removes the hidden folders of restores and
+//! backups that a crash left behind.
 
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, Write};
 use std::path::{Component, Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 use tempfile::TempDir;
@@ -46,6 +54,18 @@ pub const BACKUPS_FOLDER: &str = "backups";
 
 /// The folders of the data folder that a backup holds, completely.
 const FOLDERS: [&str; 5] = [TRACKS, RACES, PHOTOS_FOLDER, MELODIES_FOLDER, VOICES_FOLDER];
+
+/// The marker of a restore being applied: [`Applying`], in the data folder.
+pub const APPLYING_FILE: &str = ".restoring.json";
+
+/// How the hidden folders of restores and backups begin.
+const RESTORE_PREFIX: &str = ".restore-";
+const OLD_PREFIX: &str = ".restore-old-";
+const BACKUP_PREFIX: &str = ".backup-";
+
+/// How old a hidden folder of a restore or backup must be to go at the
+/// start: one that new may still be in use, by a service still ending.
+pub const STALE_AFTER: Duration = Duration::from_secs(10 * 60);
 
 /// Files the database may leave next to itself. A restore moves them out
 /// of the way with the old database, so they never meet the new one.
@@ -481,9 +501,19 @@ impl StagedRestore {
         data_dir: &Path,
         mut rename: impl FnMut(&Path, &Path) -> io::Result<()>,
     ) -> Result<(), BackupError> {
-        let old = tempfile::Builder::new()
-            .prefix(".restore-old-")
-            .tempdir_in(data_dir)?;
+        // Removed by hand from here on: after a crash they are what the
+        // next start needs.
+        let staged = self.dir.keep();
+        let old = match tempfile::Builder::new()
+            .prefix(OLD_PREFIX)
+            .tempdir_in(data_dir)
+        {
+            Ok(old) => old.keep(),
+            Err(error) => {
+                remove_folder(&staged);
+                return Err(error.into());
+            }
+        };
         let mut names: Vec<String> = vec![db::FILE_NAME.to_owned()];
         let voices = self.manifest.voices;
         names.extend(
@@ -497,36 +527,215 @@ impl StagedRestore {
                 .iter()
                 .map(|suffix| format!("{}{suffix}", db::FILE_NAME)),
         );
+        let applying = Applying {
+            staged: file_name(&staged),
+            old: file_name(&old),
+            staged_has: names
+                .iter()
+                .filter(|name| staged.join(name).symlink_metadata().is_ok())
+                .cloned()
+                .collect(),
+            names: names.clone(),
+        };
+        let marker = data_dir.join(APPLYING_FILE);
+        let json = serde_json::to_vec_pretty(&applying).expect("the marker serializes");
+        if let Err(error) = crate::write_atomic(&marker, &json) {
+            remove_folder(&old);
+            remove_folder(&staged);
+            return Err(error.into());
+        }
         let mut done: Vec<Step> = Vec::new();
         let result = names.iter().try_for_each(|name| {
             let live = data_dir.join(name);
             if live.symlink_metadata().is_ok() {
-                rename(&live, &old.path().join(name))?;
+                rename(&live, &old.join(name))?;
                 done.push(Step::MovedOut(name.clone()));
             }
-            let staged = self.dir.path().join(name);
-            if staged.exists() {
-                rename(&staged, &live)?;
+            let waiting = staged.join(name);
+            if waiting.exists() {
+                rename(&waiting, &live)?;
                 done.push(Step::MovedIn(name.clone()));
             }
             Ok::<_, io::Error>(())
         });
         if let Err(error) = result {
+            let mut undone_all = true;
             for step in done.iter().rev() {
                 let undone = match step {
-                    Step::MovedIn(name) => {
-                        fs::rename(data_dir.join(name), self.dir.path().join(name))
-                    }
-                    Step::MovedOut(name) => fs::rename(old.path().join(name), data_dir.join(name)),
+                    Step::MovedIn(name) => fs::rename(data_dir.join(name), staged.join(name)),
+                    Step::MovedOut(name) => fs::rename(old.join(name), data_dir.join(name)),
                 };
                 if let Err(undo) = undone {
+                    undone_all = false;
                     tracing::error!("cannot undo a step of the restore ({step:?}): {undo}");
                 }
             }
+            // Else the marker stays, and the next start completes it.
+            if undone_all && fs::remove_file(&marker).is_ok() {
+                remove_folder(&old);
+                remove_folder(&staged);
+            }
             return Err(error.into());
         }
+        // Done: from here the next start has nothing to complete.
+        fs::remove_file(&marker)?;
+        remove_folder(&old);
+        remove_folder(&staged);
         Ok(())
     }
+}
+
+/// What a restore being applied swaps, written before the first swap.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Applying {
+    /// The folder in the data folder with the checked backup.
+    staged: String,
+    /// The folder in the data folder that takes what is replaced.
+    old: String,
+    /// What is swapped, in order.
+    names: Vec<String>,
+    /// Those of `names` the backup has.
+    staged_has: Vec<String>,
+}
+
+impl Applying {
+    /// Whether the marker names only what a restore swaps, and its own
+    /// folders in the data folder.
+    fn is_sound(&self) -> bool {
+        let swapped = |name: &String| {
+            name == db::FILE_NAME
+                || FOLDERS.contains(&name.as_str())
+                || DB_SIDE_FILES
+                    .iter()
+                    .any(|suffix| *name == format!("{}{suffix}", db::FILE_NAME))
+        };
+        let own =
+            |folder: &str| folder.starts_with(RESTORE_PREFIX) && !folder.contains(['/', '\\']);
+        own(&self.staged)
+            && own(&self.old)
+            && self.names.iter().all(swapped)
+            && self.staged_has.iter().all(|name| self.names.contains(name))
+    }
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// Removes a folder of a restore, saying so in the log if it cannot.
+fn remove_folder(path: &Path) {
+    if let Err(error) = fs::remove_dir_all(path)
+        && error.kind() != io::ErrorKind::NotFound
+    {
+        tracing::warn!("cannot remove {}: {error}", path.display());
+    }
+}
+
+/// What [`recover_restore`] did.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Recovered {
+    /// A restore cut off by a crash was completed.
+    pub completed: bool,
+    /// The hidden folders removed.
+    pub removed: Vec<String>,
+}
+
+/// At the start, before the database is opened and while no backup or
+/// restore can run: completes a restore that a crash cut off while it was
+/// applied, and removes the hidden folders of restores and backups left
+/// behind ([`STALE_AFTER`]). Fails only if a restore cut off cannot be
+/// completed: the data folder may then hold a mix of old and new.
+pub fn recover_restore(data_dir: &Path) -> io::Result<Recovered> {
+    recover_restore_with(data_dir, STALE_AFTER)
+}
+
+fn recover_restore_with(data_dir: &Path, stale_after: Duration) -> io::Result<Recovered> {
+    let mut recovered = Recovered::default();
+    let marker = data_dir.join(APPLYING_FILE);
+    let mut own = Vec::new();
+    match fs::read(&marker) {
+        Ok(bytes) => {
+            let applying: Applying = serde_json::from_slice(&bytes)
+                .ok()
+                .filter(Applying::is_sound)
+                .ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("{} cannot be read", marker.display()),
+                    )
+                })?;
+            complete(data_dir, &applying)?;
+            fs::remove_file(&marker)?;
+            recovered.completed = true;
+            own = vec![applying.staged, applying.old];
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    // What cannot be removed only takes room: said in the log, not fatal.
+    let entries = match fs::read_dir(data_dir) {
+        Ok(entries) => entries,
+        Err(error) => {
+            if error.kind() != io::ErrorKind::NotFound {
+                tracing::warn!("cannot look into {}: {error}", data_dir.display());
+            }
+            return Ok(recovered);
+        }
+    };
+    let now = SystemTime::now();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !(name.starts_with(RESTORE_PREFIX) || name.starts_with(BACKUP_PREFIX)) {
+            continue;
+        }
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        if !metadata.is_dir() {
+            continue;
+        }
+        let stale = metadata
+            .modified()
+            .ok()
+            .and_then(|modified| now.duration_since(modified).ok())
+            .is_some_and(|age| age >= stale_after);
+        if stale || own.contains(&name) {
+            match fs::remove_dir_all(entry.path()) {
+                Ok(()) => recovered.removed.push(name),
+                Err(error) => tracing::warn!("cannot remove {}: {error}", entry.path().display()),
+            }
+        }
+    }
+    recovered.removed.sort();
+    Ok(recovered)
+}
+
+/// Does the swaps of `applying` that a crash left undone, in order. Each
+/// name was moved out to the old folder, if it was there, and then the
+/// backup's moved in, if it had one; one the backup had that is no longer
+/// in its folder was moved in already.
+fn complete(data_dir: &Path, applying: &Applying) -> io::Result<()> {
+    let staged = data_dir.join(&applying.staged);
+    let old = data_dir.join(&applying.old);
+    fs::create_dir_all(&old)?;
+    for name in &applying.names {
+        let has = applying.staged_has.contains(name);
+        let waiting = staged.join(name);
+        if has && waiting.symlink_metadata().is_err() {
+            continue;
+        }
+        let live = data_dir.join(name);
+        if live.symlink_metadata().is_ok() {
+            fs::rename(&live, old.join(name))?;
+        }
+        if has {
+            fs::rename(&waiting, &live)?;
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug)]
@@ -1160,5 +1369,142 @@ mod tests {
         assert!(target.path().join("tracks").is_dir());
         assert!(target.path().join("races").is_dir());
         assert!(target.path().join("photos/1.png").is_file());
+    }
+
+    /// The hidden files and folders in `dir`.
+    fn hidden_in(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with('.'))
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn drivers_in(dir: &Path) -> Vec<String> {
+        Database::open(&dir.join(db::FILE_NAME))
+            .unwrap()
+            .drivers()
+            .unwrap()
+            .into_iter()
+            .map(|driver| driver.name.full())
+            .collect()
+    }
+
+    #[test]
+    fn an_apply_cut_off_anywhere_is_completed_at_the_next_start() {
+        let (source, db) = data_folder("Anna");
+        fs::remove_dir_all(source.path().join("melodies")).unwrap();
+        let zip = backup_of(source.path(), &db);
+        let mut total = None;
+        for crash_after in 0.. {
+            if total.is_some_and(|total| crash_after > total) {
+                break;
+            }
+            let (target, target_db) = data_folder("Bert");
+            drop(target_db);
+            // Left by the database as if it was open: never meets the new one.
+            fs::write(target.path().join("slotpilot.db-wal"), b"stale").unwrap();
+            let staged = stage(target.path(), &zip).unwrap();
+            let mut renames = 0;
+            let crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                staged.apply_with(target.path(), |from, to| {
+                    if crash_after == 0 {
+                        panic!("the power goes");
+                    }
+                    fs::rename(from, to)?;
+                    renames += 1;
+                    if renames == crash_after {
+                        panic!("the power goes");
+                    }
+                    Ok(())
+                })
+            }));
+            if crashed.is_ok() {
+                total = Some(renames);
+            }
+            assert!(
+                hidden_in(target.path()).contains(&APPLYING_FILE.to_owned()) != crashed.is_ok(),
+                "after {crash_after} renames: {:?}",
+                hidden_in(target.path())
+            );
+            // The next start, at once: the folders of the restore go even
+            // though they are new.
+            recover_restore_with(target.path(), Duration::from_secs(600)).unwrap();
+            assert_eq!(
+                drivers_in(target.path()),
+                ["Anna"],
+                "after {crash_after} renames"
+            );
+            assert!(
+                !target.path().join("melodies").exists(),
+                "after {crash_after}"
+            );
+            assert!(!target.path().join("slotpilot.db-wal").exists());
+            assert!(target.path().join("tracks/standard.json").is_file());
+            assert!(target.path().join("photos/1.png").is_file());
+            assert!(target.path().join("speech-cache/x.wav").is_file());
+            assert_eq!(
+                hidden_in(target.path()),
+                Vec::<String>::new(),
+                "after {crash_after}"
+            );
+            // A second start finds nothing more to do.
+            recover_restore_with(target.path(), Duration::ZERO).unwrap();
+            assert_eq!(drivers_in(target.path()), ["Anna"]);
+        }
+        assert!(total.unwrap() >= 7, "{total:?}");
+    }
+
+    #[test]
+    fn stale_hidden_folders_of_backups_and_restores_go_at_the_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        for folder in [
+            ".restore-a1",
+            ".restore-old-b2",
+            ".backup-c3",
+            ".other",
+            "restore-x",
+        ] {
+            fs::create_dir_all(dir.join(folder).join("tracks")).unwrap();
+            fs::write(dir.join(folder).join("slotpilot.db"), b"db").unwrap();
+        }
+        fs::write(dir.join(".restore-file"), b"not a folder").unwrap();
+        // Still new: a backup or restore may be under way.
+        recover_restore_with(dir, Duration::from_secs(600)).unwrap();
+        assert_eq!(
+            hidden_in(dir),
+            [
+                ".backup-c3",
+                ".other",
+                ".restore-a1",
+                ".restore-file",
+                ".restore-old-b2"
+            ]
+        );
+        recover_restore_with(dir, Duration::ZERO).unwrap();
+        assert_eq!(hidden_in(dir), [".other", ".restore-file"]);
+        assert!(dir.join("restore-x/slotpilot.db").is_file());
+    }
+
+    #[test]
+    fn a_marker_that_points_elsewhere_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        fs::create_dir_all(dir.join("photos")).unwrap();
+        for marker in [
+            r#"{"staged": "..", "old": ".restore-old-x", "names": ["photos"], "staged_has": []}"#,
+            r#"{"staged": ".restore-x", "old": ".restore-old-x", "names": ["../photos"], "staged_has": []}"#,
+            "not json",
+        ] {
+            fs::write(dir.join(APPLYING_FILE), marker).unwrap();
+            assert!(
+                recover_restore_with(dir, Duration::ZERO).is_err(),
+                "{marker}"
+            );
+            assert!(dir.join("photos").is_dir());
+        }
     }
 }

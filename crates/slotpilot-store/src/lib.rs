@@ -86,7 +86,8 @@ pub use auto_backup::{
 };
 pub use backup::{
     BACKUP_FORMAT, BACKUP_VERSION, BACKUPS_FOLDER, BackupError, Content, DatabaseCopy, Limits,
-    Manifest, StagedRestore, stage_restore, write_backup, write_backup_of,
+    Manifest, Recovered, StagedRestore, recover_restore, stage_restore, write_backup,
+    write_backup_of,
 };
 pub use cars::{Car, CarId, CarInput};
 pub use certificates::{CertificateDesign, CertificateTexts, MAX_CERTIFICATE_TEXT_CHARS};

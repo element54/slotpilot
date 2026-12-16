@@ -190,6 +190,28 @@ fn fail_because(reason: FailureReason, message: String) -> ! {
     std::process::exit(1);
 }
 
+/// Completes a restore that a crash cut off, and removes what restores and
+/// backups cut off left behind; before anything opens the data folder.
+fn recover_restore(data_dir: &std::path::Path) {
+    match slotpilot_store::recover_restore(data_dir) {
+        Ok(recovered) => {
+            if recovered.completed {
+                tracing::warn!("completed the restore of a backup that was cut off");
+            }
+            if !recovered.removed.is_empty() {
+                tracing::info!(
+                    "removed what backups and restores left behind: {}",
+                    recovered.removed.join(", ")
+                );
+            }
+        }
+        Err(error) => fail(format!(
+            "cannot complete the restore of a backup that was cut off in {}: {error}",
+            data_dir.display()
+        )),
+    }
+}
+
 /// Opens the database in the data folder, creating both if needed.
 fn open_database(data_dir: &std::path::Path) -> Database {
     if let Err(error) = std::fs::create_dir_all(data_dir) {
@@ -350,6 +372,7 @@ async fn serve(
     tracing::info!("ui: {}", ui.describe());
 
     let data_dir = data_dir();
+    recover_restore(&data_dir);
     let db = Arc::new(Mutex::new(open_database(&data_dir)));
     let auth = Auth::shared(db.clone());
     let roster = Roster::new(db.clone(), Photos::new(&data_dir), Melodies::new(&data_dir));
