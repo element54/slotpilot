@@ -303,12 +303,17 @@ impl Drop for Held {
 pub type ScanAllowed = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// Finds OSRP devices over Bluetooth LE by their uid and lists those
-/// nearby; one search or connection attempt at a time.
+/// nearby; one connection attempt at a time and one scan at a time, apart,
+/// so that a scan for the list does not hold back a connection to a
+/// peripheral remembered.
 pub struct Bluetooth {
     central: Arc<dyn Central>,
     timing: BleTiming,
     memory: Arc<Mutex<Memory>>,
+    /// Held while connecting.
     busy: Mutex<()>,
+    /// Held while scanning.
+    scanning: Mutex<()>,
     scan_allowed: RwLock<ScanAllowed>,
 }
 
@@ -319,6 +324,7 @@ impl Bluetooth {
             timing,
             memory: Arc::default(),
             busy: Mutex::new(()),
+            scanning: Mutex::new(()),
             scan_allowed: RwLock::new(Arc::new(|| true)),
         }
     }
@@ -362,7 +368,7 @@ impl Bluetooth {
                 searched = true;
             }
             for scan in scans {
-                let found = self.central.peripherals(scan)?;
+                let found = self.peripherals(scan)?;
                 let found = found.into_iter().filter(|found| {
                     found
                         .uid
@@ -405,6 +411,13 @@ impl Bluetooth {
         Ok(stream)
     }
 
+    /// The peripherals with the OSRP service, as
+    /// [`Central::peripherals`] gives them, one scan at a time.
+    fn peripherals(&self, scan: Option<Duration>) -> Result<Vec<Advertised>, BleError> {
+        let _scanning = scan.map(|_| self.scanning.lock_or_recover());
+        self.central.peripherals(scan)
+    }
+
     /// Forgets that a peripheral had `uid`, e.g. when another device
     /// answered there.
     pub fn forget(&self, uid: &str) {
@@ -422,8 +435,7 @@ impl Bluetooth {
         if !self.may_scan() {
             return Err(BleError::NotNow);
         }
-        let _busy = self.busy.lock_or_recover();
-        let found = self.central.peripherals(Some(self.timing.scan))?;
+        let found = self.peripherals(Some(self.timing.scan))?;
         let mut nearby = Vec::with_capacity(found.len());
         for Advertised { id, name, uid } in found {
             let reached = {
@@ -653,6 +665,30 @@ mod tests {
         assert!(osrp.controller.ended().is_none());
         assert_eq!(air.scans.load(Ordering::SeqCst), scans, "scanned to go on");
         assert_eq!(state(&fake).received_starting("CFG BEGIN").len(), 1);
+    }
+
+    #[test]
+    fn a_scan_for_the_list_holds_back_no_reconnection() {
+        let (air, _ble, _fake) = one_device(MIN_MTU);
+        let slow = BleTiming {
+            scan: Duration::from_secs(2),
+        };
+        let bluetooth = Arc::new(Bluetooth::new(air.clone(), slow));
+        // Found among the peripherals the system knows, then remembered.
+        drop(bluetooth.connect("F00D", Search::Everywhere).unwrap());
+        assert_eq!(air.scans.load(Ordering::SeqCst), 0);
+        let scanning = bluetooth.clone();
+        let scan = thread::spawn(move || scanning.nearby());
+        wait_until("the scan", || air.scans.load(Ordering::SeqCst) == 1);
+        let began = Instant::now();
+        let stream = bluetooth.connect("F00D", Search::Remembered).unwrap();
+        assert!(
+            began.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            began.elapsed()
+        );
+        drop(stream);
+        assert_eq!(scan.join().unwrap().map(|nearby| nearby.len()), Ok(1));
     }
 
     #[test]
