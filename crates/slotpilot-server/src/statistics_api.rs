@@ -50,7 +50,7 @@ impl StatisticsState {
     /// The facts of the saved results as they are now: those kept if the
     /// results and the threshold are unchanged since, else worked out
     /// anew (outside the database's lock) and kept.
-    fn facts(&self) -> Result<Arc<Vec<RunFacts>>, ApiError> {
+    pub(crate) fn facts(&self) -> Result<Arc<Vec<RunFacts>>, ApiError> {
         let (stamp, outlier_percent, results) = {
             let db = self.db.lock_or_recover();
             let stamp = db.results_stamp();

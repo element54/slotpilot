@@ -2842,6 +2842,110 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/slideshow': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What the slide show shows
+     * @description The settings, the records of the track asked for (the track record and
+     *     the best lap of each lane), the latest races with their podium and best
+     *     lap, the table of every open series, highlights of the statistics (most
+     *     wins and podiums this year, most laps and the most consistent driver
+     *     this month, by the service's clock) and the own images. Results
+     *     imported from another installation count for no records and are no
+     *     latest races. What a slide turned off would show is left out.
+     *
+     *     Role: none.
+     */
+    get: operations['getSlideshow'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/slideshow/images': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Add an image to the slide show
+     * @description The request body is the image: JPEG, PNG, WebP or SVG, up to 25 MiB,
+     *     stored as a driver's photo is (a raster image upright, without
+     *     metadata, at most 1024 pixels wide and high; an SVG image with only
+     *     what draws). It comes after the others. At most 50 images.
+     *
+     *     Role: race control.
+     */
+    post: operations['addSlideshowImage'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/slideshow/images/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * One of the slide show's images
+     * @description For everyone, as drivers' photos. The address an image's `url` gives
+     *     carries a version, so it may be cached.
+     *
+     *     Role: none.
+     */
+    get: operations['getSlideshowImage'];
+    put?: never;
+    post?: never;
+    /**
+     * Remove an image from the slide show
+     * @description Role: race control.
+     */
+    delete: operations['deleteSlideshowImage'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/slideshow/settings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Change the slide show's settings
+     * @description Every kind of slide at most once, in the order shown (a kind left out
+     *     is added, off, at the end), 3 to 300 seconds per slide and a wait of 0
+     *     to 3600 seconds. Displays take them up when they next ask what to show.
+     *
+     *     Role: race control.
+     */
+    put: operations['setSlideshowSettings'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/speech': {
     parameters: {
       query?: never;
@@ -5081,6 +5185,9 @@ export interface components {
      *     - `photo_too_large` (413): The photo is larger than the service accepts.
      *     - `unsupported_melody` (415): Winner melodies must be MP3, Ogg or WAV files.
      *     - `melody_too_large` (413): The melody is larger than the service accepts (2 MiB).
+     *     - `unknown_slide_image` (404): No image of the slide show with that number.
+     *     - `too_many_slide_images` (409): The slide show has as many own images as it may (50).
+     *     - `invalid_slideshow` (400): Slide show settings with a kind of slide twice or a time out of range.
      *     - `unknown_profile` (404): No track or race profile with that id.
      *     - `invalid_profile` (400): The profile breaks a rule of its file format.
      *     - `profile_in_use` (409): The chosen profile cannot be deleted.
@@ -5200,6 +5307,9 @@ export interface components {
       | 'photo_too_large'
       | 'unsupported_melody'
       | 'melody_too_large'
+      | 'unknown_slide_image'
+      | 'too_many_slide_images'
+      | 'invalid_slideshow'
       | 'unknown_profile'
       | 'invalid_profile'
       | 'profile_in_use'
@@ -5688,6 +5798,24 @@ export interface components {
       /** @description Who drives on which lane; lanes left empty have no seat. */
       seats: components['schemas']['Seat'][];
     };
+    /** @description A highlight of the statistics: who leads in what. */
+    Highlight: {
+      driver: components['schemas']['ResultDriver'];
+      kind: components['schemas']['HighlightKind'];
+      /** @description For the most consistent driver, of how many rated runs. */
+      runs: number;
+      /**
+       * Format: double
+       * @description How many wins, podiums or laps; for the most consistent driver the
+       *     mean spread in seconds.
+       */
+      value: number;
+    };
+    /**
+     * @description What a highlight of the statistics is about.
+     * @enum {string}
+     */
+    HighlightKind: 'most_wins' | 'most_podiums' | 'most_laps' | 'most_consistent';
     /** @description How an import went. */
     ImportCounts: {
       created: number;
@@ -6446,6 +6574,25 @@ export interface components {
        *     in qualifying.
        */
       time_ms: number | null;
+    };
+    /** @description A place on the podium of a race. */
+    PodiumPlace: {
+      /** Format: double */
+      best_lap_s: number | null;
+      driver: components['schemas']['ResultDriver'] | null;
+      /**
+       * @description The lane, counting from 1; `null` in the overall result of a race
+       *     in heats.
+       */
+      lane: number | null;
+      laps: number;
+      /**
+       * @description The team's name for a team, else the driver's; `null` for a lane
+       *     without a driver.
+       */
+      name: string | null;
+      /** @description The place, from 1. */
+      place: number;
     };
     /** @enum {string} */
     PodiumRanking: 'race' | 'qualifying' | 'consistency';
@@ -7386,6 +7533,25 @@ export interface components {
     RawLogging: {
       on: boolean;
     };
+    /** @description One of the latest races, as the slide show shows it. */
+    RecentResult: {
+      best_lap: components['schemas']['PodiumPlace'] | null;
+      /**
+       * Format: int64
+       * @description The saved result's id.
+       */
+      id: number;
+      /** @description A race or the overall result of a race in heats. */
+      kind: components['schemas']['ResultKind'];
+      /** @description A mini race, set up without a race profile. */
+      mini: boolean;
+      /** @description The first places, at most three, those disqualified left out. */
+      podium: components['schemas']['PodiumPlace'][];
+      race_profile: components['schemas']['ResultProfile'];
+      /** @description When the run began, in UTC. */
+      started_at: string;
+      track: components['schemas']['ResultProfile'];
+    };
     /**
      * @description A track record beaten in a run: the fastest lap of the run and the
      *     record it beat; times in ms.
@@ -8047,6 +8213,78 @@ export interface components {
      * @enum {string}
      */
     SimAction: 'pass' | 'leave' | 'chaos';
+    /** @description A kind of slide in the slide show, and whether it is shown. */
+    SlideChoice: {
+      kind: components['schemas']['SlideKind'];
+      on: boolean;
+    };
+    /** @description One of the slide show's own images. */
+    SlideImage: {
+      /** Format: int32 */
+      id: number;
+      /** @description Where it is served, with a version so browsers load a new one. */
+      url: string;
+    };
+    /**
+     * @description What a slide shows.
+     * @enum {string}
+     */
+    SlideKind: 'records' | 'results' | 'series' | 'statistics' | 'images';
+    /** @description The records of one track for the slide show. */
+    SlideRecords: {
+      /** @description The track record. */
+      fastest: components['schemas']['RecordLap'];
+      /** @description The best lap on each lane, by lane. */
+      lanes: components['schemas']['RecordLap'][];
+      /** @description The track profile as the newest result names it. */
+      track: components['schemas']['ResultProfile'];
+    };
+    /** @description An open series with its table, for the slide show. */
+    SlideSeries: {
+      driven: number;
+      /** Format: int64 */
+      id: number;
+      kind: components['schemas']['SeriesKind'];
+      name: string;
+      /** @description How many rounds are planned, and how many have their race. */
+      rounds: number;
+      table: components['schemas']['SeriesTable'];
+    };
+    /** @description What the slide show shows, and how. */
+    Slideshow: {
+      /** @description Who leads the statistics; empty with their slide off. */
+      highlights: components['schemas']['Highlight'][];
+      /**
+       * @description The own images in the order they were added, also with their slide
+       *     off, so race control can manage them.
+       */
+      images: components['schemas']['SlideImage'][];
+      records: components['schemas']['SlideRecords'] | null;
+      /**
+       * @description The latest races, newest first, at most three; empty with their
+       *     slide off.
+       */
+      results: components['schemas']['RecentResult'][];
+      /** @description Every open series with a table, by name; empty with their slide off. */
+      series: components['schemas']['SlideSeries'][];
+      settings: components['schemas']['SlideshowSettings'];
+    };
+    /** @description The slide show of every display, as race control sets it. */
+    SlideshowSettings: {
+      /**
+       * Format: int32
+       * @description How long each slide shows, in seconds: 3 to 300, 10 by default.
+       */
+      slide_s: number;
+      /** @description Every kind of slide once, in the order shown, each on or off. */
+      slides: components['schemas']['SlideChoice'][];
+      /**
+       * Format: int32
+       * @description How long a display waits in setup, with nothing under way, before
+       *     the slide show begins, in seconds: 0 to 3600, 60 by default.
+       */
+      wait_s: number;
+    };
     /** @description Everything a race view needs to show the race. */
     Snapshot: {
       /**
@@ -18533,6 +18771,311 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'setup_done';
+          };
+        };
+      };
+    };
+  };
+  getSlideshow: {
+    parameters: {
+      query?: {
+        /**
+         * @description The id of the track profile whose records the slide shows, as the
+         *     snapshot's `track.id` gives the chosen one.
+         */
+        track?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description What the slides show */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Slideshow'];
+        };
+      };
+      /** @description A query that cannot be read (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+    };
+  };
+  addSlideshowImage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The image */
+    requestBody?: {
+      content: {
+        'image/jpeg': unknown;
+        'image/png': unknown;
+        'image/svg+xml': unknown;
+        'image/webp': unknown;
+      };
+    };
+    responses: {
+      /** @description The image added */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SlideImage'];
+        };
+      };
+      /** @description No body (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description There are 50 images already (`too_many_slide_images`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'too_many_slide_images';
+          };
+        };
+      };
+      /** @description Larger than 25 MiB (`photo_too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'photo_too_large';
+          };
+        };
+      };
+      /** @description No JPEG, PNG, WebP or SVG image the service can read (`unsupported_photo`), or an SVG image it cannot make safe (`invalid_svg`) */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unsupported_photo' | 'invalid_svg';
+          };
+        };
+      };
+    };
+  };
+  getSlideshowImage: {
+    parameters: {
+      query?: {
+        /** @description The image's version, as its `url` gives it; ignored */
+        v?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The image's number */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The image; an SVG image with a `Content-Security-Policy` that keeps it from running or loading anything */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'image/jpeg': unknown;
+          'image/png': unknown;
+          'image/svg+xml': unknown;
+          'image/webp': unknown;
+        };
+      };
+      /** @description No such image (`unknown_slide_image`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_slide_image';
+          };
+        };
+      };
+    };
+  };
+  deleteSlideshowImage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The image's number */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Removed */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such image (`unknown_slide_image`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_slide_image';
+          };
+        };
+      };
+    };
+  };
+  setSlideshowSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SlideshowSettings'];
+      };
+    };
+    responses: {
+      /** @description The settings kept */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SlideshowSettings'];
+        };
+      };
+      /** @description A kind of slide twice or a time out of range (`invalid_slideshow`), or a body that is none (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'invalid_slideshow' | 'bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
           };
         };
       };

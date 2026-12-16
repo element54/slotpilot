@@ -60,6 +60,10 @@ const de = {
   'api_error.unsupported_melody':
     'Die Datei lässt sich nicht als Melodie verwenden. Melodien müssen MP3, OGG oder WAV sein.',
   'api_error.melody_too_large': 'Die Melodie ist zu groß (höchstens 2 MB).',
+  'api_error.unknown_slide_image': 'Dieses Bild der Diashow gibt es nicht mehr.',
+  'api_error.too_many_slide_images': 'Die Diashow hat schon 50 eigene Bilder.',
+  'api_error.invalid_slideshow':
+    'Die Einstellungen der Diashow passen nicht: Dauer je Folie 3–300 s, Wartezeit 0–3600 s.',
   'api_error.invalid_svg':
     'Das SVG-Bild lässt sich nicht lesen oder nicht sicher machen (keine gültige SVG-Zeichnung oder mit eigenen Deklarationen).',
   'roster.drivers': 'Fahrer',

@@ -7,8 +7,8 @@ use std::time::UNIX_EPOCH;
 
 use slotpilot_core::LockExt;
 use slotpilot_store::{
-    Car, CarId, CarPhotos, Database, DbError, Driver, Melodies, PhotoOwner, Photos, Team,
-    TeamMelodies,
+    Car, CarId, CarPhotos, Database, DbError, Driver, Melodies, PhotoOwner, Photos, SlideImages,
+    Team, TeamMelodies,
 };
 
 use crate::protocol::{CarRef, DriverRef, EntrantDto, EntrantInput, LaneEntry, TeamRef};
@@ -52,6 +52,11 @@ impl Roster {
                 .map(|v| team_melody_url(team.id.0, v)),
             ..team_ref(team)
         }
+    }
+
+    /// The slide show's own images, beside the photos.
+    pub fn slide_images(&self) -> SlideImages {
+        self.photos.slides()
     }
 
     pub fn db(&self) -> MutexGuard<'_, Database> {

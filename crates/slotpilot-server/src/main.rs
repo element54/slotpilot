@@ -80,6 +80,7 @@ mod series_api;
 mod service_api;
 mod session;
 mod shutdown;
+mod slideshow_api;
 mod speech;
 mod speech_api;
 mod speech_prepare;
@@ -128,6 +129,7 @@ use crate::roster_api::RosterState;
 use crate::run_api::RunState;
 use crate::series_api::SeriesState;
 use crate::session::Session;
+use crate::slideshow_api::SlideshowState;
 use crate::speech::Speech;
 use crate::speech_prepare::Preparer;
 use crate::speech_settings_api::SpeechSettingsState;
@@ -492,6 +494,9 @@ async fn serve(
 
     // The routes described in the API specification, which is made from
     // them.
+    // The facts of the saved results, shared by the statistics and the
+    // slide show's highlights.
+    let statistics = StatisticsState::new(db.clone());
     let described = OpenApiRouter::new()
         .merge(about_api::router())
         .merge(api::router(auth.clone()))
@@ -504,7 +509,12 @@ async fn serve(
                 Arc::new(move || app.run_id())
             },
         }))
-        .merge(statistics_api::router(StatisticsState::new(db.clone())))
+        .merge(statistics_api::router(statistics.clone()))
+        .merge(slideshow_api::router(SlideshowState {
+            auth: auth.clone(),
+            app: app.clone(),
+            statistics: statistics.clone(),
+        }))
         .merge(series_api::router(SeriesState {
             auth: auth.clone(),
             app: app.clone(),

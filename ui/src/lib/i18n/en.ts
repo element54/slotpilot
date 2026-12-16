@@ -61,6 +61,10 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.unsupported_melody':
     'The file cannot be used as a melody. Melodies must be MP3, OGG or WAV.',
   'api_error.melody_too_large': 'The melody is too large (at most 2 MB).',
+  'api_error.unknown_slide_image': 'This image of the slide show is gone.',
+  'api_error.too_many_slide_images': 'The slide show already has 50 images of its own.',
+  'api_error.invalid_slideshow':
+    'The slide show settings do not fit: 3–300 s per slide, a wait of 0–3600 s.',
   'api_error.invalid_svg':
     'The SVG image cannot be read or made safe (no well-formed SVG drawing, or with declarations of its own).',
   'roster.drivers': 'Drivers',

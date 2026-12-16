@@ -342,6 +342,13 @@ error_codes! {
     UnsupportedMelody = UNSUPPORTED_MEDIA_TYPE,
     /// The melody is larger than the service accepts (2 MiB).
     MelodyTooLarge = PAYLOAD_TOO_LARGE,
+    /// No image of the slide show with that number.
+    UnknownSlideImage = NOT_FOUND,
+    /// The slide show has as many own images as it may (50).
+    TooManySlideImages = CONFLICT,
+    /// Slide show settings with a kind of slide twice or a time out of
+    /// range.
+    InvalidSlideshow = BAD_REQUEST,
     /// No track or race profile with that id.
     UnknownProfile = NOT_FOUND,
     /// The profile breaks a rule of its file format.

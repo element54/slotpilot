@@ -4466,7 +4466,7 @@
         "type": "object"
       },
       "ErrorCode": {
-        "description": "Why a request was refused. Each code comes with one HTTP status:\n\n- `bad_request` (400): The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.\n- `unauthorized` (401): No valid login.\n- `forbidden` (403): The role may not do this, or the request comes from another site.\n- `setup_done` (409): The first administrator exists already.\n- `wrong_credentials` (401): Wrong user name or password.\n- `too_many_attempts` (429): Too many failed logins; `retry_after_s` says when to try again.\n- `invalid_name` (400): The name of a user or API token must not be empty, longer than 40 characters or hold control characters.\n- `password_too_short` (400): The password is shorter than allowed.\n- `password_too_long` (400): The password is longer than allowed.\n- `name_taken` (409): A user of this name exists already.\n- `unknown_user` (404): No user with that id.\n- `last_admin` (409): The last administrator cannot be deleted or demoted.\n- `own_account` (409): Administrators cannot delete their own account.\n- `invalid_lifetime` (400): A login must last from 1 hour to 30 days, in whole hours.\n- `login_only` (403): Only a user's login may do this, not an API token.\n- `invalid_expiry` (400): An API token expires after 1 to 3650 days, or never.\n- `unknown_token` (404): No API token with that id.\n- `invalid_origin` (400): A web address must be `http://` or `https://`, a host and maybe a port, nothing else; at most 32.\n- `invalid_display_address` (400): An address for displays must be `http://` or `https://`, a host and maybe a port, nothing else.\n- `unknown_driver` (404): No driver with that id.\n- `unknown_car` (404): No car with that id.\n- `unknown_team` (404): No team with that id.\n- `driver_twice` (400): A driver is listed twice in a team or on a lane.\n- `empty_name` (400): A name must not be empty.\n- `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.\n- `invalid_scale` (400): A car's scale is 1:1 to 1:1000.\n- `unsupported_photo` (415): Photos must be JPEG, PNG, WebP or SVG.\n- `invalid_svg` (415): An SVG image the service cannot read as SVG or make safe: not well-formed XML, no `svg` drawing, or a document type that declares entities.\n- `photo_too_large` (413): The photo is larger than the service accepts.\n- `unsupported_melody` (415): Winner melodies must be MP3, Ogg or WAV files.\n- `melody_too_large` (413): The melody is larger than the service accepts (2 MiB).\n- `unknown_profile` (404): No track or race profile with that id.\n- `invalid_profile` (400): The profile breaks a rule of its file format.\n- `profile_in_use` (409): The chosen profile cannot be deleted.\n- `last_profile` (409): The last track or race profile cannot be deleted.\n- `name_too_long` (400): A name is longer than allowed.\n- `unknown_preset` (404): No view preset with that slug.\n- `unknown_voice` (404): A voice that cannot speak the language it was chosen for.\n- `unknown_result` (404): No saved result with that id.\n- `unknown_series` (404): No race series with that id.\n- `unknown_round` (404): The series has no round with that id.\n- `unknown_scheme` (404): No saved points scheme with that id.\n- `series_closed` (409): The series is closed: open it again to change it.\n- `not_countable` (409): Practice, a heat or a mini race counts for no series.\n- `wrong_entrants` (409): A race with teams in a driver series, or one not of saved teams in a team series.\n- `invalid_scheme` (400): A points scheme gives points for at most 100 places, at most 10000 points each, bonuses too.\n- `invalid_series` (400): A series drops at most 100 results, and a round's date is `YYYY-MM-DD`.\n- `unknown_evening` (404): No race evening with that id.\n- `unknown_evening_template` (404): No evening template with that id.\n- `unknown_section` (404): The evening has no section with that index.\n- `evening_open` (409): Another race evening is open: finish it first.\n- `evening_finished` (409): The race evening is finished.\n- `evening_run_under_way` (409): A run of the race evening is under way.\n- `invalid_evening` (400): An evening has 1 to 40 sections, each with a race profile.\n- `invalid_result_file` (400): Not a valid `slotpilot.result` file.\n- `no_run` (404): Nothing runs: no live result.\n- `text_too_long` (400): The text to speak is longer than the service accepts.\n- `speech_unavailable` (503): No speech engine is installed.\n- `speech_busy` (503): Too many announcements wait to be spoken; try again later.\n- `not_in_setup` (409): Only in setup, not while a run is under way or offered for recovery.\n- `not_connected` (409): The track controller is not connected.\n- `not_allowed` (409): The command does not fit the state of the race now.\n- `no_profiles` (409): The profile folder has no usable track or race profile.\n- `no_entrants` (409): A race in heats needs at least one driver.\n- `not_simulated` (409): The simulator is not the track's controller.\n- `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.\n- `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.\n- `websocket_only` (400): The command is taken over the WebSocket only.\n- `unknown_lane` (404): The track has no such lane.\n- `no_relay` (409): The lane has no relay in the track profile.\n- `test_running` (409): A connector test runs already.\n- `test_not_running` (409): No connector test runs.\n- `unsupported` (409): The controller, or the connector under test, cannot do this.\n- `unknown_setting` (404): The OSRP device has no setting with that key.\n- `invalid_setting_value` (400): A value the device's setting does not take.\n- `invalid_device_name` (400): A name the OSRP device would not take: longer than 32 bytes, or with a quote, a backslash or a control character.\n- `serial_only` (409): Only over a serial link (USB): a firmware update.\n- `device_refused` (502): The device refused or did not answer.\n- `update_running` (409): A firmware update, or the upload of an image, runs already.\n- `old_firmware` (409): The OSRP device runs a firmware of an older OSRP, which SlotPilot no longer speaks: update it over USB with the firmware's own tool.\n- `foreign_configuration` (409): The OSRP device holds a configuration that is not SlotPilot's, e.g. of another program: it is left as it is.\n- `profile_device` (409): The OSRP device found is the one the chosen track profile uses: manage it as that one, never through a session of its own.\n- `no_osrp_device` (409): No OSRP device answers on the serial port opened: something else is plugged in there, or nothing that speaks OSRP yet.\n- `wrong_board` (409): The firmware image is made for another board.\n- `old_osrp_image` (409): The firmware image is one of an older OSRP, which SlotPilot no longer speaks.\n- `firmware_on_trial` (409): The OSRP device still runs the firmware of its last update on trial: it takes another only once it kept that one (or restarted).\n- `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.\n- `image_too_large` (413): The firmware image is larger than the service or the device takes.\n- `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.\n- `backup_too_new` (409): The backup was made by a newer SlotPilot.\n- `backup_too_large` (413): The backup is larger than the service accepts.\n- `invalid_backup_settings` (400): The settings of automatic backups are not usable: a time that is not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path.\n- `unknown_backup` (404): No backup file of the service has this name.\n- `invalid_roster` (400): The file is not a roster file of drivers and cars, or a broken one.\n- `profile_exists` (409): A profile with this id exists already.\n- `unknown_entry` (404): The result has no such entry to penalise.\n- `unknown_penalty` (404): The result has no such penalty.\n- `penalty_revoked` (409): The penalty was already taken back.\n- `penalty_not_allowed` (409): This kind of penalty does not exist in this kind of result.\n- `unknown_correction` (404): The result has no such correction.\n- `correction_not_allowed` (409): This kind of result takes no corrections: practice and the overall result of a race in heats.\n- `no_such_lap` (409): The entry has no such lap to correct.\n- `invalid_lap_time` (409): The lap time must be above 0 and end before the next lap does.\n- `invalid_laps` (409): Laps to add or take off must not be 0 nor leave fewer than none.\n- `not_latest_correction` (409): Only the latest correction of an entry still in force can be taken back.\n- `run_under_way` (409): The result belongs to the run under way; race control changes it.\n- `catalog_unavailable` (502): The Piper voice catalogue on the internet cannot be read.\n- `voice_exists` (409): A voice of this name is installed already.\n- `download_running` (409): A voice download runs already.\n- `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).\n- `voice_too_large` (413): The voice is larger than the service accepts.\n- `shutting_down` (409): The service stops or restarts already.\n- `too_large` (413): The request body is larger than the service accepts.\n- `not_found` (404): No such endpoint.\n- `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.\n- `internal` (500): Something went wrong in the service; its log says what.",
+        "description": "Why a request was refused. Each code comes with one HTTP status:\n\n- `bad_request` (400): The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.\n- `unauthorized` (401): No valid login.\n- `forbidden` (403): The role may not do this, or the request comes from another site.\n- `setup_done` (409): The first administrator exists already.\n- `wrong_credentials` (401): Wrong user name or password.\n- `too_many_attempts` (429): Too many failed logins; `retry_after_s` says when to try again.\n- `invalid_name` (400): The name of a user or API token must not be empty, longer than 40 characters or hold control characters.\n- `password_too_short` (400): The password is shorter than allowed.\n- `password_too_long` (400): The password is longer than allowed.\n- `name_taken` (409): A user of this name exists already.\n- `unknown_user` (404): No user with that id.\n- `last_admin` (409): The last administrator cannot be deleted or demoted.\n- `own_account` (409): Administrators cannot delete their own account.\n- `invalid_lifetime` (400): A login must last from 1 hour to 30 days, in whole hours.\n- `login_only` (403): Only a user's login may do this, not an API token.\n- `invalid_expiry` (400): An API token expires after 1 to 3650 days, or never.\n- `unknown_token` (404): No API token with that id.\n- `invalid_origin` (400): A web address must be `http://` or `https://`, a host and maybe a port, nothing else; at most 32.\n- `invalid_display_address` (400): An address for displays must be `http://` or `https://`, a host and maybe a port, nothing else.\n- `unknown_driver` (404): No driver with that id.\n- `unknown_car` (404): No car with that id.\n- `unknown_team` (404): No team with that id.\n- `driver_twice` (400): A driver is listed twice in a team or on a lane.\n- `empty_name` (400): A name must not be empty.\n- `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.\n- `invalid_scale` (400): A car's scale is 1:1 to 1:1000.\n- `unsupported_photo` (415): Photos must be JPEG, PNG, WebP or SVG.\n- `invalid_svg` (415): An SVG image the service cannot read as SVG or make safe: not well-formed XML, no `svg` drawing, or a document type that declares entities.\n- `photo_too_large` (413): The photo is larger than the service accepts.\n- `unsupported_melody` (415): Winner melodies must be MP3, Ogg or WAV files.\n- `melody_too_large` (413): The melody is larger than the service accepts (2 MiB).\n- `unknown_slide_image` (404): No image of the slide show with that number.\n- `too_many_slide_images` (409): The slide show has as many own images as it may (50).\n- `invalid_slideshow` (400): Slide show settings with a kind of slide twice or a time out of range.\n- `unknown_profile` (404): No track or race profile with that id.\n- `invalid_profile` (400): The profile breaks a rule of its file format.\n- `profile_in_use` (409): The chosen profile cannot be deleted.\n- `last_profile` (409): The last track or race profile cannot be deleted.\n- `name_too_long` (400): A name is longer than allowed.\n- `unknown_preset` (404): No view preset with that slug.\n- `unknown_voice` (404): A voice that cannot speak the language it was chosen for.\n- `unknown_result` (404): No saved result with that id.\n- `unknown_series` (404): No race series with that id.\n- `unknown_round` (404): The series has no round with that id.\n- `unknown_scheme` (404): No saved points scheme with that id.\n- `series_closed` (409): The series is closed: open it again to change it.\n- `not_countable` (409): Practice, a heat or a mini race counts for no series.\n- `wrong_entrants` (409): A race with teams in a driver series, or one not of saved teams in a team series.\n- `invalid_scheme` (400): A points scheme gives points for at most 100 places, at most 10000 points each, bonuses too.\n- `invalid_series` (400): A series drops at most 100 results, and a round's date is `YYYY-MM-DD`.\n- `unknown_evening` (404): No race evening with that id.\n- `unknown_evening_template` (404): No evening template with that id.\n- `unknown_section` (404): The evening has no section with that index.\n- `evening_open` (409): Another race evening is open: finish it first.\n- `evening_finished` (409): The race evening is finished.\n- `evening_run_under_way` (409): A run of the race evening is under way.\n- `invalid_evening` (400): An evening has 1 to 40 sections, each with a race profile.\n- `invalid_result_file` (400): Not a valid `slotpilot.result` file.\n- `no_run` (404): Nothing runs: no live result.\n- `text_too_long` (400): The text to speak is longer than the service accepts.\n- `speech_unavailable` (503): No speech engine is installed.\n- `speech_busy` (503): Too many announcements wait to be spoken; try again later.\n- `not_in_setup` (409): Only in setup, not while a run is under way or offered for recovery.\n- `not_connected` (409): The track controller is not connected.\n- `not_allowed` (409): The command does not fit the state of the race now.\n- `no_profiles` (409): The profile folder has no usable track or race profile.\n- `no_entrants` (409): A race in heats needs at least one driver.\n- `not_simulated` (409): The simulator is not the track's controller.\n- `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.\n- `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.\n- `websocket_only` (400): The command is taken over the WebSocket only.\n- `unknown_lane` (404): The track has no such lane.\n- `no_relay` (409): The lane has no relay in the track profile.\n- `test_running` (409): A connector test runs already.\n- `test_not_running` (409): No connector test runs.\n- `unsupported` (409): The controller, or the connector under test, cannot do this.\n- `unknown_setting` (404): The OSRP device has no setting with that key.\n- `invalid_setting_value` (400): A value the device's setting does not take.\n- `invalid_device_name` (400): A name the OSRP device would not take: longer than 32 bytes, or with a quote, a backslash or a control character.\n- `serial_only` (409): Only over a serial link (USB): a firmware update.\n- `device_refused` (502): The device refused or did not answer.\n- `update_running` (409): A firmware update, or the upload of an image, runs already.\n- `old_firmware` (409): The OSRP device runs a firmware of an older OSRP, which SlotPilot no longer speaks: update it over USB with the firmware's own tool.\n- `foreign_configuration` (409): The OSRP device holds a configuration that is not SlotPilot's, e.g. of another program: it is left as it is.\n- `profile_device` (409): The OSRP device found is the one the chosen track profile uses: manage it as that one, never through a session of its own.\n- `no_osrp_device` (409): No OSRP device answers on the serial port opened: something else is plugged in there, or nothing that speaks OSRP yet.\n- `wrong_board` (409): The firmware image is made for another board.\n- `old_osrp_image` (409): The firmware image is one of an older OSRP, which SlotPilot no longer speaks.\n- `firmware_on_trial` (409): The OSRP device still runs the firmware of its last update on trial: it takes another only once it kept that one (or restarted).\n- `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.\n- `image_too_large` (413): The firmware image is larger than the service or the device takes.\n- `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.\n- `backup_too_new` (409): The backup was made by a newer SlotPilot.\n- `backup_too_large` (413): The backup is larger than the service accepts.\n- `invalid_backup_settings` (400): The settings of automatic backups are not usable: a time that is not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path.\n- `unknown_backup` (404): No backup file of the service has this name.\n- `invalid_roster` (400): The file is not a roster file of drivers and cars, or a broken one.\n- `profile_exists` (409): A profile with this id exists already.\n- `unknown_entry` (404): The result has no such entry to penalise.\n- `unknown_penalty` (404): The result has no such penalty.\n- `penalty_revoked` (409): The penalty was already taken back.\n- `penalty_not_allowed` (409): This kind of penalty does not exist in this kind of result.\n- `unknown_correction` (404): The result has no such correction.\n- `correction_not_allowed` (409): This kind of result takes no corrections: practice and the overall result of a race in heats.\n- `no_such_lap` (409): The entry has no such lap to correct.\n- `invalid_lap_time` (409): The lap time must be above 0 and end before the next lap does.\n- `invalid_laps` (409): Laps to add or take off must not be 0 nor leave fewer than none.\n- `not_latest_correction` (409): Only the latest correction of an entry still in force can be taken back.\n- `run_under_way` (409): The result belongs to the run under way; race control changes it.\n- `catalog_unavailable` (502): The Piper voice catalogue on the internet cannot be read.\n- `voice_exists` (409): A voice of this name is installed already.\n- `download_running` (409): A voice download runs already.\n- `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).\n- `voice_too_large` (413): The voice is larger than the service accepts.\n- `shutting_down` (409): The service stops or restarts already.\n- `too_large` (413): The request body is larger than the service accepts.\n- `not_found` (404): No such endpoint.\n- `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.\n- `internal` (500): Something went wrong in the service; its log says what.",
         "enum": [
           "bad_request",
           "unauthorized",
@@ -4499,6 +4499,9 @@
           "photo_too_large",
           "unsupported_melody",
           "melody_too_large",
+          "unknown_slide_image",
+          "too_many_slide_images",
+          "invalid_slideshow",
           "unknown_profile",
           "invalid_profile",
           "profile_in_use",
@@ -5572,6 +5575,44 @@
           "driven"
         ],
         "type": "object"
+      },
+      "Highlight": {
+        "description": "A highlight of the statistics: who leads in what.",
+        "properties": {
+          "driver": {
+            "$ref": "#/components/schemas/ResultDriver"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/HighlightKind"
+          },
+          "runs": {
+            "description": "For the most consistent driver, of how many rated runs.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "value": {
+            "description": "How many wins, podiums or laps; for the most consistent driver the\nmean spread in seconds.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "driver",
+          "value",
+          "runs"
+        ],
+        "type": "object"
+      },
+      "HighlightKind": {
+        "description": "What a highlight of the statistics is about.",
+        "enum": [
+          "most_wins",
+          "most_podiums",
+          "most_laps",
+          "most_consistent"
+        ],
+        "type": "string"
       },
       "ImportCounts": {
         "description": "How an import went.",
@@ -7662,6 +7703,62 @@
           "time_ms",
           "best_lap_ms",
           "disqualified"
+        ],
+        "type": "object"
+      },
+      "PodiumPlace": {
+        "description": "A place on the podium of a race.",
+        "properties": {
+          "best_lap_s": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "driver": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ResultDriver",
+                "description": "The driver, the starter of a team."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lane": {
+            "description": "The lane, counting from 1; `null` in the overall result of a race\nin heats.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "laps": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "The team's name for a team, else the driver's; `null` for a lane\nwithout a driver.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "place": {
+            "description": "The place, from 1.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "place",
+          "name",
+          "driver",
+          "lane",
+          "laps",
+          "best_lap_s"
         ],
         "type": "object"
       },
@@ -10431,6 +10528,63 @@
         ],
         "type": "object"
       },
+      "RecentResult": {
+        "description": "One of the latest races, as the slide show shows it.",
+        "properties": {
+          "best_lap": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PodiumPlace",
+                "description": "The fastest lap of the race and who drove it, if any."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "description": "The saved result's id.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ResultKind",
+            "description": "A race or the overall result of a race in heats."
+          },
+          "mini": {
+            "description": "A mini race, set up without a race profile.",
+            "type": "boolean"
+          },
+          "podium": {
+            "description": "The first places, at most three, those disqualified left out.",
+            "items": {
+              "$ref": "#/components/schemas/PodiumPlace"
+            },
+            "type": "array"
+          },
+          "race_profile": {
+            "$ref": "#/components/schemas/ResultProfile"
+          },
+          "started_at": {
+            "description": "When the run began, in UTC.",
+            "type": "string"
+          },
+          "track": {
+            "$ref": "#/components/schemas/ResultProfile"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "mini",
+          "started_at",
+          "track",
+          "race_profile",
+          "podium",
+          "best_lap"
+        ],
+        "type": "object"
+      },
       "RecordBeaten": {
         "description": "A track record beaten in a run: the fastest lap of the run and the\nrecord it beat; times in ms.",
         "properties": {
@@ -12097,6 +12251,202 @@
           "chaos"
         ],
         "type": "string"
+      },
+      "SlideChoice": {
+        "additionalProperties": false,
+        "description": "A kind of slide in the slide show, and whether it is shown.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SlideKind"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "on"
+        ],
+        "type": "object"
+      },
+      "SlideImage": {
+        "description": "One of the slide show's own images.",
+        "properties": {
+          "id": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "url": {
+            "description": "Where it is served, with a version so browsers load a new one.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url"
+        ],
+        "type": "object"
+      },
+      "SlideKind": {
+        "description": "What a slide shows.",
+        "enum": [
+          "records",
+          "results",
+          "series",
+          "statistics",
+          "images"
+        ],
+        "type": "string"
+      },
+      "SlideRecords": {
+        "description": "The records of one track for the slide show.",
+        "properties": {
+          "fastest": {
+            "$ref": "#/components/schemas/RecordLap",
+            "description": "The track record."
+          },
+          "lanes": {
+            "description": "The best lap on each lane, by lane.",
+            "items": {
+              "$ref": "#/components/schemas/RecordLap"
+            },
+            "type": "array"
+          },
+          "track": {
+            "$ref": "#/components/schemas/ResultProfile",
+            "description": "The track profile as the newest result names it."
+          }
+        },
+        "required": [
+          "track",
+          "fastest",
+          "lanes"
+        ],
+        "type": "object"
+      },
+      "SlideSeries": {
+        "description": "An open series with its table, for the slide show.",
+        "properties": {
+          "driven": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SeriesKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rounds": {
+            "description": "How many rounds are planned, and how many have their race.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "table": {
+            "$ref": "#/components/schemas/SeriesTable"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "rounds",
+          "driven",
+          "table"
+        ],
+        "type": "object"
+      },
+      "Slideshow": {
+        "description": "What the slide show shows, and how.",
+        "properties": {
+          "highlights": {
+            "description": "Who leads the statistics; empty with their slide off.",
+            "items": {
+              "$ref": "#/components/schemas/Highlight"
+            },
+            "type": "array"
+          },
+          "images": {
+            "description": "The own images in the order they were added, also with their slide\noff, so race control can manage them.",
+            "items": {
+              "$ref": "#/components/schemas/SlideImage"
+            },
+            "type": "array"
+          },
+          "records": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SlideRecords",
+                "description": "The records of the track asked for; `null` without one, without a\nlap on it, or with the records' slide off."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "results": {
+            "description": "The latest races, newest first, at most three; empty with their\nslide off.",
+            "items": {
+              "$ref": "#/components/schemas/RecentResult"
+            },
+            "type": "array"
+          },
+          "series": {
+            "description": "Every open series with a table, by name; empty with their slide off.",
+            "items": {
+              "$ref": "#/components/schemas/SlideSeries"
+            },
+            "type": "array"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/SlideshowSettings"
+          }
+        },
+        "required": [
+          "settings",
+          "records",
+          "results",
+          "series",
+          "highlights",
+          "images"
+        ],
+        "type": "object"
+      },
+      "SlideshowSettings": {
+        "additionalProperties": false,
+        "description": "The slide show of every display, as race control sets it.",
+        "properties": {
+          "slide_s": {
+            "description": "How long each slide shows, in seconds: 3 to 300, 10 by default.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "slides": {
+            "description": "Every kind of slide once, in the order shown, each on or off.",
+            "items": {
+              "$ref": "#/components/schemas/SlideChoice"
+            },
+            "type": "array"
+          },
+          "wait_s": {
+            "description": "How long a display waits in setup, with nothing under way, before\nthe slide show begins, in seconds: 0 to 3600, 60 by default.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "slides",
+          "slide_s",
+          "wait_s"
+        ],
+        "type": "object"
       },
       "Snapshot": {
         "description": "Everything a race view needs to show the race.",
@@ -32443,6 +32793,552 @@
         "x-stability": "stable"
       }
     },
+    "/api/slideshow": {
+      "get": {
+        "description": "The settings, the records of the track asked for (the track record and\nthe best lap of each lane), the latest races with their podium and best\nlap, the table of every open series, highlights of the statistics (most\nwins and podiums this year, most laps and the most consistent driver\nthis month, by the service's clock) and the own images. Results\nimported from another installation count for no records and are no\nlatest races. What a slide turned off would show is left out.\n\nRole: none.",
+        "operationId": "getSlideshow",
+        "parameters": [
+          {
+            "description": "The id of the track profile whose records the slide shows, as the\nsnapshot's `track.id` gives the chosen one.",
+            "in": "query",
+            "name": "track",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Slideshow"
+                }
+              }
+            },
+            "description": "What the slides show"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "A query that cannot be read (`bad_request`)"
+          }
+        },
+        "summary": "What the slide show shows",
+        "tags": [
+          "slideshow"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/slideshow/images": {
+      "post": {
+        "description": "The request body is the image: JPEG, PNG, WebP or SVG, up to 25 MiB,\nstored as a driver's photo is (a raster image upright, without\nmetadata, at most 1024 pixels wide and high; an SVG image with only\nwhat draws). It comes after the others. At most 50 images.\n\nRole: race control.",
+        "operationId": "addSlideshowImage",
+        "requestBody": {
+          "content": {
+            "image/jpeg": {},
+            "image/png": {},
+            "image/svg+xml": {},
+            "image/webp": {}
+          },
+          "description": "The image"
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlideImage"
+                }
+              }
+            },
+            "description": "The image added"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No body (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "too_many_slide_images"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "There are 50 images already (`too_many_slide_images`)"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "photo_too_large"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Larger than 25 MiB (`photo_too_large`)"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unsupported_photo",
+                            "invalid_svg"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No JPEG, PNG, WebP or SVG image the service can read (`unsupported_photo`), or an SVG image it cannot make safe (`invalid_svg`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Add an image to the slide show",
+        "tags": [
+          "slideshow"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/slideshow/images/{id}": {
+      "delete": {
+        "description": "Role: race control.",
+        "operationId": "deleteSlideshowImage",
+        "parameters": [
+          {
+            "description": "The image's number",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_slide_image"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such image (`unknown_slide_image`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Remove an image from the slide show",
+        "tags": [
+          "slideshow"
+        ],
+        "x-stability": "experimental"
+      },
+      "get": {
+        "description": "For everyone, as drivers' photos. The address an image's `url` gives\ncarries a version, so it may be cached.\n\nRole: none.",
+        "operationId": "getSlideshowImage",
+        "parameters": [
+          {
+            "description": "The image's number",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The image's version, as its `url` gives it; ignored",
+            "in": "query",
+            "name": "v",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {},
+              "image/png": {},
+              "image/svg+xml": {},
+              "image/webp": {}
+            },
+            "description": "The image; an SVG image with a `Content-Security-Policy` that keeps it from running or loading anything"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_slide_image"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such image (`unknown_slide_image`)"
+          }
+        },
+        "summary": "One of the slide show's images",
+        "tags": [
+          "slideshow"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/slideshow/settings": {
+      "put": {
+        "description": "Every kind of slide at most once, in the order shown (a kind left out\nis added, off, at the end), 3 to 300 seconds per slide and a wait of 0\nto 3600 seconds. Displays take them up when they next ask what to show.\n\nRole: race control.",
+        "operationId": "setSlideshowSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SlideshowSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlideshowSettings"
+                }
+              }
+            },
+            "description": "The settings kept"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "invalid_slideshow",
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "A kind of slide twice or a time out of range (`invalid_slideshow`), or a body that is none (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Change the slide show's settings",
+        "tags": [
+          "slideshow"
+        ],
+        "x-stability": "experimental"
+      }
+    },
     "/api/speech": {
       "get": {
         "description": "The text spoken by the service (Piper or eSpeak NG) as WAV, for the\ndisplays. The same address gives the same speech until voices change.\n\nRole: none.",
@@ -36413,6 +37309,10 @@
     {
       "description": "Race evenings: templates of their sections, the evening under way and the overview of each evening worked out from its results",
       "name": "evenings"
+    },
+    {
+      "description": "The slide show of race views while nothing is under way: what its slides show, its settings and its own images",
+      "name": "slideshow"
     },
     {
       "description": "The run under way",
