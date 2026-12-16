@@ -32,6 +32,7 @@
   } from './lib/transfer';
   import {
     MAX_LANES,
+    MAX_STYLE_FACTOR,
     REFUEL_KINDS,
     MAX_TIMING_POINTS,
     SPEED_TRAP_KINDS,
@@ -1959,6 +1960,61 @@
                 >
                   <Plus />{t('profiles.fuel_reminder_add')}
                 </button>
+              </div>
+            {/if}
+          </fieldset>
+          <fieldset>
+            <legend>{t('profiles.style')}</legend>
+            <p class="hint">{t('profiles.style_hint')}</p>
+            {#if race.fuel || race.styleFuel}
+              <label class="check">
+                <input type="checkbox" bind:checked={race.styleFuel} />
+                <span>{t('profiles.style_fuel')}</span>
+              </label>
+            {/if}
+            {#if race.tires || race.styleTires}
+              <label class="check">
+                <input type="checkbox" bind:checked={race.styleTires} />
+                <span>{t('profiles.style_tires')}</span>
+              </label>
+            {/if}
+            {#if !race.fuel && !race.tires && !race.styleFuel && !race.styleTires}
+              <p class="hint">{t('profiles.style_needs')}</p>
+            {/if}
+            {#if race.styleFuel || race.styleTires}
+              <div class="pair">
+                <label>
+                  <span>{t('profiles.style_reference')}</span>
+                  <select bind:value={race.styleReference}>
+                    <option value="own_best">{t('profiles.style_reference.own_best')}</option>
+                    <option value="fastest_of_all">
+                      {t('profiles.style_reference.fastest_of_all')}
+                    </option>
+                  </select>
+                </label>
+                {@render simField(
+                  t('profiles.style_slow_percent'),
+                  race.styleSlowPercent,
+                  (v) => (race.styleSlowPercent = v),
+                  0,
+                  100,
+                )}
+              </div>
+              <div class="pair">
+                {@render simField(
+                  t('profiles.style_fast_factor'),
+                  race.styleFastFactor,
+                  (v) => (race.styleFastFactor = v),
+                  0,
+                  MAX_STYLE_FACTOR,
+                )}
+                {@render simField(
+                  t('profiles.style_slow_factor'),
+                  race.styleSlowFactor,
+                  (v) => (race.styleSlowFactor = v),
+                  0,
+                  MAX_STYLE_FACTOR,
+                )}
               </div>
             {/if}
           </fieldset>

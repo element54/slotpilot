@@ -5,6 +5,7 @@
   import { isRace } from '../lib/protocol';
   import Logo from '../Logo.svelte';
   import TrackLogo from '../TrackLogo.svelte';
+  import ConsumptionLine from '../ConsumptionLine.svelte';
   import FuelBar from '../FuelBar.svelte';
   import TireBar from '../TireBar.svelte';
   import WeatherBanner from '../WeatherBanner.svelte';
@@ -172,11 +173,21 @@
           </div>
           {#if entry?.fuel}
             <div class="fuel"><FuelBar fuel={entry.fuel} {t} label /></div>
+            {#if entry.fuel.consumption}
+              <div class="fuel-use">
+                <ConsumptionLine consumption={entry.fuel.consumption} kind="fuel" {t} />
+              </div>
+            {/if}
           {/if}
           {#if entry?.tires}
             <div class="fuel">
               <TireBar tires={entry.tires} rules={snapshot.tires} {t} label />
             </div>
+            {#if entry.tires.consumption}
+              <div class="fuel-use">
+                <ConsumptionLine consumption={entry.tires.consumption} kind="tires" {t} />
+              </div>
+            {/if}
           {/if}
         </section>
       </div>
@@ -395,6 +406,10 @@
   .fuel {
     font-size: calc(18 * var(--u));
     --fuel-bar-height: calc(22 * var(--u));
+  }
+
+  .fuel-use {
+    font-size: calc(15 * var(--u));
   }
 
   .penalty {

@@ -189,6 +189,13 @@ type EmptyTankFile = NonNullable<FuelFile['empty_tank']>;
 /** Tire wear for races and practice; levels in percent of new tires. */
 type TiresFile = NonNullable<RaceFile['tires']>;
 type WornFile = NonNullable<TiresFile['worn']>;
+/** Fuel and tire wear by driving style. */
+type DrivingStyleFile = NonNullable<RaceFile['driving_style']>;
+export type StyleReference = NonNullable<DrivingStyleFile['reference']>;
+/** The service's defaults of a driving style section's numbers. */
+const STYLE_DEFAULTS = { fast_factor: 1.5, slow_factor: 0.7, slow_percent: 20 } as const;
+/** The most a factor of the driving style may be. */
+export const MAX_STYLE_FACTOR = 10;
 /** Rain for races and practice. */
 type RainFile = NonNullable<RaceFile['rain']>;
 
@@ -395,6 +402,16 @@ export interface RaceForm {
   tireRainDryFactor: NumberField;
   /** In a race in heats, drivers take their tires to their next heat. */
   tireCarried: boolean;
+  /** The fuel a lap uses follows the driving style. */
+  styleFuel: boolean;
+  /** The wear of the tires follows the driving style. */
+  styleTires: boolean;
+  styleReference: StyleReference;
+  /** The factor at the reference's pace or faster. */
+  styleFastFactor: NumberField;
+  /** The factor from `styleSlowPercent` slower on. */
+  styleSlowFactor: NumberField;
+  styleSlowPercent: NumberField;
   /** Races and practice with rain. */
   rain: boolean;
   /** Rain at random besides race control's calls. */
@@ -1603,6 +1620,12 @@ export function newRaceForm(): RaceForm {
     tireWrongTypeS: 1,
     tireRainDryFactor: 3,
     tireCarried: true,
+    styleFuel: false,
+    styleTires: false,
+    styleReference: 'own_best',
+    styleFastFactor: STYLE_DEFAULTS.fast_factor,
+    styleSlowFactor: STYLE_DEFAULTS.slow_factor,
+    styleSlowPercent: STYLE_DEFAULTS.slow_percent,
     rain: false,
     rainRandom: true,
     rainEveryMin: 5,
@@ -2156,6 +2179,51 @@ function tiresFile(form: RaceForm): TiresFile | null {
   };
 }
 
+function drivingStyleForm(
+  file: DrivingStyleFile | null | undefined,
+  form: RaceForm,
+): Partial<RaceForm> {
+  if (!file) return { styleFuel: false, styleTires: false };
+  return {
+    styleFuel: file.fuel ?? true,
+    styleTires: file.tires ?? true,
+    styleReference: file.reference ?? form.styleReference,
+    styleFastFactor: file.fast_factor ?? form.styleFastFactor,
+    styleSlowFactor: file.slow_factor ?? form.styleSlowFactor,
+    styleSlowPercent: file.slow_percent ?? form.styleSlowPercent,
+  };
+}
+
+/** Whether fuel or tires follow the driving style, so the section is
+ * written. */
+const styleOn = (form: RaceForm): boolean => form.styleFuel || form.styleTires;
+
+function drivingStyleFile(form: RaceForm): DrivingStyleFile | null {
+  if (!styleOn(form)) return null;
+  return {
+    fuel: form.styleFuel,
+    tires: form.styleTires,
+    reference: form.styleReference,
+    fast_factor: form.styleFastFactor ?? 0,
+    slow_factor: form.styleSlowFactor ?? 0,
+    slow_percent: form.styleSlowPercent ?? 0,
+  };
+}
+
+function drivingStyleProblems(form: RaceForm): Problem[] {
+  if (!styleOn(form)) return [];
+  const problems: Problem[] = [];
+  const factor = (value: NumberField) =>
+    value !== null && Number.isFinite(value) && value > 0 && value <= MAX_STYLE_FACTOR;
+  if (!factor(form.styleFastFactor) || !factor(form.styleSlowFactor)) {
+    problems.push({ key: 'profiles.problem.style_factor', params: { max: MAX_STYLE_FACTOR } });
+  }
+  if (!percent(form.styleSlowPercent)) {
+    problems.push({ key: 'profiles.problem.style_slow_percent' });
+  }
+  return problems;
+}
+
 function rainForm(file: RainFile | null | undefined, form: RaceForm): Partial<RaceForm> {
   if (!file) return { rain: false };
   // A missing `random` means the defaults, `null` none.
@@ -2279,6 +2347,7 @@ export function raceFormFrom(file: RaceFile): RaceForm {
     ...meetingForm(file.meeting, form),
     ...fuelForm(file.fuel, form),
     ...tiresForm(file.tires, form),
+    ...drivingStyleForm(file.driving_style, form),
     ...rainForm(file.rain, form),
     ...startLightsForm(file.start_lights),
     ...penaltiesForm(file.penalties, form),
@@ -2301,6 +2370,7 @@ export function raceFileFrom(form: RaceForm): RaceFile {
   const fuel = fuelFile(form);
   const tires = tiresFile(form);
   const rain = rainFile(form);
+  const driving_style = drivingStyleFile(form);
   const start_lights = startLightsFile(form);
   const penalties = penaltiesFile(form);
   const pit_stops = pitStopsFile(form);
@@ -2330,6 +2400,7 @@ export function raceFileFrom(form: RaceForm): RaceFile {
     ...(fuel ? { fuel } : {}),
     ...(tires ? { tires } : {}),
     ...(rain ? { rain } : {}),
+    ...(driving_style ? { driving_style } : {}),
     ...(start_lights ? { start_lights } : {}),
     ...(penalties ? { penalties } : {}),
     ...(form.scale === null ? {} : { scale: form.scale }),
@@ -2384,6 +2455,7 @@ export function raceProblems(form: RaceForm): Problem[] {
     ...problems,
     ...fuelProblems(form),
     ...tireProblems(form),
+    ...drivingStyleProblems(form),
     ...rainProblems(form),
     ...startLightsProblems(form),
     ...penaltyProblems(form),

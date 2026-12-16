@@ -5,6 +5,7 @@
   // pixel, --u; the view sets the cards' padding and corner and the size of
   // the big values (--card-padding, --card-radius, --card-big) and the
   // tank's bar (--fuel-bar-height).
+  import ConsumptionLine from '../ConsumptionLine.svelte';
   import FuelBar from '../FuelBar.svelte';
   import TireBar from '../TireBar.svelte';
   import { tireState, tireTypeKey, weatherBanner } from '../lib/tires';
@@ -123,6 +124,11 @@
       <div class="percent mono">{entry.fuel.percent} %</div>
     </div>
     <FuelBar fuel={entry.fuel} {t} bare />
+    {#if entry.fuel.consumption}
+      <div class="hint">
+        <ConsumptionLine consumption={entry.fuel.consumption} kind="fuel" {t} range={false} />
+      </div>
+    {/if}
     <div class="hint">{t(hint.key, hint.params)}</div>
   </div>
 {/if}
@@ -136,6 +142,11 @@
       <div class="percent mono">{entry.tires.percent} %</div>
     </div>
     <TireBar tires={entry.tires} rules={snapshot.tires} {t} bare />
+    {#if entry.tires.consumption}
+      <div class="hint">
+        <ConsumptionLine consumption={entry.tires.consumption} kind="tires" {t} />
+      </div>
+    {/if}
     <div class="hint">
       {t(tireTypeKey(entry.tires))}{#if state.note}&nbsp;· {t(state.note)}{/if}
     </div>

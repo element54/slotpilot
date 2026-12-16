@@ -2390,6 +2390,19 @@ const en: Record<keyof typeof de, Message> = {
   'tires.rain': 'Rain tires',
   'tires.worn': 'worn',
   'tires.changing': 'changing',
+  'consumption.last_lap': '{whole}.{tenth} %',
+  'consumption.last_lap_label': 'Last lap',
+  'consumption.thirst.economical': 'Last lap economical',
+  'consumption.thirst.normal': 'Last lap at the normal amount',
+  'consumption.thirst.thirsty': 'Last lap thirsty',
+  'consumption.fuel_laps': {
+    one: 'lasts about {count} more lap',
+    other: 'lasts about {count} more laps',
+  },
+  'consumption.tire_laps': {
+    one: 'about {count} more lap until worn',
+    other: 'about {count} more laps until worn',
+  },
   'action.rain_on': 'Rain',
   'action.rain_off': 'Dry',
   'action.rain_on_hint': 'Call rain; it begins after the warning time',
@@ -2425,6 +2438,22 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.tire_reminders': 'Tire change reminders',
   'profiles.tire_reminders_hint':
     'When the tires wear down to one of these levels, the driver is reminded once; again after a change. Without levels there are no reminders.',
+  'profiles.style': 'Consumption by driving style',
+  'profiles.style_hint':
+    'Fast laps use more, slow laps less: the normal amount a lap times a factor, measured against the reference. The first lap without a reference, laps with a pit stop, a pause or chaos and laps that do not count use the normal amount. Not in mini races.',
+  'profiles.style_fuel': 'Fuel by driving style',
+  'profiles.style_tires': 'Tire wear by driving style',
+  'profiles.style_needs': 'Needs fuel or tire wear.',
+  'profiles.style_reference': 'Reference',
+  'profiles.style_reference.own_best': 'Own best lap in the run',
+  'profiles.style_reference.fastest_of_all': 'Fastest lap of all drivers in the run',
+  'profiles.style_fast_factor': 'Factor at the reference or faster',
+  'profiles.style_slow_factor': 'Factor for slow laps',
+  'profiles.style_slow_percent': 'Slow from (% over the reference)',
+  'profiles.problem.style_factor':
+    'The factors by driving style must be above 0 and at most {max}.',
+  'profiles.problem.style_slow_percent':
+    'Slow laps must begin above 0 and at most 100 % over the reference.',
   'profiles.rain': 'Rain',
   'profiles.rain_on': 'Races and practice with rain',
   'profiles.rain_hint':

@@ -1403,6 +1403,79 @@ describe('tires and rain', () => {
   });
 });
 
+describe('driving style', () => {
+  it('is off without its section, also in a new profile', () => {
+    const form = raceFormFrom(raceFile);
+    expect(form.styleFuel).toBe(false);
+    expect(form.styleTires).toBe(false);
+    expect(raceFileFrom(form).driving_style).toBeUndefined();
+    expect(raceFileFrom(newRaceForm()).driving_style).toBeUndefined();
+  });
+
+  it('survives the form unchanged', () => {
+    const styles: RaceFile['driving_style'][] = [
+      {
+        fuel: true,
+        tires: false,
+        reference: 'own_best',
+        fast_factor: 1.5,
+        slow_factor: 0.7,
+        slow_percent: 20,
+      },
+      {
+        fuel: false,
+        tires: true,
+        reference: 'fastest_of_all',
+        fast_factor: 2,
+        slow_factor: 0.5,
+        slow_percent: 35,
+      },
+    ];
+    for (const driving_style of styles) {
+      const file = raceFileFrom(raceFormFrom({ ...raceFile, driving_style }));
+      expect(file.driving_style).toEqual(driving_style);
+    }
+  });
+
+  it('fills in the defaults of missing fields', () => {
+    const file = raceFileFrom(raceFormFrom({ ...raceFile, driving_style: {} }));
+    expect(file.driving_style).toEqual({
+      fuel: true,
+      tires: true,
+      reference: 'own_best',
+      fast_factor: 1.5,
+      slow_factor: 0.7,
+      slow_percent: 20,
+    });
+  });
+
+  it('is left out when neither fuel nor tires follow it', () => {
+    const form = raceFormFrom({ ...raceFile, driving_style: {} });
+    form.styleFuel = false;
+    form.styleTires = false;
+    expect(raceFileFrom(form).driving_style).toBeUndefined();
+  });
+
+  it('reports values out of range only while on', () => {
+    const form = raceFormFrom({ ...raceFile, driving_style: {} });
+    form.styleFastFactor = 0;
+    form.styleSlowFactor = 11;
+    form.styleSlowPercent = 0;
+    const keys = raceProblems(form).map((problem) => problem.key);
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        'profiles.problem.style_factor',
+        'profiles.problem.style_slow_percent',
+      ]),
+    );
+    form.styleFuel = false;
+    form.styleTires = false;
+    expect(raceProblems(form).map((problem) => problem.key)).not.toContain(
+      'profiles.problem.style_factor',
+    );
+  });
+});
+
 describe('fuel', () => {
   it('is off without a fuel section', () => {
     const form = raceFormFrom(raceFile);

@@ -5,6 +5,7 @@
   // 390 × 844 draft; more lanes than fit scroll.
   import { isRace } from '../lib/protocol';
   import Logo from '../Logo.svelte';
+  import ConsumptionLine from '../ConsumptionLine.svelte';
   import FuelBar from '../FuelBar.svelte';
   import TireBar from '../TireBar.svelte';
   import WeatherBanner from '../WeatherBanner.svelte';
@@ -141,11 +142,21 @@
       </div>
       {#if entry.fuel}
         <div class="tank"><FuelBar fuel={entry.fuel} {t} label /></div>
+        {#if entry.fuel.consumption}
+          <div class="tank-use">
+            <ConsumptionLine consumption={entry.fuel.consumption} kind="fuel" {t} />
+          </div>
+        {/if}
       {/if}
       {#if entry.tires}
         <div class="tank">
           <TireBar tires={entry.tires} rules={snapshot.tires} {t} label />
         </div>
+        {#if entry.tires.consumption}
+          <div class="tank-use">
+            <ConsumptionLine consumption={entry.tires.consumption} kind="tires" {t} />
+          </div>
+        {/if}
       {/if}
     </section>
   {/each}
@@ -330,6 +341,10 @@
   .tank {
     font-size: 14px;
     --fuel-bar-height: 10px;
+  }
+
+  .tank-use {
+    font-size: 13px;
   }
 
   .warning {

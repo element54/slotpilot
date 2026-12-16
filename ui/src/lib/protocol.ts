@@ -64,6 +64,9 @@ export type PenaltyRules = Schemas['PenaltyRules'];
 export type Fuel = Schemas['Fuel'];
 /** A car's tires, in a run with tire wear. */
 export type Tires = Schemas['Tires'];
+/** Fuel or tire wear by driving style: the last lap and the laps left. */
+export type Consumption = Schemas['Consumption'];
+export type Thirst = Schemas['Thirst'];
 /** The race profile's tire rules, as the race views need them. */
 export type TireRules = Schemas['TireRules'];
 /** The weather of the run under way, in a run with rain. */

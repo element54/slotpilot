@@ -2422,6 +2422,19 @@ const de = {
   'tires.rain': 'Regenreifen',
   'tires.worn': 'abgefahren',
   'tires.changing': 'Wechsel',
+  'consumption.last_lap': '{whole},{tenth} %',
+  'consumption.last_lap_label': 'Letzte Runde',
+  'consumption.thirst.economical': 'Letzte Runde sparsam',
+  'consumption.thirst.normal': 'Letzte Runde mit Normalverbrauch',
+  'consumption.thirst.thirsty': 'Letzte Runde durstig',
+  'consumption.fuel_laps': {
+    one: 'reicht noch ca. {count} Runde',
+    other: 'reicht noch ca. {count} Runden',
+  },
+  'consumption.tire_laps': {
+    one: 'noch ca. {count} Runde bis abgefahren',
+    other: 'noch ca. {count} Runden bis abgefahren',
+  },
   'action.rain_on': 'Regen',
   'action.rain_off': 'Trocken',
   'action.rain_on_hint': 'Regen ausrufen; er beginnt nach der Vorwarnzeit',
@@ -2457,6 +2470,22 @@ const de = {
   'profiles.tire_reminders': 'Erinnerungen zum Reifenwechsel',
   'profiles.tire_reminders_hint':
     'Sinken die Reifen auf eine dieser Stufen, wird der Fahrer einmal erinnert, nach einem Wechsel wieder. Ohne Stufen gibt es keine Erinnerungen.',
+  'profiles.style': 'Verbrauch nach Fahrweise',
+  'profiles.style_hint':
+    'Schnelle Runden verbrauchen mehr, langsame weniger: der Normalverbrauch je Runde mal einem Faktor, gemessen an der Bezugszeit. Die erste Runde ohne Bezugszeit, Runden mit Boxenstopp, Pause oder Chaos und Runden, die nicht zählen, kosten den Normalverbrauch. Nicht im Mini-Rennen.',
+  'profiles.style_fuel': 'Tankverbrauch nach Fahrweise',
+  'profiles.style_tires': 'Reifenverschleiß nach Fahrweise',
+  'profiles.style_needs': 'Erst mit Tank oder Reifenverschleiß wählbar.',
+  'profiles.style_reference': 'Bezugszeit',
+  'profiles.style_reference.own_best': 'Eigene Bestzeit im Lauf',
+  'profiles.style_reference.fastest_of_all': 'Schnellste Runde aller Fahrer im Lauf',
+  'profiles.style_fast_factor': 'Faktor bei Bezugszeit oder schneller',
+  'profiles.style_slow_factor': 'Faktor bei langsamen Runden',
+  'profiles.style_slow_percent': 'Langsam ab (% über der Bezugszeit)',
+  'profiles.problem.style_factor':
+    'Die Faktoren nach Fahrweise müssen über 0 und höchstens {max} sein.',
+  'profiles.problem.style_slow_percent':
+    'Langsame Runden müssen über 0 und höchstens 100 % über der Bezugszeit beginnen.',
   'profiles.rain': 'Regen',
   'profiles.rain_on': 'Rennen und Training mit Regen',
   'profiles.rain_hint':
