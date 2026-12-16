@@ -44,6 +44,11 @@ const PUBLIC_READS: &[&str] = &[
     "/api/results/{id}/events.csv",
     "/api/results/{id}/timing.csv",
     "/api/records",
+    "/api/statistics",
+    "/api/statistics/drivers/{id}",
+    "/api/statistics/cars/{id}",
+    "/api/statistics/teams/{id}",
+    "/api/statistics/duel",
     "/api/run",
     "/api/drivers/{id}/photo",
     "/api/drivers/{id}/melody",
@@ -405,6 +410,24 @@ mod tests {
         assert!(!read(Method::DELETE, "/api/tracks/home/logo"));
         assert!(!read(Method::GET, "/api/tracks/home"));
         assert!(!read(Method::GET, "/api/tracks/home/export.json"));
+    }
+
+    #[test]
+    fn statistics_are_public() {
+        let read = |path: &str| {
+            let request = Request::builder()
+                .method(Method::GET)
+                .uri(path)
+                .body(Body::empty())
+                .unwrap();
+            is_public_read(&request)
+        };
+        assert!(read("/api/statistics?track=home"));
+        assert!(read("/api/statistics/drivers/7"));
+        assert!(read("/api/statistics/cars/3"));
+        assert!(read("/api/statistics/teams/4"));
+        assert!(read("/api/statistics/duel?first=1&second=2"));
+        assert!(!read("/api/statistics/drivers"));
     }
 
     #[tokio::test]

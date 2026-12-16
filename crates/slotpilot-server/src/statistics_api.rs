@@ -1,0 +1,658 @@
+//! The HTTP API for the statistics of drivers, cars and saved teams under
+//! `/api/statistics`, for everyone: worked out from the saved results
+//! (`slotpilot_store::statistics`), filtered by period and track profile.
+//! What it takes from the results is kept until they change (the store's
+//! `results_stamp`) or the threshold of the consistency rating does, so a
+//! correction, a penalty or a deleted result shows at once.
+//! `ui/src/lib/api.ts` mirrors it.
+
+use std::sync::{Arc, Mutex};
+
+use axum::Json;
+use axum::extract::rejection::{PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
+use axum::middleware;
+use serde::Deserialize;
+use slotpilot_core::LockExt;
+use slotpilot_store::{
+    CarId, CarStatistics, Database, DriverId, DriverStatistics, Duel, ResultCar, ResultDriver,
+    RunFacts, StatTeam, StatisticsFilter, StatisticsOverview, TeamId, TeamStatistics,
+    car_statistics, driver_statistics, duel, overview, run_facts, team_statistics, utc_instant,
+};
+use utoipa::IntoParams;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
+
+use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only};
+
+/// The facts of the saved results, and what they were worked out from.
+struct Kept {
+    stamp: u64,
+    outlier_percent: u32,
+    facts: Arc<Vec<RunFacts>>,
+}
+
+#[derive(Clone)]
+pub struct StatisticsState {
+    db: Arc<Mutex<Database>>,
+    kept: Arc<Mutex<Option<Kept>>>,
+}
+
+impl StatisticsState {
+    pub fn new(db: Arc<Mutex<Database>>) -> Self {
+        StatisticsState {
+            db,
+            kept: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    /// The facts of the saved results as they are now: those kept if the
+    /// results and the threshold are unchanged since, else worked out
+    /// anew (outside the database's lock) and kept.
+    fn facts(&self) -> Result<Arc<Vec<RunFacts>>, ApiError> {
+        let (stamp, outlier_percent, results) = {
+            let db = self.db.lock_or_recover();
+            let stamp = db.results_stamp();
+            let outlier_percent = db.consistency_outlier_percent().map_err(internal)?;
+            if let Some(kept) = self.kept.lock_or_recover().as_ref()
+                && kept.stamp == stamp
+                && kept.outlier_percent == outlier_percent
+            {
+                return Ok(kept.facts.clone());
+            }
+            (stamp, outlier_percent, db.results().map_err(internal)?)
+        };
+        let facts = Arc::new(run_facts(&results, outlier_percent));
+        *self.kept.lock_or_recover() = Some(Kept {
+            stamp,
+            outlier_percent,
+            facts: facts.clone(),
+        });
+        Ok(facts)
+    }
+}
+
+pub fn router(state: StatisticsState) -> OpenApiRouter {
+    routes()
+        .layer(middleware::from_fn(same_origin_only))
+        .with_state(state)
+}
+
+/// The routes, described, without their state.
+pub(crate) fn routes() -> OpenApiRouter<StatisticsState> {
+    OpenApiRouter::new()
+        .routes(routes!(statistics))
+        .routes(routes!(driver))
+        .routes(routes!(car))
+        .routes(routes!(team))
+        .routes(routes!(duel_of))
+}
+
+fn internal(error: impl std::fmt::Display) -> ApiError {
+    tracing::error!("{error}");
+    ApiError::Code(ErrorCode::Internal)
+}
+
+/// Which saved results count.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct FilterQuery {
+    /// Only runs started at or after this instant, in UTC (RFC 3339 with
+    /// `Z`, e.g. `2026-01-01T00:00:00Z`).
+    #[serde(default)]
+    from: Option<String>,
+    /// Only runs started before this instant, in UTC.
+    #[serde(default)]
+    to: Option<String>,
+    /// Only runs on the track profile of this id.
+    #[serde(default)]
+    track: Option<String>,
+}
+
+impl FilterQuery {
+    fn filter(self) -> Result<StatisticsFilter, ApiError> {
+        let instant = |text: Option<String>| match text.filter(|text| !text.is_empty()) {
+            None => Ok(None),
+            Some(text) => utc_instant(&text)
+                .map(Some)
+                .ok_or(ApiError::Code(ErrorCode::BadRequest)),
+        };
+        Ok(StatisticsFilter {
+            from: instant(self.from)?,
+            to: instant(self.to)?,
+            track: self.track.filter(|track| !track.is_empty()),
+        })
+    }
+}
+
+fn filter_of(
+    query: Result<Query<FilterQuery>, QueryRejection>,
+) -> Result<StatisticsFilter, ApiError> {
+    let Ok(Query(query)) = query else {
+        return Err(ApiError::Code(ErrorCode::BadRequest));
+    };
+    query.filter()
+}
+
+fn id_of(path: Result<Path<i64>, PathRejection>) -> Result<i64, ApiError> {
+    path.map(|Path(id)| id)
+        .map_err(|_| ApiError::Code(ErrorCode::BadRequest))
+}
+
+/// Runs `work` with the facts of the saved results and the database where
+/// it may block.
+async fn with_facts<T: Send + 'static>(
+    state: StatisticsState,
+    work: impl FnOnce(&Database, &[RunFacts]) -> Result<T, ApiError> + Send + 'static,
+) -> ApiResult<T> {
+    let result = tokio::task::spawn_blocking(move || {
+        let facts = state.facts()?;
+        let db = state.db.lock_or_recover();
+        work(&db, &facts)
+    })
+    .await;
+    result.unwrap_or_else(|error| Err(internal(error)))
+}
+
+/// Statistics of every driver, car and team
+///
+/// The key figures of every driver, car and saved team with saved results
+/// the filter lets through (races, wins, podiums, disqualifications, laps;
+/// the best lap only with a track profile chosen), most wins first, and
+/// every track profile with saved results. Races are races, mini races
+/// and races in heats as a whole; a race of a single entry is no win; a
+/// disqualified entry drove the race without a place, those behind move
+/// up; a team's place counts for each of its drivers, apart as well. Laps
+/// and best laps come from every kind of run, each lap for the driver who
+/// drove it.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/statistics",
+    tag = "statistics",
+    operation_id = "getStatistics",
+    extensions(("x-stability" = json!("experimental"))),
+    params(FilterQuery),
+    responses(
+        (status = OK, description = "The statistics", body = StatisticsOverview),
+        (status = BAD_REQUEST, description = "An instant that is none (`bad_request`)"),
+    )
+)]
+async fn statistics(
+    State(state): State<StatisticsState>,
+    query: Result<Query<FilterQuery>, QueryRejection>,
+) -> ApiResult<Json<StatisticsOverview>> {
+    let filter = filter_of(query)?;
+    with_facts(state, move |_, facts| Ok(Json(overview(facts, &filter)))).await
+}
+
+/// Statistics of a driver
+///
+/// The key figures of a driver in the saved results the filter lets
+/// through, their best lap on each track profile, the best lap of each run
+/// on each lane (for its development), how evenly they lapped in each run
+/// driven alone, the cars they drove and the saved teams they drove in. A
+/// driver of the roster without results has none of it.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/statistics/drivers/{id}",
+    tag = "statistics",
+    operation_id = "getDriverStatistics",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The driver's id"), FilterQuery),
+    responses(
+        (status = OK, description = "The driver's statistics", body = DriverStatistics),
+        (status = BAD_REQUEST, description = "An instant that is none (`bad_request`)"),
+        (status = NOT_FOUND, description = "No driver of that id, in the roster or the \
+                                            results (`unknown_driver`)"),
+    )
+)]
+async fn driver(
+    State(state): State<StatisticsState>,
+    path: Result<Path<i64>, PathRejection>,
+    query: Result<Query<FilterQuery>, QueryRejection>,
+) -> ApiResult<Json<DriverStatistics>> {
+    let id = id_of(path)?;
+    let filter = filter_of(query)?;
+    with_facts(state, move |db, facts| {
+        let known = db
+            .driver(DriverId(id))
+            .map_err(internal)?
+            .map(|driver| ResultDriver {
+                id,
+                name: driver.name.full(),
+                short_name: driver.short_name,
+            });
+        driver_statistics(facts, &filter, id, known)
+            .map(Json)
+            .ok_or(ApiError::Code(ErrorCode::UnknownDriver))
+    })
+    .await
+}
+
+/// Statistics of a car
+///
+/// The key figures of a car in the saved results the filter lets through,
+/// its best lap on each track profile, the best lap of each run on each
+/// lane, and who drove it.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/statistics/cars/{id}",
+    tag = "statistics",
+    operation_id = "getCarStatistics",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The car's id"), FilterQuery),
+    responses(
+        (status = OK, description = "The car's statistics", body = CarStatistics),
+        (status = BAD_REQUEST, description = "An instant that is none (`bad_request`)"),
+        (status = NOT_FOUND, description = "No car of that id, in the roster or the results \
+                                            (`unknown_car`)"),
+    )
+)]
+async fn car(
+    State(state): State<StatisticsState>,
+    path: Result<Path<i64>, PathRejection>,
+    query: Result<Query<FilterQuery>, QueryRejection>,
+) -> ApiResult<Json<CarStatistics>> {
+    let id = id_of(path)?;
+    let filter = filter_of(query)?;
+    with_facts(state, move |db, facts| {
+        let known = db
+            .car(CarId(id))
+            .map_err(internal)?
+            .map(|car| ResultCar { id, name: car.name });
+        car_statistics(facts, &filter, id, known)
+            .map(Json)
+            .ok_or(ApiError::Code(ErrorCode::UnknownCar))
+    })
+    .await
+}
+
+/// Statistics of a saved team
+///
+/// The key figures of a saved team in the saved results the filter lets
+/// through, its best lap on each track profile, the best lap of each run
+/// on each lane, and its drivers with their races and laps for it.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/statistics/teams/{id}",
+    tag = "statistics",
+    operation_id = "getTeamStatistics",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The team's id"), FilterQuery),
+    responses(
+        (status = OK, description = "The team's statistics", body = TeamStatistics),
+        (status = BAD_REQUEST, description = "An instant that is none (`bad_request`)"),
+        (status = NOT_FOUND, description = "No saved team of that id, in the roster or the \
+                                            results (`unknown_team`)"),
+    )
+)]
+async fn team(
+    State(state): State<StatisticsState>,
+    path: Result<Path<i64>, PathRejection>,
+    query: Result<Query<FilterQuery>, QueryRejection>,
+) -> ApiResult<Json<TeamStatistics>> {
+    let id = id_of(path)?;
+    let filter = filter_of(query)?;
+    with_facts(state, move |db, facts| {
+        let known = db.team(TeamId(id)).map_err(internal)?.map(|team| StatTeam {
+            id,
+            name: team.name,
+            short_name: team.short_name,
+        });
+        team_statistics(facts, &filter, id, known)
+            .map(Json)
+            .ok_or(ApiError::Code(ErrorCode::UnknownTeam))
+    })
+    .await
+}
+
+/// Which two drivers to compare, and which saved results count.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct DuelQuery {
+    /// The first driver's id.
+    first: i64,
+    /// The second driver's id.
+    second: i64,
+    #[serde(default)]
+    from: Option<String>,
+    #[serde(default)]
+    to: Option<String>,
+    #[serde(default)]
+    track: Option<String>,
+}
+
+/// Duel record of two drivers
+///
+/// In how many races both drivers drove (each alone or in a team, but not
+/// in the same team) the first came before the second and the other way
+/// round, in the saved results the filter (`from`, `to`, `track` as for the
+/// statistics) lets through. A disqualified driver comes after one placed;
+/// equal places decide nothing.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/statistics/duel",
+    tag = "statistics",
+    operation_id = "getDuel",
+    extensions(("x-stability" = json!("experimental"))),
+    params(DuelQuery),
+    responses(
+        (status = OK, description = "The duel record", body = Duel),
+        (status = BAD_REQUEST, description = "A driver missing, or an instant that is none \
+                                              (`bad_request`)"),
+    )
+)]
+async fn duel_of(
+    State(state): State<StatisticsState>,
+    query: Result<Query<DuelQuery>, QueryRejection>,
+) -> ApiResult<Json<Duel>> {
+    let Ok(Query(query)) = query else {
+        return Err(ApiError::Code(ErrorCode::BadRequest));
+    };
+    let (first, second) = (query.first, query.second);
+    let filter = FilterQuery {
+        from: query.from,
+        to: query.to,
+        track: query.track,
+    }
+    .filter()?;
+    with_facts(state, move |_, facts| {
+        Ok(Json(duel(facts, &filter, first, second)))
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::Router;
+    use axum::body::Body;
+    use axum::http::{Method, StatusCode};
+    use serde_json::{Value, json};
+    use slotpilot_store::{
+        DriverInput, RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultEntry, ResultKind,
+        ResultLength, ResultProfile,
+    };
+
+    use super::*;
+    use crate::test_support;
+
+    struct Fixture {
+        service: Router,
+        db: Arc<Mutex<Database>>,
+    }
+
+    fn fixture() -> Fixture {
+        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        Fixture {
+            service: router(StatisticsState::new(db.clone())).split_for_parts().0,
+            db,
+        }
+    }
+
+    impl Fixture {
+        async fn get(&self, path: &str) -> (StatusCode, Value) {
+            let request = test_support::request(Method::GET, path, None)
+                .body(Body::empty())
+                .unwrap();
+            let reply = test_support::send(&self.service, request).await;
+            let body = serde_json::from_slice(&reply.bytes).unwrap_or(Value::Null);
+            (reply.status, body)
+        }
+
+        fn save(&self, result: &RaceResult) -> i64 {
+            self.db
+                .lock()
+                .unwrap()
+                .save_result("run", result)
+                .unwrap()
+                .0
+        }
+    }
+
+    fn entry(position: usize, id: i64, name: &str, laps: &[f64]) -> ResultEntry {
+        ResultEntry {
+            position,
+            lane: Some(position),
+            driver: Some(ResultDriver {
+                id,
+                name: name.to_owned(),
+                short_name: name[..3].to_uppercase(),
+            }),
+            car: Some(ResultCar {
+                id: position as i64 + 2,
+                name: format!("GT{}", position + 2),
+            }),
+            laps: laps.len(),
+            time_s: Some(laps.iter().sum()),
+            best_lap_s: laps.iter().copied().min_by(f64::total_cmp),
+            penalty_s: 0.0,
+            finished: true,
+            heats: None,
+            lap_times_s: laps.to_vec(),
+            timed_laps: Vec::new(),
+            lap_timing: Vec::new(),
+            scale: None,
+            pit_stops: Vec::new(),
+            disqualified: false,
+            laps_deducted: 0,
+            team: None,
+            drivers: Vec::new(),
+            driver_changes: Vec::new(),
+            lap_drivers: Vec::new(),
+        }
+    }
+
+    /// A race on `Home` of Anna (7) before Ben (8).
+    fn race(started_at: &str) -> RaceResult {
+        RaceResult {
+            format: RESULT_FORMAT.to_owned(),
+            version: RESULT_VERSION,
+            kind: ResultKind::Race,
+            heat: None,
+            started_at: started_at.to_owned(),
+            ended_at: started_at.to_owned(),
+            track: ResultProfile {
+                id: "home".to_owned(),
+                name: "Home".to_owned(),
+            },
+            race_profile: ResultProfile {
+                id: "laps".to_owned(),
+                name: "Laps".to_owned(),
+            },
+            mini: false,
+            length: Some(ResultLength::Laps { laps: 6 }),
+            entries: vec![
+                entry(1, 7, "Anna", &[4.5, 4.0, 4.1, 4.0, 4.1, 4.0]),
+                entry(2, 8, "Ben", &[4.6, 4.2, 4.3, 4.2, 4.3, 4.2]),
+            ],
+            events: Vec::new(),
+            penalties: Vec::new(),
+            corrections: Vec::new(),
+            standings_after: Vec::new(),
+            ranking: Default::default(),
+        }
+    }
+
+    #[tokio::test]
+    async fn everyone_reads_the_statistics_as_the_results_change() {
+        let f = fixture();
+        let (status, body) = f.get("/api/statistics").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body,
+            json!({"tracks": [], "drivers": [], "cars": [], "teams": []})
+        );
+        let id = f.save(&race("2026-03-01T18:00:00Z"));
+        let (_, body) = f.get("/api/statistics").await;
+        assert_eq!(body["drivers"][0]["driver"]["name"], "Anna");
+        assert_eq!(body["drivers"][0]["figures"]["wins"], 1);
+        assert_eq!(body["cars"][0]["figures"]["laps"], 6);
+        assert_eq!(body["tracks"], json!([{"id": "home", "name": "Home"}]));
+
+        // A penalty after the run counts at once.
+        let mut changed = race("2026-03-01T18:00:00Z");
+        changed.entries.swap(0, 1);
+        changed.entries[0].position = 1;
+        changed.entries[1].position = 2;
+        f.db.lock()
+            .unwrap()
+            .update_result(slotpilot_store::ResultId(id), &changed)
+            .unwrap();
+        let (_, body) = f.get("/api/statistics").await;
+        assert_eq!(body["drivers"][0]["driver"]["name"], "Ben");
+
+        f.db.lock()
+            .unwrap()
+            .delete_result(slotpilot_store::ResultId(id))
+            .unwrap();
+        let (_, body) = f.get("/api/statistics").await;
+        assert_eq!(body["drivers"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn a_new_threshold_for_outliers_rates_consistency_anew() {
+        let f = fixture();
+        let mut result = race("2026-03-01T18:00:00Z");
+        result.entries[0].lap_times_s = vec![4.5, 4.0, 4.1, 4.0, 4.1, 4.0, 5.0];
+        f.save(&result);
+        let spread = |body: &Value| body["consistency"][0]["spread_s"].clone();
+        let (_, body) = f.get("/api/statistics/drivers/7").await;
+        assert_eq!(spread(&body), 0.360555);
+        f.db.lock()
+            .unwrap()
+            .set_consistency_outlier_percent(10)
+            .unwrap();
+        let (_, body) = f.get("/api/statistics/drivers/7").await;
+        assert_eq!(spread(&body), 0.04899);
+    }
+
+    #[tokio::test]
+    async fn the_filter_takes_a_period_and_a_track() {
+        let f = fixture();
+        f.save(&race("2026-03-01T18:00:00Z"));
+        f.save(&race("2026-04-01T18:00:00Z"));
+        let wins = |body: &Value| body["drivers"][0]["figures"]["wins"].clone();
+        let (_, body) = f
+            .get("/api/statistics?from=2026-03-15T00:00:00.000Z&track=home")
+            .await;
+        assert_eq!(wins(&body), 1);
+        assert_eq!(body["drivers"][0]["best_lap_s"], 4.0);
+        let (_, body) = f.get("/api/statistics?to=2026-03-15T00:00:00Z").await;
+        assert_eq!(wins(&body), 1);
+        assert_eq!(body["drivers"][0]["best_lap_s"], Value::Null);
+        let (_, body) = f.get("/api/statistics?from=&to=&track=").await;
+        assert_eq!(wins(&body), 2);
+        let (status, body) = f.get("/api/statistics?from=yesterday").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body, json!({"error": "bad_request"}));
+    }
+
+    #[tokio::test]
+    async fn drivers_cars_and_teams_have_statistics_of_their_own() {
+        let f = fixture();
+        f.save(&race("2026-03-01T18:00:00Z"));
+        let (status, body) = f.get("/api/statistics/drivers/7").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["driver"]["name"], "Anna");
+        assert_eq!(body["best_laps"][0]["time_s"], 4.0);
+        assert_eq!(body["laps"][0]["lane"], 1);
+        assert_eq!(body["consistency"][0]["spread_s"], 0.04899);
+        assert_eq!(body["cars"][0]["car"]["name"], "GT3");
+
+        let (_, body) = f.get("/api/statistics/cars/3").await;
+        assert_eq!(body["figures"]["races"], 1);
+        assert_eq!(body["drivers"][0]["driver"]["name"], "Anna");
+
+        // Of the roster without results: nothing yet.
+        let cleo =
+            f.db.lock()
+                .unwrap()
+                .create_driver(&DriverInput {
+                    first_name: "Cleo".to_owned(),
+                    short_name: "CLE".to_owned(),
+                    ..Default::default()
+                })
+                .unwrap();
+        let (status, body) = f
+            .get(&format!("/api/statistics/drivers/{}", cleo.id.0))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["driver"]["name"], "Cleo");
+        assert_eq!(body["figures"]["races"], 0);
+
+        for (path, code) in [
+            ("/api/statistics/drivers/99", "unknown_driver"),
+            ("/api/statistics/cars/99", "unknown_car"),
+            ("/api/statistics/teams/99", "unknown_team"),
+        ] {
+            let (status, body) = f.get(path).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+            assert_eq!(body, json!({"error": code}), "{path}");
+        }
+    }
+
+    #[tokio::test]
+    async fn two_drivers_compare_by_their_duel_record() {
+        let f = fixture();
+        f.save(&race("2026-03-01T18:00:00Z"));
+        f.save(&race("2026-04-01T18:00:00Z"));
+        let (status, body) = f.get("/api/statistics/duel?first=8&second=7").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body,
+            json!({"races": 2, "first_ahead": 0, "second_ahead": 2})
+        );
+        let (_, body) = f
+            .get("/api/statistics/duel?first=8&second=7&from=2026-03-15T00:00:00Z")
+            .await;
+        assert_eq!(body["races"], 1);
+        let (status, _) = f.get("/api/statistics/duel?first=8").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn answers_match_the_specification() {
+        let f = fixture();
+        f.save(&race("2026-03-01T18:00:00Z"));
+        let mut teams = race("2026-03-02T18:00:00Z");
+        teams.entries[0].team = Some(slotpilot_store::ResultTeam {
+            id: Some(4),
+            name: "Red".to_owned(),
+            short_name: "RED".to_owned(),
+        });
+        teams.entries[0].drivers = vec![
+            teams.entries[0].driver.clone().unwrap(),
+            ResultDriver {
+                id: 9,
+                name: "Dora".to_owned(),
+                short_name: "DOR".to_owned(),
+            },
+        ];
+        teams.entries[0].lap_drivers = vec![7, 7, 7, 9, 9, 9];
+        f.save(&teams);
+        for (path, schema) in [
+            ("/api/statistics", "StatisticsOverview"),
+            ("/api/statistics/drivers/7", "DriverStatistics"),
+            ("/api/statistics/cars/3", "CarStatistics"),
+            ("/api/statistics/teams/4", "TeamStatistics"),
+            ("/api/statistics/duel?first=7&second=8", "Duel"),
+        ] {
+            let (status, body) = f.get(path).await;
+            assert_eq!(status, StatusCode::OK, "{path}");
+            crate::openapi::assert_matches(
+                json!({"$ref": format!("#/components/schemas/{schema}")}),
+                &body,
+            );
+        }
+    }
+}

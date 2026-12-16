@@ -1297,6 +1297,45 @@
         ],
         "type": "object"
       },
+      "CarStatistics": {
+        "description": "The statistics of one car.",
+        "properties": {
+          "best_laps": {
+            "items": {
+              "$ref": "#/components/schemas/StatisticsBestLap"
+            },
+            "type": "array"
+          },
+          "car": {
+            "$ref": "#/components/schemas/ResultCar",
+            "description": "The car as the newest result names it."
+          },
+          "drivers": {
+            "description": "Who drove it, most laps first.",
+            "items": {
+              "$ref": "#/components/schemas/StatisticsDriverUse"
+            },
+            "type": "array"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/StatisticsFigures"
+          },
+          "laps": {
+            "items": {
+              "$ref": "#/components/schemas/StatisticsLapPoint"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "car",
+          "figures",
+          "best_laps",
+          "laps",
+          "drivers"
+        ],
+        "type": "object"
+      },
       "CarsFile": {
         "additionalProperties": false,
         "description": "Cars with their images, to move them to another SlotPilot. Ids are not part of the file. On import, cars are matched by name, ignoring case and outer spaces. Texts are trimmed on import; empty optional texts count as not given.",
@@ -3597,6 +3636,63 @@
         ],
         "type": "object"
       },
+      "DriverStatistics": {
+        "description": "The statistics of one driver.",
+        "properties": {
+          "best_laps": {
+            "description": "The best lap on each track profile, by the track's name.",
+            "items": {
+              "$ref": "#/components/schemas/StatisticsBestLap"
+            },
+            "type": "array"
+          },
+          "cars": {
+            "description": "The cars they drove, most laps first.",
+            "items": {
+              "$ref": "#/components/schemas/StatisticsCarUse"
+            },
+            "type": "array"
+          },
+          "consistency": {
+            "description": "How evenly they lapped in each run rated (driving alone), oldest\nfirst.",
+            "items": {
+              "$ref": "#/components/schemas/StatisticsSpreadPoint"
+            },
+            "type": "array"
+          },
+          "driver": {
+            "$ref": "#/components/schemas/ResultDriver",
+            "description": "The driver as the newest result names them."
+          },
+          "figures": {
+            "$ref": "#/components/schemas/StatisticsFigures"
+          },
+          "laps": {
+            "description": "The best lap of each run on each lane, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/StatisticsLapPoint"
+            },
+            "type": "array"
+          },
+          "teams": {
+            "description": "The saved teams they drove in, most races first.",
+            "items": {
+              "$ref": "#/components/schemas/StatisticsTeamUse"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "driver",
+          "figures",
+          "best_laps",
+          "laps",
+          "consistency",
+          "cars",
+          "teams"
+        ],
+        "type": "object"
+      },
       "DriversFile": {
         "additionalProperties": false,
         "description": "Drivers with their photos and winner melodies, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by first and last name together, ignoring case and extra spaces. Texts are trimmed on import; empty optional texts count as not given. Files of versions 1 and 2 are still imported; they hold no melodies, so replacing a driver from one keeps the driver's melody. In version 1 a driver has one name: the last of several words becomes the last name.",
@@ -3748,6 +3844,32 @@
         },
         "required": [
           "file"
+        ],
+        "type": "object"
+      },
+      "Duel": {
+        "description": "Who of two drivers came before the other in the races they both drove.",
+        "properties": {
+          "first_ahead": {
+            "description": "Races the first came before the second.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "races": {
+            "description": "Races both drove, not in the same team.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "second_ahead": {
+            "description": "Races the second came before the first.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "races",
+          "first_ahead",
+          "second_ahead"
         ],
         "type": "object"
       },
@@ -10138,6 +10260,381 @@
         ],
         "type": "string"
       },
+      "StatisticsBestLap": {
+        "description": "The best lap on a track profile.",
+        "properties": {
+          "car": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ResultCar"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "driver": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ResultDriver"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lane": {
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "result": {
+            "description": "The id of the saved result it was driven in.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "started_at": {
+            "description": "When that run began, in UTC.",
+            "type": "string"
+          },
+          "time_s": {
+            "format": "double",
+            "type": "number"
+          },
+          "track": {
+            "$ref": "#/components/schemas/ResultProfile"
+          }
+        },
+        "required": [
+          "track",
+          "time_s",
+          "result",
+          "started_at",
+          "lane",
+          "driver",
+          "car"
+        ],
+        "type": "object"
+      },
+      "StatisticsCarRow": {
+        "properties": {
+          "best_lap_s": {
+            "description": "The best lap, if the statistics are of one track profile.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "car": {
+            "$ref": "#/components/schemas/ResultCar"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/StatisticsFigures"
+          }
+        },
+        "required": [
+          "car",
+          "figures",
+          "best_lap_s"
+        ],
+        "type": "object"
+      },
+      "StatisticsCarUse": {
+        "description": "A car someone drove, or a team someone drove in.",
+        "properties": {
+          "car": {
+            "$ref": "#/components/schemas/ResultCar"
+          },
+          "laps": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "races": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "car",
+          "races",
+          "laps"
+        ],
+        "type": "object"
+      },
+      "StatisticsDriverRow": {
+        "description": "A driver's place in a list of drivers.",
+        "properties": {
+          "best_lap_s": {
+            "description": "The best lap, if the statistics are of one track profile.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "driver": {
+            "$ref": "#/components/schemas/ResultDriver"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/StatisticsFigures"
+          }
+        },
+        "required": [
+          "driver",
+          "figures",
+          "best_lap_s"
+        ],
+        "type": "object"
+      },
+      "StatisticsDriverUse": {
+        "properties": {
+          "driver": {
+            "$ref": "#/components/schemas/ResultDriver"
+          },
+          "laps": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "races": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "driver",
+          "races",
+          "laps"
+        ],
+        "type": "object"
+      },
+      "StatisticsFigures": {
+        "description": "The key figures of a driver, a car or a team.",
+        "properties": {
+          "disqualified": {
+            "description": "Races disqualified in: driven, without a place.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "laps": {
+            "description": "Laps driven in every kind of run.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "podiums": {
+            "description": "Places 1 to 3, in races of more than one entry.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "podiums_in_team": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "races": {
+            "description": "Races driven: races, mini races and races in heats (as a whole).",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "races_in_team": {
+            "description": "Of them, in a team (only for drivers).",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "wins": {
+            "description": "First places, in races of more than one entry.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "wins_in_team": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "races",
+          "races_in_team",
+          "wins",
+          "wins_in_team",
+          "podiums",
+          "podiums_in_team",
+          "disqualified",
+          "laps"
+        ],
+        "type": "object"
+      },
+      "StatisticsLapPoint": {
+        "description": "The best lap of a run on one lane, for the development of the best lap.",
+        "properties": {
+          "lane": {
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "result": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "time_s": {
+            "format": "double",
+            "type": "number"
+          },
+          "track": {
+            "description": "The track profile's id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "track",
+          "result",
+          "started_at",
+          "lane",
+          "time_s"
+        ],
+        "type": "object"
+      },
+      "StatisticsOverview": {
+        "description": "The key figures of every driver, car and saved team with runs.",
+        "properties": {
+          "cars": {
+            "items": {
+              "$ref": "#/components/schemas/StatisticsCarRow"
+            },
+            "type": "array"
+          },
+          "drivers": {
+            "description": "Most wins first, then most podiums, races and laps.",
+            "items": {
+              "$ref": "#/components/schemas/StatisticsDriverRow"
+            },
+            "type": "array"
+          },
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/StatisticsTeamRow"
+            },
+            "type": "array"
+          },
+          "tracks": {
+            "description": "Every track profile with saved results, whatever the filter, by\nname.",
+            "items": {
+              "$ref": "#/components/schemas/ResultProfile"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tracks",
+          "drivers",
+          "cars",
+          "teams"
+        ],
+        "type": "object"
+      },
+      "StatisticsSpreadPoint": {
+        "description": "How evenly a driver lapped in a run.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ResultKind"
+          },
+          "result": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "spread_s": {
+            "description": "The standard deviation of the laps counted, in seconds.",
+            "format": "double",
+            "type": "number"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "track": {
+            "description": "The track profile's id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "track",
+          "result",
+          "kind",
+          "started_at",
+          "spread_s"
+        ],
+        "type": "object"
+      },
+      "StatisticsTeam": {
+        "description": "A saved team, as a result names it.",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "short_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "short_name"
+        ],
+        "type": "object"
+      },
+      "StatisticsTeamRow": {
+        "properties": {
+          "best_lap_s": {
+            "description": "The best lap, if the statistics are of one track profile.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "figures": {
+            "$ref": "#/components/schemas/StatisticsFigures"
+          },
+          "team": {
+            "$ref": "#/components/schemas/StatisticsTeam"
+          }
+        },
+        "required": [
+          "team",
+          "figures",
+          "best_lap_s"
+        ],
+        "type": "object"
+      },
+      "StatisticsTeamUse": {
+        "properties": {
+          "laps": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "races": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "team": {
+            "$ref": "#/components/schemas/StatisticsTeam"
+          }
+        },
+        "required": [
+          "team",
+          "races",
+          "laps"
+        ],
+        "type": "object"
+      },
       "Status": {
         "description": "What changes rarely, as the message `status`: sent to every client on\nconnecting, whenever something in it changes, and again to a client\nthat missed messages.",
         "properties": {
@@ -10366,6 +10863,45 @@
           "short_name",
           "spoken_name",
           "melody"
+        ],
+        "type": "object"
+      },
+      "TeamStatistics": {
+        "description": "The statistics of one saved team.",
+        "properties": {
+          "best_laps": {
+            "items": {
+              "$ref": "#/components/schemas/StatisticsBestLap"
+            },
+            "type": "array"
+          },
+          "drivers": {
+            "description": "Its drivers, most laps first.",
+            "items": {
+              "$ref": "#/components/schemas/StatisticsDriverUse"
+            },
+            "type": "array"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/StatisticsFigures"
+          },
+          "laps": {
+            "items": {
+              "$ref": "#/components/schemas/StatisticsLapPoint"
+            },
+            "type": "array"
+          },
+          "team": {
+            "$ref": "#/components/schemas/StatisticsTeam",
+            "description": "The team as the newest result names it."
+          }
+        },
+        "required": [
+          "team",
+          "figures",
+          "best_laps",
+          "laps",
+          "drivers"
         ],
         "type": "object"
       },
@@ -25459,6 +25995,513 @@
         "x-stability": "experimental"
       }
     },
+    "/api/statistics": {
+      "get": {
+        "description": "The key figures of every driver, car and saved team with saved results\nthe filter lets through (races, wins, podiums, disqualifications, laps;\nthe best lap only with a track profile chosen), most wins first, and\nevery track profile with saved results. Races are races, mini races\nand races in heats as a whole; a race of a single entry is no win; a\ndisqualified entry drove the race without a place, those behind move\nup; a team's place counts for each of its drivers, apart as well. Laps\nand best laps come from every kind of run, each lap for the driver who\ndrove it.\n\nRole: none.",
+        "operationId": "getStatistics",
+        "parameters": [
+          {
+            "description": "Only runs started at or after this instant, in UTC (RFC 3339 with\n`Z`, e.g. `2026-01-01T00:00:00Z`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only runs started before this instant, in UTC.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only runs on the track profile of this id.",
+            "in": "query",
+            "name": "track",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatisticsOverview"
+                }
+              }
+            },
+            "description": "The statistics"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "An instant that is none (`bad_request`)"
+          }
+        },
+        "summary": "Statistics of every driver, car and team",
+        "tags": [
+          "statistics"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/statistics/cars/{id}": {
+      "get": {
+        "description": "The key figures of a car in the saved results the filter lets through,\nits best lap on each track profile, the best lap of each run on each\nlane, and who drove it.\n\nRole: none.",
+        "operationId": "getCarStatistics",
+        "parameters": [
+          {
+            "description": "The car's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only runs started at or after this instant, in UTC (RFC 3339 with\n`Z`, e.g. `2026-01-01T00:00:00Z`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only runs started before this instant, in UTC.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only runs on the track profile of this id.",
+            "in": "query",
+            "name": "track",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CarStatistics"
+                }
+              }
+            },
+            "description": "The car's statistics"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "An instant that is none (`bad_request`)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_car"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No car of that id, in the roster or the results (`unknown_car`)"
+          }
+        },
+        "summary": "Statistics of a car",
+        "tags": [
+          "statistics"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/statistics/drivers/{id}": {
+      "get": {
+        "description": "The key figures of a driver in the saved results the filter lets\nthrough, their best lap on each track profile, the best lap of each run\non each lane (for its development), how evenly they lapped in each run\ndriven alone, the cars they drove and the saved teams they drove in. A\ndriver of the roster without results has none of it.\n\nRole: none.",
+        "operationId": "getDriverStatistics",
+        "parameters": [
+          {
+            "description": "The driver's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only runs started at or after this instant, in UTC (RFC 3339 with\n`Z`, e.g. `2026-01-01T00:00:00Z`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only runs started before this instant, in UTC.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only runs on the track profile of this id.",
+            "in": "query",
+            "name": "track",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriverStatistics"
+                }
+              }
+            },
+            "description": "The driver's statistics"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "An instant that is none (`bad_request`)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_driver"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No driver of that id, in the roster or the results (`unknown_driver`)"
+          }
+        },
+        "summary": "Statistics of a driver",
+        "tags": [
+          "statistics"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/statistics/duel": {
+      "get": {
+        "description": "In how many races both drivers drove (each alone or in a team, but not\nin the same team) the first came before the second and the other way\nround, in the saved results the filter (`from`, `to`, `track` as for the\nstatistics) lets through. A disqualified driver comes after one placed;\nequal places decide nothing.\n\nRole: none.",
+        "operationId": "getDuel",
+        "parameters": [
+          {
+            "description": "The first driver's id.",
+            "in": "query",
+            "name": "first",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The second driver's id.",
+            "in": "query",
+            "name": "second",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "track",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Duel"
+                }
+              }
+            },
+            "description": "The duel record"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "A driver missing, or an instant that is none (`bad_request`)"
+          }
+        },
+        "summary": "Duel record of two drivers",
+        "tags": [
+          "statistics"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/statistics/teams/{id}": {
+      "get": {
+        "description": "The key figures of a saved team in the saved results the filter lets\nthrough, its best lap on each track profile, the best lap of each run\non each lane, and its drivers with their races and laps for it.\n\nRole: none.",
+        "operationId": "getTeamStatistics",
+        "parameters": [
+          {
+            "description": "The team's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only runs started at or after this instant, in UTC (RFC 3339 with\n`Z`, e.g. `2026-01-01T00:00:00Z`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only runs started before this instant, in UTC.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only runs on the track profile of this id.",
+            "in": "query",
+            "name": "track",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamStatistics"
+                }
+              }
+            },
+            "description": "The team's statistics"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "An instant that is none (`bad_request`)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_team"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No saved team of that id, in the roster or the results (`unknown_team`)"
+          }
+        },
+        "summary": "Statistics of a saved team",
+        "tags": [
+          "statistics"
+        ],
+        "x-stability": "experimental"
+      }
+    },
     "/api/teams": {
       "get": {
         "description": "Role: race control.",
@@ -28620,6 +29663,10 @@
     {
       "description": "Lap records worked out from the saved results",
       "name": "records"
+    },
+    {
+      "description": "Statistics of drivers, cars and saved teams worked out from the saved results",
+      "name": "statistics"
     },
     {
       "description": "The run under way",

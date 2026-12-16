@@ -2319,6 +2319,136 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/statistics': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Statistics of every driver, car and team
+     * @description The key figures of every driver, car and saved team with saved results
+     *     the filter lets through (races, wins, podiums, disqualifications, laps;
+     *     the best lap only with a track profile chosen), most wins first, and
+     *     every track profile with saved results. Races are races, mini races
+     *     and races in heats as a whole; a race of a single entry is no win; a
+     *     disqualified entry drove the race without a place, those behind move
+     *     up; a team's place counts for each of its drivers, apart as well. Laps
+     *     and best laps come from every kind of run, each lap for the driver who
+     *     drove it.
+     *
+     *     Role: none.
+     */
+    get: operations['getStatistics'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/statistics/cars/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Statistics of a car
+     * @description The key figures of a car in the saved results the filter lets through,
+     *     its best lap on each track profile, the best lap of each run on each
+     *     lane, and who drove it.
+     *
+     *     Role: none.
+     */
+    get: operations['getCarStatistics'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/statistics/drivers/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Statistics of a driver
+     * @description The key figures of a driver in the saved results the filter lets
+     *     through, their best lap on each track profile, the best lap of each run
+     *     on each lane (for its development), how evenly they lapped in each run
+     *     driven alone, the cars they drove and the saved teams they drove in. A
+     *     driver of the roster without results has none of it.
+     *
+     *     Role: none.
+     */
+    get: operations['getDriverStatistics'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/statistics/duel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Duel record of two drivers
+     * @description In how many races both drivers drove (each alone or in a team, but not
+     *     in the same team) the first came before the second and the other way
+     *     round, in the saved results the filter (`from`, `to`, `track` as for the
+     *     statistics) lets through. A disqualified driver comes after one placed;
+     *     equal places decide nothing.
+     *
+     *     Role: none.
+     */
+    get: operations['getDuel'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/statistics/teams/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Statistics of a saved team
+     * @description The key figures of a saved team in the saved results the filter lets
+     *     through, its best lap on each track profile, the best lap of each run
+     *     on each lane, and its drivers with their races and laps for it.
+     *
+     *     Role: none.
+     */
+    get: operations['getTeamStatistics'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/teams': {
     parameters: {
       query?: never;
@@ -3134,6 +3264,16 @@ export interface components {
        * @description The car's own scale as the denominator of 1:n, if it has one.
        */
       scale: number | null;
+    };
+    /** @description The statistics of one car. */
+    CarStatistics: {
+      best_laps: components['schemas']['StatisticsBestLap'][];
+      /** @description The car as the newest result names it. */
+      car: components['schemas']['ResultCar'];
+      /** @description Who drove it, most laps first. */
+      drivers: components['schemas']['StatisticsDriverUse'][];
+      figures: components['schemas']['StatisticsFigures'];
+      laps: components['schemas']['StatisticsLapPoint'][];
     };
     /**
      * SlotPilot cars, format version 1
@@ -4009,6 +4149,25 @@ export interface components {
        */
       spoken_name: string | null;
     };
+    /** @description The statistics of one driver. */
+    DriverStatistics: {
+      /** @description The best lap on each track profile, by the track's name. */
+      best_laps: components['schemas']['StatisticsBestLap'][];
+      /** @description The cars they drove, most laps first. */
+      cars: components['schemas']['StatisticsCarUse'][];
+      /**
+       * @description How evenly they lapped in each run rated (driving alone), oldest
+       *     first.
+       */
+      consistency: components['schemas']['StatisticsSpreadPoint'][];
+      /** @description The driver as the newest result names them. */
+      driver: components['schemas']['ResultDriver'];
+      figures: components['schemas']['StatisticsFigures'];
+      /** @description The best lap of each run on each lane, oldest first. */
+      laps: components['schemas']['StatisticsLapPoint'][];
+      /** @description The saved teams they drove in, most races first. */
+      teams: components['schemas']['StatisticsTeamUse'][];
+    };
     /**
      * SlotPilot drivers, format version 3
      * @description Drivers with their photos and winner melodies, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by first and last name together, ignoring case and extra spaces. Texts are trimmed on import; empty optional texts count as not given. Files of versions 1 and 2 are still imported; they hold no melodies, so replacing a driver from one keeps the driver's melody. In version 1 a driver has one name: the last of several words becomes the last name.
@@ -4058,6 +4217,15 @@ export interface components {
       file: components['schemas']['DriversFile'];
       /** @default [] */
       replace?: string[];
+    };
+    /** @description Who of two drivers came before the other in the races they both drove. */
+    Duel: {
+      /** @description Races the first came before the second. */
+      first_ahead: number;
+      /** @description Races both drove, not in the same team. */
+      races: number;
+      /** @description Races the second came before the first. */
+      second_ahead: number;
     };
     /** @enum {string} */
     Engine: 'piper' | 'espeak-ng';
@@ -6556,6 +6724,127 @@ export interface components {
      * @enum {string}
      */
     StartOrder: 'random' | 'manual' | 'qualifying';
+    /** @description The best lap on a track profile. */
+    StatisticsBestLap: {
+      car: components['schemas']['ResultCar'] | null;
+      driver: components['schemas']['ResultDriver'] | null;
+      lane: number | null;
+      /**
+       * Format: int64
+       * @description The id of the saved result it was driven in.
+       */
+      result: number;
+      /** @description When that run began, in UTC. */
+      started_at: string;
+      /** Format: double */
+      time_s: number;
+      track: components['schemas']['ResultProfile'];
+    };
+    StatisticsCarRow: {
+      /**
+       * Format: double
+       * @description The best lap, if the statistics are of one track profile.
+       */
+      best_lap_s: number | null;
+      car: components['schemas']['ResultCar'];
+      figures: components['schemas']['StatisticsFigures'];
+    };
+    /** @description A car someone drove, or a team someone drove in. */
+    StatisticsCarUse: {
+      car: components['schemas']['ResultCar'];
+      laps: number;
+      races: number;
+    };
+    /** @description A driver's place in a list of drivers. */
+    StatisticsDriverRow: {
+      /**
+       * Format: double
+       * @description The best lap, if the statistics are of one track profile.
+       */
+      best_lap_s: number | null;
+      driver: components['schemas']['ResultDriver'];
+      figures: components['schemas']['StatisticsFigures'];
+    };
+    StatisticsDriverUse: {
+      driver: components['schemas']['ResultDriver'];
+      laps: number;
+      races: number;
+    };
+    /** @description The key figures of a driver, a car or a team. */
+    StatisticsFigures: {
+      /** @description Races disqualified in: driven, without a place. */
+      disqualified: number;
+      /** @description Laps driven in every kind of run. */
+      laps: number;
+      /** @description Places 1 to 3, in races of more than one entry. */
+      podiums: number;
+      podiums_in_team: number;
+      /** @description Races driven: races, mini races and races in heats (as a whole). */
+      races: number;
+      /** @description Of them, in a team (only for drivers). */
+      races_in_team: number;
+      /** @description First places, in races of more than one entry. */
+      wins: number;
+      wins_in_team: number;
+    };
+    /** @description The best lap of a run on one lane, for the development of the best lap. */
+    StatisticsLapPoint: {
+      lane: number | null;
+      /** Format: int64 */
+      result: number;
+      started_at: string;
+      /** Format: double */
+      time_s: number;
+      /** @description The track profile's id. */
+      track: string;
+    };
+    /** @description The key figures of every driver, car and saved team with runs. */
+    StatisticsOverview: {
+      cars: components['schemas']['StatisticsCarRow'][];
+      /** @description Most wins first, then most podiums, races and laps. */
+      drivers: components['schemas']['StatisticsDriverRow'][];
+      teams: components['schemas']['StatisticsTeamRow'][];
+      /**
+       * @description Every track profile with saved results, whatever the filter, by
+       *     name.
+       */
+      tracks: components['schemas']['ResultProfile'][];
+    };
+    /** @description How evenly a driver lapped in a run. */
+    StatisticsSpreadPoint: {
+      kind: components['schemas']['ResultKind'];
+      /** Format: int64 */
+      result: number;
+      /**
+       * Format: double
+       * @description The standard deviation of the laps counted, in seconds.
+       */
+      spread_s: number;
+      started_at: string;
+      /** @description The track profile's id. */
+      track: string;
+    };
+    /** @description A saved team, as a result names it. */
+    StatisticsTeam: {
+      /** Format: int64 */
+      id: number;
+      name: string;
+      short_name: string;
+    };
+    StatisticsTeamRow: {
+      /**
+       * Format: double
+       * @description The best lap, if the statistics are of one track profile.
+       */
+      best_lap_s: number | null;
+      figures: components['schemas']['StatisticsFigures'];
+      team: components['schemas']['StatisticsTeam'];
+    };
+    StatisticsTeamUse: {
+      laps: number;
+      races: number;
+      team: components['schemas']['StatisticsTeam'];
+    };
     /**
      * @description What changes rarely, as the message `status`: sent to every client on
      *     connecting, whenever something in it changes, and again to a client
@@ -6645,6 +6934,16 @@ export interface components {
       short_name: string;
       /** @description How announcements say the name; `None`: as written. */
       spoken_name: string | null;
+    };
+    /** @description The statistics of one saved team. */
+    TeamStatistics: {
+      best_laps: components['schemas']['StatisticsBestLap'][];
+      /** @description Its drivers, most laps first. */
+      drivers: components['schemas']['StatisticsDriverUse'][];
+      figures: components['schemas']['StatisticsFigures'];
+      laps: components['schemas']['StatisticsLapPoint'][];
+      /** @description The team as the newest result names it. */
+      team: components['schemas']['StatisticsTeam'];
     };
     /**
      * @description A lamp of a start light, to light it alone.
@@ -14559,6 +14858,259 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Voices'];
+        };
+      };
+    };
+  };
+  getStatistics: {
+    parameters: {
+      query?: {
+        /**
+         * @description Only runs started at or after this instant, in UTC (RFC 3339 with
+         *     `Z`, e.g. `2026-01-01T00:00:00Z`).
+         */
+        from?: string;
+        /** @description Only runs started before this instant, in UTC. */
+        to?: string;
+        /** @description Only runs on the track profile of this id. */
+        track?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The statistics */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StatisticsOverview'];
+        };
+      };
+      /** @description An instant that is none (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+    };
+  };
+  getCarStatistics: {
+    parameters: {
+      query?: {
+        /**
+         * @description Only runs started at or after this instant, in UTC (RFC 3339 with
+         *     `Z`, e.g. `2026-01-01T00:00:00Z`).
+         */
+        from?: string;
+        /** @description Only runs started before this instant, in UTC. */
+        to?: string;
+        /** @description Only runs on the track profile of this id. */
+        track?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The car's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The car's statistics */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CarStatistics'];
+        };
+      };
+      /** @description An instant that is none (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+      /** @description No car of that id, in the roster or the results (`unknown_car`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_car';
+          };
+        };
+      };
+    };
+  };
+  getDriverStatistics: {
+    parameters: {
+      query?: {
+        /**
+         * @description Only runs started at or after this instant, in UTC (RFC 3339 with
+         *     `Z`, e.g. `2026-01-01T00:00:00Z`).
+         */
+        from?: string;
+        /** @description Only runs started before this instant, in UTC. */
+        to?: string;
+        /** @description Only runs on the track profile of this id. */
+        track?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The driver's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The driver's statistics */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DriverStatistics'];
+        };
+      };
+      /** @description An instant that is none (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+      /** @description No driver of that id, in the roster or the results (`unknown_driver`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_driver';
+          };
+        };
+      };
+    };
+  };
+  getDuel: {
+    parameters: {
+      query: {
+        /** @description The first driver's id. */
+        first: number;
+        /** @description The second driver's id. */
+        second: number;
+        from?: string;
+        to?: string;
+        track?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The duel record */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Duel'];
+        };
+      };
+      /** @description A driver missing, or an instant that is none (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+    };
+  };
+  getTeamStatistics: {
+    parameters: {
+      query?: {
+        /**
+         * @description Only runs started at or after this instant, in UTC (RFC 3339 with
+         *     `Z`, e.g. `2026-01-01T00:00:00Z`).
+         */
+        from?: string;
+        /** @description Only runs started before this instant, in UTC. */
+        to?: string;
+        /** @description Only runs on the track profile of this id. */
+        track?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The team's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The team's statistics */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TeamStatistics'];
+        };
+      };
+      /** @description An instant that is none (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+      /** @description No saved team of that id, in the roster or the results (`unknown_team`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_team';
+          };
         };
       };
     };

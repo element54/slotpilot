@@ -81,6 +81,7 @@ mod speech;
 mod speech_api;
 mod speech_prepare;
 mod speech_settings_api;
+mod statistics_api;
 #[cfg(test)]
 mod test_support;
 mod token_api;
@@ -125,6 +126,7 @@ use crate::session::Session;
 use crate::speech::Speech;
 use crate::speech_prepare::Preparer;
 use crate::speech_settings_api::SpeechSettingsState;
+use crate::statistics_api::StatisticsState;
 use crate::ui::UiSource;
 use crate::voice_api::VoiceState;
 use crate::voice_install::VoiceInstaller;
@@ -497,6 +499,7 @@ async fn serve(
                 Arc::new(move || app.run_id())
             },
         }))
+        .merge(statistics_api::router(StatisticsState::new(db.clone())))
         .merge(run_api::router(RunState { app: app.clone() }))
         .merge(command_api::router(CommandState {
             auth: auth.clone(),
