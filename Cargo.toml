@@ -73,7 +73,10 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["a
 # Log files, one per day.
 tracing-appender = "0.2"
 # Downloads Piper voices: TLS through rustls with Mozilla's roots, no gzip.
-ureq = { version = "3", default-features = false, features = ["rustls"] }
+# Its cryptography is ring (given to the agent in `voice_install.rs`), not
+# ureq's default aws-lc, whose C build is long and needs more tools.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 md-5 = "0.11"
 # The service's own memory use (resident set size) for the service page.
 memory-stats = "1"

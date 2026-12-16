@@ -53,13 +53,23 @@ pub trait Fetch: Send + Sync {
     fn get(&self, url: &str) -> Result<Box<dyn Read + Send>, String>;
 }
 
-/// Fetches over HTTPS with ureq: rustls with Mozilla's roots, the
-/// proxy of the environment if one is set.
+/// Fetches over HTTPS with ureq: rustls with ring's cryptography and
+/// Mozilla's roots, the proxy of the environment if one is set.
 pub struct HttpFetch(ureq::Agent);
 
 impl HttpFetch {
     pub fn new() -> Self {
+        // Deprecated in rustls for lacking post-quantum key exchange, which
+        // keeps a connection secret from later decryption: the voices and
+        // their catalogue are public, and their origin is checked as before.
+        #[expect(deprecated, reason = "ring without post-quantum key exchange is fine here")]
+        let crypto = rustls::crypto::ring::default_provider();
+        let tls = ureq::tls::TlsConfig::builder()
+            .provider(ureq::tls::TlsProvider::Rustls)
+            .unversioned_rustls_crypto_provider(std::sync::Arc::new(crypto))
+            .build();
         let agent = ureq::Agent::config_builder()
+            .tls_config(tls)
             .timeout_connect(Some(Duration::from_secs(15)))
             .timeout_recv_response(Some(Duration::from_secs(30)))
             .user_agent(concat!("SlotPilot/", env!("CARGO_PKG_VERSION")))
