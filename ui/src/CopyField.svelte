@@ -67,14 +67,16 @@
 {/snippet}
 
 <style>
+  /* The button goes below the field where both do not fit on a line. */
   .copy-field {
     display: flex;
+    flex-wrap: wrap;
     align-items: end;
     gap: 6px;
   }
 
   .copy-field-label {
-    flex: 1 1 auto;
+    flex: 1 1 12rem;
     min-width: 0;
     display: flex;
     flex-direction: column;
@@ -82,8 +84,11 @@
     font-size: var(--text-sm);
   }
 
+  .copy-field > input {
+    flex: 1 1 12rem;
+  }
+
   input {
-    flex: 1 1 auto;
     min-width: 0;
     font-family: var(--font-mono);
     font-size: var(--text-sm);
