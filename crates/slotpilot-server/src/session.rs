@@ -14,13 +14,13 @@ use crate::devices::{DeviceGroup, DeviceId};
 use slotpilot_core::time::saturating_millis;
 use slotpilot_core::{
     Announcement, Announcer, BounceWatch, Consumption, Correction, CorrectionId, CorrectionRecord,
-    FuelGauge, Gap, HEAT_PLAN_VERSION, Meeting, MeetingFormat, MeetingPass, MeetingRejection,
-    MeetingStanding, MeetingState, ParticipantId, Penalty, PenaltyId, PenaltyRecord, PenaltyStatus,
-    Practice, PracticeAnnouncer, PracticeEnd, PracticeRanking, Qualifying, QualifyingAnnouncement,
-    QualifyingAnnouncer, QualifyingFormat, QualifyingLength, QualifyingPass, QualifyingRejection,
-    QualifyingState, Race, RaceMode, RacePass, RaceRejection, RaceRules, RaceState, RainRules,
-    Ranking, Rejection, Round, Seat, Standing, StartLights, StopAndGoDue, Thirst, Timestamp,
-    TireGauge, TireRules, TireType,
+    FuelGauge, Gap, HEAT_PLAN_VERSION, KnockoutDue, KnockoutInterval, Meeting, MeetingFormat,
+    MeetingPass, MeetingRejection, MeetingStanding, MeetingState, ParticipantId, Penalty,
+    PenaltyId, PenaltyRecord, PenaltyStatus, Practice, PracticeAnnouncer, PracticeEnd,
+    PracticeRanking, Qualifying, QualifyingAnnouncement, QualifyingAnnouncer, QualifyingFormat,
+    QualifyingLength, QualifyingPass, QualifyingRejection, QualifyingState, Race, RaceMode,
+    RacePass, RaceRejection, RaceRules, RaceState, RainRules, Ranking, Rejection, Round, Seat,
+    Standing, StartLights, StopAndGoDue, Thirst, Timestamp, TireGauge, TireRules, TireType,
 };
 use slotpilot_store::{
     ChangePlan, ChangeProcedure, ChaosKind, CommandAction, CommandGiver, CommandPenalty,
@@ -33,13 +33,14 @@ use slotpilot_store::{
 
 use crate::protocol::{
     AnnouncementDto, CarRef, ChangeRuleDto, ConsistencyDto, ConsumptionDto, CorrectionDto,
-    CorrectionEntryDto, DriverRef, EntrantDto, EntrantInput, FuelDto, GapDto, HeatDto, LaneDto,
-    LaneEntry, MeetingDto, MeetingStandingDto, Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto,
-    PenaltyEntryDto, PenaltyRulesDto, PodiumDto, PodiumRanking, PracticeDto, ProfileLists,
-    ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto,
-    RefuelDto, RoundDto, RoundStandingsDto, SeatDto, SessionKind, Snapshot, SpeechDto, StandingDto,
-    StartLightsDto, StartOrder, Status, StopAndGoDto, StopAndGoRulesDto, TeamRef, ThirstDto,
-    TireRulesDto, TiresDto, TrackDto, WeatherComingDto, WeatherDto,
+    CorrectionEntryDto, DriverRef, EntrantDto, EntrantInput, FuelDto, GapDto, HeatDto,
+    KnockedOutDto, KnockoutDto, LaneDto, LaneEntry, MeetingDto, MeetingStandingDto, Mode,
+    NamedPenaltyDto, NextChangeDto, PenaltyDto, PenaltyEntryDto, PenaltyRulesDto, PodiumDto,
+    PodiumRanking, PracticeDto, ProfileLists, ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus,
+    RankingDto, RecordBeatenDto, RecoveryDto, RefuelDto, RoundDto, RoundStandingsDto, SeatDto,
+    SessionKind, Snapshot, SpeechDto, StandingDto, StartLightsDto, StartOrder, Status,
+    StopAndGoDto, StopAndGoRulesDto, TeamRef, ThirstDto, TireRulesDto, TiresDto, TrackDto,
+    WeatherComingDto, WeatherDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -1015,6 +1016,36 @@ impl Session {
         })
     }
 
+    /// Where the knock-out race under way (a race, or the knock-out final
+    /// of a race in heats) stands at `now`; `None` in any other run and
+    /// once it is over.
+    fn knockout_dto(&self, now: Timestamp) -> Option<KnockoutDto> {
+        let race = match &self.heat {
+            Some(Heat::Race { race, .. }) => Some(race),
+            Some(Heat::Meeting { meeting, .. }) => meeting.heat_race(),
+            _ => None,
+        }
+        .filter(|race| !race.is_over())?;
+        let rules = race.rules().knockout?;
+        let state = race.knockout_state(now)?;
+        let (laps_left, in_ms) = match state.due {
+            KnockoutDue::Laps(laps) => (Some(laps), None),
+            KnockoutDue::Time(time) => (None, Some(saturating_millis(time))),
+        };
+        Some(KnockoutDto {
+            every: match rules.every {
+                KnockoutInterval::Laps(laps) => Mode::Laps { laps },
+                KnockoutInterval::Time(duration) => Mode::Time {
+                    duration_ms: saturating_millis(duration),
+                },
+            },
+            section: state.section,
+            remaining: state.remaining,
+            laps_left,
+            in_ms,
+        })
+    }
+
     /// The weather at `now`, if races and practice have rain: dry unless a
     /// race, practice or heat with rain is under way.
     fn weather_dto(&self, now: Timestamp) -> Option<WeatherDto> {
@@ -1536,13 +1567,17 @@ impl Session {
     }
 
     fn observe_run(&mut self, now: Timestamp) {
-        // The weather and the tire changes up to now, whenever looked at.
+        let driving = self.heat_under_way();
+        // The weather, the tire changes and the knock-outs up to now,
+        // whenever looked at.
         match &mut self.heat {
             Some(Heat::Race { race, .. }) => race.advance(now),
             Some(Heat::Practice { practice, .. }) => practice.advance(now),
             Some(Heat::Meeting { meeting, .. }) => meeting.advance(now),
             _ => {}
         }
+        // The last knock-out of a knock-out final ends its heat.
+        self.announce_end_of(driving, now);
         let (events, seats) = match &mut self.heat {
             Some(Heat::Race { race, announcer }) => (announcer.observe(race, now), Vec::new()),
             Some(Heat::Meeting {
@@ -1883,14 +1918,32 @@ impl Session {
         if !matches!(state, RaceStatus::Running | RaceStatus::Paused) {
             return false;
         }
-        let simulated = !self.track.main_device().connection.is_hardware();
-        let relay = self.devices.features().lane_power
-            && (simulated || self.track.lanes[lane].power.is_some());
         // A pass may be timed a moment ahead of `now`.
-        relay
+        self.has_lane_relay(lane)
             && self
                 .finished_at(lane)
                 .is_some_and(|at| delay.is_zero() || now >= at + delay)
+    }
+
+    /// Whether track lane `lane` is without power because its driver was
+    /// knocked out of a knock-out race: at once, while the run runs or is
+    /// paused; once it is over, no lane is. Only for a lane with a relay
+    /// of its own (the simulator has one for each).
+    fn cut_knocked_out(&self, lane: usize, state: RaceStatus) -> bool {
+        if !matches!(state, RaceStatus::Running | RaceStatus::Paused) {
+            return false;
+        }
+        let out = self
+            .team_race()
+            .zip(self.race_lane(lane))
+            .is_some_and(|((race, _), seat)| race.knocked_out(seat).is_some());
+        out && self.has_lane_relay(lane)
+    }
+
+    /// Whether track lane `lane` can be switched off on its own.
+    fn has_lane_relay(&self, lane: usize) -> bool {
+        let simulated = !self.track.main_device().connection.is_hardware();
+        self.devices.features().lane_power && (simulated || self.track.lanes[lane].power.is_some())
     }
 
     /// When the driver on track lane `lane` finished the run under way.
@@ -3722,8 +3775,16 @@ impl Session {
                 return Ok(());
             }
             Command::Resume => {
+                let heat = meeting.current_heat();
                 meeting.resume(now).map_err(refused)?;
-                return Ok(());
+                if meeting.heat_race().is_some() {
+                    return Ok(());
+                }
+                // A knock-out due in the pause ended a knock-out final.
+                let last = heat.and_then(|heat| meeting.heat_race_of(heat).cloned());
+                let events = heat_ended(last, announcer.take(), now);
+                end = Some(end_of_heat(meeting, entrants, heat));
+                events
             }
             Command::EndRun => {
                 let last = meeting.heat_race().cloned();
@@ -3816,7 +3877,13 @@ impl Session {
                 self.begin_meeting(self.start_order(), now, restart)?
             }
             SessionKind::Race | SessionKind::Mini => {
-                let race = Race::start(track, self.race_rules(), now);
+                let mut race = Race::start(track, self.race_rules(), now);
+                // Lanes nobody drives on take no part in knock-outs.
+                for (lane, entry) in self.lane_entries.iter().enumerate() {
+                    if entry.driver.is_none() {
+                        race.leave_out(lane);
+                    }
+                }
                 let (announcer, events) = if restart {
                     Announcer::restart(&race)
                 } else {
@@ -4567,7 +4634,9 @@ impl Session {
         let standings = self.with_next_changes(standings, state, elapsed_ms);
         let profile = self.profile();
         let lane_entries = self.shown_lane_entries(heat);
+        let knockout = self.knockout_dto(now);
         Snapshot {
+            knockout,
             kind: self.kind,
             state,
             track: TrackDto {
@@ -4651,7 +4720,9 @@ impl Session {
             start_lights: self.start_lights_dto(state, now),
             power_cut: (0..self.track.lanes.len())
                 .filter(|&lane| {
-                    self.cut_for_change(lane, state, now) || self.cut_at_finish(lane, state, now)
+                    self.cut_for_change(lane, state, now)
+                        || self.cut_at_finish(lane, state, now)
+                        || self.cut_knocked_out(lane, state)
                 })
                 .collect(),
             track_power: self.recovery.is_none()
@@ -5188,7 +5259,7 @@ fn race_pass(pass: RacePass) -> Option<PassLog> {
                 RaceRejection::EmptyTank => PassStatus::EmptyTank,
                 RaceRejection::Disqualified => PassStatus::Disqualified,
                 RaceRejection::WornTires => PassStatus::WornTires,
-                RaceRejection::KnockedOut => PassStatus::AfterFinish,
+                RaceRejection::KnockedOut => PassStatus::KnockedOut,
             },
             None,
         ),
@@ -5233,7 +5304,7 @@ fn meeting_pass(pass: MeetingPass) -> Option<PassLog> {
                 MeetingRejection::EmptyTank => PassStatus::EmptyTank,
                 MeetingRejection::Disqualified => PassStatus::Disqualified,
                 MeetingRejection::WornTires => PassStatus::WornTires,
-                MeetingRejection::KnockedOut => PassStatus::AfterFinish,
+                MeetingRejection::KnockedOut => PassStatus::KnockedOut,
             },
             None,
         ),
@@ -5399,8 +5470,9 @@ fn shown_standings(meeting: &Meeting, heat: Option<usize>, now: Timestamp) -> Ve
         .iter()
         .enumerate()
         .collect();
-    // A consistency race places by its race's standings.
-    let ranked = consistency_standings(meeting, index);
+    // A consistency race and a knock-out final place by their race's
+    // standings.
+    let ranked = ranked_standings(meeting, index);
     results.sort_by_key(|(seat, result)| {
         (
             result.disqualified,
@@ -5422,12 +5494,13 @@ fn shown_standings(meeting: &Meeting, heat: Option<usize>, now: Timestamp) -> Ve
     results
         .into_iter()
         .map(|(seat, result)| {
-            let consistency = ranked
+            let ranked = ranked
                 .iter()
                 .find(|standing| standing.lane == seat)
-                .and_then(|standing| standing_dto(standing).consistency);
+                .map(standing_dto);
             let standing = StandingDto {
-                consistency,
+                consistency: ranked.as_ref().and_then(|ranked| ranked.consistency),
+                knocked_out: ranked.as_ref().and_then(|ranked| ranked.knocked_out),
                 laps: result.laps,
                 last_lap_ms: result.last_lap.map(saturating_millis),
                 best_lap_ms: result.best_lap.map(saturating_millis),
@@ -5479,11 +5552,14 @@ fn profile_ref(id: &str, name: &str) -> ProfileRef {
 }
 
 /// The standings of heat `heat`'s race, seats by their places, if it is a
-/// consistency race; empty for any other.
-fn consistency_standings(meeting: &Meeting, heat: usize) -> Vec<Standing> {
+/// consistency race or a knock-out final, which place by their own order;
+/// empty for any other.
+fn ranked_standings(meeting: &Meeting, heat: usize) -> Vec<Standing> {
     meeting
         .heat_race_of(heat)
-        .filter(|race| race.rules().ranking == Ranking::Consistency)
+        .filter(|race| {
+            race.rules().ranking == Ranking::Consistency || race.rules().knockout.is_some()
+        })
         .map_or_else(Vec::new, Race::standings)
 }
 
@@ -5507,6 +5583,8 @@ fn empty_standing(lane: usize) -> StandingDto {
         pit_stops_open: None,
         next_change: None,
         consistency: None,
+        knocked_out: None,
+        in_danger: false,
     }
 }
 
@@ -5655,6 +5733,11 @@ fn standing_dto(standing: &Standing) -> StandingDto {
                 consistency.last_off_mean_ms,
             )
         }),
+        knocked_out: standing.knocked_out.map(|out| KnockedOutDto {
+            lap: out.laps,
+            at_ms: saturating_millis(out.clock),
+        }),
+        in_danger: standing.in_danger,
     }
 }
 
@@ -5751,7 +5834,10 @@ fn announcement_dto(event: Announcement, lane: &dyn Fn(usize) -> usize) -> Optio
         }
         Announcement::WeatherChanged { rain: true, .. } => AnnouncementDto::RainStarted,
         Announcement::WeatherChanged { rain: false, .. } => AnnouncementDto::RainStopped,
-        Announcement::KnockoutWarning { .. } | Announcement::KnockedOut { .. } => return None,
+        Announcement::KnockoutWarning { lane: l, .. } => {
+            AnnouncementDto::KnockoutWarning { lane: lane(l) }
+        }
+        Announcement::KnockedOut { lane: l, .. } => AnnouncementDto::KnockedOut { lane: lane(l) },
     })
 }
 
@@ -8338,6 +8424,325 @@ mod tests {
         setup.pass(1, 8_000);
         setup.at(9_000);
         assert_eq!(cut(&setup), [1]);
+    }
+
+    // --- Knock-out races -------------------------------------------------------
+
+    /// A knock-out race on a track of `lanes` lanes with a driver on each
+    /// lane of `driven`, one out `every` section.
+    fn knockout(lanes: usize, driven: &[usize], every: KnockoutInterval) -> Setup {
+        let mut profile = race_profile("r", RaceMode::Laps(100));
+        profile.rules.knockout = Some(slotpilot_core::KnockoutRules {
+            warn_time: Duration::from_secs(3),
+            ..slotpilot_core::KnockoutRules::new(every)
+        });
+        let mut setup = Setup::with(vec![track_profile("a", lanes)], vec![profile]);
+        let entries = (0..lanes)
+            .map(|lane| {
+                if driven.contains(&lane) {
+                    driver(lane)
+                } else {
+                    LaneEntry::default()
+                }
+            })
+            .collect();
+        setup.session.set_lane_entries(entries);
+        setup
+    }
+
+    fn knockout_events(setup: &mut Setup) -> Vec<AnnouncementDto> {
+        setup
+            .session
+            .take_announcements()
+            .into_iter()
+            .filter(|event| {
+                matches!(
+                    event,
+                    AnnouncementDto::KnockoutWarning { .. }
+                        | AnnouncementDto::KnockedOut { .. }
+                        | AnnouncementDto::RaceOver { .. }
+                        | AnnouncementDto::FinalLap { .. }
+                        | AnnouncementDto::TimeUp
+                )
+            })
+            .collect()
+    }
+
+    fn out_and_danger(setup: &Setup) -> Vec<(usize, Option<usize>, bool)> {
+        setup
+            .session
+            .snapshot()
+            .standings
+            .iter()
+            .map(|s| (s.lane, s.knocked_out.map(|out| out.lap), s.in_danger))
+            .collect()
+    }
+
+    #[test]
+    fn a_knockout_race_puts_the_last_out_until_one_is_left() {
+        let mut setup = knockout(3, &[0, 1, 2], KnockoutInterval::Laps(2));
+        setup.command_at(0, Command::Start).unwrap();
+        let knockout = setup.session.snapshot().knockout.unwrap();
+        assert_eq!(
+            knockout,
+            KnockoutDto {
+                every: Mode::Laps { laps: 2 },
+                section: 1,
+                remaining: 3,
+                laps_left: Some(2),
+                in_ms: None,
+            }
+        );
+        setup.take_result_changes_and_announcements();
+        // The leader begins the last lap of the section: the last is warned.
+        setup.pass(0, 3_000);
+        assert_eq!(
+            knockout_events(&mut setup),
+            [AnnouncementDto::KnockoutWarning { lane: 2 }]
+        );
+        setup.pass(1, 3_200);
+        assert_eq!(
+            out_and_danger(&setup),
+            [(0, None, false), (1, None, false), (2, None, true)]
+        );
+        setup.pass(0, 6_000);
+        assert_eq!(
+            knockout_events(&mut setup),
+            [AnnouncementDto::KnockedOut { lane: 2 }]
+        );
+        // Its lane is without power at once; its passes no longer count.
+        assert_eq!(cut(&setup), [2]);
+        assert!(power(&setup));
+        setup.pass(2, 6_500);
+        assert_eq!(setup.laps(), [(0, 2), (1, 1), (2, 0)]);
+        let pass = setup.session.run_result().unwrap().1.events;
+        assert!(
+            pass.iter()
+                .any(|e| e.lane == Some(3) && e.pass == Some(PassStatus::KnockedOut)),
+            "{pass:?}"
+        );
+        assert_eq!(setup.session.snapshot().knockout.unwrap().remaining, 2);
+
+        setup.pass(1, 6_200 + 1_000);
+        setup.pass(0, 9_000);
+        assert_eq!(
+            knockout_events(&mut setup),
+            [AnnouncementDto::KnockoutWarning { lane: 1 }]
+        );
+        setup.pass(0, 12_000);
+        let events = knockout_events(&mut setup);
+        assert_eq!(events[0], AnnouncementDto::KnockedOut { lane: 1 });
+        assert!(
+            matches!(events[1..], [AnnouncementDto::RaceOver { .. }]),
+            "{events:?}"
+        );
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Over);
+        assert!(snapshot.knockout.is_none());
+        assert!(cut(&setup).is_empty());
+
+        let (saved, _) = results(&mut setup);
+        let result = &saved[0];
+        assert_eq!(result.ranking, slotpilot_store::ResultRanking::Knockout);
+        let order: Vec<_> = result
+            .entries
+            .iter()
+            .map(|e| {
+                (
+                    e.lane,
+                    e.knocked_out.map(|out| (out.lap, out.at_s, out.section)),
+                )
+            })
+            .collect();
+        assert_eq!(
+            order,
+            [
+                (Some(1), None),
+                (Some(2), Some((2, 12.0, 2))),
+                (Some(3), Some((0, 6.0, 1))),
+            ]
+        );
+        let kinds: Vec<_> = result
+            .events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e.kind,
+                    ResultEventKind::KnockoutWarning | ResultEventKind::KnockedOut
+                )
+            })
+            .map(|e| (e.kind, e.lane))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                (ResultEventKind::KnockoutWarning, Some(3)),
+                (ResultEventKind::KnockedOut, Some(3)),
+                (ResultEventKind::KnockoutWarning, Some(2)),
+                (ResultEventKind::KnockedOut, Some(2)),
+            ]
+        );
+        assert_eq!(
+            setup.session.snapshot().podium.unwrap().entries[0].lane,
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn a_lane_nobody_drives_takes_no_part_in_a_knockout_race() {
+        let mut setup = knockout(3, &[0, 1], KnockoutInterval::Laps(2));
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(setup.session.snapshot().knockout.unwrap().remaining, 2);
+        setup.pass(0, 3_000);
+        setup.pass(1, 3_500);
+        setup.pass(0, 6_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
+        let (saved, _) = results(&mut setup);
+        let lanes: Vec<_> = saved[0].entries.iter().map(|e| e.lane).collect();
+        assert_eq!(lanes, [Some(1), Some(2)]);
+    }
+
+    #[test]
+    fn a_knockout_by_time_waits_out_a_pause() {
+        let mut setup = knockout(2, &[0, 1], KnockoutInterval::Time(Duration::from_secs(10)));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.take_result_changes_and_announcements();
+        tick_at(&mut setup, 7_000);
+        assert_eq!(
+            knockout_events(&mut setup),
+            [AnnouncementDto::KnockoutWarning { lane: 1 }]
+        );
+        setup.command_at(8_000, Command::Pause).unwrap();
+        tick_at(&mut setup, 30_000);
+        assert_eq!(
+            setup.session.snapshot().knockout.unwrap().in_ms,
+            Some(2_000)
+        );
+        setup.command_at(30_000, Command::Resume).unwrap();
+        tick_at(&mut setup, 31_900);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+        tick_at(&mut setup, 32_100);
+        let events = knockout_events(&mut setup);
+        assert_eq!(events[0], AnnouncementDto::KnockedOut { lane: 1 });
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
+    }
+
+    #[test]
+    fn a_recovered_knockout_race_keeps_its_knockouts() {
+        let mut before = knockout(3, &[0, 1, 2], KnockoutInterval::Laps(2));
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        before.pass(0, 3_000);
+        before.pass(1, 3_200);
+        before.pass(0, 6_000);
+        before.pass(2, 6_500);
+        let shown = out_and_danger(&before);
+        journal_of(&mut before, &mut journal);
+
+        let mut after = knockout(3, &[0, 1, 2], KnockoutInterval::Laps(2));
+        after.session.offer_recovery(journal, Some(7_000));
+        after.session.recover().unwrap();
+        assert_eq!(out_and_danger(&after), shown);
+        after.command_at(500, Command::Resume).unwrap();
+        assert_eq!(cut(&after), [2]);
+        assert_eq!(after.laps(), [(0, 2), (1, 1), (2, 0)]);
+    }
+
+    /// A race in heats of drivers 1 to 4 on two lanes with a knock-out
+    /// final `every` section, its heats driven: drivers 4 and 1 reach the
+    /// final, on lanes 0 and 1.
+    fn knockout_final(every: KnockoutInterval) -> Setup {
+        let mut profile = race_profile("r", RaceMode::Laps(1));
+        profile.rules.knockout = Some(slotpilot_core::KnockoutRules::new(every));
+        profile.meeting = Some(MeetingFormat::HeatsAndFinal {
+            seeding: GroupSeeding::Consecutive,
+            heat_rotation: None,
+            finalists: None,
+            final_rotation: None,
+        });
+        let mut setup = Setup::with(vec![track_profile("a", 2)], vec![profile]);
+        setup
+            .session
+            .set_entrants([1, 2, 3, 4].into_iter().map(entrant).collect())
+            .unwrap();
+        setup.session.set_start_order(StartOrder::Manual).unwrap();
+        // The heats end after their lap, as without knock-outs.
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 3_000);
+        setup.pass(1, 4_000);
+        setup.command_at(10_000, Command::Start).unwrap();
+        setup.pass(1, 12_500);
+        setup.pass(0, 13_500);
+        let snapshot = setup.session.snapshot();
+        assert_eq!(plan(&snapshot)[2], [(0, 4), (1, 1)]);
+        results(&mut setup);
+        setup
+    }
+
+    #[test]
+    fn a_knockout_final_ends_the_race_in_heats_at_its_last_knockout() {
+        let mut setup = knockout_final(KnockoutInterval::Time(Duration::from_secs(5)));
+        setup.command_at(20_000, Command::Start).unwrap();
+        assert!(setup.session.snapshot().knockout.is_some());
+        setup.take_result_changes_and_announcements();
+        setup.pass(1, 22_500);
+        tick_at(&mut setup, 25_100);
+        let events = setup.session.take_announcements();
+        assert!(
+            events.contains(&AnnouncementDto::KnockedOut { lane: 0 }),
+            "{events:?}"
+        );
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, AnnouncementDto::MeetingOver { .. })),
+            "{events:?}"
+        );
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
+        let (saved, _) = results(&mut setup);
+        let final_heat = saved.iter().find(|r| r.kind == ResultKind::Heat).unwrap();
+        assert_eq!(final_heat.ranking, slotpilot_store::ResultRanking::Knockout);
+        let order: Vec<_> = final_heat
+            .entries
+            .iter()
+            .map(|e| (e.lane, e.knocked_out.map(|out| out.lap)))
+            .collect();
+        assert_eq!(order, [(Some(2), None), (Some(1), Some(0))]);
+        let overall = saved
+            .iter()
+            .find(|r| r.kind == ResultKind::Meeting)
+            .unwrap();
+        assert_eq!(overall.ranking, slotpilot_store::ResultRanking::Distance);
+        let winner = overall.entries[0].driver.as_ref().unwrap().id;
+        assert_eq!(winner, 1);
+    }
+
+    #[test]
+    fn a_knockout_due_in_a_pause_ends_the_final_once_resumed() {
+        let mut setup = knockout_final(KnockoutInterval::Laps(2));
+        setup.command_at(20_000, Command::Start).unwrap();
+        setup.pass(1, 22_500);
+        setup.command_at(23_000, Command::Pause).unwrap();
+        let correction = CorrectionDto::AdjustLaps { laps: 1 };
+        setup.session.correct(1, None, correction).unwrap();
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+        setup.take_result_changes_and_announcements();
+        setup.command_at(30_000, Command::Resume).unwrap();
+        let events = setup.session.take_announcements();
+        assert!(
+            events.contains(&AnnouncementDto::KnockedOut { lane: 0 }),
+            "{events:?}"
+        );
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, AnnouncementDto::MeetingOver { .. })),
+            "{events:?}"
+        );
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
+        let (saved, _) = results(&mut setup);
+        assert_eq!(saved.len(), 2, "the final and the overall result");
     }
 
     #[test]

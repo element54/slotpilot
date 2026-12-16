@@ -41,6 +41,8 @@ export const toneOf = {
   lead_change: null,
   final_lap: 'bell',
   finished: 'finish',
+  knockout_warning: 'warning',
+  knocked_out: 'bell',
   fuel_low: 'warning',
   fuel_empty: 'warning',
   tires_low: 'warning',

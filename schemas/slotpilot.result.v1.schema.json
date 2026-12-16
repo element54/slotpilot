@@ -116,7 +116,7 @@
       }
     },
     "ranking": {
-      "description": "What placed the entries of a race, a heat or the overall result of a race in heats. distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first of each heat, with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted after the others, by laps. knockout: a knock-out race (or a race in heats with a knock-out final), placed by going out: whoever is still in first, then the entries with knocked_out, the last to go out first; the disqualified last. Missing: distance.",
+      "description": "What placed the entries of a race, a heat or the overall result of a race in heats. distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first of each heat, with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted after the others, by laps. knockout: a knock-out race or the knock-out final of a race in heats (its overall result keeps distance), placed by going out: whoever is still in first, then the entries with knocked_out, the last to go out first; the disqualified last. Missing: distance.",
       "enum": ["distance", "consistency", "knockout"]
     }
   },

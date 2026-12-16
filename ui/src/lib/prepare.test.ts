@@ -52,6 +52,10 @@ describe('prepareItems', () => {
     expect(de).toContain('Max: Reifen gewechselt, Regenreifen');
     expect(de).toContain('Regen: die Bahn ist nass');
     expect(de).toContain('Regen vorbei: die Bahn ist trocken');
+    expect(de.some((text) => text.startsWith('Gefahr'))).toBe(false);
+    const knockout = texts({ tireReminders: null, rain: false, knockout: true });
+    expect(knockout).toContain('Gefahr: Max');
+    expect(knockout).toContain('Ausgeschieden: Anna');
   });
 
   it('takes the short forms chosen and leaves out muted events', () => {

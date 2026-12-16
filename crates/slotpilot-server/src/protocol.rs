@@ -470,6 +470,12 @@ pub struct Snapshot {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub weather: Option<WeatherDto>,
+    /// The race under way (or the knock-out final of a race in heats) is
+    /// a knock-out race, and where it stands; missing in any other run,
+    /// and once it is over.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub knockout: Option<KnockoutDto>,
     /// Race time in milliseconds.
     pub elapsed_ms: u64,
     /// Leader first. Before the start, every lane in lane order.
@@ -1358,6 +1364,16 @@ pub enum AnnouncementDto {
     RainStarted,
     /// Rain ended.
     RainStopped,
+    /// In a knock-out race the section ends soon, and the driver of
+    /// `lane` is last.
+    KnockoutWarning {
+        lane: usize,
+    },
+    /// In a knock-out race the driver of `lane` is out: their lane loses
+    /// power.
+    KnockedOut {
+        lane: usize,
+    },
     /// The driver of `lane` got `penalty`.
     Penalty {
         lane: usize,
@@ -1435,6 +1451,51 @@ pub struct StandingDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub consistency: Option<ConsistencyDto>,
+    /// In a knock-out race, when the driver went out; missing for
+    /// anyone still in, and in any other race.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub knocked_out: Option<KnockedOutDto>,
+    /// In a knock-out race, the driver warned to go out at the end of the
+    /// section: whoever is last now. Missing when false.
+    #[serde(skip_serializing_if = "is_false")]
+    #[schema(required = false)]
+    pub in_danger: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+/// When a driver went out of a knock-out race.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = KnockedOut)]
+pub struct KnockedOutDto {
+    /// The laps the driver had then, without those taken off.
+    pub lap: usize,
+    /// The race clock then, in ms.
+    pub at_ms: u64,
+}
+
+/// Where a knock-out race stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = Knockout)]
+pub struct KnockoutDto {
+    /// How long each section lasts: laps of the leader, or racing time
+    /// in ms (pauses never count).
+    pub every: Mode,
+    /// The section under way, counting from 1.
+    pub section: usize,
+    /// The drivers still in.
+    pub remaining: usize,
+    /// With sections by laps: the laps the leader still has to complete
+    /// until the next knock-out; else `null`.
+    #[schema(required = true)]
+    pub laps_left: Option<usize>,
+    /// With sections by time: the racing time until the next knock-out,
+    /// in ms; else `null`.
+    #[schema(required = true)]
+    pub in_ms: Option<u64>,
 }
 
 /// How evenly a driver laps in a consistency race: the spread of every lap
@@ -1760,6 +1821,13 @@ mod tests {
         let snapshot = Snapshot {
             tires: None,
             weather: None,
+            knockout: Some(KnockoutDto {
+                every: Mode::Laps { laps: 5 },
+                section: 2,
+                remaining: 3,
+                laps_left: Some(1),
+                in_ms: None,
+            }),
             kind: SessionKind::Race,
             state: RaceStatus::Running,
             track: TrackDto {
@@ -1843,6 +1911,8 @@ mod tests {
                     pit_stops_open: None,
                     next_change: None,
                     consistency: None,
+                    knocked_out: None,
+                    in_danger: false,
                 },
                 StandingDto {
                     tires: None,
@@ -1874,6 +1944,11 @@ mod tests {
                         rated: false,
                         last_off_mean_ms: Some(-40),
                     }),
+                    knocked_out: Some(KnockedOutDto {
+                        lap: 1,
+                        at_ms: 5_000,
+                    }),
+                    in_danger: true,
                 },
             ],
             practice: PracticeDto {
@@ -1984,6 +2059,8 @@ mod tests {
                 "mode": {"kind": "laps", "laps": 10},
                 "fuel": true,
                 "fuel_reminders": [20, 10],
+                "knockout": {"every": {"kind": "laps", "laps": 5}, "section": 2,
+                             "remaining": 3, "laps_left": 1, "in_ms": null},
                 "elapsed_ms": 8100,
                 "standings": [
                     {"lane": 0, "laps": 2, "last_lap_ms": 4100, "best_lap_ms": 4000,
@@ -2006,7 +2083,8 @@ mod tests {
                                                  "melody": null},
                                      "in_ms": 42000},
                      "consistency": {"spread_ms": 2085, "laps": 3, "rated": false,
-                                     "last_off_mean_ms": -40}},
+                                     "last_off_mean_ms": -40},
+                     "knocked_out": {"lap": 1, "at_ms": 5000}, "in_danger": true},
                 ],
                 "practice": {"ranking": "best_lap", "time_limit_ms": null},
                 "qualifying": {

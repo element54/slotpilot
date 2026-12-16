@@ -21,6 +21,7 @@ const lapNews: readonly Announcement['kind'][] = [
   'tires_low',
   'tires_worn',
   'tires_changed',
+  'knockout_warning',
 ];
 
 /** What the weather is announced as. */
@@ -89,6 +90,12 @@ export function supersedes(newer: Announcement, older: Announcement): boolean {
       return weather.includes(older.kind);
     case 'finished':
       return older.kind === 'final_lap' && sameLane;
+    case 'knockout_warning':
+      // A section's warning is old news once the next one is warned of.
+      return older.kind === 'knockout_warning';
+    case 'knocked_out':
+      // Whoever was warned of is out now.
+      return older.kind === 'knockout_warning';
     case 'race_resumed':
       return pauses.includes(older.kind);
     case 'race_paused':

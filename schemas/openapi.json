@@ -805,6 +805,46 @@
             "type": "object"
           },
           {
+            "description": "In a knock-out race the section ends soon, and the driver of\n`lane` is last.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "knockout_warning"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "In a knock-out race the driver of `lane` is out: their lane loses\npower.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "knocked_out"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
             "description": "The driver of `lane` got `penalty`.",
             "properties": {
               "kind": {
@@ -4921,6 +4961,71 @@
         ],
         "type": "object"
       },
+      "KnockedOut": {
+        "description": "When a driver went out of a knock-out race.",
+        "properties": {
+          "at_ms": {
+            "description": "The race clock then, in ms.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lap": {
+            "description": "The laps the driver had then, without those taken off.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lap",
+          "at_ms"
+        ],
+        "type": "object"
+      },
+      "Knockout": {
+        "description": "Where a knock-out race stands.",
+        "properties": {
+          "every": {
+            "$ref": "#/components/schemas/Mode",
+            "description": "How long each section lasts: laps of the leader, or racing time\nin ms (pauses never count)."
+          },
+          "in_ms": {
+            "description": "With sections by time: the racing time until the next knock-out,\nin ms; else `null`.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "laps_left": {
+            "description": "With sections by laps: the laps the leader still has to complete\nuntil the next knock-out; else `null`.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "remaining": {
+            "description": "The drivers still in.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "section": {
+            "description": "The section under way, counting from 1.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "every",
+          "section",
+          "remaining",
+          "laps_left",
+          "in_ms"
+        ],
+        "type": "object"
+      },
       "KnownPinsDto": {
         "description": "The pins of a device as last seen, for the track profile editor.",
         "properties": {
@@ -8201,7 +8306,7 @@
             "type": "array"
           },
           "ranking": {
-            "description": "What placed the entries of a race, a heat or the overall result of a race in heats. distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first of each heat, with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted after the others, by laps. knockout: a knock-out race (or a race in heats with a knock-out final), placed by going out: whoever is still in first, then the entries with knocked_out, the last to go out first; the disqualified last. Missing: distance.",
+            "description": "What placed the entries of a race, a heat or the overall result of a race in heats. distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first of each heat, with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted after the others, by laps. knockout: a knock-out race or the knock-out final of a race in heats (its overall result keeps distance), placed by going out: whoever is still in first, then the entries with knocked_out, the last to go out first; the disqualified last. Missing: distance.",
             "enum": [
               "distance",
               "consistency",
@@ -10340,6 +10445,10 @@
             "$ref": "#/components/schemas/SessionKind",
             "description": "What runs, or is chosen for the next start."
           },
+          "knockout": {
+            "$ref": "#/components/schemas/Knockout",
+            "description": "The race under way (or the knock-out final of a race in heats) is\na knock-out race, and where it stands; missing in any other run,\nand once it is over."
+          },
           "meeting": {
             "oneOf": [
               {
@@ -10688,6 +10797,14 @@
                 "type": "null"
               }
             ]
+          },
+          "in_danger": {
+            "description": "In a knock-out race, the driver warned to go out at the end of the\nsection: whoever is last now. Missing when false.",
+            "type": "boolean"
+          },
+          "knocked_out": {
+            "$ref": "#/components/schemas/KnockedOut",
+            "description": "In a knock-out race, when the driver went out; missing for\nanyone still in, and in any other race."
           },
           "lane": {
             "minimum": 0,

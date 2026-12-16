@@ -3051,6 +3051,16 @@ export interface components {
         }
       | {
           /** @enum {string} */
+          kind: 'knockout_warning';
+          lane: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'knocked_out';
+          lane: number;
+        }
+      | {
+          /** @enum {string} */
           kind: 'penalty';
           lane: number;
           penalty: components['schemas']['Penalty'];
@@ -4832,6 +4842,39 @@ export interface components {
       inputs: boolean[];
       outputs: boolean[];
     };
+    /** @description When a driver went out of a knock-out race. */
+    KnockedOut: {
+      /**
+       * Format: int64
+       * @description The race clock then, in ms.
+       */
+      at_ms: number;
+      /** @description The laps the driver had then, without those taken off. */
+      lap: number;
+    };
+    /** @description Where a knock-out race stands. */
+    Knockout: {
+      /**
+       * @description How long each section lasts: laps of the leader, or racing time
+       *     in ms (pauses never count).
+       */
+      every: components['schemas']['Mode'];
+      /**
+       * Format: int64
+       * @description With sections by time: the racing time until the next knock-out,
+       *     in ms; else `null`.
+       */
+      in_ms: number | null;
+      /**
+       * @description With sections by laps: the laps the leader still has to complete
+       *     until the next knock-out; else `null`.
+       */
+      laps_left: number | null;
+      /** @description The drivers still in. */
+      remaining: number;
+      /** @description The section under way, counting from 1. */
+      section: number;
+    };
     /** @description The pins of a device as last seen, for the track profile editor. */
     KnownPinsDto: {
       device_id: string;
@@ -5938,7 +5981,7 @@ export interface components {
         to_s: number | null;
       }[];
       /**
-       * @description What placed the entries of a race, a heat or the overall result of a race in heats. distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first of each heat, with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted after the others, by laps. knockout: a knock-out race (or a race in heats with a knock-out final), placed by going out: whoever is still in first, then the entries with knocked_out, the last to go out first; the disqualified last. Missing: distance.
+       * @description What placed the entries of a race, a heat or the overall result of a race in heats. distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first of each heat, with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted after the others, by laps. knockout: a knock-out race or the knock-out final of a race in heats (its overall result keeps distance), placed by going out: whoever is still in first, then the entries with knocked_out, the last to go out first; the disqualified last. Missing: distance.
        * @enum {unknown}
        */
       ranking?: 'distance' | 'consistency' | 'knockout';
@@ -6714,6 +6757,12 @@ export interface components {
       heat_podium: components['schemas']['Podium'] | null;
       /** @description What runs, or is chosen for the next start. */
       kind: components['schemas']['SessionKind'];
+      /**
+       * @description The race under way (or the knock-out final of a race in heats) is
+       *     a knock-out race, and where it stands; missing in any other run,
+       *     and once it is over.
+       */
+      knockout?: components['schemas']['Knockout'];
       meeting: components['schemas']['Meeting'] | null;
       mode: components['schemas']['Mode'];
       /**
@@ -6869,6 +6918,16 @@ export interface components {
       finished: boolean;
       fuel: components['schemas']['Fuel'] | null;
       gap: components['schemas']['Gap'] | null;
+      /**
+       * @description In a knock-out race, the driver warned to go out at the end of the
+       *     section: whoever is last now. Missing when false.
+       */
+      in_danger?: boolean;
+      /**
+       * @description In a knock-out race, when the driver went out; missing for
+       *     anyone still in, and in any other race.
+       */
+      knocked_out?: components['schemas']['KnockedOut'];
       lane: number;
       laps: number;
       /**

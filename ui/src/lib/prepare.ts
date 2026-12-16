@@ -32,6 +32,8 @@ export function saidOnce(event: Announcement, short: boolean): boolean {
 export interface Simulation {
   tireReminders: number[] | null;
   rain: boolean;
+  /** A knock-out race is under way. */
+  knockout?: boolean;
 }
 
 const NO_SIMULATION: Simulation = { tireReminders: null, rain: false };
@@ -74,6 +76,12 @@ function events(
           { kind: 'tires_changed', lane, rain: true } as const,
         ]),
     { kind: 'stop_and_go_served', lane },
+    ...(simulation.knockout === true
+      ? ([
+          { kind: 'knockout_warning', lane },
+          { kind: 'knocked_out', lane },
+        ] as const)
+      : []),
     { kind: 'false_start', lane, aborted: false },
     { kind: 'false_start', lane, aborted: true },
     { kind: 'chaos_called', lane },

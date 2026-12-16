@@ -144,6 +144,8 @@ impl RunLog {
             }
             AnnouncementDto::RainStarted => ResultEventKind::RainStart,
             AnnouncementDto::RainStopped => ResultEventKind::RainEnd,
+            AnnouncementDto::KnockoutWarning { .. } => ResultEventKind::KnockoutWarning,
+            AnnouncementDto::KnockedOut { .. } => ResultEventKind::KnockedOut,
             _ => return None,
         })
     }
@@ -385,7 +387,9 @@ impl RunLog {
             | AnnouncementDto::FuelLow { lane, .. }
             | AnnouncementDto::FuelEmpty { lane }
             | AnnouncementDto::TiresLow { lane, .. }
-            | AnnouncementDto::TiresWorn { lane } => lane_event(lane, moment.laps_of(lane)),
+            | AnnouncementDto::TiresWorn { lane }
+            | AnnouncementDto::KnockoutWarning { lane }
+            | AnnouncementDto::KnockedOut { lane } => lane_event(lane, moment.laps_of(lane)),
             AnnouncementDto::TiresChanged { lane, rain } => ResultEvent {
                 tires: Some(if rain {
                     TireKind::Rain

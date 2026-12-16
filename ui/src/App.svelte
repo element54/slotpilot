@@ -311,6 +311,7 @@
         prepareItems(snapshot.track.lanes, snapshot.kind, speech, snapshot.fuel_reminders, {
           tireReminders: snapshot.tires?.reminders ?? null,
           rain: snapshot.weather !== undefined,
+          knockout: snapshot.knockout !== undefined,
         }),
       );
     });

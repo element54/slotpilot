@@ -5,14 +5,14 @@ use std::cmp::Reverse;
 use std::time::{Duration, SystemTime};
 
 use slotpilot_core::{
-    Meeting, MeetingStanding, ParticipantId, Practice, Qualifying, Race, RaceMode, Ranking, Round,
-    TimedLap, TireType, WeatherChange,
+    Knockout, Meeting, MeetingStanding, ParticipantId, Practice, Qualifying, Race, RaceMode,
+    Ranking, Round, TimedLap, TireType, WeatherChange,
 };
 use slotpilot_store::{
     RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultDriver, ResultDriverChange,
-    ResultEntry, ResultHeat, ResultKind, ResultLapTiming, ResultLength, ResultPitStop,
-    ResultProfile, ResultRain, ResultRanking, ResultRound, ResultTeam, ResultTimedLap,
-    ResultTireChange, ResultTires, TireKind, utc_timestamp,
+    ResultEntry, ResultHeat, ResultKind, ResultKnockout, ResultLapTiming, ResultLength,
+    ResultPitStop, ResultProfile, ResultRain, ResultRanking, ResultRound, ResultTeam,
+    ResultTimedLap, ResultTireChange, ResultTires, TireKind, utc_timestamp,
 };
 
 use crate::crews::{Crews, DriverChange};
@@ -71,6 +71,8 @@ struct Row {
     lap_drivers: Vec<i64>,
     /// The tires, in a run with tire wear.
     tires: Option<ResultTires>,
+    /// When the entry was knocked out of a knock-out race.
+    knocked_out: Option<Knockout>,
 }
 
 /// What the session measured besides lap times, by driver.
@@ -158,7 +160,11 @@ fn result(
                 let entry = row.entry.unwrap_or_default();
                 let scale = info.scale.or(entry.car.as_ref().and_then(|car| car.scale));
                 ResultEntry {
-                    knocked_out: None,
+                    knocked_out: row.knocked_out.map(|out| ResultKnockout {
+                        lap: out.laps,
+                        at_s: seconds(out.clock),
+                        section: out.section,
+                    }),
                     position: index + 1,
                     lane: row.lane.map(|lane| lane + 1),
                     driver: entry.driver.map(|driver| ResultDriver {
@@ -320,6 +326,7 @@ pub fn practice_result(
             let (driver_changes, lap_drivers) =
                 crew(measured, lanes, s.lane, &practice.lap_clocks(s.lane));
             Row {
+                knocked_out: None,
                 lane: Some(s.lane),
                 entry: lane_entry(lanes, s.lane),
                 laps: s.laps,
@@ -357,6 +364,7 @@ pub fn qualifying_result(
         .standings()
         .into_iter()
         .map(|s| Row {
+            knocked_out: None,
             lane: Some(s.lane),
             entry: lane_entry(lanes, s.participant.0 as usize),
             laps: s.laps,
@@ -392,6 +400,7 @@ pub fn race_result(
             let (driver_changes, lap_drivers) =
                 crew(measured, lanes, s.lane, &race.lap_clocks(s.lane));
             Row {
+                knocked_out: s.knocked_out,
                 lane: Some(s.lane),
                 entry: lane_entry(lanes, s.lane),
                 laps: s.laps,
@@ -416,14 +425,17 @@ pub fn race_result(
     let result = ranked(
         result(info, ResultKind::Race, None, length, rows),
         race.rules().ranking,
+        race.rules().knockout.is_some(),
     );
     with_rain(result, Some(race))
 }
 
-/// `result` with the ranking of the race it is of.
-fn ranked(result: RaceResult, ranking: Ranking) -> RaceResult {
+/// `result` with the ranking of the race it is of; `knockout` for a
+/// knock-out race.
+fn ranked(result: RaceResult, ranking: Ranking, knockout: bool) -> RaceResult {
     RaceResult {
         ranking: match ranking {
+            _ if knockout => ResultRanking::Knockout,
             Ranking::Distance => ResultRanking::Distance,
             Ranking::Consistency => ResultRanking::Consistency,
         },
@@ -447,9 +459,10 @@ pub fn heat_result(
         .collect();
     let race = meeting.heat_race_of(index);
     let ranking = meeting.rules().race.ranking;
-    // A consistency race as its race places them.
+    let knockout = race.is_some_and(|race| race.rules().knockout.is_some());
+    // A consistency race and a knock-out final as their race places them.
     let places: Vec<usize> = race
-        .filter(|_| ranking == Ranking::Consistency)
+        .filter(|_| ranking == Ranking::Consistency || knockout)
         .map_or_else(Vec::new, |race| {
             race.standings()
                 .iter()
@@ -482,6 +495,7 @@ pub fn heat_result(
             (seat, r, entry, driver_changes, lap_drivers)
         })
         .map(|(seat, r, entry, driver_changes, lap_drivers)| Row {
+            knocked_out: race.and_then(|race| race.knocked_out(seat)),
             lane: Some(r.lane),
             entry,
             laps: r.laps,
@@ -509,7 +523,11 @@ pub fn heat_result(
     });
     let length = Some(length_of(meeting.rules().race.mode));
     let mut heat_result = with_rain(
-        ranked(result(info, ResultKind::Heat, heat, length, rows), ranking),
+        ranked(
+            result(info, ResultKind::Heat, heat, length, rows),
+            ranking,
+            knockout,
+        ),
         race,
     );
     let after = standing_rows(
@@ -539,6 +557,7 @@ pub fn running_heat_result(
             let seat = heat.seats.get(s.lane);
             let lane = seat.map_or(s.lane, |seat| seat.lane);
             Row {
+                knocked_out: s.knocked_out,
                 lane: Some(lane),
                 entry: seat.and_then(|seat| entrant_entry(entrants, seat.participant)),
                 laps: s.laps,
@@ -567,6 +586,7 @@ pub fn running_heat_result(
     let result = ranked(
         result(info, ResultKind::Heat, number, length, rows),
         meeting.rules().race.ranking,
+        race.rules().knockout.is_some(),
     );
     Some(with_rain(result, Some(race)))
 }
@@ -580,9 +600,11 @@ pub fn meeting_result(info: &RunInfo, meeting: &Meeting, entrants: &[EntrantDto]
         meeting.heats().len(),
     );
     let length = Some(length_of(meeting.rules().race.mode));
+    // Its order comes from heats and final, even a knock-out final.
     ranked(
         result(info, ResultKind::Meeting, None, length, rows),
         meeting.rules().race.ranking,
+        false,
     )
 }
 
@@ -612,6 +634,7 @@ fn standing_rows(
                 .map(|r| r.penalty)
                 .sum();
             Row {
+                knocked_out: None,
                 lane: None,
                 entry: entrant_entry(entrants, s.participant),
                 laps: s.laps,

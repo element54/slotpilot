@@ -36,6 +36,8 @@ export const sayKinds = [
   'lead_change',
   'final_lap',
   'finished',
+  'knockout_warning',
+  'knocked_out',
   'fuel_low',
   'fuel_empty',
   'tires_low',

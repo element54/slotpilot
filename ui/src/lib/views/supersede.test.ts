@@ -23,6 +23,15 @@ const paused: Announcement = { kind: 'race_paused' };
 const resumed: Announcement = { kind: 'race_resumed' };
 
 describe('supersedes', () => {
+  it('drops a knock-out warning once the next one or the knock-out comes', () => {
+    const danger = (lane: number): Announcement => ({ kind: 'knockout_warning', lane });
+    const out: Announcement = { kind: 'knocked_out', lane: 2 };
+    expect(supersedes(danger(1), danger(2))).toBe(true);
+    expect(supersedes(out, danger(2))).toBe(true);
+    expect(supersedes(out, lead(2))).toBe(false);
+    expect(supersedes({ kind: 'race_over', winner: 1 }, out)).toBe(false);
+  });
+
   it("keeps only the newest news of the weather and of a lane's tires", () => {
     const coming: Announcement = { kind: 'rain_coming', in_ms: 30_000 };
     const started: Announcement = { kind: 'rain_started' };

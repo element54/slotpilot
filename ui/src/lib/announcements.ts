@@ -92,6 +92,8 @@ export function announcementText(
     case 'lead_change':
     case 'final_lap':
     case 'fuel_empty':
+    case 'knockout_warning':
+    case 'knocked_out':
       return t(`announce.${event.kind}`, { name: name(event.lane) });
     case 'fuel_low':
       return t('announce.fuel_low', { name: name(event.lane), percent: event.percent });

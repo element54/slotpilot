@@ -25,6 +25,8 @@ describe('announcementText', () => {
   it('tells of the tires and the weather', () => {
     expect(de({ kind: 'tires_low', lane: 0, percent: 20 })).toBe('Reifen Anna: 20 %');
     expect(de({ kind: 'tires_worn', lane: 1 })).toBe('Max: Reifen abgefahren');
+    expect(de({ kind: 'knockout_warning', lane: 1 })).toBe('Gefahr: Max');
+    expect(de({ kind: 'knocked_out', lane: 1 })).toBe('Ausgeschieden: Max');
     expect(de({ kind: 'tires_changed', lane: 1, rain: true })).toBe(
       'Max: Reifen gewechselt, Regenreifen',
     );
