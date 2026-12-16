@@ -480,6 +480,15 @@ impl Auth {
         }
     }
 
+    /// The log line for a refused login. It names only a user that exists,
+    /// as stored: whatever else was typed into the name field (a password,
+    /// line breaks that forge log lines) stays out of the log.
+    pub fn refused_login(&self, name: &str, client: IpAddr, error: &AuthError) -> String {
+        let known = self.db().user_by_name(name.trim()).ok().flatten();
+        let who = known.map_or_else(|| "an unknown user".to_owned(), |user| user.name);
+        format!("login of {who} from {client} refused: {error:?}")
+    }
+
     fn start_session(&self, user: User) -> Result<Login, AuthError> {
         let token = new_token();
         let mut db = self.db();
@@ -885,6 +894,25 @@ mod tests {
             auth.login("Nobody", "anna-password", OTHER),
             Err(AuthError::WrongCredentials)
         ));
+    }
+
+    #[test]
+    fn a_refused_login_is_logged_with_known_names_only() {
+        let (auth, _now, _token) = with_admin();
+        let error = AuthError::WrongCredentials;
+        let line = auth.refused_login("anna", CLIENT, &error);
+        assert_eq!(
+            line,
+            "login of Anna from 127.0.0.1 refused: WrongCredentials"
+        );
+        // A password typed into the name field, or a forged log line.
+        for name in ["anna-password", "x\nINFO admin logged in"] {
+            let line = auth.refused_login(name, CLIENT, &error);
+            assert_eq!(
+                line,
+                "login of an unknown user from 127.0.0.1 refused: WrongCredentials"
+            );
+        }
     }
 
     #[test]

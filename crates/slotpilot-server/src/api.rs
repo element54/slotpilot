@@ -797,12 +797,13 @@ async fn login(
     body: Result<Json<Credentials>, JsonRejection>,
 ) -> ApiResult<Response> {
     let Json(body) = body?;
-    let name = body.name.trim().to_owned();
-    let login = blocking(move || auth.login(&body.name, &body.password, client.ip()))
-        .await
-        .inspect_err(|error| {
-            tracing::info!("login of {name} from {} refused: {error:?}", client.ip())
-        })?;
+    let login = blocking(move || {
+        auth.login(&body.name, &body.password, client.ip())
+            .inspect_err(|error| {
+                tracing::info!("{}", auth.refused_login(&body.name, client.ip(), error));
+            })
+    })
+    .await?;
     tracing::info!("{} logged in from {}", login.user.name, client.ip());
     Ok(logged_in(login))
 }
