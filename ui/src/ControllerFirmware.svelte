@@ -16,6 +16,8 @@
   import type { MessageKey, Params } from './lib/i18n';
   import { poll } from './lib/poll';
   import Upload from '@lucide/svelte/icons/upload';
+  import Notice from './Notice.svelte';
+  import { fail, ok, type Outcome } from './lib/notice';
 
   interface Props {
     api: Api;
@@ -47,7 +49,7 @@
   /** How often a running update is asked about. */
   const POLL_MS = 500;
 
-  let message = $state<{ text: string; ok: boolean } | null>(null);
+  let message = $state<Outcome | null>(null);
   let busy = $state(false);
   let image = $state<File | null>(null);
   let check = $state<FirmwareCheck | null>(null);
@@ -70,10 +72,10 @@
     message = null;
     try {
       await work();
-      message = { text: t(done), ok: true };
+      message = ok(t(done));
       onchanged();
     } catch (problem) {
-      message = { text: failed(problem), ok: false };
+      message = fail(failed(problem));
     } finally {
       busy = false;
     }
@@ -88,7 +90,7 @@
     try {
       check = await api.checkFirmware(image, chosen);
     } catch (problem) {
-      message = { text: failed(problem), ok: false };
+      message = fail(failed(problem));
     }
   }
 
@@ -116,7 +118,7 @@
       update = next;
       if (ended) onchanged();
     } catch (problem) {
-      message = { text: failed(problem), ok: false };
+      message = fail(failed(problem));
     }
   }
 
@@ -282,11 +284,7 @@
   </section>
 {/if}
 
-{#if message}
-  <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
-    {message.text}
-  </p>
-{/if}
+<Notice notice={message} />
 
 <style>
   section {

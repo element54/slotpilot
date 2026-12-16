@@ -1,6 +1,9 @@
 <script lang="ts">
   import { MIN_PASSWORD_CHARS, type Api, type User, failureText } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
+  import { fail, ok, type Outcome } from './lib/notice';
+  import Notice from './Notice.svelte';
+  import KeyRound from '@lucide/svelte/icons/key-round';
 
   interface Props {
     api: Api;
@@ -16,25 +19,25 @@
   let current = $state('');
   let next = $state('');
   let repeat = $state('');
-  let passwordMessage = $state<{ text: string; ok: boolean } | null>(null);
+  let passwordMessage = $state<Outcome | null>(null);
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
   async function changePassword(event: SubmitEvent) {
     event.preventDefault();
+    passwordMessage = null;
     if (next !== repeat) {
-      passwordMessage = { text: t('auth.passwords_differ'), ok: false };
+      passwordMessage = fail(t('auth.passwords_differ'));
       return;
     }
     try {
       await api.changePassword(current, next);
       current = next = repeat = '';
-      passwordMessage = { text: t('password.changed'), ok: true };
+      passwordMessage = ok(t('password.changed'));
     } catch (error) {
-      passwordMessage = { text: failed(error), ok: false };
+      passwordMessage = fail(failed(error));
     }
   }
-  import KeyRound from '@lucide/svelte/icons/key-round';
 </script>
 
 <form class="panel" onsubmit={changePassword}>
@@ -58,8 +61,6 @@
     <span>{t('auth.password_repeat')}</span>
     <input type="password" bind:value={repeat} autocomplete="new-password" required />
   </label>
-  {#if passwordMessage}
-    <p class={passwordMessage.ok ? 'success' : 'error'} role="status">{passwordMessage.text}</p>
-  {/if}
+  <Notice notice={passwordMessage} />
   <button class="primary" type="submit"><KeyRound />{t('password.title')}</button>
 </form>

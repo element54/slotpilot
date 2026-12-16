@@ -35,6 +35,8 @@
   import Tabs from './Tabs.svelte';
   import Check from '@lucide/svelte/icons/check';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+  import Notice from './Notice.svelte';
+  import { fail, ok, type Outcome } from './lib/notice';
 
   interface Props {
     api: Api;
@@ -57,7 +59,7 @@
   let page = $state<ControllerPage | null>(null);
   let form = $state<Record<string, string>>({});
   let error = $state<string | null>(null);
-  let message = $state<{ text: string; ok: boolean } | null>(null);
+  let message = $state<Outcome | null>(null);
   let saving = $state(false);
   /** Stored secrets to clear on saving. */
   let cleared = $state<string[]>([]);
@@ -96,7 +98,7 @@
   let naming = $state(false);
   let nameDraft = $state('');
   let nameBusy = $state(false);
-  let nameMessage = $state<{ text: string; ok: boolean } | null>(null);
+  let nameMessage = $state<Outcome | null>(null);
   const canName = $derived(device?.capabilities.some((cap) => cap.name === 'persist') ?? false);
   const nameProblem = $derived(naming ? deviceNameProblem(nameDraft) : null);
 
@@ -114,10 +116,10 @@
     try {
       await api.nameController(nameDraft.trim(), selected);
       naming = false;
-      nameMessage = { text: t('controller_page.name_saved'), ok: true };
+      nameMessage = ok(t('controller_page.name_saved'));
       page = await api.controllerPage(selected);
     } catch (problem) {
-      nameMessage = { text: failed(problem), ok: false };
+      nameMessage = fail(failed(problem));
     } finally {
       nameBusy = false;
     }
@@ -168,17 +170,14 @@
     message = null;
     try {
       const restart = await api.changeControllerSettings(changes, selected);
-      message = {
-        text: t(restart ? 'controller_page.saved_restart' : 'controller_page.saved'),
-        ok: true,
-      };
+      message = ok(t(restart ? 'controller_page.saved_restart' : 'controller_page.saved'));
       // Read afresh; what was saved is no longer an edit.
       const next = await api.controllerPage(selected);
       form = refreshForm(next.device?.settings ?? [], {}, []);
       cleared = [];
       page = next;
     } catch (problem) {
-      message = { text: failed(problem), ok: false };
+      message = fail(failed(problem));
     } finally {
       saving = false;
     }
@@ -189,9 +188,9 @@
     message = null;
     try {
       await api.restartController(selected);
-      message = { text: t('controller_page.restarting'), ok: true };
+      message = ok(t('controller_page.restarting'));
     } catch (problem) {
-      message = { text: failed(problem), ok: false };
+      message = fail(failed(problem));
     }
   }
 
@@ -337,14 +336,7 @@
                   {/if}
                 </span>
               {/if}
-              {#if nameMessage}
-                <span
-                  class={nameMessage.ok ? 'success' : 'error'}
-                  role={nameMessage.ok ? 'status' : 'alert'}
-                >
-                  {nameMessage.text}
-                </span>
-              {/if}
+              <Notice notice={nameMessage} />
             </dd>
             <dt>{t('controller_page.board')}</dt>
             <dd>{device.board}</dd>
@@ -379,11 +371,7 @@
                 <RotateCcw />{t('controller_page.restart')}
               </button>
             </div>
-            {#if message}
-              <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
-                {message.text}
-              </p>
-            {/if}
+            <Notice notice={message} />
           {/if}
         {:else if tab === 'settings'}
           <form class="form" onsubmit={save}>
@@ -513,11 +501,7 @@
                 {/each}
               </fieldset>
             {/each}
-            {#if message}
-              <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
-                {message.text}
-              </p>
-            {/if}
+            <Notice notice={message} />
             {#if settings.some((setting) => lockedBecause(setting, context) === null)}
               <div class="buttons">
                 <button

@@ -4,6 +4,8 @@
   import { MAX_SESSION_LIFETIME_H, MIN_SESSION_LIFETIME_H, type Api, failureText } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import Check from '@lucide/svelte/icons/check';
+  import Notice from './Notice.svelte';
+  import { fail, ok, type Outcome } from './lib/notice';
 
   interface Props {
     api: Api;
@@ -18,7 +20,7 @@
   let lifetimeH = $state<number | null>(null);
   /** Race control open to everyone without a login. */
   let open = $state(false);
-  let message = $state<{ text: string; ok: boolean } | null>(null);
+  let message = $state<Outcome | null>(null);
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
@@ -28,7 +30,7 @@
       lifetimeH = settings.session_lifetime_h;
       open = settings.open_race_control;
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     }
   }
   void load();
@@ -44,9 +46,9 @@
       });
       lifetimeH = saved.session_lifetime_h;
       open = saved.open_race_control;
-      message = { text: t('settings.saved'), ok: true };
+      message = ok(t('settings.saved'));
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     }
   }
 </script>
@@ -71,11 +73,7 @@
     {t('settings.open_race_control')}
   </label>
   <p class="warning">{t('settings.open_race_control_hint')}</p>
-  {#if message}
-    <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
-      {message.text}
-    </p>
-  {/if}
+  <Notice notice={message} />
   <div>
     <button class="primary" type="submit" disabled={lifetimeH === null}>
       <Check />{t('action.save')}

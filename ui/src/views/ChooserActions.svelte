@@ -13,6 +13,8 @@
   import { pageUrl } from '../lib/menu';
   import type { Translate } from '../lib/i18n';
   import PresetNameDialog from './PresetNameDialog.svelte';
+  import Notice from '../Notice.svelte';
+  import type { Outcome } from '../lib/notice';
 
   let {
     t,
@@ -26,8 +28,7 @@
     mayManage,
     current,
     presetLink,
-    saved,
-    error,
+    notice,
     oncreate,
     onupdate,
     onlogin,
@@ -53,9 +54,8 @@
     current: Preset | null;
     /** The link of `current`. */
     presetLink: string | null;
-    /** The name of the preset just saved, while that is said. */
-    saved: string | null;
-    error: string | null;
+    /** What saving the preset did. */
+    notice: Outcome | null;
     /** Saves a new preset under `name`; the error's text if that failed. */
     oncreate: (name: string) => Promise<string | null>;
     onupdate: () => void;
@@ -148,12 +148,7 @@
     {:else}
       <button onclick={() => (asking = true)} disabled={empty}>{t('view.preset_save_as')}</button>
     {/if}
-    {#if saved !== null}
-      <p class="success" role="status">{t('view.preset_saved', { name: saved })}</p>
-    {/if}
-    {#if error}
-      <p class="error" role="alert">{error}</p>
-    {/if}
+    <Notice {notice} />
     {#if current && presetLink}
       {@const shown = presetLink}
       {@const name = current.name}

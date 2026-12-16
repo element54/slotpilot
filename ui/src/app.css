@@ -905,6 +905,11 @@ img.thumb,
   margin-inline: auto;
 }
 
+/* Above a form as wide as the page (the profile editors). */
+.over-editor.wide {
+  max-width: none;
+}
+
 .editor-head {
   display: flex;
   align-items: center;

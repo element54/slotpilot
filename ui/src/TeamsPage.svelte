@@ -8,6 +8,7 @@
   import ChartColumn from '@lucide/svelte/icons/chart-column';
   import ImageUpload from './ImageUpload.svelte';
   import EditorPanel from './EditorPanel.svelte';
+  import Notice from './Notice.svelte';
   import { EditorForm } from './lib/editorForm.svelte';
   import PickBox from './PickBox.svelte';
   import { type Api, type Driver, type Team, type TeamInput, failureText } from './lib/api';
@@ -166,9 +167,7 @@
   }
 </script>
 
-{#if lists.error}
-  <p class="error" role="alert" class:over-editor={formOpen}>{lists.error}</p>
-{/if}
+<Notice notice={lists.message} overEditor={formOpen} />
 
 {#snippet tools()}
   <button class="primary" onclick={() => onopen({ kind: 'new' })}>

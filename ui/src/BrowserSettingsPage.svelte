@@ -6,6 +6,8 @@
   import { browserSettingsToSave, chosenPreset } from './lib/browserSettings';
   import type { MessageKey, Params } from './lib/i18n';
   import Check from '@lucide/svelte/icons/check';
+  import Notice from './Notice.svelte';
+  import { fail, ok, type Outcome } from './lib/notice';
 
   interface Props {
     api: Api;
@@ -20,7 +22,7 @@
   let open = $state<BrowserSettings['open'] | null>(null);
   let preset = $state<string | null>(null);
   let presets = $state<Preset[]>([]);
-  let message = $state<{ text: string; ok: boolean } | null>(null);
+  let message = $state<Outcome | null>(null);
 
   const toSave = $derived(open === null ? null : browserSettingsToSave(open, preset));
 
@@ -33,7 +35,7 @@
       open = settings.open;
       preset = chosenPreset(settings.preset, list) ?? list[0]?.slug ?? null;
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     }
   }
   void load();
@@ -46,9 +48,9 @@
       const saved = await api.setBrowserSettings(toSave);
       open = saved.open;
       if (saved.preset !== null) preset = saved.preset;
-      message = { text: t('settings.saved'), ok: true };
+      message = ok(t('settings.saved'));
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     }
   }
 </script>
@@ -84,11 +86,7 @@
     {/if}
   </fieldset>
   <p class="muted">{t('browser_settings.hint')}</p>
-  {#if message}
-    <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
-      {message.text}
-    </p>
-  {/if}
+  <Notice notice={message} />
   <div>
     <button class="primary" type="submit" disabled={toSave === null}>
       <Check />{t('action.save')}

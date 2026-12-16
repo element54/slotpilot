@@ -3,6 +3,7 @@
 // list is there.
 
 import { changeThenReload } from './change';
+import { noticeOf, type Outcome } from './notice';
 import type { EditorForm } from './editorForm.svelte';
 import { sameEditor, type Editor } from './menu';
 
@@ -13,6 +14,8 @@ export class ListPage {
   error = $state<string | null>(null);
   /** What a change did (e.g. an import), shown until the next change. */
   notice = $state<string | null>(null);
+  /** Both as shown (Notice.svelte): the error, else what the change did. */
+  readonly message: Outcome | null = $derived(noticeOf(this.error, this.notice));
   readonly #reload: () => Promise<unknown>;
   readonly #failed: (reason: unknown) => string;
 

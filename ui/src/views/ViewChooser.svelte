@@ -20,6 +20,7 @@
   import Tabs from '../Tabs.svelte';
   import { chooserTabs, initialTab, viewSummary, type ChooserTab } from '../lib/views/chooser';
   import { linkBase } from '../lib/displayAddress';
+  import { noticeOf } from '../lib/notice';
   import { pageUrl, type Page } from '../lib/menu';
   import { can, roleOf } from '../lib/permissions';
   import { untrack } from 'svelte';
@@ -179,9 +180,9 @@
   /** The preset loaded or saved last: the action bar updates it. */
   let current = $state<Preset | null>(null);
   let presetError = $state<string | null>(null);
-  /** The name of the preset just saved, while the bar says so. */
+  /** What the bar says the last save did (presetError comes first). */
   let presetSaved = $state<string | null>(null);
-  let savedTimer: ReturnType<typeof setTimeout> | undefined;
+  const presetNotice = $derived(noticeOf(presetError, presetSaved));
   /** The preset being renamed, if any. */
   let renaming = $state<Preset | null>(null);
   const mayManage = $derived(can(roleOf(me), 'manage_presets'));
@@ -232,9 +233,8 @@
   async function presetStored(preset: Preset) {
     current = preset;
     presetError = null;
-    presetSaved = preset.name;
-    clearTimeout(savedTimer);
-    savedTimer = setTimeout(() => (presetSaved = null), 3_000);
+    presetSaved = null;
+    presetSaved = t('view.preset_saved', { name: preset.name });
     await refreshPresets();
   }
 
@@ -470,8 +470,7 @@
                 {mayManage}
                 {current}
                 {presetLink}
-                saved={presetSaved}
-                error={presetError}
+                notice={presetNotice}
                 oncreate={createPreset}
                 onupdate={updatePreset}
                 onlogin={() => onpage('login')}

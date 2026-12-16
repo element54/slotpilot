@@ -7,6 +7,8 @@
   import { displayAddressToSave, modeOf, type AddressMode } from './lib/networkSettings';
   import type { MessageKey, Params } from './lib/i18n';
   import Check from '@lucide/svelte/icons/check';
+  import Notice from './Notice.svelte';
+  import { fail, ok, type Outcome } from './lib/notice';
 
   interface Props {
     api: Api;
@@ -21,7 +23,7 @@
   let settings = $state<DisplayAddressSettings | null>(null);
   let mode = $state<AddressMode>('automatic');
   let fixed = $state('');
-  let message = $state<{ text: string; ok: boolean } | null>(null);
+  let message = $state<Outcome | null>(null);
 
   const toSave = $derived(settings === null ? null : displayAddressToSave(mode, fixed));
   const automatic = $derived(settings?.automatic ?? null);
@@ -38,7 +40,7 @@
     try {
       show(await api.displayAddressSettings());
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     }
   }
   void load();
@@ -49,9 +51,9 @@
     message = null;
     try {
       show(await api.setDisplayAddressSettings(toSave));
-      message = { text: t('settings.saved'), ok: true };
+      message = ok(t('settings.saved'));
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     }
   }
 </script>
@@ -95,11 +97,7 @@
     {/if}
   </fieldset>
   <p class="muted">{t('network_settings.hint')}</p>
-  {#if message}
-    <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
-      {message.text}
-    </p>
-  {/if}
+  <Notice notice={message} />
   <div>
     <button class="primary" type="submit" disabled={toSave === null}>
       <Check />{t('action.save')}

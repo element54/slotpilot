@@ -13,6 +13,8 @@
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Check from '@lucide/svelte/icons/check';
   import Trash2 from '@lucide/svelte/icons/trash-2';
+  import Notice from './Notice.svelte';
+  import { fail, ok, type Outcome } from './lib/notice';
 
   interface Props {
     api: Api;
@@ -29,7 +31,7 @@
   let images = $state<SlideImage[]>([]);
   let loaded = $state(false);
   let busy = $state(false);
-  let message = $state<{ text: string; ok: boolean } | null>(null);
+  let message = $state<Outcome | null>(null);
   let imageError = $state<string | null>(null);
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
@@ -44,7 +46,7 @@
       images = show.images;
       loaded = true;
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     }
   }
   void load();
@@ -59,9 +61,9 @@
       slides = saved.slides;
       slideSeconds = saved.slide_s;
       waitSeconds = saved.wait_s;
-      message = { text: t('settings.saved'), ok: true };
+      message = ok(t('settings.saved'));
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     }
   }
 
@@ -129,11 +131,7 @@
     />
   </label>
   <p class="muted">{t('slideshow_settings.display_hint')}</p>
-  {#if message}
-    <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
-      {message.text}
-    </p>
-  {/if}
+  <Notice notice={message} />
   <div>
     <button class="primary" type="submit" disabled={!loaded || !valid}>
       <Check />{t('action.save')}

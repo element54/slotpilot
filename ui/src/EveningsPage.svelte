@@ -46,6 +46,7 @@
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import EditorPanel from './EditorPanel.svelte';
+  import Notice from './Notice.svelte';
   import { EditorForm } from './lib/editorForm.svelte';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Award from '@lucide/svelte/icons/award';
@@ -256,9 +257,7 @@
   const certificates = $derived(detail === null ? [] : eveningCertificatesOf(detail, language));
 </script>
 
-{#if lists.error}
-  <p class="error" role="alert" class:over-editor={formOpen}>{lists.error}</p>
-{/if}
+<Notice notice={lists.message} overEditor={formOpen} />
 
 {#snippet newTemplate()}
   <button class="primary" onclick={() => onopen({ kind: 'new' })}>

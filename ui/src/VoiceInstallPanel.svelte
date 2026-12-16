@@ -27,6 +27,8 @@
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Trash from '@lucide/svelte/icons/trash';
   import Upload from '@lucide/svelte/icons/upload';
+  import Notice from './Notice.svelte';
+  import { fail, ok, type Outcome } from './lib/notice';
 
   interface Props {
     api: Api;
@@ -47,7 +49,7 @@
   let loadingCatalog = $state(false);
   let files = $state<FileList | null>(null);
   let uploading = $state(false);
-  let message = $state<{ text: string; ok: boolean } | null>(null);
+  let message = $state<Outcome | null>(null);
 
   /** The voice whose download the dialog shows; `null`: no dialog. */
   let asked = $state<string | null>(null);
@@ -64,7 +66,7 @@
       if (asked !== null) message = null;
       if (wasRunning && download?.state === 'done') onchange();
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     }
   }
   void refresh();
@@ -81,7 +83,7 @@
     try {
       catalog = uiCatalog(await api.voiceCatalog());
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     } finally {
       loadingCatalog = false;
     }
@@ -95,7 +97,7 @@
     try {
       download = await api.downloadVoice(voice.id);
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     }
   }
 
@@ -105,11 +107,11 @@
     message = null;
     try {
       await api.deleteVoice(voice.id);
-      message = { text: t('voice_install.deleted', { voice: voice.id }), ok: true };
+      message = ok(t('voice_install.deleted', { voice: voice.id }));
       onchange();
       await refresh();
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     }
   }
 
@@ -124,14 +126,14 @@
     uploading = true;
     try {
       const voice = await api.uploadVoice(pair.model, pair.config);
-      message = { text: t('voice_install.uploaded', { voice: voice.id }), ok: true };
+      message = ok(t('voice_install.uploaded', { voice: voice.id }));
       files = null;
       if (chooser !== null) chooser.value = '';
 
       onchange();
       await refresh();
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     } finally {
       uploading = false;
     }
@@ -191,11 +193,7 @@
   </div>
 {/if}
 
-{#if message}
-  <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
-    {message.text}
-  </p>
-{/if}
+<Notice notice={message} />
 
 <h3 class="subhead">{t('voice_install.installed')}</h3>
 <DataTable

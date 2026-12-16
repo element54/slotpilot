@@ -36,6 +36,8 @@
   import HardDriveDownload from '@lucide/svelte/icons/hard-drive-download';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import Upload from '@lucide/svelte/icons/upload';
+  import Notice from './Notice.svelte';
+  import { fail, ok, type Outcome } from './lib/notice';
 
   interface Props {
     api: Api;
@@ -63,7 +65,7 @@
   let auto = $state<AutoBackupOverview | null>(null);
   /** The settings as edited. */
   let form = $state<AutoBackupSettings | null>(null);
-  let autoMessage = $state<{ text: string; ok: boolean } | null>(null);
+  let autoMessage = $state<Outcome | null>(null);
   let saveTried = $state(false);
   let backingUp = $state(false);
 
@@ -81,7 +83,7 @@
     try {
       show(await api.autoBackups());
     } catch (reason) {
-      autoMessage = { text: failed(reason), ok: false };
+      autoMessage = fail(failed(reason));
     }
   }
   void load();
@@ -94,10 +96,10 @@
     autoMessage = null;
     try {
       show(await api.setAutoBackups({ ...form, target: target === '' ? null : target }));
-      autoMessage = { text: t('settings.saved'), ok: true };
+      autoMessage = ok(t('settings.saved'));
       saveTried = false;
     } catch (reason) {
-      autoMessage = { text: failed(reason), ok: false };
+      autoMessage = fail(failed(reason));
     }
   }
 
@@ -107,7 +109,7 @@
     try {
       show(await api.runAutoBackup());
     } catch (reason) {
-      autoMessage = { text: failed(reason), ok: false };
+      autoMessage = fail(failed(reason));
     } finally {
       backingUp = false;
     }
@@ -269,14 +271,7 @@
             {#if saveTried && problem}
               <p class="error" role="alert">{t(`backup.problem.${problem}`)}</p>
             {/if}
-            {#if autoMessage}
-              <p
-                class={autoMessage.ok ? 'success' : 'error'}
-                role={autoMessage.ok ? 'status' : 'alert'}
-              >
-                {autoMessage.text}
-              </p>
-            {/if}
+            <Notice notice={autoMessage} />
             <div>
               <button type="submit"><Check />{t('action.save')}</button>
             </div>

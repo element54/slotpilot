@@ -42,6 +42,8 @@
   import { poll } from './lib/poll';
   import Check from '@lucide/svelte/icons/check';
   import Eraser from '@lucide/svelte/icons/eraser';
+  import Notice from './Notice.svelte';
+  import { fail, ok, type Outcome } from './lib/notice';
 
   interface Props {
     api: Api;
@@ -60,7 +62,7 @@
   let words = $state<WordRow[]>([]);
   let engines = $state<SpeechSettingsReply['engines'] | null>(null);
   let voices = $state<Voice[]>([]);
-  let message = $state<{ text: string; ok: boolean } | null>(null);
+  let message = $state<Outcome | null>(null);
 
   const languages = $derived(voiceLanguages(voices));
 
@@ -87,7 +89,7 @@
       voices = list;
       take(settings);
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     }
   }
   void load();
@@ -99,7 +101,7 @@
     try {
       cache = await api.speechCache();
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     }
   }
 
@@ -113,10 +115,10 @@
     if (!(await confirmDialog(t, t('speech_settings.cache_confirm'), { danger: true }))) return;
     try {
       await api.clearSpeechCache();
-      message = { text: t('speech_settings.cache_cleared'), ok: true };
+      message = ok(t('speech_settings.cache_cleared'));
       await loadCache();
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     }
   }
 
@@ -129,7 +131,7 @@
       if (choice !== null) choice.voices = settings.voices;
       engines = settings.engines;
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     }
   }
 
@@ -139,14 +141,14 @@
     message = null;
     if (words.some((row) => wordProblem(words, row) !== null)) {
       tab = 'pronunciation';
-      message = { text: t('pronunciation.problem'), ok: false };
+      message = fail(t('pronunciation.problem'));
       return;
     }
     try {
       take(await api.setSpeechSettings({ ...choice, pronunciations: pronunciationsOf(words) }));
-      message = { text: t('settings.saved'), ok: true };
+      message = ok(t('settings.saved'));
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     }
   }
 
@@ -422,11 +424,7 @@
   </Tabs>
 
   {#if tab !== 'install' && tab !== 'test'}
-    {#if message}
-      <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
-        {message.text}
-      </p>
-    {/if}
+    <Notice notice={message} />
     <div>
       <button class="primary" type="submit" disabled={choice === null}>
         <Check />{t('action.save')}

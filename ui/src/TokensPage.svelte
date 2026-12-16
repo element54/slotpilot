@@ -20,6 +20,7 @@
   import CorsOrigins from './CorsOrigins.svelte';
   import IconButton from './IconButton.svelte';
   import EditorPanel from './EditorPanel.svelte';
+  import Notice from './Notice.svelte';
   import { EditorForm } from './lib/editorForm.svelte';
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
@@ -143,9 +144,7 @@
   }
 </script>
 
-{#if lists.error}
-  <p class="error" role="alert" class:over-editor={formShown}>{lists.error}</p>
-{/if}
+<Notice notice={lists.message} overEditor={formShown} />
 
 {#snippet tools()}
   <button class="primary" onclick={() => onopen({ kind: 'new' })}>

@@ -7,6 +7,8 @@
   import type { MessageKey, Params } from './lib/i18n';
   import { outlierPercentValid, slowestCounted } from './lib/resultSettings';
   import Check from '@lucide/svelte/icons/check';
+  import Notice from './Notice.svelte';
+  import { fail, ok, type Outcome } from './lib/notice';
 
   interface Props {
     api: Api;
@@ -20,7 +22,7 @@
   /** The threshold in percent; `null` until read or while emptied. */
   let percent = $state<number | null>(null);
   let loaded = $state(false);
-  let message = $state<{ text: string; ok: boolean } | null>(null);
+  let message = $state<Outcome | null>(null);
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
   const valid = $derived(outlierPercentValid(percent));
@@ -30,7 +32,7 @@
       percent = (await api.resultSettings()).outlier_percent;
       loaded = true;
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     }
   }
   void load();
@@ -41,9 +43,9 @@
     message = null;
     try {
       percent = (await api.setResultSettings({ outlier_percent: percent })).outlier_percent;
-      message = { text: t('settings.saved'), ok: true };
+      message = ok(t('settings.saved'));
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     }
   }
 </script>
@@ -71,11 +73,7 @@
       })}
     {/if}
   </p>
-  {#if message}
-    <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
-      {message.text}
-    </p>
-  {/if}
+  <Notice notice={message} />
   <div>
     <button class="primary" type="submit" disabled={!loaded || !valid}>
       <Check />{t('action.save')}

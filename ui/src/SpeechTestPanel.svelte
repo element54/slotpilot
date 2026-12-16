@@ -15,6 +15,8 @@
   import Play from '@lucide/svelte/icons/play';
   import Square from '@lucide/svelte/icons/square';
   import Volume2 from '@lucide/svelte/icons/volume-2';
+  import Notice from './Notice.svelte';
+  import { fail, ok, type Outcome } from './lib/notice';
 
   interface Props {
     api: Api;
@@ -45,7 +47,7 @@
   let picked = $state<string | null | undefined>(undefined);
   let own = $state('');
   let busy = $state(false);
-  let message = $state<{ text: string; ok: boolean } | null>(null);
+  let message = $state<Outcome | null>(null);
 
   const samples = $derived(sampleTexts(spoken, short));
   const languageVoices = $derived(voicesFor(voices, spoken));
@@ -74,23 +76,23 @@
       let clip: Clip;
       if (who === 'browser') {
         if (synth === null) {
-          message = { text: t('view.voice.no_browser'), ok: false };
+          message = fail(t('view.voice.no_browser'));
           return;
         }
         clip = browserClip(trimmed, spoken, synth);
-        message = { text: t('speech_test.browser_speaks'), ok: true };
+        message = ok(t('speech_test.browser_speaks'));
       } else {
         const started = performance.now();
         const blob = await api.speak(spoken, voice, trimmed);
         const took = spokenSeconds(performance.now() - started, language);
         clip = blobClip(blob);
-        message = { text: t('speech_test.server_took', { time: took }), ok: true };
+        message = ok(t('speech_test.server_took', { time: took }));
       }
       playing = clip;
       busy = false;
       await clip.play();
     } catch (error) {
-      message = { text: failureText(error, t, onloginchange), ok: false };
+      message = fail(failureText(error, t, onloginchange));
     } finally {
       busy = false;
     }
@@ -187,11 +189,7 @@
   <button type="button" onclick={stop}><Square />{t('speech_test.stop')}</button>
 </div>
 
-{#if message}
-  <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
-    {message.text}
-  </p>
-{/if}
+<Notice notice={message} />
 
 <style>
   .settings {

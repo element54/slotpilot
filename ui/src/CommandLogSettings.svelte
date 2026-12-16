@@ -6,6 +6,8 @@
   import { confirmDialog } from './lib/confirm';
   import type { MessageKey, Params } from './lib/i18n';
   import Check from '@lucide/svelte/icons/check';
+  import Notice from './Notice.svelte';
+  import { fail, ok, type Outcome } from './lib/notice';
 
   interface Props {
     api: Api;
@@ -23,7 +25,7 @@
   let loaded = $state(false);
   let limited = $state(false);
   let days = $state<number | null>(365);
-  let message = $state<{ text: string; ok: boolean } | null>(null);
+  let message = $state<Outcome | null>(null);
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
@@ -38,7 +40,7 @@
     try {
       show(await api.commandLogKeepDays());
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     }
   }
   void load();
@@ -54,10 +56,10 @@
     message = null;
     try {
       show(await api.setCommandLogKeepDays(next));
-      message = { text: t('settings.saved'), ok: true };
+      message = ok(t('settings.saved'));
       onsaved();
     } catch (error) {
-      message = { text: failed(error), ok: false };
+      message = fail(failed(error));
     }
   }
 </script>
@@ -75,11 +77,7 @@
       <input type="number" bind:value={days} min="1" max={MAX_KEEP_DAYS} step="1" required />
     </label>
   {/if}
-  {#if message}
-    <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
-      {message.text}
-    </p>
-  {/if}
+  <Notice notice={message} />
   <div>
     <button type="submit" disabled={!loaded}><Check />{t('action.save')}</button>
   </div>

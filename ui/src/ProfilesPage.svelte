@@ -90,6 +90,7 @@
   import Tabs from './Tabs.svelte';
   import Minus from '@lucide/svelte/icons/minus';
   import EditorPanel from './EditorPanel.svelte';
+  import Notice from './Notice.svelte';
   import { EditorForm } from './lib/editorForm.svelte';
   import Copy from '@lucide/svelte/icons/copy';
   import Download from '@lucide/svelte/icons/download';
@@ -1031,12 +1032,7 @@
   </td>
 {/snippet}
 
-{#if lists.error}
-  <p class="error" role="alert" class:over-editor={formOpen}>{lists.error}</p>
-{/if}
-{#if lists.notice}
-  <p class="success" role="status" class:over-editor={formOpen}>{lists.notice}</p>
-{/if}
+<Notice notice={lists.message} overEditor={formOpen && 'wide'} />
 
 {#if pending}
   {@const waiting = pending}
@@ -2832,11 +2828,5 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-  }
-
-  /* Profile forms use the whole width of the page, and so do the notices
-     above them. */
-  p.over-editor {
-    max-width: none;
   }
 </style>

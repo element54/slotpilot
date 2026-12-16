@@ -46,6 +46,7 @@
   import IconButton from './IconButton.svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import EditorPanel from './EditorPanel.svelte';
+  import Notice from './Notice.svelte';
   import { EditorForm } from './lib/editorForm.svelte';
   import Award from '@lucide/svelte/icons/award';
   import Check from '@lucide/svelte/icons/check';
@@ -392,9 +393,7 @@
   const certificates = $derived(detail === null ? [] : seriesCertificatesOf(detail, language));
 </script>
 
-{#if lists.error}
-  <p class="error" role="alert" class:over-editor={formOpen}>{lists.error}</p>
-{/if}
+<Notice notice={lists.message} overEditor={formOpen} />
 
 {#snippet seriesTable(rows: Series[], title: string, empty: string)}
   <DataTable

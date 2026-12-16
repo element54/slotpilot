@@ -17,6 +17,7 @@
   import type { Column } from './lib/table';
   import IconButton from './IconButton.svelte';
   import EditorPanel from './EditorPanel.svelte';
+  import Notice from './Notice.svelte';
   import { EditorForm } from './lib/editorForm.svelte';
   import KeyRound from '@lucide/svelte/icons/key-round';
   import Trash from '@lucide/svelte/icons/trash';
@@ -134,12 +135,7 @@
   }
 </script>
 
-{#if lists.error}
-  <p class="error" role="alert" class:over-editor={form !== null}>{lists.error}</p>
-{/if}
-{#if lists.notice}
-  <p class="success" role="status" class:over-editor={form !== null}>{lists.notice}</p>
-{/if}
+<Notice notice={lists.message} overEditor={form !== null} />
 
 {#snippet tools()}
   <button class="primary" onclick={() => onopen({ kind: 'new' })}>
