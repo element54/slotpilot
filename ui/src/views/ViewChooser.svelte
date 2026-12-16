@@ -9,6 +9,7 @@
   import HelpTip from '../HelpTip.svelte';
   import { confirmDialog } from '../lib/confirm';
   import QrDialog from '../QrDialog.svelte';
+  import DesignTiles from './DesignTiles.svelte';
   import SoundSettings from './SoundSettings.svelte';
   import Tabs from '../Tabs.svelte';
   import { chooserTabs, initialTab, type ChooserTab } from '../lib/views/chooser';
@@ -32,7 +33,6 @@
   import type { Lane, SpeechOutput } from '../lib/protocol';
   import type { Theme } from '../lib/theme';
   import {
-    designs,
     MAX_LANES,
     presetUrl,
     presetSettings,
@@ -329,17 +329,7 @@
             </fieldset>
           {/if}
 
-          <fieldset>
-            <legend>{t('view.design')}</legend>
-            <div class="options">
-              {#each designs as option (option)}
-                <label class="check">
-                  <input type="radio" name="design" value={option} bind:group={design} />
-                  {t(`view.design.${option}`)}
-                </label>
-              {/each}
-            </div>
-          </fieldset>
+          <DesignTiles {t} legend={t('view.design')} bind:design />
           {#if !showsLanes(design)}
             <p class="hint">
               {t(design === 'bracket' ? 'view.bracket_hint' : 'view.chaos_hint')}
@@ -570,8 +560,7 @@
     font-weight: 600;
   }
 
-  .lanes,
-  .options {
+  .lanes {
     display: flex;
     flex-wrap: wrap;
     gap: 10px 20px;
