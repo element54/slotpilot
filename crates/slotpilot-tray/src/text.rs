@@ -16,6 +16,7 @@ pub struct Texts {
     pub server_missing: &'static str,
     pub cannot_start: &'static str,
     pub crashed: &'static str,
+    pub stopped_uncleanly: &'static str,
 
     pub open: &'static str,
     /// With `{address}`.
@@ -63,6 +64,7 @@ pub const ENGLISH: Texts = Texts {
     server_missing: "The program slotpilot-server is missing",
     cannot_start: "The service does not start",
     crashed: "The service has crashed",
+    stopped_uncleanly: "The service has stopped, but not cleanly",
 
     open: "Open race control",
     lan: "Address for phones: {address}",
@@ -108,6 +110,7 @@ pub const GERMAN: Texts = Texts {
     server_missing: "Das Programm slotpilot-server fehlt",
     cannot_start: "Der Dienst startet nicht",
     crashed: "Der Dienst ist abgestürzt",
+    stopped_uncleanly: "Der Dienst ist beendet, aber nicht sauber",
 
     open: "Rennleitung öffnen",
     lan: "Adresse fürs Handy: {address}",

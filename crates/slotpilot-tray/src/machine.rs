@@ -103,6 +103,10 @@ pub enum Notice {
     Problem(Problem),
     /// It crashed and was started again.
     Restarted,
+    /// It said it stops but did not end cleanly (hung and was killed, or
+    /// failed on its way out); with what is known about it. It stays
+    /// stopped.
+    StoppedUncleanly(String),
     /// There is no place for the tray icon.
     Hidden,
 }
@@ -301,6 +305,13 @@ impl Machine {
 
     fn exited(&mut self, code: Option<i32>, now: Instant) -> Vec<Effect> {
         let was_starting = self.state == State::Starting;
+        let said_it_stops = matches!(
+            self.state,
+            State::Stopping {
+                then: Then::AsItSays,
+                ..
+            }
+        );
         match self.state {
             State::Stopping {
                 then: Then::Quit, ..
@@ -325,6 +336,13 @@ impl Machine {
             None => "slotpilot-server: killed".to_owned(),
         };
         let (reason, message) = self.failure.take().unwrap_or((FailureReason::Other, ended));
+        if said_it_stops {
+            // Asked to stop (its event does not tell a restart apart): no
+            // crash, and not started against that wish.
+            self.state = State::Stopped;
+            self.probe_at = now + PROBE_EVERY;
+            return vec![Effect::Notify(Notice::StoppedUncleanly(message))];
+        }
         if was_starting {
             let problem = match reason {
                 FailureReason::AddressInUse => Problem::AddressInUse,
@@ -585,9 +603,32 @@ mod tests {
         assert_eq!(f.after(19), []);
         assert_eq!(f.after(1), [Effect::Kill]);
         assert_eq!(f.machine.wake_at(), None);
-        // Killed, it ended without saying how: as a crash, started again.
+        // It said it stops: stopped, not started again, but told.
+        let why = "slotpilot-server: killed".to_owned();
         assert_eq!(
             f.give(Input::Exited(None)),
+            [Effect::Notify(Notice::StoppedUncleanly(why))]
+        );
+        assert_eq!(f.machine.state(), &State::Stopped);
+        assert_eq!(f.ask(Request::Start), [Effect::Probe]);
+    }
+
+    #[test]
+    fn a_service_that_says_it_stops_and_then_fails_stays_stopped() {
+        let mut f = Fixture::running();
+        f.give(Input::Service(Event::Stopping));
+        f.give(failed(FailureReason::Other));
+        assert_eq!(
+            f.give(Input::Exited(Some(1))),
+            [Effect::Notify(Notice::StoppedUncleanly("why".into()))]
+        );
+        assert_eq!(f.machine.state(), &State::Stopped);
+        // Its crash does not count against the next one.
+        f.ask(Request::Start);
+        f.give(Input::Probed(false));
+        f.give(listening());
+        assert_eq!(
+            f.give(Input::Exited(Some(101))),
             [Effect::Notify(Notice::Restarted), Effect::Spawn]
         );
     }

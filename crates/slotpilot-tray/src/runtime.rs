@@ -436,6 +436,10 @@ impl<D: Desktop> Runtime<D> {
         let (title, text) = match notice {
             Notice::Hidden => (texts.hidden.to_owned(), texts.hidden_hint.to_owned()),
             Notice::Restarted => (texts.crashed.to_owned(), texts.crashed_restarted.to_owned()),
+            Notice::StoppedUncleanly(why) => (
+                texts.stopped_uncleanly.to_owned(),
+                format!("{why}\n{}", texts.see_logs),
+            ),
             Notice::Problem(problem) => {
                 let title = menu::problem_text(&problem, self.config.listen, texts);
                 let text = match problem {
