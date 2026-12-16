@@ -974,7 +974,7 @@ const de = {
   'about.version': 'Version',
   'about.repository': 'Quellcode',
   'about.license': 'Lizenz',
-  'about.license_text': 'GNU General Public License, Version 3 oder neuer (GPL-3.0-or-later)',
+  'about.license_text': 'MIT-Lizenz (MIT)',
   'about.licenses_hint':
     'SlotPilot enthält die folgenden Komponenten anderer Autoren. Sie stehen unter ihren eigenen Lizenzen.',
   'about.licenses_ui': 'Browser-Oberfläche',

@@ -174,4 +174,4 @@ To let a track profile choose a new connector, the service maps a device's
 
 ## License
 
-GPL-3.0-or-later.
+MIT.

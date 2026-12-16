@@ -352,6 +352,6 @@ ws.onmessage = ({ data }) => {
 
 ## License
 
-SlotPilot is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (`GPL-3.0-or-later`). See [`LICENSE`](LICENSE) for the full text.
+SlotPilot is licensed under the MIT License (`MIT`). See [`LICENSE`](LICENSE) for the full text. Versions before December 16, 2026 were licensed under GPL-3.0-or-later.
 
 The fonts shipped with the UI are licensed under the SIL Open Font License. The HEIC photo decoder in the UI is [libheif](https://github.com/strukturag/libheif) with libde265, built for the browser by [libheif-js](https://github.com/catdad-experiments/libheif-js), licensed under the GNU Lesser General Public License version 3. The icons are from [Lucide](https://lucide.dev), licensed under the ISC License (those derived from Feather under the MIT License). The about page (`/about`, at the bottom of the menu) lists every third-party component in the UI, the service and the tray with its licence text.

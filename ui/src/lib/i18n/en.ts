@@ -961,7 +961,7 @@ const en: Record<keyof typeof de, Message> = {
   'about.version': 'Version',
   'about.repository': 'Source code',
   'about.license': 'Licence',
-  'about.license_text': 'GNU General Public License, version 3 or later (GPL-3.0-or-later)',
+  'about.license_text': 'MIT License (MIT)',
   'about.licenses_hint':
     'SlotPilot includes the following components by other authors. They are under licences of their own.',
   'about.licenses_ui': 'Browser UI',
