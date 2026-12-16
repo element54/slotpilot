@@ -530,15 +530,17 @@
 <!-- One input or output of a lane: its number (empty: not wired) and the
      level at which it is active or on. -->
 {#snippet knockoutFields(form: RaceForm)}
-  <p class="hint">{t('profiles.knockout_hint')}</p>
   <div class="pair">
-    <label>
-      <span>{t('profiles.knockout_every')}</span>
-      <select bind:value={form.knockoutEvery}>
+    <div class="labelled">
+      <span class="with-help">
+        <label for="race-knockout-every">{t('profiles.knockout_every')}</label>
+        <HelpTip {t} topic={t('profiles.knockout_every')} text={t('profiles.knockout_hint')} />
+      </span>
+      <select id="race-knockout-every" bind:value={form.knockoutEvery}>
         <option value="laps">{t('profiles.knockout_every.laps')}</option>
         <option value="time">{t('profiles.knockout_every.time')}</option>
       </select>
-    </label>
+    </div>
     {#if form.knockoutEvery === 'laps'}
       <label>
         <span>{t('profiles.knockout_laps')}</span>
@@ -1715,11 +1717,17 @@
               checked={raceTried}
             />
           </div>
-          <label class="check">
-            <input type="checkbox" bind:checked={race.bounceNotice} />
-            <span>{t('profiles.bounce_notice')}</span>
-          </label>
-          <p class="hint">{t('profiles.bounce_notice_hint')}</p>
+          <div class="with-help">
+            <label class="check">
+              <input type="checkbox" bind:checked={race.bounceNotice} />
+              <span>{t('profiles.bounce_notice')}</span>
+            </label>
+            <HelpTip
+              {t}
+              topic={t('profiles.bounce_notice')}
+              text={t('profiles.bounce_notice_hint')}
+            />
+          </div>
         {:else if raceTab === 'race'}
           <fieldset>
             <legend>{t('kind.race')}</legend>
@@ -1767,16 +1775,20 @@
                    fields are with the heats. -->
               {#if knockoutRace(race)}{@render knockoutFields(race)}{/if}
             {:else if race.meeting !== 'bracket'}
-              <label>
-                <span>{t('profiles.ranking')}</span>
-                <select bind:value={race.ranking}>
+              <div class="labelled">
+                <span class="with-help">
+                  <label for="race-ranking">{t('profiles.ranking')}</label>
+                  {#if race.ranking === 'consistency'}<HelpTip
+                      {t}
+                      topic={t('profiles.ranking')}
+                      text={t('profiles.ranking.consistency_hint')}
+                    />{/if}
+                </span>
+                <select id="race-ranking" bind:value={race.ranking}>
                   <option value="distance">{t('profiles.ranking.distance')}</option>
                   <option value="consistency">{t('profiles.ranking.consistency')}</option>
                 </select>
-              </label>
-              {#if race.ranking === 'consistency'}
-                <p class="hint">{t('profiles.ranking.consistency_hint')}</p>
-              {/if}
+              </div>
             {/if}
             {#if !knockoutRace(race)}
               <label>
@@ -1787,11 +1799,13 @@
                 </select>
               </label>
             {/if}
-            <label class="check">
-              <input type="checkbox" bind:checked={race.laneOffOn} />
-              <span>{t('profiles.lane_off')}</span>
-            </label>
-            <p class="hint">{t('profiles.lane_off_hint')}</p>
+            <div class="with-help">
+              <label class="check">
+                <input type="checkbox" bind:checked={race.laneOffOn} />
+                <span>{t('profiles.lane_off')}</span>
+              </label>
+              <HelpTip {t} topic={t('profiles.lane_off')} text={t('profiles.lane_off_hint')} />
+            </div>
             {#if race.laneOffOn}
               <label>
                 <span>{t('profiles.lane_off_delay')}</span>
@@ -1915,27 +1929,40 @@
         {:else if raceTab === 'meeting'}
           <fieldset>
             <legend>{t('profiles.meeting')}</legend>
-            <label>
-              <span>{t('profiles.meeting_format')}</span>
-              <select bind:value={() => race.meeting, (meeting) => chooseMeeting(race, meeting)}>
+            <div class="labelled">
+              <span class="with-help">
+                <label for="race-meeting">{t('profiles.meeting_format')}</label>
+                {#if race.meeting === 'bracket'}<HelpTip
+                    {t}
+                    topic={t('profiles.meeting_format')}
+                    text={t('profiles.meeting_bracket_hint')}
+                  />{/if}
+              </span>
+              <select
+                id="race-meeting"
+                bind:value={() => race.meeting, (meeting) => chooseMeeting(race, meeting)}
+              >
                 <option value="none">{t('profiles.meeting.none')}</option>
                 <option value="rotation">{t('profiles.meeting.rotation')}</option>
                 <option value="heats_and_final">{t('profiles.meeting.heats_and_final')}</option>
                 <option value="bracket">{t('profiles.meeting.bracket')}</option>
               </select>
-            </label>
-            {#if race.meeting === 'bracket'}
-              <p class="hint">{t('profiles.meeting_bracket_hint')}</p>
-            {/if}
+            </div>
             {#if race.meeting === 'rotation'}
-              <label>
-                <span>{t('profiles.meeting_rotation')}</span>
-                <select bind:value={race.meetingRotation}>
+              <div class="labelled">
+                <span class="with-help">
+                  <label for="race-meeting-rotation">{t('profiles.meeting_rotation')}</label>
+                  <HelpTip
+                    {t}
+                    topic={t('profiles.meeting_rotation')}
+                    text={t('profiles.meeting_rotation_hint')}
+                  />
+                </span>
+                <select id="race-meeting-rotation" bind:value={race.meetingRotation}>
                   <option value="sequential">{t('profiles.rotation.sequential')}</option>
                   <option value="alternating">{t('profiles.rotation.alternating')}</option>
                 </select>
-              </label>
-              <p class="hint">{t('profiles.meeting_rotation_hint')}</p>
+              </div>
             {:else if race.meeting === 'heats_and_final'}
               <div class="pair">
                 <label>
@@ -1981,11 +2008,17 @@
                   </select>
                 </label>
               </div>
-              <label class="check">
-                <input type="checkbox" bind:checked={race.knockout} />
-                <span>{t('profiles.knockout_final')}</span>
-              </label>
-              <p class="hint">{t('profiles.knockout_final_hint')}</p>
+              <div class="with-help">
+                <label class="check">
+                  <input type="checkbox" bind:checked={race.knockout} />
+                  <span>{t('profiles.knockout_final')}</span>
+                </label>
+                <HelpTip
+                  {t}
+                  topic={t('profiles.knockout_final')}
+                  text={t('profiles.knockout_final_hint')}
+                />
+              </div>
               {#if race.knockout}
                 {@render knockoutFields(race)}
               {/if}
@@ -1994,8 +2027,9 @@
         {:else if raceTab === 'fuel'}
           {@const rows = fuelTireRows(race)}
           <fieldset>
-            <legend>{t('profiles.fuel_tires')}</legend>
-            <p class="hint">{t('profiles.fuel_tires_hint')}</p>
+            <legend>
+              {t('profiles.fuel_tires')}<HelpTip {t} text={t('profiles.fuel_tires_hint')} />
+            </legend>
             <div class="table-frame supply">
               <div class="supply-grid">
                 <span class="supply-corner" aria-hidden="true"></span>
@@ -2046,8 +2080,9 @@
             {/if}
           </fieldset>
           <fieldset>
-            <legend>{t('profiles.pit_stops')}</legend>
-            <p class="hint">{t('profiles.pit_stops_hint')}</p>
+            <legend>
+              {t('profiles.pit_stops')}<HelpTip {t} text={t('profiles.pit_stops_hint')} />
+            </legend>
             <div class="pit-line">
               <span>{t('profiles.pit_counts_from')}</span>
               {@render shortNumber(
@@ -2123,13 +2158,12 @@
           </fieldset>
         {:else if raceTab === 'rain'}
           <fieldset>
-            <legend>{t('profiles.rain')}</legend>
+            <legend>{t('profiles.rain')}<HelpTip {t} text={t('profiles.rain_hint')} /></legend>
             <label class="check">
               <input type="checkbox" bind:checked={race.rain} />
               <span>{t('profiles.rain_on')}</span>
             </label>
             {#if race.rain}
-              <p class="hint">{t('profiles.rain_hint')}</p>
               <div class="pair">
                 {@render simField(
                   t('profiles.rain_warning'),
@@ -2171,8 +2205,9 @@
               {/if}
             {/if}
             {#if rainTiresShown(race)}
-              <h4>{t('profiles.rain_tires')}</h4>
-              <p class="hint">{t('profiles.rain_tires_hint')}</p>
+              <h4>
+                {t('profiles.rain_tires')}<HelpTip {t} text={t('profiles.rain_tires_hint')} />
+              </h4>
               <div class="pair">
                 {@render simField(
                   t('profiles.tire_wrong_type'),
@@ -2193,13 +2228,12 @@
           </fieldset>
         {:else if raceTab === 'lights'}
           <fieldset>
-            <legend>{t('profiles.lights')}</legend>
+            <legend>{t('profiles.lights')}<HelpTip {t} text={t('profiles.lights_hint')} /></legend>
             <label class="check">
               <input type="checkbox" bind:checked={race.startLights} />
               <span>{t('profiles.lights_on')}</span>
             </label>
             {#if race.startLights}
-              <p class="hint">{t('profiles.lights_hint')}</p>
               <label class="check">
                 <input type="checkbox" bind:checked={race.lightsRace} />
                 <span>{t('profiles.lights_race')}</span>
@@ -2212,11 +2246,17 @@
                 <input type="checkbox" bind:checked={race.lightsResume} />
                 <span>{t('profiles.lights_resume')}</span>
               </label>
-              <label class="check">
-                <input type="checkbox" bind:checked={race.lightsPower} />
-                <span>{t('profiles.lights_power')}</span>
-              </label>
-              <p class="hint">{t('profiles.lights_power_hint')}</p>
+              <div class="with-help">
+                <label class="check">
+                  <input type="checkbox" bind:checked={race.lightsPower} />
+                  <span>{t('profiles.lights_power')}</span>
+                </label>
+                <HelpTip
+                  {t}
+                  topic={t('profiles.lights_power')}
+                  text={t('profiles.lights_power_hint')}
+                />
+              </div>
               <label>
                 <span>{t('profiles.lights_false_start')}</span>
                 <select bind:value={race.lightsFalseStart}>
@@ -2225,24 +2265,32 @@
                 </select>
               </label>
               {#if race.lightsResume}
-                <label>
-                  <span>{t('profiles.lights_roll_out')}</span>
+                <div class="labelled">
+                  <span class="with-help">
+                    <label for="race-lights-roll-out">{t('profiles.lights_roll_out')}</label>
+                    <HelpTip
+                      {t}
+                      topic={t('profiles.lights_roll_out')}
+                      text={t('profiles.lights_roll_out_hint')}
+                    />
+                  </span>
                   <input
+                    id="race-lights-roll-out"
                     type="number"
                     min="0"
                     step="0.1"
                     value={race.lightsRollOutS ?? ''}
                     oninput={(e) => (race.lightsRollOutS = numberOf(e.currentTarget))}
                   />
-                </label>
-                <p class="hint">{t('profiles.lights_roll_out_hint')}</p>
+                </div>
               {/if}
             {/if}
           </fieldset>
         {:else if raceTab === 'penalties'}
           <fieldset>
-            <legend>{t('penalties.title')}</legend>
-            <p class="hint">{t('profiles.penalties_hint')}</p>
+            <legend>
+              {t('penalties.title')}<HelpTip {t} text={t('profiles.penalties_hint')} />
+            </legend>
             <div class="pair">
               <label>
                 <span>{t('profiles.penalty_stand')}</span>
@@ -2349,8 +2397,12 @@
               </button>
             </div>
 
-            <h4>{t('profiles.penalty_automatic')}</h4>
-            <p class="hint">{t('profiles.penalty_automatic_hint')}</p>
+            <h4>
+              {t('profiles.penalty_automatic')}<HelpTip
+                {t}
+                text={t('profiles.penalty_automatic_hint')}
+              />
+            </h4>
             <div class="table-frame fit">
               <table class="rule-table">
                 <thead>
@@ -2408,11 +2460,17 @@
         {:else}
           <fieldset>
             <legend>{t('profiles.driver_changes')}</legend>
-            <label class="check">
-              <input type="checkbox" bind:checked={race.changePlanOn} />
-              <span>{t('profiles.change_plan')}</span>
-            </label>
-            <p class="hint">{t('profiles.change_plan_hint')}</p>
+            <div class="with-help">
+              <label class="check">
+                <input type="checkbox" bind:checked={race.changePlanOn} />
+                <span>{t('profiles.change_plan')}</span>
+              </label>
+              <HelpTip
+                {t}
+                topic={t('profiles.change_plan')}
+                text={t('profiles.change_plan_hint')}
+              />
+            </div>
             {#if race.changePlanOn}
               <div class="pair">
                 <label>
