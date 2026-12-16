@@ -13,8 +13,10 @@
 //! laps from the times saved; there is then nothing to announce. The
 //! weather comes from the result's phases of rain and the changes
 //! announced, the start lights from their events: a run that had them
-//! begins a second before its countdown. Fuel and tires are not saved,
-//! so they are not shown.
+//! begins a second before its countdown. Fuel and tires come from the
+//! levels results keep since they were saved (their gauges as they were
+//! at the start and after every lap, with the fuel taken in rising and
+//! new tires from their change on); older results show neither.
 //!
 //! Every run of a result is a part of the replay: a run alone is one part,
 //! the overall result of a race in heats has its heats one after another,
@@ -28,17 +30,18 @@ use std::time::Instant;
 
 use slotpilot_store::{
     LaneRotationFile, MeetingFormatFile, PassStatus, RaceResult, ResultEntry, ResultEvent,
-    ResultEventKind, ResultKind, ResultLength, ResultPenaltyKind, ResultPenaltyStatus,
-    ResultRanking, ResultRound, SavedResult, TireKind,
+    ResultEventKind, ResultGauges, ResultKind, ResultLength, ResultPenaltyKind,
+    ResultPenaltyStatus, ResultRanking, ResultRound, SavedResult, TireKind,
 };
 
 use crate::podium::{self, Known as PodiumKnown};
 use crate::protocol::{
-    AnnouncementDto, CarRef, DriverRef, EntrantDto, ErrorCode, GapDto, HeatDto, LaneDto,
-    MeetingDto, MeetingStandingDto, Mode, PenaltyDto, PodiumDto, PodiumRanking, PracticeDto,
-    ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RefuelDto, ReplayDto,
-    ReplayScope, RoundDto, RoundStandingsDto, SeatDto, SessionKind, Snapshot, StandingDto,
-    StartLightsDto, StartOrder, TeamRef, TrackDto, WeatherComingDto, WeatherDto,
+    AnnouncementDto, CarRef, ConsumptionDto, DriverRef, EntrantDto, ErrorCode, FuelDto, GapDto,
+    HeatDto, LaneDto, MeetingDto, MeetingStandingDto, Mode, PenaltyDto, PodiumDto, PodiumRanking,
+    PracticeDto, ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RefuelDto,
+    ReplayDto, ReplayScope, RoundDto, RoundStandingsDto, SeatDto, SessionKind, Snapshot,
+    StandingDto, StartLightsDto, StartOrder, TeamRef, ThirstDto, TireRulesDto, TiresDto, TrackDto,
+    WeatherComingDto, WeatherDto,
 };
 
 /// The speeds a replay plays at.
@@ -580,6 +583,8 @@ struct Row {
     finish: Option<u64>,
     pits: Vec<u64>,
     penalties: Vec<(u64, ResultPenaltyKind)>,
+    /// What its fuel and tire gauges did, if the result kept it.
+    gauges: Option<RowGauges>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -676,6 +681,245 @@ const STANDARD_COUNTDOWN_MS: u64 = 5_000;
 const LEAD_MS: u64 = 1_000;
 /// The longest countdown a replay shows before the start.
 const MAX_LEAD_MS: u64 = 15_000;
+
+/// What the fuel and tire gauges of an entry did, from its saved levels,
+/// on the race clock (ms).
+#[derive(Debug, Clone)]
+struct RowGauges {
+    fuel: Option<f64>,
+    tires: Option<f64>,
+    /// In order; at the same moment fuel taken in and new tires before a
+    /// lap, as the race does it.
+    steps: Vec<(u64, Step)>,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Step {
+    /// Fuel rising evenly until `to` from `from_level` to `to_level`.
+    Refuel {
+        to: u64,
+        from_level: f64,
+        to_level: f64,
+    },
+    /// New tires: rain tires or slicks.
+    Change { rain: bool },
+    /// A lap completed: the levels it left and its pace by driving style.
+    Lap {
+        fuel: Option<f64>,
+        tires: Option<f64>,
+        pace: Option<f64>,
+    },
+}
+
+impl Step {
+    fn order(&self) -> u8 {
+        match self {
+            Step::Refuel { .. } => 0,
+            Step::Change { .. } => 1,
+            Step::Lap { .. } => 2,
+        }
+    }
+}
+
+/// What a gauge shows of the laps by driving style: the last lap's amount
+/// and factor, and the amounts of the last judged laps.
+#[derive(Debug, Default)]
+struct UseSeen {
+    last: Option<(f64, f64)>,
+    judged: std::collections::VecDeque<f64>,
+}
+
+impl UseSeen {
+    fn push(&mut self, amount: f64, pace: Option<f64>) {
+        self.last = Some((amount, pace.unwrap_or(1.0)));
+        if pace.is_some() {
+            if self.judged.len() == slotpilot_core::ESTIMATED_FROM_LAPS {
+                self.judged.pop_front();
+            }
+            self.judged.push_back(amount);
+        }
+    }
+
+    /// The amount a lap is reckoned with: the average of the last judged
+    /// laps by driving style, else `normal`.
+    fn per_lap(&self, normal: f64, by_style: bool) -> f64 {
+        let average = self.judged.iter().sum::<f64>() / self.judged.len().max(1) as f64;
+        if by_style && !self.judged.is_empty() && average > 0.0 {
+            average
+        } else {
+            normal
+        }
+    }
+
+    fn consumption(&self, laps_left: u32, by_style: bool) -> Option<ConsumptionDto> {
+        let (amount, factor) = self.last.filter(|_| by_style)?;
+        Some(ConsumptionDto {
+            last_lap_permille: (amount * 10.0).round().clamp(0.0, f64::from(u32::MAX)) as u32,
+            thirst: if factor < 1.0 - 1e-9 {
+                ThirstDto::Economical
+            } else if factor > 1.0 + 1e-9 {
+                ThirstDto::Thirsty
+            } else {
+                ThirstDto::Normal
+            },
+            laps_left,
+        })
+    }
+}
+
+impl RowGauges {
+    fn new(entry: &ResultEntry) -> Option<Self> {
+        let levels = entry.levels.as_ref()?;
+        let mut steps: Vec<(u64, Step)> = Vec::new();
+        for refuel in &levels.refuels {
+            steps.push((
+                millis(refuel.from_s),
+                Step::Refuel {
+                    to: millis(refuel.to_s),
+                    from_level: refuel.from,
+                    to_level: refuel.to,
+                },
+            ));
+        }
+        for change in entry.tires.iter().flat_map(|tires| &tires.changes) {
+            steps.push((
+                millis(change.at_s),
+                Step::Change {
+                    rain: change.tires == TireKind::Rain,
+                },
+            ));
+        }
+        for lap in &levels.laps {
+            steps.push((
+                millis(lap.at_s),
+                Step::Lap {
+                    fuel: lap.fuel,
+                    tires: lap.tires,
+                    pace: lap.pace,
+                },
+            ));
+        }
+        steps.sort_by_key(|(at, step)| (*at, step.order()));
+        Some(RowGauges {
+            fuel: levels.start.fuel,
+            tires: levels.start.tires,
+            steps,
+        })
+    }
+
+    /// The tank and the tires at race clock `clock`, as the views showed
+    /// them: levels as the last lap left them, fuel rising while it was
+    /// taken in, new tires from their change on.
+    fn at(&self, clock: u64, gauges: &ResultGauges) -> (Option<FuelDto>, Option<TiresDto>) {
+        let mut fuel = self.fuel;
+        let mut tires = self.tires;
+        let mut rain = false;
+        let mut changes = 0;
+        let mut refuelling = false;
+        let mut fuel_use = UseSeen::default();
+        let mut tire_use = UseSeen::default();
+        for &(at, step) in &self.steps {
+            if clock < at {
+                break;
+            }
+            match step {
+                Step::Refuel {
+                    to,
+                    from_level,
+                    to_level,
+                } => {
+                    if clock >= to {
+                        fuel = fuel.map(|_| to_level);
+                    } else {
+                        let share = (clock - at) as f64 / (to - at) as f64;
+                        fuel = fuel.map(|_| from_level + (to_level - from_level) * share);
+                        refuelling = true;
+                    }
+                }
+                Step::Change { rain: wet } => {
+                    tires = tires.map(|_| 100.0);
+                    rain = wet;
+                    changes += 1;
+                }
+                Step::Lap {
+                    fuel: left,
+                    tires: worn,
+                    pace,
+                } => {
+                    if let (Some(before), Some(after)) = (fuel, left) {
+                        fuel_use.push((before - after).max(0.0), pace);
+                        fuel = Some(after);
+                    }
+                    if let (Some(before), Some(after)) = (tires, worn) {
+                        tire_use.push((before - after).max(0.0), pace);
+                        tires = Some(after);
+                    }
+                }
+            }
+        }
+        let fuel = fuel.zip(gauges.fuel.as_ref()).map(|(level, rules)| {
+            let per_lap = fuel_use.per_lap(rules.per_lap, rules.by_style);
+            let laps_left = if per_lap > 0.0 {
+                (level / per_lap - 1e-9).ceil().max(0.0) as u32
+            } else {
+                0
+            };
+            FuelDto {
+                percent: level.clamp(0.0, 100.0).ceil() as u8,
+                refuelling,
+                low: level > 0.0 && level <= rules.low_level,
+                empty: level <= 0.0,
+                laps_left,
+                low_level: rules.low_level.clamp(0.0, 100.0).round() as u8,
+                consumption: fuel_use.consumption(laps_left, rules.by_style),
+            }
+        });
+        let tires = tires.zip(gauges.tires.as_ref()).map(|(level, rules)| {
+            let change_ms = millis(rules.change_s);
+            let worn = level < rules.worn_level - 1e-9;
+            let per_lap = tire_use.per_lap(rules.per_lap, rules.by_style);
+            let laps_left = if worn || per_lap <= 0.0 {
+                0
+            } else {
+                ((level - rules.worn_level) / per_lap + 1e-9)
+                    .floor()
+                    .max(0.0) as u32
+                    + 1
+            };
+            TiresDto {
+                percent: level.clamp(0.0, 100.0).ceil() as u8,
+                rain,
+                worn,
+                // Standing for new tires: from the change time before
+                // they came.
+                changing_ms: self.steps.iter().find_map(|&(at, step)| {
+                    let begun = at.saturating_sub(change_ms);
+                    (matches!(step, Step::Change { .. }) && begun <= clock && clock < at)
+                        .then(|| clock - begun)
+                }),
+                changes,
+                consumption: tire_use.consumption(laps_left, rules.by_style),
+            }
+        });
+        (fuel, tires)
+    }
+
+    /// The reminder level a gauge showed at race clock `clock`, as
+    /// announced: the lowest of `reminders` at or above the level.
+    fn reminder_at(&self, clock: u64, gauges: &ResultGauges, fuel: bool) -> Option<u8> {
+        let (tank, tires) = self.at(clock, gauges);
+        let (percent, reminders) = if fuel {
+            (tank?.percent, &gauges.fuel.as_ref()?.reminders)
+        } else {
+            (tires?.percent, &gauges.tires.as_ref()?.reminders)
+        };
+        reminders
+            .iter()
+            .copied()
+            .filter(|reminder| percent <= *reminder)
+            .min()
+    }
+}
 
 /// How far apart the red lights come on, and how many there are.
 const LIGHT_INTERVAL_MS: u64 = slotpilot_core::start_lights::LIGHT_INTERVAL.as_millis() as u64;
@@ -1063,6 +1307,7 @@ impl Part {
                 finish,
                 pits,
                 penalties,
+                gauges: RowGauges::new(entry),
             });
         }
         // What was announced, on the lanes shown.
@@ -1167,6 +1412,7 @@ impl Part {
         };
         let elapsed_ms = segment.clock_at(time);
         let standings = self.standings(time, over);
+        let gauges = self.result.gauges.as_ref();
         let mode = match self.result.length {
             Some(ResultLength::Laps { laps }) => Mode::Laps { laps },
             Some(ResultLength::Time { duration_s }) => Mode::Time {
@@ -1261,9 +1507,17 @@ impl Part {
                 name: self.result.race_profile.name.clone(),
             },
             mode,
-            fuel: false,
-            fuel_reminders: Vec::new(),
-            tires: None,
+            fuel: gauges.is_some_and(|gauges| gauges.fuel.is_some()),
+            fuel_reminders: gauges
+                .and_then(|gauges| gauges.fuel.as_ref())
+                .map_or_else(Vec::new, |fuel| fuel.reminders.clone()),
+            tires: gauges
+                .and_then(|gauges| gauges.tires.as_ref())
+                .map(|tires| TireRulesDto {
+                    reminders: tires.reminders.clone(),
+                    worn_level: tires.worn_level.clamp(0.0, 100.0).round() as u8,
+                    change_ms: millis(tires.change_s),
+                }),
             weather: self.weather.as_ref().map(|weather| {
                 if state == RaceStatus::Running || state == RaceStatus::Paused {
                     weather.at(elapsed_ms)
@@ -1414,6 +1668,12 @@ impl Part {
                     .and_then(|n| times[..n].iter().min().copied());
                 let recent = times[times.len().saturating_sub(RECENT_LAPS)..].to_vec();
                 let pit_stops = row.pits.iter().filter(|at| **at <= time).count();
+                let (fuel, tires) = match (&row.gauges, &self.result.gauges) {
+                    (Some(levels), Some(gauges)) => {
+                        levels.at(self.segments[row.segment].clock_at(time), gauges)
+                    }
+                    _ => (None, None),
+                };
                 Now {
                     lane: row.lane,
                     position: entry.position,
@@ -1429,8 +1689,8 @@ impl Part {
                         best_lap_ms: best,
                         finished: finished && !disqualified,
                         gap: None,
-                        fuel: None,
-                        tires: None,
+                        fuel,
+                        tires,
                         penalty_ms,
                         recent_laps_ms: recent,
                         previous_best_lap_ms: previous_best,
@@ -1542,6 +1802,21 @@ fn cue_of(
             lane: lane?,
             position: event.position.or(entry.map(|entry| entry.position))?,
         },
+        K::FuelLow | K::TiresLow => {
+            // The level reached, from what the gauges kept.
+            let fuel = event.kind == K::FuelLow;
+            let percent = RowGauges::new(entry?)?.reminder_at(
+                millis(event.at_s),
+                result.gauges.as_ref()?,
+                fuel,
+            )?;
+            let lane = lane?;
+            if fuel {
+                AnnouncementDto::FuelLow { lane, percent }
+            } else {
+                AnnouncementDto::TiresLow { lane, percent }
+            }
+        }
         K::FuelEmpty => AnnouncementDto::FuelEmpty { lane: lane? },
         K::PitStop => AnnouncementDto::PitStop {
             lane: lane?,
@@ -2089,6 +2364,184 @@ mod tests {
         );
     }
 
+    /// The race with the gauges of lane 1 kept: 10 % of fuel and 30 % of
+    /// tires a lap, a stop after lap 2 with fuel from 9 s to 11 s and new
+    /// slicks at 10 s after 2 s of standing.
+    fn race_with_levels(by_style: bool) -> RaceResult {
+        use slotpilot_store::{
+            ResultFuelGauge, ResultLapLevel, ResultLevel, ResultLevels, ResultRefuel,
+            ResultTireChange, ResultTireGauge, ResultTires,
+        };
+        let mut race = race();
+        race.gauges = Some(ResultGauges {
+            fuel: Some(ResultFuelGauge {
+                per_lap: 10.0,
+                low_level: 20.0,
+                reminders: vec![80, 20],
+                by_style,
+            }),
+            tires: Some(ResultTireGauge {
+                per_lap: 30.0,
+                worn_level: 20.0,
+                reminders: vec![30],
+                change_s: 2.0,
+                by_style,
+            }),
+        });
+        let lap = |at_s: f64, fuel: f64, tires: f64, pace: Option<f64>| ResultLapLevel {
+            at_s,
+            fuel: Some(fuel),
+            tires: Some(tires),
+            pace,
+        };
+        let (first, second) = if by_style {
+            (
+                lap(4.0, 88.0, 64.0, Some(1.2)),
+                lap(8.0, 80.0, 44.0, Some(0.8)),
+            )
+        } else {
+            (lap(4.0, 90.0, 70.0, None), lap(8.0, 80.0, 40.0, None))
+        };
+        race.entries[0].levels = Some(ResultLevels {
+            start: ResultLevel {
+                fuel: Some(100.0),
+                tires: Some(100.0),
+            },
+            laps: vec![first, second, lap(12.0, 90.0, 70.0, None)],
+            refuels: vec![ResultRefuel {
+                from_s: 9.0,
+                to_s: 11.0,
+                from: 80.0,
+                to: 100.0,
+            }],
+        });
+        race.entries[0].tires = Some(ResultTires {
+            changes: vec![ResultTireChange {
+                lap: 2,
+                at_s: 10.0,
+                tires: TireKind::Slick,
+            }],
+            penalty_s: 0.0,
+            worn_laps: 0,
+            wrong_type_laps: 0,
+        });
+        race.events.push(ResultEvent {
+            lap: 2,
+            ..event(ResultEventKind::FuelLow, 8.0, Some(1))
+        });
+        race.events.sort_by(|a, b| a.at_s.total_cmp(&b.at_s));
+        race
+    }
+
+    fn gauges_at(replay: &Replay, at: u64) -> (Option<FuelDto>, Option<TiresDto>) {
+        let snapshot = replay.snapshot(at);
+        let standing = snapshot.standings.iter().find(|s| s.lane == 0).unwrap();
+        (standing.fuel, standing.tires)
+    }
+
+    #[test]
+    fn the_gauges_follow_the_levels_kept_and_fill_up_at_a_stop() {
+        let replay = replay_of(race_with_levels(false));
+        let snapshot = replay.snapshot(0);
+        assert!(snapshot.fuel);
+        assert_eq!(snapshot.fuel_reminders, [80, 20]);
+        assert_eq!(
+            snapshot.tires,
+            Some(TireRulesDto {
+                reminders: vec![30],
+                worn_level: 20,
+                change_ms: 2_000
+            })
+        );
+        let fuel = |at| gauges_at(&replay, at).0.unwrap();
+        let tires = |at| gauges_at(&replay, at).1.unwrap();
+        assert_eq!((fuel(0).percent, fuel(0).laps_left), (100, 10));
+        assert_eq!((fuel(6_000).percent, tires(6_000).percent), (90, 70));
+        // Standing after lap 2: no fuel yet, the tires being changed.
+        let standing = fuel(8_500);
+        assert_eq!((standing.percent, standing.refuelling), (80, false));
+        assert_eq!(tires(8_500).percent, 40);
+        assert_eq!(tires(8_500).changing_ms, Some(500));
+        // Halfway through the fuel taken in; new slicks.
+        let filling = fuel(10_000);
+        assert_eq!((filling.percent, filling.refuelling), (90, true));
+        let new = tires(10_000);
+        assert_eq!(
+            (new.percent, new.changes, new.rain, new.changing_ms),
+            (100, 1, false, None)
+        );
+        let full = fuel(11_500);
+        assert_eq!(
+            (full.percent, full.refuelling, full.laps_left),
+            (100, false, 10)
+        );
+        assert_eq!((fuel(12_500).percent, tires(12_500).percent), (90, 70));
+        // Over: as the last lap left them.
+        assert_eq!(fuel(replay.length_ms()).percent, 90);
+        assert!(fuel(6_000).consumption.is_none());
+        // Lane 2 kept nothing: no gauges.
+        let snapshot = replay.snapshot(6_000);
+        let other = snapshot.standings.iter().find(|s| s.lane == 1).unwrap();
+        assert_eq!((other.fuel, other.tires), (None, None));
+        // The reminder is announced with its level again.
+        assert!(
+            replay
+                .cues(7_500, 8_500)
+                .contains(&AnnouncementDto::FuelLow {
+                    lane: 0,
+                    percent: 80
+                })
+        );
+    }
+
+    #[test]
+    fn by_driving_style_the_gauges_show_the_last_lap_and_the_laps_left() {
+        let replay = replay_of(race_with_levels(true));
+        let (fuel, tires) = gauges_at(&replay, 5_000);
+        let used = fuel.unwrap().consumption.unwrap();
+        assert_eq!(
+            (used.last_lap_permille, used.thirst, used.laps_left),
+            (120, ThirstDto::Thirsty, 8)
+        );
+        let worn = tires.unwrap().consumption.unwrap();
+        assert_eq!(
+            (worn.last_lap_permille, worn.thirst),
+            (360, ThirstDto::Thirsty)
+        );
+        let (fuel, _) = gauges_at(&replay, 8_500);
+        let used = fuel.unwrap().consumption.unwrap();
+        // 80 % at the average of 12 % and 8 % a lap.
+        assert_eq!(
+            (used.last_lap_permille, used.thirst, used.laps_left),
+            (80, ThirstDto::Economical, 8)
+        );
+    }
+
+    #[test]
+    fn a_result_saved_before_levels_were_kept_replays_without_gauges() {
+        let replay = replay_of(race());
+        let snapshot = replay.snapshot(6_000);
+        assert!(!snapshot.fuel);
+        assert_eq!(snapshot.tires, None);
+        assert!(
+            snapshot
+                .standings
+                .iter()
+                .all(|s| s.fuel.is_none() && s.tires.is_none())
+        );
+        // Levels without the gauges they belong to show nothing either.
+        let mut race = race_with_levels(false);
+        race.gauges = None;
+        let replay = replay_of(race);
+        assert_eq!(gauges_at(&replay, 6_000), (None, None));
+        assert!(
+            replay
+                .cues(0, replay.length_ms())
+                .iter()
+                .all(|cue| !matches!(cue, AnnouncementDto::FuelLow { .. }))
+        );
+    }
+
     #[test]
     fn announcements_come_at_their_time_and_the_end_names_the_winner() {
         let replay = replay_of(race());
@@ -2369,11 +2822,26 @@ mod tests {
             Arc::new(Replay::new(&run[2], &run, Known::default())),
             Instant::now(),
         );
+        // With gauges, rain and start lights.
+        let mut full = race_with_levels(true);
+        full.rain = vec![slotpilot_store::ResultRain {
+            from_s: 5.0,
+            to_s: None,
+        }];
+        full.events
+            .push(event(ResultEventKind::Countdown, -5.5, None));
+        full.events
+            .push(event(ResultEventKind::LightsOut, 0.0, None));
+        full.events.sort_by(|a, b| a.at_s.total_cmp(&b.at_s));
+        let full = ReplayPlayer::new(Arc::new(replay_of(full)), Instant::now());
         for (player, at_ms) in [
             (&player, 6_000),
             (&player, 30_000),
             (&heats, 12_000),
             (&heats, 40_000),
+            (&full, 2_000),
+            (&full, 6_600),
+            (&full, 16_000),
         ] {
             let mut player = player.clone();
             player

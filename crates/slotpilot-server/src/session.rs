@@ -14781,6 +14781,24 @@ mod tests {
             }]
         );
         assert_eq!(entry.tires.as_ref().unwrap().changes[0].at_s, 13.0);
+        // A replay shows the gauges as the views did.
+        let saved = slotpilot_store::SavedResult {
+            id: slotpilot_store::ResultId(1),
+            run: "run".into(),
+            result,
+            certificate: None,
+            imported: false,
+        };
+        let replay = crate::replay::Replay::new(
+            &saved,
+            std::slice::from_ref(&saved),
+            crate::replay::Known::default(),
+        );
+        let snapshot = replay.snapshot(10_000);
+        let standing = snapshot.standings.iter().find(|s| s.lane == 0).unwrap();
+        let fuel = standing.fuel.unwrap();
+        assert_eq!((fuel.percent, fuel.refuelling), (90, true));
+        assert_eq!(standing.tires.unwrap().changing_ms, Some(2_000));
     }
 
     fn style_profile() -> RaceProfile {
