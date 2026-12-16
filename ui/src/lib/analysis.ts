@@ -69,7 +69,7 @@ export function lapStats(times: number[]): LapStats {
 }
 
 /** The lap time axis, in seconds: from `min` up to `max` in `step`s. */
-interface TimeScale {
+export interface TimeScale {
   min: number;
   max: number;
   step: number;
@@ -88,15 +88,21 @@ export function timeScale(lanes: number[][]): TimeScale {
   if (usual === null) return { min: 0, max: 10, step: 5 };
   const low = Math.min(...all);
   const high = Math.max(low, Math.min(Math.max(...all), usual * DISTURBED_FACTOR));
+  return niceScale(low, high);
+}
+
+/** An axis from `low` to `high` in round steps, the smallest of `steps`
+ * that needs no more than four of them. */
+export function niceScale(low: number, high: number, steps = TIME_STEPS): TimeScale {
   // Float steps: round to the millisecond before comparing.
   const at = (value: number) => Math.round(value * 1_000) / 1_000;
-  for (const step of TIME_STEPS) {
+  for (const step of steps) {
     const min = at(Math.floor(at(low / step)) * step);
     let max = at(Math.ceil(at(high / step)) * step);
     if (max === min) max = at(min + step);
     if (Math.round((max - min) / step) <= MAX_TIME_STEPS) return { min, max, step };
   }
-  const step = TIME_STEPS[TIME_STEPS.length - 1];
+  const step = steps[steps.length - 1];
   return { min: Math.floor(low / step) * step, max: Math.ceil(high / step) * step + step, step };
 }
 

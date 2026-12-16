@@ -11,6 +11,7 @@ import Network from '@lucide/svelte/icons/network';
 import Cable from '@lucide/svelte/icons/cable';
 import CircuitBoard from '@lucide/svelte/icons/circuit-board';
 import Car from '@lucide/svelte/icons/car';
+import ChartColumn from '@lucide/svelte/icons/chart-column';
 import ChartLine from '@lucide/svelte/icons/chart-line';
 import ChevronsRight from '@lucide/svelte/icons/chevrons-right';
 import CircleGauge from '@lucide/svelte/icons/circle-gauge';
@@ -60,6 +61,7 @@ export const pageIcons: Record<Page, LucideIcon> = {
   race: Flag,
   results: Trophy,
   records: Medal,
+  statistics: ChartColumn,
   log: ScrollText,
   analysis: ChartLine,
   drivers: SteeringWheel,

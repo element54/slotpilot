@@ -1,0 +1,346 @@
+<script lang="ts">
+  // The statistics, for everyone: tabs with every driver (and saved team)
+  // and every car with their key figures, and a comparison of two drivers;
+  // each driver, car and team with a page of its own. A filter of period
+  // and track profile applies to all of it. The service works the
+  // statistics out from the saved results.
+  import DataTable from './DataTable.svelte';
+  import StatisticsCompare from './StatisticsCompare.svelte';
+  import StatisticsDetail from './StatisticsDetail.svelte';
+  import Tabs from './Tabs.svelte';
+  import {
+    apiErrorText,
+    type Api,
+    type StatisticsCarRow,
+    type StatisticsDriverRow,
+    type StatisticsFigures,
+    type StatisticsOverview,
+    type StatisticsTeamRow,
+  } from './lib/api';
+  import type { MessageKey, Params } from './lib/i18n';
+  import type { Editor } from './lib/menu';
+  import { formatSeconds } from './lib/results';
+  import {
+    noFilter,
+    opensHere,
+    periods,
+    statisticsRange,
+    statisticsUrl,
+    type StatisticsFilter,
+    type StatisticsSubject,
+  } from './lib/statistics';
+  import type { Column } from './lib/table';
+
+  interface Props {
+    api: Api;
+    t: (key: MessageKey, params?: Params) => string;
+    language: string;
+    /** A driver's, car's or team's page; `null` for the tabs. */
+    editor: Editor | null;
+    onopen: (editor: Editor) => void;
+    onclose: () => void;
+  }
+
+  let { api, t, language, editor, onopen, onclose }: Props = $props();
+
+  const fieldId = $props.id();
+  const tabs = ['drivers', 'cars', 'compare'] as const;
+  let tab = $state<(typeof tabs)[number]>('drivers');
+  let filter = $state<StatisticsFilter>({ ...noFilter });
+  const range = $derived(statisticsRange(filter, new Date()));
+
+  let overview = $state<StatisticsOverview | null>(null);
+  let loading = $state(true);
+  let error = $state<string | null>(null);
+
+  $effect(() => {
+    const asked = range;
+    loading = true;
+    error = null;
+    api.statistics(asked).then(
+      (reply) => {
+        if (asked !== range) return;
+        overview = reply;
+        loading = false;
+      },
+      (reason: unknown) => {
+        error = apiErrorText(reason, t);
+        loading = false;
+      },
+    );
+  });
+
+  /** The driver, car or team whose page is shown, if any. */
+  const subject = $derived.by(() => {
+    if (editor === null || editor.kind === 'new') return null;
+    const kind = editor.kind;
+    const id = Number(editor.id);
+    if ((kind !== 'driver' && kind !== 'car' && kind !== 'team') || !Number.isInteger(id)) {
+      return null;
+    }
+    return { kind: kind as StatisticsSubject, id };
+  });
+
+  function follow(event: MouseEvent, kind: StatisticsSubject, id: number) {
+    if (!opensHere(event)) return;
+    event.preventDefault();
+    onopen({ kind, id: String(id) });
+  }
+
+  const oneTrack = $derived(filter.track !== '');
+
+  /** The columns of the figures every list shares. */
+  function figureColumns<T extends { figures: StatisticsFigures; best_lap_s: number | null }>(
+    name: (row: T) => string,
+  ): Column<T>[] {
+    const figure = (id: keyof StatisticsFigures): Column<T> => ({
+      id,
+      label: t(`statistics.column.${id as 'races'}`),
+      sort: (row) => row.figures[id],
+      numeric: true,
+    });
+    return [
+      { id: 'name', label: '', sort: name },
+      figure('races'),
+      figure('wins'),
+      figure('podiums'),
+      figure('disqualified'),
+      figure('laps'),
+      ...(oneTrack
+        ? [
+            {
+              id: 'best',
+              label: t('statistics.column.best_lap'),
+              sort: (row: T) => row.best_lap_s,
+              numeric: true,
+            },
+          ]
+        : []),
+    ];
+  }
+
+  const withLabel = <T,>(columns: Column<T>[], label: string): Column<T>[] =>
+    columns.map((column) => (column.id === 'name' ? { ...column, label } : column));
+
+  const driverColumns = $derived(
+    withLabel(
+      figureColumns<StatisticsDriverRow>((row) => row.driver.name),
+      t('statistics.column.driver'),
+    ),
+  );
+  const carColumns = $derived(
+    withLabel(
+      figureColumns<StatisticsCarRow>((row) => row.car.name),
+      t('statistics.column.car'),
+    ),
+  );
+  const teamColumns = $derived(
+    withLabel(
+      figureColumns<StatisticsTeamRow>((row) => row.team.name),
+      t('statistics.column.team'),
+    ),
+  );
+  const inTeam = (figures: StatisticsFigures, id: string) => {
+    const count =
+      id === 'races'
+        ? figures.races_in_team
+        : id === 'wins'
+          ? figures.wins_in_team
+          : id === 'podiums'
+            ? figures.podiums_in_team
+            : 0;
+    return count > 0 ? t('statistics.in_team', { count }) : undefined;
+  };
+</script>
+
+{#snippet figureCell(
+  figures: StatisticsFigures,
+  best: number | null,
+  column: { id: string },
+  teams: boolean,
+)}
+  {#if column.id === 'best'}
+    <span class="best">{formatSeconds(best)}</span>
+  {:else}
+    <span title={teams ? inTeam(figures, column.id) : undefined}>
+      {figures[column.id as keyof StatisticsFigures]}
+    </span>
+  {/if}
+{/snippet}
+
+<section class="list-page statistics">
+  <div class="head">
+    <h2>{t('statistics.title')}</h2>
+    <div class="fields filter">
+      <label for="{fieldId}-period">
+        {t('statistics.period')}
+        <select id="{fieldId}-period" bind:value={filter.period}>
+          {#each periods as period (period)}
+            <option value={period}>{t(`statistics.period.${period}`)}</option>
+          {/each}
+        </select>
+      </label>
+      {#if filter.period === 'custom'}
+        <label for="{fieldId}-from">
+          {t('statistics.from')}
+          <input
+            id="{fieldId}-from"
+            type="date"
+            bind:value={filter.from}
+            max={filter.to || undefined}
+          />
+        </label>
+        <label for="{fieldId}-to">
+          {t('statistics.to')}
+          <input
+            id="{fieldId}-to"
+            type="date"
+            bind:value={filter.to}
+            min={filter.from || undefined}
+          />
+        </label>
+      {/if}
+      <label for="{fieldId}-track">
+        {t('statistics.track')}
+        <select id="{fieldId}-track" bind:value={filter.track}>
+          <option value="">{t('statistics.all_tracks')}</option>
+          {#each overview?.tracks ?? [] as track (track.id)}
+            <option value={track.id}>{track.name}</option>
+          {/each}
+        </select>
+      </label>
+    </div>
+  </div>
+
+  {#if subject !== null}
+    <StatisticsDetail
+      {api}
+      kind={subject.kind}
+      id={subject.id}
+      {range}
+      filterTrack={filter.track}
+      tracks={overview?.tracks ?? []}
+      {t}
+      {language}
+      {onopen}
+      onback={onclose}
+    />
+  {:else if error !== null}
+    <p class="error" role="alert">{error}</p>
+  {:else}
+    <Tabs
+      tabs={tabs.map((id) => ({ id, label: t(`statistics.tab.${id}`) }))}
+      bind:selected={tab}
+      label={t('statistics.tabs')}
+      id="statistics"
+    >
+      {#if tab === 'drivers'}
+        <DataTable
+          rows={overview?.drivers ?? []}
+          columns={driverColumns}
+          key={(row) => row.driver.id}
+          {t}
+          label={t('statistics.tab.drivers')}
+          empty={t('statistics.empty')}
+          loading={loading && overview === null}
+        >
+          {#snippet cell(row, column)}
+            {#if column.id === 'name'}
+              <a
+                href={statisticsUrl('driver', row.driver.id)}
+                onclick={(event) => follow(event, 'driver', row.driver.id)}
+              >
+                {row.driver.name}
+              </a>
+            {:else}
+              {@render figureCell(row.figures, row.best_lap_s, column, true)}
+            {/if}
+          {/snippet}
+        </DataTable>
+        {#if (overview?.teams ?? []).length > 0}
+          <h3 class="subhead">{t('statistics.teams')}</h3>
+          <DataTable
+            rows={overview?.teams ?? []}
+            columns={teamColumns}
+            key={(row) => row.team.id}
+            {t}
+            label={t('statistics.teams')}
+            empty={t('statistics.empty')}
+            search={false}
+          >
+            {#snippet cell(row, column)}
+              {#if column.id === 'name'}
+                <a
+                  href={statisticsUrl('team', row.team.id)}
+                  onclick={(event) => follow(event, 'team', row.team.id)}
+                >
+                  {row.team.name}
+                </a>
+              {:else}
+                {@render figureCell(row.figures, row.best_lap_s, column, false)}
+              {/if}
+            {/snippet}
+          </DataTable>
+        {/if}
+      {:else if tab === 'cars'}
+        <DataTable
+          rows={overview?.cars ?? []}
+          columns={carColumns}
+          key={(row) => row.car.id}
+          {t}
+          label={t('statistics.tab.cars')}
+          empty={t('statistics.empty')}
+          loading={loading && overview === null}
+        >
+          {#snippet cell(row, column)}
+            {#if column.id === 'name'}
+              <a
+                href={statisticsUrl('car', row.car.id)}
+                onclick={(event) => follow(event, 'car', row.car.id)}
+              >
+                {row.car.name}
+              </a>
+            {:else}
+              {@render figureCell(row.figures, row.best_lap_s, column, false)}
+            {/if}
+          {/snippet}
+        </DataTable>
+      {:else}
+        <StatisticsCompare
+          {api}
+          drivers={overview?.drivers ?? []}
+          {range}
+          filterTrack={filter.track}
+          tracks={overview?.tracks ?? []}
+          {t}
+          {language}
+        />
+      {/if}
+    </Tabs>
+  {/if}
+</section>
+
+<style>
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  h2 {
+    margin: 0;
+  }
+
+  .filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+  }
+
+  .best {
+    color: var(--fastest);
+    font-weight: 600;
+  }
+</style>

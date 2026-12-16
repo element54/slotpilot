@@ -33,7 +33,7 @@ function outline(role: Parameters<typeof menuFor>[0]) {
 describe('menuFor', () => {
   it('shows spectators only the public pages and the views', () => {
     expect(outline(null)).toEqual([
-      ['public', ['race', 'results', 'records', 'log']],
+      ['public', ['race', 'results', 'records', 'statistics', 'log']],
       [
         'views',
         [
@@ -54,7 +54,7 @@ describe('menuFor', () => {
 
   it('adds the race control section for race control', () => {
     expect(outline('race_control')).toEqual([
-      ['public', ['race', 'results', 'records', 'log']],
+      ['public', ['race', 'results', 'records', 'statistics', 'log']],
       [
         'views',
         [
@@ -78,7 +78,7 @@ describe('menuFor', () => {
 
   it('shows administrators all sections, in order, with the tools as a group', () => {
     expect(outline('admin')).toEqual([
-      ['public', ['race', 'results', 'records', 'log']],
+      ['public', ['race', 'results', 'records', 'statistics', 'log']],
       [
         'views',
         [
@@ -379,6 +379,20 @@ describe('editor paths', () => {
   it('has no forms on other pages', () => {
     expect(pageUrl('records', { kind: 'new' })).toBe('/records');
     expect(placeFromPath('/records/new')).toEqual({ page: 'race', editor: null });
+  });
+
+  it('opens the statistics of a driver, car or team by their own paths', () => {
+    expect(isWidePage('statistics')).toBe(true);
+    expect(pageAllowed('statistics', null)).toBe(true);
+    expect(pageUrl('statistics')).toBe('/statistics');
+    expect(pageUrl('statistics', { kind: 'driver', id: '7' })).toBe('/statistics/7/driver');
+    expect(pageUrl('statistics', { kind: 'new' })).toBe('/statistics');
+    expect(placeFromPath('/statistics/3/car')).toEqual({
+      page: 'statistics',
+      editor: { kind: 'car', id: '3' },
+    });
+    expect(placeFromPath('/statistics/4/team').editor).toEqual({ kind: 'team', id: '4' });
+    expect(placeFromPath('/statistics/4/edit')).toEqual({ page: 'statistics', editor: null });
   });
 
   it('shows a saved result under a path of its own, without a form for a new one', () => {

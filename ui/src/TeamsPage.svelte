@@ -4,6 +4,8 @@
   import { confirmDialog } from './lib/confirm';
   import DataTable from './DataTable.svelte';
   import IconButton from './IconButton.svelte';
+  import { statisticsUrl } from './lib/statistics';
+  import ChartColumn from '@lucide/svelte/icons/chart-column';
   import ImageUpload from './ImageUpload.svelte';
   import PickBox from './PickBox.svelte';
   import { type Api, type Driver, type Team, type TeamInput, failureText } from './lib/api';
@@ -212,6 +214,14 @@
           {existing.members.map((id) => driverName(drivers, id)).join(', ')}
         {:else}
           <div class="row-actions">
+            <a
+              class="button icon-only"
+              href={statisticsUrl('team', existing.id)}
+              title={t('statistics.open')}
+              aria-label={t('statistics.open')}
+            >
+              <ChartColumn />
+            </a>
             <IconButton
               icon={Pencil}
               label={t('roster.edit')}

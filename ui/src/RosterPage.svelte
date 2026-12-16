@@ -34,6 +34,8 @@
   import type { Column } from './lib/table';
   import { applyImageChange, keepImage, shownImage, type ImageChange } from './lib/imageChange';
   import IconButton from './IconButton.svelte';
+  import { statisticsUrl } from './lib/statistics';
+  import ChartColumn from '@lucide/svelte/icons/chart-column';
   import ImageUpload from './ImageUpload.svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Check from '@lucide/svelte/icons/check';
@@ -482,6 +484,14 @@
                 onpick={(photo) => void change(() => api.uploadPhoto(existing.id, photo))}
                 onremove={() => change(() => api.deletePhoto(existing.id))}
               />
+              <a
+                class="button icon-only"
+                href={statisticsUrl('driver', existing.id)}
+                title={t('statistics.open')}
+                aria-label={t('statistics.open')}
+              >
+                <ChartColumn />
+              </a>
               <IconButton
                 icon={Pencil}
                 label={t('roster.edit')}
@@ -525,6 +535,14 @@
             {existing.class ?? ''}
           {:else}
             <div class="row-actions">
+              <a
+                class="button icon-only"
+                href={statisticsUrl('car', existing.id)}
+                title={t('statistics.open')}
+                aria-label={t('statistics.open')}
+              >
+                <ChartColumn />
+              </a>
               <IconButton
                 icon={Pencil}
                 label={t('roster.edit')}

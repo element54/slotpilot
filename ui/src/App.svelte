@@ -23,6 +23,7 @@
   import MeetingSetup from './MeetingSetup.svelte';
   import MiniSetup from './MiniSetup.svelte';
   import RecordsPage from './RecordsPage.svelte';
+  import StatisticsPage from './StatisticsPage.svelte';
   import ProfilesPage from './ProfilesPage.svelte';
   import ResultsPage from './ResultsPage.svelte';
   import CommandLogPage from './CommandLogPage.svelte';
@@ -722,6 +723,8 @@
       <AboutPage {api} {t} />
     {:else if page === 'records'}
       <RecordsPage {api} {t} {language} chosenTrack={snapshot?.track.id ?? null} />
+    {:else if page === 'statistics'}
+      <StatisticsPage {api} {t} {language} {editor} onopen={openEditor} onclose={closeEditor} />
     {:else if page === 'results'}
       <ResultsPage
         {api}

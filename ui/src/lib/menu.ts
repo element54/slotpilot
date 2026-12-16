@@ -10,6 +10,7 @@ export const pages = [
   'race',
   'results',
   'records',
+  'statistics',
   'log',
   'analysis',
   'drivers',
@@ -60,6 +61,7 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   race: null,
   results: null,
   records: null,
+  statistics: null,
   log: null,
   analysis: null,
   drivers: 'manage_roster',
@@ -86,7 +88,13 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
 const layout: MenuSection[] = [
   {
     section: 'public',
-    items: [{ page: 'race' }, { page: 'results' }, { page: 'records' }, { page: 'log' }],
+    items: [
+      { page: 'race' },
+      { page: 'results' },
+      { page: 'records' },
+      { page: 'statistics' },
+      { page: 'log' },
+    ],
   },
   { section: 'views', items: [{ href: CHOOSER_URL }, ...designs.map((view) => ({ view }))] },
   {
@@ -213,6 +221,7 @@ const paths: Record<Page, string> = {
   race: '/',
   results: '/results',
   records: '/records',
+  statistics: '/statistics',
   log: '/log',
   analysis: '/analysis',
   drivers: '/drivers',
@@ -243,6 +252,7 @@ const paths: Record<Page, string> = {
 const widePages: readonly Page[] = [
   'results',
   'records',
+  'statistics',
   'log',
   'analysis',
   'drivers',
@@ -265,7 +275,8 @@ export function isWidePage(page: Page): boolean {
 /** What a list page shows instead of its table: a form for a new entry,
  * or an action on an existing one, named by its id. */
 export type Editor = { kind: 'new' } | { kind: EditorAction; id: string };
-type EditorAction = 'edit' | 'copy' | 'password' | 'view' | 'certificates' | 'manage';
+type EditorAction =
+  'edit' | 'copy' | 'password' | 'view' | 'certificates' | 'manage' | 'driver' | 'car' | 'team';
 
 /** Where the app is: a page, and on a list page the form it shows, if any. */
 export interface Place {
@@ -286,10 +297,11 @@ const editorActions: Partial<Record<Page, readonly EditorAction[]>> = {
   api_tokens: [],
   results: ['view', 'certificates'],
   osrp_devices: ['manage'],
+  statistics: ['driver', 'car', 'team'],
 };
 
 /** List pages without a form for a new entry. */
-const withoutNew: readonly Page[] = ['results', 'osrp_devices'];
+const withoutNew: readonly Page[] = ['results', 'osrp_devices', 'statistics'];
 
 /** The address of a page of race control, with the form it shows, if any. */
 export function pageUrl(page: Page, editor: Editor | null = null): string {

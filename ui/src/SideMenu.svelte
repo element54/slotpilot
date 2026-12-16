@@ -66,6 +66,7 @@
     race: 'nav.race',
     results: 'results.title',
     records: 'records.title',
+    statistics: 'statistics.title',
     log: 'log.title',
     analysis: 'analysis.title',
     drivers: 'roster.drivers',
