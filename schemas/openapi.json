@@ -16682,7 +16682,7 @@
     },
     "/api/about/licenses": {
       "get": {
-        "description": "The crates the service and the desktop tray are linked with, collected\nwhen the service was built, and Swagger UI.\n\nRole: none.",
+        "description": "The crates the service and the desktop tray are linked with, collected\nwhen the service was built, Swagger UI, and what mdBook put into the\nhandbook.\n\nRole: none.",
         "operationId": "getLicenses",
         "responses": {
           "200": {

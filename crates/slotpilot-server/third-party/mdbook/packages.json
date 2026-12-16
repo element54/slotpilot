@@ -1,0 +1,72 @@
+[
+  {
+    "name": "mdbook",
+    "version": "0.5.4",
+    "license": "MPL-2.0",
+    "repository": "https://github.com/rust-lang/mdBook",
+    "files": [
+      "mdbook-LICENSE.txt",
+      "tomorrow-theme-LICENSE.txt",
+      "color-themes-for-highlightjs-LICENSE.txt",
+      "atelier-schemes-LICENSE.txt",
+      "base16-LICENSE.txt",
+      "ayu-LICENSE.txt"
+    ]
+  },
+  {
+    "name": "highlight.js",
+    "version": "10.1.1",
+    "license": "BSD-3-Clause",
+    "repository": "https://github.com/highlightjs/highlight.js",
+    "files": ["highlight.js-LICENSE.txt"]
+  },
+  {
+    "name": "elasticlunr",
+    "version": "0.9.5",
+    "license": "MIT",
+    "repository": "https://github.com/weixsong/elasticlunr.js",
+    "files": ["elasticlunr-LICENSE.txt"]
+  },
+  {
+    "name": "mark.js",
+    "version": "8.11.1",
+    "license": "MIT",
+    "repository": "https://github.com/julmot/mark.js",
+    "files": ["mark.js-LICENSE.txt"]
+  },
+  {
+    "name": "clipboard.js",
+    "version": "2.0.4",
+    "license": "MIT",
+    "repository": "https://github.com/zenorocha/clipboard.js",
+    "files": ["clipboard.js-LICENSE.txt"]
+  },
+  {
+    "name": "fontawesome-free",
+    "version": "6.2.0",
+    "license": "CC-BY-4.0",
+    "repository": "https://github.com/FortAwesome/Font-Awesome",
+    "files": ["fontawesome-free-LICENSE.txt", "fontawesome-free-CC-BY-4.0.txt"]
+  },
+  {
+    "name": "octicons",
+    "version": "2.0.0",
+    "license": "MIT",
+    "repository": "https://github.com/primer/octicons",
+    "files": ["octicons-LICENSE.txt"]
+  },
+  {
+    "name": "open-sans",
+    "version": "v17",
+    "license": "Apache-2.0",
+    "repository": "https://github.com/googlefonts/opensans",
+    "files": ["open-sans-LICENSE.txt"]
+  },
+  {
+    "name": "source-code-pro",
+    "version": "v11",
+    "license": "OFL-1.1",
+    "repository": "https://github.com/adobe-fonts/source-code-pro",
+    "files": ["source-code-pro-LICENSE.txt"]
+  }
+]

@@ -10,7 +10,8 @@ root=$(echo "$work"/slotpilot-*)
 trap 'rm -rf "${work:?}"' EXIT
 
 for file in LICENSE README.md third-party/libheif-js-LICENSE.txt \
-  third-party/lucide-LICENSE.txt third-party/swagger-ui-LICENSE.txt; do
+  third-party/lucide-LICENSE.txt third-party/swagger-ui-LICENSE.txt \
+  third-party/handbook-mdbook-LICENSE.txt; do
   [ -s "$root/$file" ] || {
     echo "FAILED: no $file" >&2
     exit 1

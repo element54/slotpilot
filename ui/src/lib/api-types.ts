@@ -34,7 +34,8 @@ export interface paths {
     /**
      * The third-party software in the service and its licences
      * @description The crates the service and the desktop tray are linked with, collected
-     *     when the service was built, and Swagger UI.
+     *     when the service was built, Swagger UI, and what mdBook put into the
+     *     handbook.
      *
      *     Role: none.
      */

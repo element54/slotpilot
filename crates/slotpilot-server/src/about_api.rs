@@ -106,7 +106,8 @@ async fn about() -> Json<About> {
 /// The third-party software in the service and its licences
 ///
 /// The crates the service and the desktop tray are linked with, collected
-/// when the service was built, and Swagger UI.
+/// when the service was built, Swagger UI, and what mdBook put into the
+/// handbook.
 ///
 /// Role: none.
 #[utoipa::path(
@@ -212,6 +213,29 @@ mod tests {
         assert_eq!(swagger_ui["version"], version.trim());
         assert!(text("swagger-ui-bundle.js.LICENSE.txt").contains("DOMPurify"));
         assert!(text("swagger-ui-standalone-preset.js.LICENSE.txt").contains("js-yaml"));
+        // What mdBook put into the handbook, as checked in.
+        let handbook: Vec<Value> = serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/third-party/mdbook/packages.json"
+        )))
+        .unwrap();
+        for part in &handbook {
+            let listed = named(part["name"].as_str().unwrap()).expect("listed");
+            assert_eq!(listed["version"], part["version"]);
+            assert_eq!(listed["license"], part["license"]);
+            assert_eq!(
+                listed["files"].as_array().unwrap().len(),
+                part["files"].as_array().unwrap().len()
+            );
+        }
+        let mdbook = named("mdbook").expect("mdBook is listed");
+        assert_eq!(mdbook["license"], "MPL-2.0");
+        let highlight = named("highlight.js").expect("highlight.js is listed");
+        let file = &highlight["files"][0];
+        let text = texts[file["text"].as_u64().unwrap() as usize]
+            .as_str()
+            .unwrap();
+        assert!(text.contains("BSD 3-Clause"));
         // Crates of the other SlotPilot crates too, but not those crates.
         assert!(named("rusqlite").is_some());
         assert!(named("slotpilot-core").is_none());

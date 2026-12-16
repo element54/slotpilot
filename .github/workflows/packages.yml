@@ -27,6 +27,7 @@ on:
       - "crates/slotpilot-tray/**"
       - "crates/slotpilot-control/**"
       - "crates/slotpilot-server/build.rs"
+      - "crates/slotpilot-server/third-party/**"
       - "ui/public/icon.*"
 
 permissions:
@@ -117,6 +118,12 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm build
+      # With the mdBook of a fixed version (packaging/mdbook.sh), whose
+      # files' licences go into the packages.
+      - name: Build the handbook
+        run: |
+          mdbook=$(packaging/mdbook.sh)
+          "$mdbook" build docs/user
 
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:

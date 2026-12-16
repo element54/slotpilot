@@ -28,11 +28,15 @@ prepare() {
   cd slotpilot
   cargo fetch --locked
   pnpm --dir ui install --frozen-lockfile
+  # mdBook of the version whose files' licences the package carries, not
+  # Arch's; downloaded here, where the network may be used.
+  packaging/mdbook.sh > /dev/null
 }
 
 build() {
   cd slotpilot
   pnpm --dir ui build
+  "$(packaging/mdbook.sh)" build docs/user
   # The package's own folder, whatever the user's settings say.
   export CARGO_TARGET_DIR=target CARGO_NET_OFFLINE=true
   packaging/build.sh "$CARCH-unknown-linux-gnu"

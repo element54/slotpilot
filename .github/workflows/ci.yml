@@ -1,7 +1,7 @@
 # Checks every push and pull request on every system the service runs on:
 # formatting, lints and tests of the Rust workspace, and type checks, tests
-# and the build of the browser UI. The release workflow (release.yml) runs
-# it too, before it publishes anything.
+# and the build of the browser UI; and that the user handbook builds. The
+# release workflow (release.yml) runs it too, before it publishes anything.
 #
 # No system packages are needed: the serial port crate is built without
 # libudev, SQLite and (for Bluetooth LE on Linux) libdbus are compiled from
@@ -124,6 +124,19 @@ jobs:
           rust-version: stable
           command: check
           command-arguments: advisories licenses
+
+  # The user handbook (docs/user) with the mdBook the packages build it
+  # with, so a broken outline or book.toml fails before a release does.
+  # The tests above use a fake book of their own.
+  handbook:
+    name: Handbook
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the handbook
+        run: |
+          mdbook=$(packaging/mdbook.sh)
+          "$mdbook" build docs/user
 
   msrv:
     name: Minimum Rust version

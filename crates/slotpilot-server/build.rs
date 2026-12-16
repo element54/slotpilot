@@ -6,11 +6,12 @@
 //! built from, if known, and the licences of every crate it and the tray are linked with,
 //! plus Swagger UI's (see `src/openapi.rs`), whose files the service carries
 //! without a crate of their own, with the notices of the libraries bundled in
-//! it, checked in under `third-party/swagger-ui/` for the version embedded.
-//! Swagger UI's licence and notices also go to `OUT_DIR/third-party/` for the
-//! release archives. A list that cannot be made is only a warning, unless
-//! `SLOTPILOT_REQUIRE_LICENSES=1` is set (as `packaging/build.sh` does), so
-//! no package goes out without the licences.
+//! it, checked in under `third-party/swagger-ui/` for the version embedded,
+//! and those of the files mdBook copies into the handbook, checked in under
+//! `third-party/mdbook/`. Swagger UI's and the handbook's licences also go to
+//! `OUT_DIR/third-party/` for the release archives. A list that cannot be
+//! made is only a warning, unless `SLOTPILOT_REQUIRE_LICENSES=1` is set (as
+//! `packaging/build.sh` does), so no package goes out without the licences.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -301,10 +302,10 @@ fn licenses(out: &Path) -> Result<Value, String> {
                 .get(pkg)
                 .is_some_and(|p| p["name"] == "utoipa-swagger-ui-vendored")
         });
+    let third_party = out.join("third-party");
     if let Some(vendored) = swagger_ui {
         let (version, mut files) = swagger_ui_license(&folder(vendored)?)?;
         files.extend(swagger_ui_notices(&version));
-        let third_party = out.join("third-party");
         fs::create_dir_all(&third_party).map_err(|error| error.to_string())?;
         for (name, text) in &files {
             let file = if name.starts_with("swagger-ui") {
@@ -322,6 +323,22 @@ fn licenses(out: &Path) -> Result<Value, String> {
             files,
         );
     }
+    // The handbook (see `src/docs.rs`): mdBook copies files of its own and
+    // of other projects into every book, which release builds carry.
+    for (package, files) in handbook_packages()? {
+        fs::create_dir_all(&third_party).map_err(|error| error.to_string())?;
+        for (name, text) in &files {
+            fs::write(third_party.join(format!("handbook-{name}")), text)
+                .map_err(|error| error.to_string())?;
+        }
+        add(
+            &package["name"],
+            &package["version"],
+            &package["license"],
+            &package["repository"],
+            files,
+        );
+    }
     list.sort_by_key(|package| {
         (
             package["name"].as_str().unwrap_or_default().to_owned(),
@@ -329,6 +346,44 @@ fn licenses(out: &Path) -> Result<Value, String> {
         )
     });
     Ok(json!({ "packages": list, "texts": texts }))
+}
+
+/// Where the licences of the files mdBook copies into the handbook are
+/// checked in, with `packages.json` naming what each belongs to.
+const HANDBOOK_LICENSES: &str = "third-party/mdbook";
+
+/// A package's entry (name, version, licence, repository) with its licence
+/// files by name.
+type ListedPackage = (Value, BTreeMap<String, String>);
+
+/// The projects whose files are in the handbook, as `packages.json` lists
+/// them, each with its licence files. A file listed but missing fails the
+/// list.
+fn handbook_packages() -> Result<Vec<ListedPackage>, String> {
+    let dir = Path::new(HANDBOOK_LICENSES);
+    println!("cargo::rerun-if-changed={}", dir.display());
+    let read = |name: &str| {
+        fs::read_to_string(dir.join(name))
+            .map(|text| text.replace("\r\n", "\n"))
+            .map_err(|error| format!("{}/{name}: {error}", dir.display()))
+    };
+    let packages: Vec<Value> = serde_json::from_str(&read("packages.json")?)
+        .map_err(|error| format!("{}/packages.json: {error}", dir.display()))?;
+    packages
+        .into_iter()
+        .map(|package| {
+            let files = package["files"]
+                .as_array()
+                .ok_or_else(|| format!("{} lists no files", package["name"]))?
+                .iter()
+                .map(|name| {
+                    let name = name.as_str().ok_or("a file name that is no string")?;
+                    Ok((name.to_owned(), read(name)?))
+                })
+                .collect::<Result<BTreeMap<_, _>, String>>()?;
+            Ok((package, files))
+        })
+        .collect()
 }
 
 /// Where the notices of the libraries bundled in Swagger UI are checked in
