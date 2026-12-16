@@ -43,6 +43,12 @@ use crate::session::{Command, ResultChange, Session, SessionError, SetupChoices}
 #[derive(Clone)]
 pub struct App {
     session: Arc<Mutex<Session>>,
+    /// Held through a whole [`publish`](Self::publish), and while a new
+    /// browser's first status and snapshot are made, so the journal, the
+    /// results and the messages to the browsers follow the session's
+    /// changes in the order they happened. Taken before every other lock,
+    /// never while holding one.
+    publishing: Arc<Mutex<()>>,
     sim: Simulator,
     /// Which devices of the track are wanted and how their connections
     /// stand.
@@ -393,12 +399,9 @@ impl Feed {
                     self.missed += missed;
                     // What is still queued is older than what follows:
                     // go on with messages sent from now on.
-                    self.updates = self.updates.resubscribe();
-                    self.pending.extend([
-                        self.app.status_json(),
-                        self.app.snapshot_json(),
-                        self.app.replay_json(),
-                    ]);
+                    let (updates, current) = self.app.current_state(true);
+                    self.updates = updates;
+                    self.pending.extend(current);
                 }
                 Err(RecvError::Closed) => return None,
             }
@@ -421,6 +424,7 @@ impl App {
         let (updates, _) = broadcast::channel(64);
         let app = Self {
             session: Arc::new(Mutex::new(session)),
+            publishing: Arc::default(),
             sim,
             links: Links::default(),
             profile_dir: Arc::new(profile_dir),
@@ -581,7 +585,9 @@ impl App {
     }
 
     /// Writes the race clock to the journal, at most once a second, so a
-    /// run continues from there after a crash.
+    /// run continues from there after a crash. Taken with the journal's
+    /// changes and written after them in the same publish, so the clock of
+    /// a run left never outlives the journal's clearing.
     fn store_journal_clock(&self, clock_ms: Option<u64>) {
         let Some(clock_ms) = clock_ms else { return };
         let mut written = self.clock_written.lock_or_recover();
@@ -850,17 +856,28 @@ impl App {
     /// What one browser gets: the status and the snapshot, then every
     /// message for all browsers.
     pub fn feed(&self) -> Feed {
-        let updates = self.subscribe();
-        let mut pending = vec![self.status_json(), self.snapshot_json()];
-        if self.replay.lock_or_recover().is_some() {
-            pending.push(self.replay_json());
-        }
+        let replaying = self.replay.lock_or_recover().is_some();
+        let (updates, pending) = self.current_state(replaying);
         Feed {
             pending: pending.into(),
             updates,
             app: self.clone(),
             missed: 0,
         }
+    }
+
+    /// A new subscription to the messages for every browser with the
+    /// status, the snapshot and, with `replay`, the replay as they are now:
+    /// no publish lies between them, so every message the subscription
+    /// brings is newer.
+    fn current_state(&self, replay: bool) -> (broadcast::Receiver<String>, Vec<String>) {
+        let _turn = self.publishing.lock_or_recover();
+        let updates = self.subscribe();
+        let mut current = vec![self.status_json(), self.snapshot_json()];
+        if replay {
+            current.push(self.replay_json());
+        }
+        (updates, current)
     }
 
     /// The link to the track controller, for the thread that keeps it.
@@ -1013,9 +1030,10 @@ impl App {
     /// Sends the status to every browser if it changed since it was last
     /// sent.
     fn publish_status(&self) {
-        let status = self.status_json();
-        // Held while sending, so the browsers get the changes in order.
+        // Held while the status is made and sent, so a status made later
+        // is never sent before one made earlier.
         let mut sent = self.status_sent.lock_or_recover();
+        let status = self.status_json();
         if sent.as_ref() != Some(&status) {
             let _ = self.updates.send(status.clone());
             *sent = Some(status);
@@ -1024,8 +1042,10 @@ impl App {
 
     /// Sends the current snapshot to every browser, after the status if
     /// that changed and followed by the race events since the last one, if
-    /// any.
+    /// any. Writes the session's journal and results first. One publish at
+    /// a time, so all of it follows the session's changes in order.
     pub fn publish(&self) {
+        let _turn = self.publishing.lock_or_recover();
         let (
             mut snapshot,
             events,
@@ -1037,6 +1057,7 @@ impl App {
             counting_down,
             waits,
             run,
+            clock,
         ) = {
             let mut session = self.session();
             // A track chosen or changed in setup may name another controller.
@@ -1053,6 +1074,7 @@ impl App {
                 session.counting_down(),
                 session.waits_in_setup(),
                 session.run_id(),
+                session.journal_clock(),
             )
         };
         if !waits {
@@ -1063,6 +1085,7 @@ impl App {
         self.switch_drive(&devices, wanted_drive(&snapshot, counting_down));
         self.switch_lights();
         self.store_journal(journal);
+        self.store_journal_clock(clock);
         let series_choice = choices.series;
         self.store_choices(choices);
         let followed = self.follow_evening(run.as_deref(), snapshot.kind, &results);
@@ -1505,12 +1528,7 @@ impl App {
     /// Lets time pass, e.g. for the end of a time race, and publishes the
     /// result; called regularly while something runs.
     pub fn tick(&self) {
-        let clock = {
-            let mut session = self.session();
-            session.tick();
-            session.journal_clock()
-        };
-        self.store_journal_clock(clock);
+        self.session().tick();
         self.publish();
     }
 
@@ -3377,6 +3395,71 @@ pub(crate) mod tests {
         for message in &messages {
             crate::openapi::assert_matches(schema.clone(), message);
         }
+    }
+
+    #[test]
+    fn changes_from_many_threads_reach_the_journal_and_the_browsers_in_order() {
+        let (app, _events, _folder) = app();
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        let mut updates = app.subscribe();
+        let watcher = std::thread::spawn(move || {
+            // The penalties each snapshot shows: never fewer than before.
+            let mut shown = Vec::new();
+            loop {
+                match updates.blocking_recv() {
+                    Ok(text) => {
+                        let message: Value = serde_json::from_str(&text).unwrap();
+                        if message["type"] == "snapshot" {
+                            shown.push(message["penalties"].as_array().unwrap().len());
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(broadcast::error::RecvError::Closed) => return shown,
+                }
+            }
+        });
+        let threads: Vec<_> = (0..6)
+            .map(|thread| {
+                let app = app.clone();
+                std::thread::spawn(move || {
+                    for n in 0..20 {
+                        let penalty = json!({"type": "give_penalty", "lane": thread % 2,
+                            "name": format!("{thread}-{n}"),
+                            "penalty": {"kind": "time", "time_ms": 1000}});
+                        app.handle(&penalty.to_string(), STAFF).unwrap();
+                    }
+                })
+            })
+            .collect();
+        for thread in threads {
+            thread.join().unwrap();
+        }
+        // In the order the session gave them.
+        let given: Vec<String> = snapshot(&app)["penalties"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|penalty| penalty["name"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(given.len(), 120);
+        let journaled: Vec<String> = app
+            .roster()
+            .db()
+            .journal()
+            .unwrap()
+            .iter()
+            .map(|entry| serde_json::from_str::<Value>(entry).unwrap())
+            .filter(|entry| entry["type"] == "penalty")
+            .map(|entry| entry["name"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(journaled, given);
+        drop(app);
+        let shown = watcher.join().unwrap();
+        assert!(
+            shown.is_sorted(),
+            "a snapshot showed fewer penalties than one before it: {shown:?}"
+        );
+        assert_eq!(shown.last(), Some(&120));
     }
 
     #[test]
