@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrowStep, stepDesign, swipeStep } from './switch';
+import { arrowStep, stepDesign, swipeStep, swipesFrom } from './switch';
 
 describe('stepDesign', () => {
   it('goes to the next and the previous design', () => {
@@ -51,5 +51,25 @@ describe('swipeStep', () => {
 
   it('ignores mostly vertical moves, such as scrolling', () => {
     expect(swipeStep(-120, 100)).toBeNull();
+  });
+});
+
+describe('swipesFrom', () => {
+  /** An element that sits inside those `selector`s match. */
+  const inside = (...matching: string[]) => ({
+    closest: (selector: string) =>
+      selector.split(',').some((each) => matching.includes(each.trim())) ? {} : null,
+  });
+
+  it('lets a swipe begun on the view switch the design', () => {
+    expect(swipesFrom(inside('div'))).toBe(true);
+    expect(swipesFrom(null)).toBe(true);
+  });
+
+  it('leaves a swipe on a slider, a choice or the replay bar to them', () => {
+    expect(swipesFrom(inside('input'))).toBe(false);
+    expect(swipesFrom(inside('select'))).toBe(false);
+    expect(swipesFrom(inside('textarea'))).toBe(false);
+    expect(swipesFrom(inside('.replay-overlay'))).toBe(false);
   });
 });

@@ -32,3 +32,12 @@ export function swipeStep(dx: number, dy: number): Step | null {
   if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < 2 * Math.abs(dy)) return null;
   return dx < 0 ? 1 : -1;
 }
+
+/** Where a swipe must not switch the design: on what moves by a swipe
+ * itself (the replay slider, a choice) or in the replay bar. */
+const KEEPS_SWIPES = 'input, select, textarea, .replay-overlay';
+
+/** Whether a touch that began on `target` may switch the design. */
+export function swipesFrom(target: { closest(selectors: string): unknown } | null): boolean {
+  return target === null || target.closest(KEEPS_SWIPES) === null;
+}

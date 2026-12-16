@@ -73,7 +73,7 @@
   import { supersedes } from '../lib/views/supersede';
   import { saidOnce } from '../lib/prepare';
   import { shownLanes } from '../lib/views/standings';
-  import { arrowStep, stepDesign, swipeStep } from '../lib/views/switch';
+  import { arrowStep, stepDesign, swipeStep, swipesFrom } from '../lib/views/switch';
   import { usesKey } from '../lib/shortcuts';
   import BracketScreen from './BracketScreen.svelte';
   import EveningScreen from './EveningScreen.svelte';
@@ -383,7 +383,12 @@
   function ontouchstart(event: TouchEvent) {
     wake();
     const touch = event.touches[0];
-    touchStart = event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null;
+    const target = event.target instanceof Element ? event.target : null;
+    // The lane choice and the replay bar keep their swipes.
+    touchStart =
+      event.touches.length === 1 && !choosing && swipesFrom(target)
+        ? { x: touch.clientX, y: touch.clientY }
+        : null;
   }
   function ontouchend(event: TouchEvent) {
     const start = touchStart;
