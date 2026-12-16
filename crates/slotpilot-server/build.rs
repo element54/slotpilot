@@ -83,6 +83,45 @@ fn is_license_file(name: &str) -> bool {
     .any(|prefix| upper.starts_with(prefix))
 }
 
+/// Licence files of code a crate bundles from elsewhere (C sources, data
+/// tables, copied modules) below its top level, where `license_files` does
+/// not look, by crate name and path within the crate. A file missing fails
+/// the list, so a new version that moves it is noticed.
+const BUNDLED_LICENSE_FILES: &[(&str, &[&str])] = &[
+    // libdbus, built from these sources for Bluetooth LE on Linux.
+    ("libdbus-sys", &["vendor/dbus/COPYING"]),
+    ("regex-syntax", &["src/unicode_tables/LICENSE-UNICODE"]),
+    (
+        "rfd",
+        &["src/backend/xdg_desktop_portal/window_identifier/LICENSE"],
+    ),
+    (
+        "ring",
+        &[
+            "third_party/fiat/LICENSE",
+            "src/polyfill/once_cell/LICENSE-APACHE",
+            "src/polyfill/once_cell/LICENSE-MIT",
+        ],
+    ),
+    ("tracing-core", &["src/spin/LICENSE"]),
+];
+
+/// The licence files of code that the crate `name` in `dir` bundles, from
+/// `BUNDLED_LICENSE_FILES`.
+fn bundled_license_files(name: &str, dir: &Path) -> Result<BTreeMap<String, String>, String> {
+    let mut files = BTreeMap::new();
+    let paths = BUNDLED_LICENSE_FILES
+        .iter()
+        .filter(|(crate_name, _)| *crate_name == name)
+        .flat_map(|(_, paths)| paths.iter());
+    for path in paths {
+        let text = fs::read_to_string(dir.join(path))
+            .map_err(|error| format!("{name}: {path}: {error}"))?;
+        files.insert((*path).to_owned(), text.replace("\r\n", "\n"));
+    }
+    Ok(files)
+}
+
 /// The licence files in a crate's folder (also those in a `LICENSES`
 /// folder), by their path within it.
 fn license_files(dir: &Path, license_file: Option<&str>) -> BTreeMap<String, String> {
@@ -223,7 +262,12 @@ fn licenses(out: &Path) -> Result<Value, String> {
     };
     for id in linked.iter().filter(|id| !members.contains(*id)) {
         let package = packages[id];
-        let files = license_files(&folder(id)?, package["license_file"].as_str());
+        let dir = folder(id)?;
+        let mut files = license_files(&dir, package["license_file"].as_str());
+        files.extend(bundled_license_files(
+            package["name"].as_str().unwrap_or_default(),
+            &dir,
+        )?);
         add(
             &package["name"],
             &package["version"],
