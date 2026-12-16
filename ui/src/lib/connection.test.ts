@@ -384,6 +384,18 @@ describe('Connection that goes silent', () => {
   });
 });
 
+describe('Connection after login or logout', () => {
+  it('counts as not connected until the new socket opens', () => {
+    const connection = new Connection('ws://host/ws', 'control', async () => true);
+    FakeSocket.all[0].open();
+    expect(connection.connected).toBe(true);
+    connection.reconnect();
+    expect(connection.connected).toBe(false);
+    FakeSocket.all[1].open();
+    expect(connection.connected).toBe(true);
+  });
+});
+
 describe('probeUrl', () => {
   it('asks the API of the service the socket goes to', () => {
     expect(probeUrl('ws://host:8080/ws')).toBe('http://host:8080/api/me');

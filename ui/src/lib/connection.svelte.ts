@@ -163,8 +163,10 @@ export class Connection {
 
   /** Ends whatever attempt is under way and begins another, whose number
    * it returns. The old socket is not waited for: closing a dead one takes
-   * as long as the browser likes. */
+   * as long as the browser likes. Until the next socket opens there is
+   * no connection: a command meanwhile would be dropped. */
   #begin(closeCode?: number): number {
+    this.connected = false;
     clearTimeout(this.#timer);
     this.#check?.abort();
     this.#check = null;
