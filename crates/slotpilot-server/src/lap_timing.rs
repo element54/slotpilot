@@ -15,6 +15,10 @@
 //! Times are kept by whoever drove: the track lane, or in qualifying the
 //! participant, and in a race in heats per heat. The session feeds it and
 //! a replay of the journal rebuilds it.
+//!
+//! It also keeps each lane's lap under way, from its pass at start/finish
+//! with the timing points passed since, for the race views' ghost, which
+//! drives against a reference lap.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -58,6 +62,30 @@ struct Mark {
     at: Timestamp,
 }
 
+/// The lap under way on a lane: when it began at start/finish, and when
+/// the car passed each timing point since, by point (point 1 first).
+#[derive(Debug, Clone)]
+struct UnderWay {
+    started: Timestamp,
+    points: Vec<Option<Timestamp>>,
+}
+
+/// The lap under way of a driver, as the race views' ghost needs it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LapClock {
+    /// How long the lap under way has run; `None` when none is timed:
+    /// before the first pass at start/finish, and after a pause or a
+    /// start until the next.
+    pub running: Option<Duration>,
+    /// By timing point (point 1 first): the time from the lap's start to
+    /// its pass; `None` for a point not passed (yet). Empty when no lap
+    /// is timed.
+    pub splits: Vec<Option<Duration>>,
+    /// The driver's last counted lap was timed whole: from a pass at
+    /// start/finish to the next, with no pause or start between.
+    pub last_whole: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Trap {
     Sensors { distance_cm: u32 },
@@ -72,6 +100,10 @@ pub struct LapTiming {
     traps: Vec<Option<Trap>>,
     /// By track lane.
     marks: Vec<Option<Mark>>,
+    /// By track lane.
+    under_way: Vec<Option<UnderWay>>,
+    /// Whether each driver's last counted lap was timed whole.
+    whole: BTreeMap<Driver, bool>,
     /// By driver, then lap (counting from 1).
     laps: BTreeMap<Driver, BTreeMap<usize, LapTimes>>,
     /// The highest top speed so far in each heat (`None` outside a race
@@ -101,6 +133,8 @@ impl LapTiming {
                 })
                 .collect(),
             marks: vec![None; track.lanes.len()],
+            under_way: vec![None; track.lanes.len()],
+            whole: BTreeMap::new(),
             laps: BTreeMap::new(),
             best_speed: BTreeMap::new(),
         }
@@ -110,11 +144,13 @@ impl LapTiming {
     /// spans it.
     pub fn interrupt(&mut self) {
         self.marks.iter_mut().for_each(|mark| *mark = None);
+        self.under_way.iter_mut().for_each(|lap| *lap = None);
     }
 
     /// Forgets everything of heat `heat`, which is driven again.
     pub fn drop_heat(&mut self, heat: usize) {
         self.laps.retain(|(h, _), _| *h != Some(heat));
+        self.whole.retain(|(h, _), _| *h != Some(heat));
         self.best_speed.remove(&Some(heat));
     }
 
@@ -146,6 +182,13 @@ impl LapTiming {
             return Vec::new();
         }
         let before = self.marks[lane].replace(Mark { point, at });
+        if let Some(passed) = self.under_way[lane]
+            .as_mut()
+            .and_then(|lap| lap.points.get_mut(point - 1))
+            .filter(|passed| passed.is_none())
+        {
+            *passed = Some(at);
+        }
         let mut measured = Vec::new();
         if let Some(time) = before
             .filter(|mark| mark.point + 1 == point)
@@ -175,6 +218,13 @@ impl LapTiming {
             return Vec::new();
         }
         let before = self.marks[lane].replace(Mark { point: 0, at });
+        let lap = self.under_way[lane].replace(UnderWay {
+            started: at,
+            points: vec![None; points],
+        });
+        if completed.is_some() {
+            self.whole.insert(driver, lap.is_some());
+        }
         let mut measured = Vec::new();
         if let (Some(lap), Some(mark)) = (completed, before)
             && points > 0
@@ -256,6 +306,31 @@ impl LapTiming {
                 beaten
             }
         }
+    }
+
+    /// The lap under way on track lane `lane` at `now`, driven by
+    /// `driver`.
+    pub fn lap_clock(&self, lane: usize, driver: Driver, now: Timestamp) -> LapClock {
+        let lap = self.under_way.get(lane).and_then(Option::as_ref);
+        LapClock {
+            running: lap.and_then(|lap| now.since(lap.started)),
+            splits: lap.map_or_else(Vec::new, |lap| {
+                lap.points
+                    .iter()
+                    .map(|passed| passed.and_then(|at| at.since(lap.started)))
+                    .collect()
+            }),
+            last_whole: self.whole.get(&driver).copied().unwrap_or(false),
+        }
+    }
+
+    /// The sector times of lap `lap` (from 1) of `driver`, by sector;
+    /// empty if it timed none.
+    pub fn sectors_of(&self, driver: Driver, lap: usize) -> Vec<Option<Duration>> {
+        self.laps
+            .get(&driver)
+            .and_then(|laps| laps.get(&lap))
+            .map_or_else(Vec::new, |times| times.sectors.clone())
     }
 
     /// The laps of `driver` with anything measured, by lap number.
@@ -512,5 +587,80 @@ mod tests {
         timing.drop_heat(0);
         assert!(timing.laps_of((Some(0), 0)).is_empty());
         assert_eq!(timing.laps_of((Some(1), 0)).len(), 1);
+    }
+
+    #[test]
+    fn the_lap_under_way_runs_from_its_pass_at_start_finish_with_its_splits() {
+        let mut timing = timing();
+        // Nothing timed before the first pass.
+        assert_eq!(timing.lap_clock(0, LANE0, ms(500)), LapClock::default());
+        timing.timing_point(0, 1, ms(600), LANE0, 1);
+        assert_eq!(timing.lap_clock(0, LANE0, ms(700)).running, None);
+        timing.start_finish(0, ms(1_000), LANE0, None, true);
+        timing.timing_point(0, 2, ms(3_000), LANE0, 1);
+        assert_eq!(
+            timing.lap_clock(0, LANE0, ms(3_500)),
+            LapClock {
+                running: Some(secs(2_500)),
+                splits: vec![None, Some(secs(2_000))],
+                last_whole: false,
+            }
+        );
+        timing.start_finish(0, ms(5_000), LANE0, Some(1), true);
+        timing.timing_point(0, 1, ms(6_200), LANE0, 2);
+        // The first pass of a point in a lap counts.
+        timing.timing_point(0, 1, ms(6_300), LANE0, 2);
+        assert_eq!(
+            timing.lap_clock(0, LANE0, ms(6_500)),
+            LapClock {
+                running: Some(secs(1_500)),
+                splits: vec![Some(secs(1_200)), None],
+                last_whole: true,
+            }
+        );
+        // A lane without timing points has a clock without splits.
+        timing.start_finish(2, ms(1_000), (None, 2), None, true);
+        assert_eq!(
+            timing.lap_clock(2, (None, 2), ms(1_400)).running,
+            Some(secs(400))
+        );
+    }
+
+    #[test]
+    fn a_pause_stops_the_lap_under_way_and_the_next_lap_is_not_whole() {
+        let mut timing = timing();
+        timing.start_finish(0, ms(1_000), LANE0, None, true);
+        timing.start_finish(0, ms(5_000), LANE0, Some(1), true);
+        timing.interrupt();
+        let clock = timing.lap_clock(0, LANE0, ms(6_000));
+        assert_eq!((clock.running, clock.last_whole), (None, true));
+        // The lap over the pause counts, but not as whole; the next runs.
+        timing.start_finish(0, ms(9_000), LANE0, Some(2), true);
+        let clock = timing.lap_clock(0, LANE0, ms(9_100));
+        assert_eq!((clock.running, clock.last_whole), (Some(secs(100)), false));
+        // A pass that does not count keeps the last lap as it was.
+        timing.start_finish(0, ms(13_000), LANE0, None, true);
+        assert!(!timing.lap_clock(0, LANE0, ms(13_100)).last_whole);
+        // An ignored pass changes nothing.
+        timing.start_finish(0, ms(13_200), LANE0, Some(3), false);
+        assert_eq!(
+            timing.lap_clock(0, LANE0, ms(13_300)).running,
+            Some(secs(300))
+        );
+    }
+
+    #[test]
+    fn the_sectors_of_a_lap_are_kept_by_driver() {
+        let mut timing = timing();
+        timing.start_finish(0, ms(1_000), LANE0, None, true);
+        timing.timing_point(0, 1, ms(2_000), LANE0, 1);
+        timing.timing_point(0, 2, ms(3_500), LANE0, 1);
+        timing.start_finish(0, ms(5_000), LANE0, Some(1), true);
+        assert_eq!(
+            timing.sectors_of(LANE0, 1),
+            [Some(secs(1_000)), Some(secs(1_500)), Some(secs(1_500))]
+        );
+        assert!(timing.sectors_of(LANE0, 2).is_empty());
+        assert!(timing.sectors_of(LANE1, 1).is_empty());
     }
 }

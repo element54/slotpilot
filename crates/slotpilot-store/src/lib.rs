@@ -129,7 +129,9 @@ pub use profile::{
 };
 pub use profile_dir::{Problem, ProfileDir, ProfileKind, Profiles, SaveError, is_safe_id};
 pub use record::{Invalid, RecordError};
-pub use records::{RecordLap, TrackRecords, track_record, track_records};
+pub use records::{
+    GhostLap, GhostLaps, RecordLap, TrackRecords, ghost_laps, track_record, track_records,
+};
 pub use result_corrections::{ResultCorrection, ResultCorrectionError, ResultCorrectionKind};
 pub use result_import::{ForeignDriver, ImportMap, foreign_drivers, localize};
 pub use results::{

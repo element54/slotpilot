@@ -1693,6 +1693,31 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/records/ghosts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Laps to drive against
+     * @description The laps the ghost of the race views drives against on a track
+     *     profile, counted as the records count them: the track record and the
+     *     best lap of each driver, each with its sector times where timing
+     *     points timed it. Empty for a track without saved laps.
+     *
+     *     Role: none.
+     */
+    get: operations['getGhostLaps'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/results': {
     parameters: {
       query?: never;
@@ -5820,6 +5845,40 @@ export interface components {
           /** Format: int64 */
           ms: number;
         };
+    /**
+     * @description A saved lap to drive against, as the race views' ghost does: its time
+     *     and, where timing points timed it, its sector times.
+     */
+    GhostLap: {
+      driver: components['schemas']['ResultDriver'] | null;
+      /** @description The lap of the run it was, counting from 1. */
+      lap: number;
+      /**
+       * Format: int64
+       * @description The id of the saved result it is part of.
+       */
+      result: number;
+      /**
+       * @description The lap's sector times in ms by sector (sector 1 first, the last
+       *     ending at start/finish); `null` for a sector not timed. Empty
+       *     when none was timed or the lap's time was corrected since.
+       */
+      sectors_ms: (number | null)[];
+      /**
+       * Format: int64
+       * @description The lap time in ms, as corrected.
+       */
+      time_ms: number;
+    };
+    /**
+     * @description The laps to drive against on one track profile, as the records count
+     *     them.
+     */
+    GhostLaps: {
+      /** @description The best lap of each driver, fastest first. */
+      drivers: components['schemas']['GhostLap'][];
+      record: components['schemas']['GhostLap'] | null;
+    };
     /** @description A penalty to give in a saved result. */
     GivePenalty: {
       /** Format: int64 */
@@ -6017,6 +6076,32 @@ export interface components {
       /** @description Counting from 0. */
       lane: number;
       on: boolean;
+    };
+    /**
+     * @description A driver's lap under way, timed from its pass at start/finish, for the
+     *     race views' ghost, which drives a reference lap against it.
+     */
+    LapClock: {
+      /**
+       * @description The driver's last counted lap (`last_lap_ms`) was timed whole: from
+       *     a pass at start/finish to the next, without a pause or a start
+       *     between; only then does it compare with the ghost.
+       */
+      last_whole: boolean;
+      /**
+       * Format: int64
+       * @description How long the lap under way has run at this snapshot, in ms; `null`
+       *     when none is timed: before the first pass at start/finish, and
+       *     after a pause or a start until the next.
+       */
+      running_ms: number | null;
+      /**
+       * @description By timing point of the lane (point 1 first): the time from the
+       *     lap's start to the car's pass there, in ms; `null` for a point not
+       *     passed (yet). Empty when no lap is timed or the lane has no timing
+       *     points.
+       */
+      splits_ms: (number | null)[];
     };
     /** @description Whether passes are measured. */
     LatencySwitch: {
@@ -8648,6 +8733,13 @@ export interface components {
       /** Format: int64 */
       best_lap_ms: number | null;
       /**
+       * @description In practice and qualifying: the sector times of the best lap
+       *     (`best_lap_ms`) in ms, by sector (sector 1 first, the last ending
+       *     at start/finish), `null` for a sector not timed. Missing when it
+       *     timed none, and in other runs.
+       */
+      best_sectors_ms?: (number | null)[];
+      /**
        * @description How evenly the driver laps; only in a consistency race, which
        *     places by it, and there for everyone.
        */
@@ -8672,6 +8764,11 @@ export interface components {
        */
       knocked_out?: components['schemas']['KnockedOut'];
       lane: number;
+      /**
+       * @description In practice and qualifying, once a run has begun: the driver's lap
+       *     under way as timed, for the race views' ghost. Missing otherwise.
+       */
+      lap_clock?: components['schemas']['LapClock'];
       laps: number;
       /**
        * @description Laps taken off by penalties; `laps` is without them. In
@@ -15163,6 +15260,41 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TrackRecords'][];
+        };
+      };
+    };
+  };
+  getGhostLaps: {
+    parameters: {
+      query: {
+        /** @description The track profile's id. */
+        track: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The laps to drive against */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GhostLaps'];
+        };
+      };
+      /** @description No track given (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
         };
       };
     };

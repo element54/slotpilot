@@ -12,7 +12,9 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use crate::results::{ResultCar, ResultDriver, ResultHeat, ResultKind, ResultProfile, SavedResult};
+use crate::results::{
+    ResultCar, ResultDriver, ResultEntry, ResultHeat, ResultKind, ResultProfile, SavedResult,
+};
 
 /// One lap of a saved run.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -127,6 +129,132 @@ pub fn track_record(results: &[SavedResult], track: &str) -> Option<f64> {
         .flat_map(laps_of)
         .map(|lap| lap.time_s)
         .min_by(f64::total_cmp)
+}
+
+/// A saved lap to drive against, as the race views' ghost does: its time
+/// and, where timing points timed it, its sector times.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct GhostLap {
+    /// The lap time in ms, as corrected.
+    pub time_ms: u64,
+    /// The lap's sector times in ms by sector (sector 1 first, the last
+    /// ending at start/finish); `null` for a sector not timed. Empty
+    /// when none was timed or the lap's time was corrected since.
+    pub sectors_ms: Vec<Option<u64>>,
+    /// Who drove it.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub driver: Option<ResultDriver>,
+    /// The id of the saved result it is part of.
+    pub result: i64,
+    /// The lap of the run it was, counting from 1.
+    pub lap: usize,
+}
+
+/// The laps to drive against on one track profile, as the records count
+/// them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct GhostLaps {
+    /// The track record; `null` without a saved lap.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub record: Option<GhostLap>,
+    /// The best lap of each driver, fastest first.
+    pub drivers: Vec<GhostLap>,
+}
+
+/// The laps to drive against on every track profile with laps in
+/// `results`, by its id: the track record and each driver's best lap, as
+/// [`track_records`] finds them, with their sector times.
+pub fn ghost_laps(results: &[SavedResult]) -> BTreeMap<String, GhostLaps> {
+    /// A lap of an entry: its index in `lap_times_s`.
+    type Found<'a> = (f64, &'a SavedResult, &'a ResultEntry, usize);
+    let mut ordered: Vec<&SavedResult> = results.iter().filter(|saved| !saved.imported).collect();
+    ordered.sort_by_key(|saved| saved.id);
+    let mut fastest: BTreeMap<&str, Found> = BTreeMap::new();
+    let mut drivers: BTreeMap<(&str, i64), Found> = BTreeMap::new();
+    for saved in ordered {
+        let result = &saved.result;
+        if result.kind == ResultKind::Meeting {
+            continue;
+        }
+        let track = result.track.id.as_str();
+        for entry in result.entries.iter().filter(|entry| !entry.disqualified) {
+            for (index, &time) in entry.lap_times_s.iter().enumerate() {
+                if !time.is_finite() || time <= 0.0 {
+                    continue;
+                }
+                let found = (time, saved, entry, index);
+                // Of equal times the older keeps it.
+                if fastest.get(track).is_none_or(|held| time < held.0) {
+                    fastest.insert(track, found);
+                }
+                if let Some(driver) = entry.lap_driver(index) {
+                    let key = (track, driver.id);
+                    if drivers.get(&key).is_none_or(|held| time < held.0) {
+                        drivers.insert(key, found);
+                    }
+                }
+            }
+        }
+    }
+    let ghost = |(time, saved, entry, index): Found| GhostLap {
+        time_ms: millis(time),
+        sectors_ms: driven_lap(entry, index)
+            .and_then(|lap| entry.lap_timing.iter().find(|timing| timing.lap == lap))
+            .map(|timing| {
+                timing
+                    .sectors_s
+                    .iter()
+                    .map(|sector| sector.filter(|s| s.is_finite() && *s > 0.0).map(millis))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        driver: entry.lap_driver(index).cloned(),
+        result: saved.id.0,
+        lap: index + 1,
+    };
+    let mut laps: BTreeMap<String, GhostLaps> = BTreeMap::new();
+    for (track, found) in fastest {
+        laps.entry(track.to_owned()).or_default().record = Some(ghost(found));
+    }
+    for ((track, _), found) in drivers {
+        laps.entry(track.to_owned())
+            .or_default()
+            .drivers
+            .push(ghost(found));
+    }
+    for track in laps.values_mut() {
+        track.drivers.sort_by_key(|lap| lap.time_ms);
+    }
+    laps
+}
+
+fn millis(seconds: f64) -> u64 {
+    (seconds * 1_000.0).round() as u64
+}
+
+/// Which lap as driven (from 1, as sector times count them) lap `index`
+/// (from 0) of `lap_times_s` is: the same lap where the run kept no laps as
+/// timed (practice) or it has the same time there, else the first timed
+/// lap of its time; `None` for a time that corrections made.
+fn driven_lap(entry: &ResultEntry, index: usize) -> Option<usize> {
+    if entry.timed_laps.is_empty() {
+        return Some(index + 1);
+    }
+    let time = *entry.lap_times_s.get(index)?;
+    if entry
+        .timed_laps
+        .get(index)
+        .is_some_and(|lap| lap.time_s == time)
+    {
+        return Some(index + 1);
+    }
+    entry
+        .timed_laps
+        .iter()
+        .position(|lap| lap.time_s == time)
+        .map(|position| position + 1)
 }
 
 /// Every lap of `saved` that counts for records.
@@ -485,5 +613,83 @@ mod tests {
         assert_eq!(json["sector"], 1);
         assert!(json.get("speed_m_s").is_none());
         assert_eq!(home.fastest.sector, None);
+    }
+
+    #[test]
+    fn ghost_laps_are_the_record_and_each_drivers_best_with_their_sectors() {
+        use crate::results::{ResultLapTiming, ResultTimedLap};
+        let timed = |lap: usize, sectors: Vec<Option<f64>>| ResultLapTiming {
+            lap,
+            sectors_s: sectors,
+            top_speed_m_s: None,
+        };
+        // Practice keeps no laps as timed: its laps are those driven.
+        let mut practice = run("home", &[4.2, 4.0], &[]);
+        practice.kind = ResultKind::Practice;
+        practice.entries[0].lap_timing = vec![
+            timed(1, vec![Some(2.0), Some(2.2)]),
+            timed(2, vec![Some(1.9), None]),
+        ];
+        let mut second = run("home", &[4.5], &[3.9]);
+        second.entries[1].driver = Some(ResultDriver {
+            id: 8,
+            name: "Bert".to_owned(),
+            short_name: "BER".to_owned(),
+        });
+        // A race: lap 1 struck by a correction, so the 3.9 was driven second.
+        second.entries[1].timed_laps = vec![
+            ResultTimedLap {
+                time_s: 4.4,
+                end_s: 4.4,
+            },
+            ResultTimedLap {
+                time_s: 3.9,
+                end_s: 8.3,
+            },
+        ];
+        second.entries[1].lap_timing = vec![timed(2, vec![Some(1.8), Some(2.1)])];
+        // A changed time has no sectors of its own.
+        let mut changed = run("club", &[3.5], &[]);
+        changed.entries[0].timed_laps = vec![ResultTimedLap {
+            time_s: 3.7,
+            end_s: 3.7,
+        }];
+        changed.entries[0].lap_timing = vec![timed(1, vec![Some(1.7), Some(2.0)])];
+        let mut imported = saved(4, run("home", &[1.0], &[]));
+        imported.imported = true;
+        let results = [
+            saved(1, practice),
+            saved(2, second),
+            saved(3, changed),
+            imported,
+        ];
+        let laps = ghost_laps(&results);
+        let home = &laps["home"];
+        let record = home.record.as_ref().unwrap();
+        assert_eq!((record.time_ms, record.result, record.lap), (3_900, 2, 1));
+        assert_eq!(record.sectors_ms, [Some(1_800), Some(2_100)]);
+        assert_eq!(record.driver.as_ref().map(|d| d.id), Some(8));
+        let drivers: Vec<_> = home
+            .drivers
+            .iter()
+            .map(|lap| {
+                (
+                    lap.driver.as_ref().unwrap().id,
+                    lap.time_ms,
+                    lap.sectors_ms.clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            drivers,
+            [
+                (8, 3_900, vec![Some(1_800), Some(2_100)]),
+                (7, 4_000, vec![Some(1_900), None]),
+            ]
+        );
+        let club = &laps["club"];
+        assert_eq!(club.record.as_ref().unwrap().time_ms, 3_500);
+        assert!(club.record.as_ref().unwrap().sectors_ms.is_empty());
+        assert!(!laps.contains_key("elsewhere"));
     }
 }

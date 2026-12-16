@@ -1708,6 +1708,39 @@ pub struct StandingDto {
     #[serde(skip_serializing_if = "is_false")]
     #[schema(required = false)]
     pub in_danger: bool,
+    /// In practice and qualifying: the sector times of the best lap
+    /// (`best_lap_ms`) in ms, by sector (sector 1 first, the last ending
+    /// at start/finish), `null` for a sector not timed. Missing when it
+    /// timed none, and in other runs.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    pub best_sectors_ms: Vec<Option<u64>>,
+    /// In practice and qualifying, once a run has begun: the driver's lap
+    /// under way as timed, for the race views' ghost. Missing otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub lap_clock: Option<LapClockDto>,
+}
+
+/// A driver's lap under way, timed from its pass at start/finish, for the
+/// race views' ghost, which drives a reference lap against it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = LapClock)]
+pub struct LapClockDto {
+    /// How long the lap under way has run at this snapshot, in ms; `null`
+    /// when none is timed: before the first pass at start/finish, and
+    /// after a pause or a start until the next.
+    #[schema(required = true)]
+    pub running_ms: Option<u64>,
+    /// By timing point of the lane (point 1 first): the time from the
+    /// lap's start to the car's pass there, in ms; `null` for a point not
+    /// passed (yet). Empty when no lap is timed or the lane has no timing
+    /// points.
+    pub splits_ms: Vec<Option<u64>>,
+    /// The driver's last counted lap (`last_lap_ms`) was timed whole: from
+    /// a pass at start/finish to the next, without a pause or a start
+    /// between; only then does it compare with the ghost.
+    pub last_whole: bool,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -2161,6 +2194,12 @@ mod tests {
                     consistency: None,
                     knocked_out: None,
                     in_danger: false,
+                    best_sectors_ms: vec![Some(1_500), None, Some(1_200)],
+                    lap_clock: Some(LapClockDto {
+                        running_ms: Some(2_300),
+                        splits_ms: vec![Some(1_400), None],
+                        last_whole: true,
+                    }),
                 },
                 StandingDto {
                     tires: None,
@@ -2197,6 +2236,8 @@ mod tests {
                         at_ms: 5_000,
                     }),
                     in_danger: true,
+                    best_sectors_ms: Vec::new(),
+                    lap_clock: None,
                 },
             ],
             practice: PracticeDto {
@@ -2322,7 +2363,9 @@ mod tests {
                      "penalty_ms": 0, "recent_laps_ms": [4000, 4100],
                      "previous_best_lap_ms": 4000, "laps_deducted": 0, "disqualified": false,
                      "stop_and_go": null, "pit_stops": 0, "pit_stops_open": null,
-                     "next_change": null},
+                     "next_change": null, "best_sectors_ms": [1500, null, 1200],
+                     "lap_clock": {"running_ms": 2300, "splits_ms": [1400, null],
+                                   "last_whole": true}},
                     {"lane": 1, "laps": 1, "last_lap_ms": 4500, "best_lap_ms": 4500,
                      "finished": false, "gap": {"kind": "laps", "laps": 1},
                      "fuel": null, "penalty_ms": 2000, "recent_laps_ms": [4500],

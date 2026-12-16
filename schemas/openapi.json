@@ -5588,6 +5588,86 @@
           }
         ]
       },
+      "GhostLap": {
+        "description": "A saved lap to drive against, as the race views' ghost does: its time\nand, where timing points timed it, its sector times.",
+        "properties": {
+          "driver": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ResultDriver",
+                "description": "Who drove it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lap": {
+            "description": "The lap of the run it was, counting from 1.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "result": {
+            "description": "The id of the saved result it is part of.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sectors_ms": {
+            "description": "The lap's sector times in ms by sector (sector 1 first, the last\nending at start/finish); `null` for a sector not timed. Empty\nwhen none was timed or the lap's time was corrected since.",
+            "items": {
+              "format": "int64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "type": "array"
+          },
+          "time_ms": {
+            "description": "The lap time in ms, as corrected.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "time_ms",
+          "sectors_ms",
+          "driver",
+          "result",
+          "lap"
+        ],
+        "type": "object"
+      },
+      "GhostLaps": {
+        "description": "The laps to drive against on one track profile, as the records count\nthem.",
+        "properties": {
+          "drivers": {
+            "description": "The best lap of each driver, fastest first.",
+            "items": {
+              "$ref": "#/components/schemas/GhostLap"
+            },
+            "type": "array"
+          },
+          "record": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GhostLap",
+                "description": "The track record; `null` without a saved lap."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "record",
+          "drivers"
+        ],
+        "type": "object"
+      },
       "GivePenalty": {
         "additionalProperties": false,
         "description": "A penalty to give in a saved result.",
@@ -6087,6 +6167,42 @@
         "required": [
           "lane",
           "on"
+        ],
+        "type": "object"
+      },
+      "LapClock": {
+        "description": "A driver's lap under way, timed from its pass at start/finish, for the\nrace views' ghost, which drives a reference lap against it.",
+        "properties": {
+          "last_whole": {
+            "description": "The driver's last counted lap (`last_lap_ms`) was timed whole: from\na pass at start/finish to the next, without a pause or a start\nbetween; only then does it compare with the ghost.",
+            "type": "boolean"
+          },
+          "running_ms": {
+            "description": "How long the lap under way has run at this snapshot, in ms; `null`\nwhen none is timed: before the first pass at start/finish, and\nafter a pause or a start until the next.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "splits_ms": {
+            "description": "By timing point of the lane (point 1 first): the time from the\nlap's start to the car's pass there, in ms; `null` for a point not\npassed (yet). Empty when no lap is timed or the lane has no timing\npoints.",
+            "items": {
+              "format": "int64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "running_ms",
+          "splits_ms",
+          "last_whole"
         ],
         "type": "object"
       },
@@ -13246,6 +13362,18 @@
               "null"
             ]
           },
+          "best_sectors_ms": {
+            "description": "In practice and qualifying: the sector times of the best lap\n(`best_lap_ms`) in ms, by sector (sector 1 first, the last ending\nat start/finish), `null` for a sector not timed. Missing when it\ntimed none, and in other runs.",
+            "items": {
+              "format": "int64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "type": "array"
+          },
           "consistency": {
             "$ref": "#/components/schemas/LiveConsistency",
             "description": "How evenly the driver laps; only in a consistency race, which\nplaces by it, and there for everyone."
@@ -13289,6 +13417,10 @@
           "lane": {
             "minimum": 0,
             "type": "integer"
+          },
+          "lap_clock": {
+            "$ref": "#/components/schemas/LapClock",
+            "description": "In practice and qualifying, once a run has begun: the driver's lap\nunder way as timed, for the race views' ghost. Missing otherwise."
           },
           "laps": {
             "minimum": 0,
@@ -26134,6 +26266,65 @@
           "records"
         ],
         "x-stability": "stable"
+      }
+    },
+    "/api/records/ghosts": {
+      "get": {
+        "description": "The laps the ghost of the race views drives against on a track\nprofile, counted as the records count them: the track record and the\nbest lap of each driver, each with its sector times where timing\npoints timed it. Empty for a track without saved laps.\n\nRole: none.",
+        "operationId": "getGhostLaps",
+        "parameters": [
+          {
+            "description": "The track profile's id.",
+            "in": "query",
+            "name": "track",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GhostLaps"
+                }
+              }
+            },
+            "description": "The laps to drive against"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No track given (`bad_request`)"
+          }
+        },
+        "summary": "Laps to drive against",
+        "tags": [
+          "records"
+        ],
+        "x-stability": "experimental"
       }
     },
     "/api/results": {

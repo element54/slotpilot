@@ -1703,6 +1703,8 @@ impl Part {
                         consistency: None,
                         knocked_out: None,
                         in_danger: false,
+                        best_sectors_ms: Vec::new(),
+                        lap_clock: None,
                     },
                 }
             })

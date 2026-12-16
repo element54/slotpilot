@@ -34,13 +34,14 @@ use slotpilot_store::{
 use crate::protocol::{
     AnnouncementDto, BracketDto, CarRef, ChangeRuleDto, ConsistencyDto, ConsumptionDto,
     CorrectionDto, CorrectionEntryDto, DriverRef, DuelDto, DuelSideDto, EntrantDto, EntrantInput,
-    FuelDto, GapDto, HeatDto, KnockedOutDto, KnockoutDto, LaneDto, LaneEntry, MeetingDto,
-    MeetingStandingDto, Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto, PenaltyEntryDto,
-    PenaltyRulesDto, PlaceDto, PodiumDto, PodiumRanking, PracticeDto, ProfileLists, ProfileRef,
-    QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto, RefuelDto,
-    RoundDto, RoundStandingsDto, SeatDto, SeriesChoice, SessionKind, Snapshot, SpeechDto,
-    StandingDto, StartLightsDto, StartOrder, Status, StopAndGoDto, StopAndGoRulesDto, TeamRef,
-    ThirstDto, TireRulesDto, TiresDto, TrackDto, WeatherComingDto, WeatherDto,
+    FuelDto, GapDto, HeatDto, KnockedOutDto, KnockoutDto, LaneDto, LaneEntry, LapClockDto,
+    MeetingDto, MeetingStandingDto, Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto,
+    PenaltyEntryDto, PenaltyRulesDto, PlaceDto, PodiumDto, PodiumRanking, PracticeDto,
+    ProfileLists, ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto,
+    RecoveryDto, RefuelDto, RoundDto, RoundStandingsDto, SeatDto, SeriesChoice, SessionKind,
+    Snapshot, SpeechDto, StandingDto, StartLightsDto, StartOrder, Status, StopAndGoDto,
+    StopAndGoRulesDto, TeamRef, ThirstDto, TireRulesDto, TiresDto, TrackDto, WeatherComingDto,
+    WeatherDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -4665,7 +4666,16 @@ impl Session {
                             finished: s.finished,
                             ..empty_standing(s.lane)
                         };
-                        let standing = with_laps(standing, &practice.laps(s.lane));
+                        let laps = practice.laps(s.lane);
+                        let standing = with_laps(standing, &laps);
+                        let standing = with_ghost(
+                            standing,
+                            &self.timing,
+                            (None, s.lane),
+                            &laps,
+                            Some(s.lane),
+                            now,
+                        );
                         let standing = with_tires(standing, practice.tires(s.lane, now));
                         with_fuel(standing, practice.fuel(s.lane, now))
                     })
@@ -4687,7 +4697,15 @@ impl Session {
                             disqualified: s.disqualified,
                             ..empty_standing(lane)
                         };
-                        with_laps(standing, &qualifying.lap_times(s.participant))
+                        let standing = with_laps(standing, &qualifying.lap_times(s.participant));
+                        let raw: Vec<Duration> = qualifying
+                            .raw_laps(s.participant)
+                            .iter()
+                            .map(|lap| lap.time)
+                            .collect();
+                        let on = (0..self.track.lanes.len())
+                            .find(|&on| qualifying.participant_on(on) == Some(s.participant));
+                        with_ghost(standing, &self.timing, (None, lane), &raw, on, now)
                     })
                     .collect(),
             ),
@@ -5715,6 +5733,49 @@ fn empty_standing(lane: usize) -> StandingDto {
         consistency: None,
         knocked_out: None,
         in_danger: false,
+        best_sectors_ms: Vec::new(),
+        lap_clock: None,
+    }
+}
+
+/// `standing` with what the race views' ghost needs: the sector times of
+/// its best lap among `laps` (as timed, the first of its time), and the
+/// lap under way on track lane `lane` at `now`, if the driver is on one.
+fn with_ghost(
+    standing: StandingDto,
+    timing: &LapTiming,
+    driver: lap_timing::Driver,
+    laps: &[Duration],
+    lane: Option<usize>,
+    now: Timestamp,
+) -> StandingDto {
+    let best = standing.best_lap_ms;
+    let best_sectors_ms = laps
+        .iter()
+        .position(|lap| Some(saturating_millis(*lap)) == best)
+        .map_or_else(Vec::new, |index| {
+            let sectors = timing.sectors_of(driver, index + 1);
+            sectors
+                .into_iter()
+                .map(|sector| sector.map(saturating_millis))
+                .collect()
+        });
+    let lap_clock = lane.map(|lane| {
+        let clock = timing.lap_clock(lane, driver, now);
+        LapClockDto {
+            running_ms: clock.running.map(saturating_millis),
+            splits_ms: clock
+                .splits
+                .into_iter()
+                .map(|split| split.map(saturating_millis))
+                .collect(),
+            last_whole: clock.last_whole,
+        }
+    });
+    StandingDto {
+        best_sectors_ms,
+        lap_clock,
+        ..standing
     }
 }
 
@@ -5868,6 +5929,8 @@ fn standing_dto(standing: &Standing) -> StandingDto {
             at_ms: saturating_millis(out.clock),
         }),
         in_danger: standing.in_danger,
+        best_sectors_ms: Vec::new(),
+        lap_clock: None,
     }
 }
 
@@ -13454,6 +13517,64 @@ mod tests {
                 top_speed_m_s: None,
             }]
         );
+    }
+
+    #[test]
+    fn practice_standings_carry_the_lap_under_way_and_the_best_laps_sectors() {
+        let mut setup = Setup::with(
+            vec![timed_track()],
+            vec![race_profile("r", RaceMode::Laps(10))],
+        );
+        setup.session.select_kind(SessionKind::Practice).unwrap();
+        let own = |setup: &Setup| {
+            let snapshot = setup.session.snapshot();
+            let standing = snapshot.standings.iter().find(|s| s.lane == 0).unwrap();
+            (standing.best_sectors_ms.clone(), standing.lap_clock.clone())
+        };
+        assert_eq!(own(&setup), (Vec::new(), None));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.at(500);
+        let clock = |running_ms, splits_ms: Vec<Option<u64>>, last_whole| {
+            Some(LapClockDto {
+                running_ms,
+                splits_ms,
+                last_whole,
+            })
+        };
+        assert_eq!(own(&setup), (Vec::new(), clock(None, Vec::new(), false)));
+        // The first pass ends the first lap, timed from the start, and
+        // starts the first the ghost can time.
+        setup.pass(0, 5_000);
+        setup.sector(0, 1, 6_500);
+        setup.at(7_000);
+        assert_eq!(
+            own(&setup),
+            (
+                Vec::new(),
+                clock(Some(2_000), vec![Some(1_500), None], false)
+            )
+        );
+        setup.sector(0, 2, 8_000);
+        setup.pass(0, 9_200);
+        setup.at(9_300);
+        assert_eq!(
+            own(&setup),
+            (
+                vec![Some(1_500), Some(1_500), Some(1_200)],
+                clock(Some(100), vec![None, None], true)
+            )
+        );
+        // A slower lap keeps the best lap's sectors.
+        setup.sector(0, 1, 11_000);
+        setup.pass(0, 14_000);
+        assert_eq!(own(&setup).0, [Some(1_500), Some(1_500), Some(1_200)]);
+        // A pause stops the lap under way; the lap over it is not whole.
+        setup.command_at(14_500, Command::Pause).unwrap();
+        assert_eq!(own(&setup).1, clock(None, Vec::new(), true));
+        setup.command_at(15_000, Command::Resume).unwrap();
+        setup.pass(0, 19_000);
+        setup.at(19_100);
+        assert_eq!(own(&setup).1, clock(Some(100), vec![None, None], false));
     }
 
     #[test]

@@ -124,7 +124,7 @@ use crate::evening_api::EveningState;
 use crate::logs::Logs;
 use crate::preset_api::PresetState;
 use crate::profile_api::ProfileState;
-use crate::result_api::ResultState;
+use crate::result_api::{GhostCache, ResultState};
 use crate::roster::Roster;
 use crate::roster_api::RosterState;
 use crate::run_api::RunState;
@@ -514,6 +514,7 @@ async fn serve(
                 let app = app.clone();
                 Arc::new(move |id| app.replay_of(id))
             },
+            ghosts: GhostCache::default(),
         }))
         .merge(statistics_api::router(statistics.clone()))
         .merge(slideshow_api::router(SlideshowState {

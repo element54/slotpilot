@@ -4,14 +4,17 @@
 //! delete them, give and take back penalties in them and correct their
 //! laps, which classifies them again (penalties and corrections of the run
 //! still under way go through race control instead). `GET /api/records`
-//! gives the lap records worked out from them, also for everyone.
+//! gives the lap records worked out from them, also for everyone, and
+//! `GET /api/records/ghosts` the laps the race views' ghost drives against.
 //! `ui/src/lib/api.ts` mirrors it.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use axum::Json;
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{Path, State};
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
@@ -19,9 +22,10 @@ use serde::{Deserialize, Serialize};
 use slotpilot_core::LockExt;
 use slotpilot_store::{
     Assignment, CertificateDesign, CertificateTexts, CommandGiver, Database, EntryConsistency,
-    OUTLIER_PERCENTS, PenaltyTarget, RaceResult, ResultCorrectionError, ResultCorrectionKind,
-    ResultDriver, ResultHeat, ResultId, ResultKind, ResultLength, ResultPenaltyError,
-    ResultPenaltyKind, ResultProfile, Role, SavedResult, TrackRecords, track_records,
+    GhostLaps, OUTLIER_PERCENTS, PenaltyTarget, RaceResult, ResultCorrectionError,
+    ResultCorrectionKind, ResultDriver, ResultHeat, ResultId, ResultKind, ResultLength,
+    ResultPenaltyError, ResultPenaltyKind, ResultProfile, Role, SavedResult, TrackRecords,
+    ghost_laps, track_records,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -43,7 +47,14 @@ pub struct ResultState {
     pub run_under_way: Arc<dyn Fn() -> Option<String> + Send + Sync>,
     /// The replay of a saved result, as the race views play it.
     pub replays: Arc<dyn Fn(i64) -> Result<Replay, protocol::ErrorCode> + Send + Sync>,
+    /// The ghosts' laps of every track, kept until the saved results
+    /// change.
+    pub ghosts: GhostCache,
 }
+
+/// The laps to drive against of every track, with the results stamp they
+/// were worked out at.
+pub type GhostCache = Arc<Mutex<Option<(u64, Arc<BTreeMap<String, GhostLaps>>)>>>;
 
 pub fn router(state: ResultState) -> OpenApiRouter {
     routes()
@@ -56,6 +67,7 @@ pub(crate) fn routes() -> OpenApiRouter<ResultState> {
     OpenApiRouter::new()
         .routes(routes!(results))
         .routes(routes!(records))
+        .routes(routes!(ghosts))
         .routes(routes!(result, delete))
         .routes(routes!(export_json))
         .routes(routes!(export_csv))
@@ -286,6 +298,62 @@ async fn records(
     with_db(&state, &headers, false, |db| {
         let results = db.results().map_err(internal)?;
         Ok(Json(track_records(&results)))
+    })
+    .await
+}
+
+/// Which track's ghosts.
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+struct GhostQuery {
+    /// The track profile's id.
+    track: String,
+}
+
+/// Laps to drive against
+///
+/// The laps the ghost of the race views drives against on a track
+/// profile, counted as the records count them: the track record and the
+/// best lap of each driver, each with its sector times where timing
+/// points timed it. Empty for a track without saved laps.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/records/ghosts",
+    tag = "records",
+    operation_id = "getGhostLaps",
+    extensions(("x-stability" = json!("experimental"))),
+    params(GhostQuery),
+    responses(
+        (status = OK, description = "The laps to drive against", body = GhostLaps),
+        (status = BAD_REQUEST, description = "No track given (`bad_request`)"),
+    )
+)]
+async fn ghosts(
+    State(state): State<ResultState>,
+    headers: HeaderMap,
+    query: Result<Query<GhostQuery>, QueryRejection>,
+) -> ApiResult<Json<GhostLaps>> {
+    let Ok(Query(GhostQuery { track })) = query else {
+        return Err(ApiError::Code(ErrorCode::BadRequest));
+    };
+    let kept = state.ghosts.clone();
+    with_db(&state, &headers, false, move |db| {
+        let stamp = db.results_stamp();
+        let laps = match kept.lock_or_recover().as_ref() {
+            Some((at, laps)) if *at == stamp => Some(laps.clone()),
+            _ => None,
+        };
+        let laps = match laps {
+            Some(laps) => laps,
+            None => {
+                let laps = Arc::new(ghost_laps(&db.results().map_err(internal)?));
+                *kept.lock_or_recover() = Some((stamp, laps.clone()));
+                laps
+            }
+        };
+        Ok(Json(laps.get(&track).cloned().unwrap_or_default()))
     })
     .await
 }
@@ -1121,6 +1189,7 @@ mod tests {
                         Ok(Replay::new(&saved, &run, Default::default()))
                     })
                 },
+                ghosts: GhostCache::default(),
             })
             .split_for_parts()
             .0,
@@ -1262,6 +1331,33 @@ mod tests {
             .await;
         let reply = f.call(Method::GET, "/api/records", false).await;
         assert_eq!(reply.json(), json!([]));
+    }
+
+    #[tokio::test]
+    async fn everyone_reads_the_ghosts_laps_kept_until_the_results_change() {
+        let f = fixture();
+        let path = "/api/records/ghosts?track=home";
+        let reply = f.call(Method::GET, path, false).await;
+        assert_eq!(
+            (reply.status, reply.json()),
+            (StatusCode::OK, json!({"record": null, "drivers": []}))
+        );
+        let id = f.save("run-a");
+        let ghosts = f.call(Method::GET, path, false).await.json();
+        crate::openapi::assert_matches(json!({"$ref": "#/components/schemas/GhostLaps"}), &ghosts);
+        assert_eq!(ghosts["record"]["time_ms"], 4_000);
+        assert_eq!(ghosts["record"]["result"], id);
+        assert_eq!(ghosts["drivers"][0]["driver"]["name"], "Anna");
+        let other = f
+            .call(Method::GET, "/api/records/ghosts?track=club", false)
+            .await;
+        assert_eq!(other.json(), json!({"record": null, "drivers": []}));
+        f.call(Method::DELETE, &format!("/api/results/{id}"), true)
+            .await;
+        let reply = f.call(Method::GET, path, false).await;
+        assert_eq!(reply.json(), json!({"record": null, "drivers": []}));
+        let reply = f.call(Method::GET, "/api/records/ghosts", false).await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]
