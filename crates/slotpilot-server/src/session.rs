@@ -3899,7 +3899,7 @@ impl Session {
     }
 
     /// Begins `kind` at `now` with the chosen profiles; `restart` if it
-    /// replaces one of the same kind.
+    /// replaces one of the same kind. Refused, it leaves no run behind.
     fn begin(
         &mut self,
         kind: SessionKind,
@@ -3907,6 +3907,21 @@ impl Session {
         restart: bool,
     ) -> Result<Heat, SessionError> {
         self.run = Some(self.new_run(kind));
+        let heat = self.begin_heat(kind, now, restart);
+        if heat.is_err() {
+            self.run = None;
+            self.new_runs.clear();
+        }
+        heat
+    }
+
+    /// The heat `begin` starts, for the run it made.
+    fn begin_heat(
+        &mut self,
+        kind: SessionKind,
+        now: Timestamp,
+        restart: bool,
+    ) -> Result<Heat, SessionError> {
         let track = self.track.settings();
         Ok(match kind {
             SessionKind::Practice => {
@@ -6919,6 +6934,10 @@ mod tests {
             Err(SessionError::NoEntrants)
         );
         assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
+        // No run is left behind that a race evening or the log would take
+        // for one under way.
+        assert_eq!(setup.session.run_id(), None);
+        assert!(setup.session.take_journal_changes().is_empty());
     }
 
     #[test]
