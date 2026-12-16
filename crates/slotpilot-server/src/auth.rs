@@ -8,7 +8,7 @@
 //! token), and give the caller a role ([`Caller`]).
 
 use std::collections::HashMap;
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv6Addr};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -121,9 +121,11 @@ fn check_new_password(password: &str) -> Result<(), AuthError> {
 }
 
 /// Slows down guessing: after a few failed logins from one address, each
-/// further attempt has to wait, twice as long each time.
+/// further attempt has to wait, twice as long each time. An IPv6 client
+/// counts by its /64 network, which one machine can take all addresses of.
 #[derive(Default)]
 pub struct LoginThrottle {
+    /// By `throttle_key`; at most `MAX_CLIENTS`.
     attempts: HashMap<IpAddr, Attempts>,
 }
 
@@ -139,12 +141,38 @@ const FREE_ATTEMPTS: u32 = 3;
 const MAX_WAIT: Duration = Duration::from_secs(60);
 /// After this long without an attempt, an address starts afresh.
 const FORGET_AFTER: Duration = Duration::from_secs(15 * 60);
+/// How many clients the throttle keeps; beyond it the one longest quiet
+/// is forgotten first.
+const MAX_CLIENTS: usize = 4096;
+
+/// What the throttle counts a client by: an IPv4 address (also in IPv6
+/// form), or the /64 network of an IPv6 address.
+fn throttle_key(client: IpAddr) -> IpAddr {
+    match client {
+        IpAddr::V4(_) => client,
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => IpAddr::V4(v4),
+            None => IpAddr::V6(Ipv6Addr::from(u128::from(v6) & !u128::from(u64::MAX))),
+        },
+    }
+}
 
 impl LoginThrottle {
     /// Records an attempt from `client`, or says how long it has to wait.
     pub fn attempt(&mut self, client: IpAddr, now: Instant) -> Result<(), Duration> {
         self.attempts
             .retain(|_, a| now.saturating_duration_since(a.last) < FORGET_AFTER);
+        let client = throttle_key(client);
+        if self.attempts.len() >= MAX_CLIENTS && !self.attempts.contains_key(&client) {
+            let quietest = self
+                .attempts
+                .iter()
+                .min_by_key(|(_, attempts)| attempts.last)
+                .map(|(key, _)| *key);
+            if let Some(quietest) = quietest {
+                self.attempts.remove(&quietest);
+            }
+        }
         let attempts = self.attempts.entry(client).or_insert(Attempts {
             count: 0,
             last: now,
@@ -164,7 +192,7 @@ impl LoginThrottle {
 
     /// The attempt worked: `client` starts afresh.
     pub fn succeeded(&mut self, client: IpAddr) {
-        self.attempts.remove(&client);
+        self.attempts.remove(&throttle_key(client));
     }
 }
 
@@ -831,6 +859,63 @@ mod tests {
         }
         assert!(throttle.attempt(OTHER, start).is_err());
         assert_eq!(throttle.attempt(OTHER, start + FORGET_AFTER), Ok(()));
+    }
+
+    #[test]
+    fn the_throttle_counts_an_ipv6_network_as_one_client() {
+        let mut throttle = LoginThrottle::default();
+        let start = Instant::now();
+        let address = |last: u16| IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 1, 2, 0, 0, 0, last));
+        for last in 0..FREE_ATTEMPTS {
+            throttle.attempt(address(last as u16), start).unwrap();
+        }
+        assert!(throttle.attempt(address(99), start).is_err());
+        let other_network = IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 1, 3, 0, 0, 0, 1));
+        assert_eq!(throttle.attempt(other_network, start), Ok(()));
+        // An IPv4 address in IPv6 form is that IPv4 address.
+        for _ in 0..FREE_ATTEMPTS {
+            throttle.attempt(OTHER, start).unwrap();
+        }
+        let mapped = match OTHER {
+            IpAddr::V4(v4) => IpAddr::V6(v4.to_ipv6_mapped()),
+            IpAddr::V6(_) => unreachable!(),
+        };
+        assert!(throttle.attempt(mapped, start).is_err());
+        assert_eq!(throttle.attempt(CLIENT, start), Ok(()));
+    }
+
+    #[test]
+    fn the_throttle_keeps_a_bounded_number_of_clients() {
+        let mut throttle = LoginThrottle::default();
+        let start = Instant::now();
+        let client = |n: usize| {
+            IpAddr::V6(Ipv6Addr::new(
+                0x2001,
+                0xdb8,
+                (n >> 16) as u16,
+                n as u16,
+                0,
+                0,
+                0,
+                1,
+            ))
+        };
+        for _ in 0..FREE_ATTEMPTS {
+            throttle.attempt(client(0), start).unwrap();
+        }
+        for n in 1..MAX_CLIENTS + 10 {
+            let now = start + Duration::from_millis(n as u64);
+            throttle.attempt(client(n), now).unwrap();
+            assert!(throttle.attempts.len() <= MAX_CLIENTS);
+        }
+        // The oldest made room; the newest are still counted.
+        assert!(!throttle.attempts.contains_key(&throttle_key(client(0))));
+        let newest = client(MAX_CLIENTS + 9);
+        let later = start + Duration::from_secs(1);
+        for _ in 1..FREE_ATTEMPTS {
+            throttle.attempt(newest, later).unwrap();
+        }
+        assert!(throttle.attempt(newest, later).is_err());
     }
 
     #[test]
