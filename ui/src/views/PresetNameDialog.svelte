@@ -1,8 +1,9 @@
 <script lang="ts">
   // Asks the name of a preset before saving or renaming it, in the app's
-  // dialog look (`dialog.modal`, as ConfirmDialog.svelte). It stays open
-  // with the error if saving fails, and closes once saved.
+  // dialog (Modal.svelte). It stays open with the error if saving fails,
+  // and closes once saved.
   import type { Translate } from '../lib/i18n';
+  import Modal from '../Modal.svelte';
 
   let {
     t,
@@ -20,26 +21,21 @@
     onclose: () => void;
   } = $props();
 
-  const id = $props.id();
-  let dialog: HTMLDialogElement;
   let field: HTMLInputElement;
-  let name = $state('');
+  // The name it starts with, once; then as typed.
+  // svelte-ignore state_referenced_locally
+  let name = $state(initialName);
   let error = $state<string | null>(null);
   let saving = $state(false);
-  const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
-  $effect(() => {
-    name = initialName;
-    dialog.showModal();
+  /** The field, its name selected to type over. */
+  function focusField() {
     field.focus();
     field.select();
-  });
-
-  function close() {
-    dialog.close();
-    before?.focus();
-    onclose();
+    return field;
   }
+
+  const close = () => onclose();
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -51,19 +47,8 @@
   }
 </script>
 
-<!-- Keys stay in the dialog: Escape cancels it and is no pause shortcut. -->
-<dialog
-  bind:this={dialog}
-  class="modal"
-  aria-labelledby={`${id}-title`}
-  oncancel={(event) => {
-    event.preventDefault();
-    close();
-  }}
-  onkeydown={(event) => event.stopPropagation()}
->
+<Modal {title} {onclose} initialFocus={focusField}>
   <form class="form" onsubmit={submit}>
-    <h3 id={`${id}-title`}>{title}</h3>
     <label>
       <span>{t('view.preset_name')}</span>
       <input bind:this={field} bind:value={name} maxlength="60" required />
@@ -78,17 +63,13 @@
       </button>
     </div>
   </form>
-</dialog>
+</Modal>
 
 <style>
   form {
     display: flex;
     flex-direction: column;
     gap: 14px;
-  }
-
-  h3 {
-    margin: 0;
   }
 
   label {

@@ -4,6 +4,7 @@
   // phone held up to a screen across the room. Closed by a click anywhere,
   // Escape or its close button.
   import { qrUrl } from './lib/api';
+  import Modal from './Modal.svelte';
   import X from '@lucide/svelte/icons/x';
 
   let {
@@ -22,29 +23,13 @@
     onclose: () => void;
   } = $props();
 
-  let dialog: HTMLDialogElement;
   let close: HTMLButtonElement;
-
-  $effect(() => {
-    dialog.showModal();
-    close.focus();
-  });
 </script>
 
-<!-- Keys stay in the dialog: Escape closes it. Any click closes it, the
-     code included, so a click on the backdrop needs no handling of its own. -->
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<dialog
-  bind:this={dialog}
-  class="qr-dialog"
-  aria-label={name ?? alt}
-  oncancel={(event) => {
-    event.preventDefault();
-    onclose();
-  }}
-  onkeydown={(event) => event.stopPropagation()}
-  onclick={onclose}
->
+<!-- The app's dialog (Modal.svelte) in a look of its own. Any click closes
+     it, the code included, so a click on the backdrop needs no handling of
+     its own. -->
+<Modal kind="qr-dialog" label={name ?? alt} {onclose} initialFocus={() => close} onclick={onclose}>
   <button
     type="button"
     class="icon-only close"
@@ -63,10 +48,10 @@
     <p class="name">{name}</p>
   {/if}
   <p class="address">{link}</p>
-</dialog>
+</Modal>
 
 <style>
-  .qr-dialog {
+  :global(dialog.qr-dialog) {
     box-sizing: border-box;
     position: fixed;
     inset: 0;
@@ -83,7 +68,7 @@
     cursor: pointer;
   }
 
-  .qr-dialog[open] {
+  :global(dialog.qr-dialog[open]) {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -91,7 +76,7 @@
     gap: 12px;
   }
 
-  .qr-dialog::backdrop {
+  :global(dialog.qr-dialog::backdrop) {
     background: var(--backdrop);
   }
 

@@ -1086,8 +1086,9 @@ kbd {
   text-transform: uppercase;
 }
 
-/* A dialog over the page: a question (ConfirmDialog) or how something
-   goes (VoiceDownloadDialog). */
+/* A dialog over the page (Modal.svelte): a question (ConfirmDialog), a
+   name asked (PresetNameDialog), how something goes (VoiceDownloadDialog)
+   or the list of shortcuts. */
 dialog.modal {
   box-sizing: border-box;
   width: min(440px, calc(100vw - 32px));
@@ -1100,6 +1101,11 @@ dialog.modal {
 
 dialog.modal::backdrop {
   background: var(--backdrop);
+}
+
+dialog.modal h2 {
+  margin: 0 0 12px;
+  font-size: var(--text-xl);
 }
 
 dialog.modal p {

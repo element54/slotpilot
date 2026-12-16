@@ -1,7 +1,9 @@
 <script lang="ts">
   // The question before something that cannot be undone, in the app's
   // look instead of the browser's own dialog. Opened by `confirmDialog`
-  // in lib/confirm.ts.
+  // in lib/confirm.ts, on the app's dialog (Modal.svelte).
+  import Modal from './Modal.svelte';
+
   let {
     text,
     confirmLabel,
@@ -18,28 +20,17 @@
     onanswer: (yes: boolean) => void;
   } = $props();
 
-  let dialog: HTMLDialogElement;
+  const id = $props.id();
   let cancel: HTMLButtonElement;
   let confirm: HTMLButtonElement;
-
-  $effect(() => {
-    dialog.showModal();
-    (danger ? cancel : confirm).focus();
-  });
 </script>
 
-<!-- Keys stay in the dialog: Escape cancels it and is no pause shortcut. -->
-<dialog
-  bind:this={dialog}
-  class="modal"
-  aria-describedby="confirm-text"
-  oncancel={(event) => {
-    event.preventDefault();
-    onanswer(false);
-  }}
-  onkeydown={(event) => event.stopPropagation()}
+<Modal
+  describedby={`${id}-text`}
+  onclose={() => onanswer(false)}
+  initialFocus={() => (danger ? cancel : confirm)}
 >
-  <p id="confirm-text">{text}</p>
+  <p id={`${id}-text`}>{text}</p>
   <div class="buttons">
     <button type="button" bind:this={cancel} onclick={() => onanswer(false)}>{cancelLabel}</button>
     <button
@@ -52,4 +43,4 @@
       {confirmLabel}
     </button>
   </div>
-</dialog>
+</Modal>

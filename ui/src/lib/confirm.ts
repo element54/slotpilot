@@ -14,13 +14,12 @@ interface ConfirmOptions {
 }
 
 /** Asks `text` in a dialog of the app; true if confirmed. The focus goes
- * back where it was. */
+ * back where it was (Modal.svelte). */
 export function confirmDialog(
   t: (key: MessageKey, params?: Params) => string,
   text: string,
   options: ConfirmOptions = {},
 ): Promise<boolean> {
-  const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   return new Promise((resolve) => {
     const dialog = mount(ConfirmDialog, {
       target: document.body,
@@ -31,7 +30,6 @@ export function confirmDialog(
         danger: options.danger ?? false,
         onanswer: (yes: boolean) => {
           void unmount(dialog);
-          before?.focus();
           resolve(yes);
         },
       },

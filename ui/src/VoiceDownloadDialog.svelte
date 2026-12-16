@@ -5,6 +5,7 @@
   import type { VoiceDownload } from './lib/api';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { downloadPercent, downloadStep, formatSize } from './lib/speechSettings';
+  import Modal from './Modal.svelte';
 
   interface Props {
     t: (key: MessageKey, params?: Params) => string;
@@ -22,24 +23,9 @@
 
   const step = $derived(downloadStep(voice, download));
   const going = $derived(error === null && (step === 'starting' || step === 'running'));
-
-  let dialog: HTMLDialogElement;
-
-  $effect(() => dialog.showModal());
 </script>
 
-<!-- Keys stay in the dialog: Escape closes it and is no pause shortcut. -->
-<dialog
-  bind:this={dialog}
-  class="modal"
-  aria-labelledby="voice-download-title"
-  oncancel={(event) => {
-    event.preventDefault();
-    onclose();
-  }}
-  onkeydown={(event) => event.stopPropagation()}
->
-  <h2 id="voice-download-title">{t('voice_install.dialog_title')}</h2>
+<Modal title={t('voice_install.dialog_title')} {onclose}>
   <p class="mono">{voice}</p>
   {#if error !== null}
     <p class="error" role="alert">{error}</p>
@@ -51,7 +37,10 @@
       {#if download.detail}<small class="muted">({download.detail})</small>{/if}
     </p>
   {:else if step === 'running' && download !== null}
-    <progress max="100" value={downloadPercent(download)} aria-labelledby="voice-download-title"
+    <progress
+      max="100"
+      value={downloadPercent(download)}
+      aria-label={t('voice_install.dialog_title')}
     ></progress>
     <p class="amount">
       <span>{downloadPercent(download)} %</span>
@@ -60,7 +49,7 @@
       </span>
     </p>
   {:else}
-    <progress aria-labelledby="voice-download-title"></progress>
+    <progress aria-label={t('voice_install.dialog_title')}></progress>
     <p class="muted" role="status">{t('voice_install.starting')}</p>
   {/if}
   {#if going}
@@ -71,13 +60,9 @@
       {t(going ? 'voice_install.to_background' : 'action.close')}
     </button>
   </div>
-</dialog>
+</Modal>
 
 <style>
-  h2 {
-    margin: 0 0 8px;
-  }
-
   progress {
     width: 100%;
   }

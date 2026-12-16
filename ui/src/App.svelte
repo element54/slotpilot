@@ -14,6 +14,7 @@
   import AccountPage from './AccountPage.svelte';
   import AnalysisPage from './AnalysisPage.svelte';
   import AuthForm from './AuthForm.svelte';
+  import Modal from './Modal.svelte';
   import FuelBar from './FuelBar.svelte';
   import TireBar from './TireBar.svelte';
   import WeatherBanner from './WeatherBanner.svelte';
@@ -448,11 +449,11 @@
   const send = (message: ClientMessage) => connection.send(message);
 
   /** The list of keyboard shortcuts, opened with `?`. */
-  let help = $state<HTMLDialogElement>();
+  let helpOpen = $state(false);
 
   function onkeydown(event: KeyboardEvent) {
     if (!snapshot || page !== 'race' || event.ctrlKey || event.metaKey) return;
-    if (help?.open || usesKey(event.target as HTMLElement | null, event.key)) return;
+    if (helpOpen || usesKey(event.target as HTMLElement | null, event.key)) return;
     if (event.altKey) {
       const points = snapshot.track.lanes.map((lane) => lane.refuel);
       const refuel = canSimulate ? simKeys.refuelDown(event.code, points) : null;
@@ -486,7 +487,7 @@
     const shortcut = shortcutFor(event.key, offered);
     if (shortcut === null) return;
     event.preventDefault();
-    if (shortcut === 'help') help?.showModal();
+    if (shortcut === 'help') helpOpen = true;
     else void giveCommand(shortcut, kind, send, t);
   }
 </script>
@@ -594,7 +595,7 @@
             class="shortcuts-button"
             title={t('shortcuts.title')}
             aria-label={t('shortcuts.title')}
-            onclick={() => help?.showModal()}
+            onclick={() => (helpOpen = true)}
           >
             ?
           </button>
@@ -1086,10 +1087,9 @@
           </tbody>
         </table>
 
-        {#if can(role, 'control_race')}
-          <dialog class="shortcuts" bind:this={help} aria-labelledby="shortcuts-title">
-            <h2 id="shortcuts-title">{t('shortcuts.title')}</h2>
-            <dl>
+        {#if can(role, 'control_race') && helpOpen}
+          <Modal title={t('shortcuts.title')} onclose={() => (helpOpen = false)}>
+            <dl class="shortcuts">
               <dt><kbd>{t('key.enter')}</kbd></dt>
               <dd>{t('shortcuts.start')}</dd>
               <dt><kbd>{t('key.space')}</kbd></dt>
@@ -1114,10 +1114,12 @@
               <dd>{t('shortcuts.help')}</dd>
             </dl>
             <p class="hint">{t('shortcuts.none_for')}</p>
-            <form method="dialog">
-              <button class="primary"><X />{t('action.close')}</button>
-            </form>
-          </dialog>
+            <div class="buttons">
+              <button type="button" class="primary" onclick={() => (helpOpen = false)}>
+                <X />{t('action.close')}
+              </button>
+            </div>
+          </Modal>
         {/if}
 
         {#if status && can(role, 'give_penalties') && snapshot.state !== 'setup' && !countingDown && snapshot.standings.length > 0}
@@ -1509,23 +1511,7 @@
   }
 
   .shortcuts {
-    max-width: 480px;
-    background: var(--surface);
-    color: var(--fg);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 24px;
-  }
-
-  .shortcuts::backdrop {
-    background: var(--backdrop);
-  }
-
-  .shortcuts h2 {
-    margin-top: 0;
-  }
-
-  .shortcuts dl {
+    margin: 0 0 16px;
     display: grid;
     grid-template-columns: auto 1fr;
     gap: 10px 16px;
@@ -1538,12 +1524,6 @@
 
   .shortcuts dd {
     margin: 0;
-  }
-
-  .shortcuts form {
-    display: flex;
-    justify-content: end;
-    margin-top: 16px;
   }
 
   .recovery {
