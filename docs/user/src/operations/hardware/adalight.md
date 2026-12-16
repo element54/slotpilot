@@ -1,3 +1,61 @@
 # Adalight start lights
 
-This page is not written yet.
+An LED strip or an LED matrix can show the start lights at the track: five reds, green, and yellow during a pause, in step with the start lights on screen. This page shows which LED controllers work, how you set the light up, and how you test it.
+
+The start lights themselves (when they are used, whether the track power is on during the countdown, false starts) are set in the race profile: see [Race profiles](../../race-control/race-profiles.md).
+
+## Which controllers work
+
+SlotPilot drives the LEDs over a serial port with the open Adalight protocol. That works with:
+
+- a controller running **WLED**, connected by its USB cable;
+- a box with an Adalight sketch, as sold with light strips for screens.
+
+The LED start light only shows the lights. It has no inputs, no track power and no clock of its own, so it can never be the main device; your track needs another device for the lap sensors. See [Several devices per track profile](several-devices.md).
+
+## Setting it up
+
+1. On the track profile's **Devices** tab, add a device of the kind **LED start light (Adalight, WLED)** (see [Choosing a device in a track profile](../hardware.md#choosing-a-device-in-a-track-profile)). Its **On failure** is proposed as **Only warn**: if the light fails, the start lights on screen go on.
+2. In the device's settings, fill in:
+   - **Port**: the serial port of the LED controller. On Linux, prefer the name under `/dev/serial/by-id` (see [Serial ports](../hardware.md#serial-ports)); the service needs the `dialout` group (see [Access to the controller on Linux](../hardware.md#access-to-the-controller-on-linux)).
+   - **Speed (baud)**: the speed the LED controller listens at, 115200 by default. WLED listens at 115200 unless its settings say otherwise.
+   - **Switch WLED to this speed**: tick it for a WLED controller to run it faster. SlotPilot connects at 115200 baud and moves WLED to the speed chosen, also each time it connects again. WLED does not know 250000 and 2000000 baud.
+
+   The page shows how long one picture takes to send at that speed; the light comes that much later than on screen.
+3. Go to the **Start lights** tab. The LED start light is listed there as a start light of its own; set its LEDs and lamps as below.
+4. Click **Save**.
+
+## LED order
+
+In the **Start lights** tab, choose the **Shape**:
+
+- **Strip**: enter the number of **LEDs**.
+- **Matrix**: enter **Rows** and **Columns**, the corner of the **First LED** (**top left**, **top right**, **bottom left**, **bottom right**), and tick **Zigzag: every other row is wired the other way** if the rows are wired back and forth.
+
+The LEDs are wired row by row from the first LED on, all seen from the front. If yours are wired column by column, enter the matrix turned by 90°. SlotPilot follows the wiring; the editor always shows the LEDs as seen from the front, numbered row by row from the top left.
+
+A light has 1 to 1024 LEDs. A new one is a strip of 50 LEDs.
+
+**Brightness (%)** is 1 to 100, 50 by default. Many LEDs at full brightness need more current than a USB port gives.
+
+## Lamps
+
+A start light has the lamps **Red 1** to **Red 5**, **Green** and **Yellow**. Each lamp lights the LEDs you give it:
+
+1. Choose a lamp under **Lamp to give LEDs to**.
+2. Click or drag over the LEDs it should light. Starting on one of its LEDs takes them away again.
+
+An LED may belong to several lamps; the dots show their colours. **Distribute again** spreads the lamps over the LEDs anew. With fewer than five reds, the last stays on until the start. Untick **Yellow flashes (otherwise steady)** for a steady yellow during a pause.
+
+<!-- screenshot: track profile editor, Start lights tab with an LED matrix and the red lamps given their LEDs -->
+
+## Testing a lamp
+
+1. Choose the track profile in setup and wait until the LED start light is connected.
+2. Open **Admin** → **Tools** → **Test track profile**.
+3. In the section of the LED start light, click a lamp's button (**Red 1** … **Red 5**, **Green**, **Yellow**). It lights that lamp alone, so you see which LEDs it has.
+4. Click **All off** when you are done.
+
+This works only in setup and with the device connected; the race takes the light over at the start. **Test connector** does not take an LED start light.
+
+When SlotPilot closes the connection on purpose, the LEDs go dark.

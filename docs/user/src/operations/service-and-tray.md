@@ -1,23 +1,142 @@
 # Service and tray
 
+This page explains how SlotPilot runs: the service that does the work, the program in the tray that starts it on a desktop, the **Service** page in the browser, and how to start, stop and restart the service.
+
+SlotPilot consists of two programs:
+
+- **The service** (`slotpilot-server`) counts the laps, talks to the track's devices and serves every page in the browser. It must run whenever you race.
+- **The tray** (`slotpilot-tray`) starts the service on a desktop, shows how it runs and ends it again. When you start **SlotPilot** from the menu, you start the tray.
+
+On a computer without a desktop, the service runs alone as a [system service](installation/linux.md#as-a-system-service-without-a-desktop), or you start it [in a console](#running-the-service-in-a-console).
+
 ## In the desktop's tray
 
-`slotpilot-tray` runs SlotPilot from the tray (the menu bar on macOS), without a console. It starts `slotpilot-server`, which it looks for in its own folder and then in `PATH`, and ends it when it ends itself, also after a crash or when you log out.
+The tray is SlotPilot's icon in the desktop's notification area (the menu bar on macOS). It runs the service without a console. It starts the service and ends it when it ends itself, also when you log out.
 
-Its menu shows whether the service runs, opens race control, names the address for phones as the service says it (see [the address for displays](network.md); a click opens the view chooser there, which shows links and QR codes), opens the folders of the log files and the data, switches the [logs](logs.md#logs-in-the-tray) and the start at login on and off, restarts the service and quits. During a run, restarting and quitting ask first. When an administrator stops the service on its page, the tray stays and offers to start it again. After a crash it starts the service again once, not a second time within ten minutes. A service that already runs at the address and was not started by the tray is left alone: the tray opens it in the browser but does not restart or end it.
+<!-- screenshot: tray menu with the service running, on Linux -->
 
-The tray hands its environment to the service, so `SLOTPILOT_ADDR` and `SLOTPILOT_DATA_DIR` work as without it. The log files of both are in `logs` in the data folder. Starting the tray a second time opens race control; `slotpilot-tray --quit` ends the one that runs and waits for it (exit code 1 if it goes on, e.g. because of a run).
+Its menu has these entries:
 
-On Linux the desktop must show tray icons (StatusNotifierItem), as KDE Plasma does; GNOME needs the extension "AppIndicator and KStatusNotifierItem Support". Without it the service runs all the same, and a notification says so; starting SlotPilot again opens race control. On Windows and macOS the tray has been tested by automatic tests only so far.
+| Entry | What it does |
+|---|---|
+| The first line | Says how the service is, e.g. "The service is running" or "The service is running – a run is under way". |
+| **Open race control** | Opens the start page in the browser. |
+| **Address for phones: …** | The address phones and displays reach SlotPilot at. A click opens the page that sets up a display at that address, with links and QR codes. See [Network and display address](network.md). |
+| **Open log folder** | Opens the folder of the log files. |
+| **Open data folder** | Opens the [data folder](installation.md#where-the-data-is). |
+| **Server log**, **Connector log** | Switch the log files on and off. See [Logs](logs.md#logs-in-the-tray). |
+| **Start at login** | Starts SlotPilot whenever you log in. See [Start at login](#start-at-login). |
+| **Restart** | Restarts the service. When it is down, the entry is **Start the service**. |
+| **Quit** | Ends the service and the tray. |
+
+While a run is under way or the start lights count down, **Restart** and **Quit** ask first: the run is interrupted and offered for recovery after the next start.
+
+What else the tray does:
+
+- **After a crash** it starts the service again once and says so. If the service crashed in the ten minutes before, it leaves it stopped.
+- **When an administrator stops the service** on the [Service page](#the-service-page), the tray stays and offers **Start the service**.
+- **A service that already runs** at the address and was not started by the tray (e.g. the system service) is left alone. The first line says "The service is running, started outside this menu"; the tray opens it in the browser but does not restart or end it.
+- **Starting SlotPilot a second time** opens race control in the browser instead of a second tray.
+- **Settings in the environment**, such as `SLOTPILOT_ADDR` and `SLOTPILOT_DATA_DIR`, are handed on to the service, so they work as without the tray.
+
+`slotpilot-tray --quit` ends the tray that runs, with its service, and waits until it has ended. It ends with exit code 1 if SlotPilot goes on, e.g. because you declined to end a run.
+
+> **Note:** So far the tray has been tried on KDE Plasma; on Windows and macOS it has been tested by automatic tests only.
+
+### Desktops without tray icons
+
+On Linux the desktop must show tray icons (StatusNotifierItem), as KDE Plasma does. GNOME needs the extension "AppIndicator and KStatusNotifierItem Support". Without it, the service runs all the same and a notification says so. Race control then works in the browser: starting SlotPilot again opens it, and an administrator can stop the service on the **Service** page.
+
+## Start at login
+
+**Start at login** in the tray's menu starts SlotPilot whenever you log in. It is off at first; on Windows the installer offers to switch it on.
+
+At login the tray starts the service as usual, and the service opens the browser as the [browser setting](#opening-a-browser-after-the-start) says. If SlotPilot already runs, nothing happens.
+
+- **AppImage**: put the file where it can stay before you switch this on.
+- **macOS**: this works only for the app in **Applications**.
+- **Archives**: the entry starts the program in the folder you unpacked.
 
 ## Opening a browser after the start
 
-Administrators choose under Admin → Settings → Browser settings what the service opens once it has started: nothing, the start page (the default, also for an installation that never saved this setting), or a saved view. It opens in the default browser of the machine the service runs on (`xdg-open` on Linux, `open` on macOS, the URL handler on Windows); on a machine without a display this fails and is only logged. A saved view that was deleted since opens the start page instead. Start the service with `--no-browser` to open nothing whatever the setting says, e.g. while developing; the system service (`slotpilot.service`) does so. The tray starts the service without it and opens nothing itself when it starts, also at login: the setting decides.
+Once the service has started, it can open race control in a browser on the computer it runs on. Administrators choose what it opens:
+
+1. Open **Admin** → **Settings** → **Browser settings**.
+2. Under **Open on this machine after the service starts**, choose:
+   - **Nothing**,
+   - **Start page** (the default), or
+   - **Saved view**, and then the **View**. Views are saved under **Set up a display**.
+3. Click **Save**.
+
+<!-- screenshot: Browser settings page -->
+
+It opens in the default browser of the computer the service runs on. On a computer without a display this fails and is only logged. A saved view that was deleted since opens the start page instead.
+
+The tray itself opens nothing when it starts, also at login: the setting decides. Started with the option `--no-browser`, the service opens nothing whatever the setting says; the system service starts it that way.
+
+## The Service page
+
+Administrators see how the service runs, read its log and restart or stop it on **Admin** → **Tools** → **Service**.
+
+<!-- screenshot: Service page with status, the restart and stop buttons and the log -->
+
+- **Status**: the **Version**, when it **Started**, how long it is **Running for**, the address it **Listens on**, the **Data folder**, the folder of the **Log files** if it writes any, the **System** and the **Memory** it uses. A line says when a run is under way.
+- **Restart and stop**: the buttons **Restart** and **Stop**. Each asks first, and warns more strongly while a run is under way.
+- **Log**: the last lines of the console log, see [Log on the Service page](logs.md#log-on-the-service-page).
+
+After **Restart**, the page waits until the service is back and says "The service is running again." After **Stop**, it says that the service has stopped.
+
+> **Warning:** A stopped service can only be started again on its computer, not from the browser: from the tray's menu, with `sudo systemctl start slotpilot` for the system service, or in the console.
 
 ## Stopping and restarting the service
 
-Ctrl-C, `SIGTERM` or `SIGHUP` (the terminal it runs in closed) stops the service gracefully: it takes no new connections, lets answers under way go out and closes the track controllers, so an OSRP device gets `BYE`, switches its outputs off and is free at once. Administrators also stop and restart it on the service page in the browser (admin section, tools), which shows how it runs (version, start time, uptime, address, data and log folders, system, memory use) and the last lines of its console log, live and as a download. A stopped service can only be started again on its computer. A run under way is interrupted by either and offered for recovery at the next start.
+You stop the service with **Quit** in the tray, with **Stop** on the **Service** page, with Ctrl-C in its console, or with `sudo systemctl stop slotpilot` for the system service. Each way stops it gracefully: it takes no new connections, lets answers under way go out and closes the track's devices, so an OSRP device switches its outputs off and is free at once.
 
-While a run is under way (from the start lights until race control is back in setup, a pause included) the service keeps the computer it runs on from going to sleep: on Linux with a logind inhibitor lock (`systemd-inhibit --list` shows it), on Windows by telling the system it is in use, on macOS with a power assertion. The display is not kept on by it; race views in a browser keep their own screen awake. Where the system does not allow it, the run goes on and the log says so once.
+A run under way is interrupted by a stop or a restart and offered for recovery at the next start.
 
-A restart is left to a supervisor if there is one: with the environment variable `SLOTPILOT_SUPERVISED=1` (`slotpilot-tray` and the packages' systemd unit do; set it for a unit or similar of your own that restarts the service), the service ends with exit code **75** and the supervisor starts it again; restart it on that code, e.g. with `Restart=on-failure` and `RestartForceExitStatus=75` in a systemd unit. Without the variable the service starts itself again with the same arguments: on Linux and macOS it replaces itself in the same process (so it also works under systemd without the variable), on Windows it starts a new copy and ends. A stop always ends with exit code 0. On starting, the service waits up to 5 seconds for its address while another program still holds it.
+How a restart works depends on how the service runs:
+
+- **In the tray** and **as the system service**, the tray or systemd starts it again.
+- **In a console**, it starts itself again with the same options.
+
+When the address is still taken while the service starts, e.g. right after a restart, it waits up to 5 seconds for it.
+
+### Your own system unit
+
+If you run the service under a systemd unit or another supervisor of your own, set the environment variable `SLOTPILOT_SUPERVISED=1`. The service then ends with exit code **75** for a restart and leaves the start to the supervisor; restart it on that code, e.g. with `Restart=on-failure` and `RestartForceExitStatus=75` in a systemd unit. A stop always ends with exit code 0. The unit the packages bring, `slotpilot.service`, does all of this already.
+
+## Keeping the computer awake
+
+While a run is under way (from the start lights until race control is back in setup, a pause included), the service keeps the computer it runs on from going to sleep. The display is not kept on by it; race views in a browser keep their own screen awake. Where the system does not allow it, the run goes on and the log says so once.
+
+On Linux, `systemd-inhibit --list` shows the lock while a run is under way.
+
+## Running the service in a console
+
+You can start the service without the tray, e.g. on a server or to try something:
+
+```sh
+slotpilot-server            # start the service
+slotpilot-server -v         # start it and log more
+slotpilot-server help       # list the options
+```
+
+It prints the address it listens on; open it in a browser. Ctrl-C stops it.
+
+| Option | What it does |
+|---|---|
+| `-v`, `-vv`, `-vvv` | Logs more on the console. See [Logs](logs.md). |
+| `--log-dir <folder>` | Also writes the log into a file per day in that folder. See [Log files](logs.md#log-files). |
+| `--log-level <level>` | What the log files get. See [Log files](logs.md#log-files). |
+| `--controller-log <folder>` | Writes everything said with the track's devices to a new file in that folder. See [Controller log](logs.md#controller-log). |
+| `--no-browser` | Opens no browser after the start, whatever the [browser settings](#opening-a-browser-after-the-start) say. |
+
+| Environment variable | What it does | Default |
+|---|---|---|
+| `SLOTPILOT_ADDR` | The address and port to listen on. See [Network and display address](network.md#where-the-service-listens). | `0.0.0.0:8080` |
+| `SLOTPILOT_DATA_DIR` | The [data folder](installation.md#where-the-data-is). | per system |
+| `SLOTPILOT_PIPER` | The Piper program for spoken announcements. | `piper` on the path |
+| `SLOTPILOT_ESPEAK` | The eSpeak NG program, used without Piper. | `espeak-ng` on the path |
+| `SLOTPILOT_SUPERVISED` | `1`: a supervisor restarts the service, see [your own system unit](#your-own-system-unit). | not set |
+
+`slotpilot-server reset-password <user>` gives a user a new password; see [Forgotten password](users-and-tokens.md#forgotten-password).

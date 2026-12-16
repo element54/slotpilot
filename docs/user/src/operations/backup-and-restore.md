@@ -1,5 +1,99 @@
 # Backup and restore
 
+This page helps you keep a copy of everything SlotPilot holds, have the service back up by itself, and bring a backup back, also on another computer.
+
+Everything is on **Admin** → **Tools** → **Backup**, for administrators. It has three tabs: **Automatic backups**, **Back up** and **Restore**.
+
+## What a backup holds
+
+A backup is one ZIP file with everything in the [data folder](installation.md#where-the-data-is) that belongs to your track:
+
+- the database: users, drivers, cars, teams, results, race series and race evenings, settings, view presets, API tokens and the allowed web addresses;
+- the track profiles with their logos, and the race profiles;
+- the driver photos, car images and the slide show's own images;
+- the winner melodies of drivers and teams;
+- the speech voices (automatic backups only if you choose so, see below).
+
+It does not hold the log files, the tray's own settings (which logs it writes), files the speech output prepared ahead (made anew when needed) or the backups themselves.
+
+## Backing up by hand
+
+1. Open **Admin** → **Tools** → **Backup** and the **Back up** tab.
+2. Click **Download backup**.
+
+The browser saves the file, named after when it was made, e.g. `slotpilot-backup-20261206T183000Z.zip` (the time in UTC). Keep it somewhere other than the computer the service runs on.
+
 ## Automatic backups
 
-The service also backs up by itself, every day at 3:00 unless set otherwise on the backup page: into `backups` in the data folder, or into a folder of your choice such as a USB stick or a network drive the system has mounted (`/mnt/nas`, `E:\Backup`, `\\nas\backup`; SlotPilot does not connect to network drives itself). It never backs up during a run, catches up on a backup missed while the computer was off at the next start, keeps the newest 10 of its own backups (`slotpilot-auto-<time>.zip`) and deletes nothing else. Race control shows a notice when the last automatic backup failed, e.g. because the USB stick was not plugged in, or is more than 7 days old. The system service on Linux may only write to its data folder; for another folder, allow it with `sudo systemctl edit slotpilot` and the lines `[Service]` and `ReadWritePaths=/mnt/nas`.
+The service also backs up by itself into a folder. By default it does so every day at 03:00 and after each race that ended, into the folder `backups` in the data folder.
+
+<!-- screenshot: Admin → Tools → Backup, tab Automatic backups, with the status lines and the settings -->
+
+The **Automatic backups** tab shows where the backups go, when the last one was written ("Last backup: …") and, if one failed, when and why ("Last failure: …"). **Back up now** writes one at once, outside a run.
+
+Under **Settings** on that tab:
+
+| Setting | What it does | Default |
+|---|---|---|
+| **When** | **Daily** or **Weekly** (then also the **Day**) at a **Time** (local time, HH:MM), or **Not by the clock**. | **Daily** at 03:00 |
+| **Also after each race that ended** | Backs up after every race, and after the overall result of a race in heats. | on |
+| **With the speech voices (may be large)** | Puts the installed voices into the backup. | off |
+| **Folder** | Where the backups go. Empty: `backups` in the data folder. Otherwise a full path, e.g. a USB stick or a network drive the system has mounted: `/mnt/nas`, `E:\Backup` or `\\nas\backup`. SlotPilot does not connect to network drives itself. | empty |
+| **Automatic backups to keep** | How many of its own backups the service keeps, 1 to 1000. | 10 |
+
+Click **Save** to keep them.
+
+How automatic backups behave:
+
+- **Never during a run**: a backup that falls due during a run, a pause or the start lights' countdown waits until the run is over.
+- **Catching up**: a backup missed while the computer was off follows at the next start.
+- **Names and cleaning up**: the files are named `slotpilot-auto-<time>.zip` (the time in UTC). Beyond the number to keep, the service deletes its oldest automatic backups, and nothing else in the folder.
+- **After a failure**: it tries again 15 minutes later at the earliest.
+
+Race control shows a notice when the last automatic backup failed ("The last automatic backup failed."), for example because the USB stick was not plugged in, or when the last backup is more than 7 days old while a schedule is set ("The last backup is more than 7 days old."). Administrators find a link to the backup page in it.
+
+> **Note:** The system service on Linux may write only to its data folder. To back up into another folder, allow it with `sudo systemctl edit slotpilot` and these lines, then restart the service:
+>
+> ```ini
+> [Service]
+> ReadWritePaths=/mnt/nas
+> ```
+
+## Restoring a backup
+
+A restore replaces everything – database, profiles, photos and voices – with the contents of the backup. It is possible only in setup: no run under way, no start lights counting down and no interrupted run offered.
+
+<!-- screenshot: Admin → Tools → Backup, tab Restore, with a file chosen and the list of the service's own backups -->
+
+To restore a file you have:
+
+1. Open **Admin** → **Tools** → **Backup** and the **Restore** tab.
+2. Click **Choose backup file (ZIP) …** and pick the file.
+3. Tick **I understand that everything here will be replaced.**
+4. Click **Restore** and confirm.
+
+To restore one of the service's own backups, find it in the list **Backups** on the same tab and click **Restore** in its row. The list shows the automatic backups (kind **Automatic**) and the copies made before earlier restores (kind **Before a restore**). **Download** saves a copy of one.
+
+What happens:
+
+- The service checks the whole backup before it changes anything. A file that is no SlotPilot backup, is damaged or holds no usable track and race profile is refused, and so is a backup made by a newer SlotPilot. Backups of older versions are taken over. A backup may be up to 2 GiB.
+- Before replacing anything, the service saves the current state as `backups/before-restore-<time>.zip` in the data folder. These copies are never deleted by the service; delete old ones yourself.
+- Afterwards the page says which backup was restored and where the previous state is kept.
+- Users and logins come from the backup. If your login is not part of it, the page asks you to log in again (**Log in**).
+- A backup without voices keeps the voices that are installed.
+
+> **Note:** API tokens come from the backup too. Check the token list afterwards, see [Revoking and expiry](users-and-tokens.md#revoking-and-expiry).
+
+### Moving to another computer
+
+To move SlotPilot to another computer, or from the desktop to the system service, use a backup instead of copying the data folder:
+
+1. On the old computer, click **Download backup** (see [Backing up by hand](#backing-up-by-hand)).
+2. Install SlotPilot on the new computer and create the [first administrator](users-and-tokens.md#the-first-administrator) there.
+3. Restore the backup on the new computer (see [Restoring a backup](#restoring-a-backup)) and log in with a user from the backup.
+
+## An interrupted restore
+
+If the computer crashes or loses power in the middle of a restore, the service finishes that restore at its next start, before it opens anything else. Its log then says "completed the restore of a backup that was cut off". If it cannot finish it, the service does not start and says why. The state from before the restore is still in the `backups` folder as `before-restore-<time>.zip`.
+
+Leftovers of backups and restores that were cut off are cleaned up at the start as well.
