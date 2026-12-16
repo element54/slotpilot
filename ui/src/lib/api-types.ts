@@ -5545,6 +5545,24 @@ export interface components {
               off_s: number;
             };
       };
+      /** @description Optional: fuel and tire wear by driving style, in races and practice (not mini races). A lap uses the normal amount (fuel.consumption_per_lap, tires.wear_per_lap) times a factor from its pace against the reference: fast_factor at the reference's time or faster, slow_factor from slow_percent slower on, linear in between. The first lap without a reference, laps with a pit stop (a stand of pit_stops.min_stand_s) or a pause and laps that do not count use the normal amount and set no reference. Missing or null, or neither fuel nor tires: every lap uses the same. */
+      driving_style?: null | {
+        /** @description The factor at the reference's time or faster. Default: 1.5. */
+        fast_factor?: number;
+        /** @description Whether the fuel a lap uses follows the driving style. Default: true. */
+        fuel?: boolean;
+        /**
+         * @description What a lap is measured against: own_best, the driver's own best lap in the run (the heat); fastest_of_all, the fastest lap of all drivers in it. Default: own_best.
+         * @enum {unknown}
+         */
+        reference?: 'own_best' | 'fastest_of_all';
+        /** @description The factor from slow_percent slower than the reference on. Default: 0.7. */
+        slow_factor?: number;
+        /** @description How much slower than the reference, in percent of it, a lap gets slow_factor. Default: 20. */
+        slow_percent?: number;
+        /** @description Whether the wear of the tires follows the driving style. Default: true. */
+        tires?: boolean;
+      };
       /**
        * @description each_driver: every driver finishes on reaching the goal themselves. after_leader: the leader finishes on reaching the goal; from then on, every other driver finishes at their next pass.
        * @enum {unknown}

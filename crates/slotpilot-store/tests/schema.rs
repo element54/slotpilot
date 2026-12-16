@@ -944,6 +944,40 @@ fn schema_and_parser_agree_on_tires_and_rain() {
 }
 
 #[test]
+fn schema_and_parser_agree_on_driving_style() {
+    let kind = race();
+    let base = race_sample();
+    let style = |value: Value| set(&base, "driving_style", value);
+    for valid in [
+        style(Value::Null),
+        style(json!({})),
+        style(json!({
+            "fuel": false,
+            "tires": false,
+            "reference": "fastest_of_all",
+            "fast_factor": 10,
+            "slow_factor": 0.1,
+            "slow_percent": 100,
+        })),
+        style(json!({"reference": "own_best"})),
+    ] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [
+        style(json!({"fuel": "yes"})),
+        style(json!({"reference": "leader"})),
+        style(json!({"fast_factor": 0})),
+        style(json!({"fast_factor": 11})),
+        style(json!({"slow_factor": -1})),
+        style(json!({"slow_percent": 0})),
+        style(json!({"slow_percent": 101})),
+        style(json!({"pace": 1})),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}
+
+#[test]
 fn schema_and_parser_agree_on_start_lights() {
     let kind = race();
     let base = race_sample();

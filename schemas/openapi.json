@@ -7022,6 +7022,53 @@
               }
             ]
           },
+          "driving_style": {
+            "description": "Optional: fuel and tire wear by driving style, in races and practice (not mini races). A lap uses the normal amount (fuel.consumption_per_lap, tires.wear_per_lap) times a factor from its pace against the reference: fast_factor at the reference's time or faster, slow_factor from slow_percent slower on, linear in between. The first lap without a reference, laps with a pit stop (a stand of pit_stops.min_stand_s) or a pause and laps that do not count use the normal amount and set no reference. Missing or null, or neither fuel nor tires: every lap uses the same.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "fast_factor": {
+                    "description": "The factor at the reference's time or faster. Default: 1.5.",
+                    "exclusiveMinimum": 0,
+                    "maximum": 10,
+                    "type": "number"
+                  },
+                  "fuel": {
+                    "description": "Whether the fuel a lap uses follows the driving style. Default: true.",
+                    "type": "boolean"
+                  },
+                  "reference": {
+                    "description": "What a lap is measured against: own_best, the driver's own best lap in the run (the heat); fastest_of_all, the fastest lap of all drivers in it. Default: own_best.",
+                    "enum": [
+                      "own_best",
+                      "fastest_of_all"
+                    ]
+                  },
+                  "slow_factor": {
+                    "description": "The factor from slow_percent slower than the reference on. Default: 0.7.",
+                    "exclusiveMinimum": 0,
+                    "maximum": 10,
+                    "type": "number"
+                  },
+                  "slow_percent": {
+                    "description": "How much slower than the reference, in percent of it, a lap gets slow_factor. Default: 20.",
+                    "exclusiveMinimum": 0,
+                    "maximum": 100,
+                    "type": "number"
+                  },
+                  "tires": {
+                    "description": "Whether the wear of the tires follows the driving style. Default: true.",
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
           "finish": {
             "description": "each_driver: every driver finishes on reaching the goal themselves. after_leader: the leader finishes on reaching the goal; from then on, every other driver finishes at their next pass.",
             "enum": [
