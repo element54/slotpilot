@@ -49,6 +49,7 @@
   import BrowserSettingsPage from './BrowserSettingsPage.svelte';
   import NetworkSettingsPage from './NetworkSettingsPage.svelte';
   import ResultSettingsPage from './ResultSettingsPage.svelte';
+  import SlideshowSettingsPage from './SlideshowSettingsPage.svelte';
   import LoginSettingsPage from './LoginSettingsPage.svelte';
   import UsersPage from './UsersPage.svelte';
   import TokensPage from './TokensPage.svelte';
@@ -685,6 +686,8 @@
         onclose={closeEditor}
         onloginchange={recheckLogin}
       />
+    {:else if page === 'slideshow' && role !== null}
+      <SlideshowSettingsPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'command_log' && role !== null}
       <CommandLogPage {api} {t} {language} {role} onloginchange={recheckLogin} />
     {:else if page === 'login_settings' && me?.state === 'logged_in'}

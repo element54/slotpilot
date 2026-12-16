@@ -376,6 +376,21 @@ export type RecordLap = Schemas['RecordLap'];
 /** The records of one track profile, each list fastest first. */
 export type TrackRecords = Schemas['TrackRecords'];
 
+/** What the slide show of idle race views shows, with its settings and own
+ * images; from `GET /api/slideshow`. */
+export type Slideshow = Schemas['Slideshow'];
+/** Which slides the slide show shows in which order, and its times. */
+export type SlideshowSettings = Schemas['SlideshowSettings'];
+export type SlideKind = Schemas['SlideKind'];
+export type SlideChoice = Schemas['SlideChoice'];
+export type SlideImage = Schemas['SlideImage'];
+/** One of the latest races, with its podium and best lap. */
+export type RecentResult = Schemas['RecentResult'];
+export type PodiumPlace = Schemas['PodiumPlace'];
+/** Who leads the statistics in what. */
+export type Highlight = Schemas['Highlight'];
+export type SlideSeries = Schemas['SlideSeries'];
+
 /** The key figures of every driver, car and saved team, from
  * `GET /api/statistics`. */
 export type StatisticsOverview = Schemas['StatisticsOverview'];
@@ -938,6 +953,35 @@ export class Api {
   /** The lap records of every track profile, by its name; needs no login. */
   records(): Promise<TrackRecords[]> {
     return this.#request('GET', '/api/records');
+  }
+
+  /** What the slide show shows, with the records of the track `track`
+   * (the chosen one's id), if given. */
+  slideshow(track?: string | null): Promise<Slideshow> {
+    const query = track ? `?track=${encodeURIComponent(track)}` : '';
+    return this.#request('GET', `/api/slideshow${query}`);
+  }
+
+  /** Changes which slides the slide show shows and its times (race
+   * control). */
+  setSlideshowSettings(settings: SlideshowSettings): Promise<SlideshowSettings> {
+    return this.#request(
+      'PUT',
+      '/api/slideshow/settings',
+      settings satisfies Schemas['SlideshowSettings'],
+    );
+  }
+
+  /** Adds an image to the slide show, after the others (race control). */
+  addSlideshowImage(image: Blob): Promise<SlideImage> {
+    return this.#send('POST', '/api/slideshow/images', {
+      headers: { 'Content-Type': image.type || 'application/octet-stream' },
+      body: image,
+    });
+  }
+
+  deleteSlideshowImage(id: number): Promise<void> {
+    return this.#request('DELETE', `/api/slideshow/images/${id}`);
   }
 
   /** The key figures of every driver, car and saved team in `range`;

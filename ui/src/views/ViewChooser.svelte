@@ -46,6 +46,7 @@
     type ViewSettings,
   } from '../lib/views/route';
   import { sayKinds, toggleSay, type SayKind } from '../lib/views/say';
+  import { hasSlideshow } from '../lib/views/slideshow';
   import { isToneKind, toggleTone, type ToneKind } from '../lib/views/signals';
   import { speedModes, type SpeedMode } from '../lib/views/speed';
 
@@ -76,6 +77,7 @@
   let startLights = $state(start.startLights);
   let trackLogo = $state(start.trackLogo);
   let ownSounds = $state(start.ownSounds);
+  let slideshow = $state(start.slideshow);
 
   const settings: ViewSettings = $derived({
     design,
@@ -90,6 +92,7 @@
     startLights,
     trackLogo,
     ownSounds,
+    slideshow,
   });
   const chosen = (lane: number) => lanes === null || lanes.includes(lane);
   const address = $derived(viewUrl(settings));
@@ -171,6 +174,7 @@
     startLights = loaded.startLights;
     trackLogo = loaded.trackLogo;
     ownSounds = loaded.ownSounds;
+    slideshow = loaded.slideshow;
     current = preset;
     presetName = preset.name;
     presetError = null;
@@ -366,6 +370,12 @@
             <label class="check">
               <input type="checkbox" bind:checked={startLights} />
               {t('view.start_lights')}
+            </label>
+          {/if}
+          {#if hasSlideshow(design)}
+            <label class="check">
+              <input type="checkbox" bind:checked={slideshow} />
+              {t('view.slideshow')}
             </label>
           {/if}
           {#if showsTrackLogo(design, winner && showsLanes(design))}

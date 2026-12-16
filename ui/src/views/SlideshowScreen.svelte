@@ -1,0 +1,293 @@
+<script lang="ts">
+  // A slide of the slide show over a whole display while race control is
+  // in setup and nothing is under way (`ui/src/lib/views/slideshow.ts`):
+  // the records of the track, the latest races, a series' table, the
+  // highlights of the statistics or an image of race control's own. In
+  // the look of the winner screen (`ResultFrame.svelte`).
+  import type { Snippet } from 'svelte';
+  import type { RecentResult } from '../lib/api';
+  import { formatWhen } from '../lib/format';
+  import type { MessageKey, Params } from '../lib/i18n';
+  import { laneNumber } from '../lib/lanes';
+  import type { Snapshot } from '../lib/protocol';
+  import { formatSeconds, formatSpread, resultTitle } from '../lib/results';
+  import { highlightPeriod, SERIES_ROWS, type Slide } from '../lib/views/slideshow';
+  import ResultFrame from './ResultFrame.svelte';
+
+  interface Props {
+    slide: Slide;
+    snapshot: Snapshot;
+    language: string;
+    vintage?: boolean;
+    /** Where the track's logo is served; `null`: none is shown. */
+    trackLogo?: string | null;
+    /** What stands at the bottom: race control's buttons. */
+    footer?: Snippet;
+    t: (key: MessageKey, params?: Params) => string;
+  }
+
+  let { slide, snapshot, language, vintage = false, trackLogo = null, footer, t }: Props = $props();
+
+  /** The colour of a lane counted from 1, as the track has it now. */
+  const laneColor = (lane: number | null) =>
+    lane === null ? undefined : snapshot.track.lanes[lane - 1]?.color;
+
+  const heading = $derived.by(() => {
+    switch (slide.kind) {
+      case 'records':
+        return t('slideshow.records', { track: slide.records.track.name });
+      case 'results':
+        return t('slideshow.results');
+      case 'series':
+        return slide.series.name;
+      case 'statistics':
+        return t('slideshow.statistics');
+      case 'image':
+        return null;
+    }
+  });
+
+  const runTitle = (result: RecentResult) =>
+    result.mini || result.kind !== 'race'
+      ? resultTitle({ ...result, heat: null }, t)
+      : result.race_profile.name;
+</script>
+
+<ResultFrame
+  {heading}
+  session={t('slideshow.session')}
+  badge={t('status.setup')}
+  {vintage}
+  {trackLogo}
+  trackName={snapshot.track.name}
+  {footer}
+>
+  <div class="slide" class:picture={slide.kind === 'image'}>
+    {#if slide.kind === 'records'}
+      {@const fastest = slide.records.fastest}
+      <div class="record big-record">
+        <span class="label">{t('slideshow.track_record')}</span>
+        <span class="time">{formatSeconds(fastest.time_s)}</span>
+        <span class="who">{fastest.driver?.name ?? fastest.car?.name ?? '–'}</span>
+        <span class="when">{formatWhen(fastest.started_at, language)}</span>
+      </div>
+      <div class="list">
+        <h2>{t('slideshow.lane_records')}</h2>
+        {#each slide.records.lanes as lap (lap.lane)}
+          <div class="row lane-row" style:--lane-color={laneColor(lap.lane)}>
+            <span class="chip">{lap.lane}</span>
+            <span>{lap.lane === null ? '–' : laneNumber(t, lap.lane)}</span>
+            <span class="name">{lap.driver?.name ?? '–'}</span>
+            <span class="right gold">{formatSeconds(lap.time_s)}</span>
+          </div>
+        {/each}
+      </div>
+    {:else if slide.kind === 'results'}
+      <div class="cards">
+        {#each slide.results as result (result.id)}
+          <section class="card">
+            <h2>{runTitle(result)}</h2>
+            <p class="label">{formatWhen(result.started_at, language)}</p>
+            <ol class="podium">
+              {#each result.podium as place (place.place)}
+                <li class:gold={place.place === 1}>
+                  <span class="pos">{place.place}</span>
+                  <span class="name">{place.name ?? '–'}</span>
+                  <span class="right">{t('slideshow.laps', { count: place.laps })}</span>
+                </li>
+              {/each}
+            </ol>
+            {#if result.best_lap}
+              <p class="fastest best">
+                {t('slideshow.best_lap', {
+                  name: result.best_lap.name ?? '–',
+                  time: formatSeconds(result.best_lap.best_lap_s),
+                })}
+              </p>
+            {/if}
+          </section>
+        {/each}
+      </div>
+    {:else if slide.kind === 'series'}
+      {@const series = slide.series}
+      <div class="list series">
+        <h2>
+          {t('slideshow.series_rounds', { driven: series.driven, rounds: series.rounds })}
+        </h2>
+        {#each series.table.rows.slice(0, SERIES_ROWS) as row (row.competitor.id)}
+          <div class="row series-row" class:first={row.place === 1}>
+            <span class="pos">{row.place}</span>
+            <span class="name">{row.competitor.name}</span>
+            <span class="right gold">{t('slideshow.points', { count: row.total })}</span>
+          </div>
+        {/each}
+      </div>
+    {:else if slide.kind === 'statistics'}
+      {@const now = new Date()}
+      <div class="tiles">
+        {#each slide.highlights as highlight (highlight.kind)}
+          <section class="card tile">
+            <span class="label">
+              {t(`slideshow.highlight.${highlight.kind}`)} ·
+              {highlightPeriod(highlight.kind, now, language)}
+            </span>
+            <span class="who">{highlight.driver.name}</span>
+            <span class="value gold">
+              {#if highlight.kind === 'most_consistent'}
+                {t('slideshow.consistent_value', {
+                  spread: formatSpread(highlight.value),
+                  count: highlight.runs,
+                })}
+              {:else}
+                {t(`slideshow.value.${highlight.kind}`, { count: highlight.value })}
+              {/if}
+            </span>
+          </section>
+        {/each}
+      </div>
+    {:else}
+      <img src={slide.image.url} alt="" />
+    {/if}
+  </div>
+</ResultFrame>
+
+<style>
+  .slide {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    gap: calc(32 * var(--v));
+    padding: calc(24 * var(--v)) calc(48 * var(--v));
+    overflow: hidden;
+    --k: 1;
+  }
+
+  .slide.picture {
+    padding: calc(12 * var(--v));
+    justify-content: center;
+  }
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .big-record {
+    margin: 0;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: calc(16 * var(--v));
+  }
+
+  .big-record .label {
+    color: var(--gold);
+  }
+
+  .time {
+    font-size: calc(120 * var(--v));
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .who {
+    font-size: calc(44 * var(--v));
+    font-weight: 800;
+    color: var(--fg);
+  }
+
+  .when {
+    font-size: calc(22 * var(--v));
+    color: var(--muted);
+  }
+
+  .lane-row {
+    grid-template-columns:
+      calc(44 * var(--v)) calc(120 * var(--v)) minmax(0, 1fr)
+      calc(140 * var(--v));
+  }
+
+  .series {
+    flex: 1;
+  }
+
+  .series-row {
+    grid-template-columns: calc(60 * var(--v)) minmax(0, 1fr) calc(200 * var(--v));
+  }
+
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cards,
+  .tiles {
+    flex: 1;
+    display: grid;
+    gap: calc(24 * var(--v));
+    grid-template-columns: repeat(auto-fit, minmax(calc(420 * var(--v)), 1fr));
+    align-content: center;
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: calc(12 * var(--v));
+    padding: calc(20 * var(--v)) calc(24 * var(--v));
+    border-radius: calc(16 * var(--v));
+    background: var(--surface);
+    border: calc(2 * var(--v)) solid var(--card-border);
+  }
+
+  .card h2 {
+    margin: 0;
+    font-size: calc(30 * var(--v));
+    font-weight: 800;
+  }
+
+  .card p {
+    margin: 0;
+  }
+
+  .podium {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: calc(8 * var(--v));
+    font-size: calc(26 * var(--v));
+  }
+
+  .podium li {
+    display: grid;
+    grid-template-columns: calc(40 * var(--v)) minmax(0, 1fr) auto;
+    gap: calc(12 * var(--v));
+    align-items: baseline;
+  }
+
+  .best {
+    font-size: calc(20 * var(--v));
+    font-weight: 600;
+  }
+
+  .tile {
+    justify-content: center;
+    min-height: calc(200 * var(--v));
+  }
+
+  .value {
+    font-size: calc(32 * var(--v));
+    font-weight: 800;
+  }
+
+  /* Taller than wide (a phone, a display on its side): the parts stack. */
+  @media (orientation: portrait) {
+    .slide {
+      flex-direction: column;
+      flex: none;
+    }
+  }
+</style>

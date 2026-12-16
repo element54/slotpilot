@@ -30,6 +30,7 @@ describe('can', () => {
     expect(can('race_control', 'manage_service')).toBe(false);
     expect(can('race_control', 'manage_settings')).toBe(false);
     expect(can('race_control', 'view_command_log')).toBe(true);
+    expect(can('race_control', 'manage_slideshow')).toBe(true);
     expect(can('race_control', 'manage_roster')).toBe(true);
     expect(can('race_control', 'edit_race_profiles')).toBe(true);
     expect(can('race_control', 'edit_track_profiles')).toBe(false);

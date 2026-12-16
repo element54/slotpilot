@@ -51,6 +51,7 @@
   import { keyCommand, showsRaceCommands } from '../lib/views/raceCommands';
   import { giveCommand } from '../lib/raceControl';
   import { resultScreen } from '../lib/views/heatScreen';
+  import { hasSlideshow, isIdle, runSlideshow, sleep, type Slide } from '../lib/views/slideshow';
   import { eventClip } from '../lib/views/signals';
   import { spokenKinds } from '../lib/views/say';
   import { supersedes } from '../lib/views/supersede';
@@ -66,6 +67,7 @@
   import ColumnsView from './ColumnsView.svelte';
   import HeatScreen from './HeatScreen.svelte';
   import PhoneView from './PhoneView.svelte';
+  import SlideshowScreen from './SlideshowScreen.svelte';
   import SportView from './SportView.svelte';
   import TowerView from './TowerView.svelte';
   import TvView from './TvView.svelte';
@@ -182,6 +184,31 @@
   const devices = $derived(connection.status?.devices ?? []);
   const recovery = $derived(connection.status?.recovery != null);
   const send = (message: ClientMessage) => connection.send(message);
+
+  /** Whether this display shows the slide show now: switched on for a
+   * design that has it, and race control idle in setup. */
+  const idle = $derived(
+    settings.slideshow && hasSlideshow(settings.design) && !choosing && isIdle(snapshot, recovery),
+  );
+  /** The slide on show; `null`: the design. */
+  let slide = $state<Slide | null>(null);
+  $effect(() => {
+    if (!idle) return;
+    const controller = new AbortController();
+    void runSlideshow(
+      {
+        // Read when asked, not followed: the slides change after a round.
+        load: () => api.slideshow(untrack(() => snapshot?.track.id)),
+        show: (next) => (slide = next),
+        sleep,
+      },
+      controller.signal,
+    );
+    return () => {
+      controller.abort();
+      slide = null;
+    };
+  });
   let overlayHeight = $state(0);
 
   function onkeydown(event: KeyboardEvent) {
@@ -434,6 +461,16 @@
     footer={commands ? raceCommands : undefined}
     {t}
   />
+{:else if slide && idle}
+  <SlideshowScreen
+    {slide}
+    {snapshot}
+    {language}
+    vintage={settings.design === 'vintage'}
+    {trackLogo}
+    footer={commands ? raceCommands : undefined}
+    {t}
+  />
 {:else if lanes.length === 0}
   <p class="view-message">{t('view.no_lanes')}</p>
 {:else if result === 'winner' || result === 'heat'}
@@ -475,7 +512,7 @@
   <TowerView {snapshot} {lanes} {trackLogo} speed={settings.speed} {log} {t} />
 {/if}
 
-{#if commands && !chaos && !bracket && result !== 'bracket' && result !== 'evening' && !(result !== null && lanes.length > 0)}
+{#if commands && !chaos && !bracket && result !== 'bracket' && result !== 'evening' && !(slide && idle) && !(result !== null && lanes.length > 0)}
   <!-- The phone scrolls: its last lines must come out from below. -->
   {#if phone}<div style:height="{overlayHeight}px"></div>{/if}
   <div class="commands-overlay" bind:offsetHeight={overlayHeight}>{@render raceCommands()}</div>

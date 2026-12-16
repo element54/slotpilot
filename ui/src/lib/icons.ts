@@ -38,6 +38,7 @@ import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 import Route from '@lucide/svelte/icons/route';
 import ScrollText from '@lucide/svelte/icons/scroll-text';
+import Presentation from '@lucide/svelte/icons/presentation';
 import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 import Smartphone from '@lucide/svelte/icons/smartphone';
 import Square from '@lucide/svelte/icons/square';
@@ -72,6 +73,7 @@ export const pageIcons: Record<Page, LucideIcon> = {
   teams: UsersRound,
   cars: Car,
   race_profiles: SlidersHorizontal,
+  slideshow: Presentation,
   command_log: ClipboardList,
   track_profiles: Route,
   osrp_devices: CircuitBoard,

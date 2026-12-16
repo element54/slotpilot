@@ -5,7 +5,7 @@
 // token_api.rs (administrators, logged in as a user), roster_api.rs (drivers,
 // cars, teams), preset_api.rs, `EDIT_ROLE` in profile_api.rs, result_api.rs,
 // series_api.rs, evening_api.rs, diag_api.rs, controller_api.rs, backup_api.rs, service_api.rs, browser.rs,
-// display_address.rs, speech_settings_api.rs, voice_api.rs and
+// display_address.rs, slideshow_api.rs, speech_settings_api.rs, voice_api.rs and
 // command_log_api.rs.
 
 import type { Me, Role } from './api';
@@ -63,6 +63,9 @@ export type Action =
   /** Save, change and delete presets of race views; anyone may list and
    * open them. */
   | 'manage_presets'
+  /** Choose the slides of the race views' slide show, their order and
+   * times, and add and remove its own images; everyone sees it. */
+  | 'manage_slideshow'
   /** Stop all lanes at once; anyone may, also without a login. */
   | 'call_chaos';
 
@@ -92,6 +95,7 @@ const needs: Record<Action, Role | null> = {
   manage_settings: 'admin',
   prepare_speech: 'race_control',
   manage_presets: 'race_control',
+  manage_slideshow: 'race_control',
   call_chaos: null,
 };
 
