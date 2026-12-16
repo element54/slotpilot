@@ -76,6 +76,7 @@ const PUBLIC_READS: &[&str] = &[
     "/api/signup/status",
     "/api/signup/wifi-qr",
     "/api/display-address",
+    "/api/settings/certificates",
     "/api/presets",
     "/api/presets/{slug}",
 ];
@@ -359,6 +360,14 @@ mod tests {
 
     const ORIGIN: &str = "http://overlay.example:3000";
 
+    /// Reads that need no login but are not in `PUBLIC_READS`, each with
+    /// the reason.
+    const NOT_PUBLIC_READS: &[(&str, &str)] = &[(
+        "/api/me",
+        "answers about the caller's own login, which a page from elsewhere \
+         does not have: the cookie never counts there",
+    )];
+
     /// An `Auth` with the administrator Anna, and her login.
     fn auth() -> (Auth, String) {
         let auth = Auth::new(slotpilot_store::Database::open_in_memory().unwrap());
@@ -413,6 +422,40 @@ mod tests {
         assert!(!matches("/api/results/{id}", "/api/results/abc/penalties"));
         assert!(!matches("/api/drivers/{id}/photo", "/api/drivers/7"));
         assert!(!matches("/api/run", "/api/runs"));
+    }
+
+    #[test]
+    fn every_public_read_of_the_specification_is_a_public_read() {
+        let spec = crate::openapi::specification();
+        let mut missing = Vec::new();
+        for (path, item) in spec["paths"].as_object().unwrap() {
+            let Some(get) = item.get("get") else { continue };
+            let description = get["description"].as_str().unwrap_or_default();
+            if !description.trim_end().ends_with("Role: none.") {
+                continue;
+            }
+            let listed = PUBLIC_READS.contains(&path.as_str());
+            let excepted = NOT_PUBLIC_READS.iter().any(|(read, _)| read == path);
+            assert!(!(listed && excepted), "{path} is listed and excepted");
+            if !listed && !excepted {
+                missing.push(path.clone());
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "public but not in PUBLIC_READS: {missing:?}"
+        );
+        // The specification itself is not one of its operations.
+        for read in PUBLIC_READS
+            .iter()
+            .filter(|read| **read != "/api/openapi.json")
+        {
+            let description = spec["paths"][*read]["get"]["description"].as_str();
+            assert!(
+                description.is_some_and(|text| text.trim_end().ends_with("Role: none.")),
+                "{read} is in PUBLIC_READS but not a public read of the specification"
+            );
+        }
     }
 
     #[test]
