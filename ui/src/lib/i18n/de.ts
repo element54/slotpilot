@@ -190,7 +190,6 @@ const de = {
   'auth.password': 'Passwort',
   'auth.password_repeat': 'Passwort wiederholen',
   'auth.passwords_differ': 'Die Passwörter stimmen nicht überein.',
-  'auth.back': 'Zurück zum Rennen',
   'role.admin': 'Administrator',
   'role.race_control': 'Rennleitung',
   'users.title': 'Benutzer',

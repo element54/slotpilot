@@ -191,7 +191,6 @@ const en: Record<keyof typeof de, Message> = {
   'auth.password': 'Password',
   'auth.password_repeat': 'Repeat password',
   'auth.passwords_differ': 'The passwords do not match.',
-  'auth.back': 'Back to the race',
   'role.admin': 'Administrator',
   'role.race_control': 'Race control',
   'users.title': 'Users',

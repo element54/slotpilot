@@ -20,7 +20,7 @@
   } from './lib/menu';
   import type { Theme } from './lib/theme';
   import type { Design } from './lib/views/route';
-  import { chooserIcon as ChooserIcon, designIcons, pageIcons } from './lib/icons';
+  import { designIcons, pageIcons } from './lib/icons';
   import LogOut from '@lucide/svelte/icons/log-out';
   import Moon from '@lucide/svelte/icons/moon';
   import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
@@ -88,6 +88,7 @@
     login_settings: 'settings.login_title',
     browser_settings: 'browser_settings.title',
     result_settings: 'result_settings.title',
+    view_chooser: 'nav.view_chooser',
     network_settings: 'network_settings.title',
     speech_settings: 'speech_settings.title',
     about: 'about.title',
@@ -99,8 +100,7 @@
     ('page' in entry && 'page' in current && entry.page === current.page) ||
     ('view' in entry && 'view' in current && entry.view === current.view);
 
-  const keyOf = (entry: Entry) =>
-    'page' in entry ? entry.page : 'view' in entry ? `view:${entry.view}` : entry.href;
+  const keyOf = (entry: Entry) => ('page' in entry ? entry.page : `view:${entry.view}`);
 
   /** Where this browser keeps which sections and groups it opened. */
   const FOLDS_KEY = 'menu-folds';
@@ -159,7 +159,7 @@
       <Icon />
       {t(pageLabels[page])}
     </a>
-  {:else if 'view' in entry}
+  {:else}
     {@const view = entry.view}
     {@const Icon = designIcons[view]}
     <a
@@ -171,8 +171,6 @@
       <Icon />
       {t(`view.design.${view}`)}
     </a>
-  {:else}
-    <a class="entry" href={entry.href}><ChooserIcon />{t('nav.view_chooser')}</a>
   {/if}
 {/snippet}
 

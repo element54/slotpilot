@@ -54,6 +54,7 @@
   import UsersPage from './UsersPage.svelte';
   import TokensPage from './TokensPage.svelte';
   import SpeechSettingsPage from './SpeechSettingsPage.svelte';
+  import ViewChooser from './views/ViewChooser.svelte';
   import { Api, type Car, type Driver, type Me, type Team } from './lib/api';
   import { changeBadge, type Assignment } from './lib/teams';
   import { announcementText } from './lib/announcements';
@@ -113,7 +114,7 @@
   } from './lib/protocol';
   import type { Theme } from './lib/theme';
   import { displayName } from './lib/probe';
-  import { CHOOSER_URL } from './lib/views/route';
+  import { CHOOSER_URL, chooserDraft } from './lib/views/route';
 
   const connection = new Connection(serviceUrl(window.location), displayName(null, null));
   connection.display = connection.page;
@@ -129,6 +130,11 @@
    * address loses its query. */
   const deviceTest =
     startPlace.page === 'connector_test' ? deviceTestFrom(window.location.search) : null;
+  /** The view settings a link to the view chooser chose already, read
+   * before the address loses its query. */
+  const chooserStart = chooserDraft(
+    startPlace.page === 'view_chooser' ? window.location.search : '',
+  );
   /** The form a list page shows instead of its table (`null`: the table);
    * it has a path of its own too. */
   let editor = $state<Editor | null>(startPlace.editor);
@@ -746,6 +752,17 @@
       <ServicePage {api} {t} {language} onloginchange={recheckLogin} />
     {:else if page === 'about'}
       <AboutPage {api} {t} />
+    {:else if page === 'view_chooser'}
+      <ViewChooser
+        {api}
+        {t}
+        {language}
+        {me}
+        trackLanes={snapshot?.track.lanes ?? []}
+        speechOutput={status?.speech.output ?? null}
+        initial={chooserStart}
+        onpage={open}
+      />
     {:else if page === 'records'}
       <RecordsPage {api} {t} {language} chosenTrack={snapshot?.track.id ?? null} />
     {:else if page === 'statistics'}

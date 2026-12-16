@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  chooserDraft,
   designs,
   formatLanes,
   parseLanes,
@@ -268,6 +269,13 @@ describe('parseRoute', () => {
       page: 'chooser',
       settings: { design: null, lanes: [1], theme: null, language: 'en', ...quiet },
     });
+  });
+
+  it('gives the chooser in the app the same draft as the route', () => {
+    for (const search of ['', '?lanes=2&lang=en&sound=on&say=penalty', '?winner=off&rain=off']) {
+      const route = parseRoute('/view', search);
+      expect(route.page === 'chooser' && route.settings).toEqual(chooserDraft(search));
+    }
   });
 });
 

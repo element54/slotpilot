@@ -16,8 +16,7 @@ import {
   type Entry,
 } from './menu';
 
-const nameOf = (entry: Entry) =>
-  'page' in entry ? entry.page : 'view' in entry ? `view:${entry.view}` : entry.href;
+const nameOf = (entry: Entry) => ('page' in entry ? entry.page : `view:${entry.view}`);
 
 /** The sections and their pages, as plain names; a group as
  * `[group, [pages]]`. */
@@ -37,7 +36,7 @@ describe('menuFor', () => {
       [
         'views',
         [
-          '/view',
+          'view_chooser',
           'view:tv',
           'view:tower',
           'view:cockpit',
@@ -59,7 +58,7 @@ describe('menuFor', () => {
       [
         'views',
         [
-          '/view',
+          'view_chooser',
           'view:tv',
           'view:tower',
           'view:cockpit',
@@ -84,7 +83,7 @@ describe('menuFor', () => {
       [
         'views',
         [
-          '/view',
+          'view_chooser',
           'view:tv',
           'view:tower',
           'view:cockpit',
@@ -325,6 +324,15 @@ describe('placeFromPath of a page', () => {
     expect(placeFromPath('/records').page).toBe('records');
     expect(placeFromPath('/login').page).toBe('login');
     expect(placeFromPath('/race-profiles/').page).toBe('race_profiles');
+  });
+
+  it('opens the view chooser at /view and for a design it does not know', () => {
+    expect(pageUrl('view_chooser')).toBe('/view');
+    expect(placeFromPath('/view')).toEqual({ page: 'view_chooser', editor: null });
+    expect(placeFromPath('/view/')).toEqual({ page: 'view_chooser', editor: null });
+    expect(placeFromPath('/view/nonsense')).toEqual({ page: 'view_chooser', editor: null });
+    expect(pageAllowed('view_chooser', null)).toBe(true);
+    expect(isWidePage('view_chooser')).toBe(false);
   });
 
   it('opens the race without a valid page', () => {

@@ -8,16 +8,15 @@
   // reach the service at where the page's own would not do (`linkBase`).
   import HelpTip from '../HelpTip.svelte';
   import { confirmDialog } from '../lib/confirm';
-  import Logo from '../Logo.svelte';
   import QrDialog from '../QrDialog.svelte';
   import Tabs from '../Tabs.svelte';
   import { chooserTabs, initialTab, type ChooserTab } from '../lib/views/chooser';
   import { linkBase } from '../lib/displayAddress';
-  import { pageUrl } from '../lib/menu';
+  import { pageUrl, type Page } from '../lib/menu';
   import { can, roleOf } from '../lib/permissions';
   import { untrack } from 'svelte';
   import {
-    Api,
+    type Api,
     apiErrorText,
     qrUrl,
     type DisplayAddress,
@@ -26,11 +25,10 @@
     voicesFor,
     type Voice,
   } from '../lib/api';
-  import { Connection, serviceUrl } from '../lib/connection.svelte';
   import { browserSynth, speechHint } from '../lib/speech';
-  import { languages, translate, type Language, type MessageKey, type Params } from '../lib/i18n';
-  import { browserLanguage, browserTheme, showPageIn } from '../lib/look';
+  import { languages, type Language, type Translate } from '../lib/i18n';
   import { laneLabel } from '../lib/lanes';
+  import type { Lane, SpeechOutput } from '../lib/protocol';
   import type { Theme } from '../lib/theme';
   import {
     designs,
@@ -52,15 +50,32 @@
   import { isToneKind, toggleTone, type ToneKind } from '../lib/views/signals';
   import { speedModes, type SpeedMode } from '../lib/views/speed';
 
-  let { initial }: { initial: ViewDraft } = $props();
+  let {
+    api,
+    t,
+    language: uiLanguage,
+    me,
+    trackLanes,
+    speechOutput,
+    initial,
+    onpage,
+  }: {
+    api: Api;
+    t: Translate;
+    /** The language of the page itself. */
+    language: Language;
+    /** The login of this browser; `null` until known. */
+    me: Me | null;
+    /** The lanes of the chosen track; empty without a connection. */
+    trackLanes: Lane[];
+    /** How the service speaks; `null` until known. */
+    speechOutput: SpeechOutput | null;
+    /** What the link that opened the page chose already. */
+    initial: ViewDraft;
+    /** Opens another page of the app in place. */
+    onpage: (page: Page) => void;
+  } = $props();
 
-  // The page itself uses this browser's language and theme.
-  const uiLanguage = browserLanguage();
-  showPageIn(uiLanguage, browserTheme());
-  const t = (key: MessageKey, params?: Params) => translate(uiLanguage, key, params);
-
-  const connection = new Connection(serviceUrl(window.location), 'chooser');
-  const trackLanes = $derived(connection.snapshot?.track.lanes ?? []);
   /** Without a connection, offer every lane a track can have. */
   const laneCount = $derived(trackLanes.length || MAX_LANES);
 
@@ -100,14 +115,15 @@
   });
   const chosen = (lane: number) => lanes === null || lanes.includes(lane);
   const address = $derived(viewUrl(settings));
-  const api = new Api();
 
   /** Where displays reach the service; `null` until known. */
   let display = $state<DisplayAddress | null>(null);
-  api.displayAddress().then(
-    (answer) => (display = answer),
-    () => (display = null),
-  );
+  $effect(() => {
+    api.displayAddress().then(
+      (answer) => (display = answer),
+      () => (display = null),
+    );
+  });
   /** Where links and QR codes point: the page itself opens them here. */
   const base = $derived(linkBase(window.location, display));
   const origin = $derived(base.origin);
@@ -116,15 +132,17 @@
 
   /** The voices of the service; `null` while loading. */
   let voices = $state<Voice[] | null>(null);
-  api.voices().then(
-    (list) => (voices = list),
-    () => (voices = []),
-  );
+  $effect(() => {
+    api.voices().then(
+      (list) => (voices = list),
+      () => (voices = []),
+    );
+  });
 
   /** What to say about the speech of the view, in the language it speaks. */
   const voiceHint = $derived(
     speechHint(
-      connection.status?.speech.output ?? 'auto',
+      speechOutput ?? 'auto',
       voices === null ? null : voicesFor(voices, language ?? uiLanguage).length > 0,
       browserSynth() !== null,
     ),
@@ -132,7 +150,6 @@
 
   // Presets: anyone lists and opens them; race control and administrators
   // save, change and delete them.
-  let me = $state<Me | null>(null);
   let presets = $state<Preset[]>([]);
   /** The tab shown; `null` until the presets have been loaded once. */
   let tab = $state<ChooserTab | null>(null);
@@ -147,10 +164,6 @@
   const presetLink = $derived(current ? `${origin}${presetUrl(current.slug)}` : null);
   const linkOf = (preset: Preset) => `${origin}${presetUrl(preset.slug)}`;
 
-  api.me().then(
-    (answer) => (me = answer),
-    () => (me = null),
-  );
   refreshPresets().then((loaded) => (tab = initialTab(loaded ? presets : null)));
 
   /** Loads the presets again; false if that failed. */
@@ -249,12 +262,8 @@
   {/if}
 {/snippet}
 
-<main>
-  <header>
-    <Logo />
-    <h1>{t('view.chooser_title')}<HelpTip {t} text={t('view.chooser_hint')} /></h1>
-    <a class="button back" href="/">{t('auth.back')}</a>
-  </header>
+<section class="chooser">
+  <h2>{t('view.chooser_title')}<HelpTip {t} text={t('view.chooser_hint')} /></h2>
 
   {#if tab !== null}
     <Tabs
@@ -509,7 +518,15 @@
             {#if !mayManage}
               <p class="hint">
                 {t('view.presets_login')}
-                <a href="/">{t('auth.back')}</a>
+                <a
+                  href={pageUrl('login')}
+                  onclick={(event) => {
+                    event.preventDefault();
+                    onpage('login');
+                  }}
+                >
+                  {t('auth.login')}
+                </a>
               </p>
             {:else}
               <div class="save">
@@ -581,32 +598,17 @@
       onclose={() => (enlarged = null)}
     />
   {/if}
-</main>
+</section>
 
 <style>
-  main {
-    max-width: 820px;
-    margin: 0 auto;
-    padding: 24px;
+  .chooser {
     display: flex;
     flex-direction: column;
     gap: 20px;
   }
 
-  header {
-    display: flex;
-    align-items: center;
-    gap: 20px;
-    flex-wrap: wrap;
-  }
-
-  h1 {
+  h2 {
     margin: 0;
-    font-size: var(--text-2xl);
-  }
-
-  .back {
-    margin-left: auto;
   }
 
   fieldset {

@@ -88,13 +88,11 @@ export const pageIcons: Record<Page, LucideIcon> = {
   network_settings: Network,
   speech_settings: Volume2,
   result_settings: Sigma,
+  view_chooser: LayoutGrid,
   about: Info,
   account: UserRound,
   login: LogIn,
 };
-
-/** The icon of the view chooser in the menu. */
-export const chooserIcon: LucideIcon = LayoutGrid;
 
 /** The icon of each race view design in the menu. */
 export const designIcons: Record<Design, LucideIcon> = {

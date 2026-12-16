@@ -1,5 +1,5 @@
 // The side menu of race control and the race views: pages grouped by who
-// may open them, and the race views.
+// may open them, and the race views with the page that sets them up.
 
 import type { Role } from './api';
 import { can, type Action } from './permissions';
@@ -34,6 +34,7 @@ export const pages = [
   'network_settings',
   'speech_settings',
   'result_settings',
+  'view_chooser',
   'about',
   'account',
   'login',
@@ -48,8 +49,8 @@ type Group = 'settings' | 'tools';
 /** What can be folded away in the menu: a section or a group. */
 export type Fold = Section | Group;
 
-/** A menu entry: a page of race control, a race view, or another link. */
-export type Entry = { page: Page } | { view: Design } | { href: string };
+/** A menu entry: a page of the app or a race view. */
+export type Entry = { page: Page } | { view: Design };
 
 /** An item of a section: an entry, or a group of entries. */
 export type Item = Entry | { group: Group; entries: Entry[] };
@@ -88,6 +89,7 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   network_settings: 'manage_settings',
   speech_settings: 'manage_settings',
   result_settings: 'manage_settings',
+  view_chooser: null,
   about: null,
 };
 
@@ -104,7 +106,10 @@ const layout: MenuSection[] = [
       { page: 'log' },
     ],
   },
-  { section: 'views', items: [{ href: CHOOSER_URL }, ...designs.map((view) => ({ view }))] },
+  {
+    section: 'views',
+    items: [{ page: 'view_chooser' }, ...designs.map((view) => ({ view }))],
+  },
   {
     section: 'race_control',
     items: [
@@ -254,6 +259,7 @@ const paths: Record<Page, string> = {
   network_settings: '/network-settings',
   speech_settings: '/speech-settings',
   result_settings: '/result-settings',
+  view_chooser: CHOOSER_URL,
   about: '/about',
   account: '/account',
   login: '/login',
@@ -327,12 +333,14 @@ export function pageUrl(page: Page, editor: Editor | null = null): string {
 }
 
 /** The page of race control at `pathname` and the form it shows; a list
- * page with a path it does not know shows its table, anything else opens
- * the race. */
+ * page with a path it does not know shows its table, a race view whose
+ * design is not known the view chooser, anything else the race. */
 export function placeFromPath(pathname: string): Place {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
   const page = pages.find((page) => paths[page] === path);
   if (page !== undefined) return { page, editor: null };
+  // A view with a design not known opens the chooser.
+  if (path.startsWith(`${CHOOSER_URL}/`)) return { page: 'view_chooser', editor: null };
   for (const [listPage, actions] of Object.entries(editorActions) as [
     Page,
     readonly EditorAction[],

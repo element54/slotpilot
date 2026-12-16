@@ -129,25 +129,11 @@ const isTheme = (value: string | null): value is Theme => value === 'light' || v
 /** The parts of `pathname` without empty ones (`/view/tv/` → `view`, `tv`). */
 const pathParts = (pathname: string) => pathname.split('/').filter((part) => part !== '');
 
-/** The page that a link with path `pathname` and query string `search`
- * opens. */
-export function parseRoute(pathname: string, search: string): Route {
-  const [first, second, ...more] = pathParts(pathname);
-  if (first === 'preset' && second !== undefined && more.length === 0) {
-    let slug: string;
-    try {
-      slug = decodeURIComponent(second);
-    } catch {
-      return { page: 'control' };
-    }
-    return { page: 'preset', slug };
-  }
-  if (first !== 'view' || more.length > 0) return { page: 'control' };
-  const params = new URLSearchParams(search);
-  const design = second ?? null;
+/** The view settings of a link but the design, from its parameters. */
+function linkSettings(params: URLSearchParams): Omit<ViewSettings, 'design'> {
   const theme = params.get('theme');
   const language = params.get('lang');
-  const rest = {
+  return {
     lanes: parseLanes(params.get('lanes')),
     theme: isTheme(theme) ? theme : null,
     language: isLanguage(language) ? language : null,
@@ -162,8 +148,32 @@ export function parseRoute(pathname: string, search: string): Route {
     slideshow: params.get('slideshow') !== 'off',
     rain: params.get('rain') !== 'off',
   };
+}
+
+/** The page that a link with path `pathname` and query string `search`
+ * opens. */
+export function parseRoute(pathname: string, search: string): Route {
+  const [first, second, ...more] = pathParts(pathname);
+  if (first === 'preset' && second !== undefined && more.length === 0) {
+    let slug: string;
+    try {
+      slug = decodeURIComponent(second);
+    } catch {
+      return { page: 'control' };
+    }
+    return { page: 'preset', slug };
+  }
+  if (first !== 'view' || more.length > 0) return { page: 'control' };
+  const design = second ?? null;
+  const rest = linkSettings(new URLSearchParams(search));
   if (!isDesign(design)) return { page: 'chooser', settings: { design: null, ...rest } };
   return { page: 'view', settings: { design, ...rest } };
+}
+
+/** The view settings the chooser starts from, as the query string `search`
+ * of its link gives them; it has no design. */
+export function chooserDraft(search: string): ViewDraft {
+  return { design: null, ...linkSettings(new URLSearchParams(search)) };
 }
 
 /** The lane choice with `lane` switched on or off, on a track with
