@@ -338,7 +338,8 @@ where
             .then(|| Tracker::new(&config, ControllerClock::new(Duration::from_micros(1)))),
         tracking: false,
         mask: inactive_mask(&config),
-        latest: 0,
+        latest: None,
+        levels_waiting: false,
         skip_through: 0,
         first_cfg: None,
         configured: false,
@@ -1080,8 +1081,13 @@ struct Runner<P> {
     /// The tracker had its first sample.
     tracking: bool,
     mask: Inputs,
-    /// The latest device time seen, in µs.
-    latest: u64,
+    /// The latest device time seen, in µs; `None` until a tick, event or
+    /// answer brought one.
+    latest: Option<u64>,
+    /// Input levels were read before any device time was known: the
+    /// tracker takes them at the first device time, never at 0, which
+    /// would anchor its clock far from the device's.
+    levels_waiting: bool,
     /// Events up to this number came before this host's configuration
     /// and are not passed on.
     skip_through: u32,
@@ -1327,8 +1333,13 @@ impl<P: Read + Write> Runner<P> {
                             set_bit(&mut self.mask, pin, level);
                         }
                     }
-                    let at = self.latest;
-                    self.sample(at, at, false)?;
+                    match self.latest {
+                        Some(at) => self.sample(at, at, false)?,
+                        None => {
+                            self.levels_waiting = true;
+                            self.shared.lock().inputs = self.mask;
+                        }
+                    }
                 }
                 Note::Time(at) => self.observe(at),
                 Note::Clock {
@@ -1396,9 +1407,14 @@ impl<P: Read + Write> Runner<P> {
             // From before this host's configuration.
             _ if seq <= self.skip_through => {}
             Event::Input { pin, level, at } => {
+                let latest = self.latest.map_or(at, |latest| latest.max(at));
+                self.latest = Some(latest);
+                if self.levels_waiting {
+                    // The levels read come first, so that this change is
+                    // one.
+                    self.sample(latest, latest, false)?;
+                }
                 set_bit(&mut self.mask, pin, level);
-                self.latest = self.latest.max(at);
-                let latest = self.latest;
                 self.sample(latest, at, true)?;
             }
             Event::Lost { count, at } => {
@@ -1414,12 +1430,12 @@ impl<P: Read + Write> Runner<P> {
 
     /// Notes the device time `at` (µs) as now, unless it is older.
     fn observe(&mut self, at: u64) {
-        self.latest = self.latest.max(at);
+        let latest = self.latest.map_or(at, |latest| latest.max(at));
+        self.latest = Some(latest);
         if self.tracker.is_some() {
-            let latest = self.latest;
             let _ = self.sample(latest, latest, false);
         } else {
-            self.shared.lock().now = Timestamp::from_duration(Duration::from_micros(self.latest));
+            self.shared.lock().now = Timestamp::from_duration(Duration::from_micros(latest));
         }
     }
 
@@ -1430,6 +1446,7 @@ impl<P: Read + Write> Runner<P> {
             return Ok(());
         };
         self.tracking = true;
+        self.levels_waiting = false;
         let events = tracker.sample(&Sample {
             polled_at: polled_at as u32,
             happened_at: happened_at as u32,
@@ -1671,6 +1688,56 @@ mod tests {
         wait_until("the relay again", || {
             state(&fake).outputs.get(&5) == Some(&Level::High)
         });
+        osrp.controller.close();
+    }
+
+    /// A device time past half of the 32-bit µs counter, as of a device
+    /// that ran for 50 minutes before this host connected.
+    const LONG_RUNNING_US: u64 = 3_000_000_000;
+
+    /// A device that has run long and answers `IO` before it sends its
+    /// first tick.
+    fn long_running_fake() -> (FakeDevice, Arc<Mutex<FakeState>>) {
+        let (device, fake) = FakeDevice::new();
+        {
+            let mut fake = state(&fake);
+            fake.now = LONG_RUNNING_US;
+            fake.no_ticks = true;
+        }
+        (device, fake)
+    }
+
+    #[test]
+    fn levels_read_before_the_first_device_time_do_not_set_the_clock() {
+        let (device, fake) = long_running_fake();
+        let osrp = start(device, config(), Options::default()).unwrap();
+        assert!(!state(&fake).received_starting("IO").is_empty());
+        state(&fake).no_ticks = false;
+        let long_running = Timestamp::from_duration(Duration::from_micros(LONG_RUNNING_US));
+        wait_until("the device time", || osrp.controller.now() >= long_running);
+        state(&fake).set_input(1, Level::Low);
+        match pressed(&osrp) {
+            TrackEvent::Pass { lane: 0, at } => assert!(at >= long_running, "{at:?}"),
+            other => panic!("not a pass: {other:?}"),
+        }
+        osrp.controller.close();
+    }
+
+    #[test]
+    fn an_input_change_that_brings_the_first_device_time_counts() {
+        let (device, fake) = long_running_fake();
+        // No PING answer either: the change is the first device time.
+        state(&fake).mute.push("PING".into());
+        let mut timing = Timing::default();
+        timing.host.response = Duration::from_millis(300);
+        let osrp = start(device, config(), Options::new(timing)).unwrap();
+        state(&fake).set_input(1, Level::Low);
+        let long_running = Timestamp::from_duration(Duration::from_micros(LONG_RUNNING_US));
+        match pressed(&osrp) {
+            TrackEvent::Pass { lane: 0, at } => assert!(at >= long_running, "{at:?}"),
+            other => panic!("not a pass: {other:?}"),
+        }
+        assert!(osrp.controller.now() >= long_running);
         osrp.controller.close();
     }
 

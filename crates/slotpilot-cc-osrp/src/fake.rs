@@ -94,6 +94,8 @@ pub struct FakeState {
     pub mute: Vec<String>,
     /// Sends nothing at all, not even ticks.
     pub silent: bool,
+    /// Sends no ticks, but everything else.
+    pub no_ticks: bool,
     /// The `SETTING` lines, without `SETTING`.
     pub settings: Vec<Vec<String>>,
     /// Every `SET` is refused with this code.
@@ -823,7 +825,7 @@ impl FakeState {
         if !self.real_time {
             self.now += IDLE_STEP_US;
         }
-        if self.conn().idle_reads.is_multiple_of(TICK_EVERY) {
+        if !self.no_ticks && self.conn().idle_reads.is_multiple_of(TICK_EVERY) {
             let at = self.clock();
             let last = if self.conn().started {
                 self.conn().sent_through
@@ -872,6 +874,7 @@ impl FakeDevice {
             serial: true,
             mute: Vec::new(),
             silent: false,
+            no_ticks: false,
             settings: Vec::new(),
             refuse_sets: None,
             update_chunk: 128,
