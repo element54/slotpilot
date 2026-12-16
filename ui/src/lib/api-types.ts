@@ -6091,8 +6091,9 @@ export interface components {
       /**
        * Format: int64
        * @description How long the lap under way has run at this snapshot, in ms; `null`
-       *     when none is timed: before the first pass at start/finish, and
-       *     after a pause or a start until the next.
+       *     when none is timed: before the first pass at start/finish, while
+       *     the run does not run (a pause), and after a pause or a start until
+       *     the next pass.
        */
       running_ms: number | null;
       /**

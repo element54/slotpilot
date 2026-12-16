@@ -4674,7 +4674,7 @@ impl Session {
                             (None, s.lane),
                             &laps,
                             Some(s.lane),
-                            now,
+                            (now, state == RaceStatus::Running),
                         );
                         let standing = with_tires(standing, practice.tires(s.lane, now));
                         with_fuel(standing, practice.fuel(s.lane, now))
@@ -4705,7 +4705,8 @@ impl Session {
                             .collect();
                         let on = (0..self.track.lanes.len())
                             .find(|&on| qualifying.participant_on(on) == Some(s.participant));
-                        with_ghost(standing, &self.timing, (None, lane), &raw, on, now)
+                        let running = (now, state == RaceStatus::Running);
+                        with_ghost(standing, &self.timing, (None, lane), &raw, on, running)
                     })
                     .collect(),
             ),
@@ -5740,14 +5741,16 @@ fn empty_standing(lane: usize) -> StandingDto {
 
 /// `standing` with what the race views' ghost needs: the sector times of
 /// its best lap among `laps` (as timed, the first of its time), and the
-/// lap under way on track lane `lane` at `now`, if the driver is on one.
+/// lap under way on track lane `lane` at `now`, if the driver is on one;
+/// none unless the run is `running` (a pass during a pause starts none
+/// the ghost could time).
 fn with_ghost(
     standing: StandingDto,
     timing: &LapTiming,
     driver: lap_timing::Driver,
     laps: &[Duration],
     lane: Option<usize>,
-    now: Timestamp,
+    (now, running): (Timestamp, bool),
 ) -> StandingDto {
     let best = standing.best_lap_ms;
     let best_sectors_ms = laps
@@ -5762,13 +5765,20 @@ fn with_ghost(
         });
     let lap_clock = lane.map(|lane| {
         let clock = timing.lap_clock(lane, driver, now);
+        let (running_ms, splits_ms) = match clock.running {
+            Some(lap) if running => (
+                Some(saturating_millis(lap)),
+                clock
+                    .splits
+                    .into_iter()
+                    .map(|split| split.map(saturating_millis))
+                    .collect(),
+            ),
+            _ => (None, Vec::new()),
+        };
         LapClockDto {
-            running_ms: clock.running.map(saturating_millis),
-            splits_ms: clock
-                .splits
-                .into_iter()
-                .map(|split| split.map(saturating_millis))
-                .collect(),
+            running_ms,
+            splits_ms,
             last_whole: clock.last_whole,
         }
     });
@@ -13570,6 +13580,10 @@ mod tests {
         assert_eq!(own(&setup).0, [Some(1_500), Some(1_500), Some(1_200)]);
         // A pause stops the lap under way; the lap over it is not whole.
         setup.command_at(14_500, Command::Pause).unwrap();
+        assert_eq!(own(&setup).1, clock(None, Vec::new(), true));
+        // A pass during the pause starts no lap the ghost could time.
+        setup.pass(0, 14_800);
+        setup.at(14_900);
         assert_eq!(own(&setup).1, clock(None, Vec::new(), true));
         setup.command_at(15_000, Command::Resume).unwrap();
         setup.pass(0, 19_000);

@@ -6178,7 +6178,7 @@
             "type": "boolean"
           },
           "running_ms": {
-            "description": "How long the lap under way has run at this snapshot, in ms; `null`\nwhen none is timed: before the first pass at start/finish, and\nafter a pause or a start until the next.",
+            "description": "How long the lap under way has run at this snapshot, in ms; `null`\nwhen none is timed: before the first pass at start/finish, while\nthe run does not run (a pause), and after a pause or a start until\nthe next pass.",
             "format": "int64",
             "minimum": 0,
             "type": [
