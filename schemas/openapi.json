@@ -11023,7 +11023,7 @@
           },
           "snapshot": {
             "$ref": "#/components/schemas/Snapshot",
-            "description": "What the race views show at `at_ms`, as during a run. Fuel, tires,\nweather and start lights are not saved, so they are left out."
+            "description": "What the race views show at `at_ms`, as during a run, the weather,\nthe start lights and (for results that keep their levels) fuel and\ntires included."
           },
           "speed": {
             "description": "How many times faster than the run: 1, 2, 4 or 8. Displays speak\nand play tones only at 1.",

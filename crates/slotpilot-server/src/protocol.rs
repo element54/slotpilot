@@ -505,8 +505,9 @@ pub struct ReplayDto {
     pub paused: bool,
     /// Where each run begins, in ms: one, or each heat of a race in heats.
     pub parts: Vec<u64>,
-    /// What the race views show at `at_ms`, as during a run. Fuel, tires,
-    /// weather and start lights are not saved, so they are left out.
+    /// What the race views show at `at_ms`, as during a run, the weather,
+    /// the start lights and (for results that keep their levels) fuel and
+    /// tires included.
     #[schema(no_recursion)]
     pub snapshot: Box<Snapshot>,
     /// The race events of the replay since its last message, as

@@ -7733,8 +7733,9 @@ export interface components {
       result: number;
       scope: components['schemas']['ReplayScope'];
       /**
-       * @description What the race views show at `at_ms`, as during a run. Fuel, tires,
-       *     weather and start lights are not saved, so they are left out.
+       * @description What the race views show at `at_ms`, as during a run, the weather,
+       *     the start lights and (for results that keep their levels) fuel and
+       *     tires included.
        */
       snapshot: components['schemas']['Snapshot'];
       /**
