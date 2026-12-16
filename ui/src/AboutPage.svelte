@@ -91,7 +91,7 @@
           <ul class="licenses">
             {#each shown as entry (`${entry.name}@${entry.version}`)}
               <li>
-                <details>
+                <details class="fold">
                   <summary>
                     <span class="name">{entry.name}</span>
                     {#if entry.version !== null}<span class="mono muted">{entry.version}</span>{/if}
@@ -165,13 +165,12 @@
     border-bottom: 1px solid var(--border);
   }
 
-  summary {
-    display: flex;
+  /* The arrow is the global details.fold; the name, version and licence
+     wrap on narrow screens. */
+  .licenses summary {
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 12px;
+    row-gap: 4px;
     padding: 6px 4px;
-    cursor: pointer;
   }
 
   .name {

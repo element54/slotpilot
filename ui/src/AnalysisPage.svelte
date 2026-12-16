@@ -312,7 +312,7 @@
             </dl>
           {/if}
           {#if timing}
-            <details>
+            <details class="fold">
               <summary>{t('analysis.lap_timing')}</summary>
               <div class="table-frame compact">
                 <table class="mono">
@@ -618,7 +618,6 @@
   }
 
   summary {
-    cursor: pointer;
     color: var(--muted);
   }
 

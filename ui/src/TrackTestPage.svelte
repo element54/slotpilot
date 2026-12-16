@@ -285,7 +285,7 @@
   {@const pins = used.get(device.id) ?? []}
   {@const stray = strays[device.id] ?? []}
   <details
-    class="panel device"
+    class="panel device fold"
     open={opened[device.id] ?? device.main}
     ontoggle={(event) => (opened[device.id] = event.currentTarget.open)}
   >
@@ -615,17 +615,6 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
-  }
-
-  summary {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
-  }
-
-  details[open] > summary {
-    margin-bottom: 12px;
   }
 
   /* The parts of a device's section apart from each other. */

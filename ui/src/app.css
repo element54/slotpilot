@@ -212,6 +212,56 @@ button.icon-only > svg.lucide,
   vertical-align: middle;
 }
 
+/* A section that opens and closes: `details.fold`, its summary with an
+   arrow that points down while open (the side menu's groups, the track
+   test's devices, the licences, the lap timing). Where the head holds
+   buttons of its own, which do not belong in a summary, a toggle button
+   with `aria-expanded` shows the same arrow (`button.fold-toggle`). */
+details.fold > summary,
+button.fold-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+details.fold > summary {
+  list-style: none;
+}
+
+details.fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.fold > summary::before,
+button.fold-toggle::before {
+  content: '';
+  flex: none;
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 6px solid currentColor;
+  transition: transform 0.15s;
+}
+
+details.fold[open] > summary::before,
+button.fold-toggle[aria-expanded='true']::before {
+  transform: rotate(90deg);
+}
+
+details.fold[open] > summary {
+  margin-bottom: 8px;
+}
+
+button.fold-toggle {
+  padding: 6px 0;
+  border: none;
+  background: none;
+  font-weight: 600;
+  text-align: left;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

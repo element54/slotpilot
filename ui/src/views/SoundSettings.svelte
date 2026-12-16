@@ -127,7 +127,7 @@
         <div class="group-head">
           <button
             type="button"
-            class="toggle"
+            class="fold-toggle"
             aria-expanded={open}
             aria-controls={`sound-group-${group.id}`}
             onclick={() => toggleOpen(group.id)}
@@ -242,32 +242,8 @@
     padding: 4px 10px;
   }
 
-  .toggle {
+  .fold-toggle {
     flex: 1 1 180px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 0;
-    border: none;
-    background: none;
-    font-weight: 600;
-    text-align: left;
-  }
-
-  /* An arrow that points down while open, as in the side menu. */
-  .toggle::before {
-    content: '';
-    flex: none;
-    width: 0;
-    height: 0;
-    border-top: 5px solid transparent;
-    border-bottom: 5px solid transparent;
-    border-left: 6px solid currentColor;
-    transition: transform 0.15s;
-  }
-
-  .toggle[aria-expanded='true']::before {
-    transform: rotate(90deg);
   }
 
   .group .table-frame {

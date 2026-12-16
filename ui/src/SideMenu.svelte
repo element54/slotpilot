@@ -303,43 +303,15 @@
     gap: 20px;
   }
 
+  /* The arrow and its spacing are the global details.fold. */
   .fold > summary {
-    display: flex;
-    align-items: center;
-    gap: 6px;
     padding: 4px 10px;
     border-radius: 8px;
-    cursor: pointer;
-    list-style: none;
     color: var(--muted);
-  }
-
-  .fold > summary::-webkit-details-marker {
-    display: none;
   }
 
   .fold > summary:hover {
     background: var(--bg);
-  }
-
-  /* An arrow that points down while open. */
-  .fold > summary::before {
-    content: '';
-    flex: none;
-    width: 0;
-    height: 0;
-    border-top: 5px solid transparent;
-    border-bottom: 5px solid transparent;
-    border-left: 6px solid currentColor;
-    transition: transform 0.15s;
-  }
-
-  .fold[open] > summary::before {
-    transform: rotate(90deg);
-  }
-
-  .fold > ul {
-    margin-top: 6px;
   }
 
   .menu h2,
