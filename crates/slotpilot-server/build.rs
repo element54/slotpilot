@@ -1,6 +1,7 @@
-//! Rebuilds the service when the built UI in `ui/dist` changes, since
-//! release builds carry it inside the binary (see `src/ui.rs`), and warns
-//! when a release build has no UI to carry. Also writes what the about page
+//! Rebuilds the service when the built UI in `ui/dist` or the built
+//! handbook in `docs/user/book` changes, since release builds carry them
+//! inside the binary (see `src/ui.rs` and `src/docs.rs`), and warns when a
+//! release build has either missing. Also writes what the about page
 //! shows (see `src/about_api.rs`) to `OUT_DIR`: the commit the service is
 //! built from, if known, and the licences of every crate it and the tray are linked with,
 //! plus Swagger UI's (see `src/openapi.rs`), whose files the service carries
@@ -27,6 +28,15 @@ fn main() {
         println!(
             "cargo::warning=no UI in ui/dist: this binary will not contain the browser UI; \
              run `pnpm --dir ui build` first, or set SLOTPILOT_UI_DIR when starting it"
+        );
+    }
+    let book = Path::new("../../docs/user/book");
+    println!("cargo::rerun-if-changed={}", book.display());
+    if release && !book.join("index.html").is_file() {
+        println!(
+            "cargo::warning=no handbook in docs/user/book: this binary will not contain the \
+             user handbook; run `mdbook build docs/user` first, or set SLOTPILOT_DOCS_DIR when \
+             starting it"
         );
     }
 

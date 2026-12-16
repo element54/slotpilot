@@ -34,6 +34,8 @@ environment variables:
                       also used by reset-password
   SLOTPILOT_UI_DIR    serve the browser UI from this folder instead of the
                       built-in one
+  SLOTPILOT_DOCS_DIR  serve the user handbook (/docs) from this folder
+                      instead of the built-in one
   SLOTPILOT_PIPER     the Piper program for announcements (default: piper
                       on the PATH); voices in <data dir>/voices/<lang>/
   SLOTPILOT_ESPEAK    the eSpeak NG program, used without Piper (default:
@@ -293,6 +295,7 @@ mod tests {
             "SLOTPILOT_ADDR",
             "SLOTPILOT_DATA_DIR",
             "SLOTPILOT_UI_DIR",
+            "SLOTPILOT_DOCS_DIR",
             "SLOTPILOT_PIPER",
             "SLOTPILOT_ESPEAK",
             "RUST_LOG",

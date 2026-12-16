@@ -190,13 +190,14 @@ On Linux an entry for the start at login that is left over does nothing; it is `
 
 ### Building it yourself
 
-You need Rust and pnpm. The OSRP specification and its test vectors come in as a Git submodule (`osrp/`, from [element54/osrp](https://github.com/element54/osrp)), so clone with `--recurse-submodules`, or run `git submodule update --init` in a clone made without:
+You need Rust, pnpm and [mdBook](https://rust-lang.github.io/mdBook/) 0.5. The OSRP specification and its test vectors come in as a Git submodule (`osrp/`, from [element54/osrp](https://github.com/element54/osrp)), so clone with `--recurse-submodules`, or run `git submodule update --init` in a clone made without:
 
 ```sh
 git clone --recurse-submodules https://github.com/element54/slotpilot.git
 cd slotpilot
 pnpm --dir ui install
 pnpm --dir ui build                          # the UI, built into the binary below
+mdbook build docs/user                       # the handbook at /docs, built in as well
 cargo build --release -p slotpilot-server    # target/release/slotpilot-server
 cargo build --release -p slotpilot-tray      # target/release/slotpilot-tray, if wanted
 ```

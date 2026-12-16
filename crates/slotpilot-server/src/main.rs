@@ -1,7 +1,9 @@
 //! Local SlotPilot service: web server, live data and race control.
 //!
 //! Serves the UI built into the binary, or from the folder
-//! `SLOTPILOT_UI_DIR` if set (see `ui.rs`), and live race data over the
+//! `SLOTPILOT_UI_DIR` if set (see `ui.rs`), the user handbook under
+//! `/docs`, built in or from `SLOTPILOT_DOCS_DIR` (see `docs.rs`), and
+//! live race data over the
 //! WebSocket at `/ws`, on `SLOTPILOT_ADDR` (default
 //! `0.0.0.0:8080`, reachable from the local network). Track and race
 //! profiles are JSON files in `SLOTPILOT_DATA_DIR` (default: the system's
@@ -27,6 +29,7 @@
 mod about_api;
 mod api;
 mod app;
+mod assets;
 mod auth;
 mod auto_backup;
 mod backup_api;
@@ -48,6 +51,7 @@ mod crews;
 mod devices;
 mod diag_api;
 mod display_address;
+mod docs;
 mod evening;
 mod evening_api;
 mod firmware;
@@ -136,7 +140,6 @@ use crate::speech::Speech;
 use crate::speech_prepare::Preparer;
 use crate::speech_settings_api::SpeechSettingsState;
 use crate::statistics_api::StatisticsState;
-use crate::ui::UiSource;
 use crate::voice_api::VoiceState;
 use crate::voice_install::VoiceInstaller;
 
@@ -358,18 +361,30 @@ async fn serve(
             fail_because(reason, format!("cannot listen on {addr}: {error}"))
         });
     let addr = listener.local_addr().unwrap_or(addr);
-    let ui = ui::choose(
+    let ui = assets::choose(
         std::env::var_os("SLOTPILOT_UI_DIR").map(PathBuf::from),
-        ui::has_app::<ui::BuiltUi>(),
+        assets::has_index::<ui::BuiltUi>(),
     );
     match &ui {
-        UiSource::Dir(dir) if !dir.join("index.html").is_file() => {
+        assets::Source::Dir(dir) if !dir.join("index.html").is_file() => {
             tracing::warn!("no UI in {}", dir.display());
         }
-        UiSource::Missing => tracing::warn!("{}", ui::MISSING_TEXT.trim_end()),
+        assets::Source::Missing => tracing::warn!("{}", ui::MISSING_TEXT.trim_end()),
         _ => {}
     }
-    tracing::info!("ui: {}", ui.describe());
+    tracing::info!("ui: {}", ui.describe(ui::BUILD));
+    let docs = assets::choose(
+        std::env::var_os("SLOTPILOT_DOCS_DIR").map(PathBuf::from),
+        assets::has_index::<docs::BuiltDocs>(),
+    );
+    match &docs {
+        assets::Source::Dir(dir) if !dir.join("index.html").is_file() => {
+            tracing::warn!("no handbook in {}", dir.display());
+        }
+        assets::Source::Missing => tracing::warn!("{}", docs::MISSING_TEXT.trim_end()),
+        _ => {}
+    }
+    tracing::info!("handbook: {}", docs.describe(docs::BUILD));
 
     let data_dir = data_dir();
     recover_restore(&data_dir);
@@ -691,7 +706,8 @@ async fn serve(
         }));
     let http = Router::new()
         .merge(openapi::serve(described))
-        .merge(ui.router::<ui::BuiltUi>());
+        .merge(docs::router::<docs::BuiltDocs>(docs))
+        .merge(ui::router::<ui::BuiltUi>(ui));
     let cors_auth = auth.clone();
     // The WebSocket upgrade stays out of the compression (and of CORS, which
     // does not apply to it).

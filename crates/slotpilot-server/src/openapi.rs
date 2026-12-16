@@ -529,8 +529,8 @@ mod tests {
 
     /// Routes that are no part of the HTTP API, by path prefix (a path is
     /// covered if it equals one or lies below it): the WebSocket, whose
-    /// messages are no REST endpoints.
-    const NOT_IN_THE_API: &[&str] = &["/ws"];
+    /// messages are no REST endpoints, and the user handbook's pages.
+    const NOT_IN_THE_API: &[&str] = &["/ws", "/docs"];
 
     fn covered(path: &str, prefixes: &[&str]) -> bool {
         prefixes.iter().any(|prefix| {
@@ -602,10 +602,9 @@ mod tests {
     /// The service's HTTP side as `main` builds it: the described routes,
     /// the UI with its fallback for pages, all compressed.
     fn service(ui: &Path) -> Router {
-        crate::compression::compressed(
-            serve(crate::about_api::router())
-                .merge(crate::ui::UiSource::Dir(ui.to_owned()).router::<crate::ui::BuiltUi>()),
-        )
+        crate::compression::compressed(serve(crate::about_api::router()).merge(
+            crate::ui::router::<crate::ui::BuiltUi>(crate::assets::Source::Dir(ui.to_owned())),
+        ))
     }
 
     async fn fetch(router: Router, path: &str, gzip: bool) -> axum::response::Response {

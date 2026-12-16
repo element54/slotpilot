@@ -104,7 +104,9 @@ mod tests {
                 "/api/refused",
                 get(|| async { ApiError::Code(ErrorCode::NoRun) }),
             );
-        json(api.merge(crate::ui::UiSource::Dir(ui.to_owned()).router::<crate::ui::BuiltUi>()))
+        json(api.merge(crate::ui::router::<crate::ui::BuiltUi>(
+            crate::assets::Source::Dir(ui.to_owned()),
+        )))
     }
 
     async fn send(

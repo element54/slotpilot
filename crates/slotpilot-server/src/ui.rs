@@ -9,20 +9,19 @@
 //!
 //! The pages of race control have paths of their own (`/results`,
 //! `/track-test`, …) that the app reads in the browser: any path whose
-//! last part has no dot, outside `/api` and `/ws`, gets `index.html`.
-
-use std::path::PathBuf;
+//! last part has no dot, outside `/api`, `/ws` and the handbook's `/docs`
+//! (`docs.rs`), gets `index.html`.
 
 use axum::Router;
 use axum::extract::Request;
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
+use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use rust_embed::RustEmbed;
 use tower::ServiceExt;
 use tower_http::services::{ServeDir, ServeFile};
 
-use crate::bytes::hex;
+use crate::assets::{self, Source};
 
 /// The built UI, as `pnpm build` left it in `ui/dist`. Missing is
 /// allowed, so the service builds before the UI.
@@ -31,16 +30,8 @@ use crate::bytes::hex;
 #[allow_missing = true]
 pub struct BuiltUi;
 
-/// Where the UI comes from.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum UiSource {
-    /// A folder on disk.
-    Dir(PathBuf),
-    /// The files built into the binary.
-    Embedded,
-    /// Neither: pages explain how to get a UI.
-    Missing,
-}
+/// How to build the UI, for the start-up message.
+pub const BUILD: &str = "pnpm --dir ui build";
 
 /// The answer to every page when there is no UI.
 pub const MISSING_TEXT: &str = "\
@@ -50,61 +41,35 @@ or point SLOTPILOT_UI_DIR at a folder with a built UI.
 ";
 
 /// Whether `path` is a page of the app rather than a file: its last part
-/// has no dot, and it lies outside the API and the live connection.
+/// has no dot, and it lies outside the API, the live connection and the
+/// handbook.
 fn is_page(path: &str) -> bool {
     let path = path.trim_start_matches('/');
     let first = path.split('/').next().unwrap_or_default();
     let last = path.rsplit('/').next().unwrap_or_default();
-    first != "api" && first != "ws" && !last.contains('.')
+    first != "api" && first != "ws" && first != "docs" && !last.contains('.')
 }
 
-/// Chooses the UI: the folder `override_dir` (`SLOTPILOT_UI_DIR`) if
-/// set, else the embedded files if they hold an app.
-pub fn choose(override_dir: Option<PathBuf>, embedded: bool) -> UiSource {
-    match override_dir {
-        Some(dir) => UiSource::Dir(dir),
-        None if embedded => UiSource::Embedded,
-        None => UiSource::Missing,
-    }
-}
-
-/// Whether `E` holds an app, i.e. an `index.html`.
-pub fn has_app<E: RustEmbed>() -> bool {
-    E::get("index.html").is_some()
-}
-
-impl UiSource {
-    /// Where the UI comes from, for the start-up message.
-    pub fn describe(&self) -> String {
-        match self {
-            UiSource::Dir(dir) => format!("folder {}", dir.display()),
-            UiSource::Embedded => "built in".to_owned(),
-            UiSource::Missing => "none (build it with `pnpm --dir ui build`)".to_owned(),
+/// The router serving the UI from `source`, with the files of `E` as the
+/// embedded ones.
+/// Paths under `/api/` are no part of it: the API has no such endpoint.
+pub fn router<E: RustEmbed + Send + Sync + 'static>(source: Source) -> Router {
+    let ui = match source {
+        Source::Dir(dir) => {
+            let index = ServeFile::new(dir.join("index.html"));
+            let files = ServeDir::new(dir);
+            Router::new().fallback(move |request: Request| async move {
+                if is_page(request.uri().path()) {
+                    index.oneshot(request).await.into_response()
+                } else {
+                    files.oneshot(request).await.into_response()
+                }
+            })
         }
-    }
-
-    /// The router serving the UI from this source, with the files of `E`
-    /// as the embedded ones.
-    /// Paths under `/api/` are no part of it: the API has no such
-    /// endpoint.
-    pub fn router<E: RustEmbed + Send + Sync + 'static>(self) -> Router {
-        let ui = match self {
-            UiSource::Dir(dir) => {
-                let index = ServeFile::new(dir.join("index.html"));
-                let files = ServeDir::new(dir);
-                Router::new().fallback(move |request: Request| async move {
-                    if is_page(request.uri().path()) {
-                        index.oneshot(request).await.into_response()
-                    } else {
-                        files.oneshot(request).await.into_response()
-                    }
-                })
-            }
-            UiSource::Embedded => Router::new().fallback(embedded::<E>),
-            UiSource::Missing => Router::new().fallback(missing),
-        };
-        ui.layer(middleware::from_fn(no_api))
-    }
+        Source::Embedded => Router::new().fallback(embedded::<E>),
+        Source::Missing => Router::new().fallback(|| async { assets::missing(MISSING_TEXT) }),
+    };
+    ui.layer(middleware::from_fn(no_api))
 }
 
 /// Answers a path under `/api/` that no route took: no such endpoint.
@@ -114,18 +79,6 @@ async fn no_api(request: Request, next: Next) -> Response {
         return StatusCode::NOT_FOUND.into_response();
     }
     next.run(request).await
-}
-
-async fn missing() -> Response {
-    (
-        StatusCode::SERVICE_UNAVAILABLE,
-        [(
-            header::CONTENT_TYPE,
-            HeaderValue::from_static("text/plain; charset=utf-8"),
-        )],
-        MISSING_TEXT,
-    )
-        .into_response()
 }
 
 /// Serves a file of `E`: `index.html` for a page of the app, 404 for anything
@@ -141,42 +94,24 @@ async fn embedded<E: RustEmbed + Send + Sync + 'static>(
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }
     let path = if is_page(uri.path()) {
-        "index.html".to_owned()
+        "index.html"
     } else {
-        uri.path().trim_start_matches('/').to_owned()
+        uri.path().trim_start_matches('/')
     };
-    let Some(file) = E::get(&path) else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    let etag = format!("\"{}\"", hex(&file.metadata.sha256_hash()));
     let cache = if path.starts_with("assets/") {
         "public, max-age=31536000, immutable"
     } else {
         "no-cache"
     };
-    let mut response = if headers
-        .get(header::IF_NONE_MATCH)
-        .is_some_and(|value| value.as_bytes() == etag.as_bytes())
-    {
-        StatusCode::NOT_MODIFIED.into_response()
-    } else {
-        let mut response = file.data.into_owned().into_response();
-        if let Ok(value) = HeaderValue::from_str(file.metadata.mimetype()) {
-            response.headers_mut().insert(header::CONTENT_TYPE, value);
-        }
-        response
-    };
-    let response_headers = response.headers_mut();
-    if let Ok(value) = HeaderValue::from_str(&etag) {
-        response_headers.insert(header::ETAG, value);
-    }
-    response_headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
-    response
+    assets::embedded_file::<E>(path, &headers, cache)
+        .unwrap_or_else(|| StatusCode::NOT_FOUND.into_response())
 }
 
 #[cfg(test)]
 mod tests {
     use axum::body::Body;
+
+    use axum::http::header;
 
     use super::*;
     use crate::test_support;
@@ -185,11 +120,6 @@ mod tests {
     #[derive(RustEmbed)]
     #[folder = "test-ui"]
     struct TestUi;
-
-    #[derive(RustEmbed)]
-    #[folder = "test-ui-missing"]
-    #[allow_missing = true]
-    struct NoUi;
 
     struct Reply {
         status: StatusCode,
@@ -218,29 +148,9 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_folder_override_wins_over_the_embedded_ui() {
-        assert_eq!(
-            choose(Some("my/ui".into()), true),
-            UiSource::Dir("my/ui".into())
-        );
-        assert_eq!(
-            choose(Some("my/ui".into()), false),
-            UiSource::Dir("my/ui".into())
-        );
-        assert_eq!(choose(None, true), UiSource::Embedded);
-        assert_eq!(choose(None, false), UiSource::Missing);
-    }
-
-    #[test]
-    fn an_embedded_ui_needs_an_index_page() {
-        assert!(has_app::<TestUi>());
-        assert!(!has_app::<NoUi>());
-    }
-
     #[tokio::test]
     async fn the_embedded_ui_serves_its_files_with_their_types() {
-        let router = UiSource::Embedded.router::<TestUi>();
+        let router = router::<TestUi>(Source::Embedded);
         let reply = get(router.clone(), "/", &[]).await;
         assert_eq!(reply.status, StatusCode::OK);
         assert_eq!(reply.headers[header::CONTENT_TYPE], "text/html");
@@ -278,11 +188,14 @@ mod tests {
         assert!(!is_page("/api"));
         assert!(!is_page("/api/nothing"));
         assert!(!is_page("/ws"));
+        assert!(!is_page("/docs"));
+        assert!(!is_page("/docs/"));
+        assert!(!is_page("/docs/operations/network"));
     }
 
     #[tokio::test]
     async fn the_pages_of_the_app_get_its_index_page() {
-        let router = UiSource::Embedded.router::<TestUi>();
+        let router = router::<TestUi>(Source::Embedded);
         for path in [
             "/results",
             "/track-test",
@@ -305,7 +218,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_unchanged_embedded_file_is_not_sent_again() {
-        let router = UiSource::Embedded.router::<TestUi>();
+        let router = router::<TestUi>(Source::Embedded);
         let reply = get(router.clone(), "/", &[]).await;
         let etag = reply.headers[header::ETAG].to_str().unwrap().to_owned();
         let reply = get(router.clone(), "/", &[("if-none-match", &etag)]).await;
@@ -321,7 +234,7 @@ mod tests {
         std::fs::write(dir.path().join("index.html"), "<title>from disk").unwrap();
         std::fs::create_dir(dir.path().join("assets")).unwrap();
         std::fs::write(dir.path().join("assets/app.js"), "app").unwrap();
-        let router = UiSource::Dir(dir.path().into()).router::<TestUi>();
+        let router = router::<TestUi>(Source::Dir(dir.path().into()));
         let reply = get(router.clone(), "/", &[]).await;
         assert_eq!(reply.status, StatusCode::OK);
         assert_eq!(reply.body, b"<title>from disk");
@@ -338,7 +251,7 @@ mod tests {
 
     #[tokio::test]
     async fn without_a_ui_every_page_says_how_to_get_one() {
-        let router = UiSource::Missing.router::<TestUi>();
+        let router = router::<TestUi>(Source::Missing);
         let reply = get(router, "/", &[]).await;
         assert_eq!(reply.status, StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(reply.body, MISSING_TEXT.as_bytes());
