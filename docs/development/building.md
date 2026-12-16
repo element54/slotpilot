@@ -1,0 +1,123 @@
+# Building
+
+How to make release builds: the service with the browser UI and the handbook inside, the tray, the packages for each system and the online docs. For a development setup, see [getting-started.md](getting-started.md); for tagging and publishing a release, see [releasing.md](releasing.md).
+
+## What a release build carries
+
+A release build of the service (`slotpilot-server`) is a single program with everything it serves inside:
+
+- the browser UI from `ui/dist/`,
+- the handbook from `docs/user/book/`, served at `/docs`,
+- Swagger UI for `/api/docs`,
+- the licences of all third-party parts, for the about page (`/about`).
+
+A debug build reads the UI and the handbook from disk at run time instead. A release build embeds them at compile time, so they must exist **before** `cargo build --release`.
+
+## Build order
+
+Build the UI and the handbook first, then the programs. From the repository root:
+
+```sh
+pnpm --dir ui install --frozen-lockfile
+pnpm --dir ui build                          # into ui/dist/
+packaging/check-mdbook.sh                    # the mdbook on the path is 0.5.4
+mdbook build docs/user                       # into docs/user/book/
+cargo build --release -p slotpilot-server    # target/release/slotpilot-server
+cargo build --release -p slotpilot-tray      # target/release/slotpilot-tray
+```
+
+The service's build script (`crates/slotpilot-server/build.rs`) watches `ui/dist/` and `docs/user/book/`, so a new UI or handbook build makes Cargo rebuild the service. When one of them is missing, a release build still succeeds, but warns:
+
+```text
+warning: no UI in ui/dist: this binary will not contain the browser UI; run `pnpm --dir ui build` first, or set SLOTPILOT_UI_DIR when starting it
+warning: no handbook in docs/user/book: this binary will not contain the user handbook; run `mdbook build docs/user` first, or set SLOTPILOT_DOCS_DIR when starting it
+```
+
+Take these warnings seriously. Such a binary answers every page with a hint on how to build the missing part. `SLOTPILOT_UI_DIR` and `SLOTPILOT_DOCS_DIR` can point a binary at a folder to serve instead, which also helps to try another UI build without rebuilding the service.
+
+## The handbook
+
+The handbook in `docs/user/` is built with mdBook 0.5.4 exactly, not just any 0.5. The reason is licensing: mdBook copies its theme, scripts, icons and fonts into the book, and the packages carry the licences of those files for this one version. They are checked in under `crates/slotpilot-server/third-party/mdbook/`, with the version in its `packages.json`. `packaging/check-mdbook.sh` compares `mdbook --version` with that entry and stops on a mismatch.
+
+To raise mdBook, renew those licences together with the version in the workflows; the [README there](../../crates/slotpilot-server/third-party/mdbook/README.md) says how, and [Raising the pinned tools](releasing.md#raising-the-pinned-tools) lists every place that names the version. The about page's side of it is in [ui.md](ui.md#about-page).
+
+## Third-party licences
+
+The build script also lists every crate the service and the tray are linked with, together with its licence texts, for the about page. It reads them with `cargo metadata --offline`, which needs every crate of the workspace downloaded, not only those just built. Run `cargo fetch --locked` first.
+
+If the list cannot be made, a normal build only warns ("no third-party licences for the about page"). With `SLOTPILOT_REQUIRE_LICENSES=1` the build fails instead. `packaging/build.sh` sets it, so no package goes out without the licences.
+
+Licences of what the service carries without a crate of its own are checked in under `crates/slotpilot-server/third-party/`: Swagger UI's bundled libraries (`swagger-ui/`) and mdBook's files (`mdbook/`). The build script copies them into its output folder, from where `packaging/build.sh` takes them into each package.
+
+## Packages
+
+The scripts in `packaging/` build the archives, packages and installers. They are bash scripts that run the same on your machine as in CI (`.github/workflows/packages.yml`); on Windows they run in Git Bash. Results go to `dist/packages/`, which git ignores. [Packages in operations.md](operations.md#packages) describes the scripts, the rules every package follows and the package tests; this section only shows how to run them.
+
+### Step 1: build and stage
+
+After the UI and the handbook are built, `packaging/build.sh` builds the service and the tray for one target and collects what every package carries in `dist/stage/<target>/`: both programs, `LICENSE`, `README.md` and a `third-party/` folder with the notices.
+
+```sh
+pnpm --dir ui install --frozen-lockfile && pnpm --dir ui build
+packaging/check-mdbook.sh && mdbook build docs/user
+packaging/build.sh x86_64-unknown-linux-gnu
+```
+
+It takes a Rust target triple. For your own machine, `rustc -vV` prints it as `host:`. It needs `jq`. It refuses to run when `ui/dist/index.html` or `docs/user/book/index.html` is missing, where a plain release build would only warn, and it runs `packaging/check-mdbook.sh` whenever an `mdbook` is on the path.
+
+Releases are built with Rust 1.100.1 (`RUST_VERSION` in `packages.yml`), not the latest stable. To build exactly like CI, use that toolchain:
+
+```sh
+rustup toolchain install 1.100.1
+RUSTUP_TOOLCHAIN=1.100.1 packaging/build.sh x86_64-unknown-linux-gnu
+```
+
+### Step 2: the packages
+
+Each of these scripts makes its packages from `dist/stage/<target>/`:
+
+| Script | Runs on | Makes in `dist/packages/` | Needs |
+| --- | --- | --- | --- |
+| `packaging/archive.sh <target>` | any | `slotpilot-v<version>-<target>.tar.gz`, `.zip` for Windows | `tar`; `7z` for Windows |
+| `packaging/debian/build.sh <target>` | Linux | `slotpilot_<version>_<arch>.deb` (the service) and `slotpilot-desktop_<version>_<arch>.deb` (the tray) | `dpkg-dev`, `rsvg-convert` |
+| `packaging/appimage/build.sh <target>` | Linux | `SlotPilot-<version>-<arch>.AppImage` | `mksquashfs`, `rsvg-convert` |
+| `packaging/windows/build.sh` | Windows (Git Bash) | `SlotPilot-<version>-windows-x86_64-setup.exe` | Inno Setup, downloaded into `dist/tools/` |
+| `packaging/macos/build.sh <target>` | macOS | `SlotPilot-<version>-macos-apple-silicon.dmg` or `-macos-intel.dmg` | the system's `sips`, `iconutil`, `codesign`, `hdiutil` |
+
+On Debian and Ubuntu, the Linux tools come from the packages `dpkg-dev`, `librsvg2-bin` and `squashfs-tools`. The AppImage runtime and Inno Setup are downloaded by `packaging/fetch.sh` in a fixed version and checked against a SHA-256 checksum. The Windows script also runs elsewhere with Wine, which is good enough to try the script; read the head of the script first.
+
+`packaging/version.sh` words the version for each package. A checkout of the release tag gives the plain version; any other commit gives a development version such as `0.1.0-dev.<time>.<commit>`, which sorts before the release it leads to.
+
+The Arch Linux packages are built differently, with `makepkg` from the PKGBUILD in `packaging/arch/`, which runs all the steps above itself:
+
+```sh
+cd packaging/arch && makepkg -si
+```
+
+### Building for other systems
+
+Each package is built on the system it is for; the repository has no cross-compiling setup. Two notes from CI:
+
+- Linux programs are built on Ubuntu 22.04, so they link against its older glibc and also run on Debian 12 and Raspberry Pi OS (bookworm). A program built on a newer distribution may not start there.
+- The macOS Intel build (`x86_64-apple-darwin`) is cross-compiled on an Apple silicon Mac. Add the target with `rustup target add x86_64-apple-darwin` first.
+
+## The tray
+
+The tray (`slotpilot-tray`) is a separate program that starts the service as its child. `packaging/build.sh` builds it together with the service. The archives, the AppImage, the Windows installer and the macOS app carry it; on Debian and Arch Linux it is the package `slotpilot-desktop`. Built by hand, it is `cargo build --release -p slotpilot-tray`; it looks for `slotpilot-server` in its own folder first, else on the `PATH`. Its build script turns `ui/public/icon.png` into the tray's icons and, on Windows, puts the icon and the version into the executable. How it works is in [Desktop tray](operations.md#desktop-tray).
+
+## The online docs
+
+The handbook and the API reference (Swagger UI) are also published on GitHub Pages. `packaging/pages.sh` builds them the same way the pages workflow does. To build the `dev/` folder, as `main` gets it:
+
+```sh
+packaging/pages.sh build dev /tmp/pages/out
+```
+
+This builds the handbook with the online site URL and the files only the online docs get (from `docs/user/online/`), and adds `api/` with Swagger UI and this commit's `schemas/openapi.json`. It needs mdBook 0.5.4, `curl`, `sha256sum`, `tar` and `unzip`, and network access: Swagger UI's files are downloaded from crates.io, in the version and with the checksum in `Cargo.lock`. Releases use `build vX.Y.Z` instead of `build dev`.
+
+How to look at the result locally, what each folder holds and how publishing works is in [Online docs in operations.md](operations.md#online-docs).
+
+## Next
+
+- [testing.md](testing.md): the checks to run before a pull request, including the link check of the docs.
+- [releasing.md](releasing.md): versions, the changelog and publishing a release.

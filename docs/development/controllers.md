@@ -112,7 +112,7 @@ Simulated passes and chaos buttons are refused (`not_simulated`) unless the simu
 
 ### Tests
 
-Tests use the fake legacy controller from `slotpilot-cc-legacy` (`due::fake`, feature `fake`; the USB box has `usbbox::fake`; `connector::tests::fake_opener` and `fake_box_opener`).
+Tests use the fake legacy controller from `slotpilot-cc-legacy` (`due::fake`, feature `fake`; the USB box has `usbbox::fake`; `connector::tests::fake_legacy_due_opener` and `fake_legacy_usb_box_opener`; `fake_osrp_opener` and `fake_led_opener` hand out the fakes of `slotpilot-cc-osrp` and `slotpilot-cc-adalight`).
 
 ## What a controller can do
 

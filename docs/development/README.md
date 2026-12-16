@@ -2,6 +2,15 @@
 
 These files describe how the code works, one area each, for people working on SlotPilot and for Claude; every change to the code updates the file of its area.
 
+## Start here
+
+- [getting-started.md](getting-started.md): From a fresh machine to a running service with the simulator and the UI with hot reload.
+- [building.md](building.md): Release builds with the UI and the handbook inside, the packages for each system and the online docs.
+- [testing.md](testing.md): Tests first, the test layers and their helpers, running the tests and checks, what CI runs, trying real hardware.
+- [releasing.md](releasing.md): Version numbers, raising the version, the changelog, tagging and what the release workflow does.
+
+## By area
+
 - [architecture.md](architecture.md): The decided architecture and the crates, the constraints that shape the code, and how the core and the server fit together (connections, the session, commands, setup choices, crash recovery, latency, chaos).
 - [users-and-api.md](users-and-api.md): Users, logins and roles, the HTTP API and its OpenAPI description, API tokens.
 - [drivers-cars-teams.md](drivers-cars-teams.md): Drivers, cars, lane assignments, teams and the guests' sign-up by QR code.

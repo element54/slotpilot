@@ -13,11 +13,11 @@ SlotPilot is an open-source race management system for slot-car tracks, running 
 
 ## Building and running
 
-Follow [Building it yourself](README.md#building-it-yourself) in the README: you need Rust, pnpm and mdBook 0.5, and a clone with `--recurse-submodules`. For development, build the UI once with `pnpm --dir ui build`, then run `cargo run -p slotpilot-server` and open http://localhost:8080. Point `SLOTPILOT_DATA_DIR` at a scratch folder to keep your real profiles and users untouched.
+[Getting started](docs/development/getting-started.md) walks from a fresh machine to a running development setup (Rust, Node and pnpm, mdBook 0.5.4, lychee 0.24.2, a clone with `--recurse-submodules`, a scratch `SLOTPILOT_DATA_DIR`). [Building](docs/development/building.md) covers release builds and the packages.
 
 ## Before you open a pull request
 
-CI runs these checks on Linux, Windows and macOS; run them locally first.
+CI runs these checks; run them locally first. [Testing](docs/development/testing.md) explains the tests and what each check is for.
 
 From the repository root:
 
@@ -25,12 +25,12 @@ From the repository root:
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
-cargo deny check advisories licenses
+cargo deny check advisories licenses   # cargo install --locked cargo-deny
 mdbook build docs/user
 lychee '*.md' 'docs/**/*.md' 'docs/user/book/**/*.html'
 ```
 
-The last one checks the links and anchors between the docs, offline, with [lychee](https://lychee.cli.rs) 0.24 and the options in `lychee.toml`; it needs the handbook built first.
+The last one checks the links and anchors between the docs, offline, with [lychee](https://lychee.cli.rs) 0.24.2 and the options in `lychee.toml`; it needs the handbook built first with mdBook 0.5.4. CI runs `cargo deny`, the handbook build and lychee on Linux only; everything else on Linux, Windows and macOS.
 
 From `ui/`:
 
@@ -57,7 +57,7 @@ Commit messages are in English and follow [Conventional Commits 1.0.0](https://w
 - The scope is the crate name without the `slotpilot-` prefix (`core`, `server`, `ui`, `store`, `cc-osrp`, …), `packaging` for `packaging/`, or `osrp` for the submodule. Leave it out for changes across the whole repository; changes to `.github/` workflows are `ci` without a scope.
 - Mark a breaking change with `!` and a `BREAKING CHANGE:` footer that says what breaks.
 
-Versions follow [SemVer](https://semver.org/): `feat` raises the minor version, `fix` the patch version, a breaking change the major version (the minor version before 1.0.0). [CHANGELOG.md](CHANGELOG.md) is generated from the commit messages with [git-cliff](https://git-cliff.org), so write the description for the people who read the changelog.
+Versions follow [SemVer](https://semver.org/): `feat` raises the minor version, `fix` the patch version, a breaking change the major version (the minor version before 1.0.0). [CHANGELOG.md](CHANGELOG.md) is generated from the commit messages with [git-cliff](https://git-cliff.org), so write the description for the people who read the changelog. [Releasing](docs/development/releasing.md) has the details and the release steps.
 
 ## Documentation
 

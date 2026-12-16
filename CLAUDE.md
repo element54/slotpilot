@@ -72,7 +72,14 @@ Forgotten password, on the service machine (works with or without the service ru
 
 ## Where the internals are described
 
-How the code works is described per area in `docs/development/` (for people and for Claude; `README.md` there is the index):
+How the code works is described per area in `docs/development/` (for people and for Claude; `README.md` there is the index). Four guides walk people through the work around the code:
+
+- `docs/development/getting-started.md`: the tools, the clone, the first build, the service with a scratch data folder, the simulator and the UI with hot reload.
+- `docs/development/building.md`: release builds, the packages and the online docs.
+- `docs/development/testing.md`: the test layers and their helpers, running tests and checks, what CI runs, trying hardware by hand.
+- `docs/development/releasing.md`: versions, raising the version, the changelog, tagging and the release workflow, raising the pinned tools.
+
+The areas:
 
 - `docs/development/architecture.md`: the decided architecture and the crates, the constraints that shape the code, and how the core and the server fit together (connections, the session, commands, setup choices, crash recovery, latency, chaos).
 - `docs/development/users-and-api.md`: users, logins and roles, the HTTP API and its OpenAPI description, API tokens.
@@ -103,7 +110,7 @@ MIT (full text in `LICENSE`, held by “The SlotPilot contributors”; GPL-3.0-o
   - Types: `feat` and `fix`, plus `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `style`.
   - Scope is the crate name without the `slotpilot-` prefix (`core`, `cc`, `cc-sim`, `cc-legacy`, `cc-osrp`, `cc-wiring`, `cc-rpigpio`, `cc-adalight`, `store`, `control`, `server`, `tray`, `ui`), `packaging` for `packaging/` (all package kinds, Arch and Windows included), or `osrp` for the `osrp/` submodule. Leave it out for changes across the whole repo; the workflows in `.github/` are type `ci` without a scope.
   - Mark a breaking change with `!` and a `BREAKING CHANGE:` footer.
-- Commit types map to version bumps: `feat` raises MINOR, `fix` raises PATCH, and a breaking change raises MAJOR.
+- Commit types map to version bumps: `feat` raises MINOR, `fix` raises PATCH, and a breaking change raises MAJOR (MINOR before 1.0.0).
 
 ## Test-driven development
 
