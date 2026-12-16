@@ -4,6 +4,7 @@
 // icons only go with a text or an accessible label, never instead of it.
 
 import Siren from '@lucide/svelte/icons/siren';
+import MoonStar from '@lucide/svelte/icons/moon-star';
 import type { LucideIcon } from '@lucide/svelte';
 import AppWindow from '@lucide/svelte/icons/app-window';
 import Sigma from '@lucide/svelte/icons/sigma';
@@ -64,6 +65,7 @@ export const pageIcons: Record<Page, LucideIcon> = {
   records: Medal,
   statistics: ChartColumn,
   series: Milestone,
+  evenings: MoonStar,
   log: ScrollText,
   analysis: ChartLine,
   drivers: SteeringWheel,

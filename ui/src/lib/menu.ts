@@ -12,6 +12,7 @@ export const pages = [
   'records',
   'statistics',
   'series',
+  'evenings',
   'log',
   'analysis',
   'drivers',
@@ -64,6 +65,7 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   records: null,
   statistics: null,
   series: null,
+  evenings: null,
   log: null,
   analysis: null,
   drivers: 'manage_roster',
@@ -96,6 +98,7 @@ const layout: MenuSection[] = [
       { page: 'records' },
       { page: 'statistics' },
       { page: 'series' },
+      { page: 'evenings' },
       { page: 'log' },
     ],
   },
@@ -226,6 +229,7 @@ const paths: Record<Page, string> = {
   records: '/records',
   statistics: '/statistics',
   series: '/series',
+  evenings: '/evenings',
   log: '/log',
   analysis: '/analysis',
   drivers: '/drivers',
@@ -258,6 +262,7 @@ const widePages: readonly Page[] = [
   'records',
   'statistics',
   'series',
+  'evenings',
   'log',
   'analysis',
   'drivers',
@@ -304,6 +309,7 @@ const editorActions: Partial<Record<Page, readonly EditorAction[]>> = {
   osrp_devices: ['manage'],
   statistics: ['driver', 'car', 'team'],
   series: ['view', 'edit', 'certificates'],
+  evenings: ['view', 'edit', 'certificates'],
 };
 
 /** List pages without a form for a new entry. */

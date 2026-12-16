@@ -28,6 +28,8 @@
   import RecordsPage from './RecordsPage.svelte';
   import StatisticsPage from './StatisticsPage.svelte';
   import SeriesPage from './SeriesPage.svelte';
+  import EveningsPage from './EveningsPage.svelte';
+  import EveningPanel from './EveningPanel.svelte';
   import SeriesSetup from './SeriesSetup.svelte';
   import ProfilesPage from './ProfilesPage.svelte';
   import ResultsPage from './ResultsPage.svelte';
@@ -745,6 +747,17 @@
       <RecordsPage {api} {t} {language} chosenTrack={snapshot?.track.id ?? null} />
     {:else if page === 'statistics'}
       <StatisticsPage {api} {t} {language} {editor} onopen={openEditor} onclose={closeEditor} />
+    {:else if page === 'evenings'}
+      <EveningsPage
+        {api}
+        {t}
+        {language}
+        {role}
+        {editor}
+        onopen={openEditor}
+        onclose={closeEditor}
+        onloginchange={recheckLogin}
+      />
     {:else if page === 'series'}
       <SeriesPage
         {api}
@@ -795,6 +808,17 @@
         <div class="start-lights">
           <StartLightsPanel lights={snapshot.start_lights} {t} />
         </div>
+      {/if}
+      {#if snapshot}
+        <EveningPanel
+          {api}
+          {t}
+          {role}
+          evening={snapshot.evening ?? null}
+          raceState={snapshot.state}
+          inSetup={snapshot.state === 'setup' && !countingDown && !status?.recovery}
+          onloginchange={recheckLogin}
+        />
       {/if}
       {#if snapshot?.state === 'setup' && !countingDown && can(role, 'choose_profiles')}
         <section class="setup fields">

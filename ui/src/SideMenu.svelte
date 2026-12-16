@@ -68,6 +68,7 @@
     records: 'records.title',
     statistics: 'statistics.title',
     series: 'series.title',
+    evenings: 'evening.title',
     log: 'log.title',
     analysis: 'analysis.title',
     drivers: 'roster.drivers',

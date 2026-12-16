@@ -1,0 +1,211 @@
+// Race evenings: a template's sections (practice, qualifying, races, each
+// under a race profile) driven one after the other, the plan race control
+// and the race views show between them, the overview of an evening with a
+// row per driver, and its certificates. The page is
+// `src/EveningsPage.svelte`, race control's panel `src/EveningPanel.svelte`,
+// the race views' screen `src/views/EveningScreen.svelte`.
+
+import type {
+  CertificateTexts,
+  EveningCell,
+  EveningDetail,
+  EveningRow,
+  EveningSectionStatus,
+  EveningTemplateInput,
+  SectionKind,
+} from './api';
+import type { Certificate } from './certificates';
+import type { Language, MessageKey, Translate } from './i18n';
+import type { Snapshot } from './protocol';
+import { formatSeconds } from './results';
+
+/** The evening under way as the snapshot carries it. */
+export type SnapshotEvening = NonNullable<Snapshot['evening']>;
+
+/** The most sections an evening may have, as the service allows. */
+export const MAX_SECTIONS = 40;
+
+/** What a section is called, e.g. "2. Qualifying · 5 minutes". */
+export function sectionTitle(
+  section: { kind: SectionKind; profile_name: string; race_profile: string },
+  index: number,
+  t: Translate,
+): string {
+  const name = section.profile_name || section.race_profile;
+  return t('evening.section_title', {
+    number: index + 1,
+    kind: t(`kind.${section.kind}`),
+    profile: name,
+  });
+}
+
+/** The line about what comes next, for race control and the race views. */
+export function nextSectionText(evening: SnapshotEvening, t: Translate): string {
+  const next = evening.current === null ? undefined : evening.sections[evening.current];
+  if (next === undefined || evening.current === null) return t('evening.all_driven');
+  return t('evening.next', { section: sectionTitle(next, evening.current, t) });
+}
+
+/** A step of the plan as shown. */
+export interface PlanStep {
+  index: number;
+  kind: SectionKind;
+  title: string;
+  status: EveningSectionStatus;
+  /** The section set up next. */
+  next: boolean;
+  /** The section whose run is under way. */
+  running: boolean;
+}
+
+/** The evening's sections in order, each with whether it is next. */
+export function planOf(evening: SnapshotEvening, t?: Translate): PlanStep[] {
+  return evening.sections.map((section, index) => ({
+    index,
+    kind: section.kind,
+    title: t ? sectionTitle(section, index, t) : '',
+    status: section.status,
+    next: evening.running === null && evening.current === index,
+    running: evening.running === index,
+  }));
+}
+
+/** The sections not driven (still to drive or skipped), by index. */
+export function missingSections(sections: readonly { status: EveningSectionStatus }[]): number[] {
+  return sections.flatMap((section, index) => (section.status === 'done' ? [] : [index]));
+}
+
+/** Where an evening stands, as far as skipping and repeating need. */
+interface Standing {
+  current: number | null;
+  running: number | null;
+}
+
+/** Whether race control may skip section `index`: one still to drive, or
+ * the one being repeated; never the one under way. */
+export function maySkip(evening: Standing, index: number, status: EveningSectionStatus): boolean {
+  if (evening.running === index) return false;
+  return status === 'pending' || (status === 'done' && evening.current === index);
+}
+
+/** Whether race control may repeat section `index`: one done or skipped,
+ * not already the next, and not while a run of the evening is under way. */
+export function mayRepeat(evening: Standing, index: number, status: EveningSectionStatus): boolean {
+  if (evening.running !== null || evening.current === index) return false;
+  return status === 'done' || status === 'skipped';
+}
+
+/** A place as written in the overview: "1.", "2.–3." when shared. */
+function place(from: number, to: number | null | undefined, t: Translate): string {
+  return to === null || to === undefined || to === from
+    ? t('evening.place', { place: from })
+    : t('evening.place_shared', { from, to });
+}
+
+/** A row's place in the final race; "DSQ" when disqualified there. */
+export function placeText(row: EveningRow, t: Translate): string {
+  if (row.disqualified) return t('evening.disqualified');
+  return row.place === null ? '–' : place(row.place, row.place_to, t);
+}
+
+/** What a section's column says about a row: a race its place, a
+ * qualifying its place and time, a practice the best lap. */
+export function cellText(cell: EveningCell | null, kind: SectionKind, t: Translate): string {
+  if (cell === null) return '–';
+  if (cell.disqualified) return t('evening.disqualified');
+  switch (kind) {
+    case 'practice':
+      return formatSeconds(cell.best_lap_s);
+    case 'qualifying':
+      return cell.best_lap_s === null
+        ? place(cell.place, cell.place_to, t)
+        : `${place(cell.place, cell.place_to, t)} · ${formatSeconds(cell.best_lap_s)}`;
+    case 'race':
+      return place(cell.place, cell.place_to, t);
+  }
+}
+
+/** Why a template cannot be saved, as the service would answer; `null`
+ * when it can. */
+export function templateProblem(input: EveningTemplateInput): MessageKey | null {
+  if (input.name.trim() === '') return 'api_error.empty_name';
+  if (
+    input.sections.length === 0 ||
+    input.sections.length > MAX_SECTIONS ||
+    input.sections.some((section) => section.race_profile === '')
+  ) {
+    return 'api_error.invalid_evening';
+  }
+  return null;
+}
+
+/** A time on a certificate, with the decimal separator of `language`. */
+function certificateTime(seconds: number, language: Language): string {
+  const separator =
+    new Intl.NumberFormat(language).formatToParts(1.5).find((part) => part.type === 'decimal')
+      ?.value ?? '.';
+  return `${formatSeconds(seconds).replace('.', separator)} s`;
+}
+
+/** The certificates of an evening: one per row placed in the final race,
+ * best first, with the pole (its qualifying time) and the fastest lap of
+ * the evening below the place if the row has them. Indices are the rows'. */
+export function eveningCertificatesOf(
+  detail: Pick<EveningDetail, 'overview'>,
+  language: Language,
+): Certificate[] {
+  const { overview } = detail;
+  return overview.rows.flatMap((row, index): Certificate[] => {
+    if (row.place === null || row.disqualified) return [];
+    const stats: Certificate['stats'] = [];
+    const poleTime =
+      overview.pole_from === null ? null : (row.cells[overview.pole_from]?.best_lap_s ?? null);
+    if (row.pole) {
+      stats.push({
+        id: 'pole',
+        value: poleTime === null ? '✓' : certificateTime(poleTime, language),
+      });
+    }
+    if (row.fastest_lap && row.best_lap_s !== null) {
+      stats.push({ id: 'fastest', value: certificateTime(row.best_lap_s, language) });
+    }
+    return [
+      {
+        index,
+        place: row.place,
+        name: row.competitor.name,
+        drivers: [],
+        team: row.competitor.team,
+        car: null,
+        photoDriver: row.competitor.team ? null : row.competitor.driver,
+        photoCar: null,
+        stats,
+      },
+    ];
+  });
+}
+
+/** The rows ticked when an evening's certificates open: places 1 to 3 of
+ * the final race. */
+export function eveningPodiumIndices(detail: Pick<EveningDetail, 'overview'>): Set<number> {
+  const chosen = new Set<number>();
+  detail.overview.rows.forEach((row, index) => {
+    if (row.place !== null && row.place <= 3 && !row.disqualified) chosen.add(index);
+  });
+  return chosen;
+}
+
+/** The texts filled in for an evening's certificates: its name as the
+ * event, the day it began, and race control under the signature. */
+export function eveningTexts(
+  detail: Pick<EveningDetail, 'evening'>,
+  language: Language,
+  t: Translate,
+): CertificateTexts {
+  return {
+    event: detail.evening.name,
+    location: '',
+    date: new Date(detail.evening.started_at).toLocaleDateString(language, { dateStyle: 'long' }),
+    signature: t('certificate.signature'),
+  };
+}

@@ -68,6 +68,16 @@ describe('resultScreen', () => {
     expect(resultScreen(snapshot({ ...between, podium: empty, state: 'over' }))).toBe('winner');
   });
 
+  it('shows the plan of a race evening between its sections', () => {
+    const evening = { id: 1, name: 'Club night', sections: [], current: 0, running: null };
+    const setup = { meeting: null, state: 'setup', evening } as const;
+    expect(resultScreen(snapshot(setup))).toBe('evening');
+    expect(resultScreen(snapshot({ ...setup, evening: undefined }))).toBeNull();
+    const lights = { red: 2, green: false, yellow: false };
+    expect(resultScreen(snapshot({ ...setup, start_lights: lights }))).toBeNull();
+    expect(resultScreen(snapshot({ ...setup, state: 'running' }))).toBeNull();
+  });
+
   it('shows nothing while something is driven or counted down to', () => {
     expect(resultScreen(snapshot({}))).toBeNull();
     expect(resultScreen(null)).toBeNull();

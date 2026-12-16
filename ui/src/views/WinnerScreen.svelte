@@ -14,6 +14,7 @@
   import type { MessageKey, Params } from '../lib/i18n';
   import { laneNumber } from '../lib/lanes';
   import type { PodiumEntry, Snapshot } from '../lib/protocol';
+  import { nextSectionText } from '../lib/evening';
   import { sessionTitle } from '../lib/session';
   import { clockText, raceClock } from '../lib/views/clock';
   import { entryViewName, runDrivers } from '../lib/views/names';
@@ -268,9 +269,22 @@
       </section>
     </div>
   {/if}
+
+  {#if snapshot.evening && snapshot.evening.running === null}
+    <p class="evening-next">{nextSectionText(snapshot.evening, t)}</p>
+  {/if}
 </ResultFrame>
 
 <style>
+  .evening-next {
+    margin: 0;
+    padding: calc(8 * var(--v)) calc(24 * var(--v));
+    text-align: center;
+    font-size: calc(28 * var(--v));
+    font-weight: 700;
+    color: var(--gold);
+  }
+
   .pictures {
     max-width: 100%;
     display: flex;

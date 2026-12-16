@@ -26,8 +26,9 @@ export const designs: readonly CertificateDesign[] = [
 ];
 
 /** A value printed on a certificate, e.g. the laps. */
-interface Stat {
-  id: 'laps' | 'time' | 'best' | 'lane' | 'heats' | 'points' | 'wins' | 'rounds';
+export interface Stat {
+  id:
+    'laps' | 'time' | 'best' | 'lane' | 'heats' | 'points' | 'wins' | 'rounds' | 'pole' | 'fastest';
   value: string;
 }
 

@@ -20,6 +20,8 @@
     points: 1.2,
     wins: 0.8,
     rounds: 0.8,
+    pole: 1.2,
+    fastest: 1.2,
   };
   const columns = $derived(
     certificate.stats.map((stat) => `${weight[stat.id]}fr`).join(' ') || 'none',
@@ -113,7 +115,7 @@
       {#if certificate.stats.length > 0}
         <div class="results" style:grid-template-columns={columns}>
           {#each certificate.stats as stat (stat.id)}
-            <div class="tile" class:hl={stat.id === 'best'}>
+            <div class="tile" class:hl={stat.id === 'best' || stat.id === 'fastest'}>
               <div class="k">{t(`certificate.stat.${stat.id}`)}</div>
               <div class="v">{stat.value}</div>
             </div>

@@ -37,6 +37,8 @@
     points: 'b2',
     wins: 'b3',
     rounds: 'b1',
+    pole: 'b2',
+    fastest: 'b3',
   } as const;
 </script>
 
@@ -248,7 +250,7 @@
                   stroke-width="0.5"
                   stroke-linecap="round"
                 />
-              {:else if stat.id === 'best'}
+              {:else if stat.id === 'best' || stat.id === 'fastest'}
                 <path
                   d="M6 0.5 L2 5.6 H4.8 L3.8 9.5 L8 4.2 H5.2 Z"
                   fill="#ffcf33"

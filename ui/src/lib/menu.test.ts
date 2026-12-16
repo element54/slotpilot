@@ -33,7 +33,7 @@ function outline(role: Parameters<typeof menuFor>[0]) {
 describe('menuFor', () => {
   it('shows spectators only the public pages and the views', () => {
     expect(outline(null)).toEqual([
-      ['public', ['race', 'results', 'records', 'statistics', 'series', 'log']],
+      ['public', ['race', 'results', 'records', 'statistics', 'series', 'evenings', 'log']],
       [
         'views',
         [
@@ -55,7 +55,7 @@ describe('menuFor', () => {
 
   it('adds the race control section for race control', () => {
     expect(outline('race_control')).toEqual([
-      ['public', ['race', 'results', 'records', 'statistics', 'series', 'log']],
+      ['public', ['race', 'results', 'records', 'statistics', 'series', 'evenings', 'log']],
       [
         'views',
         [
@@ -80,7 +80,7 @@ describe('menuFor', () => {
 
   it('shows administrators all sections, in order, with the tools as a group', () => {
     expect(outline('admin')).toEqual([
-      ['public', ['race', 'results', 'records', 'statistics', 'series', 'log']],
+      ['public', ['race', 'results', 'records', 'statistics', 'series', 'evenings', 'log']],
       [
         'views',
         [

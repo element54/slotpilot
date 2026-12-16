@@ -4,7 +4,7 @@
 // user and login settings endpoints in api.rs, the API token endpoints in
 // token_api.rs (administrators, logged in as a user), roster_api.rs (drivers,
 // cars, teams), preset_api.rs, `EDIT_ROLE` in profile_api.rs, result_api.rs,
-// series_api.rs, diag_api.rs, controller_api.rs, backup_api.rs, service_api.rs, browser.rs,
+// series_api.rs, evening_api.rs, diag_api.rs, controller_api.rs, backup_api.rs, service_api.rs, browser.rs,
 // display_address.rs, speech_settings_api.rs, voice_api.rs and
 // command_log_api.rs.
 
@@ -30,6 +30,9 @@ export type Action =
    * assign results to them and import results of other installations;
    * everyone may read them. */
   | 'manage_series'
+  /** Keep templates of race evenings, begin an evening, skip and repeat
+   * its sections, finish and delete it; everyone may read them. */
+  | 'manage_evenings'
   /** Delete saved results; everyone may view and export them. */
   | 'delete_results'
   /** Keep the texts of certificates with a saved result and remember the
@@ -76,6 +79,7 @@ const needs: Record<Action, Role | null> = {
   edit_race_profiles: 'race_control',
   edit_track_profiles: 'admin',
   manage_series: 'race_control',
+  manage_evenings: 'race_control',
   delete_results: 'race_control',
   edit_certificates: 'race_control',
   give_penalties: 'race_control',

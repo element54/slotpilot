@@ -59,6 +59,7 @@
   import { arrowStep, stepDesign, swipeStep } from '../lib/views/switch';
   import { usesKey } from '../lib/shortcuts';
   import BracketScreen from './BracketScreen.svelte';
+  import EveningScreen from './EveningScreen.svelte';
   import ChaosView from './ChaosView.svelte';
   import ChronoView from './ChronoView.svelte';
   import CockpitView from './CockpitView.svelte';
@@ -425,9 +426,17 @@
     footer={commands ? raceCommands : undefined}
     {t}
   />
+{:else if result === 'evening'}
+  <EveningScreen
+    {snapshot}
+    vintage={settings.design === 'vintage'}
+    {trackLogo}
+    footer={commands ? raceCommands : undefined}
+    {t}
+  />
 {:else if lanes.length === 0}
   <p class="view-message">{t('view.no_lanes')}</p>
-{:else if result !== null}
+{:else if result === 'winner' || result === 'heat'}
   {@const ResultScreen = result === 'winner' ? WinnerScreen : HeatScreen}
   <ResultScreen
     {snapshot}
@@ -466,7 +475,7 @@
   <TowerView {snapshot} {lanes} {trackLogo} speed={settings.speed} {log} {t} />
 {/if}
 
-{#if commands && !chaos && !bracket && result !== 'bracket' && !(result !== null && lanes.length > 0)}
+{#if commands && !chaos && !bracket && result !== 'bracket' && result !== 'evening' && !(result !== null && lanes.length > 0)}
   <!-- The phone scrolls: its last lines must come out from below. -->
   {#if phone}<div style:height="{overlayHeight}px"></div>{/if}
   <div class="commands-overlay" bind:offsetHeight={overlayHeight}>{@render raceCommands()}</div>
