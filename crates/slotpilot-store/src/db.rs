@@ -171,6 +171,7 @@ const MIGRATIONS: &[Migration] = &[
     },
     Migration::sql(OSRP_WITHOUT_SESSIONS),
     Migration::sql(AUTO_BACKUP_STATE),
+    Migration::sql(SERIES),
 ];
 
 /// Which device each device of a track profile connected to last.
@@ -222,6 +223,38 @@ CREATE TABLE auto_backup_state (
 ) STRICT;
 INSERT INTO auto_backup_state (id, since)
     VALUES (1, CAST(strftime('%s', 'now') AS INTEGER));
+";
+
+/// Race series with their rounds, saved points schemes, and which
+/// results came from another installation (they count for no records).
+const SERIES: &str = "
+CREATE TABLE points_schemes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    scheme TEXT NOT NULL
+) STRICT;
+CREATE TABLE series (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('drivers', 'teams')),
+    scheme TEXT NOT NULL,
+    drop_results INTEGER NOT NULL DEFAULT 0,
+    tie_break TEXT NOT NULL DEFAULT 'places',
+    closed INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE TABLE series_rounds (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    series_id INTEGER NOT NULL REFERENCES series (id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    date TEXT,
+    track_id TEXT,
+    race_result INTEGER REFERENCES results (id) ON DELETE SET NULL,
+    qualifying_result INTEGER REFERENCES results (id) ON DELETE SET NULL
+) STRICT;
+CREATE INDEX series_rounds_series ON series_rounds (series_id);
+CREATE INDEX series_rounds_race ON series_rounds (race_result);
+CREATE INDEX series_rounds_qualifying ON series_rounds (qualifying_result);
+ALTER TABLE results ADD COLUMN imported INTEGER NOT NULL DEFAULT 0;
 ";
 
 /// Splits the names that were one text.
@@ -443,6 +476,40 @@ mod tests {
             .collect::<Result<_, _>>()
             .unwrap();
         assert_eq!(keys, ["x"]);
+    }
+
+    #[test]
+    fn results_saved_before_series_stay_and_may_be_assigned() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join(FILE_NAME);
+        let document = serde_json::to_string(&crate::results::tests::sample()).unwrap();
+        {
+            let conn = Connection::open(&path).unwrap();
+            for migration in &MIGRATIONS[..6] {
+                conn.execute_batch(migration.sql).unwrap();
+            }
+            conn.pragma_update(None, "user_version", 6).unwrap();
+            conn.execute(
+                "INSERT INTO results (run, document) VALUES ('old', ?1)",
+                [&document],
+            )
+            .unwrap();
+        }
+        let db = Database::open(&path).unwrap();
+        let saved = db.results().unwrap();
+        assert_eq!(saved.len(), 1);
+        assert!(!saved[0].imported);
+        let series = db
+            .create_series(&crate::SeriesInput {
+                name: "Cup".to_owned(),
+                scheme: crate::PointsScheme::f1(),
+                ..crate::SeriesInput::default()
+            })
+            .unwrap();
+        db.assign_result(crate::SeriesId(series.id), None, saved[0].id)
+            .unwrap();
+        let series = db.series(crate::SeriesId(series.id)).unwrap().unwrap();
+        assert_eq!(db.table_of(&series).unwrap().rows[0].total, 25);
     }
 
     #[test]

@@ -6,7 +6,7 @@
 //! Every counted lap of a saved run counts (practice, qualifying, races,
 //! heats and mini races), as corrected; the overall result of a race in
 //! heats repeats its heats and is left out, and so are disqualified
-//! drivers. Deleting a result takes its laps out of the records.
+//! drivers and results imported from another installation. Deleting a result takes its laps out of the records.
 
 use std::collections::BTreeMap;
 
@@ -76,7 +76,8 @@ pub fn track_records(results: &[SavedResult]) -> Vec<TrackRecords> {
     let mut timing: BTreeMap<&str, (Vec<RecordLap>, Vec<RecordLap>)> = BTreeMap::new();
     let mut names: BTreeMap<&str, &ResultProfile> = BTreeMap::new();
     // Oldest first, so the first to drive a time keeps it.
-    let mut ordered: Vec<&SavedResult> = results.iter().collect();
+    // Results of other installations count for no records here.
+    let mut ordered: Vec<&SavedResult> = results.iter().filter(|saved| !saved.imported).collect();
     ordered.sort_by_key(|saved| saved.id);
     for saved in ordered {
         let track = &saved.result.track;
@@ -122,7 +123,7 @@ pub fn track_records(results: &[SavedResult]) -> Vec<TrackRecords> {
 pub fn track_record(results: &[SavedResult], track: &str) -> Option<f64> {
     results
         .iter()
-        .filter(|saved| saved.result.track.id == track)
+        .filter(|saved| !saved.imported && saved.result.track.id == track)
         .flat_map(laps_of)
         .map(|lap| lap.time_s)
         .min_by(f64::total_cmp)
@@ -264,6 +265,7 @@ mod tests {
             run: format!("run-{id}"),
             result,
             certificate: None,
+            imported: false,
         }
     }
 
@@ -278,6 +280,17 @@ mod tests {
         result.entries[0].lap_times_s = laps.to_vec();
         result.entries[1].lap_times_s = other.to_vec();
         result
+    }
+
+    #[test]
+    fn imported_results_count_for_no_records() {
+        let mut imported = saved(2, run("home", &[3.0], &[]));
+        imported.imported = true;
+        let results = [saved(1, run("home", &[4.0], &[])), imported];
+        assert_eq!(track_record(&results, "home"), Some(4.0));
+        let records = track_records(&results);
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].fastest.time_s, 4.0);
     }
 
     #[test]

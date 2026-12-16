@@ -21,14 +21,14 @@
 //!   out. Best laps of disqualified entries do not count, as in the
 //!   records.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
 use crate::results::{ResultCar, ResultDriver, ResultKind, ResultProfile, SavedResult};
 
 /// What of the saved results the statistics look at: the runs on a track
-/// profile, started within a period.
+/// profile, started within a period, of a series.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StatisticsFilter {
     /// Runs started at or after this instant, in UTC as
@@ -36,8 +36,12 @@ pub struct StatisticsFilter {
     pub from: Option<String>,
     /// Runs started before this instant.
     pub to: Option<String>,
-    /// Runs on the track profile of this id.
+    /// Runs on the track profile of this id (as [`lap_track`] gives it,
+    /// so a track of another installation has an id of its own).
     pub track: Option<String>,
+    /// Only these runs: those with a result assigned to a series (all
+    /// results of a run, so the heats count with their overall result).
+    pub runs: Option<BTreeSet<String>>,
 }
 
 impl StatisticsFilter {
@@ -53,7 +57,11 @@ impl StatisticsFilter {
             && self
                 .track
                 .as_ref()
-                .is_none_or(|track| *track == run.track.id)
+                .is_none_or(|track| *track == lap_track(run).id)
+            && self
+                .runs
+                .as_ref()
+                .is_none_or(|runs| runs.contains(&run.run))
     }
 }
 
@@ -108,6 +116,11 @@ pub struct StatTeam {
 pub struct RunFacts {
     /// The id of the saved result.
     pub result: i64,
+    /// The run it belongs to.
+    pub run: String,
+    /// Imported from another installation: it counts, but its best laps
+    /// go under a track of its own ([`lap_track`]).
+    pub imported: bool,
     pub kind: ResultKind,
     pub mini: bool,
     /// When the run began, in UTC.
@@ -299,6 +312,8 @@ fn facts_of(saved: &SavedResult, outlier_percent: u32) -> RunFacts {
         .collect();
     RunFacts {
         result: saved.id.0,
+        run: saved.run.clone(),
+        imported: saved.imported,
         kind: result.kind,
         mini: result.mini,
         started_at: result.started_at.clone(),
@@ -534,9 +549,22 @@ pub struct Duel {
     pub second_ahead: usize,
 }
 
-/// The track profile a best lap of `run` counts on.
-fn lap_track(run: &RunFacts) -> &ResultProfile {
-    &run.track
+/// The prefix of the id of a track of another installation.
+pub const FOREIGN_TRACK: &str = "foreign:";
+
+/// The track profile a best lap of `run` counts on: its own, or for a
+/// result imported from another installation a track of its own, named as
+/// the file names it, with an id of [`FOREIGN_TRACK`] and the name (which
+/// no own track profile's id can be).
+pub fn lap_track(run: &RunFacts) -> ResultProfile {
+    if run.imported {
+        ResultProfile {
+            id: format!("{FOREIGN_TRACK}{}", run.track.name),
+            name: run.track.name.clone(),
+        }
+    } else {
+        run.track.clone()
+    }
 }
 
 /// Keeps the faster of `best` and a lap; of equal times the first.
@@ -563,7 +591,7 @@ fn best_laps_by_name(best: BTreeMap<String, BestLap>) -> Vec<BestLap> {
 /// A best lap of `entry` in `run` by `drove`, if it has one.
 fn best_lap(run: &RunFacts, entry: &EntryFacts, drove: &Drove) -> Option<BestLap> {
     Some(BestLap {
-        track: lap_track(run).clone(),
+        track: lap_track(run),
         time_s: drove.best_s?,
         result: run.result,
         started_at: run.started_at.clone(),
@@ -647,7 +675,8 @@ impl Names {
     fn of(runs: &[RunFacts]) -> Self {
         let mut names = Names::default();
         for run in runs {
-            names.tracks.insert(run.track.id.clone(), run.track.clone());
+            let track = lap_track(run);
+            names.tracks.insert(track.id.clone(), track);
             for entry in &run.entries {
                 for driver in entry.people().chain(entry.driver.as_ref()) {
                     names.drivers.insert(driver.id, driver.clone());
@@ -803,7 +832,7 @@ pub fn driver_statistics(
                 && let Some(spread_s) = entry.spread_s
             {
                 consistency.push(SpreadPoint {
-                    track: run.track.id.clone(),
+                    track: lap_track(run).id,
                     result: run.result,
                     kind: run.kind,
                     started_at: run.started_at.clone(),
@@ -1024,6 +1053,7 @@ mod tests {
                 run: format!("run-{index}"),
                 result,
                 certificate: None,
+                imported: false,
             })
             .collect()
     }
@@ -1047,6 +1077,84 @@ mod tests {
 
     fn figures_of(runs: &[RunFacts], id: i64) -> Figures {
         driver_statistics(runs, &all(), id, None).unwrap().figures
+    }
+
+    #[test]
+    fn imported_results_count_with_their_best_laps_on_a_foreign_track() {
+        let mut results = saved(vec![
+            race(
+                ResultKind::Race,
+                DAY_1,
+                vec![entry(1, Some(anna()), &[4.0])],
+            ),
+            race(
+                ResultKind::Race,
+                DAY_2,
+                vec![entry(1, Some(anna()), &[3.0])],
+            ),
+        ]);
+        results[1].imported = true;
+        results[1].result.track = ResultProfile {
+            id: "home".to_owned(),
+            name: "Club Track".to_owned(),
+        };
+        let runs = run_facts(&results, 50);
+        assert_eq!(figures_of(&runs, 1).races, 2);
+        let anna = driver_statistics(&runs, &all(), 1, None).unwrap();
+        let tracks: Vec<(&str, f64)> = anna
+            .best_laps
+            .iter()
+            .map(|lap| (lap.track.id.as_str(), lap.time_s))
+            .collect();
+        assert_eq!(tracks, [("foreign:Club Track", 3.0), ("home", 4.0)]);
+        let home = StatisticsFilter {
+            track: Some("home".to_owned()),
+            ..all()
+        };
+        assert_eq!(
+            driver_statistics(&runs, &home, 1, None)
+                .unwrap()
+                .figures
+                .races,
+            1
+        );
+        assert!(
+            overview(&runs, &all())
+                .tracks
+                .iter()
+                .any(|track| track.id == "foreign:Club Track")
+        );
+    }
+
+    #[test]
+    fn a_series_filter_counts_only_its_runs() {
+        let runs = run_facts(
+            &saved(vec![
+                race(
+                    ResultKind::Race,
+                    DAY_1,
+                    vec![entry(1, Some(anna()), &[4.0])],
+                ),
+                race(
+                    ResultKind::Race,
+                    DAY_2,
+                    vec![entry(1, Some(anna()), &[4.0])],
+                ),
+            ]),
+            50,
+        );
+        let series = StatisticsFilter {
+            runs: Some(["run-1".to_owned()].into()),
+            ..all()
+        };
+        assert_eq!(
+            driver_statistics(&runs, &series, 1, None)
+                .unwrap()
+                .figures
+                .races,
+            1
+        );
+        assert_eq!(figures_of(&runs, 1).races, 2);
     }
 
     #[test]

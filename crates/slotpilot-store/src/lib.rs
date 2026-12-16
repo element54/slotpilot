@@ -18,6 +18,8 @@
 //! - results of finished runs in the database, exported as JSON and CSV
 //!   ([`RaceResult`]), with the records and the statistics of drivers, cars
 //!   and teams worked out from them ([`statistics`]);
+//! - race series with their rounds and points schemes, their tables worked
+//!   out from the results assigned ([`series`]);
 //! - the log of race control's commands, apart from the results
 //!   ([`LoggedCommand`]);
 //! - the journal of the run under way, to rebuild it after a crash
@@ -52,6 +54,9 @@ pub mod result_penalties;
 pub mod results;
 pub mod roster_file;
 pub mod scale;
+pub mod series;
+pub mod series_file;
+pub mod series_table;
 pub mod settings;
 pub mod statistics;
 pub mod svg;
@@ -122,6 +127,17 @@ pub use roster_file::{
     same_name,
 };
 pub use scale::{SCALES, valid_scale};
+pub use series::{
+    Assignment, BUILTIN_SCHEMES, MAX_DROP_RESULTS, MAX_POINTS, MAX_SCHEME_PLACES,
+    MAX_SERIES_NAME_CHARS, PointsScheme, RoundId, RoundInput, RoundSlot, SchemeId, SchemeTemplate,
+    Series, SeriesError, SeriesId, SeriesInput, SeriesKind, SeriesRound, TieBreak, fits,
+    valid_date,
+};
+pub use series_file::{SERIES_FORMAT, SERIES_VERSION, SeriesFile, series_csv};
+pub use series_table::{
+    Cell as SeriesCell, Competitor, Row as SeriesRow, Table as SeriesTable, competitor_of,
+    series_table,
+};
 pub use settings::{BrowserStart, OUTLIER_PERCENTS, SpeechOutput, SpeechSettings};
 pub use statistics::{
     BestLap, CarRow, CarStatistics, CarUse, DriverRow, DriverStatistics, DriverUse, Duel, Figures,

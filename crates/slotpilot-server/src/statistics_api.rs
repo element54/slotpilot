@@ -121,6 +121,7 @@ impl FilterQuery {
             from: instant(self.from)?,
             to: instant(self.to)?,
             track: self.track.filter(|track| !track.is_empty()),
+            runs: None,
         })
     }
 }

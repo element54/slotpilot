@@ -781,6 +781,9 @@ pub struct SavedResult {
     pub result: RaceResult,
     /// The texts on its certificates, if race control set them.
     pub certificate: Option<CertificateTexts>,
+    /// Imported from another installation: it counts for no records, and
+    /// its best laps go under a track of its own in the statistics.
+    pub imported: bool,
 }
 
 /// Counts every change to the saved results of any database opened by this
@@ -812,13 +815,48 @@ impl Database {
         Ok(ResultId(self.conn().last_insert_rowid()))
     }
 
+    /// Saves `result`, imported from another installation, as a run of
+    /// its own (`run`).
+    pub fn save_imported_result(
+        &self,
+        run: &str,
+        result: &RaceResult,
+    ) -> Result<ResultId, DbError> {
+        let document = serde_json::to_string(result).expect("a result serializes");
+        self.conn().execute(
+            "INSERT INTO results (run, document, imported) VALUES (?1, ?2, 1)",
+            params![run, document],
+        )?;
+        results_touched();
+        Ok(ResultId(self.conn().last_insert_rowid()))
+    }
+
+    /// Whether result `id` was imported from another installation.
+    pub fn is_imported(&self, id: ResultId) -> bool {
+        self.conn()
+            .query_row(
+                "SELECT imported FROM results WHERE id = ?1",
+                [id.0],
+                |row| row.get(0),
+            )
+            .unwrap_or(false)
+    }
+
     pub fn result(&self, id: ResultId) -> Result<Option<SavedResult>, DbError> {
         let row = self
             .conn()
             .query_row(
-                "SELECT id, run, document, certificate FROM results WHERE id = ?1",
+                "SELECT id, run, document, certificate, imported FROM results WHERE id = ?1",
                 [id.0],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                    ))
+                },
             )
             .optional()?;
         Ok(row.and_then(saved))
@@ -827,12 +865,18 @@ impl Database {
     /// All results, newest first. Documents that cannot be read are left
     /// out.
     pub fn results(&self) -> Result<Vec<SavedResult>, DbError> {
-        let mut statement = self
-            .conn()
-            .prepare("SELECT id, run, document, certificate FROM results ORDER BY id DESC")?;
+        let mut statement = self.conn().prepare(
+            "SELECT id, run, document, certificate, imported FROM results ORDER BY id DESC",
+        )?;
         let rows = statement
             .query_map([], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                ))
             })?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows.into_iter().filter_map(saved).collect())
@@ -843,11 +887,17 @@ impl Database {
     /// be read are left out.
     pub fn run_results(&self, run: &str) -> Result<Vec<SavedResult>, DbError> {
         let mut statement = self.conn().prepare(
-            "SELECT id, run, document, certificate FROM results WHERE run = ?1 ORDER BY id",
+            "SELECT id, run, document, certificate, imported FROM results WHERE run = ?1 ORDER BY id",
         )?;
         let rows = statement
             .query_map([run], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                ))
             })?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows.into_iter().filter_map(saved).collect())
@@ -907,16 +957,18 @@ impl Database {
     }
 }
 
-/// A row of the results table: id, run, document and certificate texts.
-type Row = (i64, String, String, Option<String>);
+/// A row of the results table: id, run, document, certificate texts and
+/// whether it was imported.
+type Row = (i64, String, String, Option<String>, bool);
 
-fn saved((id, run, document, certificate): Row) -> Option<SavedResult> {
+fn saved((id, run, document, certificate, imported): Row) -> Option<SavedResult> {
     let result = serde_json::from_str(&document).ok()?;
     Some(SavedResult {
         id: ResultId(id),
         run,
         result,
         certificate: parse_texts(certificate),
+        imported,
     })
 }
 

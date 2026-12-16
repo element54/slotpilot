@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SlotPilot race series, format version 1",
+  "description": "The table of a race series as it stood when the file was written, with the series' rules and rounds. Written by SlotPilot for other programs; not read back.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "exported_at",
+    "name",
+    "kind",
+    "scheme",
+    "drop_results",
+    "tie_break",
+    "closed",
+    "rounds",
+    "table"
+  ],
+  "properties": {
+    "format": { "const": "slotpilot.series" },
+    "version": { "const": 1 },
+    "exported_at": {
+      "description": "When the file was written, in UTC, e.g. 2026-12-06T18:30:00Z.",
+      "type": "string"
+    },
+    "name": { "type": "string" },
+    "kind": {
+      "description": "Who the series ranks: drivers, or saved teams.",
+      "enum": ["drivers", "teams"]
+    },
+    "scheme": { "$ref": "#/$defs/scheme" },
+    "drop_results": {
+      "description": "How many of the worst rounds of each competitor are dropped (at most all rounds driven but one).",
+      "type": "integer",
+      "minimum": 0
+    },
+    "tie_break": {
+      "description": "How equal totals are told apart: places (more wins, then second places and so on, then the last round both drove), last_round (the last round both drove), shared (equal totals share the place).",
+      "enum": ["places", "last_round", "shared"]
+    },
+    "closed": { "type": "boolean" },
+    "rounds": { "type": "array", "items": { "$ref": "#/$defs/round" } },
+    "table": {
+      "description": "Best first.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/row" }
+    }
+  },
+  "$defs": {
+    "points": { "type": "integer", "minimum": 0 },
+    "optional_text": { "type": ["string", "null"] },
+    "optional_id": { "type": ["integer", "null"] },
+    "scheme": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["points", "linear", "fastest_lap", "pole", "participation"],
+      "properties": {
+        "points": {
+          "description": "The points of each place, the first place first; places beyond get none. Not used when linear.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/points" }
+        },
+        "linear": {
+          "description": "The first place gets as many points as entries started, each following place one less.",
+          "type": "boolean"
+        },
+        "fastest_lap": { "description": "Bonus for the fastest lap of the race.", "$ref": "#/$defs/points" },
+        "pole": { "description": "Bonus for the pole of the round's qualifying.", "$ref": "#/$defs/points" },
+        "participation": { "description": "Bonus for every entry that started.", "$ref": "#/$defs/points" }
+      }
+    },
+    "round": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "name", "date", "track", "race_result", "qualifying_result"],
+      "properties": {
+        "number": { "description": "Counting from 1, in the order of the cells.", "type": "integer", "minimum": 1 },
+        "name": { "description": "May be empty: then the round goes by its number.", "type": "string" },
+        "date": { "description": "The planned day, YYYY-MM-DD.", "$ref": "#/$defs/optional_text" },
+        "track": { "description": "The planned track profile's id.", "$ref": "#/$defs/optional_text" },
+        "race_result": { "description": "The race result's id in the installation that wrote the file; null while the round is open.", "$ref": "#/$defs/optional_id" },
+        "qualifying_result": { "description": "The qualifying's id, for the pole.", "$ref": "#/$defs/optional_id" }
+      }
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["place", "competitor", "total", "cells"],
+      "properties": {
+        "place": { "type": "integer", "minimum": 1 },
+        "competitor": {
+          "description": "A driver in a driver series, a saved team in a team series, named as in the newest result.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "name", "short_name"],
+          "properties": {
+            "id": { "type": "integer" },
+            "name": { "type": "string" },
+            "short_name": { "type": "string" }
+          }
+        },
+        "total": { "description": "The points of the rounds not dropped.", "$ref": "#/$defs/points" },
+        "cells": {
+          "description": "One per round, in the order of the rounds.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/cell" }
+        }
+      }
+    },
+    "cell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["points", "bonus", "place", "missed", "disqualified", "dropped"],
+      "properties": {
+        "points": {
+          "description": "Bonuses included; null for a round not driven yet.",
+          "oneOf": [{ "$ref": "#/$defs/points" }, { "type": "null" }]
+        },
+        "bonus": { "description": "Of the points, those of bonuses.", "$ref": "#/$defs/points" },
+        "place": {
+          "description": "The place the points were given for (the first of a shared place); null when missed or disqualified.",
+          "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }]
+        },
+        "missed": { "description": "The round was driven without the competitor: 0 points.", "type": "boolean" },
+        "disqualified": { "type": "boolean" },
+        "dropped": { "description": "One of the competitor's dropped results.", "type": "boolean" }
+      }
+    }
+  }
+}

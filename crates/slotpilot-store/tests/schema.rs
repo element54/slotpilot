@@ -2644,3 +2644,70 @@ fn the_track_schema_states_the_parsers_highest_pins() {
         assert_eq!(maximum.as_u64(), Some(u64::from(most)), "{def}");
     }
 }
+
+const SERIES_SCHEMA: &str = include_str!("../../../schemas/slotpilot.series.v1.schema.json");
+
+#[test]
+fn series_files_match_the_schema() {
+    use slotpilot_store::{
+        Competitor, PointsScheme, Series, SeriesCell, SeriesFile, SeriesKind, SeriesRound,
+        SeriesRow, SeriesTable, TieBreak,
+    };
+    let series = Series {
+        id: 1,
+        name: "Cup".to_owned(),
+        kind: SeriesKind::Teams,
+        scheme: PointsScheme {
+            pole: 1,
+            ..PointsScheme::f1()
+        },
+        drop_results: 1,
+        tie_break: TieBreak::LastRound,
+        closed: true,
+        rounds: vec![
+            SeriesRound {
+                id: 3,
+                name: String::new(),
+                date: Some("2026-12-01".to_owned()),
+                track: Some("home".to_owned()),
+                race: Some(5),
+                qualifying: Some(4),
+            },
+            SeriesRound {
+                id: 4,
+                name: "Final".to_owned(),
+                date: None,
+                track: None,
+                race: None,
+                qualifying: None,
+            },
+        ],
+    };
+    let table = SeriesTable {
+        rows: vec![SeriesRow {
+            place: 1,
+            competitor: Competitor {
+                id: 2,
+                name: "Blue".to_owned(),
+                short_name: "BLU".to_owned(),
+            },
+            total: 26,
+            cells: vec![
+                SeriesCell {
+                    points: Some(26),
+                    bonus: 1,
+                    place: Some(1),
+                    ..SeriesCell::default()
+                },
+                SeriesCell::default(),
+            ],
+        }],
+    };
+    let file = SeriesFile::new(&series, &table, "2026-12-16T20:00:00Z".to_owned());
+    let json: Value = serde_json::from_str(&file.to_json()).unwrap();
+    let validator = validator(SERIES_SCHEMA);
+    assert!(validator.is_valid(&json), "{json:#}");
+    let mut wrong = json.clone();
+    wrong["tie_break"] = Value::from("coin");
+    assert!(!validator.is_valid(&wrong));
+}
