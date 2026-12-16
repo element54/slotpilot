@@ -1055,11 +1055,11 @@ impl Meeting {
                 if let Some(race) = self.heat_race_of(index) {
                     laps.push(race.laps(seat));
                 }
+                total.best_lap = match (total.best_lap, result.best_lap) {
+                    (Some(a), Some(b)) => Some(a.min(b)),
+                    (a, b) => a.or(b),
+                };
             }
-            total.best_lap = match (total.best_lap, result.best_lap) {
-                (Some(a), Some(b)) => Some(a.min(b)),
-                (a, b) => a.or(b),
-            };
             total.heats += usize::from(driven);
         }
         if self.rules.race.ranking == Ranking::Consistency {
@@ -1708,6 +1708,31 @@ mod tests {
         assert_eq!(result.lap_times, [ms(4_000), ms(4_000)]);
         assert_eq!(result.last_lap, Some(ms(4_000)));
         assert_eq!(result.best_lap, Some(ms(4_000)));
+        let a = meeting
+            .standings()
+            .into_iter()
+            .find(|s| s.participant == A)
+            .unwrap();
+        assert_eq!(a.best_lap, Some(ms(4_000)));
+    }
+
+    #[test]
+    fn a_best_lap_of_a_heat_disqualified_in_does_not_count() {
+        let mut meeting = two_heats();
+        drive(
+            &mut meeting,
+            0,
+            &[(0, &[3_000, 3_000]), (1, &[4_500, 4_500])],
+        );
+        meeting
+            .penalize(0, 0, Penalty::Disqualified, t(10_000))
+            .unwrap();
+        // A drives on lane 1 in the second heat.
+        drive(
+            &mut meeting,
+            20_000,
+            &[(1, &[4_000, 4_000]), (0, &[5_000, 5_000])],
+        );
         let a = meeting
             .standings()
             .into_iter()
