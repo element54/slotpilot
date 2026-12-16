@@ -3013,6 +3013,44 @@ export interface components {
         }
       | {
           /** @enum {string} */
+          kind: 'tires_low';
+          lane: number;
+          /** Format: int32 */
+          percent: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'tires_worn';
+          lane: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'tires_changed';
+          lane: number;
+          rain: boolean;
+        }
+      | {
+          /** Format: int64 */
+          in_ms: number;
+          /** @enum {string} */
+          kind: 'rain_coming';
+        }
+      | {
+          /** Format: int64 */
+          in_ms: number;
+          /** @enum {string} */
+          kind: 'rain_ending';
+        }
+      | {
+          /** @enum {string} */
+          kind: 'rain_started';
+        }
+      | {
+          /** @enum {string} */
+          kind: 'rain_stopped';
+        }
+      | {
+          /** @enum {string} */
           kind: 'penalty';
           lane: number;
           penalty: components['schemas']['Penalty'];
@@ -3498,6 +3536,11 @@ export interface components {
           type: 'change_driver';
         }
       | {
+          rain: boolean;
+          /** @enum {string} */
+          type: 'weather';
+        }
+      | {
           entrants: components['schemas']['EntrantInput'][];
           /** @enum {string} */
           type: 'set_entrants';
@@ -3555,6 +3598,7 @@ export interface components {
       | 'recover_run'
       | 'discard_recovery'
       | 'change_driver'
+      | 'weather'
       | 'give_penalty'
       | 'revoke_penalty'
       | 'correct'
@@ -5659,6 +5703,18 @@ export interface components {
         /** @description How long each participant drives. Default: 120 seconds. */
         length?: components['schemas']['RaceProfileLength'];
       };
+      /** @description Optional: rain in races and practice (not qualifying and mini races), for the whole track; every run and every heat starts dry. Race control may call rain or dry weather at any time; random drawn phases come on top. Each change is announced warning_s before. With tires, laps on the wrong tires for the weather cost a penalty. Missing or null: no rain. */
+      rain?: null | {
+        /** @description Rain drawn at random: every every_s on the race clock, while it is dry, rain comes with chance percent, after the warning, for shortest_s to longest_s. null: only when race control calls it. Default: every 300 s, 20 %, 120 to 300 s. */
+        random?: null | {
+          chance?: number;
+          every_s?: number;
+          longest_s?: number;
+          shortest_s?: number;
+        };
+        /** @description How long before rain begins or ends it is announced. Default: 30. */
+        warning_s?: number;
+      };
       /**
        * @description Optional: what places the drivers of a race (also of each heat and of a race in heats; not practice, qualifying or mini races). distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first (of each heat), with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted come after the others, by laps. The goal and the finish are those of mode and finish either way; a race finished after the leader ends with the leader by laps. Missing: distance.
        * @enum {unknown}
@@ -5685,6 +5741,40 @@ export interface components {
         resume?: boolean;
         /** @description How many seconds after a pause began a car passing start/finish makes no false start while the lights count down to resume, since it may still roll out. 0: every pass on red is one. Default: 2. */
         roll_out_s?: number;
+      };
+      /** @description Optional: tire wear for races and practice (not qualifying and mini races; in practice penalties have no effect, as there is no total time). Missing or null: no tire wear. Levels are percent of new tires, the same for every car; every car starts on new slicks, but see carry_between_heats. A car gets new tires by standing at its lane's refuel point for change_s (refuelling goes on meanwhile; the stop counts as a pit stop): rain tires while it rains, slicks while it is dry. Without a refuel point on the track, tires and rain are off. */
+      tires?: null | {
+        /** @description In a race in heats (meeting), whether every driver takes their tires to their next heat, as slicks worn as they were. false: every heat starts on new slicks. The final always does. Default: true. */
+        carry_between_heats?: boolean;
+        /** @description How long a car must stand at its refuel point to get new tires. Default: 5. */
+        change_s?: number;
+        /** @description How many times faster rain tires wear on a dry track. Default: 3. */
+        rain_tires_dry_factor?: number;
+        /** @description The tire levels, in whole percent, at which the driver is reminded to change tires: announced once when the tires wear down to the level, again only after a change. Empty: no reminders. Default: 30, 20 and 10. */
+        reminders?: number[];
+        /** @description Percent of new tires worn per lap. Default: 2. */
+        wear_per_lap?: number;
+        /** @description What a lap driven on worn tires means. laps_do_not_count: it does not count. penalty: it counts, and penalty_s is added to the driver's total time. rising_penalty: it counts with a penalty from at_level_s at the worn level to at_zero_s at 0 %, linear in between. Default: rising_penalty from 0.2 to 1. */
+        worn?:
+          | {
+              /** @constant */
+              mode: 'laps_do_not_count';
+            }
+          | {
+              /** @constant */
+              mode: 'penalty';
+              penalty_s: number;
+            }
+          | {
+              at_level_s: number;
+              at_zero_s: number;
+              /** @constant */
+              mode: 'rising_penalty';
+            };
+        /** @description Below this percentage the tires are worn: laps driven on them have the consequence of worn. Default: 20. */
+        worn_level?: number;
+        /** @description Added to the driver's total time for every lap on the wrong tires for the weather: slicks in the rain, rain tires on a dry track. Default: 1. */
+        wrong_type_penalty_s?: number;
       };
       /** @constant */
       version: 1;
@@ -5792,6 +5882,11 @@ export interface components {
       penalties?: components['schemas']['RaceResultPenalty'][];
       /** @description For a mini race, set up without a race profile, id and name are empty. */
       race_profile: components['schemas']['RaceResultProfile'];
+      /** @description The phases of rain, in order: when on the race clock each began and ended (to_s null: it rained until the end). Missing without rain. */
+      rain?: {
+        from_s: number;
+        to_s: number | null;
+      }[];
       /**
        * @description What placed the entries of a race, a heat or the overall result of a race in heats. distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first of each heat, with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted after the others, by laps. Missing: distance.
        * @enum {unknown}
@@ -5917,6 +6012,17 @@ export interface components {
         end_s: number;
         time_s: components['schemas']['RaceResultSeconds'];
       }[];
+      /** @description What the tires did, in a run with tire wear: the changes in order (the laps completed, the race clock in seconds, the type put on), the penalty time for laps on worn tires or the wrong type (included in penalty_s), and how many laps were driven on worn tires (counted or not) and on the wrong type for the weather. Missing without tire wear and in the overall result of a race in heats. */
+      tires?: {
+        changes?: {
+          at_s: number;
+          lap: number;
+          tires: components['schemas']['RaceResultTires'];
+        }[];
+        penalty_s: number;
+        worn_laps: number;
+        wrong_type_laps: number;
+      };
     };
     RaceResultEvent: {
       /** @description The race clock when it happened: since the start of the run, of the heat or of the qualifying run; negative before the start, e.g. while the start lights count down. */
@@ -5942,7 +6048,7 @@ export interface components {
       /** @description How long a pause lasted or a car stood to refuel; null otherwise, or while it lasts. */
       duration_s: components['schemas']['RaceResultOptionalSeconds'];
       /**
-       * @description pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sensor_bounce: the lane's start/finish sensor seems to bounce, more of its passes were rejected as too soon within a few laps than the track profile allows (logged once per bout); sector: a car passed a timing point between start/finish and start/finish (see sector); sector_time: a sector of a lap was timed (sector, time_s); speed: a car's speed was measured in its lane's speed trap (speed_m_s); top_speed: a car set the highest speed of the run so far (speed_m_s); pit_stop: a car made a pit stop at its lane's refuel point (place), standing duration_s from at_s; start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile. The others are the race events of the same name.
+       * @description pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sensor_bounce: the lane's start/finish sensor seems to bounce, more of its passes were rejected as too soon within a few laps than the track profile allows (logged once per bout); sector: a car passed a timing point between start/finish and start/finish (see sector); sector_time: a sector of a lap was timed (sector, time_s); speed: a car's speed was measured in its lane's speed trap (speed_m_s); top_speed: a car set the highest speed of the run so far (speed_m_s); pit_stop: a car made a pit stop at its lane's refuel point (place), standing duration_s from at_s; start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile; tires_low: a lane's tires wore down to a reminder level of the race profile; tires_worn: they wore below its worn level; tire_change: a car got new tires (see tires) at its lane's refuel point; rain_warning: rain (tires rain) or dry weather (tires slick) comes in duration_s; rain_start, rain_end: rain began or ended. The others are the race events of the same name.
        * @enum {unknown}
        */
       kind:
@@ -5991,13 +6097,19 @@ export interface components {
         | 'stop_and_go_served'
         | 'stop_and_go_replaced'
         | 'correction'
-        | 'correction_revoked';
+        | 'correction_revoked'
+        | 'tires_low'
+        | 'tires_worn'
+        | 'tire_change'
+        | 'rain_warning'
+        | 'rain_start'
+        | 'rain_end';
       /** @description Counting from 1; null for an event of the whole race. */
       lane: number | null;
       /** @description The lap it belongs to, counting from 1: for a lane's event the lane's laps so far (the lap under way for its final lap and a false start); for a pause and the end of the time the lap under way of the leader. */
       lap: number;
       /**
-       * @description Only for a pass (at start/finish, or at a timing point that was ignored): what became of it. started: timing starts; lap: a lap counted; finished: the lane's last lap counted; penalty: a lap counted with a penalty for an empty tank. Not counted: too_soon (under the minimum lap time), out_of_order (earlier than the last counted pass; a timing point earlier than the last pass, reported late by its device), paused, after_finish (the lane had finished), over (the run was over), empty_tank, not_in_run (nobody drives on the lane), between_runs (between two qualifying runs or heats), disqualified (the driver was disqualified).
+       * @description Only for a pass (at start/finish, or at a timing point that was ignored): what became of it. started: timing starts; lap: a lap counted; finished: the lane's last lap counted; penalty: a lap counted with a penalty for an empty tank, worn tires or the wrong tires for the weather. Not counted: too_soon (under the minimum lap time), out_of_order (earlier than the last counted pass; a timing point earlier than the last pass, reported late by its device), paused, after_finish (the lane had finished), over (the run was over), empty_tank, not_in_run (nobody drives on the lane), between_runs (between two qualifying runs or heats), disqualified (the driver was disqualified), worn_tires (driven on worn tires).
        * @enum {unknown}
        */
       pass?:
@@ -6013,7 +6125,8 @@ export interface components {
         | 'empty_tank'
         | 'not_in_run'
         | 'between_runs'
-        | 'disqualified';
+        | 'disqualified'
+        | 'worn_tires';
       /** @description Only for penalty, penalty_revoked, stop_and_go_served and stop_and_go_replaced: the id of the penalty in penalties. */
       penalty?: number;
       /**
@@ -6029,6 +6142,8 @@ export interface components {
       speed_m_s?: number;
       /** @description The lap time of a personal best or fastest lap, or the time of a sector; null otherwise. */
       time_s: components['schemas']['RaceResultOptionalSeconds'];
+      /** @description Only for tire_change: the type put on; for rain_warning: what comes, rain for rain and slick for dry weather. */
+      tires?: components['schemas']['RaceResultTires'];
     };
     RaceResultOptionalSeconds: null | components['schemas']['RaceResultSeconds'];
     RaceResultPenalty: {
@@ -6086,6 +6201,11 @@ export interface components {
       name: string;
     };
     RaceResultSeconds: number;
+    /**
+     * @description A type of tires: slick for a dry track, rain for a wet one.
+     * @enum {unknown}
+     */
+    RaceResultTires: 'slick' | 'rain';
     /** @description UTC, from the clock of the machine running the service; for the record only. */
     RaceResultUtc: string;
     /** @enum {string} */
@@ -6360,6 +6480,11 @@ export interface components {
       driver: number;
       fuel: components['schemas']['Fuel'] | null;
       lane: number;
+      /**
+       * @description The same for the tires, if the race profile has drivers take them
+       *     from heat to heat; missing otherwise.
+       */
+      tires?: components['schemas']['Tires'];
     };
     /**
      * @description How drivers are split into groups for heats.
@@ -6563,6 +6688,11 @@ export interface components {
       standings: components['schemas']['Standing'][];
       start_lights: components['schemas']['StartLights'] | null;
       state: components['schemas']['RaceStatus'];
+      /**
+       * @description The tire rules, if races and practice under the race profile wear
+       *     tires; missing without, and on a track without a refuel point.
+       */
+      tires?: components['schemas']['TireRules'];
       /** @description The track profile of the race, or chosen for the next one. */
       track: components['schemas']['Track'];
       /**
@@ -6573,6 +6703,12 @@ export interface components {
        *     offered.
        */
       track_power: boolean;
+      /**
+       * @description The weather, if races and practice under the race profile have
+       *     rain; missing without, and on a track without a refuel point.
+       *     Dry before the start and in qualifying.
+       */
+      weather?: components['schemas']['Weather'];
     };
     /**
      * @description The speech output of every display: who speaks, the race events none
@@ -6708,6 +6844,8 @@ export interface components {
        */
       recent_laps_ms: number[];
       stop_and_go: components['schemas']['StopAndGo'] | null;
+      /** @description The tires, in a race with tire wear; missing without. */
+      tires?: components['schemas']['Tires'];
     };
     /** @description Which start lights are on. */
     StartLights: {
@@ -7039,6 +7177,44 @@ export interface components {
       /** @description Whether raw bytes are logged. */
       raw: boolean;
       state: components['schemas']['TestState'];
+    };
+    /** @description The race profile's tire rules, as the race views need them. */
+    TireRules: {
+      /**
+       * Format: int64
+       * @description How long a car stands at its refuel point to change tires, in ms.
+       */
+      change_ms: number;
+      /** @description The levels (percent) at which drivers are reminded to change tires. */
+      reminders: number[];
+      /**
+       * Format: int32
+       * @description Below this level (whole percent) tires are worn.
+       */
+      worn_level: number;
+    };
+    /** @description Tires as the race views show them. */
+    Tires: {
+      /**
+       * Format: int32
+       * @description How often the tires were changed in the run (the heat).
+       */
+      changes: number;
+      /**
+       * Format: int64
+       * @description The car stands for a change: how long so far, in ms, until the
+       *     tires are changed; `null` otherwise.
+       */
+      changing_ms: number | null;
+      /**
+       * Format: int32
+       * @description Percent of new tires, rounded up: 0 only when worn down entirely.
+       */
+      percent: number;
+      /** @description Rain tires; else slicks. */
+      rain: boolean;
+      /** @description Below the race profile's worn level. */
+      worn: boolean;
     };
     /** @description The API token a program sent, as `GET /api/me` names it. */
     TokenIdentity: {
@@ -7480,6 +7656,22 @@ export interface components {
     /** @description The voices that can speak now. */
     Voices: {
       voices: components['schemas']['Voice'][];
+    };
+    /** @description The weather of the run (the heat) under way. */
+    Weather: {
+      coming: components['schemas']['WeatherComing'] | null;
+      /** @description It rains. */
+      rain: boolean;
+    };
+    /** @description A change of weather coming. */
+    WeatherComing: {
+      /**
+       * Format: int64
+       * @description In how long on the race clock, in ms.
+       */
+      in_ms: number;
+      /** @description Rain comes; else dry weather. */
+      rain: boolean;
     };
     /** @enum {string} */
     Weekday: 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';

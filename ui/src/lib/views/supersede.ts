@@ -1,6 +1,7 @@
 // Which spoken race events a newer one makes needless while they still
 // wait to be played: a newer best lap, a newer lead, a newer warning of an
-// empty tank, a resume after a pause, the end of the run after its lap news.
+// empty tank, a resume after a pause, the end of the run after its lap news,
+// newer news of the tires or the weather.
 
 import type { Announcement } from '../protocol';
 import { eventLane } from './events';
@@ -17,6 +18,17 @@ const lapNews: readonly Announcement['kind'][] = [
   'final_lap',
   'fuel_low',
   'fuel_empty',
+  'tires_low',
+  'tires_worn',
+  'tires_changed',
+];
+
+/** What the weather is announced as. */
+const weather: readonly Announcement['kind'][] = [
+  'rain_coming',
+  'rain_ending',
+  'rain_started',
+  'rain_stopped',
 ];
 
 /** What a pause is announced as. */
@@ -63,6 +75,18 @@ export function supersedes(newer: Announcement, older: Announcement): boolean {
     case 'fuel_empty':
       // Comes again at every lap until the car has refuelled.
       return (older.kind === 'fuel_low' || older.kind === 'fuel_empty') && sameLane;
+    case 'tires_low':
+      return older.kind === 'tires_low' && sameLane;
+    case 'tires_worn':
+      return older.kind === 'tires_low' && sameLane;
+    case 'tires_changed':
+      return (older.kind === 'tires_low' || older.kind === 'tires_worn') && sameLane;
+    case 'rain_coming':
+    case 'rain_ending':
+    case 'rain_started':
+    case 'rain_stopped':
+      // The weather as it is now says all that is left to say.
+      return weather.includes(older.kind);
     case 'finished':
       return older.kind === 'final_lap' && sameLane;
     case 'race_resumed':

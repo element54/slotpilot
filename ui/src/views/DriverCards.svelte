@@ -6,6 +6,10 @@
   // the big values (--card-padding, --card-radius, --card-big) and the
   // tank's bar (--fuel-bar-height).
   import FuelBar from '../FuelBar.svelte';
+  import TireBar from '../TireBar.svelte';
+  import { tireState, tireTypeKey, weatherBanner } from '../lib/tires';
+  import CloudRain from '@lucide/svelte/icons/cloud-rain';
+  import Sun from '@lucide/svelte/icons/sun';
   import { isRace } from '../lib/protocol';
   import { formatLapTime } from '../lib/format';
   import { fuelState } from '../lib/fuel';
@@ -45,6 +49,7 @@
   const ahead = $derived(race && ranked ? carAhead(snapshot.standings, lane) : null);
   const speeds = $derived(lapSpeeds(snapshot, lane, entry, speed));
   const badges = $derived(entry ? penaltyBadges(entry, t) : []);
+  const weather = $derived(weatherBanner(snapshot.weather));
 </script>
 
 {#snippet rivals()}
@@ -100,6 +105,16 @@
   {/if}
 {/snippet}
 
+{#if weather}
+  <div class="driver-card pits" class:urgent={weather.rain}>
+    <div class="driver-card-label">{t('weather.label')}</div>
+    <div class="weather">
+      {#if weather.rain}<CloudRain size="1em" />{:else}<Sun size="1em" />{/if}
+      <span>{t(weather.key, weather.params)}</span>
+    </div>
+  </div>
+{/if}
+
 {#if entry?.fuel}
   {@const hint = fuelHint(entry.fuel, info?.refuel)}
   <div class="driver-card tank fuel-{fuelState(entry.fuel).level}">
@@ -109,6 +124,21 @@
     </div>
     <FuelBar fuel={entry.fuel} {t} bare />
     <div class="hint">{t(hint.key, hint.params)}</div>
+  </div>
+{/if}
+
+{#if entry?.tires}
+  {@const state = tireState(entry.tires, snapshot.tires)}
+  <!-- The tires as the tank: the same card, bar and colours. -->
+  <div class="driver-card tank fuel-{state.level}">
+    <div class="tank-top">
+      <div class="driver-card-label">{t('tires.label')}</div>
+      <div class="percent mono">{entry.tires.percent} %</div>
+    </div>
+    <TireBar tires={entry.tires} rules={snapshot.tires} {t} bare />
+    <div class="hint">
+      {t(tireTypeKey(entry.tires))}{#if state.note}&nbsp;· {t(state.note)}{/if}
+    </div>
   </div>
 {/if}
 
@@ -223,5 +253,12 @@
   /* As high with a hint below as without, so the columns line up. */
   .pair .driver-card {
     min-height: calc(110 * var(--u));
+  }
+
+  .weather {
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
+    font-weight: 600;
   }
 </style>

@@ -95,6 +95,17 @@ export function announcementText(
       return t(`announce.${event.kind}`, { name: name(event.lane) });
     case 'fuel_low':
       return t('announce.fuel_low', { name: name(event.lane), percent: event.percent });
+    case 'tires_low':
+      return t('announce.tires_low', { name: name(event.lane), percent: event.percent });
+    case 'tires_worn':
+      return t('announce.tires_worn', { name: name(event.lane) });
+    case 'tires_changed':
+      return t(event.rain ? 'announce.tires_changed_rain' : 'announce.tires_changed', {
+        name: name(event.lane),
+      });
+    case 'rain_coming':
+    case 'rain_ending':
+      return t(`announce.${event.kind}`, { seconds: Math.round(event.in_ms / 1_000) });
     case 'penalty':
       return t('announce.penalty', {
         name: name(event.lane),

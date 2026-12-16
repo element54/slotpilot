@@ -7,7 +7,9 @@
   import type { MessageKey, Translate } from './lib/i18n';
   import { commandIcon } from './lib/icons';
   import type { ClientMessage, DeviceStatus, Snapshot } from './lib/protocol';
-  import { blockedBy, giveCommand, inHeats, offeredCommands } from './lib/raceControl';
+  import CloudRain from '@lucide/svelte/icons/cloud-rain';
+  import Sun from '@lucide/svelte/icons/sun';
+  import { blockedBy, giveCommand, inHeats, offeredCommands, weatherCall } from './lib/raceControl';
   import { keysOf, type ShortcutKey } from './lib/shortcuts';
   import { isCountingDown } from './lib/startLights';
 
@@ -30,6 +32,7 @@
 
   const heats = $derived(inHeats(snapshot));
   const countingDown = $derived(isCountingDown(snapshot.start_lights ?? null));
+  const weather = $derived(weatherCall(snapshot));
 
   const keyNames: Record<ShortcutKey, MessageKey> = {
     enter: 'key.enter',
@@ -58,6 +61,19 @@
       {/if}
     </button>
   {/each}
+  {#if weather}
+    {@const rain = weather.rain}
+    <button
+      class="command command-weather"
+      disabled={locked}
+      title={t(rain ? 'action.rain_on_hint' : 'action.rain_off_hint')}
+      onclick={() => send({ type: 'weather', rain })}
+    >
+      <span class="command-label">
+        {#if rain}<CloudRain />{:else}<Sun />{/if}{t(rain ? 'action.rain_on' : 'action.rain_off')}
+      </span>
+    </button>
+  {/if}
   {@render children?.()}
 </div>
 

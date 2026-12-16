@@ -14,6 +14,8 @@
   import AnalysisPage from './AnalysisPage.svelte';
   import AuthForm from './AuthForm.svelte';
   import FuelBar from './FuelBar.svelte';
+  import TireBar from './TireBar.svelte';
+  import WeatherBanner from './WeatherBanner.svelte';
   import Logo from './Logo.svelte';
   import HeatPlan from './HeatPlan.svelte';
   import MeetingStandings from './MeetingStandings.svelte';
@@ -306,7 +308,10 @@
       const speech = status?.speech ?? null;
       if (snapshot === null || speech === null) return;
       prepareSender.update(
-        prepareItems(snapshot.track.lanes, snapshot.kind, speech, snapshot.fuel_reminders),
+        prepareItems(snapshot.track.lanes, snapshot.kind, speech, snapshot.fuel_reminders, {
+          tireReminders: snapshot.tires?.reminders ?? null,
+          rain: snapshot.weather !== undefined,
+        }),
       );
     });
   });
@@ -341,6 +346,10 @@
   );
   /** Whether the standings show tanks: in a race or practice whose profile uses fuel. */
   const withFuel = $derived(snapshot != null && usesFuel(snapshot.kind) && snapshot.fuel);
+  /** Whether the standings show tires: as tanks, with tire wear. */
+  const withTires = $derived(
+    snapshot != null && usesFuel(snapshot.kind) && snapshot.tires !== undefined,
+  );
 
   /** What the standings call a lane: its driver, else the lane's name. */
   function lane(index: number): string {
@@ -544,6 +553,7 @@
         <div class="now">
           {@render state(snapshot)}
           {@render clock(snapshot)}
+          <WeatherBanner weather={snapshot.weather} {t} />
         </div>
         <RaceCommands {snapshot} {devices} {send} {t}>
           <button
@@ -870,6 +880,7 @@
                 )}
               </th>
               {#if withFuel}<th class="fuel">{t('column.fuel')}</th>{/if}
+              {#if withTires}<th class="fuel">{t('tires.label')}</th>{/if}
             </tr>
           </thead>
           <tbody>
@@ -948,6 +959,13 @@
                 {#if withFuel}
                   <td class="fuel">
                     {#if standing.fuel}<FuelBar fuel={standing.fuel} {t} />{/if}
+                  </td>
+                {/if}
+                {#if withTires}
+                  <td class="fuel">
+                    {#if standing.tires}
+                      <TireBar tires={standing.tires} rules={snapshot.tires} {t} />
+                    {/if}
                   </td>
                 {/if}
               </tr>

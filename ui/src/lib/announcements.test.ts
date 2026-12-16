@@ -22,6 +22,21 @@ describe('announcementText', () => {
     expect(de({ kind: 'finished', lane: 0, position: 1 })).toBe('Anna im Ziel, Platz 1');
   });
 
+  it('tells of the tires and the weather', () => {
+    expect(de({ kind: 'tires_low', lane: 0, percent: 20 })).toBe('Reifen Anna: 20 %');
+    expect(de({ kind: 'tires_worn', lane: 1 })).toBe('Max: Reifen abgefahren');
+    expect(de({ kind: 'tires_changed', lane: 1, rain: true })).toBe(
+      'Max: Reifen gewechselt, Regenreifen',
+    );
+    expect(de({ kind: 'tires_changed', lane: 0, rain: false })).toBe(
+      'Anna: Reifen gewechselt, Slicks',
+    );
+    expect(de({ kind: 'rain_coming', in_ms: 30_000 })).toBe('Regen in 30 Sekunden');
+    expect(de({ kind: 'rain_ending', in_ms: 29_600 })).toBe('Regen endet in 30 Sekunden');
+    expect(de({ kind: 'rain_started' })).toBe('Regen: die Bahn ist nass');
+    expect(de({ kind: 'rain_stopped' })).toBe('Regen vorbei: die Bahn ist trocken');
+  });
+
   it('says practice or qualifying instead of race outside a race', () => {
     const say = (event: Parameters<typeof announcementText>[0], kind: 'practice' | 'qualifying') =>
       announcementText(event, name, (key, params) => translate('de', key, params), undefined, kind);

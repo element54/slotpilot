@@ -64,9 +64,23 @@ describe('logGroup', () => {
       'lights',
       'power',
       'fuel',
+      'tires',
       'timing',
       'race',
     ]);
+  });
+
+  it('puts the tires and the weather in a group of their own', () => {
+    for (const kind of [
+      'tires_low',
+      'tires_worn',
+      'tire_change',
+      'rain_warning',
+      'rain_start',
+      'rain_end',
+    ] as const) {
+      expect(logGroup(kind)).toBe('tires');
+    }
   });
 });
 

@@ -26,6 +26,20 @@ export function offeredCommands(
   );
 }
 
+/** The weather race control can call now: rain, or dry weather (`false`)
+ * while it rains or rain is coming; `null` outside practice and races with
+ * rain, and while nothing runs or is paused. Calling what the weather is
+ * now calls off a change coming. */
+export function weatherCall(
+  snapshot: Pick<Snapshot, 'kind' | 'state' | 'weather'>,
+): { rain: boolean } | null {
+  const weather = snapshot.weather;
+  if (!weather || snapshot.kind === 'qualifying') return null;
+  if (snapshot.state !== 'running' && snapshot.state !== 'paused') return null;
+  const coming = weather.coming?.rain ?? weather.rain;
+  return { rain: !coming };
+}
+
 /** Why `command` is held back now (devices not connected, chaos switches
  * on), as race control's notices say; `null` when it is not. */
 export function blockedBy(

@@ -40,6 +40,20 @@ describe('prepareItems', () => {
     expect(items.map((item) => item.text)).toContain('Max takes the lead');
   });
 
+  it('lists tires and rain only when the race profile has them', () => {
+    const texts = (simulation?: Parameters<typeof prepareItems>[4]) =>
+      prepareItems(lanes, 'race', speech, [], simulation)
+        .filter((item) => item.language === 'de')
+        .map((item) => item.text);
+    expect(texts().some((text) => text.includes('Reifen') || text.includes('Regen'))).toBe(false);
+    const de = texts({ tireReminders: [30], rain: true });
+    expect(de).toContain('Reifen Anna: 30 %');
+    expect(de).toContain('Max: Reifen abgefahren');
+    expect(de).toContain('Max: Reifen gewechselt, Regenreifen');
+    expect(de).toContain('Regen: die Bahn ist nass');
+    expect(de).toContain('Regen vorbei: die Bahn ist trocken');
+  });
+
   it('takes the short forms chosen and leaves out muted events', () => {
     const items = prepareItems(
       lanes,

@@ -27,9 +27,24 @@ export function saidOnce(event: Announcement, short: boolean): boolean {
   }
 }
 
+/** Tires and rain as the race profile has them: the tire levels drivers
+ * are reminded at, `null` without tire wear. */
+export interface Simulation {
+  tireReminders: number[] | null;
+  rain: boolean;
+}
+
+const NO_SIMULATION: Simulation = { tireReminders: null, rain: false };
+
 /** The events worth preparing for `lanes` (indexes) out of `count`, with
- * the tank levels drivers are reminded at. */
-function events(lanes: number[], count: number, reminders: number[]): Announcement[] {
+ * the tank levels drivers are reminded at, and tires and rain. */
+function events(
+  lanes: number[],
+  count: number,
+  reminders: number[],
+  simulation: Simulation,
+): Announcement[] {
+  const tires = simulation.tireReminders;
   const general: Announcement[] = [
     { kind: 'race_started' },
     { kind: 'race_restarted' },
@@ -42,6 +57,7 @@ function events(lanes: number[], count: number, reminders: number[]): Announceme
     { kind: 'connection_lost' },
     { kind: 'heat_over', heat: 1 },
     { kind: 'heat_discarded', heat: 1 },
+    ...(simulation.rain ? ([{ kind: 'rain_started' }, { kind: 'rain_stopped' }] as const) : []),
   ];
   const perLane = lanes.flatMap((lane): Announcement[] => [
     { kind: 'race_over', winner: lane },
@@ -49,6 +65,14 @@ function events(lanes: number[], count: number, reminders: number[]): Announceme
     { kind: 'final_lap', lane },
     ...reminders.map((percent): Announcement => ({ kind: 'fuel_low', lane, percent })),
     { kind: 'fuel_empty', lane },
+    ...(tires === null
+      ? []
+      : [
+          ...tires.map((percent): Announcement => ({ kind: 'tires_low', lane, percent })),
+          { kind: 'tires_worn', lane } as const,
+          { kind: 'tires_changed', lane, rain: false } as const,
+          { kind: 'tires_changed', lane, rain: true } as const,
+        ]),
     { kind: 'stop_and_go_served', lane },
     { kind: 'false_start', lane, aborted: false },
     { kind: 'false_start', lane, aborted: true },
@@ -82,7 +106,7 @@ function fixed(event: Announcement, short: boolean): boolean {
       // One short text for every position or heat.
       return !('position' in event && event.position > 1) && !('heat' in event && event.heat > 1);
     }
-    return ['finished', 'qualifying_run_over', 'fuel_low'].includes(event.kind);
+    return ['finished', 'qualifying_run_over', 'fuel_low', 'tires_low'].includes(event.kind);
   }
   return true;
 }
@@ -96,10 +120,11 @@ export function prepareItems(
   session: SessionKind,
   speech: SpeechSettings,
   fuelReminders: number[],
+  simulation: Simulation = NO_SIMULATION,
 ): PrepareItem[] {
   if (!speech.prepare || speech.output === 'off' || speech.output === 'browser') return [];
   const driven = lanes.flatMap((lane, index) => (lane.driver === null ? [] : [index]));
-  const wanted = events(driven, lanes.length, fuelReminders).filter((event) => {
+  const wanted = events(driven, lanes.length, fuelReminders, simulation).filter((event) => {
     if (speech.muted.includes(event.kind)) return false;
     return fixed(event, speech.short.includes(event.kind));
   });

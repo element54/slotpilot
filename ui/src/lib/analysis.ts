@@ -209,6 +209,12 @@ const RACE_EVENTS: readonly ResultEvent['kind'][] = [
   'finished',
   'fuel_low',
   'fuel_empty',
+  'tires_low',
+  'tires_worn',
+  'tire_change',
+  'rain_warning',
+  'rain_start',
+  'rain_end',
   'penalty',
   'penalty_revoked',
   'stop_and_go_served',
@@ -296,7 +302,11 @@ export function eventLabel(
       ? t('analysis.event.chaos_lane', { lane: event.lane })
       : event.kind === 'chaos_off' && event.lane === null
         ? t('analysis.event.chaos_off_general')
-        : t(`analysis.event.${event.kind}`, params);
+        : event.kind === 'tire_change' && event.tires === 'rain'
+          ? t('analysis.event.tire_change_rain', params)
+          : event.kind === 'rain_warning' && event.tires === 'slick'
+            ? t('analysis.event.rain_warning_dry', params)
+            : t(`analysis.event.${event.kind}`, params);
   if (PAUSES.includes(event.kind) && event.duration_s !== null) {
     text = t('analysis.event.stood', { text, duration: params.duration });
   }

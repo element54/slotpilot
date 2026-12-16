@@ -6,6 +6,8 @@
   import { isRace } from '../lib/protocol';
   import Logo from '../Logo.svelte';
   import FuelBar from '../FuelBar.svelte';
+  import TireBar from '../TireBar.svelte';
+  import WeatherBanner from '../WeatherBanner.svelte';
   import { formatLapTime } from '../lib/format';
   import { laneLabel, laneNumber } from '../lib/lanes';
   import { penaltyBadges } from '../lib/penalties';
@@ -66,6 +68,7 @@
       {t(`status.${snapshot.state}`)}
     </div>
   {/if}
+  <WeatherBanner weather={snapshot.weather} {t} />
 
   {#each rows as entry (entry.lane)}
     {@const info = snapshot.track.lanes[entry.lane]}
@@ -138,6 +141,11 @@
       </div>
       {#if entry.fuel}
         <div class="tank"><FuelBar fuel={entry.fuel} {t} label /></div>
+      {/if}
+      {#if entry.tires}
+        <div class="tank">
+          <TireBar tires={entry.tires} rules={snapshot.tires} {t} label />
+        </div>
       {/if}
     </section>
   {/each}

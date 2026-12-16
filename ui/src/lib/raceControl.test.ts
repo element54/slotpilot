@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DeviceStatus, Snapshot } from './protocol';
 import { translate } from './i18n';
-import { blockedBy, offeredCommands, sensorBounceNotices } from './raceControl';
+import { blockedBy, offeredCommands, sensorBounceNotices, weatherCall } from './raceControl';
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
   translate('en', key, params);
@@ -28,6 +28,30 @@ const device = (state: string) =>
     clock: 'main',
     timing_inputs: true,
   }) as unknown as DeviceStatus;
+
+describe('weatherCall', () => {
+  const dry = { rain: false, coming: null };
+  it('offers rain while dry, dry weather while it rains or rain comes', () => {
+    expect(weatherCall({ kind: 'race', state: 'running', weather: dry })).toEqual({ rain: true });
+    expect(
+      weatherCall({ kind: 'practice', state: 'paused', weather: { rain: true, coming: null } }),
+    ).toEqual({ rain: false });
+    expect(
+      weatherCall({
+        kind: 'race',
+        state: 'running',
+        weather: { rain: false, coming: { rain: true, in_ms: 10_000 } },
+      }),
+    ).toEqual({ rain: false });
+  });
+
+  it('offers nothing without rain, in qualifying or while nothing runs', () => {
+    expect(weatherCall({ kind: 'race', state: 'running', weather: undefined })).toBeNull();
+    expect(weatherCall({ kind: 'qualifying', state: 'running', weather: dry })).toBeNull();
+    expect(weatherCall({ kind: 'race', state: 'setup', weather: dry })).toBeNull();
+    expect(weatherCall({ kind: 'race', state: 'between_runs', weather: dry })).toBeNull();
+  });
+});
 
 describe('offeredCommands', () => {
   it('follows the state of the run', () => {

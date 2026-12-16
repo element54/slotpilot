@@ -6,6 +6,8 @@
   import Logo from '../Logo.svelte';
   import TrackLogo from '../TrackLogo.svelte';
   import FuelBar from '../FuelBar.svelte';
+  import TireBar from '../TireBar.svelte';
+  import WeatherBanner from '../WeatherBanner.svelte';
   import { formatLapTime } from '../lib/format';
   import { laneLabel, laneName } from '../lib/lanes';
   import { penaltyBadges } from '../lib/penalties';
@@ -58,6 +60,7 @@
       </div>
     </div>
     <div class="title">
+      <WeatherBanner weather={snapshot.weather} {t} />
       <div
         class="state-badge"
         class:running={snapshot.state === 'running'}
@@ -169,6 +172,11 @@
           </div>
           {#if entry?.fuel}
             <div class="fuel"><FuelBar fuel={entry.fuel} {t} label /></div>
+          {/if}
+          {#if entry?.tires}
+            <div class="fuel">
+              <TireBar tires={entry.tires} rules={snapshot.tires} {t} label />
+            </div>
           {/if}
         </section>
       </div>

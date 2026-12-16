@@ -5,6 +5,7 @@ import {
   isRace,
   usesFuel,
   type Fuel,
+  type Tires,
   type Gap,
   type LiveConsistency,
   type NextChange,
@@ -37,6 +38,8 @@ export interface ViewRow {
   newBest: boolean;
   /** The tank, in a race with fuel. */
   fuel: Fuel | null;
+  /** The tires, in a race with tire wear. */
+  tires: Tires | null;
   /** Penalty time added to the driver's total. */
   penalty_ms: number;
   /** Laps taken off by penalties; in qualifying, best laps struck. */
@@ -107,6 +110,7 @@ export function viewRows(
       fastest: fastest !== null && standing.best_lap_ms === fastest.ms,
       newBest: standing.last_lap_ms !== null && standing.last_lap_ms === standing.best_lap_ms,
       fuel: usesFuel(kind) ? standing.fuel : null,
+      tires: usesFuel(kind) ? (standing.tires ?? null) : null,
       penalty_ms: race ? standing.penalty_ms : 0,
       laps_deducted: standing.laps_deducted,
       disqualified: standing.disqualified,

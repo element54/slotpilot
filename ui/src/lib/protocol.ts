@@ -62,6 +62,12 @@ export type Correction = Schemas['Correction'];
 export type CorrectionEntry = Schemas['CorrectionEntry'];
 export type PenaltyRules = Schemas['PenaltyRules'];
 export type Fuel = Schemas['Fuel'];
+/** A car's tires, in a run with tire wear. */
+export type Tires = Schemas['Tires'];
+/** The race profile's tire rules, as the race views need them. */
+export type TireRules = Schemas['TireRules'];
+/** The weather of the run under way, in a run with rain. */
+export type Weather = Schemas['Weather'];
 export type DriverRef = Schemas['DriverRef'];
 export type TeamRef = Schemas['TeamRef'];
 export type CarRef = Schemas['CarRef'];

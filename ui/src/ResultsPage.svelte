@@ -332,6 +332,8 @@
     {@const result = open.result}
     {@const overall = result.kind === 'meeting'}
     {@const withPits = !overall && result.entries.some((e) => (e.pit_stops ?? []).length > 0)}
+    {@const withTires = result.entries.some((e) => e.tires !== undefined)}
+    {@const rain = result.rain ?? []}
     {@const consistency = open.consistency}
     {@const raceSpread = consistency.some((c) => c.race_spread_s !== null)}
     <div class="actions no-print">
@@ -620,6 +622,65 @@
             </tbody>
           </table>
         </div>
+      {/if}
+
+      {#if withTires || rain.length > 0}
+        <h3>{t('results.tires_and_rain')}</h3>
+        {#if rain.length > 0}
+          <p>
+            {t('results.rain')}:
+            {rain
+              .map((phase) =>
+                phase.to_s === null
+                  ? t('results.rain_until_end', { from: formatLogClock(phase.from_s) })
+                  : t('results.rain_phase', {
+                      from: formatLogClock(phase.from_s),
+                      to: formatLogClock(phase.to_s),
+                    }),
+              )
+              .join(', ')}
+          </p>
+        {/if}
+        {#if withTires}
+          <div class="table-frame compact fit">
+            <table>
+              <thead>
+                <tr>
+                  <th>{t('results.column.driver')}</th>
+                  <th class="num">{t('results.tire_changes')}</th>
+                  <th class="num">{t('results.tire_penalty')}</th>
+                  <th class="num">{t('results.worn_laps')}</th>
+                  <th class="num">{t('results.wrong_tire_laps')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each result.entries as entry (entry.position)}
+                  {#if entry.tires}
+                    <tr>
+                      <td>{entryName(entry) ?? `${t('results.column.lane')} ${entry.lane}`}</td>
+                      <td
+                        class="num"
+                        title={(entry.tires.changes ?? [])
+                          .map(
+                            (change) =>
+                              `${formatLogClock(change.at_s)} ${t(change.tires === 'rain' ? 'tires.rain' : 'tires.slick')}`,
+                          )
+                          .join(', ')}
+                      >
+                        {(entry.tires.changes ?? []).length}
+                      </td>
+                      <td class="num">
+                        {entry.tires.penalty_s > 0 ? formatSeconds(entry.tires.penalty_s) : ''}
+                      </td>
+                      <td class="num">{entry.tires.worn_laps || ''}</td>
+                      <td class="num">{entry.tires.wrong_type_laps || ''}</td>
+                    </tr>
+                  {/if}
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
       {/if}
 
       {#if printed.length > 0}

@@ -1315,6 +1315,94 @@ describe('races in heats', () => {
   });
 });
 
+describe('tires and rain', () => {
+  it('are off without their sections, also in a new profile', () => {
+    const file = raceFileFrom(raceFormFrom(raceFile));
+    expect(file.tires).toBeUndefined();
+    expect(file.rain).toBeUndefined();
+    expect(raceFileFrom(newRaceForm()).tires).toBeUndefined();
+    expect(raceFileFrom(newRaceForm()).rain).toBeUndefined();
+  });
+
+  it('survive the form unchanged', () => {
+    const sections: Pick<RaceFile, 'tires' | 'rain'>[] = [
+      {
+        tires: {
+          wear_per_lap: 2,
+          worn_level: 20,
+          reminders: [30, 20, 10],
+          change_s: 5,
+          worn: { mode: 'rising_penalty', at_level_s: 0.2, at_zero_s: 1 },
+          wrong_type_penalty_s: 1,
+          rain_tires_dry_factor: 3,
+          carry_between_heats: true,
+        },
+        rain: {
+          random: { every_s: 300, chance: 20, shortest_s: 120, longest_s: 300 },
+          warning_s: 30,
+        },
+      },
+      {
+        tires: {
+          wear_per_lap: 3.5,
+          worn_level: 0,
+          reminders: [],
+          change_s: 7.5,
+          worn: { mode: 'penalty', penalty_s: 2 },
+          wrong_type_penalty_s: 0,
+          rain_tires_dry_factor: 1,
+          carry_between_heats: false,
+        },
+        rain: { random: null, warning_s: 0 },
+      },
+      {
+        tires: {
+          wear_per_lap: 1,
+          worn_level: 10,
+          reminders: [15],
+          change_s: 4,
+          worn: { mode: 'laps_do_not_count' },
+          wrong_type_penalty_s: 1,
+          rain_tires_dry_factor: 3,
+          carry_between_heats: true,
+        },
+      },
+    ];
+    for (const section of sections) {
+      const file = raceFileFrom(raceFormFrom({ ...raceFile, ...section }));
+      expect(file.tires).toEqual(section.tires);
+      expect(file.rain).toEqual(section.rain);
+    }
+  });
+
+  it('fill in the defaults of missing fields', () => {
+    const file = raceFileFrom(raceFormFrom({ ...raceFile, tires: {}, rain: {} }));
+    expect(file.tires?.wear_per_lap).toBe(2);
+    expect(file.tires?.worn).toEqual({ mode: 'rising_penalty', at_level_s: 0.2, at_zero_s: 1 });
+    expect(file.rain?.random).toEqual({
+      every_s: 300,
+      chance: 20,
+      shortest_s: 120,
+      longest_s: 300,
+    });
+  });
+
+  it('report values out of range', () => {
+    const form = raceFormFrom({ ...raceFile, tires: {}, rain: {} });
+    form.tireWear = 0;
+    form.tireRainDryFactor = 0.5;
+    form.rainShortestMin = 6;
+    const keys = raceProblems(form).map((problem) => problem.key);
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        'profiles.problem.tire_wear',
+        'profiles.problem.tire_factor',
+        'profiles.problem.rain_length',
+      ]),
+    );
+  });
+});
+
 describe('fuel', () => {
   it('is off without a fuel section', () => {
     const form = raceFormFrom(raceFile);

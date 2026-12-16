@@ -6,6 +6,8 @@
   import TrackLogo from '../TrackLogo.svelte';
   import { isRace, usesFuel } from '../lib/protocol';
   import FuelBar from '../FuelBar.svelte';
+  import TireBar from '../TireBar.svelte';
+  import WeatherBanner from '../WeatherBanner.svelte';
   import { formatClock, formatLapTime } from '../lib/format';
   import { laneLabel, laneName } from '../lib/lanes';
   import { penaltyBadges } from '../lib/penalties';
@@ -29,7 +31,10 @@
   const fastest = $derived(fastestLap(snapshot.standings));
   const race = $derived(isRace(snapshot.kind));
   const ranked = $derived(snapshot.state !== 'setup');
-  const withFuel = $derived(usesFuel(snapshot.kind) && snapshot.fuel);
+  /** The tank column also holds the tires, below the tank. */
+  const withFuel = $derived(
+    usesFuel(snapshot.kind) && (snapshot.fuel || snapshot.tires !== undefined),
+  );
   const dense = $derived(denseRows(rows.length));
   const withSpeed = $derived(showsSpeed(snapshot, lanes, speed));
   let innerWidth = $state(window.innerWidth);
@@ -68,6 +73,7 @@
       </div>
       <div class="track">
         {snapshot.track.name}
+        <WeatherBanner weather={snapshot.weather} {t} />
         <span
           class="state-badge"
           class:running={snapshot.state === 'running'}
@@ -90,7 +96,7 @@
         <span>{t(consistency ? 'view.spread' : 'view.gap')}</span>
       {/if}
       {#if withInterval}<span>{t(consistency ? 'view.off_mean' : 'view.interval')}</span>{/if}
-      {#if withFuel}<span>{t('column.fuel')}</span>{/if}
+      {#if withFuel}<span>{t(snapshot.fuel ? 'column.fuel' : 'tires.label')}</span>{/if}
     </div>
 
     <div class="rows" class:dense>
@@ -156,8 +162,9 @@
             <span class="tank">
               {#if entry.finished && dense}
                 <FinishMark {t} />
-              {:else if entry.fuel}
-                <FuelBar fuel={entry.fuel} {t} />
+              {:else}
+                {#if entry.fuel}<FuelBar fuel={entry.fuel} {t} />{/if}
+                {#if entry.tires}<TireBar tires={entry.tires} rules={snapshot.tires} {t} />{/if}
               {/if}
             </span>
           {/if}
@@ -285,6 +292,10 @@
   }
 
   .tank {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: calc(2 * var(--v));
     font-size: calc(14 * var(--v));
     --fuel-bar-height: calc(8 * var(--v));
     /* Room for a word beside the percent. */

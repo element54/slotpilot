@@ -16,6 +16,7 @@ function row(lane: number, fuel: Fuel | null): ViewRow {
     fastest: false,
     newBest: false,
     fuel,
+    tires: null,
     penalty_ms: 0,
     laps_deducted: 0,
     disqualified: false,

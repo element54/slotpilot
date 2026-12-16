@@ -1809,6 +1809,208 @@
               </table>
             </div>
           </fieldset>
+          {#snippet simField(
+            label: string,
+            value: number | null,
+            set: (v: number | null) => void,
+            min = 0,
+            max?: number,
+          )}
+            <label>
+              <span>{label}</span>
+              <input
+                type="number"
+                {min}
+                {max}
+                step="any"
+                value={value ?? ''}
+                oninput={(e) => set(numberOf(e.currentTarget))}
+              />
+            </label>
+          {/snippet}
+          <fieldset>
+            <legend>{t('profiles.tires')}</legend>
+            <label class="check">
+              <input type="checkbox" bind:checked={race.tires} />
+              <span>{t('profiles.tires_on')}</span>
+            </label>
+            {#if race.tires}
+              <p class="hint">{t('profiles.tires_hint')}</p>
+              <div class="pair">
+                {@render simField(
+                  t('profiles.tire_wear'),
+                  race.tireWear,
+                  (v) => (race.tireWear = v),
+                  0,
+                  100,
+                )}
+                {@render simField(
+                  t('profiles.tire_worn_level'),
+                  race.tireWornLevel,
+                  (v) => (race.tireWornLevel = v),
+                  0,
+                  100,
+                )}
+              </div>
+              <div class="pair">
+                {@render simField(
+                  t('profiles.tire_change'),
+                  race.tireChangeS,
+                  (v) => (race.tireChangeS = v),
+                )}
+                <label>
+                  <span>{t('profiles.tire_worn')}</span>
+                  <select bind:value={race.tireWorn}>
+                    <option value="laps_do_not_count">
+                      {t('profiles.tire_worn.laps_do_not_count')}
+                    </option>
+                    <option value="penalty">{t('profiles.tire_worn.penalty')}</option>
+                    <option value="rising_penalty">{t('profiles.tire_worn.rising_penalty')}</option>
+                  </select>
+                </label>
+              </div>
+              {#if race.tireWorn === 'penalty'}
+                <div class="pair">
+                  {@render simField(
+                    t('profiles.tire_penalty'),
+                    race.tirePenaltyS,
+                    (v) => (race.tirePenaltyS = v),
+                  )}
+                </div>
+              {:else if race.tireWorn === 'rising_penalty'}
+                <div class="pair">
+                  {@render simField(
+                    t('profiles.tire_rising_at_level'),
+                    race.tireRisingAtLevelS,
+                    (v) => (race.tireRisingAtLevelS = v),
+                  )}
+                  {@render simField(
+                    t('profiles.tire_rising_at_zero'),
+                    race.tireRisingAtZeroS,
+                    (v) => (race.tireRisingAtZeroS = v),
+                  )}
+                </div>
+              {/if}
+              <div class="pair">
+                {@render simField(
+                  t('profiles.tire_wrong_type'),
+                  race.tireWrongTypeS,
+                  (v) => (race.tireWrongTypeS = v),
+                )}
+                {@render simField(
+                  t('profiles.tire_rain_dry_factor'),
+                  race.tireRainDryFactor,
+                  (v) => (race.tireRainDryFactor = v),
+                  1,
+                  10,
+                )}
+              </div>
+              {#if race.meeting !== 'none'}
+                <label class="check">
+                  <input type="checkbox" bind:checked={race.tireCarried} />
+                  <span>{t('profiles.tire_carried')}</span>
+                </label>
+                <p class="hint">{t('profiles.tire_carried_hint')}</p>
+              {/if}
+              <h4>{t('profiles.tire_reminders')}</h4>
+              <p class="hint">{t('profiles.tire_reminders_hint')}</p>
+              {#if race.tireReminders.length > 0}
+                <div class="table-frame fit">
+                  <table class="rule-table">
+                    <tbody>
+                      {#each race.tireReminders as level, index (index)}
+                        {@const label = t('profiles.fuel_reminder', { number: index + 1 })}
+                        <tr>
+                          <th scope="row">{label}</th>
+                          <td>
+                            <input
+                              type="number"
+                              min="1"
+                              max="99"
+                              step="1"
+                              aria-label={label}
+                              value={level ?? ''}
+                              oninput={(e) =>
+                                (race.tireReminders[index] = numberOf(e.currentTarget))}
+                            />
+                          </td>
+                          <td>
+                            <div class="row-actions">
+                              <IconButton
+                                icon={Trash}
+                                label={t('profiles.fuel_reminder_remove')}
+                                onclick={() =>
+                                  (race.tireReminders = race.tireReminders.filter(
+                                    (_, i) => i !== index,
+                                  ))}
+                              />
+                            </div>
+                          </td>
+                        </tr>
+                      {/each}
+                    </tbody>
+                  </table>
+                </div>
+              {/if}
+              <div>
+                <button
+                  type="button"
+                  onclick={() => (race.tireReminders = [...race.tireReminders, null])}
+                >
+                  <Plus />{t('profiles.fuel_reminder_add')}
+                </button>
+              </div>
+            {/if}
+          </fieldset>
+          <fieldset>
+            <legend>{t('profiles.rain')}</legend>
+            <label class="check">
+              <input type="checkbox" bind:checked={race.rain} />
+              <span>{t('profiles.rain_on')}</span>
+            </label>
+            {#if race.rain}
+              <p class="hint">{t('profiles.rain_hint')}</p>
+              <div class="pair">
+                {@render simField(
+                  t('profiles.rain_warning'),
+                  race.rainWarningS,
+                  (v) => (race.rainWarningS = v),
+                )}
+              </div>
+              <label class="check">
+                <input type="checkbox" bind:checked={race.rainRandom} />
+                <span>{t('profiles.rain_random')}</span>
+              </label>
+              {#if race.rainRandom}
+                <div class="pair">
+                  {@render simField(
+                    t('profiles.rain_every'),
+                    race.rainEveryMin,
+                    (v) => (race.rainEveryMin = v),
+                  )}
+                  {@render simField(
+                    t('profiles.rain_chance'),
+                    race.rainChance,
+                    (v) => (race.rainChance = v),
+                    0,
+                    100,
+                  )}
+                </div>
+                <div class="pair">
+                  {@render simField(
+                    t('profiles.rain_shortest'),
+                    race.rainShortestMin,
+                    (v) => (race.rainShortestMin = v),
+                  )}
+                  {@render simField(
+                    t('profiles.rain_longest'),
+                    race.rainLongestMin,
+                    (v) => (race.rainLongestMin = v),
+                  )}
+                </div>
+              {/if}
+            {/if}
+          </fieldset>
         {:else if raceTab === 'lights'}
           <fieldset>
             <legend>{t('profiles.lights')}</legend>

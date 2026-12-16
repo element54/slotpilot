@@ -1,7 +1,8 @@
 <script lang="ts">
   // A race in heats for race control: the heat plan with the heat under
-  // way or next, whose drivers show the fuel they start with.
+  // way or next, whose drivers show the fuel and tires they start with.
   import FuelBar from './FuelBar.svelte';
+  import TireBar from './TireBar.svelte';
   import type { MessageKey, Params } from './lib/i18n';
   import { laneName } from './lib/lanes';
   import { entrantName, entrantOf, heatStatus, heatTitle } from './lib/meeting';
@@ -50,6 +51,7 @@
               <span class="lane">{laneName(lanes, seat.lane, t)}</span>
               {name(seat.driver)}
               {#if seat.fuel}<FuelBar fuel={seat.fuel} {t} label />{/if}
+              {#if seat.tires}<TireBar tires={seat.tires} rules={null} {t} label />{/if}
             </li>
           {/each}
         </ul>

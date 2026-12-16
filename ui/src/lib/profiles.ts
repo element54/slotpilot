@@ -186,6 +186,11 @@ type FuelFile = NonNullable<RaceFile['fuel']>;
 type RefuelFile = NonNullable<FuelFile['refuel']>;
 
 type EmptyTankFile = NonNullable<FuelFile['empty_tank']>;
+/** Tire wear for races and practice; levels in percent of new tires. */
+type TiresFile = NonNullable<RaceFile['tires']>;
+type WornFile = NonNullable<TiresFile['worn']>;
+/** Rain for races and practice. */
+type RainFile = NonNullable<RaceFile['rain']>;
 
 /** A profile as the service lists it: its id and its file. */
 export interface Profile<File> {
@@ -373,6 +378,33 @@ export interface RaceForm {
   fuelPenaltyS: NumberField;
   /** In a race in heats, drivers take their fuel to their next heat. */
   fuelCarried: boolean;
+  /** Races and practice with tire wear. */
+  tires: boolean;
+  /** Percent of new tires per lap. */
+  tireWear: NumberField;
+  /** Below this percentage the tires are worn. */
+  tireWornLevel: NumberField;
+  /** The tire levels (percent) at which drivers are reminded to change. */
+  tireReminders: NumberField[];
+  tireChangeS: NumberField;
+  tireWorn: WornFile['mode'];
+  tirePenaltyS: NumberField;
+  tireRisingAtLevelS: NumberField;
+  tireRisingAtZeroS: NumberField;
+  tireWrongTypeS: NumberField;
+  tireRainDryFactor: NumberField;
+  /** In a race in heats, drivers take their tires to their next heat. */
+  tireCarried: boolean;
+  /** Races and practice with rain. */
+  rain: boolean;
+  /** Rain at random besides race control's calls. */
+  rainRandom: boolean;
+  rainEveryMin: NumberField;
+  /** Percent chance of rain at each draw. */
+  rainChance: NumberField;
+  rainShortestMin: NumberField;
+  rainLongestMin: NumberField;
+  rainWarningS: NumberField;
   /** Start lights in use. */
   startLights: boolean;
   lightsRace: boolean;
@@ -1559,6 +1591,25 @@ export function newRaceForm(): RaceForm {
     fuelEmpty: 'laps_do_not_count',
     fuelPenaltyS: 5,
     fuelCarried: true,
+    tires: false,
+    tireWear: 2,
+    tireWornLevel: 20,
+    tireReminders: [30, 20, 10],
+    tireChangeS: 5,
+    tireWorn: 'rising_penalty',
+    tirePenaltyS: 1,
+    tireRisingAtLevelS: 0.2,
+    tireRisingAtZeroS: 1,
+    tireWrongTypeS: 1,
+    tireRainDryFactor: 3,
+    tireCarried: true,
+    rain: false,
+    rainRandom: true,
+    rainEveryMin: 5,
+    rainChance: 20,
+    rainShortestMin: 2,
+    rainLongestMin: 5,
+    rainWarningS: 30,
     startLights: false,
     lightsRace: true,
     lightsQualifying: true,
@@ -2062,6 +2113,139 @@ function fuelProblems(form: RaceForm): Problem[] {
   return problems;
 }
 
+function tiresForm(file: TiresFile | null | undefined, form: RaceForm): Partial<RaceForm> {
+  if (!file) return { tires: false };
+  const worn = file.worn;
+  return {
+    tires: true,
+    tireWear: file.wear_per_lap ?? form.tireWear,
+    tireWornLevel: file.worn_level ?? form.tireWornLevel,
+    tireReminders: file.reminders ?? form.tireReminders,
+    tireChangeS: file.change_s ?? form.tireChangeS,
+    tireWorn: worn?.mode ?? form.tireWorn,
+    tirePenaltyS: worn?.mode === 'penalty' ? worn.penalty_s : form.tirePenaltyS,
+    tireRisingAtLevelS: worn?.mode === 'rising_penalty' ? worn.at_level_s : form.tireRisingAtLevelS,
+    tireRisingAtZeroS: worn?.mode === 'rising_penalty' ? worn.at_zero_s : form.tireRisingAtZeroS,
+    tireWrongTypeS: file.wrong_type_penalty_s ?? form.tireWrongTypeS,
+    tireRainDryFactor: file.rain_tires_dry_factor ?? form.tireRainDryFactor,
+    tireCarried: file.carry_between_heats ?? form.tireCarried,
+  };
+}
+
+function tiresFile(form: RaceForm): TiresFile | null {
+  if (!form.tires) return null;
+  const worn: WornFile =
+    form.tireWorn === 'penalty'
+      ? { mode: 'penalty', penalty_s: roundSeconds(form.tirePenaltyS ?? 0) }
+      : form.tireWorn === 'rising_penalty'
+        ? {
+            mode: 'rising_penalty',
+            at_level_s: roundSeconds(form.tireRisingAtLevelS ?? 0),
+            at_zero_s: roundSeconds(form.tireRisingAtZeroS ?? 0),
+          }
+        : { mode: 'laps_do_not_count' };
+  return {
+    wear_per_lap: form.tireWear ?? 0,
+    worn_level: form.tireWornLevel ?? 0,
+    reminders: form.tireReminders.filter((level) => level !== null).sort((a, b) => b - a),
+    change_s: roundSeconds(form.tireChangeS ?? 0),
+    worn,
+    wrong_type_penalty_s: roundSeconds(form.tireWrongTypeS ?? 0),
+    rain_tires_dry_factor: form.tireRainDryFactor ?? 1,
+    carry_between_heats: form.tireCarried,
+  };
+}
+
+function rainForm(file: RainFile | null | undefined, form: RaceForm): Partial<RaceForm> {
+  if (!file) return { rain: false };
+  // A missing `random` means the defaults, `null` none.
+  const random = file.random === undefined ? {} : file.random;
+  return {
+    rain: true,
+    rainRandom: random !== null,
+    rainEveryMin: random?.every_s != null ? minutes(random.every_s) : form.rainEveryMin,
+    rainChance: random?.chance ?? form.rainChance,
+    rainShortestMin: random?.shortest_s != null ? minutes(random.shortest_s) : form.rainShortestMin,
+    rainLongestMin: random?.longest_s != null ? minutes(random.longest_s) : form.rainLongestMin,
+    rainWarningS: file.warning_s ?? form.rainWarningS,
+  };
+}
+
+function rainFile(form: RaceForm): RainFile | null {
+  if (!form.rain) return null;
+  return {
+    random: form.rainRandom
+      ? {
+          every_s: seconds(form.rainEveryMin ?? 0),
+          chance: form.rainChance ?? 0,
+          shortest_s: seconds(form.rainShortestMin ?? 0),
+          longest_s: seconds(form.rainLongestMin ?? 0),
+        }
+      : null,
+    warning_s: roundSeconds(form.rainWarningS ?? 0),
+  };
+}
+
+const zeroOrMoreSeconds = (value: NumberField): boolean =>
+  value !== null && Number.isFinite(value) && value >= 0;
+
+function tireProblems(form: RaceForm): Problem[] {
+  if (!form.tires) return [];
+  const problems: Problem[] = [];
+  if (!percent(form.tireWear)) problems.push({ key: 'profiles.problem.tire_wear' });
+  if (!percent(form.tireWornLevel, true))
+    problems.push({ key: 'profiles.problem.tire_worn_level' });
+  const reminders = form.tireReminders;
+  if (
+    new Set(reminders).size < reminders.length ||
+    !reminders.every((level) => wholeAtLeastOne(level) && level < 100)
+  ) {
+    problems.push({ key: 'profiles.problem.tire_reminders' });
+  }
+  if (!positiveSeconds(form.tireChangeS)) problems.push({ key: 'profiles.problem.tire_change' });
+  const wornOk =
+    form.tireWorn === 'penalty'
+      ? positiveSeconds(form.tirePenaltyS)
+      : form.tireWorn === 'rising_penalty'
+        ? zeroOrMoreSeconds(form.tireRisingAtLevelS) && zeroOrMoreSeconds(form.tireRisingAtZeroS)
+        : true;
+  if (!wornOk) problems.push({ key: 'profiles.problem.tire_penalty' });
+  if (!zeroOrMoreSeconds(form.tireWrongTypeS)) {
+    problems.push({ key: 'profiles.problem.tire_wrong_type' });
+  }
+  const factor = form.tireRainDryFactor;
+  if (factor === null || !Number.isFinite(factor) || factor < 1 || factor > 10) {
+    problems.push({ key: 'profiles.problem.tire_factor' });
+  }
+  return problems;
+}
+
+function rainProblems(form: RaceForm): Problem[] {
+  if (!form.rain) return [];
+  const problems: Problem[] = [];
+  if (form.rainRandom) {
+    const every = form.rainEveryMin;
+    if (every === null || !positiveSeconds(every * 60)) {
+      problems.push({ key: 'profiles.problem.rain_every' });
+    }
+    if (!percent(form.rainChance, true)) problems.push({ key: 'profiles.problem.rain_chance' });
+    const shortest = form.rainShortestMin;
+    const longest = form.rainLongestMin;
+    if (
+      shortest === null ||
+      longest === null ||
+      !positiveSeconds(shortest * 60) ||
+      !positiveSeconds(longest * 60) ||
+      longest < shortest
+    ) {
+      problems.push({ key: 'profiles.problem.rain_length' });
+    }
+  }
+  if (!zeroOrMoreSeconds(form.rainWarningS))
+    problems.push({ key: 'profiles.problem.rain_warning' });
+  return problems;
+}
+
 export function raceFormFrom(file: RaceFile): RaceForm {
   const form = newRaceForm();
   const limit = file.practice?.time_limit_s;
@@ -2094,6 +2278,8 @@ export function raceFormFrom(file: RaceFile): RaceForm {
     qualifyingLane: lane ?? form.qualifyingLane,
     ...meetingForm(file.meeting, form),
     ...fuelForm(file.fuel, form),
+    ...tiresForm(file.tires, form),
+    ...rainForm(file.rain, form),
     ...startLightsForm(file.start_lights),
     ...penaltiesForm(file.penalties, form),
     ...pitStopsForm(file.pit_stops, form),
@@ -2113,6 +2299,8 @@ export function raceFileFrom(form: RaceForm): RaceFile {
   const oneAtATime = form.qualifyingFormat === 'one_at_a_time';
   const meeting = meetingFile(form);
   const fuel = fuelFile(form);
+  const tires = tiresFile(form);
+  const rain = rainFile(form);
   const start_lights = startLightsFile(form);
   const penalties = penaltiesFile(form);
   const pit_stops = pitStopsFile(form);
@@ -2140,6 +2328,8 @@ export function raceFileFrom(form: RaceForm): RaceFile {
     },
     ...(meeting ? { meeting } : {}),
     ...(fuel ? { fuel } : {}),
+    ...(tires ? { tires } : {}),
+    ...(rain ? { rain } : {}),
     ...(start_lights ? { start_lights } : {}),
     ...(penalties ? { penalties } : {}),
     ...(form.scale === null ? {} : { scale: form.scale }),
@@ -2193,6 +2383,8 @@ export function raceProblems(form: RaceForm): Problem[] {
   return [
     ...problems,
     ...fuelProblems(form),
+    ...tireProblems(form),
+    ...rainProblems(form),
     ...startLightsProblems(form),
     ...penaltyProblems(form),
     ...pitStopProblems(form),

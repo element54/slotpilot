@@ -23,6 +23,20 @@ const paused: Announcement = { kind: 'race_paused' };
 const resumed: Announcement = { kind: 'race_resumed' };
 
 describe('supersedes', () => {
+  it("keeps only the newest news of the weather and of a lane's tires", () => {
+    const coming: Announcement = { kind: 'rain_coming', in_ms: 30_000 };
+    const started: Announcement = { kind: 'rain_started' };
+    expect(supersedes(started, coming)).toBe(true);
+    expect(supersedes(coming, started)).toBe(true);
+    expect(supersedes(started, paused)).toBe(false);
+    const low = (lane: number): Announcement => ({ kind: 'tires_low', lane, percent: 20 });
+    const changed: Announcement = { kind: 'tires_changed', lane: 0, rain: true };
+    expect(supersedes(changed, low(0))).toBe(true);
+    expect(supersedes(changed, low(1))).toBe(false);
+    expect(supersedes({ kind: 'tires_worn', lane: 0 }, low(0))).toBe(true);
+    expect(supersedes({ kind: 'race_over', winner: null }, changed)).toBe(true);
+  });
+
   it('keeps only the newest fastest lap, of any lane', () => {
     expect(supersedes(fastest(1), fastest(0))).toBe(true);
     expect(supersedes(fastest(0), fastest(0))).toBe(true);
