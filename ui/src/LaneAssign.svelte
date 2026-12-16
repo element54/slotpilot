@@ -15,6 +15,7 @@
     isTeam,
     removeDriver,
     startWith,
+    withPreferredCar,
     type Assignment,
   } from './lib/teams';
   import Play from '@lucide/svelte/icons/play';
@@ -53,7 +54,8 @@
     value={choiceOf(assignment)}
     entries={whoEntries}
     label={`${name}: ${t('setup.driver')}`}
-    onchange={(value) => onassign(choose(assignment, value, teams))}
+    onchange={(value) =>
+      onassign(withPreferredCar(choose(assignment, value, teams), drivers, cars))}
     {t}
   />
   <PickBox

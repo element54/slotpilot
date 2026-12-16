@@ -3,7 +3,7 @@
 // to another driver during a run; results name the team and the driver of
 // each lap.
 
-import type { ResultDriver, ResultEntry, Team } from './api';
+import type { Driver, ResultDriver, ResultEntry, Team } from './api';
 import { formatCountdown } from './format';
 import type { MessageKey, Params } from './i18n';
 import type { Lane, Standing } from './protocol';
@@ -52,6 +52,20 @@ export function choose(assignment: Assignment, value: string, teams: Team[]): As
     return { driver: Number(id), car, team: null, co_drivers: [] };
   }
   return { driver: null, car, team: null, co_drivers: [] };
+}
+
+/** The assignment with the starting driver's own car (the one a guest
+ * brought when signing up, `preferred_car`) put on a lane that has none
+ * yet, if that car still exists; else as it was. A car chosen stays. */
+export function withPreferredCar(
+  assignment: Assignment,
+  drivers: readonly Pick<Driver, 'id' | 'preferred_car'>[],
+  cars: readonly { id: number }[],
+): Assignment {
+  if (assignment.car !== null || assignment.driver === null) return assignment;
+  const preferred = drivers.find((d) => d.id === assignment.driver)?.preferred_car ?? null;
+  if (preferred === null || !cars.some((car) => car.id === preferred)) return assignment;
+  return { ...assignment, car: preferred };
 }
 
 /** Every driver of the lane, the one who starts first. */

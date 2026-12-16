@@ -16,6 +16,7 @@ import {
   lapsPerDriver,
   removeDriver,
   startWith,
+  withPreferredCar,
   type Assignment,
 } from './teams';
 import { driverRef } from './testDrivers';
@@ -91,6 +92,35 @@ describe('choose', () => {
     expect(choose(team, '', teams)).toEqual({ driver: null, car: 9, team: null, co_drivers: [] });
     expect(choiceOf(choose(team, '', teams))).toBe('');
     expect(isTeam(single)).toBe(false);
+  });
+});
+
+describe('withPreferredCar', () => {
+  const drivers = [
+    { id: 1, preferred_car: 9 },
+    { id: 2, preferred_car: null },
+    { id: 3, preferred_car: 40 },
+  ];
+  const cars = [{ id: 9 }, { id: 10 }];
+  const lane = (driver: number | null, car: number | null): Assignment => ({
+    driver,
+    car,
+    team: null,
+    co_drivers: [],
+  });
+
+  it('puts the car of the driver on a lane without one', () => {
+    expect(withPreferredCar(lane(1, null), drivers, cars)).toEqual(lane(1, 9));
+  });
+
+  it('keeps a car chosen, and leaves it to race control without an own car', () => {
+    expect(withPreferredCar(lane(1, 10), drivers, cars)).toEqual(lane(1, 10));
+    expect(withPreferredCar(lane(2, null), drivers, cars)).toEqual(lane(2, null));
+    expect(withPreferredCar(lane(null, null), drivers, cars)).toEqual(lane(null, null));
+  });
+
+  it('ignores a car that is gone', () => {
+    expect(withPreferredCar(lane(3, null), drivers, cars)).toEqual(lane(3, null));
   });
 });
 
