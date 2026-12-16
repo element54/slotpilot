@@ -24,6 +24,8 @@
 //! - race evenings: templates of their sections and the evenings with
 //!   where each stands ([`evening`]), their overview worked out from the
 //!   results of their runs ([`evening_overview`]);
+//! - guests signing themselves up by QR code, waiting for race control
+//!   ([`signups`]);
 //! - the slide show of idle race views: its settings, the latest races and
 //!   highlights of the statistics it shows ([`slideshow`]);
 //! - the log of race control's commands, apart from the results
@@ -67,6 +69,7 @@ pub mod series;
 pub mod series_file;
 pub mod series_table;
 pub mod settings;
+pub mod signups;
 pub mod slideshow;
 pub mod statistics;
 pub mod svg;
@@ -162,6 +165,11 @@ pub use series_table::{
     series_table,
 };
 pub use settings::{BrowserStart, OUTLIER_PERCENTS, SpeechOutput, SpeechSettings};
+pub use signups::{
+    DEFAULT_SIGNUP_HOURS, Decision, KEEP_DECIDED_S, MAX_SIGNUP_HOURS, MAX_SIGNUP_NAME_CHARS,
+    MAX_SIGNUP_SPOKEN_CHARS, SIGNUP_PHOTOS_FOLDER, Signup, SignupCar, SignupDesk, SignupError,
+    SignupId, SignupInput, SignupInvalid, SignupPhoto, SignupPhotos, SignupState, Wifi,
+};
 pub use slideshow::{
     Highlight, HighlightKind, MAX_SLIDE_IMAGES, PodiumPlace, RECENT_RESULTS, RecentResult,
     SLIDE_SECONDS, SlideChoice, SlideKind, SlideshowProblem, SlideshowSettings, WAIT_SECONDS,

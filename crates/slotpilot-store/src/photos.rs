@@ -297,6 +297,19 @@ impl<Id: PhotoOwner> Photos<Id> {
         Ok(())
     }
 
+    /// Writes `photo` as stored (already prepared) as the photo of `owner`.
+    pub fn put(&self, owner: Id, photo: &Photo) -> io::Result<()> {
+        self.write(&owner, photo.image_type, &photo.bytes)
+    }
+
+    /// The photos in `folder`.
+    pub(crate) fn in_folder(folder: PathBuf) -> Self {
+        Photos {
+            folder,
+            owner: PhantomData,
+        }
+    }
+
     /// Gives `to` the photo of `from` as it is stored, or no photo if
     /// `from` has none.
     pub fn copy(&self, from: Id, to: Id) -> io::Result<()> {

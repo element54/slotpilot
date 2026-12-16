@@ -173,6 +173,7 @@ const MIGRATIONS: &[Migration] = &[
     Migration::sql(AUTO_BACKUP_STATE),
     Migration::sql(SERIES),
     Migration::sql(EVENINGS),
+    Migration::sql(SIGNUPS),
 ];
 
 /// Which device each device of a track profile connected to last.
@@ -273,6 +274,39 @@ CREATE TABLE evenings (
     finished_at TEXT,
     state TEXT NOT NULL
 ) STRICT;
+";
+
+/// Guests signing themselves up by QR code: the desk (open until when,
+/// with which key, the Wi-Fi shown beside the link) and the sign-ups with
+/// what became of them; and the car a driver usually drives, which lane
+/// assignment suggests.
+const SIGNUPS: &str = "
+CREATE TABLE signup_desk (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    open_until INTEGER,
+    key TEXT,
+    hours INTEGER NOT NULL DEFAULT 4,
+    wifi_name TEXT,
+    wifi_password TEXT
+) STRICT;
+INSERT INTO signup_desk (id) VALUES (1);
+CREATE TABLE signups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    first_name TEXT NOT NULL,
+    last_name TEXT,
+    spoken_name TEXT,
+    car_id INTEGER REFERENCES cars (id) ON DELETE SET NULL,
+    car_maker TEXT,
+    car_model TEXT,
+    state TEXT NOT NULL DEFAULT 'pending'
+        CHECK (state IN ('pending', 'accepted', 'rejected')),
+    driver_id INTEGER REFERENCES drivers (id) ON DELETE SET NULL,
+    decided_at INTEGER
+) STRICT;
+CREATE INDEX signups_state ON signups (state);
+ALTER TABLE drivers ADD COLUMN preferred_car_id INTEGER REFERENCES cars (id) ON DELETE SET NULL;
 ";
 
 /// Splits the names that were one text.
