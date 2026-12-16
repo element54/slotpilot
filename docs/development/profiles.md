@@ -135,7 +135,7 @@ The loader skips hidden `.json` files and reports files whose name is no `is_saf
 
 ### Track profile editor
 
-The track profile editor is `ui/src/ProfilesPage.svelte`, with the form model in `ui/src/lib/profiles.ts` and devices in `ui/src/lib/devices.ts`. It has three tabs.
+The track profile editor is `ui/src/ProfilesPage.svelte`, with the form model in `ui/src/lib/profiles.ts` and devices in `ui/src/lib/devices.ts`. It has up to five tabs (`trackTabs`): general (name, grid, bouncing sensors, logo), devices, lanes, chaos (only when a device has pins to wire, `hasWiredDevice`: any but the simulator and an LED start light) and start lights (only with such a device or an LED start light). A tab the track no longer has, e.g. after the last such device is removed, falls back to general.
 
 The devices tab (`DevicesPanel.svelte`, `ui/src/lib/devicesPanel.ts`):
 
@@ -151,6 +151,8 @@ The devices tab (`DevicesPanel.svelte`, `ui/src/lib/devicesPanel.ts`):
 - Each device's occupancy below it (`OccupancyPanel.svelte`, `ui/src/lib/occupancy.ts`): every pin the form wires, by device, with what it is for; those used twice are flagged.
 
 The lanes tab has one row per lane: tables for the settings, the wiring and, once a lane has any, its further sensors. The lane's heading stays in view when a table scrolls sideways.
+
+The chaos tab lists the chaos buttons without a lane, each with its pin, level and kind (button or switch).
 
 The start lights tab lists the lights of every device in one list (`StartLightsList.svelte`, `ui/src/lib/startLightList.ts`). Where several devices can carry lamps, the device of a new light is chosen.
 

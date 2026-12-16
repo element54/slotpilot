@@ -236,13 +236,13 @@ Every QR code there is a button that opens `ui/src/QrDialog.svelte`: the code ov
 
 ## Race views
 
-The race views show a race on displays and phones in nine designs, without a login.
+The race views show a race on displays and phones in ten designs, without a login.
 
 ### Routes
 
 `ui/src/main.ts` picks by path (`parseRoute` in `ui/src/lib/views/route.ts`):
 
-- a view: `/view/tv|tower|cockpit|columns|phone|sport|chrono|vintage|chaos?lanes=1,3&theme=dark|light&lang=de|en`, these nine being `designs`, built by `viewUrl`; lanes are 1-based, all lanes if left out; the phone view instead asks and keeps the choice in `localStorage`;
+- a view: `/view/tv|tower|cockpit|columns|phone|sport|chrono|vintage|bracket|chaos?lanes=1,3&theme=dark|light&lang=de|en`, these ten being `designs`, built by `viewUrl`; lanes are 1-based, all lanes if left out; the phone view instead asks and keeps the choice in `localStorage`;
 - a preset (`/preset/<slug>`);
 - or else the app of race control, which also has the view chooser (`/view`, also for an unknown design: the page `view_chooser` in `menu.ts`, `chooserDraft` reading the link's settings before the address loses its query).
 
