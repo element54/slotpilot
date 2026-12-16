@@ -5,6 +5,7 @@
 
 use serde::Serialize;
 
+use crate::csv::csv_field;
 use crate::series::{PointsScheme, Series, SeriesKind, TieBreak};
 use crate::series_table::{Cell, Competitor, Table};
 
@@ -95,15 +96,6 @@ impl SeriesFile {
     }
 }
 
-/// A CSV field, quoted if it needs to be.
-fn field(text: &str) -> String {
-    if text.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", text.replace('"', "\"\""))
-    } else {
-        text.to_owned()
-    }
-}
-
 /// The table as CSV: place, name, short name, total, then one column per
 /// round (named by the round, else `Round <n>`) with its points, empty for
 /// a round not driven; a dropped result in parentheses, a missed round
@@ -117,15 +109,15 @@ pub fn series_csv(series: &Series, table: &Table) -> String {
             round.name.clone()
         };
         csv.push(',');
-        csv.push_str(&field(&name));
+        csv.push_str(&csv_field(&name));
     }
     csv.push('\n');
     for row in &table.rows {
         csv.push_str(&format!(
             "{},{},{},{}",
             row.place,
-            field(&row.competitor.name),
-            field(&row.competitor.short_name),
+            csv_field(&row.competitor.name),
+            csv_field(&row.competitor.short_name),
             row.total
         ));
         for cell in &row.cells {
@@ -218,6 +210,17 @@ mod tests {
         assert_eq!(
             series_csv(&series, &table),
             "place,name,short_name,total,Round 1,Finale\n1,Anna,ANN,0,(10),\n"
+        );
+    }
+
+    #[test]
+    fn names_a_spreadsheet_would_run_are_made_text() {
+        let (series, mut table) = sample();
+        table.rows[0].competitor.name = "=HYPERLINK(\"x\")".to_owned();
+        assert!(
+            series_csv(&series, &table).contains("\n1,\"'=HYPERLINK(\"\"x\"\")\",ANN,"),
+            "{}",
+            series_csv(&series, &table)
         );
     }
 

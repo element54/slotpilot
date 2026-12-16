@@ -43,6 +43,7 @@ pub mod cars;
 pub mod certificates;
 pub mod command_log;
 pub mod consistency;
+pub mod csv;
 pub mod db;
 pub mod device_pins;
 pub mod drivers;

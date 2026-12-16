@@ -24,6 +24,7 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 
+use crate::csv::csv_field;
 use crate::evening::{Evening, SectionKind, SectionStatus};
 use crate::results::{RaceResult, ResultEntry};
 
@@ -345,15 +346,6 @@ impl EveningFile {
     }
 }
 
-/// A CSV field, quoted if it needs to be.
-fn field(text: &str) -> String {
-    if text.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", text.replace('"', "\"\""))
-    } else {
-        text.to_owned()
-    }
-}
-
 fn seconds(value: Option<f64>) -> String {
     value.map(|s| format!("{s:.3}")).unwrap_or_default()
 }
@@ -390,7 +382,7 @@ pub fn evening_csv(overview: &EveningOverview) -> String {
             SectionKind::Race => "race",
         };
         csv.push(',');
-        csv.push_str(&field(&format!(
+        csv.push_str(&csv_field(&format!(
             "{} {kind} {}",
             index + 1,
             section.profile_name
@@ -404,8 +396,8 @@ pub fn evening_csv(overview: &EveningOverview) -> String {
             .unwrap_or_default();
         csv.push_str(&format!(
             "{place},{},{},{},{},{}",
-            field(&row.competitor.name),
-            field(&row.competitor.short_name),
+            csv_field(&row.competitor.name),
+            csv_field(&row.competitor.short_name),
             u8::from(row.pole),
             seconds(row.best_lap_s),
             u8::from(row.fastest_lap),
@@ -426,7 +418,7 @@ pub fn evening_csv(overview: &EveningOverview) -> String {
                 .to_owned(),
                 SectionKind::Practice => seconds(cell.best_lap_s),
             };
-            csv.push_str(&field(&text));
+            csv.push_str(&csv_field(&text));
         }
         csv.push('\n');
     }

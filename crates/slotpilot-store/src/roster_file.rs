@@ -401,11 +401,11 @@ impl DriversFile {
     /// The drivers as CSV for spreadsheets, without photos: a header row,
     /// then one row per driver.
     pub fn to_csv(&self) -> String {
-        let mut csv = crate::results::csv_row(
+        let mut csv = crate::csv::csv_row(
             &["first_name", "last_name", "short_name", "spoken_name"].map(str::to_owned),
         );
         for driver in &self.drivers {
-            csv.push_str(&crate::results::csv_row(&[
+            csv.push_str(&crate::csv::csv_row(&[
                 driver.first_name.clone(),
                 driver.last_name.clone().unwrap_or_default(),
                 driver.short_name.clone(),
@@ -433,11 +433,10 @@ impl CarsFile {
     /// then one row per car.
     pub fn to_csv(&self) -> String {
         let text = |value: &Option<String>| value.clone().unwrap_or_default();
-        let mut csv = crate::results::csv_row(
-            &["name", "maker", "model", "scale", "class"].map(str::to_owned),
-        );
+        let mut csv =
+            crate::csv::csv_row(&["name", "maker", "model", "scale", "class"].map(str::to_owned));
         for car in &self.cars {
-            csv.push_str(&crate::results::csv_row(&[
+            csv.push_str(&crate::csv::csv_row(&[
                 car.name.clone(),
                 text(&car.maker),
                 text(&car.model),
@@ -809,6 +808,15 @@ mod tests {
             lines(cars.to_csv()),
             ["name,maker,model,scale,class", "Porsche 911,Carrera,,,"]
         );
+    }
+
+    #[test]
+    fn names_a_spreadsheet_would_run_are_made_text_in_the_csv() {
+        let (_folder, photos, melodies, db) = sample();
+        db.create_driver(&DriverInput::named("=1+1", "ONE"))
+            .unwrap();
+        let drivers = db.export_drivers(&photos, &melodies, "x").unwrap();
+        assert!(lines(drivers.to_csv()).contains(&"'=1+1,,ONE,".to_owned()));
     }
 
     #[test]

@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::certificates::{CertificateTexts, parse_texts};
 use crate::command_log::CommandGiver;
 use crate::consistency::EntryConsistency;
+use crate::csv::csv_row;
 use crate::db::{Database, DbError};
 use crate::profile::DeviceId;
 use crate::result_corrections::ResultCorrection;
@@ -1377,24 +1378,6 @@ fn seconds(value: f64) -> String {
     format!("{value:.3}")
 }
 
-/// One CSV line (RFC 4180): fields with a comma, quote or line break are
-/// quoted, quotes doubled.
-pub(crate) fn csv_row(fields: &[String]) -> String {
-    let mut line = fields
-        .iter()
-        .map(|field| {
-            if field.contains([',', '"', '\n', '\r']) {
-                format!("\"{}\"", field.replace('"', "\"\""))
-            } else {
-                field.clone()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(",");
-    line.push_str("\r\n");
-    line
-}
-
 /// `time` in UTC as `YYYY-MM-DDTHH:MM:SSZ`.
 pub fn utc_timestamp(time: SystemTime) -> String {
     let secs = time
@@ -1877,6 +1860,20 @@ pub(crate) mod tests {
         let csv = result.events_csv();
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert_eq!(lines[2], "20.000,refuel,1,,4,,,3.500,,zone,,,,,,");
+    }
+
+    #[test]
+    fn names_a_spreadsheet_would_run_are_made_text_in_every_csv() {
+        let mut result = sample();
+        for entry in &mut result.entries {
+            if let Some(driver) = &mut entry.driver {
+                driver.name = "@SUM(A1)".to_owned();
+            }
+        }
+        for csv in [result.to_csv(&[]), result.events_csv(), result.timing_csv()] {
+            assert!(!csv.contains(",@SUM"), "{csv}");
+        }
+        assert!(result.to_csv(&[]).contains(",'@SUM(A1),"));
     }
 
     #[test]
