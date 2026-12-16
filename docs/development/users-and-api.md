@@ -30,6 +30,12 @@ The server's `auth.rs` hashes passwords (Argon2id), makes session tokens (stored
 
 The login is the `slotpilot_session` cookie (`HttpOnly; SameSite=Strict`).
 
+### The first administrator and a forgotten password
+
+Until the first administrator exists, every address (race views and presets too) shows only the page that creates them: `main.ts` mounts `ui/src/SetupPage.svelte` (logic in `ui/src/lib/setup.ts`) when `/api/me` says `setup`. After it the address asked for opens. Race control, profile selection and simulated passes need a login (administrator or race control); watching does not.
+
+`slotpilot-server reset-password <username>` (`cargo run -p slotpilot-server -- reset-password <username>` in a checkout) works on the service machine with or without the service running, and does not start it. It prints a new random password and ends all of that user's sessions.
+
 ### API tokens
 
 Programs log in with API tokens instead. `api_tokens.rs` in the store keeps per token: id, name, role, the SHA-256 hash of the secret (never the secret), created at and by whom (the user's name), last used, optional expiry; times as Unix seconds. `Auth::create_token` makes a token as `sp_` and 64 hex digits (256 random bits), answered once.
@@ -108,6 +114,17 @@ The HTTP API is described in an OpenAPI specification made from the code, so the
 - `main.rs` merges those routers (with their states) into the one passed to `openapi::serve`, so the specification is made from exactly the routes served.
 - Every HTTP module is described. Each has `routes()` (the described `OpenApiRouter` without its state, which `openapi::specification()` merges for tests) and `router(state)` (with `same_origin_only` and the state, merged in `main.rs`).
 - Per-route layers such as body limits go on the `routes!` result (`UtoipaMethodRouterExt::layer`).
+
+### Types in the UI
+
+The UI's types of the HTTP API are generated from the specification, never written by hand:
+
+- `schemas/openapi.json` is a checked-in copy of the specification. The test `the_specification_file_is_up_to_date` in `openapi.rs` fails when it is stale; `UPDATE_OPENAPI=1 cargo test -p slotpilot-server the_specification_file` writes it anew, which a version bump needs too, since it carries the version.
+- `pnpm gen:api` in `ui/` turns it into `ui/src/lib/api-types.ts` with `openapi-typescript` (a dev dependency) and `--default-non-nullable false`, so a field with a default stays optional; Prettier formats the result. It is checked in and never edited.
+- `ui/src/lib/api.ts` exports the names the rest of the UI uses as aliases of the generated components (`type Schemas = components['schemas']`, then `export type Driver = Schemas['Driver']`; parts by indexed access, `Required<…>` for an input whose optional fields the UI always sends) and checks request bodies with `satisfies Schemas['…']`. `profiles.ts` (the profile files) and `wiring.ts` (the controller's levels, features and pins) do the same, and so does `about.ts`, which imports `./api-types.ts` with its extension because the build scripts read it with Node's module resolution.
+- The WebSocket's messages are components of the same specification (see [WebSocket messages](#websocket-messages)), so `pnpm gen:api` makes their types too. `protocol.ts` exports the names the UI uses (`Snapshot`, `Status`, `Standing`, `ClientMessage` = `Command`, …) as aliases of them, with the runtime helpers (`isRace`, `parseServerMessage`) beside them. Type tests in `protocol.test.ts` hold the message kinds and race control's button commands (`RaceCommand`) to the specification.
+
+[testing.md](testing.md#the-openapi-file-and-the-generated-types) has the steps after a change to the API.
 
 ### Conventions
 

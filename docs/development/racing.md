@@ -38,6 +38,15 @@ After each change the server sends the snapshot and then, if any, an `announceme
 - The very first lap only sets the mark.
 - Qualifying events name participants by the lane whose driver they are, as the qualifying standings do.
 
+### Fuel events
+
+Fuel runs in races and practice, not in qualifying; the race profile's `fuel` section sets it (on in new profiles, the same for every car). Core's `FuelWatch` (`fuel.rs`) decides what a driver is told:
+
+- `fuel_low` with the level, when the tank drops to one of the profile's `reminders` (of several passed at once only the lowest; again after refuelling). It is apart from `low_level`, the level from which displays show the tank as low.
+- `fuel_empty` at every lap that ends on an empty tank until the car has refuelled, also for laps that do not count. The `Tank` counts those laps (`EmptyLaps`), so the warning does not depend on when somebody looks; the event log keeps only the one that emptied the tank (`Session::announce`), since the passes after it say themselves that they were on an empty tank.
+
+Where a lane refuels (over the start/finish sensor, over a refuel sensor of its own, in a refuel zone between an entry and an exit sensor, or not at all) is set per lane in the track profile.
+
 ## Races in heats
 
 A race in heats lets more drivers race than there are lanes: each heat is a race of its own on the track, and standings over all heats decide the result.

@@ -42,7 +42,7 @@ The server switches these features on in its `[dev-dependencies]` only, so no fa
 The OSRP specification lives in the submodule `osrp/` (see [getting-started.md](getting-started.md) for cloning with it). Its `osrp/test-vectors/` are shared by every host and device that speaks OSRP, including the OSC firmware:
 
 - `crc.tsv` and `lines.tsv`: checksums, and lines that must be read or dropped. `line.rs` in `slotpilot-cc-osrp` reads both (`checksums_match_the_test_vectors`, `lines_are_read_as_the_test_vectors_say`); `cfg.rs` tests against the `cfg` ids of the specification and the vectors.
-- `sessions/`: whole conversations between a host and a device. `sessions.rs` in `slotpilot-cc-osrp` plays every conversation meant for hosts to the host's state machine, with the test playing the device on a simulated clock (`every_host_vector_plays`). `OSRP_TRACE=1` prints the lines on the wire.
+- `sessions/`: whole conversations between a host and a device. `crates/slotpilot-cc-osrp/src/sessions.rs` plays every conversation meant for hosts to the host's state machine, with the test playing the device on a simulated clock (`every_host_vector_plays`). `OSRP_TRACE=1` prints the lines on the wire.
 
 The specification decides; when a vector disagrees with it, the vector is wrong. The connector is tested against the specification, not against a device. A change to the specification or the vectors is made in the `osrp` repository first; then the new submodule commit is committed here together with the connector change (scope `osrp`).
 
@@ -144,7 +144,7 @@ pnpm check                   # svelte-check and tsc, test files included
 
 Tests are one part. CI also checks formatting, lints, the docs and the dependencies, and so should you before a pull request. The full list is in [CONTRIBUTING.md](../../CONTRIBUTING.md#before-you-open-a-pull-request); what each one is for:
 
-- `cargo fmt --check` and `pnpm format:check`: formatting (rustfmt; Prettier with `ui/.prettierrc.json`). `cargo fmt` and `pnpm format` fix it.
+- `cargo fmt --check` and `pnpm format:check`: formatting (rustfmt; Prettier with `prettier-plugin-svelte` and `ui/.prettierrc.json`: single quotes, 100 columns). `cargo fmt` and `pnpm format` fix it. Commits that only reformat in bulk are listed in `.git-blame-ignore-revs`, so `git blame` skips them after `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 - `cargo clippy --all-targets -- -D warnings`: lints, tests included. Any warning fails CI.
 - `pnpm check`: the types of the UI.
 - `pnpm build`: the UI builds.
@@ -166,7 +166,7 @@ lychee takes its options from `lychee.toml` in the folder it runs in: it checks 
 cargo deny check advisories licenses
 ```
 
-It fails on known vulnerabilities and on unsound or unmaintained crates in `Cargo.lock`, and on any crate whose licence `deny.toml` does not allow. A new advisory can fail CI without any change in the repository. Then update the crate, or, if the advisory does not affect SlotPilot, add its id to `ignore` in `deny.toml` with the reason. Install the tool with `cargo install --locked cargo-deny`; the advisory check downloads the advisory database.
+It fails on known vulnerabilities and on unsound or unmaintained crates in `Cargo.lock`, and on any crate whose licence `deny.toml` does not allow. `deny.toml` lists the licences allowed; MPL-2.0 is allowed only for the crates named there. A new advisory can fail CI without any change in the repository. Then update the crate, or, if the advisory does not affect SlotPilot, add its id to `ignore` in `deny.toml` with the reason. Install the tool with `cargo install --locked cargo-deny`; the advisory check downloads the advisory database.
 
 ## What CI runs
 

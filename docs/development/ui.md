@@ -1,6 +1,6 @@
 # Browser UI
 
-How the browser UI works: race views and view presets, the slide show and the winner screen, speech, race control's command buttons, list pages, help, icons, the about page, shared pieces and texts.
+How the browser UI works: race views and view presets, the slide show and the winner screen, speech, race control's command buttons and keys, list pages, help, icons, the about page, shared pieces and texts.
 
 ## Overview
 
@@ -277,6 +277,8 @@ The design places it where it covers no value and moves nothing, with its size i
 - The `tower` works out its columns in draft pixels from the window's shape (`tower.ts`, `towerColumns`): the driver's name keeps a least width, the tank narrows first, then the others, and the interval goes when that is not enough.
 - The `chrono` stopwatches time the lap under way in the browser from the snapshot in which the lap count changed (`chrono.ts`, `RunningLaps`; for show only). A lap that began in a gap of the snapshots, as after a lost connection, is worked out from the known laps or not timed. They rest on the last lap once none is under way (finished, disqualified, not in the qualifying run, run over).
 - The `vintage` board compares the last lap with the average of the recent laps (`vintage.ts`) and has its own theme variables (`--vintage-*`).
+- The `phone` view lets anyone call chaos, which pauses the race; pause and resume need race control. A resume that is held back is disabled with race control's reason (`toggleHeldBy` in `ui/src/lib/views/phone.ts`), and a command the service refused is shown on the phone too.
+- `chaos` (`ui/src/views/ChaosView.svelte`, logic in `ui/src/lib/views/chaos.ts`) turns a phone into a chaos button: the race's state in a bar, the rest one button that calls chaos without a lane at the first touch while something runs or the start lights count down, flashing and vibrating where the phone can. For race control its command buttons take the button's place while nothing runs (see [Race control's command buttons](#race-controls-command-buttons)). It has no lanes, sound, start lights or winner screen, so the chooser hides those settings for it (`showsLanes` in `route.ts`). The screen stays on (`ui/src/lib/keepAwake.ts`): through the Screen Wake Lock where the browser offers one (HTTPS or localhost only), else with a silent looping video (`ui/public/keep-awake.webm` and `keep-awake.mp4`).
 
 ### Speeds
 
@@ -328,6 +330,17 @@ Race control starts, pauses, resumes and ends runs with the same buttons on the 
 In the views it says beside the buttons what the race page says in notices (why a start is held back, a command refused). While a run waits to be recovered, it links to the race page instead of offering a start, which would throw that run away.
 
 Race control's shortcuts Enter, space and Escape work in the views too, also during a run (`keyCommand`), but not on `chaos`; while a display still asks about its sound only a pause does.
+
+### Keys on the race page
+
+Race control's shortcuts (`ui/src/lib/shortcuts.ts`) are Enter (start, next run or heat), space (pause and resume), Escape (pause, as chaos) and `?` (the list of shortcuts). Ending, discarding and restarting deliberately have none.
+
+Logged in, the keyboard also plays the simulator (`ui/src/lib/simkeys.ts`; which key does what on race control's page: `SimKeys.keyDown` and `keyUp`):
+
+- 1 to 8 simulate a pass of that lane; holding the key keeps the car on the sensor, e.g. to refuel.
+- The top letter row from Q (`KeyQ` to `KeyI` by position, so Q W E R T Z U I on a German keyboard; `sectorKey`) passes that lane's next timing point in turn (`sim_sector`); on a lane with a speed trap of sensors also a trap, which takes 60 to 140 ms.
+- Alt with a digit holds the car at that lane's refuel sensor or in its refuel zone: pressing is the entry, releasing the exit. It does nothing on lanes that refuel at start/finish or not at all.
+- Shift with a digit presses that lane's chaos button, Shift+0 one without a lane (`chaosKey`).
 
 ## List pages
 

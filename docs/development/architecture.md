@@ -1,6 +1,6 @@
 # Architecture
 
-The overall design of SlotPilot: what it is built with, its crates, the constraints every change has to respect, and how the race core, the connectors and the server work together.
+The overall design of SlotPilot: what it is built with, its crates, the constraints every change has to respect, how the race core, the connectors and the server work together, and how the service serves the UI and the handbook.
 
 ## Overview
 
@@ -360,3 +360,36 @@ Latency is how long a pass takes to show. `latency.rs` keeps it as an upper boun
 ## Chaos
 
 The `chaos` command (WebSocket or `POST /api/commands`) is the only one that changes something and needs no login (`required_role` returns `None`, as for `probe_ack`; `call_chaos` in `permissions.ts`). It pauses what runs, and only race control resumes.
+
+## Serving the UI and the handbook
+
+The service serves the built browser UI and the handbook itself, beside the API. [building.md](building.md) says how to build them.
+
+### Where the files come from
+
+- **The UI** is `ui/dist/`, which `pnpm build` writes. `crates/slotpilot-server/src/ui.rs` serves it with `rust-embed`: release builds carry the files inside the binary, debug builds read `ui/dist/` from disk at run time, and `SLOTPILOT_UI_DIR` names a folder that wins over both. A binary built without them answers every page with a hint on how to build them (`MISSING_TEXT`).
+- **The handbook** is `docs/user/book/`, which `mdbook build docs/user` writes with `site-url = "/docs/"` (`docs/user/book/` is ignored by git). `docs.rs` serves it under `/docs` the same way: embedded in release builds, read from disk in debug builds, `SLOTPILOT_DOCS_DIR` a folder that wins.
+- `build.rs` makes Cargo rebuild the service when `ui/dist/` or the book changes, and warns when a release build has either missing; `packaging/build.sh` refuses to build without them.
+
+### What both share (`assets.rs`)
+
+- `Source` (`Dir`, `Embedded`, `Missing`), picked by `choose` from the variable and whether files are embedded (`has_index`).
+- `embedded_file`: an embedded file with its type and ETag, `304` when the browser has it already, and the `Cache-Control` asked for.
+- `is_inside`: no empty, `.` or `..` part, no backslash, colon or NUL, so no path leaves the files. A folder is served by `tower-http`'s `ServeDir`, which checks the decoded path itself.
+- `missing`: 503 with a plain text saying how to build what is missing.
+
+### The handbook's routes
+
+- `/docs` redirects (307) to `/docs/`, where the book's relative links work.
+- `/docs/` and a path ending in `/` give that folder's `index.html`.
+- An unknown path gives the book's `404.html` with status 404 (without an ETag).
+- A file whose name carries mdBook's hash (eight hex digits after a dash before the first dot, such as `book-609e4cb8.js`; never a page) may be kept a year (`immutable`); everything else is `no-cache`.
+- Only `GET` and `HEAD`.
+- Its routes come before the UI's fallback, and `is_page` in `ui.rs` leaves out `/docs`, so no path there ever gets the app's `index.html`. Like every static file it is public.
+- Without a book (none embedded, or the folder has no `index.html`), every path under `/docs/` answers 503 with its `MISSING_TEXT`.
+
+Tests use the fake book in `crates/slotpilot-server/test-docs/` (embedded) and copies of it in a temporary folder.
+
+### Compression
+
+Answers over HTTP (the UI and the API, not the WebSocket) are compressed with gzip or Brotli, as the browser accepts (`compression.rs`, `tower-http`, level 4, which stays quick on a Raspberry Pi). Images (but SVG), event streams, ZIP files and answers under 32 bytes are sent as they are.

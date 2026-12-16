@@ -1,6 +1,6 @@
 # Operations
 
-How the service is run and looked after: backup and restore, automatic backups, the service page and shutdown, the desktop tray, the packages, the online docs and the link check of the docs.
+How the service is run and looked after: backup and restore, automatic backups, the service page and shutdown, logging, the browser after the start, the address for displays, the desktop tray, the packages, the online docs and the link check of the docs.
 
 ## Overview
 
@@ -181,6 +181,55 @@ A refusal is logged once and changes nothing else.
 ### UI
 
 The page confirms each action with `confirmDialog` (stronger while `busy`), then follows the service (`nextPhase`): restarting until it answers with another `started_at`, stopping until it no longer answers, then stopped (`pollInterval`, `restartOverdue`). The log box (`.log-box`) and `button.danger` are global in `app.css`.
+
+## Logging
+
+The handbook's [Logs](../user/src/operations/logs.md) page says what users see; this is how it is built.
+
+### Console and log files
+
+The console log uses `tracing`, set up in the server's `logging.rs`:
+
+- Without options it shows warnings and errors. `-v` adds what happens, `-vv` details such as every track event, `-vvv` everything, also from libraries (`filter`: SlotPilot's own crates one level more than the libraries).
+- `RUST_LOG` (a target list such as `slotpilot_server=debug,warn`) overrides it (`choose`); one that cannot be read is ignored with a warning.
+- `--log-dir <folder>` also logs to a file per day (`tracing-appender`, `slotpilot.<date>.log`, 30 kept, `KEEP_FILES`), with its own filter: `--log-level` (a level or a target list), by default everything of SlotPilot and info of the libraries (`file_filter`). The files can be switched on and off while the service runs (`FileLog`; see [Logs](#logs) of the tray).
+
+`slotpilot-core` does not log, since a recovery replays it; the server logs what it gets back. `slotpilot-cc-legacy` logs what it found on connecting, events the controller lost (on the Due also events that came too late to be used), why a connection ended (also kept as `ended()` on both controllers; the service shows it as the detail of a lost connection in race control and in the connector test's log), and at trace level the input changes and the outputs set.
+
+### Controller log
+
+`--controller-log <folder>` writes everything said with a track controller to a new text file per start (`controller_log.rs`, `ControllerLog`); the service always prints its path. It holds:
+
+- the bytes, through a `Tap` (from `slotpilot-cc-wiring`) that `hardware_opener` in `connector.rs` puts on each link;
+- the connector's `InputEvent`s and the passes relayed from the connection's events;
+- the clock samples taken (device time and round trip);
+- why the connection ended.
+
+For an OSRP device the values of `SET` are left out (`redact_osrp_sets`), as in the connector test's byte log, so no secret is written down. `hardware_opener` always goes through the `ControllerLog`, which only looks at whether it is on (`is_on`), so it can be switched while devices are connected. Whatever comes before its sinks, such as the redaction, has to see the bytes also while it is off.
+
+## Browser after the start
+
+Once the service listens, it opens a page in the default browser of its own machine, as administrators chose on the browser settings page (`ui/src/BrowserSettingsPage.svelte`, `ui/src/lib/browserSettings.ts`):
+
+- nothing, the start page or a preset (`BrowserStart` in the store's `settings.rs`, kept as the `browser_start` setting);
+- the start page is the default, also when nothing is stored or what is stored cannot be read; only a stored `off` is off.
+
+The server's `browser.rs` serves `GET` and `PUT /api/settings/browser` (`{open: off|home|preset, preset}`, administrators only, `unknown_preset` for a preset that does not exist) and opens the browser after binding through `slotpilot_control::open` (`xdg-open`, `open`, `rundll32 url.dll,FileProtocolHandler`). The address is `localhost` when the service listens on every address; a preset deleted since opens the start page.
+
+`--no-browser` (`cli.rs`) skips it. The systemd unit and every test that starts the service pass it (the tray's tests through `Config::args`). The tray itself never does, and opens nothing on its own when it starts the service, only from its menu and when it is started a second time.
+
+## Address for displays
+
+The network settings page (administrators, `ui/src/NetworkSettingsPage.svelte`, `ui/src/lib/networkSettings.ts`) fixes the address phones and displays reach the service at, or leaves it to the service: the default, also when nothing is stored (the store's `display_address` setting, `Database::display_address`).
+
+The server's `display_address.rs` serves:
+
+- `GET /api/display-address`, public (in `PUBLIC_READS`): `{address, source: fixed|automatic, reason: no_network|local_only}`, with a reason only when there is no address;
+- `GET` and `PUT /api/settings/display-address`, administrators only: `{fixed}`, `null` for automatic. A fixed address is checked and normalised by `normalize_display_address` with `cors::normalize_origin` (`http://` added when it has no scheme), else `invalid_display_address`. The answer also carries the address that applies now.
+
+Automatic means `slotpilot_control::lan` (`reach`, `choose`): from the address the service really listens on and the machine's interfaces, the route's address first, never virtual, VPN or container interfaces. It is worked out on each request, since the network may change.
+
+The view chooser (`linkBase` in `ui/src/lib/displayAddress.ts`) puts the fixed address in every link and QR code, the automatic one only when the page is open on a loopback host, else the page's own origin. A line says which, or why phones cannot reach it, with a link to the network settings page. Its open buttons stay relative. The tray's menu shows the same address (see [Address for phones](#address-for-phones)).
 
 ## Desktop tray
 
