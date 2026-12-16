@@ -19,7 +19,7 @@
 //!   still equal share a place.
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::Serialize;
 
@@ -123,11 +123,22 @@ fn place_of(entries: &[ResultEntry], entry: &ResultEntry) -> Option<(usize, usiz
     };
     match entry.shared_place {
         Some(shared) => {
-            let from = shared.from.saturating_sub(disqualified_before(shared.from));
+            // Held to the places there are: a result saved before files
+            // brought in were checked may name any.
+            let places = entries
+                .iter()
+                .filter(|other| !other.disqualified)
+                .count()
+                .max(1);
+            let from = shared
+                .from
+                .saturating_sub(disqualified_before(shared.from))
+                .clamp(1, places);
             let to = shared
                 .to
-                .saturating_sub(disqualified_before(shared.to.saturating_add(1)));
-            Some((from.max(1), to.max(from).max(1)))
+                .saturating_sub(disqualified_before(shared.to.saturating_add(1)))
+                .clamp(from, places);
+            Some((from, to))
         }
         None => {
             let place = 1 + entries
@@ -154,13 +165,19 @@ impl PointsScheme {
     }
 
     /// The points for the places `from` to `to` shared: their average,
-    /// rounded up.
+    /// rounded up. Only the places that score are added up, so a range of
+    /// any length costs no more than the scheme has places.
     pub fn shared_points(&self, from: usize, to: usize, starters: usize) -> u32 {
         let to = to.max(from);
-        let sum: u64 = (from..=to)
-            .map(|place| u64::from(self.points_for(place, starters)))
+        let last_scoring = if self.linear {
+            starters
+        } else {
+            self.points.len()
+        };
+        let sum: u128 = (from..=to.min(last_scoring))
+            .map(|place| u128::from(self.points_for(place, starters)))
             .sum();
-        let count = (to - from + 1) as u64;
+        let count = (to - from) as u128 + 1;
         u32::try_from(sum.div_ceil(count)).unwrap_or(u32::MAX)
     }
 }
@@ -341,21 +358,20 @@ fn tie_break(rule: TieBreak, a: &Row, b: &Row) -> Ordering {
 /// More wins first, then more second places, and so on, over every round
 /// driven (dropped ones included).
 fn places_count(a: &Row, b: &Row) -> Ordering {
+    // By place, so that no place, however far down, takes memory.
     let counts = |row: &Row| {
-        let mut counts: Vec<usize> = Vec::new();
+        let mut counts: BTreeMap<usize, usize> = BTreeMap::new();
         for place in row.cells.iter().filter_map(|cell| cell.place) {
-            if counts.len() < place {
-                counts.resize(place, 0);
-            }
-            counts[place - 1] += 1;
+            *counts.entry(place).or_default() += 1;
         }
         counts
     };
     let (a, b) = (counts(a), counts(b));
-    for index in 0..a.len().max(b.len()) {
+    let places: BTreeSet<usize> = a.keys().chain(b.keys()).copied().collect();
+    for place in places {
         let (x, y) = (
-            a.get(index).copied().unwrap_or(0),
-            b.get(index).copied().unwrap_or(0),
+            a.get(&place).copied().unwrap_or(0),
+            b.get(&place).copied().unwrap_or(0),
         );
         if x != y {
             return y.cmp(&x);
@@ -543,6 +559,44 @@ mod tests {
         let table = series_table(&series(club(), 1), &results(vec![odd]));
         // (8 + 6) / 2 = 7.
         assert_eq!(table.row(3).unwrap().total, 7);
+    }
+
+    #[test]
+    fn shared_places_beyond_the_entries_are_held_to_the_places_there_are() {
+        // As a result saved before files brought in were checked for it.
+        let mut bracket = race(&[1, 2, 3, 4]);
+        bracket.entries[2].shared_place = Some(ResultSharedPlace {
+            from: 3,
+            to: 9_007_199_254_740_991,
+        });
+        bracket.entries[3].shared_place = Some(ResultSharedPlace {
+            from: usize::MAX,
+            to: usize::MAX,
+        });
+        let table = series_table(&series(club(), 1), &results(vec![bracket]));
+        // Places 3–4: (6 + 5) / 2 rounded up; place 4 alone: 5.
+        assert_eq!(table.row(3).unwrap().total, 6);
+        assert_eq!(table.row(3).unwrap().cells[0].place, Some(3));
+        assert_eq!(table.row(4).unwrap().total, 5);
+        assert_eq!(table.row(4).unwrap().cells[0].place, Some(4));
+    }
+
+    #[test]
+    fn shared_points_are_worked_out_without_counting_through_the_places() {
+        let linear = PointsScheme::linear();
+        // (6 + 5 + 4 + 3 + 2 + 1) / 6 = 3.5, rounded up.
+        assert_eq!(linear.shared_points(1, 6, 6), 4);
+        // (2 + 1 + 0 + 0) / 4, rounded up.
+        assert_eq!(linear.shared_points(5, 8, 6), 1);
+        assert_eq!(linear.shared_points(7, 9, 6), 0);
+        assert_eq!(linear.shared_points(1, usize::MAX, 6), 1);
+        assert_eq!(linear.shared_points(usize::MAX, usize::MAX, 6), 0);
+        let f1 = PointsScheme::f1();
+        // (2 + 1 + 0) / 3, rounded up.
+        assert_eq!(f1.shared_points(9, 11, 20), 1);
+        assert_eq!(f1.shared_points(9, usize::MAX, 20), 1);
+        assert_eq!(f1.shared_points(usize::MAX - 1, usize::MAX, 20), 0);
+        assert_eq!(f1.shared_points(5, 3, 20), 10, "to before from is from");
     }
 
     #[test]

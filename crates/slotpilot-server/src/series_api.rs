@@ -22,7 +22,7 @@ use slotpilot_store::{
     BUILTIN_SCHEMES, Database, DriverInput, DriverName, ImportMap, PointsScheme, RaceResult,
     ResultDriver, ResultId, ResultKind, ResultProfile, RoundId, RoundInput, RoundSlot, SchemeId,
     SchemeTemplate, Series, SeriesError, SeriesFile, SeriesId, SeriesInput, SeriesTable, fits,
-    foreign_drivers, localize, same_name, series_csv, utc_timestamp,
+    foreign_drivers, localize, places_fit, same_name, series_csv, utc_timestamp,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
@@ -979,11 +979,14 @@ fn result_validator() -> &'static jsonschema::Validator {
 /// The result of an imported file, if it is a result file that may go to
 /// series `series`.
 fn read_file(series: &Series, file: &serde_json::Value) -> Result<RaceResult, ApiError> {
-    let invalid = ApiError::Code(ErrorCode::InvalidResultFile);
+    let invalid = || ApiError::Code(ErrorCode::InvalidResultFile);
     if !result_validator().is_valid(file) {
-        return Err(invalid);
+        return Err(invalid());
     }
-    let result: RaceResult = serde_json::from_value(file.clone()).map_err(|_| invalid)?;
+    let result: RaceResult = serde_json::from_value(file.clone()).map_err(|_| invalid())?;
+    if !places_fit(&result) {
+        return Err(invalid());
+    }
     if series.closed {
         return Err(ApiError::Code(ErrorCode::SeriesClosed));
     }
@@ -1697,6 +1700,25 @@ mod tests {
             .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body, json!({"error": "invalid_result_file"}));
+        // Places beyond its entries, which the schema cannot tell.
+        let mut far = file.clone();
+        far["entries"][1]["shared_place"] = json!({"from": 1, "to": 9_007_199_254_740_991_u64});
+        for path in ["import/preview", "import"] {
+            let body = if path == "import" {
+                json!({"file": far})
+            } else {
+                far.clone()
+            };
+            let (status, body) = f
+                .call(
+                    Method::POST,
+                    &format!("/api/series/{id}/{path}"),
+                    Some(body),
+                )
+                .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{path}");
+            assert_eq!(body, json!({"error": "invalid_result_file"}), "{path}");
+        }
         let (status, body) = f
             .call(
                 Method::POST,

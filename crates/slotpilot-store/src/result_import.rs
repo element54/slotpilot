@@ -20,6 +20,25 @@ fn entries(result: &RaceResult) -> impl Iterator<Item = &ResultEntry> {
     result.entries.iter().chain(&result.standings_after)
 }
 
+/// Whether every place `result` gives lies among its entries: each
+/// position from 1 to the number of entries, and a shared place from 1
+/// to that number with `from` no greater than `to` (the standings after a
+/// heat among themselves). The schema cannot say so, and the race series
+/// work with these places.
+pub fn places_fit(result: &RaceResult) -> bool {
+    [&result.entries, &result.standings_after]
+        .into_iter()
+        .all(|list| {
+            let count = list.len();
+            list.iter().all(|entry| {
+                (1..=count).contains(&entry.position)
+                    && entry.shared_place.is_none_or(|shared| {
+                        1 <= shared.from && shared.from <= shared.to && shared.to <= count
+                    })
+            })
+        })
+}
+
 /// Every driver the file names, in the order they first appear.
 pub fn foreign_drivers(result: &RaceResult) -> Vec<ForeignDriver> {
     let mut found: Vec<ForeignDriver> = Vec::new();
@@ -110,7 +129,7 @@ pub fn localize(mut result: RaceResult, map: &ImportMap<'_>) -> RaceResult {
 mod tests {
     use super::*;
     use crate::results::tests::sample;
-    use crate::results::{ResultCar, ResultDriverChange, ResultTeam};
+    use crate::results::{ResultCar, ResultDriverChange, ResultSharedPlace, ResultTeam};
 
     fn driver(id: i64, name: &str) -> ResultDriver {
         ResultDriver {
@@ -137,6 +156,35 @@ mod tests {
         });
         result.events[0].driver = Some(7);
         result
+    }
+
+    #[test]
+    fn places_must_lie_among_the_entries() {
+        let result = file();
+        let count = result.entries.len();
+        assert!(places_fit(&result));
+        let shared = |from, to| {
+            let mut result = file();
+            result.entries[0].shared_place = Some(ResultSharedPlace { from, to });
+            result
+        };
+        assert!(places_fit(&shared(1, count)));
+        assert!(!places_fit(&shared(1, 9_007_199_254_740_991)));
+        assert!(!places_fit(&shared(count + 1, count + 1)));
+        assert!(!places_fit(&shared(2, 1)));
+        assert!(!places_fit(&shared(0, 1)));
+        let mut far = file();
+        far.entries[0].position = count + 1;
+        assert!(!places_fit(&far));
+        far.entries[0].position = 0;
+        assert!(!places_fit(&far));
+        // The standings after a heat count among themselves.
+        let mut heat = file();
+        heat.standings_after = vec![heat.entries[0].clone()];
+        heat.standings_after[0].position = 1;
+        assert!(places_fit(&heat));
+        heat.standings_after[0].position = 2;
+        assert!(!places_fit(&heat));
     }
 
     #[test]
