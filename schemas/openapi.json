@@ -1081,7 +1081,7 @@
         "description": "When and where the service backs up by itself, as administrators set\nit.",
         "properties": {
           "after_race": {
-            "description": "Also back up after each race that ended (a race, a mini race, a\nrace in heats as a whole).",
+            "description": "Also back up after each race that ended (a race, a mini race, a\nrace in heats as a whole). On by default.",
             "type": "boolean"
           },
           "keep": {

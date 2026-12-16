@@ -94,7 +94,7 @@ pub struct AutoBackupSettings {
     /// The time of day, local, as `HH:MM`; `03:00` by default.
     pub time: String,
     /// Also back up after each race that ended (a race, a mini race, a
-    /// race in heats as a whole).
+    /// race in heats as a whole). On by default.
     pub after_race: bool,
     /// Whether the backups hold the speech voices, which may be large.
     pub voices: bool,
@@ -114,7 +114,7 @@ impl Default for AutoBackupSettings {
             schedule: BackupSchedule::Daily,
             weekday: Weekday::Monday,
             time: "03:00".to_owned(),
-            after_race: false,
+            after_race: true,
             voices: false,
             target: None,
             keep: 10,
@@ -725,11 +725,11 @@ mod tests {
     }
 
     #[test]
-    fn by_default_a_backup_is_made_daily_at_three_without_voices_into_the_data_folder() {
+    fn by_default_backups_are_made_daily_at_three_and_after_each_race_into_the_data_folder() {
         let settings = AutoBackupSettings::default();
         assert_eq!(settings.schedule, BackupSchedule::Daily);
         assert_eq!(settings.time, "03:00");
-        assert!(!settings.after_race);
+        assert!(settings.after_race);
         assert!(!settings.voices);
         assert_eq!(settings.target, None);
         assert_eq!(settings.keep, 10);
@@ -781,6 +781,7 @@ mod tests {
     fn nothing_is_planned_without_a_schedule() {
         let settings = AutoBackupSettings {
             schedule: BackupSchedule::Off,
+            after_race: false,
             ..AutoBackupSettings::default()
         };
         assert_eq!(settings.latest_planned(monday(12, 0)), None);
@@ -851,6 +852,7 @@ mod tests {
     fn a_race_ended_makes_a_backup_due_only_if_asked_for() {
         let off = AutoBackupSettings {
             schedule: BackupSchedule::Off,
+            after_race: false,
             ..AutoBackupSettings::default()
         };
         let done = state(0, Some(monday(3, 0)), None);
@@ -893,6 +895,7 @@ mod tests {
         // Switched off: nothing.
         let off = AutoBackupSettings {
             schedule: BackupSchedule::Off,
+            after_race: false,
             ..settings.clone()
         };
         assert_eq!(notice(&off, &state(0, None, Some(now)), now), None);

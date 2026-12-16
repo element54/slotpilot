@@ -3833,7 +3833,7 @@ export interface components {
     AutoBackupSettings: {
       /**
        * @description Also back up after each race that ended (a race, a mini race, a
-       *     race in heats as a whole).
+       *     race in heats as a whole). On by default.
        */
       after_race: boolean;
       /**
