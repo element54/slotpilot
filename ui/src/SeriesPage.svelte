@@ -30,7 +30,7 @@
   import { can } from './lib/permissions';
   import type { Profile } from './lib/profiles';
   import type { TrackFile } from './lib/profiles';
-  import { formatWhen } from './lib/format';
+  import { formatDate, formatMonth, formatWhen } from './lib/format';
   import {
     cellText,
     pointsFromText,
@@ -697,12 +697,7 @@
       {/if}
       {#each roundsByMonth(shown.rounds) as month (month.month)}
         <h4>
-          {month.month === ''
-            ? t('series.no_date')
-            : new Date(`${month.month}-01T12:00:00`).toLocaleDateString(language, {
-                month: 'long',
-                year: 'numeric',
-              })}
+          {month.month === '' ? t('series.no_date') : formatMonth(month.month, language)}
         </h4>
         <ul class="calendar">
           {#each month.rounds as { round, index } (round.id)}
@@ -736,13 +731,7 @@
                 </form>
               {:else}
                 <span class="when">
-                  {round.date === null
-                    ? '–'
-                    : new Date(`${round.date}T12:00:00`).toLocaleDateString(language, {
-                        weekday: 'short',
-                        day: 'numeric',
-                        month: 'short',
-                      })}
+                  {round.date === null ? '–' : formatDate(round.date, language, 'weekday')}
                 </span>
                 <strong>{roundLabel(round, index, t)}</strong>
                 {#if round.track}<span class="muted">{trackName(round.track)}</span>{/if}

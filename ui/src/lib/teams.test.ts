@@ -5,7 +5,6 @@ import {
   addDriver,
   changeBadge,
   changeIn,
-  countdown,
   assignmentOf,
   choiceOf,
   choose,
@@ -168,13 +167,6 @@ describe('planned changes', () => {
     expect(changeIn(120, t as never)).toBe('announce.in_minutes{"minutes":2}');
     expect(changeIn(90, t as never)).toBe('announce.in_seconds{"seconds":90}');
     expect(changeIn(30, t as never)).toBe('announce.in_seconds{"seconds":30}');
-  });
-
-  it('counts down in minutes and seconds, rounded up', () => {
-    expect(countdown(62_000)).toBe('1:02');
-    expect(countdown(2_100)).toBe('0:03');
-    expect(countdown(0)).toBe('0:00');
-    expect(countdown(-50)).toBe('0:00');
   });
 
   it('shows a planned change as a badge', () => {

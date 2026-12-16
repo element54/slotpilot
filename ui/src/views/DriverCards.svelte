@@ -12,7 +12,7 @@
   import CloudRain from '@lucide/svelte/icons/cloud-rain';
   import Sun from '@lucide/svelte/icons/sun';
   import { isRace } from '../lib/protocol';
-  import { formatLapTime } from '../lib/format';
+  import { formatCountdown, formatLapTime } from '../lib/format';
   import { fuelState } from '../lib/fuel';
   import { laneLabel, laneNumber } from '../lib/lanes';
   import { penaltyBadges } from '../lib/penalties';
@@ -22,7 +22,6 @@
   import { carAhead, fuelHint } from '../lib/views/cockpit';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
   import { fastestLap, offMeanText, spreadText, type ViewRow } from '../lib/views/standings';
-  import { countdown } from '../lib/teams';
 
   let {
     snapshot,
@@ -168,7 +167,7 @@
 {#if entry?.next_change}
   <div class="driver-card pits" class:urgent={entry.next_change.in_ms <= 60_000}>
     <div class="driver-card-label">{t('cockpit.next_change')}</div>
-    <div class="big mono">{countdown(entry.next_change.in_ms)}</div>
+    <div class="big mono">{formatCountdown(entry.next_change.in_ms)}</div>
     <div class="hint">{entry.next_change.driver.name}</div>
   </div>
 {/if}

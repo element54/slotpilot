@@ -10,6 +10,7 @@ import type {
   StatisticsRange,
   StatisticsSpreadPoint,
 } from './api';
+import { pad } from './format';
 import { niceScale, type TimeScale } from './analysis';
 import type { MessageKey, Params } from './i18n';
 import { pageUrl } from './menu';
@@ -94,7 +95,6 @@ export function statisticsRange(filter: StatisticsFilter, now: Date): Statistics
 /** The local day a run began on, `YYYY-MM-DD`. */
 export function localDay(startedAt: string): string {
   const date = new Date(startedAt);
-  const pad = (value: number) => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
@@ -285,14 +285,6 @@ export function leader(
 export function fasterLap(first: number | null, second: number | null): 0 | 1 | null {
   if (first === null || second === null || first === second) return null;
   return first < second ? 0 : 1;
-}
-
-/** `day` (`YYYY-MM-DD`) as a short date in the UI language. */
-export function formatDay(day: string, language: string): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString(language, {
-    dateStyle: 'medium',
-    timeZone: 'UTC',
-  });
 }
 
 /** What has statistics of its own. */

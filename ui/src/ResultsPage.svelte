@@ -28,8 +28,6 @@
   import { hasTiming, speedOf, timingSummary } from './lib/timing';
   import { formatSpeed } from './lib/views/speed';
   import {
-    formatSeconds,
-    formatSpread,
     groupRuns,
     markedLapTimes,
     resultLength,
@@ -37,7 +35,7 @@
     raceProfileName,
   } from './lib/results';
   import { knockedOutText } from './lib/knockout';
-  import { formatWhen } from './lib/format';
+  import { formatSeconds, formatSpread, formatWhen } from './lib/format';
   import { formatLogClock, logUrl, printedEvents } from './lib/eventLog';
   import { giverText } from './lib/commandLog';
   import { analysisUrl, eventLabel } from './lib/analysis';

@@ -6,11 +6,11 @@
   // the look of the winner screen (`ResultFrame.svelte`).
   import type { Snippet } from 'svelte';
   import type { RecentResult } from '../lib/api';
-  import { formatWhen } from '../lib/format';
+  import { formatSeconds, formatSpread, formatWhen } from '../lib/format';
   import type { MessageKey, Params } from '../lib/i18n';
   import { laneNumber } from '../lib/lanes';
   import type { Snapshot } from '../lib/protocol';
-  import { formatSeconds, formatSpread, resultTitle } from '../lib/results';
+  import { resultTitle } from '../lib/results';
   import { highlightPeriod, SERIES_ROWS, type Slide } from '../lib/views/slideshow';
   import ResultFrame from './ResultFrame.svelte';
 

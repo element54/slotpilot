@@ -4,6 +4,7 @@
 // be online ones), as administrators chose. Announcements play one after
 // the other, never on top of each other.
 
+import { formatNumber } from './format';
 import { changeIn } from './teams';
 import { announcementText } from './announcements';
 import type { Language, MessageKey, Params } from './i18n';
@@ -40,11 +41,7 @@ export const MAX_TEXT_CHARS = 200;
 /** A lap time as spoken: seconds with two decimals in the language's
  * notation, e.g. `4,32` in German. */
 export function spokenTime(ms: number, language: Language): string {
-  return new Intl.NumberFormat(language, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-    useGrouping: false,
-  }).format(ms / 1_000);
+  return formatNumber(ms / 1_000, language, 2, { grouping: false });
 }
 
 /** The race events that have a short form: one with the drivers' names but
@@ -143,18 +140,15 @@ export function spokenText(
     });
   }
   if (event.kind === 'pit_stop') {
-    const seconds = new Intl.NumberFormat(language, {
-      minimumFractionDigits: 1,
-      maximumFractionDigits: 1,
-    }).format(Math.round(event.stood_ms / 100) / 10);
+    const seconds = formatNumber(Math.round(event.stood_ms / 100) / 10, language, 1);
     return t('speech.pit_stop', { name: name(event.lane), duration: seconds });
   }
   if (event.kind === 'top_speed') {
     const speed = speedOf(event.speed_mm_s / 1_000, event.scale);
-    const number = new Intl.NumberFormat(language, {
-      maximumFractionDigits: speed.scaled ? 0 : 1,
-      useGrouping: false,
-    }).format(speed.kmh);
+    const number = formatNumber(speed.kmh, language, speed.scaled ? 0 : 1, {
+      upTo: true,
+      grouping: false,
+    });
     return t('speech.top_speed', { name: name(event.lane), speed: number });
   }
   if (event.kind === 'meeting_over' && event.winner !== null) {

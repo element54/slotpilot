@@ -1,5 +1,7 @@
-// Formatting of times for the race views. Times use a dot as decimal
-// separator in every language, as is usual in racing.
+// Formatting of times, dates and numbers, in one place. Times use a dot as
+// decimal separator in every language, as is usual in racing; dates and
+// other numbers are written in the UI language (`language`), whatever the
+// browser speaks.
 
 /** `value` with leading zeros to `length` digits. */
 export const pad = (value: number, length = 2) => String(value).padStart(length, '0');
@@ -11,6 +13,17 @@ export function formatLapTime(ms: number | null): string {
   const seconds = Math.floor((ms % 60_000) / 1_000);
   const millis = pad(ms % 1_000, 3);
   return minutes > 0 ? `${minutes}:${pad(seconds)}.${millis}` : `${seconds}.${millis}`;
+}
+
+/** A time in seconds as a lap time: `4.100`, `1:04.321`; `–` if none. */
+export function formatSeconds(seconds: number | null): string {
+  return formatLapTime(seconds === null ? null : Math.round(seconds * 1_000));
+}
+
+/** A spread of lap times (their standard deviation) in seconds: `±0.049`;
+ * `–` for none, as for a driver not rated (fewer than five laps counted). */
+export function formatSpread(seconds: number | null | undefined): string {
+  return seconds === null || seconds === undefined ? '–' : `±${formatSeconds(seconds)}`;
 }
 
 /** How long a car stood, in seconds with one decimal: `2.5`. */
@@ -37,6 +50,13 @@ export function formatClock(ms: number, round: 'up' | 'down'): string {
   return hours > 0 ? `${hours}:${clock}` : clock;
 }
 
+/** A countdown in minutes and seconds, short as it fits on a driver's
+ * card: `1:05`, `75:00`, rounded up and never below `0:00`. */
+export function formatCountdown(ms: number): string {
+  const seconds = Math.ceil(Math.max(ms, 0) / 1_000);
+  return `${Math.floor(seconds / 60)}:${pad(seconds % 60)}`;
+}
+
 /** A moment (a UTC time, or milliseconds since 1970) in the browser's
  * local time, written in the UI language. */
 export function formatWhen(when: string | number, language: string): string {
@@ -44,4 +64,81 @@ export function formatWhen(when: string | number, language: string): string {
     dateStyle: 'medium',
     timeStyle: 'short',
   });
+}
+
+/** A calendar day, `YYYY-MM-DD`. */
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A calendar month, `YYYY-MM`. */
+const MONTH = /^\d{4}-\d{2}$/;
+
+/** How `formatDate` writes a day: `medium` (`01.03.2026`, `Mar 1, 2026`),
+ * `long` (`1. März 2026`, `March 1, 2026`) or `weekday` with the day and
+ * month (`So., 1. März`, `Sun, Mar 1`). */
+export type DateStyle = 'medium' | 'long' | 'weekday';
+
+const dateOptions: Record<DateStyle, Intl.DateTimeFormatOptions> = {
+  medium: { dateStyle: 'medium' },
+  long: { dateStyle: 'long' },
+  weekday: { weekday: 'short', day: 'numeric', month: 'short' },
+};
+
+/** A date in the UI language: a calendar day (`YYYY-MM-DD`, the same day
+ * wherever the browser is) or the local day of a moment (a UTC time,
+ * milliseconds since 1970 or a `Date`). */
+export function formatDate(
+  when: string | number | Date,
+  language: string,
+  style: DateStyle = 'medium',
+): string {
+  if (typeof when === 'string' && DAY.test(when)) {
+    return new Date(`${when}T00:00:00Z`).toLocaleDateString(language, {
+      ...dateOptions[style],
+      timeZone: 'UTC',
+    });
+  }
+  return new Date(when).toLocaleDateString(language, dateOptions[style]);
+}
+
+/** A month and its year in the UI language (`März 2026`, `March 2026`): a
+ * calendar month (`YYYY-MM`) or the local month of a `Date`. */
+export function formatMonth(month: string | Date, language: string): string {
+  const options: Intl.DateTimeFormatOptions = { month: 'long', year: 'numeric' };
+  if (typeof month === 'string' && MONTH.test(month)) {
+    return new Date(`${month}-01T00:00:00Z`).toLocaleDateString(language, {
+      ...options,
+      timeZone: 'UTC',
+    });
+  }
+  return new Date(month).toLocaleDateString(language, options);
+}
+
+/** A number in the UI language's notation (`1.234,5` in German) with
+ * `digits` decimals, always shown, or only as many as needed (`upTo`);
+ * thousands grouped unless `grouping` is false (times, speeds). */
+export function formatNumber(
+  value: number,
+  language: string,
+  digits = 0,
+  { upTo = false, grouping = true }: { upTo?: boolean; grouping?: boolean } = {},
+): string {
+  return new Intl.NumberFormat(language, {
+    minimumFractionDigits: upTo ? 0 : digits,
+    maximumFractionDigits: digits,
+    useGrouping: grouping,
+  }).format(value);
+}
+
+/** `text` (a time or number written with a dot) with the decimal separator
+ * of `language`: `4,100` in German. */
+export function localDecimal(text: string, language: string): string {
+  const separator =
+    new Intl.NumberFormat(language).formatToParts(1.5).find((part) => part.type === 'decimal')
+      ?.value ?? '.';
+  return text.replace('.', separator);
+}
+
+/** A size in megabytes with one decimal, at least `0.1 MB`: `63,2 MB` in
+ * German. */
+export function formatSize(bytes: number, language: string): string {
+  return `${formatNumber(Math.max(bytes / 1_000_000, 0.1), language, 1)} MB`;
 }

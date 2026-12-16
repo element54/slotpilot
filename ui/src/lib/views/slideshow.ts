@@ -16,6 +16,7 @@ import type {
   Slideshow,
   SlideshowSettings,
 } from '../api';
+import { formatMonth } from '../format';
 import type { Snapshot } from '../protocol';
 import { showsLanes, type Design } from './route';
 
@@ -86,7 +87,7 @@ export function moveSlide(index: number, count: number): number {
  * for wins and podiums, this month for the rest, in `language`. */
 export function highlightPeriod(kind: Highlight['kind'], now: Date, language: string): string {
   if (kind === 'most_wins' || kind === 'most_podiums') return String(now.getFullYear());
-  return now.toLocaleDateString(language, { month: 'long', year: 'numeric' });
+  return formatMonth(now, language);
 }
 
 /** What the slide show needs from its page. */

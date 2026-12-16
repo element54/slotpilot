@@ -6,7 +6,7 @@
   // setup.
   import FilePicker from './FilePicker.svelte';
   import HelpTip from './HelpTip.svelte';
-  import { formatWhen } from './lib/format';
+  import { formatSize, formatWhen } from './lib/format';
   import { confirmDialog } from './lib/confirm';
   import {
     BACKUP_URL,
@@ -28,7 +28,6 @@
     settingsProblem,
     weekdayName,
   } from './lib/backup';
-  import { formatSize } from './lib/speechSettings';
   import { pageUrl } from './lib/menu';
   import IconButton from './IconButton.svelte';
   import Tabs from './Tabs.svelte';

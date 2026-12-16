@@ -7,7 +7,6 @@ import {
   dayTicks,
   dayX,
   fasterLap,
-  formatDay,
   lanesOn,
   leader,
   localDay,
@@ -204,11 +203,6 @@ describe('the chart', () => {
     const scale = { min: 4, max: 4.4, step: 0.1 };
     expect(seriesPath(series, scale, days, 100, 40)).toBe('M0 30L50 10L100 40');
     expect(seriesPath(runningBest(series), scale, days, 100, 40, true)).toBe('M0 30H100V40H100');
-  });
-
-  it('writes days in the UI language', () => {
-    expect(formatDay('2026-03-01', 'en')).toBe('Mar 1, 2026');
-    expect(formatDay('2026-03-01', 'de')).toBe('01.03.2026');
   });
 
   it('writes the first, the last and some days between', () => {

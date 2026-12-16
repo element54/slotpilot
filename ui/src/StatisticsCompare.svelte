@@ -15,7 +15,7 @@
   } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import { idEntries } from './lib/pick';
-  import { formatSeconds } from './lib/results';
+  import { formatSeconds } from './lib/format';
   import { compared, fasterLap, leader, trackName } from './lib/statistics';
 
   let {

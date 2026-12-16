@@ -4,7 +4,6 @@ import {
   defaultVoice,
   downloadPercent,
   downloadStep,
-  formatSize,
   languageName,
   missingVoice,
   toggleKindIn,
@@ -108,14 +107,6 @@ describe('uiCatalog', () => {
       voice('de_DE-a', 'de'),
     ];
     expect(uiCatalog(catalog).map((v) => v.id)).toEqual(['de_DE-a', 'de_DE-b', 'en_GB-alan-low']);
-  });
-});
-
-describe('formatSize', () => {
-  it('says megabytes with one decimal in the language', () => {
-    expect(formatSize(63_201_294, 'de')).toBe('63,2 MB');
-    expect(formatSize(63_201_294, 'en')).toBe('63.2 MB');
-    expect(formatSize(4_000, 'en')).toBe('0.1 MB');
   });
 });
 

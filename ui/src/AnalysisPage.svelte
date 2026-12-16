@@ -10,11 +10,11 @@
   import HelpTip from './HelpTip.svelte';
   import { entryName, teamDrivers } from './lib/teams';
   import { apiErrorText, type Api, type EntryConsistency, type SavedResult } from './lib/api';
-  import { formatLapTime, formatWhen } from './lib/format';
+  import { formatLapTime, formatSpread, formatWhen } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
   import { laneName } from './lib/lanes';
   import type { Snapshot } from './lib/protocol';
-  import { formatSpread, mostConsistent, raceProfileName, resultTitle } from './lib/results';
+  import { mostConsistent, raceProfileName, resultTitle } from './lib/results';
   import { logUrl } from './lib/eventLog';
   import { speedOf, timingSummary } from './lib/timing';
   import { formatSpeed } from './lib/views/speed';

@@ -32,13 +32,12 @@
     sectionTitle,
     templateProblem,
   } from './lib/evening';
-  import { formatWhen } from './lib/format';
+  import { formatSeconds, formatWhen } from './lib/format';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { pageUrl, type Editor } from './lib/menu';
   import { EditorFill, ListPage } from './lib/listPage.svelte';
   import { can } from './lib/permissions';
   import type { Profile, RaceFile } from './lib/profiles';
-  import { formatSeconds } from './lib/results';
   import type { Column } from './lib/table';
   import CertificatePrint from './CertificatePrint.svelte';
   import DataTable from './DataTable.svelte';

@@ -10,7 +10,7 @@ import type {
   ResultEvent,
   ResultPenalty,
 } from './api';
-import { formatLapTime } from './format';
+import { formatLapTime, formatStand } from './format';
 import { formatModelSpeed } from './timing';
 import type { Params, Translate } from './i18n';
 import { correctionText } from './corrections';
@@ -241,9 +241,6 @@ export function isForLanes(event: ResultEvent, lanes: number[] | null): boolean 
   return laneShown(eventLane(event), lanes);
 }
 
-/** Seconds of standing still, with one decimal. */
-const formatDuration = (seconds: number) => (Math.round(seconds * 10) / 10).toFixed(1);
-
 /** A race event as the list says it, with its lap; `name` names a track
  * lane counted from 0. */
 export function eventText(
@@ -276,7 +273,7 @@ export function eventLabel(
     name: lane === null ? '' : name(lane),
     time: formatLapTime(event.time_s === null ? null : Math.round(event.time_s * 1_000)),
     position: event.position ?? 0,
-    duration: event.duration_s === null ? '' : formatDuration(event.duration_s),
+    duration: event.duration_s === null ? '' : formatStand(Math.round(event.duration_s * 1_000)),
     sector: event.sector ?? 0,
     speed: event.speed_m_s === undefined ? '' : formatModelSpeed(event.speed_m_s),
     driver: drivers.find((d) => d.id === event.driver)?.name ?? '',

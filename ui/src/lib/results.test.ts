@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { ResultSummary } from './api';
 import { translate } from './i18n';
 import {
-  formatSeconds,
-  formatSpread,
   groupRuns,
   mostConsistent,
   raceProfileName,
@@ -57,19 +55,6 @@ describe('results', () => {
     expect(resultLength({ kind: 'laps', laps: 10 }, t)).toBe('10 laps');
     expect(resultLength({ kind: 'time', duration_s: 300 }, t)).toBe('05:00');
     expect(resultLength(null, t)).toBe('');
-  });
-
-  it('formats seconds as lap times', () => {
-    expect(formatSeconds(4.1)).toBe('4.100');
-    expect(formatSeconds(64.321)).toBe('1:04.321');
-    expect(formatSeconds(null)).toBe('–');
-  });
-
-  it('formats spreads with a plus-minus sign', () => {
-    expect(formatSpread(0.0485)).toBe('±0.049');
-    expect(formatSpread(1.25)).toBe('±1.250');
-    expect(formatSpread(null)).toBe('–');
-    expect(formatSpread(undefined)).toBe('–');
   });
 
   it('finds the most consistent driver among those rated and not disqualified', () => {

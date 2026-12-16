@@ -20,7 +20,7 @@
   } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import type { Editor } from './lib/menu';
-  import { formatSeconds } from './lib/results';
+  import { formatSeconds } from './lib/format';
   import {
     noFilter,
     opensHere,

@@ -17,10 +17,9 @@
     type StatisticsRange,
     type TeamStatistics,
   } from './lib/api';
-  import { formatWhen } from './lib/format';
+  import { formatSeconds, formatSpread, formatWhen } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
   import type { Editor } from './lib/menu';
-  import { formatSeconds, formatSpread } from './lib/results';
   import {
     meanSpreadPerDay,
     opensHere,

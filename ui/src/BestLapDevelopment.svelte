@@ -6,7 +6,7 @@
   import StatisticsChart, { type ChartSeries } from './StatisticsChart.svelte';
   import type { ResultProfile, StatisticsLapPoint } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
-  import { formatSeconds } from './lib/results';
+  import { formatSeconds } from './lib/format';
   import {
     bestPerDay,
     chartTrack,

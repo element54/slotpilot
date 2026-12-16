@@ -13,7 +13,8 @@ import type {
 } from './api';
 import type { Language, Translate } from './i18n';
 import { laneNumber } from './lanes';
-import { formatSeconds, raceProfileName, resultTitle } from './results';
+import { formatDate, formatNumber, formatSeconds, localDecimal } from './format';
+import { raceProfileName, resultTitle } from './results';
 import { entryName } from './teams';
 
 /** Every design, in the order the print view offers them. */
@@ -59,14 +60,6 @@ export function ordinal(place: number, language: Language, t: Translate): [strin
   const text = t(`certificate.ordinal.${form}`, { place });
   const digits = String(place);
   return text.startsWith(digits) ? [digits, text.slice(digits.length)] : [text, ''];
-}
-
-/** A time or number with the decimal separator of `language`. */
-function localDecimal(text: string, language: Language): string {
-  const separator =
-    new Intl.NumberFormat(language).formatToParts(1.5).find((part) => part.type === 'decimal')
-      ?.value ?? '.';
-  return text.replace('.', separator);
 }
 
 /** The values a certificate shows for `entry`, as fit the kind of run:
@@ -141,7 +134,7 @@ export function seriesCertificatesOf(
   language: Language,
 ): Certificate[] {
   const team = detail.series.kind === 'teams';
-  const count = (value: number) => new Intl.NumberFormat(language).format(value);
+  const count = (value: number) => formatNumber(value, language, 3, { upTo: true });
   return detail.table.rows.map((row, index) => ({
     index,
     place: row.place,
@@ -188,7 +181,7 @@ export function seriesTexts(
   return {
     event: detail.series.name,
     location: '',
-    date: last === undefined ? '' : formatDay(`${last}T12:00:00`, language),
+    date: last === undefined ? '' : formatDate(last, language, 'long'),
     signature: t('certificate.signature'),
   };
 }
@@ -227,11 +220,6 @@ export function preselected(
   return chosen;
 }
 
-/** The day a run was driven, written out in `language`. */
-function formatDay(when: string, language: Language): string {
-  return new Date(when).toLocaleDateString(language, { dateStyle: 'long' });
-}
-
 /** The texts filled in from the result: the race profile's name (or
  * "Mini race") as the event, the track profile's name as the place, the
  * day of the run, and race control under the signature. */
@@ -243,7 +231,7 @@ export function defaultTexts(
   return {
     event: raceProfileName(result, t),
     location: result.track.name,
-    date: formatDay(result.started_at, language),
+    date: formatDate(result.started_at, language, 'long'),
     signature: t('certificate.signature'),
   };
 }

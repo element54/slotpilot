@@ -23,7 +23,7 @@
     type DeviceStatuses,
   } from './lib/devicesPanel';
   import type { ConnectionKind } from './lib/controllerConnection';
-  import { formatWhen } from './lib/format';
+  import { formatNumber, formatWhen } from './lib/format';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { LED_BAUDS, ledSize, pictureMs, wledBaud } from './lib/ledLight';
   import { isOsrp } from './lib/osrp';
@@ -87,7 +87,7 @@
     const size = shown?.kind === 'adalight' ? ledSize(shown.ledLight) : null;
     if (!shown || size === null) return null;
     const leds = size.rows * size.columns;
-    const ms = pictureMs(leds, shown.baud).toLocaleString(language, { maximumFractionDigits: 1 });
+    const ms = formatNumber(pictureMs(leds, shown.baud), language, 1, { upTo: true });
     return { leds, ms };
   });
 

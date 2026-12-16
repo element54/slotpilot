@@ -17,7 +17,7 @@ import type {
 import type { Certificate } from './certificates';
 import type { Language, MessageKey, Translate } from './i18n';
 import type { Snapshot } from './protocol';
-import { formatSeconds } from './results';
+import { formatDate, formatSeconds, localDecimal } from './format';
 
 /** The evening under way as the snapshot carries it. */
 export type SnapshotEvening = NonNullable<Snapshot['evening']>;
@@ -141,10 +141,7 @@ export function templateProblem(input: EveningTemplateInput): MessageKey | null 
 
 /** A time on a certificate, with the decimal separator of `language`. */
 function certificateTime(seconds: number, language: Language): string {
-  const separator =
-    new Intl.NumberFormat(language).formatToParts(1.5).find((part) => part.type === 'decimal')
-      ?.value ?? '.';
-  return `${formatSeconds(seconds).replace('.', separator)} s`;
+  return `${localDecimal(formatSeconds(seconds), language)} s`;
 }
 
 /** The certificates of an evening: one per row placed in the final race,
@@ -205,7 +202,7 @@ export function eveningTexts(
   return {
     event: detail.evening.name,
     location: '',
-    date: new Date(detail.evening.started_at).toLocaleDateString(language, { dateStyle: 'long' }),
+    date: formatDate(detail.evening.started_at, language, 'long'),
     signature: t('certificate.signature'),
   };
 }

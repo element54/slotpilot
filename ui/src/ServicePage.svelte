@@ -10,7 +10,7 @@
     type ServiceStatus,
     failureText,
   } from './lib/api';
-  import { formatWhen } from './lib/format';
+  import { formatSize, formatWhen } from './lib/format';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { poll } from './lib/poll';
   import {
@@ -23,7 +23,6 @@
     type Phase,
     type PhaseEvent,
   } from './lib/servicePage';
-  import { formatSize } from './lib/speechSettings';
   import Download from '@lucide/svelte/icons/download';
   import Power from '@lucide/svelte/icons/power';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';

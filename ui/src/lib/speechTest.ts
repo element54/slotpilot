@@ -1,6 +1,7 @@
 // The test of the speech output on the speech settings page: typical
 // announcements, said as the displays say them, with sample drivers.
 
+import { formatNumber } from './format';
 import { translate, type Language } from './i18n';
 import type { Announcement } from './protocol';
 import { spokenText } from './speech';
@@ -40,9 +41,5 @@ export function sampleTexts(language: Language, short: readonly string[] = []): 
 
 /** How long the service took to speak, e.g. `1,2 s` in German. */
 export function spokenSeconds(ms: number, language: string): string {
-  const seconds = new Intl.NumberFormat(language, {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  }).format(ms / 1_000);
-  return `${seconds} s`;
+  return `${formatNumber(ms / 1_000, language, 1)} s`;
 }

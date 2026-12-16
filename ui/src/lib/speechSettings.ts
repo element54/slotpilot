@@ -81,15 +81,6 @@ export function uiCatalog(catalog: readonly CatalogVoice[]): CatalogVoice[] {
     );
 }
 
-/** A size in megabytes with one decimal, e.g. `63,2 MB` in German. */
-export function formatSize(bytes: number, language: string): string {
-  const megabytes = new Intl.NumberFormat(language, {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  }).format(Math.max(bytes / 1_000_000, 0.1));
-  return `${megabytes} MB`;
-}
-
 /** How far `download` got, in whole percent. */
 export function downloadPercent(download: VoiceDownload): number {
   if (download.total_bytes <= 0) return 0;

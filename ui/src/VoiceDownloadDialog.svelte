@@ -2,9 +2,10 @@
   // How the download of a Piper voice goes, from the click until it is
   // installed or failed. The service downloads, so closing the dialog does
   // not stop it.
+  import { formatSize } from './lib/format';
   import type { VoiceDownload } from './lib/api';
   import type { Language, MessageKey, Params } from './lib/i18n';
-  import { downloadPercent, downloadStep, formatSize } from './lib/speechSettings';
+  import { downloadPercent, downloadStep } from './lib/speechSettings';
   import Modal from './Modal.svelte';
 
   interface Props {

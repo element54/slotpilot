@@ -19,15 +19,8 @@
   // the days along the bottom. Built as the analysis' lap time chart is,
   // logic in lib/statistics.ts.
   import { timeTicks } from './lib/analysis';
-  import {
-    dayRange,
-    dayTicks,
-    dayX,
-    formatDay,
-    seriesPath,
-    valueScale,
-    valueY,
-  } from './lib/statistics';
+  import { formatDate } from './lib/format';
+  import { dayRange, dayTicks, dayX, seriesPath, valueScale, valueY } from './lib/statistics';
 
   let {
     series,
@@ -82,7 +75,7 @@
                   {@const x = dayX(point.day, days, W)}
                   {@const y = valueY(point.value, scale, H)}
                   <line class="dot" x1={x} y1={y} x2={x} y2={y}>
-                    <title>{formatDay(point.day, language)}: {format(point.value)}</title>
+                    <title>{formatDate(point.day, language)}: {format(point.value)}</title>
                   </line>
                 {/each}
               {/if}
@@ -91,7 +84,7 @@
         </svg>
         <div class="x-axis mono" aria-hidden="true">
           {#each dayTicks(days) as day (day)}
-            <span style:left="{(dayX(day, days, W) / W) * 100}%">{formatDay(day, language)}</span>
+            <span style:left="{(dayX(day, days, W) / W) * 100}%">{formatDate(day, language)}</span>
           {/each}
         </div>
       </div>

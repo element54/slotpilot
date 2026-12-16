@@ -4,6 +4,7 @@
 // each lap.
 
 import type { ResultDriver, ResultEntry, Team } from './api';
+import { formatCountdown } from './format';
 import type { MessageKey, Params } from './i18n';
 import type { Lane, Standing } from './protocol';
 
@@ -96,12 +97,6 @@ export function changeIn(seconds: number, t: (key: MessageKey, params?: Params) 
   return t('announce.in_seconds', { seconds });
 }
 
-/** A countdown to a planned change: minutes and seconds, rounded up. */
-export function countdown(ms: number): string {
-  const seconds = Math.ceil(Math.max(ms, 0) / 1_000);
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-}
-
 /** The planned driver change of a standing as a badge: when and who; `null`
  * if none. */
 export function changeBadge(
@@ -111,7 +106,7 @@ export function changeBadge(
   const next = standing.next_change;
   if (!next) return null;
   if (next.in_ms <= 0) return t('race.change_due', { name: next.driver.name });
-  return t('race.next_change', { time: countdown(next.in_ms), name: next.driver.name });
+  return t('race.next_change', { time: formatCountdown(next.in_ms), name: next.driver.name });
 }
 
 /** What a result calls an entry: its team, else its driver. */

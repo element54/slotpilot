@@ -6,6 +6,7 @@
   // these; installing Piper voices,
   // which acts at once; and a test of the speech in this browser, with the
   // choices as they stand, saved or not. Administrators only.
+  import { formatSize } from './lib/format';
   import { confirmDialog } from './lib/confirm';
   import Tabs from './Tabs.svelte';
   import DataTable from './DataTable.svelte';
@@ -26,7 +27,6 @@
   import { hasShortForm, shortKinds } from './lib/speech';
   import {
     defaultVoice,
-    formatSize,
     languageName,
     missingVoice,
     speechTabs,

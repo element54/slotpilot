@@ -1,5 +1,20 @@
-import { describe, expect, it } from 'vitest';
-import { formatClock, formatLapTime, formatRaceClock, formatWhen, pad } from './format';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  formatClock,
+  formatCountdown,
+  formatDate,
+  formatLapTime,
+  formatMonth,
+  formatNumber,
+  formatRaceClock,
+  formatSeconds,
+  formatSize,
+  formatSpread,
+  formatStand,
+  formatWhen,
+  localDecimal,
+  pad,
+} from './format';
 
 describe('pad', () => {
   it('fills with leading zeros', () => {
@@ -63,5 +78,110 @@ describe('formatWhen', () => {
     );
     expect(formatWhen(new Date(when).toISOString(), 'en')).toContain('Dec 11, 2026');
     expect(formatWhen(when, 'de')).toContain('11.12.2026');
+  });
+});
+
+describe('formatSeconds', () => {
+  it('formats seconds as lap times', () => {
+    expect(formatSeconds(4.1)).toBe('4.100');
+    expect(formatSeconds(64.321)).toBe('1:04.321');
+    expect(formatSeconds(null)).toBe('–');
+  });
+
+  it('formats spreads with a plus-minus sign', () => {
+    expect(formatSpread(0.0485)).toBe('±0.049');
+    expect(formatSpread(1.25)).toBe('±1.250');
+    expect(formatSpread(null)).toBe('–');
+    expect(formatSpread(undefined)).toBe('–');
+  });
+});
+
+describe('formatStand', () => {
+  it('shows how long a car stood with one decimal, halves up', () => {
+    expect(formatStand(2_500)).toBe('2.5');
+    expect(formatStand(1_150)).toBe('1.2');
+    expect(formatStand(1_149)).toBe('1.1');
+    expect(formatStand(0)).toBe('0.0');
+  });
+});
+
+describe('formatCountdown', () => {
+  it('counts down in minutes and seconds, rounded up, short as on a card', () => {
+    expect(formatCountdown(62_000)).toBe('1:02');
+    expect(formatCountdown(2_100)).toBe('0:03');
+    expect(formatCountdown(4_500_000)).toBe('75:00');
+    expect(formatCountdown(0)).toBe('0:00');
+    expect(formatCountdown(-50)).toBe('0:00');
+  });
+});
+
+describe('dates', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('writes a calendar day in the UI language', () => {
+    expect(formatDate('2026-03-01', 'en')).toBe('Mar 1, 2026');
+    expect(formatDate('2026-03-01', 'de')).toBe('01.03.2026');
+    expect(formatDate('2026-03-01', 'en', 'long')).toBe('March 1, 2026');
+    expect(formatDate('2026-03-01', 'de', 'long')).toBe('1. März 2026');
+    expect(formatDate('2026-03-01', 'en', 'weekday')).toBe('Sun, Mar 1');
+    expect(formatDate('2026-03-01', 'de', 'weekday')).toBe('So., 1. März');
+  });
+
+  it('keeps a calendar day the same day wherever the browser is', () => {
+    for (const where of ['Pacific/Pago_Pago', 'Pacific/Kiritimati', 'Europe/Berlin']) {
+      vi.stubEnv('TZ', where);
+      expect(formatDate('2026-03-01', 'de')).toBe('01.03.2026');
+      expect(formatDate('2026-01-01', 'en', 'long')).toBe('January 1, 2026');
+      expect(formatMonth('2026-03', 'de')).toBe('März 2026');
+    }
+  });
+
+  it('writes a moment as its local day', () => {
+    vi.stubEnv('TZ', 'Europe/Berlin');
+    // 23:30 UTC on the last day of February is already March in Berlin.
+    expect(formatDate('2026-02-28T23:30:00Z', 'de', 'long')).toBe('1. März 2026');
+    expect(formatDate(Date.UTC(2026, 1, 28, 12), 'en')).toBe('Feb 28, 2026');
+    vi.stubEnv('TZ', 'America/New_York');
+    expect(formatDate('2026-03-01T03:00:00Z', 'de', 'long')).toBe('28. Februar 2026');
+  });
+
+  it('writes a month and its year', () => {
+    expect(formatMonth('2026-12', 'en')).toBe('December 2026');
+    expect(formatMonth('2026-12', 'de')).toBe('Dezember 2026');
+    expect(formatMonth(new Date(2026, 4, 31), 'de')).toBe('Mai 2026');
+    expect(formatMonth(new Date(2026, 4, 31), 'en')).toBe('May 2026');
+  });
+});
+
+describe('numbers', () => {
+  it('writes a number in the UI language with its decimals', () => {
+    expect(formatNumber(1234.5, 'de', 1)).toBe('1.234,5');
+    expect(formatNumber(1234.5, 'en', 1)).toBe('1,234.5');
+    expect(formatNumber(4.3, 'de', 2)).toBe('4,30');
+    expect(formatNumber(2, 'en')).toBe('2');
+  });
+
+  it('shows decimals only as needed', () => {
+    expect(formatNumber(14, 'de', 1, { upTo: true })).toBe('14');
+    expect(formatNumber(14.44, 'de', 1, { upTo: true })).toBe('14,4');
+    expect(formatNumber(2.5, 'en', 3, { upTo: true })).toBe('2.5');
+  });
+
+  it('leaves thousands ungrouped for times and speeds', () => {
+    expect(formatNumber(1234.567, 'de', 2, { grouping: false })).toBe('1234,57');
+    expect(formatNumber(1234.567, 'en', 2, { grouping: false })).toBe('1234.57');
+  });
+
+  it('puts the language’s decimal separator into a time', () => {
+    expect(localDecimal('1:04.321', 'de')).toBe('1:04,321');
+    expect(localDecimal('4.100', 'en')).toBe('4.100');
+    expect(localDecimal('12', 'de')).toBe('12');
+  });
+
+  it('says megabytes with one decimal in the language', () => {
+    expect(formatSize(63_201_294, 'de')).toBe('63,2 MB');
+    expect(formatSize(63_201_294, 'en')).toBe('63.2 MB');
+    expect(formatSize(4_000, 'en')).toBe('0.1 MB');
+    expect(formatSize(1_234_000_000, 'de')).toBe('1.234,0 MB');
   });
 });

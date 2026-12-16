@@ -3,6 +3,7 @@
   // the service's voices folder, the Piper catalogue on the internet in
   // the languages of the UI (the service downloads them), and uploading a
   // model with its config for a service without internet.
+  import { formatSize } from './lib/format';
   import { confirmDelete } from './lib/confirm';
   import DataTable from './DataTable.svelte';
   import FilePicker from './FilePicker.svelte';
@@ -15,13 +16,7 @@
     failureText,
   } from './lib/api';
   import type { Language, MessageKey, Params } from './lib/i18n';
-  import {
-    downloadPercent,
-    formatSize,
-    languageName,
-    uiCatalog,
-    uploadPair,
-  } from './lib/speechSettings';
+  import { downloadPercent, languageName, uiCatalog, uploadPair } from './lib/speechSettings';
   import type { Column } from './lib/table';
   import { poll } from './lib/poll';
   import Download from '@lucide/svelte/icons/download';
