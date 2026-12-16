@@ -228,7 +228,8 @@
   /** Whether rain may fall over the design: one that has it, not covered
    * by a screen of its own. */
   const rainShown = $derived(
-    hasRainEffect(settings.design) &&
+    settings.rain &&
+      hasRainEffect(settings.design) &&
       !choosing &&
       lanes.length > 0 &&
       result === null &&

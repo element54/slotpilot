@@ -1132,6 +1132,7 @@ const en: Record<keyof typeof de, Message> = {
   'view.winner_screen': 'Winner screen after heats, races and qualifying',
   'view.start_lights': 'Start lights on the display',
   'view.slideshow': 'Slide show while idle',
+  'view.rain': 'Rain animation',
   'view.track_logo': 'Track logo',
   'view.own_sounds': 'Own sounds',
   'view.own_sounds_hint':

@@ -85,6 +85,9 @@ export interface ViewSettings {
   /** Whether the slide show covers the design while race control is in
    * setup and nothing is under way (on designs that have it). */
   slideshow: boolean;
+  /** Whether rain falls over the design while it rains (on designs that
+   * have it, `hasRainEffect`). */
+  rain: boolean;
 }
 
 /** View settings while they are being chosen: the design may be missing. */
@@ -157,6 +160,7 @@ export function parseRoute(pathname: string, search: string): Route {
     trackLogo: params.get('track_logo') !== 'off',
     ownSounds: params.get('own_sounds') !== 'off',
     slideshow: params.get('slideshow') !== 'off',
+    rain: params.get('rain') !== 'off',
   };
   if (!isDesign(design)) return { page: 'chooser', settings: { design: null, ...rest } };
   return { page: 'view', settings: { design, ...rest } };
@@ -199,6 +203,7 @@ export function viewUrl(settings: ViewSettings): string {
   if (!settings.trackLogo) parts.push('track_logo=off');
   if (!settings.ownSounds) parts.push('own_sounds=off');
   if (!settings.slideshow) parts.push('slideshow=off');
+  if (!settings.rain) parts.push('rain=off');
   const path = `${CHOOSER_URL}/${settings.design}`;
   return parts.length === 0 ? path : `${path}?${parts.join('&')}`;
 }
@@ -225,6 +230,7 @@ export function presetSettings(settings: ViewSettings): Record<string, unknown> 
     track_logo: settings.trackLogo,
     own_sounds: settings.ownSounds,
     slideshow: settings.slideshow,
+    rain: settings.rain,
   };
 }
 
@@ -262,5 +268,6 @@ export function viewFromPreset(stored: unknown): ViewSettings {
     trackLogo: value.track_logo !== false,
     ownSounds: value.own_sounds !== false,
     slideshow: value.slideshow !== false,
+    rain: value.rain !== false,
   };
 }

@@ -1146,6 +1146,7 @@ const de = {
   'view.winner_screen': 'Siegerbildschirm nach Läufen, Rennen und Qualifying',
   'view.start_lights': 'Startampel auf der Anzeige',
   'view.slideshow': 'Diashow im Leerlauf',
+  'view.rain': 'Regen-Animation',
   'view.track_logo': 'Bahnlogo',
   'view.own_sounds': 'Eigene Töne',
   'view.own_sounds_hint':
