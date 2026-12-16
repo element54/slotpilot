@@ -1548,4 +1548,38 @@ mod tests {
             assert_eq!(utc_instant(wrong), None, "{wrong}");
         }
     }
+
+    #[test]
+    fn results_saved_by_older_versions_count() {
+        // As the first versions wrote them: no team, lap drivers, timed
+        // laps, pit stops or ranking.
+        let entry = |position: usize, id: i64, name: &str, laps: &str| {
+            format!(
+                r#"{{"position": {position}, "lane": {position},
+                    "driver": {{"id": {id}, "name": "{name}", "short_name": "XXX"}},
+                    "car": null, "laps": 3, "time_s": 12.5, "best_lap_s": 4.0,
+                    "penalty_s": 0.0, "finished": true, "heats": null,
+                    "lap_times_s": {laps}}}"#
+            )
+        };
+        let document = format!(
+            r#"{{"format": "slotpilot.result", "version": 1, "kind": "race", "heat": null,
+                "started_at": "2026-12-13T17:50:22Z", "ended_at": "2026-12-13T17:55:22Z",
+                "track": {{"id": "home", "name": "Home"}},
+                "race_profile": {{"id": "laps", "name": "Laps"}},
+                "length": {{"kind": "laps", "laps": 3}},
+                "entries": [{}, {}], "events": []}}"#,
+            entry(1, 1, "Anna", "[4.2, 4.0, 4.3]"),
+            entry(2, 2, "Ben", "[4.4, 4.1, 4.5]")
+        );
+        let result: RaceResult = serde_json::from_str(&document).unwrap();
+        let runs = run_facts(&saved(vec![result]), 50);
+        let anna = driver_statistics(&runs, &all(), 1, None).unwrap();
+        assert_eq!(
+            (anna.figures.races, anna.figures.wins, anna.figures.laps),
+            (1, 1, 3)
+        );
+        assert_eq!(anna.best_laps[0].time_s, 4.0);
+        assert_eq!(duel(&runs, &all(), 2, 1).second_ahead, 1);
+    }
 }
