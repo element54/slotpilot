@@ -17,7 +17,7 @@
     failureText,
   } from './lib/api';
   import type { Language, MessageKey, Params } from './lib/i18n';
-  import { backupState } from './lib/transfer';
+  import { backupState, downloadUrl } from './lib/transfer';
   import {
     BACKUP_TABS,
     MAX_KEEP,
@@ -156,13 +156,6 @@
       file = null;
       confirmed = false;
     }
-  }
-
-  function download(name: string) {
-    const link = document.createElement('a');
-    link.href = backupFileUrl(name);
-    link.download = name;
-    link.click();
   }
 </script>
 
@@ -356,7 +349,7 @@
                           <IconButton
                             icon={Download}
                             label={t('backup.file_download')}
-                            onclick={() => download(backup.name)}
+                            onclick={() => downloadUrl(backupFileUrl(backup.name), backup.name)}
                           />
                           <IconButton
                             icon={RotateCcw}

@@ -35,6 +35,7 @@
   } from './lib/controllerConnection';
   import ControllerConnectionFields from './ControllerConnectionFields.svelte';
   import { formatRaceClock } from './lib/format';
+  import { downloadText } from './lib/transfer';
   import type { PinName } from './lib/wiring';
   import type { MessageKey, Params } from './lib/i18n';
   import { laneNumber } from './lib/lanes';
@@ -222,14 +223,8 @@
   }
 
   function download() {
-    const blob = new Blob([logText(log, t, pins)], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    link.href = url;
-    link.download = `connector-test-${stamp}.txt`;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadText(`connector-test-${stamp}.txt`, logText(log, t, pins), 'text/plain;charset=utf-8');
   }
 </script>
 

@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   allChoices,
   backupState,
+  DOWNLOAD_KEPT_MS,
+  downloadText,
+  downloadUrl,
   planProfileImport,
   profileIdFromFileName,
   replaceList,
@@ -118,5 +121,38 @@ describe('restoring a backup', () => {
       'not_in_setup',
     );
     expect(backupState({ file: true, confirmed: true, inSetup: true, busy: true })).toBe('busy');
+  });
+});
+
+describe('downloads', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  function fakeLink() {
+    const link = { href: '', download: '', click: vi.fn() };
+    vi.stubGlobal('document', { createElement: vi.fn(() => link) });
+    return link;
+  }
+
+  it('downloads a link under a file name', () => {
+    const link = fakeLink();
+    downloadUrl('/api/backups/a.zip', 'a.zip');
+    expect(link).toMatchObject({ href: '/api/backups/a.zip', download: 'a.zip' });
+    expect(link.click).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a text offered for download until the browser has read it', () => {
+    vi.useFakeTimers();
+    const link = fakeLink();
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:1'), revokeObjectURL });
+    downloadText('log.txt', 'hello', 'text/plain');
+    expect(link).toMatchObject({ href: 'blob:1', download: 'log.txt' });
+    expect(link.click).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(DOWNLOAD_KEPT_MS);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:1');
   });
 });
