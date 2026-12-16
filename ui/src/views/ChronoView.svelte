@@ -10,6 +10,7 @@
   import { onMount } from 'svelte';
   import Logo from '../Logo.svelte';
   import TrackLogo from '../TrackLogo.svelte';
+  import WeatherBanner from '../WeatherBanner.svelte';
   import { formatLapTime } from '../lib/format';
   import { laneName } from '../lib/lanes';
   import type { ViewProps } from '../lib/views/props';
@@ -87,6 +88,7 @@
           {t(`status.${snapshot.state}`)}
         </div>
       {/if}
+      <WeatherBanner weather={snapshot.weather} {t} />
     </div>
     <div class="legend">
       <span><span class="key best"></span>{t('chrono.best')}</span>
@@ -230,8 +232,9 @@
     overflow: hidden;
   }
 
-  /* The chronograph's head is smaller than the other views'. */
-  .chrono .state-badge {
+  /* The chronograph's head is smaller than the other views', the weather's
+     pill too. */
+  .chrono :global(.state-badge) {
     font-size: calc(16 * var(--v));
   }
 

@@ -8,6 +8,7 @@
   // All dials share one scale, so that their needles compare.
   import Logo from '../Logo.svelte';
   import TrackLogo from '../TrackLogo.svelte';
+  import WeatherBanner from '../WeatherBanner.svelte';
   import { formatLapTime } from '../lib/format';
   import { laneName } from '../lib/lanes';
   import type { ViewProps } from '../lib/views/props';
@@ -81,6 +82,7 @@
       </div>
     </div>
     <div class="title">
+      <WeatherBanner weather={snapshot.weather} {t} />
       {#if snapshot.state !== 'running'}
         <div class="state-badge" class:paused={snapshot.state === 'paused'}>
           {t(`status.${snapshot.state}`)}

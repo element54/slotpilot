@@ -5,6 +5,8 @@
   // time or laps done and the fastest lap. Sizes follow the 1600 × 900
   // draft; panels scale with their share of the screen, two columns of
   // them from five lanes on, three from nine (`panelColumns`).
+  import CloudRain from '@lucide/svelte/icons/cloud-rain';
+  import Sun from '@lucide/svelte/icons/sun';
   import TrackLogo from '../TrackLogo.svelte';
   import { formatClock, formatLapTime } from '../lib/format';
   import { laneLabel, laneNumber } from '../lib/lanes';
@@ -20,6 +22,7 @@
   import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
   import { raceMark } from '../lib/knockout';
+  import { weatherBanner } from '../lib/tires';
   import { laneViewName } from '../lib/views/names';
   import {
     METER_END,
@@ -32,6 +35,9 @@
   } from '../lib/views/vintage';
 
   let { snapshot, lanes, speed, trackLogo = null, t }: ViewProps = $props();
+
+  /** The weather, as the other designs' banner says it. */
+  const weather = $derived(weatherBanner(snapshot.weather));
 
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
@@ -91,6 +97,12 @@
           <span class="status">{t(`status.${snapshot.state}`)}</span>
         {/if}
       </div>
+      {#if weather}
+        <div class="weather" class:wet={weather.rain} role="status">
+          {#if weather.rain}<CloudRain size="1.1em" />{:else}<Sun size="1.1em" />{/if}
+          <span>{t(weather.key, weather.params)}</span>
+        </div>
+      {/if}
       <TrackLogo src={trackLogo} name={snapshot.track.name} height="calc(56 * var(--v))" />
     </div>
 
@@ -307,6 +319,28 @@
 
   .status {
     color: var(--vintage-board-fg);
+  }
+
+  /* The weather on a board of its own beside the badge, ringed in brass
+     while it rains. */
+  .weather {
+    align-self: stretch;
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: calc(10 * var(--v));
+    padding: 0 calc(20 * var(--v));
+    border-radius: calc(10 * var(--v));
+    background: var(--vintage-board);
+    color: var(--vintage-board-fg);
+    font-size: calc(20 * var(--v));
+    letter-spacing: calc(1 * var(--v));
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .weather.wet {
+    box-shadow: inset 0 0 0 calc(3 * var(--v)) var(--vintage-brass);
   }
 
   .panels {
