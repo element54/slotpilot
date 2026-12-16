@@ -180,7 +180,12 @@ describe('controllerNotice', () => {
       'Legacy USB-Box: several Legacy USB-Boxes are plugged in; enter the box number in the track profile. Trying again every few seconds.',
     );
     expect(controllerNotice({ ...usbBox, state: 'failed', error: 'access' }, t)?.text).toBe(
-      'Legacy USB-Box 2: the service may not open the device; on Linux it needs a udev rule (see the README). Trying again every few seconds.',
+      'Legacy USB-Box 2: the service may not open the device; on Linux it needs a udev rule (see the handbook, page “Hardware”). Trying again every few seconds.',
+    );
+    const de = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+      translate('de', key, params);
+    expect(controllerNotice({ ...usbBox, state: 'failed', error: 'access' }, de)?.text).toContain(
+      'unter Linux braucht er eine udev-Regel (siehe Handbuch, Seite „Hardware“).',
     );
   });
 });

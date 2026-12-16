@@ -346,7 +346,7 @@ const en: Record<keyof typeof de, Message> = {
   'controller.error.several_boxes':
     'several Legacy USB-Boxes are plugged in; enter the box number in the track profile.',
   'controller.error.access':
-    'the service may not open the device; on Linux it needs a udev rule (see the README).',
+    'the service may not open the device; on Linux it needs a udev rule (see the handbook, page “Hardware”).',
   'controller.error.io': 'talking to the controller failed.',
   'controller.error.no_answer': 'the controller does not answer.',
   'controller.error.unknown_board': 'the controller reports an unknown board.',
@@ -643,7 +643,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.sim_own_lights_hint':
     'The simulator then times the start lights itself and reports the red lights, lights out and false starts; the race profile only says when they are used.',
   'profiles.box_number_hint':
-    'Empty: the only Legacy USB-Box plugged in, whatever its number. Only several boxes need it. On Linux the service needs a udev rule for the box (see the README).',
+    'Empty: the only Legacy USB-Box plugged in, whatever its number. Only several boxes need it. On Linux the service needs a udev rule for the box (see the handbook, page “Hardware”).',
   'profiles.port': 'Port',
   'profiles.port_hint': 'e.g. /dev/ttyACM0 or COM3',
   'profiles.gpio_hint':

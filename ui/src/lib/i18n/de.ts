@@ -353,7 +353,7 @@ const de = {
   'controller.error.several_boxes':
     'Mehrere Legacy USB-Boxen sind angeschlossen; bitte die Boxnummer im Bahnprofil eintragen.',
   'controller.error.access':
-    'Der Dienst darf das Gerät nicht öffnen; unter Linux braucht er eine udev-Regel (siehe README).',
+    'Der Dienst darf das Gerät nicht öffnen; unter Linux braucht er eine udev-Regel (siehe Handbuch, Seite „Hardware“).',
   'controller.error.io': 'Die Verständigung mit der Zentrale ist fehlgeschlagen.',
   'controller.error.no_answer': 'Die Zentrale antwortet nicht.',
   'controller.error.unknown_board': 'Die Zentrale meldet eine unbekannte Platine.',
@@ -655,7 +655,7 @@ const de = {
   'profiles.sim_own_lights_hint':
     'Der Simulator taktet die Startampel dann selbst und meldet die Roten, „Lichter aus“ und Frühstarts; das Rennprofil sagt nur, wann sie gebraucht wird.',
   'profiles.box_number_hint':
-    'Leer: die einzige angeschlossene Legacy USB-Box, egal mit welcher Nummer. Nur bei mehreren Boxen nötig. Unter Linux braucht der Dienst eine udev-Regel für die Box (siehe README).',
+    'Leer: die einzige angeschlossene Legacy USB-Box, egal mit welcher Nummer. Nur bei mehreren Boxen nötig. Unter Linux braucht der Dienst eine udev-Regel für die Box (siehe Handbuch, Seite „Hardware“).',
   'profiles.port': 'Anschluss (Port)',
   'profiles.port_hint': 'z. B. /dev/ttyACM0 oder COM3',
   'profiles.gpio_hint':

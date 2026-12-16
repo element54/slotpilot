@@ -27,6 +27,20 @@ describe('translate', () => {
       }
     }
   });
+
+  it('sends readers to the handbook, not the README', () => {
+    for (const language of languages) {
+      for (const key of Object.keys(de) as (keyof typeof de)[]) {
+        expect(translate(language, key, { count: 2 }), `${language} ${key}`).not.toMatch(/README/);
+      }
+    }
+    expect(translate('en', 'profiles.box_number_hint')).toContain(
+      'udev rule for the box (see the handbook, page “Hardware”).',
+    );
+    expect(translate('de', 'profiles.box_number_hint')).toContain(
+      'udev-Regel für die Box (siehe Handbuch, Seite „Hardware“).',
+    );
+  });
 });
 
 describe('detectLanguage', () => {
