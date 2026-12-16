@@ -48,7 +48,11 @@ All crates live in this repo. The simulator must keep the whole system usable wi
 - Bluetooth LE (`ble`):
   - `BleStream` joins notifications, cuts writes into pieces of ATT_MTU − 3 bytes and subscribes before writing.
   - `Bluetooth` finds a device only by its uid: the peripheral that had it last first (kept in memory), then those the system knows and, if `set_scan_allowed` says so, a scan for the service, taking only those whose scan response carries the uid (service data, AD type `0x21`, `uid_from_service_data`). The uid is checked again in the answer to `HELLO`.
-  - It lists devices nearby without connecting to any (`nearby`). One scan runs at a time, apart from the one connection attempt at a time, so a scan for the list never holds back reaching a remembered peripheral within `resume_within`. How a device is known is a `Reached`: the uid of the scan response, `Advertised`, with what the peripheral answered when this process last reached it; without one `Remembered` from such an answer, else `Unidentified`; `InUse` for one this service is connected to.
+  - It lists devices nearby without connecting to any (`nearby`). One scan runs at a time, apart from the one connection attempt at a time, so a scan for the list never holds back reaching a remembered peripheral within `resume_within`. How a device is known is a `Reached`:
+    - `InUse`: this service is connected to it now (with its uid if known); this comes before the others;
+    - `Advertised`: its scan response carries the uid;
+    - `Remembered`: its scan response carries none, but this process reached the peripheral before and kept the uid it answered with;
+    - `Unidentified`: the rest; it cannot be told apart and is not connected to to find out.
   - The radio is behind the traits `Central` and `Link`, implemented with `btleplug` in `ble::btle` on a tokio runtime of its own thread (`osrp-ble`), with `libdbus` vendored on Linux through the `dbus` dependency's `vendored` feature so no system package is needed, and by `fake::FakeAir`/`FakeBle` for tests, whose notifications are cut at changing places.
   - The service never pairs; the operating system does.
 
@@ -242,8 +246,8 @@ Every client (browsers and other programs alike) sees the race through two WebSo
 
 `Status` holds `speech`, `devices`, `recovery`, `mini`, `penalty_rules`, the profile lists `profiles`, `backup` and `signups`. `Session::status` gives it with the links' states and the speech settings. The device list is made by `devices::device_list`: every device of the chosen track profile as a `DeviceDto` with
 
-- its id, name, kind, `main`, `on_failure`, `state` (`DeviceState`), error and where it is;
-- the state of its own link: `connecting`, `connected`, `failed` or `testing`;
+- its id, name, kind, `main`, `on_failure`, error and where it is;
+- `state` (`DeviceState`), the state of its own link: `connecting`, `connected`, `failed` or `testing`;
 - `clock` (`DeviceClock`: `main`, `synced`, `syncing`, `unsynced`);
 - `timing_inputs`;
 - `accuracy_ms`: ± ms once synced, with both fits' errors added, else null.

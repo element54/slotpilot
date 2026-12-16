@@ -483,7 +483,7 @@ The event log records what happened in a run, for the log page, the analysis and
 - lost and restored connections;
 - the race events the analysis lists (best laps, lead changes, time up, finishes, fuel warnings, refuelling stops).
 
-Connection events and passes, leaves, sectors, speed traps and refuel points name their device: `device` `{id, name}` on the result event, `device` on the journal entries; older journals without it still replay. The device is shown after the event (e.g. "connection lost · Relay board"), and the log page filters by device when a run names several.
+Lost and restored connections, chaos from a device's button or switch (`chaos`, and `chaos_off` when a switch goes off again; a pause a device made becomes its `chaos` or `connection_lost` entry), and passes, leaves, sectors, speed traps and refuel points name their device: `device` `{id, name}` on the result event, `device` on the journal entries; older journals without it still replay. A pause called in a race view, chaos included, names none. The device is shown after the event (e.g. "connection lost · Relay board"), and the log page filters by device when a run names several.
 
 What happens before a start (a countdown, a run thrown away just before, a false start) waits as pending and is placed before the start at a negative time once it comes. Changing the choices in setup forgets it.
 

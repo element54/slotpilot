@@ -161,7 +161,7 @@ The service page (`/service`) lets administrators see how the service runs, read
 
 `shutdown.rs` has one graceful path for the page, Ctrl-C, `SIGTERM` and `SIGHUP`:
 
-- `Shutdown` is a watch the server waits on with `with_graceful_shutdown`, at most `SHUTDOWN_WAIT` 5 s. Then `Links::stop` ends every connection thread, each closing its controller, an OSRP device with `BYE`.
+- `Shutdown` is a watch the server waits on with `with_graceful_shutdown`, at most `SHUTDOWN_WAIT` 5 s (in `main.rs`). Then `Links::stop` ends every connection thread, each closing its controller, an OSRP device with `BYE`.
 - `plan` decides how the process ends:
   - stop: 0;
   - restart: `EXIT_RESTART` 75 with `SLOTPILOT_SUPERVISED=1`, else `exec` of `current_exe` with the same arguments on Unix, else a new copy on Windows.
