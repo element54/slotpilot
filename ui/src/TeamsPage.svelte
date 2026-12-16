@@ -8,6 +8,8 @@
   import { statisticsUrl } from './lib/statistics';
   import ChartColumn from '@lucide/svelte/icons/chart-column';
   import ImageUpload from './ImageUpload.svelte';
+  import EditorPanel from './EditorPanel.svelte';
+  import { EditorForm } from './lib/editorForm.svelte';
   import PickBox from './PickBox.svelte';
   import { type Api, type Driver, type Team, type TeamInput, failureText } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
@@ -18,9 +20,7 @@
   import type { Column } from './lib/table';
   import { driverName } from './lib/teams';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
-  import Check from '@lucide/svelte/icons/check';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
   import Trash from '@lucide/svelte/icons/trash';
@@ -67,6 +67,9 @@
 
   $effect(() => () => changeMelody(keepImage));
 
+  /** The form as filled, to ask before its changes are lost. */
+  const form = new EditorForm(() => [team, melody]);
+
   let loaded = $state(false);
   let filled: Editor | null = null;
   let ready = $state(false);
@@ -92,6 +95,7 @@
       }
       fill(found);
     }
+    void form.filled();
     ready = true;
   });
 
@@ -152,13 +156,12 @@
     team.members = members;
   }
 
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
+  async function save(): Promise<boolean> {
     const input = { ...team, spoken_name: team.spoken_name?.trim() || null };
     const id = editing;
     const sound = melody;
     const hadMelody = savedMelody !== null;
-    const saved = await change(async () => {
+    return change(async () => {
       const stored = id === null ? await api.createTeam(input) : await api.updateTeam(id, input);
       // A new team keeps its id from here on, so saving again changes it.
       editing = stored.id;
@@ -167,7 +170,6 @@
         remove: () => api.deleteTeamMelody(stored.id),
       });
     });
-    if (saved) onclose();
   }
 
   async function remove(existing: Team) {
@@ -235,11 +237,13 @@
     </DataTable>
   </section>
 {:else}
-  <form class="panel editor form" onsubmit={save}>
-    <div class="editor-head">
-      <button type="button" onclick={onclose}><ArrowLeft />{t('table.back')}</button>
-      <h2>{editing === null ? t('teams.new') : t('teams.edit')}</h2>
-    </div>
+  <EditorPanel
+    {t}
+    title={editing === null ? t('teams.new') : t('teams.edit')}
+    {form}
+    onsave={save}
+    onback={onclose}
+  >
     <label>
       <span>{t('driver.name')}</span>
       <input bind:value={team.name} oninput={nameTyped} required autocomplete="off" />
@@ -319,11 +323,7 @@
         onremove={() => changeMelody({ kind: 'remove' })}
       />
     </fieldset>
-    <div class="buttons">
-      <button class="primary" type="submit"><Check />{t('action.save')}</button>
-      <button type="button" onclick={onclose}><X />{t('action.cancel')}</button>
-    </div>
-  </form>
+  </EditorPanel>
 {/if}
 
 <style>

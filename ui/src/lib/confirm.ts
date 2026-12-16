@@ -2,10 +2,13 @@
 import { mount, unmount } from 'svelte';
 import ConfirmDialog from '../ConfirmDialog.svelte';
 import type { MessageKey, Params } from './i18n';
+import { mayLeave } from './leaveGuard';
 
 interface ConfirmOptions {
   /** The confirm button's text; by default "OK". */
   confirm?: string;
+  /** The cancel button's text; by default "Cancel". */
+  cancel?: string;
   /** Something is deleted or thrown away. */
   danger?: boolean;
 }
@@ -24,7 +27,7 @@ export function confirmDialog(
       props: {
         text,
         confirmLabel: options.confirm ?? t('action.ok'),
-        cancelLabel: t('action.cancel'),
+        cancelLabel: options.cancel ?? t('action.cancel'),
         danger: options.danger ?? false,
         onanswer: (yes: boolean) => {
           void unmount(dialog);
@@ -34,4 +37,10 @@ export function confirmDialog(
       },
     });
   });
+}
+
+/** Whether leaving what is shown is fine: asks the leave guard's question
+ * (lib/leaveGuard.ts) in the app's dialog if there is one. */
+export function confirmLeaving(t: (key: MessageKey, params?: Params) => string): Promise<boolean> {
+  return mayLeave((question) => confirmDialog(t, question.text, question));
 }

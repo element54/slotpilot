@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { confirmDialog } from './lib/confirm';
+  import { confirmDialog, confirmLeaving } from './lib/confirm';
+  import { warnBeforeUnload } from './lib/leaveGuard';
   import RaceCommands from './RaceCommands.svelte';
   import {
     blockedBy,
@@ -158,6 +159,10 @@
     if (page === 'analysis' && shownResult === null) page = 'results';
   });
 
+  /** The state of the history's entry shown, to put it back when the
+   * browser's back or forward button is taken back. */
+  let entryState: unknown = history.state;
+
   /** The address of what is shown, so a reload or a link opens it again. */
   function address(): string {
     return page === 'log'
@@ -173,20 +178,31 @@
     const shown = address();
     if (shown !== window.location.pathname + window.location.search) {
       history.replaceState(null, '', shown);
+      entryState = null;
     }
   });
 
   /** Shows `next` and its form as a new entry of the browser's history, so
    * its back button returns. `fromList`: the form opens from the table of
-   * its page, which closing it then goes back to. */
-  function go(next: Page, nextEditor: Editor | null, fromList = false) {
+   * its page, which closing it then goes back to. Asks first if a form
+   * shown has changes not saved (lib/leaveGuard.ts). */
+  async function go(next: Page, nextEditor: Editor | null, fromList = false) {
+    if (!(await confirmLeaving(t))) return;
     page = next;
     editor = nextEditor;
-    history.pushState(fromList ? { fromList: true } : null, '', address());
+    entryState = fromList ? { fromList: true } : null;
+    history.pushState(entryState, '', address());
   }
 
-  /** The browser went back or forward: show what its address names. */
-  function arrived() {
+  /** The browser went back or forward: show what its address names, unless
+   * a form shown has changes not saved and the answer is to stay; then its
+   * address comes back. */
+  async function arrived() {
+    if (!(await confirmLeaving(t))) {
+      history.pushState(entryState, '', address());
+      return;
+    }
+    entryState = history.state;
     const place = placeFromPath(window.location.pathname);
     page = place.page;
     editor = place.editor;
@@ -194,7 +210,7 @@
   }
 
   function openEditor(next: Editor) {
-    if (!sameEditor(editor, next)) go(page, next, true);
+    if (!sameEditor(editor, next)) void go(page, next, true);
   }
 
   /** Back to the table: the way it came if the form opened from it, so the
@@ -229,7 +245,7 @@
     // The menu opens the log of the run under way.
     const same = next === page && editor === null && (page !== 'log' || shownResult === null);
     shownResult = null;
-    if (!same) go(next, null);
+    if (!same) void go(next, null);
     // On a narrow screen the menu covers the page: get it out of the way.
     if (narrow.matches) menuOpen = false;
   }
@@ -244,6 +260,7 @@
   }
 
   async function logout() {
+    if (!(await confirmLeaving(t))) return;
     try {
       await api.logout();
     } finally {
@@ -477,6 +494,7 @@
 <svelte:window
   {onkeydown}
   onpopstate={arrived}
+  onbeforeunload={warnBeforeUnload}
   onkeyup={(event) => {
     const message = simKeys.refuelUp(event.code) ?? simKeys.up(event.key, laneCount);
     if (message) connection.send(message);
