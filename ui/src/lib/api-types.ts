@@ -1175,6 +1175,240 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/evenings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the evenings
+     * @description Every evening, the open one first, then the newest first.
+     *
+     *     Role: none.
+     */
+    get: operations['listEvenings'];
+    put?: never;
+    /**
+     * Begin a race evening
+     * @description From a template, whose sections the evening copies; its first section
+     *     is set up at once. Only in setup and while no other evening is open.
+     *
+     *     Role: race control.
+     */
+    post: operations['startEvening'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/evenings/templates': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the evening templates
+     * @description By name.
+     *
+     *     Role: none.
+     */
+    get: operations['listEveningTemplates'];
+    put?: never;
+    /**
+     * Save an evening template
+     * @description A name and the sections in order, each practice, qualifying or race
+     *     under a race profile.
+     *
+     *     Role: race control.
+     */
+    post: operations['createEveningTemplate'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/evenings/templates/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Change an evening template
+     * @description Evenings begun from it stay as they are.
+     *
+     *     Role: race control.
+     */
+    put: operations['updateEveningTemplate'];
+    post?: never;
+    /**
+     * Delete an evening template
+     * @description Evenings begun from it stay.
+     *
+     *     Role: race control.
+     */
+    delete: operations['deleteEveningTemplate'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/evenings/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read an evening with its overview
+     * @description The overview is worked out from the results of its sections as they
+     *     are now: one row per driver or team with the place in the final race
+     *     and what they got in each section, the pole and the fastest lap of the
+     *     evening.
+     *
+     *     Role: none.
+     */
+    get: operations['getEvening'];
+    put?: never;
+    post?: never;
+    /**
+     * Delete an evening
+     * @description The results of its runs stay. Not the open evening while a run of it
+     *     is under way.
+     *
+     *     Role: race control.
+     */
+    delete: operations['deleteEvening'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/evenings/{id}/export.csv': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download an evening's overview as CSV
+     * @description One row per driver or team: the place in the final race, pole, best
+     *     lap, fastest lap, then a column per section driven.
+     *
+     *     Role: none.
+     */
+    get: operations['exportEveningCsv'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/evenings/{id}/export.json': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download an evening's overview as JSON
+     * @description The sections and the overview as a `slotpilot.evening` file
+     *     (`schemas/slotpilot.evening.v1.schema.json`).
+     *
+     *     Role: none.
+     */
+    get: operations['exportEveningJson'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/evenings/{id}/finish': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Finish the open evening
+     * @description Also with sections left, which the overview shows as missing; its last
+     *     race driven is then the final. Not while a run of it is under way.
+     *
+     *     Role: race control.
+     */
+    post: operations['finishEvening'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/evenings/{id}/repeat': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Repeat a section of the open evening
+     * @description A section done or skipped becomes the next to drive; the result of a
+     *     section done counts until the new one replaces it. Not while a run of
+     *     the evening is under way.
+     *
+     *     Role: race control.
+     */
+    post: operations['repeatEveningSection'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/evenings/{id}/skip': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Skip a section of the open evening
+     * @description A section still to drive, or the one being repeated, which then keeps
+     *     its result; not the one whose run is under way.
+     *
+     *     Role: race control.
+     */
+    post: operations['skipEveningSection'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/login': {
     parameters: {
       query?: never;
@@ -4863,6 +5097,13 @@ export interface components {
      *     - `wrong_entrants` (409): A race with teams in a driver series, or one not of saved teams in a team series.
      *     - `invalid_scheme` (400): A points scheme gives points for at most 100 places, at most 10000 points each, bonuses too.
      *     - `invalid_series` (400): A series drops at most 100 results, and a round's date is `YYYY-MM-DD`.
+     *     - `unknown_evening` (404): No race evening with that id.
+     *     - `unknown_evening_template` (404): No evening template with that id.
+     *     - `unknown_section` (404): The evening has no section with that index.
+     *     - `evening_open` (409): Another race evening is open: finish it first.
+     *     - `evening_finished` (409): The race evening is finished.
+     *     - `evening_run_under_way` (409): A run of the race evening is under way.
+     *     - `invalid_evening` (400): An evening has 1 to 40 sections, each with a race profile.
      *     - `invalid_result_file` (400): Not a valid `slotpilot.result` file.
      *     - `no_run` (404): Nothing runs: no live result.
      *     - `text_too_long` (400): The text to speak is longer than the service accepts.
@@ -4975,6 +5216,13 @@ export interface components {
       | 'wrong_entrants'
       | 'invalid_scheme'
       | 'invalid_series'
+      | 'unknown_evening'
+      | 'unknown_evening_template'
+      | 'unknown_section'
+      | 'evening_open'
+      | 'evening_finished'
+      | 'evening_run_under_way'
+      | 'invalid_evening'
       | 'invalid_result_file'
       | 'no_run'
       | 'text_too_long'
@@ -5037,6 +5285,174 @@ export interface components {
       | 'not_found'
       | 'method_not_allowed'
       | 'internal';
+    /** @description A race evening and where it stands. */
+    Evening: {
+      /**
+       * @description The section to drive next, counting from 0; `None` once every
+       *     section is done or skipped, and once finished.
+       */
+      current: number | null;
+      /** @description When race control finished it, in UTC; `None` while open. */
+      finished_at: string | null;
+      /** Format: int64 */
+      id: number;
+      name: string;
+      running: components['schemas']['EveningRun'] | null;
+      sections: components['schemas']['EveningSection'][];
+      series: components['schemas']['EveningSeries'] | null;
+      /** @description When it began, in UTC. */
+      started_at: string;
+    };
+    /** @description What a row got in one section. */
+    EveningCell: {
+      /**
+       * Format: double
+       * @description In seconds.
+       */
+      best_lap_s: number | null;
+      disqualified: boolean;
+      laps: number;
+      /** @description Counting from 1; the first of a shared place. */
+      place: number;
+      /** @description The last place shared, for a place shared in a tournament bracket. */
+      place_to: number | null;
+    };
+    /** @description Who a row is about. */
+    EveningCompetitor: {
+      /**
+       * Format: int64
+       * @description The driver's id; `None` for a team.
+       */
+      driver: number | null;
+      /**
+       * @description Tells rows apart: `d<id>` a driver, `t<id>` a saved team, `n<name>`
+       *     a team put together for a race.
+       */
+      key: string;
+      name: string;
+      short_name: string;
+      team: boolean;
+    };
+    /** @description An evening with its overview. */
+    EveningDetail: {
+      evening: components['schemas']['Evening'];
+      overview: components['schemas']['EveningOverview'];
+    };
+    /** @description The overview of an evening. */
+    EveningOverview: {
+      /**
+       * Format: double
+       * @description The fastest lap of the evening, in seconds.
+       */
+      fastest_lap_s: number | null;
+      /**
+       * @description Whether `final_race` is the evening's final race and not only the
+       *     last race driven so far.
+       */
+      final_decided: boolean;
+      /**
+       * @description The final race's section, counting from 0 (or the last race driven
+       *     while it is not); `None` before any race.
+       */
+      final_race: number | null;
+      /** @description The qualifying the pole comes from. */
+      pole_from: number | null;
+      rows: components['schemas']['EveningRow'][];
+      sections: components['schemas']['OverviewSection'][];
+    };
+    /** @description One row of the overview. */
+    EveningRow: {
+      /**
+       * Format: double
+       * @description The best lap of the evening, in seconds.
+       */
+      best_lap_s: number | null;
+      /**
+       * @description One per section, in the order of the sections; `None` where the
+       *     section was not driven or not with this competitor.
+       */
+      cells: (components['schemas']['EveningCell'] | null)[];
+      competitor: components['schemas']['EveningCompetitor'];
+      /** @description Disqualified in the final race. */
+      disqualified: boolean;
+      /** @description Holds the fastest lap of the evening. */
+      fastest_lap: boolean;
+      /** @description The place in the final race; `None` if not in it. */
+      place: number | null;
+      place_to: number | null;
+      /** @description First of the qualifying before the final race. */
+      pole: boolean;
+    };
+    /** @description The run under way for a section. */
+    EveningRun: {
+      run: string;
+      /** @description The section's index, counting from 0. */
+      section: number;
+    };
+    /** @description A section of an evening. */
+    EveningSection: {
+      kind: components['schemas']['SectionKind'];
+      /** @description The race profile's name when the evening began. */
+      profile_name?: string;
+      /** @description The race profile's id. */
+      race_profile: string;
+      /**
+       * @description The run whose result counts for the section, once done; after a
+       *     repeat, the newest.
+       */
+      run: string | null;
+      status?: components['schemas']['EveningSectionStatus'];
+    };
+    /** @description Which section of an evening. */
+    EveningSectionChoice: {
+      /** @description The section's index, counting from 0. */
+      section: number;
+    };
+    /**
+     * @description Where a section of an evening stands.
+     * @enum {string}
+     */
+    EveningSectionStatus: 'pending' | 'done' | 'skipped';
+    /**
+     * @description What an evening assigned to a race series: its final race and the
+     *     qualifying before it, as runs, to a round.
+     */
+    EveningSeries: {
+      qualifying: string | null;
+      race: string | null;
+      /** Format: int64 */
+      round: number;
+      /** Format: int64 */
+      series: number;
+    };
+    /** @description What race control gives to begin an evening. */
+    EveningStart: {
+      /** @description The evening's name; the template's if missing or empty. */
+      name?: string | null;
+      /**
+       * Format: int64
+       * @description The template's id.
+       */
+      template: number;
+    };
+    /** @description A saved plan of an evening. */
+    EveningTemplate: {
+      /** Format: int64 */
+      id: number;
+      name: string;
+      sections: components['schemas']['EveningTemplateSection'][];
+    };
+    /** @description What the user enters to create or change a template. */
+    EveningTemplateInput: {
+      name: string;
+      sections: components['schemas']['EveningTemplateSection'][];
+    };
+    /** @description A section of a template: what it drives under which race profile. */
+    EveningTemplateSection: {
+      kind: components['schemas']['SectionKind'];
+      /** @description The race profile's id. */
+      race_profile: string;
+    };
     /** @description What a controller can switch and report; see `slotpilot_cc::Features`. */
     FeaturesDto: {
       chaos: boolean;
@@ -5890,6 +6306,21 @@ export interface components {
       port: number;
       proto: string | null;
       uid: string;
+    };
+    /** @description A section as the overview shows it. */
+    OverviewSection: {
+      kind: components['schemas']['SectionKind'];
+      profile_name: string;
+      race_profile: string;
+      /**
+       * Format: int64
+       * @description The id of the result that counts (of the whole run, not of a heat);
+       *     `None` while not driven, or if it was deleted since.
+       */
+      result: number | null;
+      /** @description When its run began, in UTC. */
+      started_at: string | null;
+      status: components['schemas']['EveningSectionStatus'];
     };
     /** @description One's own password, changed. */
     PasswordChange: {
@@ -7252,6 +7683,11 @@ export interface components {
       tires?: components['schemas']['Tires'];
     };
     /**
+     * @description What a section of an evening drives.
+     * @enum {string}
+     */
+    SectionKind: 'practice' | 'qualifying' | 'race';
+    /**
      * @description How drivers are split into groups for heats.
      * @enum {string}
      */
@@ -7628,6 +8064,12 @@ export interface components {
        * @description Race time in milliseconds.
        */
       elapsed_ms: number;
+      /**
+       * @description The race evening under way, if one is open: its plan and where it
+       *     stands, for race control and the race views between sections.
+       *     Left out without one.
+       */
+      evening?: components['schemas']['SnapshotEvening'];
       /** @description Whether races and practice under the race profile use fuel. */
       fuel: boolean;
       /**
@@ -7704,6 +8146,32 @@ export interface components {
        *     Dry before the start and in qualifying.
        */
       weather?: components['schemas']['Weather'];
+    };
+    /** @description The race evening under way. */
+    SnapshotEvening: {
+      /**
+       * @description The section to drive next, counting from 0; `null` once every
+       *     section is done or skipped.
+       */
+      current: number | null;
+      /** Format: int64 */
+      id: number;
+      name: string;
+      /**
+       * @description The section whose run is under way, if any; none once its result
+       *     is saved.
+       */
+      running: number | null;
+      sections: components['schemas']['SnapshotEveningSection'][];
+    };
+    /** @description A section of the race evening under way. */
+    SnapshotEveningSection: {
+      kind: components['schemas']['SectionKind'];
+      /** @description The race profile's name when the evening began. */
+      profile_name: string;
+      /** @description The race profile's id. */
+      race_profile: string;
+      status: components['schemas']['EveningSectionStatus'];
     };
     /**
      * @description The speech output of every display: who speaks, the race events none
@@ -12610,6 +13078,769 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'unknown_driver';
+          };
+        };
+      };
+    };
+  };
+  listEvenings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Every evening */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Evening'][];
+        };
+      };
+    };
+  };
+  startEvening: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EveningStart'];
+      };
+    };
+    responses: {
+      /** @description The evening begun */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Evening'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), a name too long (`name_too_long`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'name_too_long';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such template (`unknown_evening_template`), or a race profile of it is missing (`unknown_profile`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_evening_template' | 'unknown_profile';
+          };
+        };
+      };
+      /** @description Another evening is open (`evening_open`), or a run is under way or offered for recovery (`not_in_setup`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'evening_open' | 'not_in_setup';
+          };
+        };
+      };
+    };
+  };
+  listEveningTemplates: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Every template */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EveningTemplate'][];
+        };
+      };
+    };
+  };
+  createEveningTemplate: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EveningTemplateInput'];
+      };
+    };
+    responses: {
+      /** @description The template */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EveningTemplate'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), an empty name (`empty_name`), one too long (`name_too_long`), no sections, more than 40 or one without a race profile (`invalid_evening`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'empty_name' | 'name_too_long' | 'invalid_evening';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  updateEveningTemplate: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The template's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EveningTemplateInput'];
+      };
+    };
+    responses: {
+      /** @description The template as changed */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EveningTemplate'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), an empty name (`empty_name`), one too long (`name_too_long`), no sections, more than 40 or one without a race profile (`invalid_evening`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'empty_name' | 'name_too_long' | 'invalid_evening';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such template (`unknown_evening_template`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_evening_template';
+          };
+        };
+      };
+    };
+  };
+  deleteEveningTemplate: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The template's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such template (`unknown_evening_template`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_evening_template';
+          };
+        };
+      };
+    };
+  };
+  getEvening: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The evening's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The evening */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EveningDetail'];
+        };
+      };
+      /** @description No such evening (`unknown_evening`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_evening';
+          };
+        };
+      };
+    };
+  };
+  deleteEvening: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The evening's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such evening (`unknown_evening`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_evening';
+          };
+        };
+      };
+      /** @description A run of the evening is under way (`evening_run_under_way`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'evening_run_under_way';
+          };
+        };
+      };
+    };
+  };
+  exportEveningCsv: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The evening's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The file, to download */
+      200: {
+        headers: {
+          /** @description The file name */
+          'Content-Disposition'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'text/csv': string;
+        };
+      };
+      /** @description No such evening (`unknown_evening`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_evening';
+          };
+        };
+      };
+    };
+  };
+  exportEveningJson: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The evening's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The file, to download */
+      200: {
+        headers: {
+          /** @description The file name */
+          'Content-Disposition'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': string;
+        };
+      };
+      /** @description No such evening (`unknown_evening`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_evening';
+          };
+        };
+      };
+    };
+  };
+  finishEvening: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The evening's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The evening finished */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Evening'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such evening (`unknown_evening`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_evening';
+          };
+        };
+      };
+      /** @description The evening is finished already (`evening_finished`), or a run of it is under way (`evening_run_under_way`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'evening_finished' | 'evening_run_under_way';
+          };
+        };
+      };
+    };
+  };
+  repeatEveningSection: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The evening's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EveningSectionChoice'];
+      };
+    };
+    responses: {
+      /** @description The evening as it stands now */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Evening'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such evening (`unknown_evening`) or section (`unknown_section`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_evening' | 'unknown_section';
+          };
+        };
+      };
+      /** @description The evening is finished (`evening_finished`), a run of it is under way (`evening_run_under_way`), or the section is still to drive (`not_allowed`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'evening_finished' | 'evening_run_under_way' | 'not_allowed';
+          };
+        };
+      };
+    };
+  };
+  skipEveningSection: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The evening's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EveningSectionChoice'];
+      };
+    };
+    responses: {
+      /** @description The evening as it stands now */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Evening'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such evening (`unknown_evening`) or section (`unknown_section`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_evening' | 'unknown_section';
+          };
+        };
+      };
+      /** @description The evening is finished (`evening_finished`), the section's run is under way (`evening_run_under_way`), or it is done or skipped (`not_allowed`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'evening_finished' | 'evening_run_under_way' | 'not_allowed';
           };
         };
       };

@@ -4466,7 +4466,7 @@
         "type": "object"
       },
       "ErrorCode": {
-        "description": "Why a request was refused. Each code comes with one HTTP status:\n\n- `bad_request` (400): The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.\n- `unauthorized` (401): No valid login.\n- `forbidden` (403): The role may not do this, or the request comes from another site.\n- `setup_done` (409): The first administrator exists already.\n- `wrong_credentials` (401): Wrong user name or password.\n- `too_many_attempts` (429): Too many failed logins; `retry_after_s` says when to try again.\n- `invalid_name` (400): The name of a user or API token must not be empty, longer than 40 characters or hold control characters.\n- `password_too_short` (400): The password is shorter than allowed.\n- `password_too_long` (400): The password is longer than allowed.\n- `name_taken` (409): A user of this name exists already.\n- `unknown_user` (404): No user with that id.\n- `last_admin` (409): The last administrator cannot be deleted or demoted.\n- `own_account` (409): Administrators cannot delete their own account.\n- `invalid_lifetime` (400): A login must last from 1 hour to 30 days, in whole hours.\n- `login_only` (403): Only a user's login may do this, not an API token.\n- `invalid_expiry` (400): An API token expires after 1 to 3650 days, or never.\n- `unknown_token` (404): No API token with that id.\n- `invalid_origin` (400): A web address must be `http://` or `https://`, a host and maybe a port, nothing else; at most 32.\n- `invalid_display_address` (400): An address for displays must be `http://` or `https://`, a host and maybe a port, nothing else.\n- `unknown_driver` (404): No driver with that id.\n- `unknown_car` (404): No car with that id.\n- `unknown_team` (404): No team with that id.\n- `driver_twice` (400): A driver is listed twice in a team or on a lane.\n- `empty_name` (400): A name must not be empty.\n- `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.\n- `invalid_scale` (400): A car's scale is 1:1 to 1:1000.\n- `unsupported_photo` (415): Photos must be JPEG, PNG, WebP or SVG.\n- `invalid_svg` (415): An SVG image the service cannot read as SVG or make safe: not well-formed XML, no `svg` drawing, or a document type that declares entities.\n- `photo_too_large` (413): The photo is larger than the service accepts.\n- `unsupported_melody` (415): Winner melodies must be MP3, Ogg or WAV files.\n- `melody_too_large` (413): The melody is larger than the service accepts (2 MiB).\n- `unknown_profile` (404): No track or race profile with that id.\n- `invalid_profile` (400): The profile breaks a rule of its file format.\n- `profile_in_use` (409): The chosen profile cannot be deleted.\n- `last_profile` (409): The last track or race profile cannot be deleted.\n- `name_too_long` (400): A name is longer than allowed.\n- `unknown_preset` (404): No view preset with that slug.\n- `unknown_voice` (404): A voice that cannot speak the language it was chosen for.\n- `unknown_result` (404): No saved result with that id.\n- `unknown_series` (404): No race series with that id.\n- `unknown_round` (404): The series has no round with that id.\n- `unknown_scheme` (404): No saved points scheme with that id.\n- `series_closed` (409): The series is closed: open it again to change it.\n- `not_countable` (409): Practice, a heat or a mini race counts for no series.\n- `wrong_entrants` (409): A race with teams in a driver series, or one not of saved teams in a team series.\n- `invalid_scheme` (400): A points scheme gives points for at most 100 places, at most 10000 points each, bonuses too.\n- `invalid_series` (400): A series drops at most 100 results, and a round's date is `YYYY-MM-DD`.\n- `invalid_result_file` (400): Not a valid `slotpilot.result` file.\n- `no_run` (404): Nothing runs: no live result.\n- `text_too_long` (400): The text to speak is longer than the service accepts.\n- `speech_unavailable` (503): No speech engine is installed.\n- `speech_busy` (503): Too many announcements wait to be spoken; try again later.\n- `not_in_setup` (409): Only in setup, not while a run is under way or offered for recovery.\n- `not_connected` (409): The track controller is not connected.\n- `not_allowed` (409): The command does not fit the state of the race now.\n- `no_profiles` (409): The profile folder has no usable track or race profile.\n- `no_entrants` (409): A race in heats needs at least one driver.\n- `not_simulated` (409): The simulator is not the track's controller.\n- `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.\n- `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.\n- `websocket_only` (400): The command is taken over the WebSocket only.\n- `unknown_lane` (404): The track has no such lane.\n- `no_relay` (409): The lane has no relay in the track profile.\n- `test_running` (409): A connector test runs already.\n- `test_not_running` (409): No connector test runs.\n- `unsupported` (409): The controller, or the connector under test, cannot do this.\n- `unknown_setting` (404): The OSRP device has no setting with that key.\n- `invalid_setting_value` (400): A value the device's setting does not take.\n- `invalid_device_name` (400): A name the OSRP device would not take: longer than 32 bytes, or with a quote, a backslash or a control character.\n- `serial_only` (409): Only over a serial link (USB): a firmware update.\n- `device_refused` (502): The device refused or did not answer.\n- `update_running` (409): A firmware update, or the upload of an image, runs already.\n- `old_firmware` (409): The OSRP device runs a firmware of an older OSRP, which SlotPilot no longer speaks: update it over USB with the firmware's own tool.\n- `foreign_configuration` (409): The OSRP device holds a configuration that is not SlotPilot's, e.g. of another program: it is left as it is.\n- `profile_device` (409): The OSRP device found is the one the chosen track profile uses: manage it as that one, never through a session of its own.\n- `no_osrp_device` (409): No OSRP device answers on the serial port opened: something else is plugged in there, or nothing that speaks OSRP yet.\n- `wrong_board` (409): The firmware image is made for another board.\n- `old_osrp_image` (409): The firmware image is one of an older OSRP, which SlotPilot no longer speaks.\n- `firmware_on_trial` (409): The OSRP device still runs the firmware of its last update on trial: it takes another only once it kept that one (or restarted).\n- `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.\n- `image_too_large` (413): The firmware image is larger than the service or the device takes.\n- `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.\n- `backup_too_new` (409): The backup was made by a newer SlotPilot.\n- `backup_too_large` (413): The backup is larger than the service accepts.\n- `invalid_backup_settings` (400): The settings of automatic backups are not usable: a time that is not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path.\n- `unknown_backup` (404): No backup file of the service has this name.\n- `invalid_roster` (400): The file is not a roster file of drivers and cars, or a broken one.\n- `profile_exists` (409): A profile with this id exists already.\n- `unknown_entry` (404): The result has no such entry to penalise.\n- `unknown_penalty` (404): The result has no such penalty.\n- `penalty_revoked` (409): The penalty was already taken back.\n- `penalty_not_allowed` (409): This kind of penalty does not exist in this kind of result.\n- `unknown_correction` (404): The result has no such correction.\n- `correction_not_allowed` (409): This kind of result takes no corrections: practice and the overall result of a race in heats.\n- `no_such_lap` (409): The entry has no such lap to correct.\n- `invalid_lap_time` (409): The lap time must be above 0 and end before the next lap does.\n- `invalid_laps` (409): Laps to add or take off must not be 0 nor leave fewer than none.\n- `not_latest_correction` (409): Only the latest correction of an entry still in force can be taken back.\n- `run_under_way` (409): The result belongs to the run under way; race control changes it.\n- `catalog_unavailable` (502): The Piper voice catalogue on the internet cannot be read.\n- `voice_exists` (409): A voice of this name is installed already.\n- `download_running` (409): A voice download runs already.\n- `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).\n- `voice_too_large` (413): The voice is larger than the service accepts.\n- `shutting_down` (409): The service stops or restarts already.\n- `too_large` (413): The request body is larger than the service accepts.\n- `not_found` (404): No such endpoint.\n- `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.\n- `internal` (500): Something went wrong in the service; its log says what.",
+        "description": "Why a request was refused. Each code comes with one HTTP status:\n\n- `bad_request` (400): The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.\n- `unauthorized` (401): No valid login.\n- `forbidden` (403): The role may not do this, or the request comes from another site.\n- `setup_done` (409): The first administrator exists already.\n- `wrong_credentials` (401): Wrong user name or password.\n- `too_many_attempts` (429): Too many failed logins; `retry_after_s` says when to try again.\n- `invalid_name` (400): The name of a user or API token must not be empty, longer than 40 characters or hold control characters.\n- `password_too_short` (400): The password is shorter than allowed.\n- `password_too_long` (400): The password is longer than allowed.\n- `name_taken` (409): A user of this name exists already.\n- `unknown_user` (404): No user with that id.\n- `last_admin` (409): The last administrator cannot be deleted or demoted.\n- `own_account` (409): Administrators cannot delete their own account.\n- `invalid_lifetime` (400): A login must last from 1 hour to 30 days, in whole hours.\n- `login_only` (403): Only a user's login may do this, not an API token.\n- `invalid_expiry` (400): An API token expires after 1 to 3650 days, or never.\n- `unknown_token` (404): No API token with that id.\n- `invalid_origin` (400): A web address must be `http://` or `https://`, a host and maybe a port, nothing else; at most 32.\n- `invalid_display_address` (400): An address for displays must be `http://` or `https://`, a host and maybe a port, nothing else.\n- `unknown_driver` (404): No driver with that id.\n- `unknown_car` (404): No car with that id.\n- `unknown_team` (404): No team with that id.\n- `driver_twice` (400): A driver is listed twice in a team or on a lane.\n- `empty_name` (400): A name must not be empty.\n- `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.\n- `invalid_scale` (400): A car's scale is 1:1 to 1:1000.\n- `unsupported_photo` (415): Photos must be JPEG, PNG, WebP or SVG.\n- `invalid_svg` (415): An SVG image the service cannot read as SVG or make safe: not well-formed XML, no `svg` drawing, or a document type that declares entities.\n- `photo_too_large` (413): The photo is larger than the service accepts.\n- `unsupported_melody` (415): Winner melodies must be MP3, Ogg or WAV files.\n- `melody_too_large` (413): The melody is larger than the service accepts (2 MiB).\n- `unknown_profile` (404): No track or race profile with that id.\n- `invalid_profile` (400): The profile breaks a rule of its file format.\n- `profile_in_use` (409): The chosen profile cannot be deleted.\n- `last_profile` (409): The last track or race profile cannot be deleted.\n- `name_too_long` (400): A name is longer than allowed.\n- `unknown_preset` (404): No view preset with that slug.\n- `unknown_voice` (404): A voice that cannot speak the language it was chosen for.\n- `unknown_result` (404): No saved result with that id.\n- `unknown_series` (404): No race series with that id.\n- `unknown_round` (404): The series has no round with that id.\n- `unknown_scheme` (404): No saved points scheme with that id.\n- `series_closed` (409): The series is closed: open it again to change it.\n- `not_countable` (409): Practice, a heat or a mini race counts for no series.\n- `wrong_entrants` (409): A race with teams in a driver series, or one not of saved teams in a team series.\n- `invalid_scheme` (400): A points scheme gives points for at most 100 places, at most 10000 points each, bonuses too.\n- `invalid_series` (400): A series drops at most 100 results, and a round's date is `YYYY-MM-DD`.\n- `unknown_evening` (404): No race evening with that id.\n- `unknown_evening_template` (404): No evening template with that id.\n- `unknown_section` (404): The evening has no section with that index.\n- `evening_open` (409): Another race evening is open: finish it first.\n- `evening_finished` (409): The race evening is finished.\n- `evening_run_under_way` (409): A run of the race evening is under way.\n- `invalid_evening` (400): An evening has 1 to 40 sections, each with a race profile.\n- `invalid_result_file` (400): Not a valid `slotpilot.result` file.\n- `no_run` (404): Nothing runs: no live result.\n- `text_too_long` (400): The text to speak is longer than the service accepts.\n- `speech_unavailable` (503): No speech engine is installed.\n- `speech_busy` (503): Too many announcements wait to be spoken; try again later.\n- `not_in_setup` (409): Only in setup, not while a run is under way or offered for recovery.\n- `not_connected` (409): The track controller is not connected.\n- `not_allowed` (409): The command does not fit the state of the race now.\n- `no_profiles` (409): The profile folder has no usable track or race profile.\n- `no_entrants` (409): A race in heats needs at least one driver.\n- `not_simulated` (409): The simulator is not the track's controller.\n- `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.\n- `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.\n- `websocket_only` (400): The command is taken over the WebSocket only.\n- `unknown_lane` (404): The track has no such lane.\n- `no_relay` (409): The lane has no relay in the track profile.\n- `test_running` (409): A connector test runs already.\n- `test_not_running` (409): No connector test runs.\n- `unsupported` (409): The controller, or the connector under test, cannot do this.\n- `unknown_setting` (404): The OSRP device has no setting with that key.\n- `invalid_setting_value` (400): A value the device's setting does not take.\n- `invalid_device_name` (400): A name the OSRP device would not take: longer than 32 bytes, or with a quote, a backslash or a control character.\n- `serial_only` (409): Only over a serial link (USB): a firmware update.\n- `device_refused` (502): The device refused or did not answer.\n- `update_running` (409): A firmware update, or the upload of an image, runs already.\n- `old_firmware` (409): The OSRP device runs a firmware of an older OSRP, which SlotPilot no longer speaks: update it over USB with the firmware's own tool.\n- `foreign_configuration` (409): The OSRP device holds a configuration that is not SlotPilot's, e.g. of another program: it is left as it is.\n- `profile_device` (409): The OSRP device found is the one the chosen track profile uses: manage it as that one, never through a session of its own.\n- `no_osrp_device` (409): No OSRP device answers on the serial port opened: something else is plugged in there, or nothing that speaks OSRP yet.\n- `wrong_board` (409): The firmware image is made for another board.\n- `old_osrp_image` (409): The firmware image is one of an older OSRP, which SlotPilot no longer speaks.\n- `firmware_on_trial` (409): The OSRP device still runs the firmware of its last update on trial: it takes another only once it kept that one (or restarted).\n- `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.\n- `image_too_large` (413): The firmware image is larger than the service or the device takes.\n- `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.\n- `backup_too_new` (409): The backup was made by a newer SlotPilot.\n- `backup_too_large` (413): The backup is larger than the service accepts.\n- `invalid_backup_settings` (400): The settings of automatic backups are not usable: a time that is not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path.\n- `unknown_backup` (404): No backup file of the service has this name.\n- `invalid_roster` (400): The file is not a roster file of drivers and cars, or a broken one.\n- `profile_exists` (409): A profile with this id exists already.\n- `unknown_entry` (404): The result has no such entry to penalise.\n- `unknown_penalty` (404): The result has no such penalty.\n- `penalty_revoked` (409): The penalty was already taken back.\n- `penalty_not_allowed` (409): This kind of penalty does not exist in this kind of result.\n- `unknown_correction` (404): The result has no such correction.\n- `correction_not_allowed` (409): This kind of result takes no corrections: practice and the overall result of a race in heats.\n- `no_such_lap` (409): The entry has no such lap to correct.\n- `invalid_lap_time` (409): The lap time must be above 0 and end before the next lap does.\n- `invalid_laps` (409): Laps to add or take off must not be 0 nor leave fewer than none.\n- `not_latest_correction` (409): Only the latest correction of an entry still in force can be taken back.\n- `run_under_way` (409): The result belongs to the run under way; race control changes it.\n- `catalog_unavailable` (502): The Piper voice catalogue on the internet cannot be read.\n- `voice_exists` (409): A voice of this name is installed already.\n- `download_running` (409): A voice download runs already.\n- `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).\n- `voice_too_large` (413): The voice is larger than the service accepts.\n- `shutting_down` (409): The service stops or restarts already.\n- `too_large` (413): The request body is larger than the service accepts.\n- `not_found` (404): No such endpoint.\n- `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.\n- `internal` (500): Something went wrong in the service; its log says what.",
         "enum": [
           "bad_request",
           "unauthorized",
@@ -4515,6 +4515,13 @@
           "wrong_entrants",
           "invalid_scheme",
           "invalid_series",
+          "unknown_evening",
+          "unknown_evening_template",
+          "unknown_section",
+          "evening_open",
+          "evening_finished",
+          "evening_run_under_way",
+          "invalid_evening",
           "invalid_result_file",
           "no_run",
           "text_too_long",
@@ -4579,6 +4586,476 @@
           "internal"
         ],
         "type": "string"
+      },
+      "Evening": {
+        "description": "A race evening and where it stands.",
+        "properties": {
+          "current": {
+            "description": "The section to drive next, counting from 0; `None` once every\nsection is done or skipped, and once finished.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "finished_at": {
+            "description": "When race control finished it, in UTC; `None` while open.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "running": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EveningRun",
+                "description": "The run under way for a section, if any."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/EveningSection"
+            },
+            "type": "array"
+          },
+          "series": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EveningSeries",
+                "description": "What it assigned to a series, if anything."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_at": {
+            "description": "When it began, in UTC.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "started_at",
+          "finished_at",
+          "sections",
+          "current",
+          "running",
+          "series"
+        ],
+        "type": "object"
+      },
+      "EveningCell": {
+        "description": "What a row got in one section.",
+        "properties": {
+          "best_lap_s": {
+            "description": "In seconds.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "disqualified": {
+            "type": "boolean"
+          },
+          "laps": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "place": {
+            "description": "Counting from 1; the first of a shared place.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "place_to": {
+            "description": "The last place shared, for a place shared in a tournament bracket.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "place",
+          "place_to",
+          "laps",
+          "best_lap_s",
+          "disqualified"
+        ],
+        "type": "object"
+      },
+      "EveningCompetitor": {
+        "description": "Who a row is about.",
+        "properties": {
+          "driver": {
+            "description": "The driver's id; `None` for a team.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "key": {
+            "description": "Tells rows apart: `d<id>` a driver, `t<id>` a saved team, `n<name>`\na team put together for a race.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "short_name": {
+            "type": "string"
+          },
+          "team": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "short_name",
+          "driver",
+          "team"
+        ],
+        "type": "object"
+      },
+      "EveningDetail": {
+        "description": "An evening with its overview.",
+        "properties": {
+          "evening": {
+            "$ref": "#/components/schemas/Evening"
+          },
+          "overview": {
+            "$ref": "#/components/schemas/EveningOverview"
+          }
+        },
+        "required": [
+          "evening",
+          "overview"
+        ],
+        "type": "object"
+      },
+      "EveningOverview": {
+        "description": "The overview of an evening.",
+        "properties": {
+          "fastest_lap_s": {
+            "description": "The fastest lap of the evening, in seconds.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "final_decided": {
+            "description": "Whether `final_race` is the evening's final race and not only the\nlast race driven so far.",
+            "type": "boolean"
+          },
+          "final_race": {
+            "description": "The final race's section, counting from 0 (or the last race driven\nwhile it is not); `None` before any race.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "pole_from": {
+            "description": "The qualifying the pole comes from.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/EveningRow"
+            },
+            "type": "array"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewSection"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sections",
+          "final_race",
+          "final_decided",
+          "pole_from",
+          "fastest_lap_s",
+          "rows"
+        ],
+        "type": "object"
+      },
+      "EveningRow": {
+        "description": "One row of the overview.",
+        "properties": {
+          "best_lap_s": {
+            "description": "The best lap of the evening, in seconds.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cells": {
+            "description": "One per section, in the order of the sections; `None` where the\nsection was not driven or not with this competitor.",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/EveningCell"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array"
+          },
+          "competitor": {
+            "$ref": "#/components/schemas/EveningCompetitor"
+          },
+          "disqualified": {
+            "description": "Disqualified in the final race.",
+            "type": "boolean"
+          },
+          "fastest_lap": {
+            "description": "Holds the fastest lap of the evening.",
+            "type": "boolean"
+          },
+          "place": {
+            "description": "The place in the final race; `None` if not in it.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "place_to": {
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "pole": {
+            "description": "First of the qualifying before the final race.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "competitor",
+          "place",
+          "place_to",
+          "disqualified",
+          "cells",
+          "pole",
+          "best_lap_s",
+          "fastest_lap"
+        ],
+        "type": "object"
+      },
+      "EveningRun": {
+        "description": "The run under way for a section.",
+        "properties": {
+          "run": {
+            "type": "string"
+          },
+          "section": {
+            "description": "The section's index, counting from 0.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "section",
+          "run"
+        ],
+        "type": "object"
+      },
+      "EveningSection": {
+        "description": "A section of an evening.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SectionKind"
+          },
+          "profile_name": {
+            "description": "The race profile's name when the evening began.",
+            "type": "string"
+          },
+          "race_profile": {
+            "description": "The race profile's id.",
+            "type": "string"
+          },
+          "run": {
+            "description": "The run whose result counts for the section, once done; after a\nrepeat, the newest.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/EveningSectionStatus"
+          }
+        },
+        "required": [
+          "kind",
+          "race_profile",
+          "run"
+        ],
+        "type": "object"
+      },
+      "EveningSectionChoice": {
+        "description": "Which section of an evening.",
+        "properties": {
+          "section": {
+            "description": "The section's index, counting from 0.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "section"
+        ],
+        "type": "object"
+      },
+      "EveningSectionStatus": {
+        "description": "Where a section of an evening stands.",
+        "enum": [
+          "pending",
+          "done",
+          "skipped"
+        ],
+        "type": "string"
+      },
+      "EveningSeries": {
+        "description": "What an evening assigned to a race series: its final race and the\nqualifying before it, as runs, to a round.",
+        "properties": {
+          "qualifying": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "race": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "round": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "series": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "series",
+          "round",
+          "race",
+          "qualifying"
+        ],
+        "type": "object"
+      },
+      "EveningStart": {
+        "description": "What race control gives to begin an evening.",
+        "properties": {
+          "name": {
+            "description": "The evening's name; the template's if missing or empty.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "template": {
+            "description": "The template's id.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "template"
+        ],
+        "type": "object"
+      },
+      "EveningTemplate": {
+        "description": "A saved plan of an evening.",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/EveningTemplateSection"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "sections"
+        ],
+        "type": "object"
+      },
+      "EveningTemplateInput": {
+        "description": "What the user enters to create or change a template.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/EveningTemplateSection"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "sections"
+        ],
+        "type": "object"
+      },
+      "EveningTemplateSection": {
+        "additionalProperties": false,
+        "description": "A section of a template: what it drives under which race profile.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SectionKind"
+          },
+          "race_profile": {
+            "description": "The race profile's id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "race_profile"
+        ],
+        "type": "object"
       },
       "FeaturesDto": {
         "description": "What a controller can switch and report; see `slotpilot_cc::Features`.",
@@ -6772,6 +7249,47 @@
           "host",
           "port",
           "addresses"
+        ],
+        "type": "object"
+      },
+      "OverviewSection": {
+        "description": "A section as the overview shows it.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SectionKind"
+          },
+          "profile_name": {
+            "type": "string"
+          },
+          "race_profile": {
+            "type": "string"
+          },
+          "result": {
+            "description": "The id of the result that counts (of the whole run, not of a heat);\n`None` while not driven, or if it was deleted since.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "started_at": {
+            "description": "When its run began, in UTC.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/EveningSectionStatus"
+          }
+        },
+        "required": [
+          "kind",
+          "race_profile",
+          "profile_name",
+          "status",
+          "result",
+          "started_at"
         ],
         "type": "object"
       },
@@ -10725,6 +11243,15 @@
         ],
         "type": "object"
       },
+      "SectionKind": {
+        "description": "What a section of an evening drives.",
+        "enum": [
+          "practice",
+          "qualifying",
+          "race"
+        ],
+        "type": "string"
+      },
       "Seeding": {
         "description": "How drivers are split into groups for heats.",
         "enum": [
@@ -11596,6 +12123,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "evening": {
+            "$ref": "#/components/schemas/SnapshotEvening",
+            "description": "The race evening under way, if one is open: its plan and where it\nstands, for race control and the race views between sections.\nLeft out without one."
+          },
           "fuel": {
             "description": "Whether races and practice under the race profile use fuel.",
             "type": "boolean"
@@ -11750,6 +12281,74 @@
           "corrections",
           "podium",
           "heat_podium"
+        ],
+        "type": "object"
+      },
+      "SnapshotEvening": {
+        "description": "The race evening under way.",
+        "properties": {
+          "current": {
+            "description": "The section to drive next, counting from 0; `null` once every\nsection is done or skipped.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "running": {
+            "description": "The section whose run is under way, if any; none once its result\nis saved.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/SnapshotEveningSection"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "sections",
+          "current",
+          "running"
+        ],
+        "type": "object"
+      },
+      "SnapshotEveningSection": {
+        "description": "A section of the race evening under way.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SectionKind"
+          },
+          "profile_name": {
+            "description": "The race profile's name when the evening began.",
+            "type": "string"
+          },
+          "race_profile": {
+            "description": "The race profile's id.",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EveningSectionStatus"
+          }
+        },
+        "required": [
+          "kind",
+          "race_profile",
+          "profile_name",
+          "status"
         ],
         "type": "object"
       },
@@ -21692,6 +22291,1443 @@
           "drivers"
         ],
         "x-stability": "stable"
+      }
+    },
+    "/api/evenings": {
+      "get": {
+        "description": "Every evening, the open one first, then the newest first.\n\nRole: none.",
+        "operationId": "listEvenings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Evening"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Every evening"
+          }
+        },
+        "summary": "List the evenings",
+        "tags": [
+          "evenings"
+        ],
+        "x-stability": "experimental"
+      },
+      "post": {
+        "description": "From a template, whose sections the evening copies; its first section\nis set up at once. Only in setup and while no other evening is open.\n\nRole: race control.",
+        "operationId": "startEvening",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EveningStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Evening"
+                }
+              }
+            },
+            "description": "The evening begun"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request",
+                            "name_too_long"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`), a name too long (`name_too_long`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_evening_template",
+                            "unknown_profile"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such template (`unknown_evening_template`), or a race profile of it is missing (`unknown_profile`)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "evening_open",
+                            "not_in_setup"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Another evening is open (`evening_open`), or a run is under way or offered for recovery (`not_in_setup`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Begin a race evening",
+        "tags": [
+          "evenings"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/evenings/templates": {
+      "get": {
+        "description": "By name.\n\nRole: none.",
+        "operationId": "listEveningTemplates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EveningTemplate"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Every template"
+          }
+        },
+        "summary": "List the evening templates",
+        "tags": [
+          "evenings"
+        ],
+        "x-stability": "experimental"
+      },
+      "post": {
+        "description": "A name and the sections in order, each practice, qualifying or race\nunder a race profile.\n\nRole: race control.",
+        "operationId": "createEveningTemplate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EveningTemplateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EveningTemplate"
+                }
+              }
+            },
+            "description": "The template"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request",
+                            "empty_name",
+                            "name_too_long",
+                            "invalid_evening"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`), an empty name (`empty_name`), one too long (`name_too_long`), no sections, more than 40 or one without a race profile (`invalid_evening`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Save an evening template",
+        "tags": [
+          "evenings"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/evenings/templates/{id}": {
+      "delete": {
+        "description": "Evenings begun from it stay.\n\nRole: race control.",
+        "operationId": "deleteEveningTemplate",
+        "parameters": [
+          {
+            "description": "The template's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_evening_template"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such template (`unknown_evening_template`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete an evening template",
+        "tags": [
+          "evenings"
+        ],
+        "x-stability": "experimental"
+      },
+      "put": {
+        "description": "Evenings begun from it stay as they are.\n\nRole: race control.",
+        "operationId": "updateEveningTemplate",
+        "parameters": [
+          {
+            "description": "The template's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EveningTemplateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EveningTemplate"
+                }
+              }
+            },
+            "description": "The template as changed"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request",
+                            "empty_name",
+                            "name_too_long",
+                            "invalid_evening"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`), an empty name (`empty_name`), one too long (`name_too_long`), no sections, more than 40 or one without a race profile (`invalid_evening`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_evening_template"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such template (`unknown_evening_template`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Change an evening template",
+        "tags": [
+          "evenings"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/evenings/{id}": {
+      "delete": {
+        "description": "The results of its runs stay. Not the open evening while a run of it\nis under way.\n\nRole: race control.",
+        "operationId": "deleteEvening",
+        "parameters": [
+          {
+            "description": "The evening's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_evening"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such evening (`unknown_evening`)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "evening_run_under_way"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "A run of the evening is under way (`evening_run_under_way`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete an evening",
+        "tags": [
+          "evenings"
+        ],
+        "x-stability": "experimental"
+      },
+      "get": {
+        "description": "The overview is worked out from the results of its sections as they\nare now: one row per driver or team with the place in the final race\nand what they got in each section, the pole and the fastest lap of the\nevening.\n\nRole: none.",
+        "operationId": "getEvening",
+        "parameters": [
+          {
+            "description": "The evening's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EveningDetail"
+                }
+              }
+            },
+            "description": "The evening"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_evening"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such evening (`unknown_evening`)"
+          }
+        },
+        "summary": "Read an evening with its overview",
+        "tags": [
+          "evenings"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/evenings/{id}/export.csv": {
+      "get": {
+        "description": "One row per driver or team: the place in the final race, pole, best\nlap, fastest lap, then a column per section driven.\n\nRole: none.",
+        "operationId": "exportEveningCsv",
+        "parameters": [
+          {
+            "description": "The evening's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file, to download",
+            "headers": {
+              "Content-Disposition": {
+                "description": "The file name",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_evening"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such evening (`unknown_evening`)"
+          }
+        },
+        "summary": "Download an evening's overview as CSV",
+        "tags": [
+          "evenings"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/evenings/{id}/export.json": {
+      "get": {
+        "description": "The sections and the overview as a `slotpilot.evening` file\n(`schemas/slotpilot.evening.v1.schema.json`).\n\nRole: none.",
+        "operationId": "exportEveningJson",
+        "parameters": [
+          {
+            "description": "The evening's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file, to download",
+            "headers": {
+              "Content-Disposition": {
+                "description": "The file name",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_evening"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such evening (`unknown_evening`)"
+          }
+        },
+        "summary": "Download an evening's overview as JSON",
+        "tags": [
+          "evenings"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/evenings/{id}/finish": {
+      "post": {
+        "description": "Also with sections left, which the overview shows as missing; its last\nrace driven is then the final. Not while a run of it is under way.\n\nRole: race control.",
+        "operationId": "finishEvening",
+        "parameters": [
+          {
+            "description": "The evening's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Evening"
+                }
+              }
+            },
+            "description": "The evening finished"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_evening"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such evening (`unknown_evening`)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "evening_finished",
+                            "evening_run_under_way"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The evening is finished already (`evening_finished`), or a run of it is under way (`evening_run_under_way`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Finish the open evening",
+        "tags": [
+          "evenings"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/evenings/{id}/repeat": {
+      "post": {
+        "description": "A section done or skipped becomes the next to drive; the result of a\nsection done counts until the new one replaces it. Not while a run of\nthe evening is under way.\n\nRole: race control.",
+        "operationId": "repeatEveningSection",
+        "parameters": [
+          {
+            "description": "The evening's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EveningSectionChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Evening"
+                }
+              }
+            },
+            "description": "The evening as it stands now"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_evening",
+                            "unknown_section"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such evening (`unknown_evening`) or section (`unknown_section`)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "evening_finished",
+                            "evening_run_under_way",
+                            "not_allowed"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The evening is finished (`evening_finished`), a run of it is under way (`evening_run_under_way`), or the section is still to drive (`not_allowed`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Repeat a section of the open evening",
+        "tags": [
+          "evenings"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/evenings/{id}/skip": {
+      "post": {
+        "description": "A section still to drive, or the one being repeated, which then keeps\nits result; not the one whose run is under way.\n\nRole: race control.",
+        "operationId": "skipEveningSection",
+        "parameters": [
+          {
+            "description": "The evening's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EveningSectionChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Evening"
+                }
+              }
+            },
+            "description": "The evening as it stands now"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_evening",
+                            "unknown_section"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such evening (`unknown_evening`) or section (`unknown_section`)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "evening_finished",
+                            "evening_run_under_way",
+                            "not_allowed"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The evening is finished (`evening_finished`), the section's run is under way (`evening_run_under_way`), or it is done or skipped (`not_allowed`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Skip a section of the open evening",
+        "tags": [
+          "evenings"
+        ],
+        "x-stability": "experimental"
       }
     },
     "/api/login": {
@@ -34371,6 +36407,10 @@
     {
       "description": "Race series: rounds, points schemes, the tables worked out from the results assigned, and results imported from other installations",
       "name": "series"
+    },
+    {
+      "description": "Race evenings: templates of their sections, the evening under way and the overview of each evening worked out from its results",
+      "name": "evenings"
     },
     {
       "description": "The run under way",

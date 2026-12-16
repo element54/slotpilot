@@ -537,6 +537,41 @@ pub struct Snapshot {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub series_choice: Option<SeriesChoice>,
+    /// The race evening under way, if one is open: its plan and where it
+    /// stands, for race control and the race views between sections.
+    /// Left out without one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub evening: Option<EveningDto>,
+}
+
+/// The race evening under way.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = SnapshotEvening)]
+pub struct EveningDto {
+    pub id: i64,
+    pub name: String,
+    pub sections: Vec<EveningSectionDto>,
+    /// The section to drive next, counting from 0; `null` once every
+    /// section is done or skipped.
+    #[schema(required = true)]
+    pub current: Option<usize>,
+    /// The section whose run is under way, if any; none once its result
+    /// is saved.
+    #[schema(required = true)]
+    pub running: Option<usize>,
+}
+
+/// A section of the race evening under way.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = SnapshotEveningSection)]
+pub struct EveningSectionDto {
+    pub kind: slotpilot_store::SectionKind,
+    /// The race profile's id.
+    pub race_profile: String,
+    /// The race profile's name when the evening began.
+    pub profile_name: String,
+    pub status: slotpilot_store::SectionStatus,
 }
 
 /// Which series and round the results saved go to, as race control chose
@@ -2170,6 +2205,7 @@ mod tests {
                 series: None,
             }),
             series_choice: None,
+            evening: None,
         };
         let value = serde_json::to_value(ServerMessage::Snapshot(Box::new(snapshot))).unwrap();
         assert_message(&value);

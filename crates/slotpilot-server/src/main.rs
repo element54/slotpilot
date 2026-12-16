@@ -48,6 +48,8 @@ mod crews;
 mod devices;
 mod diag_api;
 mod display_address;
+mod evening;
+mod evening_api;
 mod firmware;
 mod journal;
 mod json_errors;
@@ -116,6 +118,7 @@ use crate::control::say;
 use crate::devices::DeviceGroup;
 use crate::diag_api::DiagState;
 use crate::display_address::DisplayAddressState;
+use crate::evening_api::EveningState;
 use crate::logs::Logs;
 use crate::preset_api::PresetState;
 use crate::profile_api::ProfileState;
@@ -503,6 +506,10 @@ async fn serve(
         }))
         .merge(statistics_api::router(StatisticsState::new(db.clone())))
         .merge(series_api::router(SeriesState {
+            auth: auth.clone(),
+            app: app.clone(),
+        }))
+        .merge(evening_api::router(EveningState {
             auth: auth.clone(),
             app: app.clone(),
         }))

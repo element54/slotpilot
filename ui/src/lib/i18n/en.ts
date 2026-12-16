@@ -1859,6 +1859,13 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.unknown_round': 'The series has no such round.',
   'api_error.unknown_scheme': 'This points scheme does not exist.',
   'api_error.series_closed': 'The series is closed. Open it again to change it.',
+  'api_error.unknown_evening': 'This race evening does not exist.',
+  'api_error.unknown_evening_template': 'This evening template does not exist.',
+  'api_error.unknown_section': 'This section does not exist.',
+  'api_error.evening_open': 'Another race evening is still open. Finish it first.',
+  'api_error.evening_finished': 'The race evening is finished.',
+  'api_error.evening_run_under_way': 'A run of the race evening is under way.',
+  'api_error.invalid_evening': 'A race evening has 1 to 40 sections, each with a race profile.',
   'api_error.not_countable': 'Practice, single heats and mini races count for no series.',
   'api_error.wrong_entrants':
     'The result does not fit the series: a driver series takes only races without teams, a team series only races of saved teams.',

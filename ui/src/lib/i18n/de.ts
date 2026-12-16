@@ -1879,6 +1879,13 @@ const de = {
   'api_error.unknown_round': 'Diesen Wertungslauf gibt es in der Serie nicht.',
   'api_error.unknown_scheme': 'Dieses Punkteschema gibt es nicht.',
   'api_error.series_closed': 'Die Serie ist abgeschlossen. Öffne sie wieder, um sie zu ändern.',
+  'api_error.unknown_evening': 'Diesen Rennabend gibt es nicht.',
+  'api_error.unknown_evening_template': 'Diese Abend-Vorlage gibt es nicht.',
+  'api_error.unknown_section': 'Diesen Abschnitt gibt es nicht.',
+  'api_error.evening_open': 'Ein anderer Rennabend ist noch offen. Schließe ihn zuerst ab.',
+  'api_error.evening_finished': 'Der Rennabend ist abgeschlossen.',
+  'api_error.evening_run_under_way': 'Ein Lauf des Rennabends ist im Gange.',
+  'api_error.invalid_evening': 'Ein Rennabend hat 1 bis 40 Abschnitte, jeder mit einem Rennprofil.',
   'api_error.not_countable': 'Training, einzelne Läufe und Mini-Rennen zählen für keine Serie.',
   'api_error.wrong_entrants':
     'Das Ergebnis passt nicht zur Serie: Eine Fahrerserie nimmt nur Rennen ohne Teams, eine Teamserie nur Rennen fester Teams.',

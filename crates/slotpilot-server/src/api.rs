@@ -377,6 +377,20 @@ error_codes! {
     /// A series drops at most 100 results, and a round's date is
     /// `YYYY-MM-DD`.
     InvalidSeries = BAD_REQUEST,
+    /// No race evening with that id.
+    UnknownEvening = NOT_FOUND,
+    /// No evening template with that id.
+    UnknownEveningTemplate = NOT_FOUND,
+    /// The evening has no section with that index.
+    UnknownSection = NOT_FOUND,
+    /// Another race evening is open: finish it first.
+    EveningOpen = CONFLICT,
+    /// The race evening is finished.
+    EveningFinished = CONFLICT,
+    /// A run of the race evening is under way.
+    EveningRunUnderWay = CONFLICT,
+    /// An evening has 1 to 40 sections, each with a race profile.
+    InvalidEvening = BAD_REQUEST,
     /// Not a valid `slotpilot.result` file.
     InvalidResultFile = BAD_REQUEST,
     /// Nothing runs: no live result.

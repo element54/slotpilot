@@ -3148,6 +3148,14 @@ impl Session {
         }
     }
 
+    /// The name of race profile `id`, if there is one.
+    pub fn race_profile_name(&self, id: &str) -> Option<String> {
+        self.races
+            .iter()
+            .find(|profile| profile.id == id)
+            .map(|profile| profile.name.clone())
+    }
+
     /// The series and round the results saved go to, if race control
     /// chose one.
     pub fn series_choice(&self) -> Option<SeriesChoice> {
@@ -4823,6 +4831,7 @@ impl Session {
             podium: self.podium(),
             heat_podium: self.heat_podium(heat),
             series_choice: self.series_choice,
+            evening: None,
         }
     }
 

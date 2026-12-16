@@ -88,6 +88,8 @@ pub struct App {
     /// The series table last worked out for the winner screen: of which
     /// run, at which results stamp.
     podium_series: Arc<Mutex<Option<KeptSeries>>>,
+    /// The race evening open, if any, and its section set up last.
+    pub(crate) evening: Arc<Mutex<crate::evening::EveningRuntime>>,
 }
 
 /// A series table for the winner screen: the run, the results stamp it
@@ -432,12 +434,14 @@ impl App {
             race_ended: Arc::default(),
             backup_notice: Arc::default(),
             podium_series: Arc::default(),
+            evening: Arc::default(),
         };
         app.read_track_logos(&mut app.session());
         app.load_speech_settings();
         app.restore_choices();
         app.refresh_lanes();
         app.find_interrupted_run();
+        app.load_evening();
         app
     }
 
@@ -743,6 +747,7 @@ impl App {
         };
         self.load_speech_settings();
         self.restore_choices();
+        self.load_evening();
         self.refresh_lanes();
         Ok(safety)
     }
@@ -822,7 +827,7 @@ impl App {
         Ok(())
     }
 
-    fn session(&self) -> MutexGuard<'_, Session> {
+    pub(crate) fn session(&self) -> MutexGuard<'_, Session> {
         // A panic while holding the lock leaves the session usable; keep going.
         self.session.lock_or_recover()
     }
@@ -878,6 +883,7 @@ impl App {
         if let Some(podium) = snapshot.podium.as_mut() {
             podium.series = self.podium_series();
         }
+        snapshot.evening = self.evening_dto();
         to_json(&ServerMessage::Snapshot(Box::new(snapshot)))
     }
 
@@ -982,6 +988,7 @@ impl App {
             devices,
             counting_down,
             waits,
+            run,
         ) = {
             let mut session = self.session();
             // A track chosen or changed in setup may name another controller.
@@ -997,6 +1004,7 @@ impl App {
                 session.devices().clone(),
                 session.counting_down(),
                 session.waits_in_setup(),
+                session.run_id(),
             )
         };
         if !waits {
@@ -1009,7 +1017,14 @@ impl App {
         self.store_journal(journal);
         let series_choice = choices.series;
         self.store_choices(choices);
-        if let Some(choice) = self.store_results(results, series_choice) {
+        let followed = self.follow_evening(run.as_deref(), snapshot.kind, &results);
+        let mut next_choice = self.store_results(results, series_choice, &followed.runs);
+        if followed.done
+            && let Some(choice) = self.assign_evening_series()
+        {
+            next_choice = Some(choice);
+        }
+        if let Some(choice) = next_choice {
             // The round chosen has its race: the next goes to the next.
             let choices = {
                 let mut session = self.session();
@@ -1022,6 +1037,16 @@ impl App {
         if let Some(podium) = snapshot.podium.as_mut() {
             podium.series = self.podium_series();
         }
+        if self.apply_evening_section() {
+            // The next section is set up: the snapshot shows it.
+            let choices = {
+                let session = self.session();
+                snapshot = session.snapshot();
+                session.setup_choices()
+            };
+            self.store_choices(choices);
+        }
+        snapshot.evening = self.evening_dto();
         self.look_up_track_record();
         self.publish_status();
         let _ = self
@@ -1332,6 +1357,7 @@ impl App {
         &self,
         changes: Vec<ResultChange>,
         mut series: Option<SeriesChoice>,
+        evening_runs: &[String],
     ) -> Option<Option<SeriesChoice>> {
         if changes.is_empty() {
             return None;
@@ -1345,7 +1371,11 @@ impl App {
                         self.race_ended.store(true, Ordering::SeqCst);
                     }
                     db.save_or_replace_result(run, result).map(|id| {
-                        if let Some(choice) = series {
+                        // A run of an evening goes to a series only as its
+                        // final race or the qualifying before it.
+                        if let Some(choice) = series
+                            && !evening_runs.contains(run)
+                        {
                             series = crate::series_api::assign_chosen(&db, choice, id, result);
                         }
                     })
