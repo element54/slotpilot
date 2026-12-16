@@ -537,11 +537,14 @@ impl Race {
             RaceState::Paused => {
                 self.advance(at);
                 self.close_pause(at);
-                for lane in &mut self.lanes {
+                let refuels: Vec<bool> = (0..self.lanes.len())
+                    .map(|lane| self.refuels(lane))
+                    .collect();
+                for (lane, refuels) in self.lanes.iter_mut().zip(refuels) {
                     if lane.at_penalty_point && !lane.finished() {
                         lane.stand_since = Some(at);
                     }
-                    let standing = lane.at_refuel_point && !lane.finished();
+                    let standing = lane.at_refuel_point && refuels;
                     if let Some(tank) = &mut lane.tank {
                         tank.resume(at);
                         // Also a car that got there during the pause.
@@ -551,7 +554,7 @@ impl Race {
                     }
                     if let Some(tires) = &mut lane.tires {
                         tires.resume(at);
-                        if standing && !lane.refuel_barred {
+                        if standing {
                             tires.arrive(at);
                         }
                     }
@@ -1099,7 +1102,15 @@ impl Race {
             .penalties
             .give(lane, penalty, state.timer.lap_count(), open);
         if penalty == Penalty::Disqualified {
-            self.lanes[lane].stand_since = None;
+            let state = &mut self.lanes[lane];
+            state.stand_since = None;
+            // A stop under way ends: a disqualified car gets no more fuel.
+            if let Some(tank) = &mut state.tank {
+                tank.leave(at);
+            }
+            if let Some(tires) = &mut state.tires {
+                tires.leave();
+            }
             self.end_if_everyone_is_done(at);
         }
         // Laps taken off may change who is last.
@@ -1444,6 +1455,7 @@ impl Race {
     pub fn enter_refuel_point(&mut self, lane: usize, at: Timestamp) {
         self.advance(at);
         let running = self.state() == RaceState::Running;
+        let refuels = self.refuels(lane);
         let Some(state) = self
             .lanes
             .get_mut(lane)
@@ -1452,7 +1464,7 @@ impl Race {
             return;
         };
         state.at_refuel_point = true;
-        if running && !state.finished() && !state.refuel_barred {
+        if running && refuels {
             if let Some(tank) = &mut state.tank {
                 tank.arrive(at);
             }
@@ -1504,6 +1516,18 @@ impl Race {
         if let Some(tires) = &mut state.tires {
             tires.leave();
         }
+    }
+
+    /// Whether the car on `lane` may still take fuel and change tires: it
+    /// has not finished, is not barred from refuelling, disqualified or
+    /// knocked out.
+    fn refuels(&self, lane: usize) -> bool {
+        self.lanes.get(lane).is_some_and(|state| {
+            !state.finished()
+                && !state.refuel_barred
+                && !self.penalties.disqualified(lane)
+                && self.knocked_out(lane).is_none()
+        })
     }
 
     /// Whether the car on `lane` gets no more fuel.
@@ -2914,6 +2938,44 @@ mod tests {
         assert!(race.at_refuel_point(0));
         // A restart lets it refuel again.
         assert!(!race.restart(START).refuel_barred(0));
+    }
+
+    #[test]
+    fn a_car_barred_from_refuelling_gets_no_fuel_after_a_pause_either() {
+        let mut race = fuel_race(1, EmptyTank::LapsDoNotCount);
+        race.record(0, t(4_000)); // 60 left, on the sensor
+        race.bar_refuel(0, t(4_500));
+        race.pause(t(5_000)).unwrap();
+        race.resume(t(6_000)).unwrap();
+        assert_eq!(race.fuel(0, t(12_000)).unwrap().level, 60.0);
+    }
+
+    #[test]
+    fn a_disqualified_car_gets_no_more_fuel() {
+        let mut race = fuel_race(2, EmptyTank::LapsDoNotCount);
+        race.record(0, t(4_000)); // 60 left, on the sensor
+        race.penalize(0, Penalty::Disqualified, t(4_500)).unwrap();
+        assert_eq!(race.fuel(0, t(5_500)).unwrap().level, 60.0);
+        race.pause(t(6_000)).unwrap();
+        race.resume(t(7_000)).unwrap();
+        assert_eq!(race.fuel(0, t(12_000)).unwrap().level, 60.0);
+    }
+
+    #[test]
+    fn a_car_knocked_out_gets_no_fuel_after_a_pause() {
+        let mut race = fuel_race(3, EmptyTank::LapsDoNotCount);
+        race.rules.knockout = Some(KnockoutRules::new(KnockoutInterval::Laps(2)));
+        for (lane, at) in [(0, 2_000), (1, 2_100), (2, 2_200)] {
+            race.record(lane, t(at)); // 60 left
+            race.leave(lane, t(at + 10));
+        }
+        race.record(0, t(4_000));
+        assert_eq!(race.knocked_out(2).map(|k| k.lane), Some(2));
+        // It stands on the sensor through a pause.
+        race.record(2, t(4_500));
+        race.pause(t(5_000)).unwrap();
+        race.resume(t(6_000)).unwrap();
+        assert_eq!(race.fuel(2, t(12_000)).unwrap().level, 60.0);
     }
 
     #[test]
