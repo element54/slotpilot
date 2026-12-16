@@ -153,7 +153,7 @@ Once a race, a mini race, a qualifying or a race in heats is over, every race vi
 - the new table of the race series, when the result went to a series (up to 5 rows, the display's own drivers kept);
 - in a race evening, what comes next.
 
-<!-- screenshot: the winner screen of a race with three drivers on the podium and a new track record -->
+![The winner screen of a race with three drivers: the winner on the highest step of the podium between second and third, below it the fastest lap and the new track record.](../images/race-control/race-views-winner.png)
 
 Confetti falls for 15 seconds (not on devices set to reduce motion) and a fanfare plays, or the winner's own melody. The drivers of the display's own lanes are tinted. Practice has no winner screen.
 
