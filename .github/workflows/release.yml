@@ -1,7 +1,9 @@
 # Builds and tries the archives, packages and installers (packages.yml) when
 # a version tag (v1.2.3) is pushed, and publishes them as a GitHub release.
 # The checks of ci.yml (tests, lints, the API description in step with the
-# code) run alongside; nothing is published unless both pass.
+# code) run alongside; nothing is published unless both pass. Once the
+# release is out, pages.yml publishes its handbook and API reference on
+# GitHub Pages.
 
 name: Release
 
@@ -69,3 +71,14 @@ jobs:
             --title "SlotPilot ${GITHUB_REF_NAME#v}" \
             --generate-notes \
             $prerelease
+
+  # The handbook and the API reference of this version on GitHub Pages
+  # (/v<major>.<minor>/, and /latest/ unless it is a pre-release), once the
+  # release is out.
+  pages:
+    name: Online docs
+    needs: release
+    uses: ./.github/workflows/pages.yml
+    # Its publishing job pushes to gh-pages.
+    permissions:
+      contents: write

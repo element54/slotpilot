@@ -115,11 +115,11 @@ The scripts in `packaging/` make the packages from it; they need the handbook bu
 
 ## Documentation
 
-- **Handbook**: online at https://element54.github.io/slotpilot/, and at `/docs` in the running service (http://localhost:8080/docs/). Its source is in [`docs/user/`](docs/user/src/SUMMARY.md), e.g.:
+- **Handbook**: online at https://element54.github.io/slotpilot/ (each release's, and the development version's under `dev/`), and at `/docs` in the running service (http://localhost:8080/docs/). Its source is in [`docs/user/`](docs/user/src/SUMMARY.md), e.g.:
   - [Installation per system](docs/user/src/operations/installation.md): [Linux](docs/user/src/operations/installation/linux.md), [Windows](docs/user/src/operations/installation/windows.md), [macOS](docs/user/src/operations/installation/macos.md), [Raspberry Pi](docs/user/src/operations/installation/raspberry-pi.md), where the data is and uninstalling
   - [Service and tray](docs/user/src/operations/service-and-tray.md), [the address for displays](docs/user/src/operations/network.md), [logs](docs/user/src/operations/logs.md) and [automatic backups](docs/user/src/operations/backup-and-restore.md#automatic-backups)
   - [Hardware](docs/user/src/operations/hardware.md) with [access to the controller on Linux](docs/user/src/operations/hardware.md#access-to-the-controller-on-linux) (the udev rule for the Legacy USB-Box), [the Raspberry Pi's own GPIO pins](docs/user/src/operations/hardware/raspberry-pi-gpio.md) and [OSRP devices over Bluetooth LE](docs/user/src/operations/hardware/osrp.md#osrp-devices-over-bluetooth-le)
-- **API for other programs**: [`docs/API.md`](docs/API.md), also in the handbook; every running service serves the OpenAPI specification at `/api/openapi.json` and Swagger UI at `/api/docs`.
+- **API for other programs**: [`docs/API.md`](docs/API.md), also in the handbook; every running service serves the OpenAPI specification at `/api/openapi.json` and Swagger UI at `/api/docs`, and the online handbook has Swagger UI for its version beside it (`api/`).
 - **OSRP**, the Open Slot Racing Protocol: the specification and its test vectors are the submodule [`osrp/`](osrp), from [element54/osrp](https://github.com/element54/osrp).
 - **Firmware** for OSRP devices, OSC (Open Slot Central): [element54/firmware-osc](https://github.com/element54/firmware-osc).
 

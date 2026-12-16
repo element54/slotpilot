@@ -2,7 +2,10 @@
 # docs/user/book/ (git-ignored). The book is served offline by the service, so
 # it must not load anything from elsewhere: fonts and search are local,
 # MathJax and the Rust playground are off. Other targets set their own base
-# address with MDBOOK_OUTPUT__HTML__SITE_URL.
+# address with MDBOOK_OUTPUT__HTML__SITE_URL. The online handbook on GitHub
+# Pages (packaging/pages.sh) also adds the files in online/ by setting
+# additional-css and additional-js the same way, so keep both unset here or
+# add them there too.
 
 [book]
 title = "SlotPilot Handbook"

@@ -5,7 +5,7 @@ SlotPilot is an open-source race management system for slot-car tracks, running 
 ## Where things are
 
 - [README](README.md): what SlotPilot does, getting started and building it
-- [Handbook](docs/user/src/SUMMARY.md) (`docs/user/`, online at https://element54.github.io/slotpilot/): installing, running and using SlotPilot
+- [Handbook](docs/user/src/SUMMARY.md) (`docs/user/`, online at https://element54.github.io/slotpilot/ for each release and for `main` under `dev/`): installing, running and using SlotPilot
 - [Developer documentation](docs/development/README.md) (`docs/development/`): how the code works, area by area
 - [API for other programs](docs/API.md) (`docs/API.md`)
 - [OSRP](https://github.com/element54/osrp), the Open Slot Racing Protocol: specification and test vectors, included here as the submodule `osrp/`

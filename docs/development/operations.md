@@ -1,10 +1,10 @@
 # Operations
 
-How the service is run and looked after: backup and restore, automatic backups, the service page and shutdown, the desktop tray and the packages.
+How the service is run and looked after: backup and restore, automatic backups, the service page and shutdown, the desktop tray, the packages and the online docs.
 
 ## Overview
 
-Administrators back up the whole data folder into one ZIP file and restore it, by hand or from the backups the service makes on its own; the store's `backup.rs` and `auto_backup.rs` do the work, the server's `backup_api.rs` serves it and `BackupPage.svelte` shows it. The service page (`ui/src/ServicePage.svelte`, served by `service_api.rs`) shows how the service runs and restarts or stops it through one graceful shutdown path in `shutdown.rs`. The desktop tray (`slotpilot-tray`) starts the service as its child and talks to it over its pipes in the line protocol of `slotpilot-control`. The packages are built by the bash scripts in `packaging/`, the same way locally and in CI.
+Administrators back up the whole data folder into one ZIP file and restore it, by hand or from the backups the service makes on its own; the store's `backup.rs` and `auto_backup.rs` do the work, the server's `backup_api.rs` serves it and `BackupPage.svelte` shows it. The service page (`ui/src/ServicePage.svelte`, served by `service_api.rs`) shows how the service runs and restarts or stops it through one graceful shutdown path in `shutdown.rs`. The desktop tray (`slotpilot-tray`) starts the service as its child and talks to it over its pipes in the line protocol of `slotpilot-control`. The packages are built by the bash scripts in `packaging/`, the same way locally and in CI, and so are the online docs on GitHub Pages.
 
 ## Backup and restore
 
@@ -320,3 +320,44 @@ The tests are in `packaging/test/`; read their heads before running them:
 - `smoke.sh`, which several of them call, checks the built-in UI and handbook.
 
 With Wine, always set `WINEDLLOVERRIDES=winemenubuilder.exe=d`, else it writes menu entries into the real home folder.
+
+## Online docs
+
+The handbook and the API reference are also online on GitHub Pages, https://element54.github.io/slotpilot/, served from the branch `gh-pages`. Each version has a folder of its own:
+
+| Folder | What | Updated |
+| --- | --- | --- |
+| `dev/` | the development version, of `main` | on every push to `main` |
+| `v<major>.<minor>/` | a release, e.g. `v0.2/` | by each release of that minor version |
+| `latest/` | the newest release | by each release that is not older than the one there and not a pre-release |
+
+The root (`index.html`) leads to `latest/`, or to `dev/` while there is no release.
+
+### What a folder holds
+
+- The handbook, built with mdBook with the folder as its `site-url` (`/slotpilot/dev/`, …), so `404.html` works at any depth.
+- The files in `docs/user/online/`, added only to these builds by setting `additional-css` and `additional-js` through mdBook's environment variables, never in `book.toml`, so the handbook in the service has none of them:
+  - `online.css` in every folder: shows what is marked `online-only` (hidden elsewhere), such as the link from the API page to `api/`, which does not exist in the service (the link is still in the service's HTML, hidden, so a link check of that build has to leave out `api/index.html`);
+  - `dev-notice.js` in `dev/` only: a notice at the top of every page that this is the development version, with a link to the same page in `latest/` once there is a release.
+- `api/`: Swagger UI with that commit's `schemas/openapi.json`, set up as the service's `/api/docs` (`swagger-initializer.js` in `docs/user/online/`). Its files come from the same crate the service embeds them from (`utoipa-swagger-ui-vendored`, downloaded by `fetch.sh` with the checksum in `Cargo.lock`), with its licence, its notice and the notices in `crates/slotpilot-server/third-party/swagger-ui/`, which must be of the same version.
+- `version.txt` (releases only): the version, which decides whether a release may replace `latest/`.
+
+### The script
+
+`packaging/pages.sh` does all of it, the same locally and in CI:
+
+- `build <dev|vX.Y.Z> <out-dir>` builds the folders to publish: `dev/`, or `vX.Y/` and (unless a pre-release) `latest/`.
+- `install <out-dir> <site-dir>` puts them into a copy of the files of `gh-pages`, each replacing the one there, and writes the root's `index.html`, `404.html` (that of the folder the root leads to) and `.nojekyll`.
+- `publish <out-dir> <message>` does the same on the `gh-pages` of the remote and pushes the result as the branch's only commit, so the branch does not grow with every push to `main`. It pushes only over the commit it started from (`--force-with-lease`) and tries again when another run published meanwhile, so no folder is lost.
+
+`PAGES_BASE` sets the path the site is served at (default `/slotpilot/`). To look at it locally, build and install into a folder named like that and serve its parent:
+
+```sh
+packaging/pages.sh build dev /tmp/pages/out
+packaging/pages.sh install /tmp/pages/out /tmp/pages/site/slotpilot
+python3 -m http.server -d /tmp/pages/site   # http://localhost:8000/slotpilot/
+```
+
+### The workflow
+
+`.github/workflows/pages.yml` runs on every push to `main` and is called by `release.yml` after the release is published, so the docs of a version go out only with it. A build job builds the folders and checks their links and anchors with lychee (offline); a publish job, the only one allowed to push, publishes them. A newer push to `main` cancels the run of an older one; a release's run is never cancelled.
