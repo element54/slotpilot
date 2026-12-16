@@ -98,8 +98,10 @@ pub struct EveningSection {
     pub race_profile: String,
     /// The race profile's name when the evening began.
     #[serde(default)]
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub profile_name: String,
     #[serde(default)]
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub status: SectionStatus,
     /// The run whose result counts for the section, once done; after a
     /// repeat, the newest.

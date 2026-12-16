@@ -4916,6 +4916,8 @@
         "required": [
           "kind",
           "race_profile",
+          "profile_name",
+          "status",
           "run"
         ],
         "type": "object"

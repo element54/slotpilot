@@ -5393,7 +5393,7 @@ export interface components {
     EveningSection: {
       kind: components['schemas']['SectionKind'];
       /** @description The race profile's name when the evening began. */
-      profile_name?: string;
+      profile_name: string;
       /** @description The race profile's id. */
       race_profile: string;
       /**
@@ -5401,7 +5401,7 @@ export interface components {
        *     repeat, the newest.
        */
       run: string | null;
-      status?: components['schemas']['EveningSectionStatus'];
+      status: components['schemas']['EveningSectionStatus'];
     };
     /** @description Which section of an evening. */
     EveningSectionChoice: {
