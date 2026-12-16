@@ -175,24 +175,19 @@ impl ProfileDir {
         &self.root
     }
 
-    /// Creates `tracks/` and `races/` with the default profiles, each only
-    /// if it does not exist yet. Existing folders are never touched.
+    /// Gives `tracks/` and `races/` the default profiles, each only if it
+    /// holds no profile file (`.json`) yet, e.g. on the first start or
+    /// after a crash while they were written. A folder with a profile file,
+    /// even one that cannot be read, is never touched.
     pub fn create_defaults(&self) -> io::Result<()> {
-        let tracks = self.root.join(TRACKS);
-        if !tracks.exists() {
-            let files = default_tracks()
-                .into_iter()
-                .map(|p| (p.id.clone(), p.to_json()));
-            write_folder(&tracks, files)?;
-        }
-        let races = self.root.join(RACES);
-        if !races.exists() {
-            let files = default_races()
-                .into_iter()
-                .map(|p| (p.id.clone(), p.to_json()));
-            write_folder(&races, files)?;
-        }
-        Ok(())
+        let tracks = default_tracks()
+            .into_iter()
+            .map(|p| (p.id.clone(), p.to_json()));
+        write_defaults(&self.root, TRACKS, tracks)?;
+        let races = default_races()
+            .into_iter()
+            .map(|p| (p.id.clone(), p.to_json()));
+        write_defaults(&self.root, RACES, races)
     }
 
     /// Reads every `.json` file in `tracks/` and `races/`. A missing folder
@@ -383,7 +378,13 @@ fn read_folder<T>(
         let Some(id) = path.file_stem().and_then(|stem| stem.to_str()) else {
             continue;
         };
-        if !is_json || !path.is_file() {
+        if !is_json || !path.is_file() || id.starts_with('.') {
+            continue;
+        }
+        // A file put there by hand under a name no profile may have:
+        // its id would be refused everywhere else.
+        if !is_safe_id(id) {
+            problems.push(Problem::new(&path, "the file name is no usable id"));
             continue;
         }
         match fs::read_to_string(&path).map_err(|e| e.to_string()) {
@@ -397,13 +398,45 @@ fn read_folder<T>(
     profiles
 }
 
-/// Creates `folder` and writes each `(id, json)` as `id.json`.
-fn write_folder(folder: &Path, files: impl Iterator<Item = (String, String)>) -> io::Result<()> {
-    fs::create_dir_all(folder)?;
-    for (id, json) in files {
-        fs::write(folder.join(format!("{id}.json")), json)?;
+/// Writes each `(id, json)` as `id.json` into the folder `name` of `root`
+/// if it holds no profile file. A missing folder is written in full under
+/// a hidden name and then renamed, so a crash leaves it missing, never
+/// half made; one there already gets each file whole.
+fn write_defaults(
+    root: &Path,
+    name: &str,
+    files: impl Iterator<Item = (String, String)>,
+) -> io::Result<()> {
+    let folder = root.join(name);
+    match fs::read_dir(&folder) {
+        Ok(entries) => {
+            let has_profile = entries.flatten().any(|entry| {
+                Path::new(&entry.file_name())
+                    .extension()
+                    .is_some_and(|ext| ext == "json")
+            });
+            if !has_profile {
+                for (id, json) in files {
+                    write_atomic(&folder.join(format!("{id}.json")), json.as_bytes())?;
+                }
+            }
+            Ok(())
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            fs::create_dir_all(root)?;
+            let new = tempfile::Builder::new()
+                .prefix(&format!(".{name}-"))
+                .tempdir_in(root)?;
+            for (id, json) in files {
+                fs::write(new.path().join(format!("{id}.json")), json)?;
+            }
+            fs::rename(new.path(), &folder)?;
+            // Renamed: nothing left for the temporary folder to remove.
+            let _ = new.keep();
+            Ok(())
+        }
+        Err(error) => Err(error),
     }
-    Ok(())
 }
 
 impl Problem {
@@ -585,6 +618,50 @@ mod tests {
         assert_eq!(profiles.tracks, default_tracks());
         let names: Vec<_> = profiles.races.iter().map(|r| r.name.as_str()).collect();
         assert_eq!(names, ["10 laps", "5 minutes", "50 laps"]);
+    }
+
+    #[test]
+    fn defaults_come_into_a_folder_without_profiles_and_never_beside_one() {
+        let root = tempfile::tempdir().unwrap();
+        // Left empty by a crash while the defaults were written.
+        fs::create_dir_all(root.path().join(TRACKS)).unwrap();
+        fs::write(root.path().join("tracks/standard.logo.png"), b"logo").unwrap();
+        // A folder with a profile, even one that cannot be read, stays.
+        fs::create_dir_all(root.path().join(RACES)).unwrap();
+        fs::write(root.path().join("races/mine.json"), b"broken").unwrap();
+        let dir = ProfileDir::new(root.path());
+        dir.create_defaults().unwrap();
+        assert_eq!(dir.load().tracks, default_tracks());
+        assert_eq!(files(root.path(), RACES), ["mine.json"]);
+        let hidden: Vec<_> = fs::read_dir(root.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name.starts_with('.'))
+            .collect();
+        assert!(hidden.is_empty(), "{hidden:?}");
+        assert!(
+            files(root.path(), TRACKS)
+                .iter()
+                .all(|name| !name.starts_with('.'))
+        );
+    }
+
+    #[test]
+    fn files_whose_names_are_no_safe_id_are_not_loaded() {
+        let (root, dir) = dir_with_defaults();
+        let json = default_tracks()[0].to_json();
+        for name in [".standard.json", "con.json", "trailing .json"] {
+            fs::write(root.path().join(TRACKS).join(name), &json).unwrap();
+        }
+        let profiles = dir.load();
+        let ids: Vec<_> = profiles
+            .tracks
+            .iter()
+            .map(|track| track.id.as_str())
+            .collect();
+        assert_eq!(ids, ["standard"]);
+        // Hidden files are passed over in silence, the others reported.
+        assert_eq!(profiles.problems.len(), 2, "{:?}", profiles.problems);
     }
 
     #[test]
@@ -855,13 +932,16 @@ mod tests {
     }
 
     #[test]
-    fn existing_folders_are_left_alone() {
+    fn folders_with_profiles_are_left_alone() {
         let root = tempfile::tempdir().unwrap();
         fs::create_dir_all(root.path().join("races")).unwrap();
+        let mut race = default_races().remove(0);
+        race.id = "mine".to_owned();
+        fs::write(root.path().join("races/mine.json"), race.to_json()).unwrap();
         let dir = ProfileDir::new(root.path());
         dir.create_defaults().unwrap();
         let profiles = dir.load();
-        assert!(profiles.races.is_empty());
+        assert_eq!(profiles.races, [race]);
         assert_eq!(profiles.tracks.len(), 1);
     }
 }
