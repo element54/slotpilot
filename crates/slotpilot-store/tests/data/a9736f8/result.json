@@ -1,0 +1,180 @@
+{
+  "format": "slotpilot.result",
+  "version": 1,
+  "kind": "race",
+  "heat": null,
+  "started_at": "2026-12-06T14:00:00Z",
+  "ended_at": "2026-12-06T14:05:00Z",
+  "track": {
+    "id": "home",
+    "name": "Home"
+  },
+  "race_profile": {
+    "id": "laps-10",
+    "name": "10 laps"
+  },
+  "length": {
+    "kind": "laps",
+    "laps": 2
+  },
+  "entries": [
+    {
+      "position": 1,
+      "lane": 2,
+      "driver": {
+        "id": 7,
+        "name": "Anna, \"the fast\"",
+        "short_name": "ANN"
+      },
+      "car": {
+        "id": 3,
+        "name": "GT3"
+      },
+      "laps": 3,
+      "time_s": 13.1,
+      "best_lap_s": 4.0,
+      "penalty_s": 5.0,
+      "finished": true,
+      "heats": null,
+      "lap_times_s": [
+        4.1,
+        4.0
+      ],
+      "timed_laps": [
+        {
+          "time_s": 4.1,
+          "end_s": 4.1
+        },
+        {
+          "time_s": 4.0,
+          "end_s": 8.1
+        }
+      ]
+    },
+    {
+      "position": 2,
+      "lane": 1,
+      "driver": null,
+      "car": null,
+      "laps": 1,
+      "time_s": 9.5,
+      "best_lap_s": 4.5,
+      "penalty_s": 5.0,
+      "finished": false,
+      "heats": null,
+      "lap_times_s": [
+        4.5
+      ]
+    }
+  ],
+  "events": [
+    {
+      "kind": "chaos",
+      "at_s": 3.2,
+      "lap": 1,
+      "lane": 1,
+      "time_s": null,
+      "duration_s": 12.5,
+      "position": null
+    },
+    {
+      "kind": "countdown",
+      "at_s": -6.25,
+      "lap": 0,
+      "lane": null,
+      "time_s": null,
+      "duration_s": null,
+      "position": null,
+      "by": {
+        "name": "Overlay",
+        "token": true
+      }
+    },
+    {
+      "kind": "personal_best",
+      "at_s": 8.1,
+      "lap": 2,
+      "lane": 2,
+      "time_s": 4.0,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 8.1,
+      "lap": 2,
+      "lane": 2,
+      "time_s": 4.0,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap"
+    },
+    {
+      "kind": "pass",
+      "at_s": 8.9,
+      "lap": 1,
+      "lane": 1,
+      "time_s": null,
+      "duration_s": null,
+      "position": null,
+      "pass": "too_soon"
+    },
+    {
+      "kind": "penalty",
+      "at_s": 8.9,
+      "lap": 2,
+      "lane": 2,
+      "time_s": null,
+      "duration_s": null,
+      "position": null,
+      "penalty": 0
+    },
+    {
+      "kind": "correction",
+      "at_s": 8.9,
+      "lap": 3,
+      "lane": 2,
+      "time_s": null,
+      "duration_s": null,
+      "position": null,
+      "correction": 0
+    }
+  ],
+  "penalties": [
+    {
+      "id": 0,
+      "lane": 2,
+      "driver": {
+        "id": 7,
+        "name": "Anna, \"the fast\"",
+        "short_name": "ANN"
+      },
+      "penalty": {
+        "kind": "time",
+        "time_ms": 5000
+      },
+      "status": "active",
+      "lap": 2,
+      "at_s": null,
+      "name": "Cutting",
+      "source": "race_control"
+    }
+  ],
+  "corrections": [
+    {
+      "id": 0,
+      "lane": 2,
+      "driver": {
+        "id": 7,
+        "name": "Anna, \"the fast\"",
+        "short_name": "ANN"
+      },
+      "correction": {
+        "kind": "adjust_laps",
+        "laps": 1
+      },
+      "revoked": false,
+      "at_s": null
+    }
+  ]
+}

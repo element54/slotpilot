@@ -1,0 +1,26 @@
+{
+  "format": "slotpilot.track",
+  "version": 2,
+  "name": "2 lanes",
+  "grid": "past_line",
+  "devices": [
+    {
+      "id": "simulator",
+      "name": "Simulator",
+      "main": true,
+      "connection": {
+        "kind": "simulator"
+      }
+    }
+  ],
+  "lanes": [
+    {
+      "color": "#3b82f6",
+      "min_lap_s": 1.5
+    },
+    {
+      "color": "#ef4444",
+      "min_lap_s": 1.5
+    }
+  ]
+}

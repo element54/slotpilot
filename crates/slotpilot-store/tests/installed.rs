@@ -1,0 +1,151 @@
+//! Reads files as the installed version (commit `a9736f8`) wrote them, so
+//! an update keeps them. `tests/data/a9736f8/` holds what that version's
+//! own code wrote: the default profiles and the full example track profile
+//! as its profile writer saves them, a result (its test sample with a
+//! penalty and a correction) as exported, and a database with users,
+//! drivers, a car, a team, a lane, a preset, results and the command log.
+//! That version had no race evenings, series or sign-ups; their tables
+//! come with the migrations.
+
+use std::fs;
+use std::path::Path;
+
+use serde_json::Value;
+use slotpilot_store::{CommandAction, Database, ProfileDir, RaceResult, Role};
+
+const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/a9736f8");
+const RESULT_SCHEMA: &str = include_str!("../../../schemas/slotpilot.result.v1.schema.json");
+const TRACK_SCHEMA: &str = include_str!("../../../schemas/slotpilot.track.v2.schema.json");
+const RACE_SCHEMA: &str = include_str!("../../../schemas/slotpilot.race.v1.schema.json");
+
+fn validator(schema: &str) -> jsonschema::Validator {
+    let schema: Value = serde_json::from_str(schema).expect("the schema is JSON");
+    jsonschema::draft202012::new(&schema).expect("the schema is a valid JSON Schema")
+}
+
+fn copy_folder(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
+    }
+}
+
+#[test]
+fn profiles_of_the_installed_version_load_and_stay_as_they_are() {
+    let root = tempfile::tempdir().unwrap();
+    for folder in ["tracks", "races"] {
+        copy_folder(&Path::new(DATA).join(folder), &root.path().join(folder));
+    }
+    let dir = ProfileDir::new(root.path());
+    dir.create_defaults().unwrap();
+    let profiles = dir.load();
+    assert!(profiles.problems.is_empty(), "{:?}", profiles.problems);
+    let mut tracks: Vec<_> = profiles
+        .tracks
+        .iter()
+        .map(|track| track.id.as_str())
+        .collect();
+    tracks.sort_unstable();
+    assert_eq!(tracks, ["club", "standard"]);
+    let mut races: Vec<_> = profiles.races.iter().map(|race| race.id.as_str()).collect();
+    races.sort_unstable();
+    assert_eq!(races, ["laps-10", "laps-50", "time-5min"]);
+    let (tracks, races) = (validator(TRACK_SCHEMA), validator(RACE_SCHEMA));
+    for (folder, schema) in [("tracks", &tracks), ("races", &races)] {
+        for entry in fs::read_dir(Path::new(DATA).join(folder)).unwrap() {
+            let file: Value =
+                serde_json::from_slice(&fs::read(entry.unwrap().path()).unwrap()).unwrap();
+            assert!(schema.is_valid(&file), "{file}");
+        }
+    }
+    // Written again by today's code, they read the same.
+    for track in &profiles.tracks {
+        dir.update_track(track).unwrap();
+    }
+    for race in &profiles.races {
+        dir.update_race(race).unwrap();
+    }
+    let again = dir.load();
+    assert_eq!(again.tracks, profiles.tracks);
+    assert_eq!(again.races, profiles.races);
+}
+
+#[test]
+fn a_result_exported_by_the_installed_version_reads() {
+    let json = fs::read_to_string(Path::new(DATA).join("result.json")).unwrap();
+    let file: Value = serde_json::from_str(&json).unwrap();
+    assert!(validator(RESULT_SCHEMA).is_valid(&file));
+    let result: RaceResult = serde_json::from_str(&json).unwrap();
+    assert_eq!(result.entries.len(), 2);
+    assert_eq!(result.penalties.len(), 1);
+    assert_eq!(result.corrections.len(), 1);
+    let written: Value = serde_json::from_str(&result.to_json()).unwrap();
+    assert_eq!(
+        serde_json::from_value::<RaceResult>(written).unwrap(),
+        result
+    );
+}
+
+#[test]
+fn the_database_of_the_installed_version_migrates_and_reads() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("slotpilot.db");
+    fs::copy(Path::new(DATA).join("slotpilot.db"), &path).unwrap();
+    let db = Database::open(&path).unwrap();
+
+    let anna = db.user_by_name("anna").unwrap().unwrap();
+    assert_eq!((anna.name.as_str(), anna.role), ("Anna", Role::Admin));
+    assert_eq!(db.users().unwrap().len(), 2);
+
+    let drivers = db.drivers().unwrap();
+    let names: Vec<_> = drivers.iter().map(|driver| driver.name.full()).collect();
+    assert_eq!(names, ["Anna Lena Schmidt", "Bert"]);
+    assert_eq!(drivers[0].name.last.as_deref(), Some("Schmidt"));
+    assert_eq!(drivers[0].spoken_name.as_deref(), Some("Anna Schmitt"));
+    assert_eq!(drivers[1].name.last, None);
+    let cars = db.cars().unwrap();
+    assert_eq!(cars.len(), 1);
+    assert_eq!(cars[0].scale, Some(32));
+    let teams = db.teams().unwrap();
+    assert_eq!(teams[0].members, [drivers[0].id, drivers[1].id]);
+    let lanes = db.lane_assignments().unwrap();
+    assert_eq!(lanes[0].team, Some(teams[0].id));
+    assert_eq!(lanes[0].co_drivers, [drivers[1].id]);
+    assert_eq!(db.presets().unwrap()[0].name, "TV");
+
+    let results = db.results().unwrap();
+    assert_eq!(results.len(), 2);
+    let exported = fs::read_to_string(Path::new(DATA).join("result.json")).unwrap();
+    let exported: RaceResult = serde_json::from_str(&exported).unwrap();
+    let saved = results.iter().find(|saved| saved.run == "run-1").unwrap();
+    assert_eq!(saved.result, exported);
+
+    let log = db.command_log(None, 10).unwrap();
+    let actions: Vec<_> = log
+        .entries
+        .iter()
+        .map(|entry| entry.command.action)
+        .collect();
+    assert_eq!(
+        actions,
+        [
+            CommandAction::Correct,
+            CommandAction::GivePenalty,
+            CommandAction::End,
+            CommandAction::Chaos,
+            CommandAction::Start,
+        ]
+    );
+    assert_eq!(log.entries[1].command.run.result, Some(saved.id.0));
+    assert_eq!(db.command_log_days().unwrap(), Some(30));
+
+    // What came later starts empty.
+    assert_eq!(db.open_evening().unwrap(), None);
+    assert!(db.series_list().unwrap().is_empty());
+    assert_eq!(db.pending_signups().unwrap(), 0);
+    drop(db);
+    // And opens again as it is now.
+    let db = Database::open(&path).unwrap();
+    assert_eq!(db.drivers().unwrap().len(), 2);
+}

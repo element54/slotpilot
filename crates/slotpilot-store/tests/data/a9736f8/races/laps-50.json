@@ -1,0 +1,41 @@
+{
+  "format": "slotpilot.race",
+  "version": 1,
+  "name": "50 laps",
+  "mode": {
+    "kind": "laps",
+    "laps": 50
+  },
+  "finish": "each_driver",
+  "pause": {
+    "running_lap": "continue",
+    "race_clock": "runs"
+  },
+  "practice": {
+    "ranking": "best_lap"
+  },
+  "qualifying": {
+    "length": {
+      "kind": "time",
+      "duration_s": 120.0
+    },
+    "format": "simultaneous"
+  },
+  "fuel": {
+    "consumption_per_lap": 2.5,
+    "low_level": 20.0,
+    "reminders": [
+      20,
+      10,
+      5
+    ],
+    "refuel": {
+      "mode": "rate",
+      "per_second": 15.0
+    },
+    "delay_s": 2.0,
+    "empty_tank": {
+      "mode": "laps_do_not_count"
+    }
+  }
+}

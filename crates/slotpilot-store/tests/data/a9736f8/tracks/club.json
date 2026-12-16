@@ -1,0 +1,248 @@
+{
+  "format": "slotpilot.track",
+  "version": 2,
+  "name": "Club track",
+  "grid": "past_line",
+  "devices": [
+    {
+      "id": "due",
+      "name": "Arduino Due",
+      "main": true,
+      "connection": {
+        "kind": "legacy_arduino_due",
+        "port": "/dev/ttyACM0"
+      },
+      "start_lights": [
+        {
+          "kind": "outputs",
+          "red": [
+            {
+              "output": 1,
+              "on": "high"
+            },
+            {
+              "output": 2,
+              "on": "high"
+            },
+            {
+              "output": 3,
+              "on": "high"
+            },
+            {
+              "output": 4,
+              "on": "high"
+            },
+            {
+              "output": 5,
+              "on": "high"
+            }
+          ],
+          "green": {
+            "output": 6,
+            "on": "high"
+          },
+          "yellow": {
+            "output": 7,
+            "on": "high"
+          },
+          "yellow_blinks": false
+        }
+      ]
+    },
+    {
+      "id": "relays",
+      "name": "Relay board",
+      "connection": {
+        "kind": "osrp_tcp",
+        "host": "192.168.1.20"
+      }
+    },
+    {
+      "id": "led-bar",
+      "name": "LED bar",
+      "on_failure": "warn",
+      "connection": {
+        "kind": "adalight",
+        "port": "/dev/ttyUSB0",
+        "baud": 921600,
+        "switch_wled": true
+      },
+      "start_lights": [
+        {
+          "kind": "leds",
+          "shape": {
+            "kind": "matrix",
+            "rows": 2,
+            "columns": 5,
+            "start": "bottom_left",
+            "zigzag": true
+          },
+          "red": [
+            [
+              1,
+              6
+            ],
+            [
+              2,
+              7
+            ],
+            [
+              3,
+              8
+            ],
+            [
+              4,
+              9
+            ],
+            [
+              5,
+              10
+            ]
+          ],
+          "green": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ],
+          "yellow": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ],
+          "brightness": 40
+        }
+      ]
+    }
+  ],
+  "lanes": [
+    {
+      "name": "Red",
+      "color": "#ef4444",
+      "min_lap_s": 1.5,
+      "length_cm": 1250,
+      "sensor": {
+        "device": "due",
+        "input": 1,
+        "active": "low"
+      },
+      "power": {
+        "device": "relays",
+        "output": 1,
+        "on": "high"
+      },
+      "chaos_button": {
+        "device": "due",
+        "input": 9,
+        "active": "low"
+      },
+      "refuel": {
+        "kind": "zone",
+        "entry": {
+          "device": "due",
+          "input": 3,
+          "active": "low"
+        },
+        "exit": {
+          "device": "due",
+          "input": 4,
+          "active": "low"
+        }
+      },
+      "timing_points": [
+        {
+          "sensor": {
+            "device": "due",
+            "input": 5,
+            "active": "low"
+          }
+        },
+        {
+          "sensor": {
+            "device": "due",
+            "input": 6,
+            "active": "low"
+          }
+        }
+      ],
+      "speed_trap": {
+        "kind": "sector",
+        "sector": 2,
+        "length_cm": 300
+      }
+    },
+    {
+      "name": "Blue",
+      "color": "#3b82f6",
+      "min_lap_s": 1.5,
+      "length_cm": 1310,
+      "sensor": {
+        "device": "due",
+        "input": 2,
+        "active": "low"
+      },
+      "power": {
+        "device": "relays",
+        "output": 2,
+        "on": "high"
+      },
+      "chaos_button": {
+        "device": "due",
+        "input": 10,
+        "active": "low",
+        "kind": "switch"
+      },
+      "refuel": {
+        "kind": "sensor",
+        "sensor": {
+          "device": "due",
+          "input": 11,
+          "active": "low"
+        }
+      },
+      "timing_points": [
+        {
+          "sensor": {
+            "device": "due",
+            "input": 7,
+            "active": "low"
+          }
+        }
+      ],
+      "speed_trap": {
+        "kind": "sensors",
+        "entry": {
+          "device": "due",
+          "input": 12,
+          "active": "low"
+        },
+        "exit": {
+          "device": "due",
+          "input": 13,
+          "active": "low"
+        },
+        "distance_cm": 50
+      }
+    }
+  ],
+  "chaos_buttons": [
+    {
+      "device": "relays",
+      "input": 3,
+      "active": "low"
+    }
+  ]
+}
