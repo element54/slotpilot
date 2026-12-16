@@ -118,12 +118,17 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm build
-      # With the mdBook of a fixed version (packaging/mdbook.sh), whose
-      # files' licences go into the packages.
+      # With the mdBook whose files' licences go into the packages: the
+      # release archive, checked by the SHA-256 in the action's manifest,
+      # never built from source. Raise it together with those licences.
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: mdbook@0.5.4
+          fallback: none
+      - name: Check the mdBook version
+        run: packaging/check-mdbook.sh
       - name: Build the handbook
-        run: |
-          mdbook=$(packaging/mdbook.sh)
-          "$mdbook" build docs/user
+        run: mdbook build docs/user
 
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:

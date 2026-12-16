@@ -27,7 +27,7 @@ step "build"
 echo "Server = https://archive.archlinux.org/repos/$day/\$repo/os/\$arch" \
   > /etc/pacman.d/mirrorlist
 pacman -Syyuu --noconfirm --needed --noprogressbar \
-  cargo git jq librsvg nodejs pnpm hicolor-icon-theme xdg-utils > /dev/null
+  cargo git jq librsvg mdbook nodejs pnpm hicolor-icon-theme xdg-utils > /dev/null
 useradd -m builder
 git config --system --add safe.directory '*'
 runuser -u builder -- git clone -q "$source" /home/builder/slotpilot

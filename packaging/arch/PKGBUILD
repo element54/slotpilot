@@ -18,7 +18,7 @@ pkgdesc='Race management for slot-car tracks'
 arch=(x86_64 aarch64)
 url='https://github.com/element54/slotpilot'
 license=(MIT)
-makedepends=(cargo git jq librsvg nodejs pnpm)
+makedepends=(cargo git jq librsvg mdbook nodejs pnpm)
 # The C code in some crates does not link with makepkg's LTO.
 options=(!lto !debug)
 source=("slotpilot::git+file://$_repo#commit=$(git -C "$startdir" rev-parse HEAD)")
@@ -28,15 +28,15 @@ prepare() {
   cd slotpilot
   cargo fetch --locked
   pnpm --dir ui install --frozen-lockfile
-  # mdBook of the version whose files' licences the package carries, not
-  # Arch's; downloaded here, where the network may be used.
-  packaging/mdbook.sh > /dev/null
 }
 
 build() {
   cd slotpilot
   pnpm --dir ui build
-  "$(packaging/mdbook.sh)" build docs/user
+  # Arch's mdbook must be the version whose files' licences the package
+  # carries; the check stops the build when it is not.
+  packaging/check-mdbook.sh
+  mdbook build docs/user
   # The package's own folder, whatever the user's settings say.
   export CARGO_TARGET_DIR=target CARGO_NET_OFFLINE=true
   packaging/build.sh "$CARCH-unknown-linux-gnu"

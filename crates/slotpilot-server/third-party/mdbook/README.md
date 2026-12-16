@@ -5,7 +5,7 @@ mdBook copies files of its own and of other projects into every book it
 builds: its theme (MPL-2.0), highlight.js, elasticlunr, mark.js, clipboard.js,
 Font Awesome Free icons inlined as SVG, an Octicons icon in its CSS, and the
 fonts Open Sans and Source Code Pro. `packages.json` lists them for the
-mdBook version that `packaging/mdbook.sh` fetches (the entry `mdbook`), each
+mdBook version the packages are built with (the entry `mdbook`), each
 with its version, licence, repository and the licence files here:
 
 - `mdbook-LICENSE.txt`: mdBook's `LICENSE` at the tag of its version.
@@ -44,7 +44,8 @@ projects' licences (all MIT), taken from their repositories:
 The server's `build.rs` adds every entry to the third-party licences
 (`GET /api/about/licenses`) and writes the files to `OUT_DIR/third-party/`
 with the prefix `handbook-`, from where `packaging/build.sh` copies them into
-the packages. `packaging/mdbook.sh` stops when the mdBook it fetches is of
-another version than the entry `mdbook`: after an update, check which files
-the new version copies into the book (and the versions in their headers),
-renew the files here and `packages.json`, then raise both together.
+the packages. `packaging/check-mdbook.sh` stops when the `mdbook` that builds
+the book is of another version than the entry `mdbook`: after an update,
+check which files the new version copies into the book (and the versions in
+their headers), renew the files here and `packages.json`, then raise both
+together (the workflows install mdBook with `tool: mdbook@<version>`).

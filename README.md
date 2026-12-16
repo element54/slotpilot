@@ -111,7 +111,7 @@ cargo build --release -p slotpilot-server    # target/release/slotpilot-server
 cargo build --release -p slotpilot-tray      # target/release/slotpilot-tray, if wanted
 ```
 
-The scripts in `packaging/` make the packages from it; they build the handbook with mdBook 0.5.4, which `packaging/mdbook.sh` downloads (checked by its checksum) and whose path it prints: `"$(packaging/mdbook.sh)" build docs/user`.
+The scripts in `packaging/` make the packages from it; they need the handbook built with mdBook 0.5.4, the version whose files' licences the packages carry (`packaging/check-mdbook.sh` checks the `mdbook` on the path, and `packaging/build.sh` stops when it is another version).
 
 ## Documentation
 

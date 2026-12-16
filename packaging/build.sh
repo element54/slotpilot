@@ -6,7 +6,7 @@
 # folder.
 #
 #   pnpm --dir ui install && pnpm --dir ui build
-#   "$(packaging/mdbook.sh)" build docs/user
+#   packaging/check-mdbook.sh && mdbook build docs/user
 #   packaging/build.sh x86_64-unknown-linux-gnu
 #
 # Needs jq. Runs in bash on Linux, macOS and Windows (Git Bash).
@@ -20,9 +20,12 @@ test -f ui/dist/index.html || {
 }
 # A release build without them only warns; a package must not go out so.
 test -f docs/user/book/index.html || {
-  echo "no handbook in docs/user/book: run \"\$(packaging/mdbook.sh)\" build docs/user first" >&2
+  echo "no handbook in docs/user/book: run mdbook build docs/user first" >&2
   exit 1
 }
+# The book does not say which mdBook built it; the one on the path, if any,
+# must be the version whose files' licences go into the package.
+if command -v mdbook > /dev/null; then packaging/check-mdbook.sh; fi
 
 case "$target" in
   *windows-msvc)
