@@ -66,11 +66,12 @@ export default defineConfig({
     chunkSizeWarningLimit: 2500,
   },
   server: {
-    // In development, pass the live connection and the API on to the
-    // local service.
+    // In development, pass the live connection, the API and the handbook
+    // on to the local service.
     proxy: {
       '/ws': { target: 'ws://127.0.0.1:8080', ws: true },
       '/api': { target: 'http://127.0.0.1:8080' },
+      '/docs': { target: 'http://127.0.0.1:8080' },
     },
   },
 });

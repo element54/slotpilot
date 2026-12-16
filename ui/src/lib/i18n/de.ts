@@ -177,6 +177,7 @@ const de = {
   'hint.simulator': 'Simulator: Tasten 1–{lanes} für Durchfahrten, ? für alle Tastaturkürzel',
   'help.label': 'Hilfe',
   'help.about': 'Hilfe: {topic}',
+  'help.handbook_page': 'Hilfe zu dieser Seite im Handbuch (öffnet einen neuen Tab)',
   'settings.language': 'Sprache',
   'settings.theme.light': 'Hell',
   'settings.theme.dark': 'Dunkel',
@@ -932,6 +933,7 @@ const de = {
   'nav.section.admin': 'Admin',
   'nav.group.settings': 'Einstellungen',
   'nav.group.tools': 'Tools',
+  'nav.handbook': 'Handbuch',
   'result_settings.title': 'Ergebnisse',
   'result_settings.outlier_percent':
     'Ausreißer in der Konstanzwertung ab (% langsamer als der Median)',

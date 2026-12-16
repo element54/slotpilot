@@ -2,6 +2,7 @@
   // The only page while no user exists: it creates the first administrator.
   // Once they exist, the address asked for opens again, now as usual.
   import AuthForm from './AuthForm.svelte';
+  import HandbookLink from './HandbookLink.svelte';
   import Logo from './Logo.svelte';
   import { Api } from './lib/api';
   import { translate, type MessageKey, type Params } from './lib/i18n';
@@ -15,12 +16,14 @@
 </script>
 
 <main>
+  <HandbookLink {t} place="setup" corner />
   <Logo />
   <AuthForm mode="setup" {api} {t} ondone={() => window.location.reload()} />
 </main>
 
 <style>
   main {
+    position: relative;
     max-width: 480px;
     margin: 0 auto;
     padding: 48px 24px;

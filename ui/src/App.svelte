@@ -17,6 +17,7 @@
   import AuthForm from './AuthForm.svelte';
   import Modal from './Modal.svelte';
   import FuelBar from './FuelBar.svelte';
+  import HandbookLink from './HandbookLink.svelte';
   import TireBar from './TireBar.svelte';
   import WeatherBanner from './WeatherBanner.svelte';
   import Logo from './Logo.svelte';
@@ -592,6 +593,7 @@
         {/if}
         {#if !controls}{@render clock(snapshot)}{/if}
       {/if}
+      <HandbookLink {t} place={page} />
     </header>
 
     {#if controls && snapshot}
@@ -1235,6 +1237,11 @@
     align-items: center;
     gap: 20px;
     flex-wrap: wrap;
+  }
+
+  /* The "?" to the handbook stands at the end of the header. */
+  header > :global(.handbook-link) {
+    margin-inline-start: auto;
   }
 
   .mode {

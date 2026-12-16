@@ -10,6 +10,7 @@
 # Using SlotPilot
 
 - [Track profiles](race-control/track-profiles.md)
+- [Race profiles](race-control/race-profiles.md)
 - [Drivers, cars and teams](race-control/drivers-cars-teams.md)
 - [Guest sign-up by QR code](race-control/guest-sign-up.md)
 - [Practice, qualifying and race](race-control/practice-qualifying-race.md)

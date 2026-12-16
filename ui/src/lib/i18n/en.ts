@@ -178,6 +178,7 @@ const en: Record<keyof typeof de, Message> = {
   'hint.simulator': 'Simulator: keys 1–{lanes} for passes, ? for all keyboard shortcuts',
   'help.label': 'Help',
   'help.about': 'Help: {topic}',
+  'help.handbook_page': 'Help on this page in the handbook (opens a new tab)',
   'settings.language': 'Language',
   'settings.theme.light': 'Light',
   'settings.theme.dark': 'Dark',
@@ -919,6 +920,7 @@ const en: Record<keyof typeof de, Message> = {
   'nav.section.admin': 'Admin',
   'nav.group.settings': 'Settings',
   'nav.group.tools': 'Tools',
+  'nav.handbook': 'Handbook',
   'result_settings.title': 'Results',
   'result_settings.outlier_percent':
     'Outliers in the consistency rating from (% slower than the median)',
