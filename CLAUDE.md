@@ -131,7 +131,7 @@ MIT (full text in `LICENSE`, held by “The SlotPilot contributors”; GPL-3.0-o
 - **Versions follow [SemVer 2.0.0](https://semver.org/)** (`MAJOR.MINOR.PATCH`). Before 1.0.0, a breaking change raises MINOR.
 - **Commit messages follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/)**: `<type>(<scope>)!: <description>`.
   - Types: `feat` and `fix`, plus `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `style`.
-  - Scope is the crate name without the `slotpilot-` prefix (`core`, `cc`, `cc-sim`, `cc-legacy`, `cc-osrp`, `cc-rpigpio`, `cc-adalight`, `store`, `control`, `server`, `tray`, `ui`). Leave it out for changes across the whole repo.
+  - Scope is the crate name without the `slotpilot-` prefix (`core`, `cc`, `cc-sim`, `cc-legacy`, `cc-osrp`, `cc-wiring`, `cc-rpigpio`, `cc-adalight`, `store`, `control`, `server`, `tray`, `ui`), `packaging` for `packaging/` (all package kinds, Arch and Windows included), or `osrp` for the `osrp/` submodule. Leave it out for changes across the whole repo; the workflows in `.github/` are type `ci` without a scope.
   - Mark a breaking change with `!` and a `BREAKING CHANGE:` footer.
 - Commit types map to version bumps: `feat` raises MINOR, `fix` raises PATCH, and a breaking change raises MAJOR.
 
