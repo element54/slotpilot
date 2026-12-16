@@ -455,11 +455,21 @@ pub struct Failure {
     pub detail: Option<String>,
 }
 
+/// Why a serial port could not be opened: `Access` when the system refused
+/// it to the service (on Linux the user not in the port's group), else
+/// `Port`.
+fn port_failure(error: &serialport::Error) -> ControllerError {
+    match error.kind() {
+        serialport::ErrorKind::Io(std::io::ErrorKind::PermissionDenied) => ControllerError::Access,
+        _ => ControllerError::Port,
+    }
+}
+
 impl From<due::OpenError> for Failure {
     fn from(error: due::OpenError) -> Failure {
         use due::OpenError;
         let code = match &error {
-            OpenError::Port(_) => ControllerError::Port,
+            OpenError::Port(e) => port_failure(e),
             OpenError::Io(_) => ControllerError::Io,
             OpenError::NoAnswer => ControllerError::NoAnswer,
             OpenError::UnknownBoard(_) => ControllerError::UnknownBoard,
@@ -515,7 +525,7 @@ impl From<adalight::OpenError> for Failure {
     fn from(error: adalight::OpenError) -> Failure {
         use adalight::OpenError;
         let code = match &error {
-            OpenError::Port(_) => ControllerError::Port,
+            OpenError::Port(e) => port_failure(e),
             OpenError::Io(_) => ControllerError::Io,
             OpenError::NoLeds => ControllerError::Wiring,
         };
@@ -531,7 +541,7 @@ impl From<osrp::OpenError> for Failure {
         use osrp::{BleError, OpenError};
         use std::io::ErrorKind;
         let code = match &error {
-            OpenError::Port(_) => ControllerError::Port,
+            OpenError::Port(e) => port_failure(e),
             OpenError::Connect(_) => ControllerError::Unreachable,
             OpenError::Ble(e) => match e {
                 BleError::Unavailable(_) => ControllerError::BluetoothUnavailable,
@@ -2309,6 +2319,36 @@ pub(crate) mod tests {
             panic!("hardware expected");
         };
         assert_eq!(device, Device::LegacyUsbBox(None));
+    }
+
+    #[test]
+    fn a_serial_port_the_service_may_not_open_is_an_access_failure() {
+        use std::io::ErrorKind;
+        let refused = || {
+            serialport::Error::new(
+                serialport::ErrorKind::Io(ErrorKind::PermissionDenied),
+                "denied",
+            )
+        };
+        let missing = || serialport::Error::new(serialport::ErrorKind::NoDevice, "gone");
+        for (port, code) in [
+            (refused(), ControllerError::Access),
+            (missing(), ControllerError::Port),
+        ] {
+            assert_eq!(Failure::from(due::OpenError::Port(port)).error, code);
+        }
+        for (port, code) in [
+            (refused(), ControllerError::Access),
+            (missing(), ControllerError::Port),
+        ] {
+            assert_eq!(Failure::from(osrp::OpenError::Port(port)).error, code);
+        }
+        for (port, code) in [
+            (refused(), ControllerError::Access),
+            (missing(), ControllerError::Port),
+        ] {
+            assert_eq!(Failure::from(adalight::OpenError::Port(port)).error, code);
+        }
     }
 
     #[test]

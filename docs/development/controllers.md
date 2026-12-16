@@ -95,7 +95,7 @@ The status's `devices` has a `DeviceDto` per device:
 
 - kind, port or box number, network `address` and `uid` (the one found once connected if the profile names none);
 - `state`, error code (`wiring` for a wiring refused), the system's own words;
-- `access` when the service may not open the device, e.g. a USB box on Linux without the udev rule in the handbook's hardware page, `docs/user/src/operations/hardware.md`.
+- `access` when the service may not open the device: on Linux a serial port while the service's user is not in the port's group (`dialout`, `uucp` on Arch; `port_failure` in `connector.rs` tells it from `port`, the port missing or busy, for the Legacy Arduino Due, an OSRP device and an LED start light), or a USB box without the udev rule in the handbook's hardware page, `docs/user/src/operations/hardware.md`. The UI's text names both remedies, since the connector test's log does not know the device's kind.
 
 Race control shows them as a dot each (the global `.status-dot` with `data-level` ok, warn, error or off, `deviceLevel`/`deviceLabel` in `ui/src/lib/deviceStatus.ts`; clicking one shows its state) and a notice per device not connected (`controllerNotice` in `ui/src/lib/controller.ts`, with the device's name when there are several, its place left out when the status has none).
 

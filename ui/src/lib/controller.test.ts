@@ -179,13 +179,23 @@ describe('controllerNotice', () => {
     expect(controllerNotice({ ...anyBox, state: 'failed', error: 'several_boxes' }, t)?.text).toBe(
       'Legacy USB-Box: several Legacy USB-Boxes are plugged in; enter the box number in the track profile. Trying again every few seconds.',
     );
+  });
+
+  it('says what a device the service may not open needs, on a serial port or the USB box', () => {
+    const usbBox: DeviceStatus = { ...legacy, kind: 'legacy_usb_box', port: null, box_number: 2 };
+    const serial: DeviceStatus = { ...legacy, kind: 'osrp_serial' };
+    const access =
+      'the service may not open the device. On Linux its user needs the group “dialout” for a serial port (“uucp” on Arch Linux), a udev rule for the Legacy USB-Box (see the handbook, page “Hardware”).';
     expect(controllerNotice({ ...usbBox, state: 'failed', error: 'access' }, t)?.text).toBe(
-      'Legacy USB-Box 2: the service may not open the device; on Linux it needs a udev rule (see the handbook, page “Hardware”). Trying again every few seconds.',
+      `Legacy USB-Box 2: ${access} Trying again every few seconds.`,
+    );
+    expect(controllerNotice({ ...serial, state: 'failed', error: 'access' }, t)?.text).toBe(
+      `${t('wiring.kind.osrp_serial')} at /dev/ttyACM0: ${access} Trying again every few seconds.`,
     );
     const de = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
       translate('de', key, params);
-    expect(controllerNotice({ ...usbBox, state: 'failed', error: 'access' }, de)?.text).toContain(
-      'unter Linux braucht er eine udev-Regel (siehe Handbuch, Seite „Hardware“).',
+    expect(controllerNotice({ ...serial, state: 'failed', error: 'access' }, de)?.text).toContain(
+      'Unter Linux braucht sein Benutzer für einen seriellen Anschluss die Gruppe „dialout“ („uucp“ unter Arch Linux), für die Legacy USB-Box eine udev-Regel (siehe Handbuch, Seite „Hardware“).',
     );
   });
 });

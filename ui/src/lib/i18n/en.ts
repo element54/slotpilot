@@ -346,7 +346,7 @@ const en: Record<keyof typeof de, Message> = {
   'controller.error.several_boxes':
     'several Legacy USB-Boxes are plugged in; enter the box number in the track profile.',
   'controller.error.access':
-    'the service may not open the device; on Linux it needs a udev rule (see the handbook, page “Hardware”).',
+    'the service may not open the device. On Linux its user needs the group “dialout” for a serial port (“uucp” on Arch Linux), a udev rule for the Legacy USB-Box (see the handbook, page “Hardware”).',
   'controller.error.io': 'talking to the controller failed.',
   'controller.error.no_answer': 'the controller does not answer.',
   'controller.error.unknown_board': 'the controller reports an unknown board.',

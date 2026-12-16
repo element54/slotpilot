@@ -353,7 +353,7 @@ const de = {
   'controller.error.several_boxes':
     'Mehrere Legacy USB-Boxen sind angeschlossen; bitte die Boxnummer im Bahnprofil eintragen.',
   'controller.error.access':
-    'Der Dienst darf das Gerät nicht öffnen; unter Linux braucht er eine udev-Regel (siehe Handbuch, Seite „Hardware“).',
+    'Der Dienst darf das Gerät nicht öffnen. Unter Linux braucht sein Benutzer für einen seriellen Anschluss die Gruppe „dialout“ („uucp“ unter Arch Linux), für die Legacy USB-Box eine udev-Regel (siehe Handbuch, Seite „Hardware“).',
   'controller.error.io': 'Die Verständigung mit der Zentrale ist fehlgeschlagen.',
   'controller.error.no_answer': 'Die Zentrale antwortet nicht.',
   'controller.error.unknown_board': 'Die Zentrale meldet eine unbekannte Platine.',

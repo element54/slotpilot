@@ -937,8 +937,9 @@ pub enum ControllerError {
     NotFound,
     /// Several USB boxes are plugged in and the track profile names none.
     SeveralBoxes,
-    /// The service may not open the device, e.g. a USB box on Linux
-    /// without a udev rule.
+    /// The service may not open the device, e.g. on Linux a serial port
+    /// while its user is not in the port's group, or a USB box without a
+    /// udev rule.
     Access,
     /// Reading or writing the port failed.
     Io,
