@@ -10,6 +10,7 @@ import type { Theme } from '../theme';
 import { defaultSay, formatSay, parseSay, sayFrom, type SayKind } from './say';
 import { defaultTones, formatTones, parseTones, tonesFrom, type ToneKind } from './signals';
 import { defaultSpeed, speedFrom, type SpeedMode } from './speed';
+import { replayLink } from '../replay';
 
 /** The designs of the run under way, offered in the chooser and in
  * presets, in the order the arrow keys step through them; `chaos`, a
@@ -95,7 +96,9 @@ export type ViewDraft = Omit<ViewSettings, 'design'> & { design: Design | null }
 
 export type Route =
   | { page: 'control' }
-  | { page: 'view'; settings: ViewSettings }
+  /** `replay`: the saved result the display replays for itself, if its
+   * link says so (`replay=<id>`). */
+  | { page: 'view'; settings: ViewSettings; replay?: number }
   | { page: 'chooser'; settings: ViewDraft }
   | { page: 'preset'; slug: string };
 
@@ -167,7 +170,10 @@ export function parseRoute(pathname: string, search: string): Route {
   const design = second ?? null;
   const rest = linkSettings(new URLSearchParams(search));
   if (!isDesign(design)) return { page: 'chooser', settings: { design: null, ...rest } };
-  return { page: 'view', settings: { design, ...rest } };
+  const replay = replayLink(new URLSearchParams(search));
+  return replay === null
+    ? { page: 'view', settings: { design, ...rest } }
+    : { page: 'view', settings: { design, ...rest }, replay };
 }
 
 /** The view settings the chooser starts from, as the query string `search`
@@ -194,9 +200,11 @@ export function toggleLane(
 /** The address of the page that builds links to views. */
 export const CHOOSER_URL = '/view';
 
-/** The address of the link that opens a view. */
-export function viewUrl(settings: ViewSettings): string {
+/** The address of the link that opens a view; with `replay`, one that
+ * replays that saved result for itself. */
+export function viewUrl(settings: ViewSettings, replay: number | null = null): string {
   const parts: string[] = [];
+  if (replay !== null) parts.push(`replay=${replay}`);
   if (settings.lanes !== null && settings.lanes.length > 0) {
     parts.push(`lanes=${formatLanes(settings.lanes)}`);
   }
@@ -216,6 +224,16 @@ export function viewUrl(settings: ViewSettings): string {
   if (!settings.rain) parts.push('rain=off');
   const path = `${CHOOSER_URL}/${settings.design}`;
   return parts.length === 0 ? path : `${path}?${parts.join('&')}`;
+}
+
+/** The designs a saved run is replayed in on a display alone: those with
+ * lanes. */
+export const replayDesigns: readonly Design[] = designs.filter(showsLanes);
+
+/** The link that replays saved result `result` in `design` on the display
+ * that opens it, with the view's settings at their defaults. */
+export function replayViewUrl(design: Design, result: number): string {
+  return `${CHOOSER_URL}/${design}?replay=${result}`;
 }
 
 /** The address of a saved preset. */

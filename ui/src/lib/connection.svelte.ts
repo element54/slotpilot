@@ -3,6 +3,7 @@ import {
   type Announcement,
   type ClientMessage,
   type ErrorCode,
+  type Replay,
   type Snapshot,
   type Status,
 } from './protocol';
@@ -80,10 +81,16 @@ export class Connection {
   /** What changes rarely; the service sends it before the first snapshot
    * of each connection and whenever it changes. */
   status = $state<Status | null>(null);
+  /** The saved run replayed: on every display, or (connected with a
+   * `query` that asks for one) on this display alone; `null`: none. */
+  replay = $state<Replay | null>(null);
   connected = $state(false);
   error = $state<ErrorCode | null>(null);
   /** Called with the race events that came with the latest snapshot. */
   onannouncements: ((events: Announcement[]) => void) | null = null;
+  /** Called with the race events of the replay shown, after the replay
+   * moment that shows them. */
+  onreplayevents: ((events: Announcement[]) => void) | null = null;
   /** How this page names itself when it answers the service's probes;
    * `null`: it shows no display and does not answer. */
   display: string | null = null;
@@ -93,6 +100,12 @@ export class Connection {
 
   #url: string;
   #reachable: Reachable;
+  /** What the socket's address asks besides the display's name, as this
+   * connection stands when it opens one. */
+  #query: (connection: Connection) => string;
+  /** Whether the socket's first snapshot is still to come: a replay on
+   * every display comes after it, so one kept from before is over. */
+  #firstSnapshot = true;
   /** The socket in use; `null` while waiting for the service. */
   #socket: WebSocket | null = null;
   /** Counts the attempts to connect: what belongs to an older one, such as
@@ -112,8 +125,10 @@ export class Connection {
     page: string,
     reachable: Reachable = answersAt(probeUrl(url)),
     onWake: (listener: () => void) => void = onPageWake,
+    query: (connection: Connection) => string = () => '',
   ) {
     this.#url = url;
+    this.#query = query;
     this.page = page;
     this.#reachable = reachable;
     onWake(() => this.#wake());
@@ -153,7 +168,11 @@ export class Connection {
 
   #connect() {
     const attempt = this.#begin();
-    const socket = new WebSocket(`${this.#url}?display=${encodeURIComponent(this.page)}`);
+    const extra = this.#query(this);
+    const socket = new WebSocket(
+      `${this.#url}?display=${encodeURIComponent(this.page)}${extra === '' ? '' : `&${extra}`}`,
+    );
+    this.#firstSnapshot = true;
     this.#socket = socket;
     this.#timer = setTimeout(() => this.#lost(0), OPEN_LIMIT_MS);
     socket.onopen = () => {
@@ -167,7 +186,17 @@ export class Connection {
       this.#heard = performance.now();
       const message = parseServerMessage(String(event.data));
       if (message?.type === 'status') this.status = message;
-      if (message?.type === 'snapshot') this.snapshot = message;
+      if (message?.type === 'snapshot') {
+        if (this.#firstSnapshot && this.replay?.scope === 'all') this.replay = null;
+        this.#firstSnapshot = false;
+        this.snapshot = message;
+      }
+      if (message?.type === 'replay') {
+        this.replay = message.replay;
+        if (message.replay && message.replay.events.length > 0) {
+          this.onreplayevents?.(message.replay.events);
+        }
+      }
       if (message?.type === 'announcements') this.onannouncements?.(message.events);
       if (message?.type === 'error') this.#showError(message.code);
       if (message?.type === 'probe') {

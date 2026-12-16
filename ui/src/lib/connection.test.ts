@@ -112,6 +112,58 @@ describe('Connection messages', () => {
   });
 });
 
+describe('Connection with a replay', () => {
+  const frame = (change: object = {}) => ({
+    type: 'replay',
+    replay: { result: 7, scope: 'all', at_ms: 0, speed: 1, events: [], ...change },
+  });
+
+  it('keeps the replay apart from the race, and its events from the race events', () => {
+    const connection = new Connection('ws://host/ws', 'tv', async () => true);
+    const race = vi.fn();
+    const replayed = vi.fn();
+    connection.onannouncements = race;
+    connection.onreplayevents = replayed;
+    const socket = FakeSocket.all[0];
+    socket.receive({ type: 'snapshot', state: 'setup' });
+    socket.receive(frame());
+    expect(connection.replay?.result).toBe(7);
+    expect(connection.snapshot?.state).toBe('setup');
+    expect(replayed).not.toHaveBeenCalled();
+    const lap = { kind: 'lap_completed', lane: 0 };
+    socket.receive(frame({ at_ms: 4_000, events: [lap] }));
+    expect(replayed).toHaveBeenCalledWith([lap]);
+    expect(race).not.toHaveBeenCalled();
+    socket.receive({ type: 'replay', replay: null });
+    expect(connection.replay).toBeNull();
+  });
+
+  it('forgets a replay on every display that ended while it reconnected', () => {
+    const connection = new Connection('ws://host/ws', 'tv', async () => true);
+    FakeSocket.all[0].receive(frame());
+    connection.reconnect();
+    FakeSocket.all[1].receive({ type: 'snapshot', state: 'setup' });
+    expect(connection.replay).toBeNull();
+  });
+
+  it('asks for its own replay where it stood when it connects anew', () => {
+    const connection = new Connection(
+      'ws://host/ws',
+      'tv',
+      async () => true,
+      undefined,
+      (self) => (self.replay ? `replay=7&at_ms=${self.replay.at_ms}` : 'replay=7'),
+    );
+    expect(FakeSocket.all[0].url).toBe('ws://host/ws?display=tv&replay=7');
+    FakeSocket.all[0].receive(frame({ scope: 'own', at_ms: 9_000 }));
+    connection.reconnect();
+    expect(FakeSocket.all[1].url).toBe('ws://host/ws?display=tv&replay=7&at_ms=9000');
+    // Its own replay is no race on every display: no snapshot comes, and
+    // it stays until the next frame.
+    expect(connection.replay?.scope).toBe('own');
+  });
+});
+
 describe('Connection that goes silent', () => {
   const heartbeat = { type: 'heartbeat' };
   const command = { type: 'start' } as const;

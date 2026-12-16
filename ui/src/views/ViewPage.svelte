@@ -15,6 +15,11 @@
   // button shows only the race's state and the button or race control's: no
   // lanes, sound or winner screen. The bracket's design shows only the
   // tournament bracket, with race control's buttons at its bottom.
+  // A replay of a saved run takes the race's place: race control's on every
+  // display, or the display's own when its link says `replay=<id>`; it
+  // says so at the top, with its speed, and race control's buttons give way
+  // to the replay's bar (on every display only for race control, then
+  // while the mouse moves or it is paused); sound only at 1×.
   import { untrack } from 'svelte';
   import { announcementText } from '../lib/announcements';
   import { Api, voicesFor, type Me } from '../lib/api';
@@ -79,9 +84,21 @@
   import SideMenu from '../SideMenu.svelte';
   import StartLightsPanel from '../StartLightsPanel.svelte';
   import { displayName } from '../lib/probe';
+  import { can } from '../lib/permissions';
+  import { replayJumped, replaySocketQuery, replaySounds } from '../lib/replay';
+  import ReplayBar from '../ReplayBar.svelte';
   import Menu from '@lucide/svelte/icons/menu';
 
-  let { settings: initial }: { settings: ViewSettings } = $props();
+  let {
+    settings: initial,
+    replay: ownReplay = null,
+  }: {
+    settings: ViewSettings;
+    /** The saved result this display replays for itself; `null`: the race. */
+    replay?: number | null;
+  } = $props();
+  /** Fixed for the page's life, as its connection is. */
+  const ownResult = untrack(() => ownReplay);
 
   /** The settings shown: those of the link, until the design, language or
    * theme is changed here; the address follows them. */
@@ -89,7 +106,7 @@
 
   function change(next: Partial<ViewSettings>) {
     settings = { ...settings, ...next };
-    history.replaceState(null, '', viewUrl($state.snapshot(settings)));
+    history.replaceState(null, '', viewUrl($state.snapshot(settings), ownResult));
   }
 
   function showDesign(design: Design) {
@@ -120,8 +137,16 @@
   const connection = new Connection(
     serviceUrl(window.location),
     untrack(() => displayName(settings.design, chosenLanes)),
+    undefined,
+    undefined,
+    (self) => (ownResult === null ? '' : replaySocketQuery(ownResult, self.replay)),
   );
-  const snapshot = $derived(connection.snapshot);
+  /** The replay shown, if any: this display's own, else race control's. */
+  const replay = $derived(connection.replay);
+  /** What the view shows: the replay's moment, else the race. */
+  const snapshot = $derived(
+    replay ? replay.snapshot : ownResult === null ? connection.snapshot : null,
+  );
   $effect(() => {
     connection.display = connection.page = displayName(settings.design, chosenLanes);
   });
@@ -190,7 +215,11 @@
   /** Whether this display shows the slide show now: switched on for a
    * design that has it, and race control idle in setup. */
   const idle = $derived(
-    settings.slideshow && hasSlideshow(settings.design) && !choosing && isIdle(snapshot, recovery),
+    settings.slideshow &&
+      hasSlideshow(settings.design) &&
+      !choosing &&
+      replay === null &&
+      isIdle(snapshot, recovery),
   );
   /** The slide on show; `null`: the design. */
   let slide = $state<Slide | null>(null);
@@ -220,7 +249,7 @@
     if (!connection.connected) fresh = false;
   });
   $effect(() => {
-    void connection.snapshot;
+    void snapshot;
     if (untrack(() => connection.connected)) fresh = true;
   });
   /** Whether it rains; `null` while not known. */
@@ -239,7 +268,7 @@
   function onkeydown(event: KeyboardEvent) {
     if (menuOpen || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     if (usesKey(event.target as HTMLElement | null, event.key)) return;
-    if (snapshot && !choosing && !event.repeat) {
+    if (snapshot && !replay && !choosing && !event.repeat) {
       const waiting = { asking: askingSound, recovery };
       const command = keyCommand(event.key, settings.design, snapshot, devices, role, waiting);
       if (command !== null) {
@@ -284,6 +313,14 @@
   /** How announcements say a lane: its driver's spoken name, else as shown. */
   const spokenName = (lane: number) => laneSpokenLabel(snapshot?.track.lanes ?? [], lane, t);
 
+  /** Whether the replay's bar shows: always for the display's own, on every
+   * display for race control while the mouse moves or it is paused. */
+  const replayBar = $derived(
+    replay !== null &&
+      !choosing &&
+      (replay.scope === 'own' || (can(role, 'replay_all') && (awake || replay.paused))),
+  );
+
   /** Whether announcements are spoken; `null`: not asked yet. */
   let soundOn = $state<boolean | null>(untrack(() => (settings.sound ? null : false)));
   /** Whether the display still asks about its sound. */
@@ -291,6 +328,7 @@
   /** Whether race control's buttons show. */
   const commands = $derived(
     snapshot !== null &&
+      replay === null &&
       !choosing &&
       !askingSound &&
       showsRaceCommands(settings.design, snapshot, role),
@@ -308,6 +346,35 @@
   // connection is back.
   $effect(() => {
     if (!connection.connected) speech.clear();
+  });
+
+  /** Which replay is shown, if any: when it begins or ends, the race
+   * events of what was shown before go, and what waits to be said too;
+   * faster than the run, nothing is said. */
+  const replayShown = $derived(replay ? `${replay.scope}:${replay.result}` : null);
+  $effect(() => {
+    void replayShown;
+    untrack(() => {
+      log = [];
+      speech.clear();
+    });
+  });
+  $effect(() => {
+    if (!replaySounds(replay)) speech.clear();
+  });
+  /** Where the replay stood at its last message: a jump, back or far ahead,
+   * leaves the race events shown before it behind. */
+  let replayAt: number | null = null;
+  $effect(() => {
+    const at = replay?.at_ms ?? null;
+    const speed = replay?.speed ?? 1;
+    if (at !== null && replayAt !== null && replayJumped(replayAt, at, speed)) {
+      untrack(() => {
+        log = [];
+        speech.clear();
+      });
+    }
+    replayAt = at;
   });
 
   function setSound(on: boolean) {
@@ -338,7 +405,7 @@
   /** The chosen tone of `event`, then its speech if chosen, to be queued;
    * `null` for nothing. */
   function sound(event: Announcement): QueuedClip<Queued> | null {
-    if (soundOn !== true) return null;
+    if (soundOn !== true || !replaySounds(replay)) return null;
     // The service decides what is spoken at all and in which voice.
     const speechSettings = connection.status?.speech ?? null;
     const say = spokenKinds(settings.say, speechSettings);
@@ -374,7 +441,12 @@
     const lights = snapshot?.start_lights ?? null;
     const tone = lightsTone(lastLights, lights);
     lastLights = lights;
-    if (tone !== null && soundOn === true && settings.tones.includes('start_lights')) {
+    if (
+      tone !== null &&
+      soundOn === true &&
+      replaySounds(replay) &&
+      settings.tones.includes('start_lights')
+    ) {
       lightsBeep(tone);
     }
   });
@@ -384,9 +456,15 @@
   let log = $state<LogEntry[]>([]);
   let nextEntry = 0;
 
-  connection.onannouncements = (events: Announcement[]) => {
+  connection.onreplayevents = (events) => announce(events);
+  connection.onannouncements = (events) => {
+    // The race's own while a replay is shown are not its.
+    if (replay === null) announce(events);
+  };
+
+  function announce(events: Announcement[]) {
     if (!withLanes) return;
-    const at_ms = connection.snapshot?.elapsed_ms ?? 0;
+    const at_ms = snapshot?.elapsed_ms ?? 0;
     const entries: LogEntry[] = [];
     let clips: QueuedClip<Queued>[] = [];
     for (const event of events) {
@@ -404,7 +482,7 @@
     }
     if (entries.length > 0) log = appendLog(log, entries, LOG_LENGTH);
     speech.pushAll(clips);
-  };
+  }
 </script>
 
 <svelte:window
@@ -427,7 +505,11 @@
 {/snippet}
 
 {#if !snapshot}
-  <p class="view-message">{t('connection.lost')}</p>
+  <p class="view-message">
+    {ownResult !== null && connection.error === 'unknown_result'
+      ? t('error.unknown_result')
+      : t('connection.lost')}
+  </p>
 {:else if choosing}
   {@const laneCount = snapshot.track.lanes.length}
   <form
@@ -547,6 +629,23 @@
   <div class="commands-overlay" bind:offsetHeight={overlayHeight}>{@render raceCommands()}</div>
 {/if}
 
+{#if replay && !choosing}
+  <p class="replay-notice" role="status">
+    {replay.paused ? t('replay.notice_paused') : t('replay.notice', { speed: replay.speed })}
+  </p>
+{/if}
+
+{#if replayBar && replay}
+  <div class="replay-overlay">
+    <ReplayBar
+      {replay}
+      {send}
+      {t}
+      onstop={replay.scope === 'all' ? () => send({ type: 'replay_stop' }) : null}
+    />
+  </div>
+{/if}
+
 {#if snapshot?.start_lights && settings.startLights && !choosing && withLanes && lanes.length > 0}
   {@const size = lightsSize(snapshot.start_lights)}
   <div class="start-lights" class:big={size === 'large'}>
@@ -579,7 +678,7 @@
     {role}
     current={{ view: settings.design }}
     overlay
-    viewHref={(design) => viewUrl({ ...$state.snapshot(settings), design })}
+    viewHref={(design) => viewUrl({ ...$state.snapshot(settings), design }, ownResult)}
     onview={showDesign}
     onclose={() => (menuOpen = false)}
     onlogout={logout}
@@ -638,6 +737,40 @@
     border: 1px solid var(--border);
     border-radius: 20px;
     background: color-mix(in srgb, var(--bg) 85%, transparent);
+  }
+
+  /* Says that the view shows a replay, readable from afar, over the
+     design's header but below the menu. */
+  .replay-notice {
+    position: fixed;
+    left: 50%;
+    top: 12px;
+    transform: translateX(-50%);
+    z-index: 11;
+    margin: 0;
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: var(--paused-bg);
+    color: var(--paused-fg);
+    font-family: var(--font-view);
+    font-weight: 700;
+    font-size: max(16px, 1.6vw);
+    pointer-events: none;
+  }
+
+  /* As race control's buttons, over everything but the menu. */
+  .replay-overlay {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    z-index: 11;
+    box-sizing: border-box;
+    width: min(1040px, calc(100vw - 24px));
+    padding: 12px 16px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    background: color-mix(in srgb, var(--bg) 90%, transparent);
   }
 
   .sound-prompt {

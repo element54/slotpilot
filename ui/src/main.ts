@@ -17,7 +17,7 @@ const route = parseRoute(window.location.pathname, window.location.search);
  * links. */
 function open() {
   return route.page === 'view'
-    ? mount(ViewPage, { target, props: { settings: route.settings } })
+    ? mount(ViewPage, { target, props: { settings: route.settings, replay: route.replay ?? null } })
     : route.page === 'preset'
       ? mount(PresetView, { target, props: { slug: route.slug } })
       : mount(App, { target });

@@ -36,6 +36,8 @@
   import SeriesSetup from './SeriesSetup.svelte';
   import ProfilesPage from './ProfilesPage.svelte';
   import ResultsPage from './ResultsPage.svelte';
+  import ReplayBar from './ReplayBar.svelte';
+  import { replayMayStart, replayTitle } from './lib/replay';
   import CommandLogPage from './CommandLogPage.svelte';
   import EventLogPage from './EventLogPage.svelte';
   import { analysisUrl } from './lib/analysis';
@@ -445,6 +447,13 @@
   /** Whether the bar with the command buttons shows, on the race page for
    * race control; it takes the state and the race clock from the header. */
   const controls = $derived(page === 'race' && snapshot !== null && can(role, 'control_race'));
+  /** Whether race control's bar of the replay on every display shows: on
+   * the race page and the results while one plays. */
+  const replayBar = $derived(
+    connection.replay?.scope === 'all' &&
+      can(role, 'replay_all') &&
+      (page === 'race' || page === 'results'),
+  );
 
   const simKeys = new SimKeys();
   const send = (message: ClientMessage) => connection.send(message);
@@ -602,6 +611,20 @@
           </button>
         </RaceCommands>
       </nav>
+    {/if}
+
+    {#if replayBar && connection.replay}
+      <section class="panel replay-panel" aria-label={t('replay.controls')}>
+        <p class="replay-title">
+          {t('replay.running', { name: replayTitle(connection.replay, t) })}
+        </p>
+        <ReplayBar
+          replay={connection.replay}
+          {send}
+          {t}
+          onstop={() => send({ type: 'replay_stop' })}
+        />
+      </section>
     {/if}
 
     {#if !connection.connected}
@@ -819,6 +842,8 @@
         onopen={openEditor}
         onclose={closeEditor}
         onloginchange={recheckLogin}
+        replayAllowed={replayMayStart(snapshot ?? null)}
+        {send}
       />
     {:else if page === 'analysis' && shownResult !== null}
       {#key shownResult}
@@ -1323,6 +1348,15 @@
 
   .at-controller :global(.combo) {
     width: 160px;
+  }
+
+  .replay-panel {
+    margin: 12px 0;
+  }
+
+  .replay-title {
+    margin: 0 0 8px;
+    font-weight: 600;
   }
 
   .notice {

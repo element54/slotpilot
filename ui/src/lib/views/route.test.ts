@@ -11,6 +11,8 @@ import {
   toggleLane,
   viewFromPreset,
   viewUrl,
+  replayDesigns,
+  replayViewUrl,
   type ViewSettings,
 } from './route';
 import { defaultSay } from './say';
@@ -329,6 +331,19 @@ describe('viewUrl', () => {
     };
     const url = new URL(viewUrl(settings), 'http://track');
     expect(parseRoute(url.pathname, url.search)).toEqual({ page: 'view', settings });
+  });
+
+  it('replays a saved result on the display alone', () => {
+    const route = parseRoute('/view/tv', '?replay=42&lanes=2');
+    expect(route).toMatchObject({ page: 'view', replay: 42, settings: { lanes: [1] } });
+    expect(parseRoute('/view/tv', '?replay=x')).not.toHaveProperty('replay');
+    if (route.page !== 'view') throw new Error('no view');
+    const url = viewUrl(route.settings, 42);
+    expect(url).toBe('/view/tv?replay=42&lanes=2');
+    expect(parseRoute('/view/tv', url.split('?')[1])).toEqual(route);
+    expect(replayViewUrl('cockpit', 7)).toBe('/view/cockpit?replay=7');
+    expect(replayDesigns).not.toContain('chaos');
+    expect(replayDesigns).toContain('tv');
   });
 
   it('writes sound settings only when they differ from the defaults', () => {

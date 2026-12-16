@@ -66,6 +66,9 @@ export type Action =
   /** Choose the slides of the race views' slide show, their order and
    * times, and add and remove its own images; everyone sees it. */
   | 'manage_slideshow'
+  /** Play a saved run on every race view and steer it; any display may
+   * replay one for itself. */
+  | 'replay_all'
   /** Stop all lanes at once; anyone may, also without a login. */
   | 'call_chaos';
 
@@ -96,6 +99,7 @@ const needs: Record<Action, Role | null> = {
   prepare_speech: 'race_control',
   manage_presets: 'race_control',
   manage_slideshow: 'race_control',
+  replay_all: 'race_control',
   call_chaos: null,
 };
 

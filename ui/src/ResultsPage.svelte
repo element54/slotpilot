@@ -64,6 +64,10 @@
   import Trash from '@lucide/svelte/icons/trash';
   import Plus from '@lucide/svelte/icons/plus';
   import X from '@lucide/svelte/icons/x';
+  import Tv from '@lucide/svelte/icons/tv';
+  import MonitorPlay from '@lucide/svelte/icons/monitor-play';
+  import type { ClientMessage } from './lib/protocol';
+  import { replayDesigns, replayViewUrl, type Design } from './lib/views/route';
 
   interface Props {
     api: Api;
@@ -77,9 +81,28 @@
     editor: Editor | null;
     onopen: (editor: Editor) => void;
     onclose: () => void;
+    /** Whether race control may play a saved run on every display now: no
+     * run under way. */
+    replayAllowed?: boolean;
+    /** Sends a command of race control (the replay on every display). */
+    send?: (message: ClientMessage) => void;
   }
 
-  let { api, t, language, role, onloginchange, editor, onopen, onclose }: Props = $props();
+  let {
+    api,
+    t,
+    language,
+    role,
+    onloginchange,
+    editor,
+    onopen,
+    onclose,
+    replayAllowed = false,
+    send = () => {},
+  }: Props = $props();
+
+  /** The design a saved run is replayed in on a display alone. */
+  let replayDesign = $state<Design>('tv');
 
   let list = $state<ResultSummary[]>([]);
   let open = $state<SavedResult | null>(null);
@@ -420,6 +443,26 @@
         <a class="button" href={analysisUrl(open.id)}><ChartLine />{t('results.analysis')}</a>
         <a class="button" href={logUrl(open.id)}><ScrollText />{t('results.log')}</a>
       {/if}
+      <span class="replay" role="group" aria-label={t('replay.badge')}>
+        {#if can(role, 'replay_all')}
+          <button
+            disabled={!replayAllowed}
+            title={replayAllowed ? undefined : t('replay.busy')}
+            onclick={() => send({ type: 'replay_start', result: open!.id })}
+          >
+            <MonitorPlay />{t('replay.on_all')}
+          </button>
+        {/if}
+        <select bind:value={replayDesign} aria-label={t('replay.design')}>
+          {#each replayDesigns as design (design)}
+            <option value={design}>{t(`view.design.${design}`)}</option>
+          {/each}
+        </select>
+        <a class="button" href={replayViewUrl(replayDesign, open.id)} target="_blank">
+          <Tv />{t('replay.in_view')}
+        </a>
+        <HelpTip {t} topic={t('replay.badge')} text={t('replay.help')} />
+      </span>
       {#if mayDelete}
         <button class="danger" onclick={() => remove(open!.id)}>
           <Trash />{t('results.delete')}
@@ -912,6 +955,13 @@
 
   .danger {
     margin-left: auto;
+  }
+
+  .replay {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
   }
 
   .error {
