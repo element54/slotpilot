@@ -1,6 +1,7 @@
 // Takes the screenshots the handbook asks for and writes them to
-// `docs/user/src/images/`. Run by hand with `pnpm screenshots` in `ui/`
-// (see "Screenshots" in `docs/development/building.md`), never in CI.
+// `docs/user/src/images/`, and the README's pictures (`readme-*.png`) to
+// `assets/screenshots/`. Run by hand with `pnpm screenshots` in `ui/` (see
+// "Screenshots" in `docs/development/building.md`), never in CI.
 //
 // The handbook marks a wanted screenshot with an HTML comment such as
 // `<!-- screenshot: Admin → Users, the list … -->`. Each shot below names
@@ -14,7 +15,8 @@
 // and deletes the folder. It never touches a real installation.
 //
 // `pnpm screenshots <text>` takes only the shots whose file name contains
-// the text; the service is seeded the same way.
+// the text (`pnpm screenshots readme`: the README's); the service is seeded
+// the same way.
 //
 // TODO, markers without a shot yet:
 // - Outside the browser: the tray menu on Linux, the macOS menu bar, the
@@ -42,6 +44,7 @@ const uiDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoDir = resolve(uiDir, '..');
 const handbookDir = join(repoDir, 'docs', 'user', 'src');
 const imagesDir = join(handbookDir, 'images');
+const readmeImagesDir = join(repoDir, 'assets', 'screenshots');
 const viewport = { width: 1280, height: 800 };
 const adminName = 'admin';
 /** The password of both users; made anew each time, since the service
@@ -352,6 +355,8 @@ interface ShotOptions {
   /** A taller window for this shot, for a page longer than the usual
    * height; the side menu, which is as high as the window, grows with it. */
   height?: number;
+  /** A wider window for this shot. */
+  width?: number;
 }
 
 class Camera {
@@ -368,11 +373,32 @@ class Camera {
       console.warn(`! ${file}: no marker "${text}" in the handbook (any more); taken anyway`);
     }
     if (!file.includes(filter)) return;
-    const path = join(imagesDir, ...file.split('/'));
+    await this.#take(page, join(imagesDir, ...file.split('/')), options);
+    this.taken.set(text, file);
+    console.log(`✓ ${file}`);
+  }
+
+  /** Takes a picture of the README, `readme-<name>.png`, into
+   * `assets/screenshots/`. */
+  async readme(page: Page, name: string, options: ShotOptions = {}) {
+    const file = `readme-${name}.png`;
+    if (!file.includes(filter)) return;
+    await this.#take(page, join(readmeImagesDir, file), options);
+    console.log(`✓ assets/screenshots/${file}`);
+  }
+
+  async #take(page: Page, path: string, options: ShotOptions) {
     mkdirSync(dirname(path), { recursive: true });
     // Race control's notices pop up over whatever is below them.
     await page.addStyleTag({ content: '.notices { display: none !important; }' });
-    if (options.height) await page.setViewportSize({ ...viewport, height: options.height });
+    const size = page.viewportSize() ?? viewport;
+    const resize = options.height !== undefined || options.width !== undefined;
+    if (resize) {
+      await page.setViewportSize({
+        width: options.width ?? size.width,
+        height: options.height ?? size.height,
+      });
+    }
     // A string, as this file is checked without the DOM's types.
     await page.evaluate('document.fonts.ready');
     await sleep(300);
@@ -381,9 +407,7 @@ class Camera {
     } else {
       await page.screenshot({ path });
     }
-    if (options.height) await page.setViewportSize(viewport);
-    this.taken.set(text, file);
-    console.log(`✓ ${file}`);
+    if (resize) await page.setViewportSize(size);
   }
 }
 
@@ -435,6 +459,30 @@ async function openContext(browser: Browser, base: string, user?: string) {
   }
   const page = await context.newPage();
   return { context, api: context.request, page };
+}
+
+/** A display for the README's pictures, without a login: `path` in a
+ * window of `size`, as a phone if `phone` (touch, twice the pixels). */
+async function openDisplay(
+  browser: Browser,
+  base: string,
+  path: string,
+  size: { width: number; height: number },
+  phone = false,
+) {
+  const context = await browser.newContext({
+    baseURL: base,
+    viewport: size,
+    deviceScaleFactor: phone ? 2 : 1,
+    isMobile: phone,
+    hasTouch: phone,
+    locale: 'en-US',
+    colorScheme: 'dark',
+    timezoneId: 'Europe/Berlin',
+  });
+  const page = await context.newPage();
+  await open(page, path);
+  return { context, page };
 }
 
 /** Opens `path` and waits until the page has loaded its data. */
@@ -612,10 +660,23 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
   await command(api, { type: 'back_to_setup' });
   await watch.until('setup', (s) => s.state === 'setup');
 
-  // The race, watched on the TV big screen.
+  // The race, watched on the TV big screen; for the README also in the
+  // dark, on a phone and on the vintage board.
   await command(api, { type: 'select_kind', kind: 'race' });
   const tv = await openContext(browser, base);
   await open(tv.page, '/view/tv');
+  const wide = { width: 1600, height: 900 };
+  const readmeViews = {
+    tv: await openDisplay(browser, base, '/view/tv?theme=dark', wide),
+    phone: await openDisplay(
+      browser,
+      base,
+      '/view/phone?lanes=1,2&theme=dark',
+      { width: 390, height: 780 },
+      true,
+    ),
+    vintage: await openDisplay(browser, base, '/view/vintage?lanes=1,2', wide),
+  };
   await open(page, '/');
   await command(api, { type: 'start' });
   // Lane 3's sensor bounces once, lane 2's misses a pass, which race
@@ -645,6 +706,10 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
         'race-control/race-views-tv.png',
         'the TV big screen during a race with four lanes',
       );
+      await camera.readme(readmeViews.tv.page, 'tv');
+      await camera.readme(readmeViews.phone.page, 'phone');
+      await camera.readme(readmeViews.vintage.page, 'vintage');
+      await camera.readme(page, 'race-control', wide);
       await camera.shot(
         page,
         'race-control/practice-qualifying-race-commands.png',
@@ -673,6 +738,10 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     'race-control/race-views-winner.png',
     'the winner screen of a race with three drivers on the podium and a new track record',
   );
+  // Once the burst of confetti has thinned out.
+  if ('readme-winner.png'.includes(filter)) await sleep(6500);
+  await camera.readme(readmeViews.tv.page, 'winner');
+  for (const view of Object.values(readmeViews)) await view.context.close();
   await command(api, { type: 'back_to_setup' });
   await watch.until('setup', (s) => s.state === 'setup');
 
@@ -692,6 +761,7 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     'race-control/results-analysis.png',
     'the analysis of a race with four lanes: chart, most consistent driver, driver cards with sectors',
   );
+  await camera.readme(page, 'analysis', wide);
   await open(page, `/log?result=${race.id}`);
   for (const box of await page.locator('fieldset.filter input[type=checkbox]').all()) {
     const label = (await box.locator('xpath=..').innerText()).trim();
