@@ -54,6 +54,7 @@
   import type { SayKind } from '../lib/views/say';
   import { hasSlideshow } from '../lib/views/slideshow';
   import { hasRainEffect } from '../lib/views/rain';
+  import { defaultGhostSource, ghostModes, hasGhost, type GhostSource } from '../lib/views/ghost';
   import type { ToneKind } from '../lib/views/signals';
   import { speedModes, type SpeedMode } from '../lib/views/speed';
 
@@ -103,6 +104,9 @@
   let ownSounds = $state(start.ownSounds);
   let slideshow = $state(start.slideshow);
   let rain = $state(start.rain);
+  let ghostOn = $state(start.ghost !== 'off');
+  let ghostSource = $state<GhostSource>(start.ghost === 'off' ? defaultGhostSource : start.ghost);
+  const ghostSources = ghostModes.filter((mode): mode is GhostSource => mode !== 'off');
 
   const settings: ViewSettings = $derived({
     design,
@@ -119,6 +123,7 @@
     ownSounds,
     slideshow,
     rain,
+    ghost: ghostOn ? ghostSource : 'off',
   });
   /** The sections of the setup, numbered as shown: lanes and sound only
    * for designs with lanes. */
@@ -218,6 +223,8 @@
     ownSounds = loaded.ownSounds;
     slideshow = loaded.slideshow;
     rain = loaded.rain;
+    ghostOn = loaded.ghost !== 'off';
+    if (loaded.ghost !== 'off') ghostSource = loaded.ghost;
     current = preset;
     presetError = null;
     presetSaved = null;
@@ -436,6 +443,24 @@
                         {t('view.rain')}
                       </label>
                     {/if}
+                    {#if hasGhost(design)}
+                      <div class="ghost">
+                        <div class="with-help">
+                          <label class="check">
+                            <input type="checkbox" bind:checked={ghostOn} />
+                            {t('view.ghost')}
+                          </label>
+                          <HelpTip {t} topic={t('view.ghost')} text={t('view.ghost.hint')} />
+                        </div>
+                        {#if ghostOn}
+                          <select bind:value={ghostSource} aria-label={t('view.ghost.against')}>
+                            {#each ghostSources as source (source)}
+                              <option value={source}>{t(`view.ghost.${source}`)}</option>
+                            {/each}
+                          </select>
+                        {/if}
+                      </div>
+                    {/if}
                     {#if showsTrackLogo(design, winner && showsLanes(design))}
                       <label class="check">
                         <input type="checkbox" bind:checked={trackLogo} />
@@ -594,6 +619,13 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
     gap: 10px 20px;
+  }
+
+  .ghost {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
   }
 
   .tab-body {

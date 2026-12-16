@@ -38,6 +38,13 @@ export function ghostRuns(kind: SessionKind): boolean {
   return kind === 'practice' || kind === 'qualifying';
 }
 
+/** What a view needs for its ghost: the reference chosen and the saved
+ * laps of the track (`null` until loaded, or if they cannot be). */
+export interface GhostSetup {
+  source: GhostSource;
+  laps: GhostLaps | null;
+}
+
 /** A lap to drive against: its time and its sector times by sector
  * (`null` not timed; empty when none was). */
 export interface ReferenceLap {
@@ -198,7 +205,7 @@ export function ghostState(
     gap = { ms: split - ghost, at: 'point', point: index + 1 };
     driverAt = ghost / reference.timeMs;
   }
-  const late = now - reference.timeMs;
+  const late = Math.round(now - reference.timeMs);
   if (late > 0 && (gap === null || gap.ms < late)) gap = { ms: late, at: 'late', point: null };
   return { progress, marks, driverAt, gap: gap ?? lineGap(standing, last) };
 }

@@ -40,6 +40,14 @@ describe('viewSummary', () => {
     ]);
   });
 
+  it('names the ghost on designs that have it', () => {
+    const ghost = { ...settings, ghost: 'track' as const };
+    expect(viewSummary({ ...ghost, design: 'cockpit' })).toContainEqual({
+      key: 'view.summary.ghost',
+    });
+    expect(viewSummary(ghost)).not.toContainEqual({ key: 'view.summary.ghost' });
+  });
+
   it('names the lanes chosen counted from 1, or none', () => {
     expect(viewSummary({ ...settings, lanes: [0, 2], winner: false, sound: true })).toEqual([
       { key: 'view.summary.lanes', params: { count: 2, lanes: '1, 3' } },

@@ -11,6 +11,7 @@ import { defaultSay, formatSay, parseSay, sayFrom, type SayKind } from './say';
 import { defaultTones, formatTones, parseTones, tonesFrom, type ToneKind } from './signals';
 import { defaultSpeed, speedFrom, type SpeedMode } from './speed';
 import { replayLink, replayLinkQuery, type ReplayPosition } from '../replay';
+import { ghostFrom, type GhostMode } from './ghost';
 
 /** The designs of the run under way, offered in the chooser and in
  * presets, in the order the arrow keys step through them; `chaos`, a
@@ -89,6 +90,9 @@ export interface ViewSettings {
   /** Whether rain falls over the design while it rains (on designs that
    * have it, `hasRainEffect`). */
   rain: boolean;
+  /** What the ghost drives against in practice and qualifying, or off (on
+   * designs that have it, `hasGhost`). */
+  ghost: GhostMode;
 }
 
 /** View settings while they are being chosen: the design may be missing. */
@@ -150,6 +154,7 @@ function linkSettings(params: URLSearchParams): Omit<ViewSettings, 'design'> {
     ownSounds: params.get('own_sounds') !== 'off',
     slideshow: params.get('slideshow') !== 'off',
     rain: params.get('rain') !== 'off',
+    ghost: ghostFrom(params.get('ghost')),
   };
 }
 
@@ -229,6 +234,7 @@ export function viewUrl(
   if (!settings.ownSounds) parts.push('own_sounds=off');
   if (!settings.slideshow) parts.push('slideshow=off');
   if (!settings.rain) parts.push('rain=off');
+  if (settings.ghost !== 'off') parts.push(`ghost=${settings.ghost}`);
   const path = `${CHOOSER_URL}/${settings.design}`;
   return parts.length === 0 ? path : `${path}?${parts.join('&')}`;
 }
@@ -266,6 +272,7 @@ export function presetSettings(settings: ViewSettings): Record<string, unknown> 
     own_sounds: settings.ownSounds,
     slideshow: settings.slideshow,
     rain: settings.rain,
+    ghost: settings.ghost,
   };
 }
 
@@ -304,5 +311,6 @@ export function viewFromPreset(stored: unknown): ViewSettings {
     ownSounds: value.own_sounds !== false,
     slideshow: value.slideshow !== false,
     rain: value.rain !== false,
+    ghost: ghostFrom(value.ghost),
   };
 }

@@ -14,8 +14,9 @@
   import FinishMark from './FinishMark.svelte';
   import { raceMark } from '../lib/knockout';
   import LapCompare from './LapCompare.svelte';
+  import GhostBar from './GhostBar.svelte';
 
-  let { snapshot, lanes, speed, t }: ViewProps = $props();
+  let { snapshot, lanes, speed, ghost = null, t }: ViewProps = $props();
 
   const hold = $derived(anyLastName(snapshot, lanes));
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
@@ -73,6 +74,9 @@
                 <LapCompare {delta} previousBestMs={own.previous_best_lap_ms} {t} />
               {/if}
             </div>
+            {#if ghost}
+              <div class="ghost"><GhostBar {snapshot} {lane} {ghost} {t} /></div>
+            {/if}
             <div class="laps">
               {#each laps as recent (recent.lap)}
                 <div class="recent">
@@ -225,6 +229,11 @@
     min-height: calc(60 * var(--u));
     margin-top: calc(8 * var(--u));
     font-size: calc(20 * var(--u));
+  }
+
+  .ghost {
+    margin-top: calc(12 * var(--u));
+    font-size: calc(18 * var(--u));
   }
 
   .laps {

@@ -16,8 +16,9 @@
   import FinishMark from './FinishMark.svelte';
   import { raceMark } from '../lib/knockout';
   import LapCompare from './LapCompare.svelte';
+  import GhostBar from './GhostBar.svelte';
 
-  let { snapshot, lanes, speed, t }: ViewProps = $props();
+  let { snapshot, lanes, speed, ghost = null, t }: ViewProps = $props();
 
   const hold = $derived(anyLastName(snapshot, lanes));
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
@@ -71,6 +72,9 @@
                 <LapCompare {delta} previousBestMs={own.previous_best_lap_ms} {t} />
               {/if}
             </div>
+            {#if ghost}
+              <div class="ghost"><GhostBar {snapshot} {lane} {ghost} {t} /></div>
+            {/if}
           </div>
 
           <div class="driver-card laps">
@@ -229,6 +233,11 @@
     align-items: center;
     gap: calc(6 * var(--u)) calc(12 * var(--u));
     min-height: calc(44 * var(--u));
+    font-size: calc(16 * var(--u));
+  }
+
+  .ghost {
+    margin-top: calc(4 * var(--u));
     font-size: calc(16 * var(--u));
   }
 

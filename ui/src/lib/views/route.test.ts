@@ -30,6 +30,7 @@ const quiet = {
   ownSounds: true,
   slideshow: true,
   rain: true,
+  ghost: 'off' as const,
 };
 
 describe('parseLanes', () => {
@@ -157,6 +158,7 @@ describe('parseRoute', () => {
         ownSounds: true,
         slideshow: true,
         rain: true,
+        ghost: 'off' as const,
       },
     });
   });
@@ -166,6 +168,19 @@ describe('parseRoute', () => {
     expect(route.page === 'view' && route.settings.tones).toEqual(['lap_completed', 'final_lap']);
     const none = parseRoute('/view/tv', '?sound=on&tones=');
     expect(none.page === 'view' && none.settings.tones).toEqual([]);
+  });
+
+  it('reads what the ghost drives against, off by default', () => {
+    const ghost = (search: string) => {
+      const route = parseRoute('/view/cockpit', search);
+      return route.page === 'view' && route.settings.ghost;
+    };
+    expect(ghost('?ghost=run')).toBe('run');
+    expect(ghost('?ghost=track')).toBe('track');
+    expect(ghost('?ghost=record')).toBe('record');
+    expect(ghost('?ghost=off')).toBe('off');
+    expect(ghost('?ghost=boo')).toBe('off');
+    expect(ghost('')).toBe('off');
   });
 
   it('reads how speeds are shown, scaled up by default', () => {
@@ -328,6 +343,7 @@ describe('viewUrl', () => {
       ownSounds: false,
       slideshow: false,
       rain: false,
+      ghost: 'record',
     };
     const url = new URL(viewUrl(settings), 'http://track');
     expect(parseRoute(url.pathname, url.search)).toEqual({ page: 'view', settings });
@@ -366,6 +382,7 @@ describe('viewUrl', () => {
       ownSounds: true,
       slideshow: true,
       rain: true,
+      ghost: 'off' as const,
     };
     expect(viewUrl(sound)).toBe('/view/tv?sound=on');
     expect(viewUrl({ ...sound, say: [] })).toBe('/view/tv?sound=on&say=');
@@ -378,6 +395,7 @@ describe('viewUrl', () => {
     expect(viewUrl({ ...sound, ownSounds: false })).toBe('/view/tv?sound=on&own_sounds=off');
     expect(viewUrl({ ...sound, slideshow: false })).toBe('/view/tv?sound=on&slideshow=off');
     expect(viewUrl({ ...sound, rain: false })).toBe('/view/tv?sound=on&rain=off');
+    expect(viewUrl({ ...sound, ghost: 'track' })).toBe('/view/tv?sound=on&ghost=track');
   });
 });
 
@@ -397,6 +415,7 @@ describe('presets', () => {
     ownSounds: false,
     slideshow: false,
     rain: false,
+    ghost: 'run',
   };
 
   it('links to a preset by its slug', () => {
@@ -434,6 +453,7 @@ describe('presets', () => {
         own_sounds: 'no',
         slideshow: 'no',
         rain: 'no',
+        ghost: 'ghost',
         later: { anything: true },
       }),
     ).toEqual({
@@ -451,6 +471,7 @@ describe('presets', () => {
       ownSounds: true,
       slideshow: true,
       rain: true,
+      ghost: 'off' as const,
     });
     expect(viewFromPreset(null).design).toBe('tv');
   });
@@ -482,6 +503,8 @@ describe('presets', () => {
   it('lets rain fall with a preset saved before the option, not when it says so', () => {
     expect(viewFromPreset({ design: 'tv', winner: true }).rain).toBe(true);
     expect(viewFromPreset({ design: 'tv', rain: false }).rain).toBe(false);
+    expect(viewFromPreset({ design: 'phone' }).ghost).toBe('off');
+    expect(viewFromPreset({ design: 'phone', ghost: 'record' }).ghost).toBe('record');
     expect(presetSettings({ ...settings, rain: true }).rain).toBe(true);
   });
 });

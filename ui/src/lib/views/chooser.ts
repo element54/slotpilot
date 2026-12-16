@@ -3,6 +3,7 @@
 // designs are offered in as tiles.
 
 import type { MessageKey, Params } from '../i18n';
+import { hasGhost } from './ghost';
 import { showsLanes, type Design, type ViewSettings } from './route';
 
 export type ChooserTab = 'saved' | 'setup';
@@ -58,6 +59,9 @@ export function viewSummary(settings: ViewSettings): SummaryPart[] {
           },
   ];
   if (settings.winner) parts.push({ key: 'view.summary.winner' });
+  if (settings.ghost !== 'off' && hasGhost(settings.design)) {
+    parts.push({ key: 'view.summary.ghost' });
+  }
   parts.push({ key: settings.sound ? 'view.summary.sound_on' : 'view.summary.sound_off' });
   return parts;
 }

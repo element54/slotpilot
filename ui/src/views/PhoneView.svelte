@@ -24,11 +24,13 @@
   import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
   import { raceMark } from '../lib/knockout';
+  import GhostBar from './GhostBar.svelte';
 
   let {
     snapshot,
     lanes,
     speed,
+    ghost = null,
     t,
     buttons,
     onchaos,
@@ -143,6 +145,9 @@
           {/if}
         </div>
       </div>
+      {#if ghost}
+        <div class="ghost"><GhostBar {snapshot} lane={entry.lane} {ghost} {t} /></div>
+      {/if}
       {#if entry.fuel}
         <div class="tank"><FuelBar fuel={entry.fuel} {t} label /></div>
         {#if entry.fuel.consumption}
@@ -344,6 +349,10 @@
   .tank {
     font-size: 14px;
     --fuel-bar-height: 10px;
+  }
+
+  .ghost {
+    font-size: 13px;
   }
 
   .tank-use {

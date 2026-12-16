@@ -58,6 +58,8 @@
   import { resultScreen } from '../lib/views/heatScreen';
   import { hasSlideshow, isIdle, runSlideshow, sleep, type Slide } from '../lib/views/slideshow';
   import { hasRainEffect } from '../lib/views/rain';
+  import { ghostRuns, hasGhost, type GhostSetup } from '../lib/views/ghost';
+  import type { GhostLaps } from '../lib/api';
   import { eventClip } from '../lib/views/signals';
   import { spokenKinds } from '../lib/views/say';
   import { supersedes } from '../lib/views/supersede';
@@ -252,6 +254,49 @@
       replay === null &&
       isIdle(snapshot, recovery),
   );
+  /** What the ghost drives against, if this display shows it now: in a
+   * driver view during practice and qualifying, never in a replay (the
+   * saved laps would include the replayed run itself and later ones). */
+  const ghostSource = $derived(
+    settings.ghost !== 'off' &&
+      hasGhost(settings.design) &&
+      replay === null &&
+      snapshot !== null &&
+      ghostRuns(snapshot.kind)
+      ? settings.ghost
+      : null,
+  );
+  /** The saved laps of the track, loaded again when the track or the
+   * run's state changes, as after a result was saved. */
+  let ghostLaps = $state<{ track: string; laps: GhostLaps } | null>(null);
+  const ghostKey = $derived(
+    ghostSource !== null && snapshot ? `${snapshot.track.id}\n${snapshot.state}` : null,
+  );
+  $effect(() => {
+    if (ghostKey === null) return;
+    const track = untrack(() => snapshot?.track.id);
+    if (track === undefined) return;
+    let current = true;
+    api.ghostLaps(track).then(
+      (laps) => {
+        if (current) ghostLaps = { track, laps };
+      },
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  });
+  const ghost: GhostSetup | null = $derived(
+    ghostSource === null
+      ? null
+      : {
+          source: ghostSource,
+          laps:
+            ghostLaps !== null && ghostLaps.track === snapshot?.track.id ? ghostLaps.laps : null,
+        },
+  );
+
   /** The slide on show; `null`: the design. */
   let slide = $state<Slide | null>(null);
   $effect(() => {
@@ -635,6 +680,7 @@
     {snapshot}
     {lanes}
     speed={settings.speed}
+    {ghost}
     {t}
     {buttons}
     onchaos={() => {
@@ -648,9 +694,9 @@
 {:else if settings.design === 'tv'}
   <TvView {snapshot} {lanes} {trackLogo} speed={settings.speed} {log} {t} />
 {:else if settings.design === 'cockpit'}
-  <CockpitView {snapshot} {lanes} speed={settings.speed} {t} />
+  <CockpitView {snapshot} {lanes} speed={settings.speed} {ghost} {t} />
 {:else if settings.design === 'columns'}
-  <ColumnsView {snapshot} {lanes} speed={settings.speed} {t} />
+  <ColumnsView {snapshot} {lanes} speed={settings.speed} {ghost} {t} />
 {:else if settings.design === 'sport'}
   <SportView {snapshot} {lanes} {trackLogo} speed={settings.speed} {t} />
 {:else if settings.design === 'chrono'}

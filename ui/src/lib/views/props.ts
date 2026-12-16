@@ -1,6 +1,7 @@
 import type { MessageKey, Params } from '../i18n';
 import type { Snapshot } from '../protocol';
 import type { LogEntry } from './events';
+import type { GhostSetup } from './ghost';
 import type { SpeedMode } from './speed';
 
 /** What every race view design gets from the page around it. */
@@ -12,6 +13,9 @@ export interface ViewProps {
   /** Where the track's logo is served, for designs that show it; `null`:
    * it has none, or the display hides it. */
   trackLogo?: string | null;
+  /** The ghost, in the driver views during practice and qualifying;
+   * `null` or missing: none. */
+  ghost?: GhostSetup | null;
   t: (key: MessageKey, params?: Params) => string;
 }
 

@@ -218,6 +218,8 @@ describe('the ghost', () => {
       lap_clock: { running_ms: 4_300, splits_ms: [1_100, 2_600], last_whole: true },
     });
     expect(ghostState(late, reference, null).gap).toEqual({ ms: 300, at: 'late', point: null });
+    // In whole ms, also between snapshots.
+    expect(ghostState(late, reference, null, 0.4).gap?.ms).toBe(300);
     // A point further behind than that still counts.
     const further = standing(0, {
       lap_clock: { running_ms: 4_100, splits_ms: [1_100, 2_900], last_whole: true },
