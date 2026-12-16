@@ -38,9 +38,9 @@ use crate::protocol::{
     MeetingStandingDto, Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto, PenaltyEntryDto,
     PenaltyRulesDto, PlaceDto, PodiumDto, PodiumRanking, PracticeDto, ProfileLists, ProfileRef,
     QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto, RefuelDto,
-    RoundDto, RoundStandingsDto, SeatDto, SessionKind, Snapshot, SpeechDto, StandingDto,
-    StartLightsDto, StartOrder, Status, StopAndGoDto, StopAndGoRulesDto, TeamRef, ThirstDto,
-    TireRulesDto, TiresDto, TrackDto, WeatherComingDto, WeatherDto,
+    RoundDto, RoundStandingsDto, SeatDto, SeriesChoice, SessionKind, Snapshot, SpeechDto,
+    StandingDto, StartLightsDto, StartOrder, Status, StopAndGoDto, StopAndGoRulesDto, TeamRef,
+    ThirstDto, TireRulesDto, TiresDto, TrackDto, WeatherComingDto, WeatherDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -229,6 +229,8 @@ pub struct Session {
     draw: Vec<i64>,
     /// Driver ids by the result of the last qualifying, best first.
     qualifying_result: Option<Vec<i64>>,
+    /// The series and round the results saved go to.
+    series_choice: Option<SeriesChoice>,
     /// Who drove on each lane when the qualifying under way began.
     qualifying_drivers: Vec<Option<i64>>,
     /// Race events not yet sent to the browsers.
@@ -357,6 +359,9 @@ pub struct SetupChoices {
     pub order: StartOrder,
     pub draw: Vec<i64>,
     pub qualifying_result: Option<Vec<i64>>,
+    /// Missing in choices kept before there were series.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series: Option<SeriesChoice>,
 }
 
 /// A command that waits for the start lights.
@@ -467,6 +472,7 @@ impl Session {
             order: StartOrder::default(),
             draw: Vec::new(),
             qualifying_result: None,
+            series_choice: None,
             qualifying_drivers: Vec::new(),
             announcements: Vec::new(),
             log: RunLog::default(),
@@ -3138,7 +3144,20 @@ impl Session {
             order: self.order,
             draw: self.draw.clone(),
             qualifying_result: self.qualifying_result.clone(),
+            series: self.series_choice,
         }
+    }
+
+    /// The series and round the results saved go to, if race control
+    /// chose one.
+    pub fn series_choice(&self) -> Option<SeriesChoice> {
+        self.series_choice
+    }
+
+    /// Chooses the series and round the results saved go to, or none. It
+    /// changes nothing of the run, so it may change at any time.
+    pub fn set_series_choice(&mut self, choice: Option<SeriesChoice>) {
+        self.series_choice = choice;
     }
 
     /// Takes the choices kept from before a restart, with `entrants` as
@@ -3164,6 +3183,7 @@ impl Session {
         self.order = choices.order;
         self.draw = choices.draw.clone();
         self.qualifying_result = choices.qualifying_result.clone();
+        self.series_choice = choices.series;
         self.set_entrants(entrants)
     }
 
@@ -4802,6 +4822,7 @@ impl Session {
                 .collect(),
             podium: self.podium(),
             heat_podium: self.heat_podium(heat),
+            series_choice: self.series_choice,
         }
     }
 
@@ -6656,6 +6677,31 @@ mod tests {
                 race_profile("y", RaceMode::Laps(20)),
             ],
         )
+    }
+
+    #[test]
+    fn the_series_choice_is_kept_with_the_setup_choices() {
+        let mut before = two_of_each();
+        let choice = SeriesChoice {
+            series: 4,
+            round: Some(9),
+        };
+        before.session.set_series_choice(Some(choice));
+        let choices = before.session.setup_choices();
+        assert_eq!(choices.series, Some(choice));
+        assert_eq!(before.session.snapshot().series_choice, Some(choice));
+        let json = serde_json::to_string(&choices).unwrap();
+        let mut after = two_of_each();
+        after
+            .session
+            .restore_choices(&serde_json::from_str(&json).unwrap(), Vec::new())
+            .unwrap();
+        assert_eq!(after.session.series_choice(), Some(choice));
+        // Choices kept before there were series have none.
+        let mut old: serde_json::Value = serde_json::from_str(&json).unwrap();
+        old.as_object_mut().unwrap().remove("series");
+        let old: SetupChoices = serde_json::from_value(old).unwrap();
+        assert_eq!(old.series, None);
     }
 
     #[test]

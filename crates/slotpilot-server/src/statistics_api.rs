@@ -1,6 +1,7 @@
 //! The HTTP API for the statistics of drivers, cars and saved teams under
 //! `/api/statistics`, for everyone: worked out from the saved results
-//! (`slotpilot_store::statistics`), filtered by period and track profile.
+//! (`slotpilot_store::statistics`), filtered by period, track profile and
+//! series.
 //! What it takes from the results is kept until they change (the store's
 //! `results_stamp`) or the threshold of the consistency rating does, so a
 //! correction, a penalty or a deleted result shows at once.
@@ -16,7 +17,7 @@ use serde::Deserialize;
 use slotpilot_core::LockExt;
 use slotpilot_store::{
     CarId, CarStatistics, Database, DriverId, DriverStatistics, Duel, ResultCar, ResultDriver,
-    RunFacts, StatTeam, StatisticsFilter, StatisticsOverview, TeamId, TeamStatistics,
+    RunFacts, SeriesId, StatTeam, StatisticsFilter, StatisticsOverview, TeamId, TeamStatistics,
     car_statistics, driver_statistics, duel, overview, run_facts, team_statistics, utc_instant,
 };
 use utoipa::IntoParams;
@@ -104,31 +105,54 @@ struct FilterQuery {
     /// Only runs started before this instant, in UTC.
     #[serde(default)]
     to: Option<String>,
-    /// Only runs on the track profile of this id.
+    /// Only runs on the track profile of this id (a track of another
+    /// installation's results: `foreign:` and its name).
     #[serde(default)]
     track: Option<String>,
+    /// Only runs with a result assigned to the series of this id (an
+    /// unknown series lets nothing through).
+    #[serde(default)]
+    series: Option<i64>,
+}
+
+/// The filter asked for, the series still to be looked up.
+struct Filter {
+    filter: StatisticsFilter,
+    series: Option<i64>,
+}
+
+impl Filter {
+    /// The filter with the runs of the series, if one was asked for.
+    fn resolve(mut self, db: &Database) -> Result<StatisticsFilter, ApiError> {
+        if let Some(series) = self.series {
+            let runs = db.series_runs(SeriesId(series)).map_err(internal)?;
+            self.filter.runs = Some(runs.into_iter().collect());
+        }
+        Ok(self.filter)
+    }
 }
 
 impl FilterQuery {
-    fn filter(self) -> Result<StatisticsFilter, ApiError> {
+    fn filter(self) -> Result<Filter, ApiError> {
         let instant = |text: Option<String>| match text.filter(|text| !text.is_empty()) {
             None => Ok(None),
             Some(text) => utc_instant(&text)
                 .map(Some)
                 .ok_or(ApiError::Code(ErrorCode::BadRequest)),
         };
-        Ok(StatisticsFilter {
-            from: instant(self.from)?,
-            to: instant(self.to)?,
-            track: self.track.filter(|track| !track.is_empty()),
-            runs: None,
+        Ok(Filter {
+            filter: StatisticsFilter {
+                from: instant(self.from)?,
+                to: instant(self.to)?,
+                track: self.track.filter(|track| !track.is_empty()),
+                runs: None,
+            },
+            series: self.series,
         })
     }
 }
 
-fn filter_of(
-    query: Result<Query<FilterQuery>, QueryRejection>,
-) -> Result<StatisticsFilter, ApiError> {
+fn filter_of(query: Result<Query<FilterQuery>, QueryRejection>) -> Result<Filter, ApiError> {
     let Ok(Query(query)) = query else {
         return Err(ApiError::Code(ErrorCode::BadRequest));
     };
@@ -144,12 +168,14 @@ fn id_of(path: Result<Path<i64>, PathRejection>) -> Result<i64, ApiError> {
 /// it may block.
 async fn with_facts<T: Send + 'static>(
     state: StatisticsState,
-    work: impl FnOnce(&Database, &[RunFacts]) -> Result<T, ApiError> + Send + 'static,
+    filter: Filter,
+    work: impl FnOnce(&Database, &[RunFacts], &StatisticsFilter) -> Result<T, ApiError> + Send + 'static,
 ) -> ApiResult<T> {
     let result = tokio::task::spawn_blocking(move || {
         let facts = state.facts()?;
         let db = state.db.lock_or_recover();
-        work(&db, &facts)
+        let filter = filter.resolve(&db)?;
+        work(&db, &facts, &filter)
     })
     .await;
     result.unwrap_or_else(|error| Err(internal(error)))
@@ -185,7 +211,10 @@ async fn statistics(
     query: Result<Query<FilterQuery>, QueryRejection>,
 ) -> ApiResult<Json<StatisticsOverview>> {
     let filter = filter_of(query)?;
-    with_facts(state, move |_, facts| Ok(Json(overview(facts, &filter)))).await
+    with_facts(state, filter, move |_, facts, filter| {
+        Ok(Json(overview(facts, filter)))
+    })
+    .await
 }
 
 /// Statistics of a driver
@@ -218,7 +247,7 @@ async fn driver(
 ) -> ApiResult<Json<DriverStatistics>> {
     let id = id_of(path)?;
     let filter = filter_of(query)?;
-    with_facts(state, move |db, facts| {
+    with_facts(state, filter, move |db, facts, filter| {
         let known = db
             .driver(DriverId(id))
             .map_err(internal)?
@@ -227,7 +256,7 @@ async fn driver(
                 name: driver.name.full(),
                 short_name: driver.short_name,
             });
-        driver_statistics(facts, &filter, id, known)
+        driver_statistics(facts, filter, id, known)
             .map(Json)
             .ok_or(ApiError::Code(ErrorCode::UnknownDriver))
     })
@@ -262,12 +291,12 @@ async fn car(
 ) -> ApiResult<Json<CarStatistics>> {
     let id = id_of(path)?;
     let filter = filter_of(query)?;
-    with_facts(state, move |db, facts| {
+    with_facts(state, filter, move |db, facts, filter| {
         let known = db
             .car(CarId(id))
             .map_err(internal)?
             .map(|car| ResultCar { id, name: car.name });
-        car_statistics(facts, &filter, id, known)
+        car_statistics(facts, filter, id, known)
             .map(Json)
             .ok_or(ApiError::Code(ErrorCode::UnknownCar))
     })
@@ -302,13 +331,13 @@ async fn team(
 ) -> ApiResult<Json<TeamStatistics>> {
     let id = id_of(path)?;
     let filter = filter_of(query)?;
-    with_facts(state, move |db, facts| {
+    with_facts(state, filter, move |db, facts, filter| {
         let known = db.team(TeamId(id)).map_err(internal)?.map(|team| StatTeam {
             id,
             name: team.name,
             short_name: team.short_name,
         });
-        team_statistics(facts, &filter, id, known)
+        team_statistics(facts, filter, id, known)
             .map(Json)
             .ok_or(ApiError::Code(ErrorCode::UnknownTeam))
     })
@@ -329,13 +358,15 @@ struct DuelQuery {
     to: Option<String>,
     #[serde(default)]
     track: Option<String>,
+    #[serde(default)]
+    series: Option<i64>,
 }
 
 /// Duel record of two drivers
 ///
 /// In how many races both drivers drove (each alone or in a team, but not
 /// in the same team) the first came before the second and the other way
-/// round, in the saved results the filter (`from`, `to`, `track` as for the
+/// round, in the saved results the filter (`from`, `to`, `track`, `series` as for the
 /// statistics) lets through. A disqualified driver comes after one placed;
 /// equal places decide nothing.
 ///
@@ -365,10 +396,11 @@ async fn duel_of(
         from: query.from,
         to: query.to,
         track: query.track,
+        series: query.series,
     }
     .filter()?;
-    with_facts(state, move |_, facts| {
-        Ok(Json(duel(facts, &filter, first, second)))
+    with_facts(state, filter, move |_, facts, filter| {
+        Ok(Json(duel(facts, filter, first, second)))
     })
     .await
 }
@@ -561,6 +593,40 @@ mod tests {
         let (status, body) = f.get("/api/statistics?from=yesterday").await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body, json!({"error": "bad_request"}));
+    }
+
+    #[tokio::test]
+    async fn the_filter_takes_a_series() {
+        let f = fixture();
+        let series = {
+            let db = f.db.lock().unwrap();
+            let counted = db
+                .save_result("first", &race("2026-03-01T18:00:00Z"))
+                .unwrap();
+            db.save_result("second", &race("2026-04-01T18:00:00Z"))
+                .unwrap();
+            let series = db
+                .create_series(&slotpilot_store::SeriesInput {
+                    name: "Cup".to_owned(),
+                    scheme: slotpilot_store::PointsScheme::f1(),
+                    ..slotpilot_store::SeriesInput::default()
+                })
+                .unwrap();
+            db.assign_result(SeriesId(series.id), None, counted)
+                .unwrap();
+            series.id
+        };
+        let wins = |body: &Value| body["drivers"][0]["figures"]["wins"].clone();
+        let (_, body) = f.get(&format!("/api/statistics?series={series}")).await;
+        assert_eq!(wins(&body), 1);
+        let (_, body) = f.get("/api/statistics?series=999").await;
+        assert_eq!(body["drivers"], json!([]));
+        let (_, body) = f
+            .get(&format!(
+                "/api/statistics/duel?first=7&second=8&series={series}"
+            ))
+            .await;
+        assert!(body.is_object(), "{body}");
     }
 
     #[tokio::test]

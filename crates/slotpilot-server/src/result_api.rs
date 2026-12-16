@@ -18,7 +18,7 @@ use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use slotpilot_core::LockExt;
 use slotpilot_store::{
-    CertificateDesign, CertificateTexts, CommandGiver, Database, EntryConsistency,
+    Assignment, CertificateDesign, CertificateTexts, CommandGiver, Database, EntryConsistency,
     OUTLIER_PERCENTS, PenaltyTarget, RaceResult, ResultCorrectionError, ResultCorrectionKind,
     ResultDriver, ResultHeat, ResultId, ResultKind, ResultLength, ResultPenaltyError,
     ResultPenaltyKind, ResultProfile, Role, SavedResult, TrackRecords, track_records,
@@ -96,6 +96,10 @@ struct Summary {
     winner: Option<ResultDriver>,
     /// How many entries the result has.
     entries: usize,
+    /// Imported from another installation (into a series).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(default = false)]
+    imported: bool,
 }
 
 impl From<SavedResult> for Summary {
@@ -117,6 +121,7 @@ impl From<SavedResult> for Summary {
                 .first()
                 .and_then(|entry| entry.driver.clone()),
             entries: result.entries.len(),
+            imported: saved.imported,
         }
     }
 }
@@ -140,17 +145,25 @@ struct Detail {
     /// worked out when asked, with the threshold for outliers set now (the
     /// overall result of a race in heats from the laps of its heats).
     consistency: Vec<EntryConsistency>,
+    /// Imported from another installation (into a series): it counts for
+    /// no records.
+    imported: bool,
+    /// The rounds of series it is assigned to.
+    series: Vec<Assignment>,
 }
 
 /// `saved` as answered, with the consistency rating of its entries.
 fn detail(db: &Database, saved: SavedResult) -> Result<Detail, ApiError> {
     let consistency = rate(db, &saved)?;
+    let series = db.assignments(saved.id).map_err(internal)?;
     Ok(Detail {
         id: saved.id.0,
         run: saved.run,
         result: saved.result,
         certificate: saved.certificate,
         consistency,
+        imported: saved.imported,
+        series,
     })
 }
 

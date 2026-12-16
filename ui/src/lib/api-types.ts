@@ -1741,6 +1741,363 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/series': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the series
+     * @description Every series with its rounds, open ones first.
+     *
+     *     Role: none.
+     */
+    get: operations['listSeries'];
+    put?: never;
+    /**
+     * Create a series
+     * @description The points scheme is the series' own from now on.
+     *
+     *     Role: race control.
+     */
+    post: operations['createSeries'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/series/choice': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Choose the series for the results saved
+     * @description A race, the overall result of a race in heats or a qualifying saved
+     *     from now on goes to this series and round (without a round: the first
+     *     round without a race, else a new one); once the chosen round has its
+     *     race, the choice moves on to the next round without one. The choice is
+     *     kept with the setup choices and shown in the snapshot's
+     *     `series_choice`.
+     *
+     *     Role: race control.
+     */
+    put: operations['chooseSeries'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/series/schemes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the points schemes
+     * @description Those built in and those saved as templates.
+     *
+     *     Role: none.
+     */
+    get: operations['listPointsSchemes'];
+    put?: never;
+    /**
+     * Save a points scheme as a template
+     * @description Role: race control.
+     */
+    post: operations['createPointsScheme'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/series/schemes/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Change a points scheme template
+     * @description Series made from it keep their own copy.
+     *
+     *     Role: race control.
+     */
+    put: operations['updatePointsScheme'];
+    post?: never;
+    /**
+     * Delete a points scheme template
+     * @description Role: race control.
+     */
+    delete: operations['deletePointsScheme'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/series/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read a series with its table
+     * @description The table is worked out from the results assigned as they are now.
+     *
+     *     Role: none.
+     */
+    get: operations['getSeries'];
+    /**
+     * Change a series
+     * @description Name, kind, points scheme, dropped results and tie-break; the table
+     *     follows at once.
+     *
+     *     Role: race control.
+     */
+    put: operations['updateSeries'];
+    post?: never;
+    /**
+     * Delete a series
+     * @description With its rounds; the results stay.
+     *
+     *     Role: race control.
+     */
+    delete: operations['deleteSeries'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/series/{id}/assign': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Assign a result to a round
+     * @description A race, or the overall result of a race in heats, becomes the round's
+     *     race result (replacing one it had), a qualifying its qualifying (for
+     *     the pole). A result assigned to another round of the series moves. A
+     *     driver series takes only runs without teams, a team series only runs
+     *     of saved teams.
+     *
+     *     Role: race control.
+     */
+    post: operations['assignSeriesResult'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/series/{id}/closed': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Close or open a series
+     * @description A closed series is read only and is offered nowhere to assign results;
+     *     it may be opened again.
+     *
+     *     Role: race control.
+     */
+    put: operations['closeSeries'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/series/{id}/export.csv': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download a series' table as CSV
+     * @description One row per competitor, one column per round; a dropped result in
+     *     parentheses, a round missed `-`, a disqualification `DSQ`.
+     *
+     *     Role: none.
+     */
+    get: operations['exportSeriesCsv'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/series/{id}/export.json': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download a series' table as JSON
+     * @description The series' rules, rounds and table as a `slotpilot.series` file
+     *     (`schemas/slotpilot.series.v1.schema.json`).
+     *
+     *     Role: none.
+     */
+    get: operations['exportSeriesJson'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/series/{id}/import': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Import a result of another installation into a series
+     * @description Saves a `slotpilot.result` file of another installation as a result
+     *     here (listed with the others, counted in the statistics with its best
+     *     laps under a track of its own, never in the records) and assigns it to
+     *     a round. Every id of the file is replaced: drivers as `drivers` says
+     *     (else by the whole name, else a new driver), saved teams and cars by
+     *     name (a team not known here counts as put together for the run, a car
+     *     not known here is left out).
+     *
+     *     Role: race control.
+     */
+    post: operations['importSeriesResult'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/series/{id}/import/preview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Check a result file to import
+     * @description Reads a `slotpilot.result` file of another installation and tells who
+     *     its drivers are here, as the import would match them: by the whole
+     *     name, ignoring case and extra spaces. Nothing is saved.
+     *
+     *     Role: race control.
+     */
+    post: operations['previewSeriesImport'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/series/{id}/rounds': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Plan a round
+     * @description Role: race control.
+     */
+    post: operations['addSeriesRound'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/series/{id}/rounds/{round}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Change a round
+     * @description Role: race control.
+     */
+    put: operations['updateSeriesRound'];
+    post?: never;
+    /**
+     * Delete a round
+     * @description Its results stay saved.
+     *
+     *     Role: race control.
+     */
+    delete: operations['deleteSeriesRound'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/series/{id}/unassign': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Take a result out of a series
+     * @description Its round stays, open again.
+     *
+     *     Role: race control.
+     */
+    post: operations['unassignSeriesResult'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/service': {
     parameters: {
       query?: never;
@@ -2410,7 +2767,7 @@ export interface paths {
      * Duel record of two drivers
      * @description In how many races both drivers drove (each alone or in a team, but not
      *     in the same team) the first came before the second and the other way
-     *     round, in the saved results the filter (`from`, `to`, `track` as for the
+     *     round, in the saved results the filter (`from`, `to`, `track`, `series` as for the
      *     statistics) lets through. A disqualified driver comes after one placed;
      *     equal places decide nothing.
      *
@@ -3101,6 +3458,20 @@ export interface components {
       /** @description The role a request with the token has. */
       role: components['schemas']['Role'];
     };
+    /** @description Where a result is assigned. */
+    Assignment: {
+      closed: boolean;
+      /** Format: int64 */
+      round: number;
+      /** @description The round's name, maybe empty. */
+      round_name: string;
+      /** @description The round's number in the series, counting from 1. */
+      round_number: number;
+      /** Format: int64 */
+      series: number;
+      series_name: string;
+      slot: components['schemas']['RoundSlot'];
+    };
     /** @description Automatic backups as the backup page shows them. */
     AutoBackupOverview: {
       /**
@@ -3322,6 +3693,12 @@ export interface components {
       open: components['schemas']['BrowserOpen'];
       /** @description The preset's slug, with `open: preset`. */
       preset?: string | null;
+    };
+    /** @description A points scheme built in. */
+    BuiltinScheme: {
+      /** @description `f1`, `linear` or `club`. */
+      name: string;
+      scheme: components['schemas']['PointsScheme'];
     };
     /** @description How much the cache holds, apart from speech said once. */
     CacheSize: {
@@ -4478,6 +4855,15 @@ export interface components {
      *     - `unknown_preset` (404): No view preset with that slug.
      *     - `unknown_voice` (404): A voice that cannot speak the language it was chosen for.
      *     - `unknown_result` (404): No saved result with that id.
+     *     - `unknown_series` (404): No race series with that id.
+     *     - `unknown_round` (404): The series has no round with that id.
+     *     - `unknown_scheme` (404): No saved points scheme with that id.
+     *     - `series_closed` (409): The series is closed: open it again to change it.
+     *     - `not_countable` (409): Practice, a heat or a mini race counts for no series.
+     *     - `wrong_entrants` (409): A race with teams in a driver series, or one not of saved teams in a team series.
+     *     - `invalid_scheme` (400): A points scheme gives points for at most 100 places, at most 10000 points each, bonuses too.
+     *     - `invalid_series` (400): A series drops at most 100 results, and a round's date is `YYYY-MM-DD`.
+     *     - `invalid_result_file` (400): Not a valid `slotpilot.result` file.
      *     - `no_run` (404): Nothing runs: no live result.
      *     - `text_too_long` (400): The text to speak is longer than the service accepts.
      *     - `speech_unavailable` (503): No speech engine is installed.
@@ -4581,6 +4967,15 @@ export interface components {
       | 'unknown_preset'
       | 'unknown_voice'
       | 'unknown_result'
+      | 'unknown_series'
+      | 'unknown_round'
+      | 'unknown_scheme'
+      | 'series_closed'
+      | 'not_countable'
+      | 'wrong_entrants'
+      | 'invalid_scheme'
+      | 'invalid_series'
+      | 'invalid_result_file'
       | 'no_run'
       | 'text_too_long'
       | 'speech_unavailable'
@@ -4882,6 +5277,46 @@ export interface components {
       created: number;
       replaced: number;
       skipped: number;
+    };
+    /** @description A driver of an imported file, and who they are here. */
+    ImportDriver: {
+      /**
+       * Format: int64
+       * @description The driver here of the same name (ignoring case and extra spaces),
+       *     if there is one.
+       */
+      driver: number | null;
+      /**
+       * Format: int64
+       * @description The driver's id in the file, only to tell the file's drivers apart.
+       */
+      key: number;
+      name: string;
+      short_name: string;
+    };
+    /** @description Who a driver of the file is here. */
+    ImportDriverChoice: {
+      /**
+       * Format: int64
+       * @description The driver here; `null`: a new driver of the file's name.
+       */
+      driver?: number | null;
+      /**
+       * Format: int64
+       * @description The driver's id in the file.
+       */
+      key: number;
+    };
+    /** @description What an imported file holds. */
+    ImportPreview: {
+      drivers: components['schemas']['ImportDriver'][];
+      kind: components['schemas']['ResultKind'];
+      /** @description Where it goes in a round. */
+      slot: components['schemas']['RoundSlot'];
+      /** @description When the run began, in UTC. */
+      started_at: string;
+      /** @description The track, as the other installation named it. */
+      track: components['schemas']['ResultProfile'];
     };
     /** @description A Piper voice in the voices folder, whether or not Piper is installed. */
     InstalledVoice: {
@@ -5545,6 +5980,11 @@ export interface components {
        *     times, so there is no gap to the winner.
        */
       ranking: components['schemas']['PodiumRanking'];
+      /**
+       * @description The table of the series the run was assigned to, after it; left
+       *     out unless it counts for a series.
+       */
+      series?: components['schemas']['PodiumSeries'];
       track_record: components['schemas']['RecordBeaten'] | null;
     };
     /** @description One driver of a classification; times in ms. */
@@ -5578,6 +6018,80 @@ export interface components {
     };
     /** @enum {string} */
     PodiumRanking: 'race' | 'qualifying' | 'consistency';
+    /** @description The table of a series after the run on the winner screen, best first. */
+    PodiumSeries: {
+      name: string;
+      round_name: string;
+      /**
+       * @description The round the run counts for, counting from 1, and its name (may
+       *     be empty).
+       */
+      round_number: number;
+      rows: components['schemas']['PodiumSeriesRow'][];
+      /**
+       * Format: int64
+       * @description The series' id.
+       */
+      series: number;
+    };
+    /** @description A row of the series' table on the winner screen. */
+    PodiumSeriesRow: {
+      /**
+       * Format: int32
+       * @description The points of this round; `None` if the competitor did not drive it.
+       */
+      gained: number | null;
+      /**
+       * Format: int64
+       * @description The driver's or saved team's id.
+       */
+      id: number;
+      name: string;
+      place: number;
+      /**
+       * Format: int32
+       * @description The points now.
+       */
+      points: number;
+      short_name: string;
+    };
+    /** @description Points by place and the bonuses; a bonus of 0 is none. */
+    PointsScheme: {
+      /**
+       * Format: int32
+       * @description For the fastest lap of the race.
+       */
+      fastest_lap?: number;
+      /**
+       * @description The first place gets as many points as entries started, each
+       *     following place one less.
+       */
+      linear?: boolean;
+      /**
+       * Format: int32
+       * @description For every entry that started.
+       */
+      participation?: number;
+      /**
+       * @description The points of each place, the first place first; places beyond get
+       *     none. Not used when `linear`.
+       */
+      points?: number[];
+      /**
+       * Format: int32
+       * @description For the pole of the round's qualifying.
+       */
+      pole?: number;
+    };
+    PointsSchemeBody: {
+      name: string;
+      scheme: components['schemas']['PointsScheme'];
+    };
+    /** @description The points schemes to start a series from. */
+    PointsSchemes: {
+      builtin: components['schemas']['BuiltinScheme'][];
+      saved: components['schemas']['SchemeTemplate'][];
+    };
     /** @description How practice runs, from the race profile. */
     Practice: {
       ranking: components['schemas']['PracticeRanking'];
@@ -6625,6 +7139,11 @@ export interface components {
        * @description The result's id.
        */
       id: number;
+      /**
+       * @description Imported from another installation (into a series).
+       * @default false
+       */
+      imported?: boolean;
       kind: components['schemas']['ResultKind'];
       length: components['schemas']['ResultLength'] | null;
       /**
@@ -6657,6 +7176,11 @@ export interface components {
     Rotation: 'sequential' | 'alternating';
     /** @enum {string} */
     Round: 'heats' | 'final' | 'bracket';
+    /**
+     * @description Which result of a round.
+     * @enum {string}
+     */
+    RoundSlot: 'race' | 'qualifying';
     RoundStandings: {
       round: components['schemas']['Round'];
       standings: components['schemas']['MeetingStanding'][];
@@ -6682,10 +7206,17 @@ export interface components {
        * @description The result's id.
        */
       id: number;
+      /**
+       * @description Imported from another installation (into a series): it counts for
+       *     no records.
+       */
+      imported: boolean;
       /** @description The result, in the `slotpilot.result` format. */
       result: components['schemas']['RaceResult'];
       /** @description Results of the same run share it, e.g. the heats of a race in heats. */
       run: string;
+      /** @description The rounds of series it is assigned to. */
+      series: components['schemas']['Assignment'][];
     };
     /** @description A track profile with its id. */
     SavedTrackProfile: {
@@ -6698,6 +7229,13 @@ export interface components {
       logo: string | null;
       /** @description The profile's file content. */
       profile: components['schemas']['TrackProfile'];
+    };
+    /** @description A saved points scheme to start series from. */
+    SchemeTemplate: {
+      /** Format: int64 */
+      id: number;
+      name: string;
+      scheme: components['schemas']['PointsScheme'];
     };
     Seat: {
       /**
@@ -6728,6 +7266,216 @@ export interface components {
       name: string;
       /** @description It is a USB port, where a board is plugged in. */
       usb: boolean;
+    };
+    /**
+     * @description A series with its rounds, by date (rounds without one last), then in
+     *     the order they were added.
+     */
+    Series: {
+      /** @description Closed: read only, offered nowhere to assign results. */
+      closed: boolean;
+      /**
+       * Format: int32
+       * @description How many of the worst rounds of each competitor are dropped.
+       */
+      drop_results: number;
+      /** Format: int64 */
+      id: number;
+      kind: components['schemas']['SeriesKind'];
+      name: string;
+      rounds: components['schemas']['SeriesRound'][];
+      scheme: components['schemas']['PointsScheme'];
+      tie_break: components['schemas']['TieBreak'];
+    };
+    SeriesAssignBody: {
+      /**
+       * Format: int64
+       * @description The saved result's id.
+       */
+      result: number;
+      /**
+       * Format: int64
+       * @description The round's id; missing or `null`: the first round without a race,
+       *     else a new one.
+       */
+      round?: number | null;
+    };
+    /** @description What a competitor got in one round. */
+    SeriesCell: {
+      /**
+       * Format: int32
+       * @description Of the points, those of bonuses.
+       */
+      bonus: number;
+      disqualified: boolean;
+      /** @description The round is one of the competitor's dropped results. */
+      dropped: boolean;
+      /** @description The round was driven without the competitor. */
+      missed: boolean;
+      /**
+       * @description The place the points were given for (the first of a shared place),
+       *     counting from 1; `None` when missed or disqualified.
+       */
+      place: number | null;
+      /**
+       * Format: int32
+       * @description The points, bonuses included; `None` for a round without a race
+       *     result yet.
+       */
+      points: number | null;
+    };
+    /**
+     * @description Which series and round the results saved go to, as race control chose
+     *     in setup.
+     */
+    SeriesChoice: {
+      /**
+       * Format: int64
+       * @description The round's id; `null`: the first round without a race, or a new
+       *     one if every round has one.
+       */
+      round: number | null;
+      /**
+       * Format: int64
+       * @description The series' id.
+       */
+      series: number;
+    };
+    SeriesChoiceBody: {
+      choice?: components['schemas']['SeriesChoice'] | null;
+    };
+    SeriesClosedBody: {
+      /** @description Closed: read only, offered nowhere to assign results. */
+      closed: boolean;
+    };
+    /**
+     * @description A competitor of a series: a driver in a driver series, a saved team in
+     *     a team series, named as in the newest result they drove.
+     */
+    SeriesCompetitor: {
+      /**
+       * Format: int64
+       * @description The driver's or the saved team's id.
+       */
+      id: number;
+      name: string;
+      short_name: string;
+    };
+    /** @description A series with its table. */
+    SeriesDetail: {
+      /** @description The results assigned to its rounds. */
+      results: components['schemas']['SeriesResult'][];
+      series: components['schemas']['Series'];
+      table: components['schemas']['SeriesTable'];
+    };
+    SeriesImportBody: {
+      /**
+       * @description Who the drivers of the file are here; a driver not listed is the
+       *     driver of the same name here, else a new one.
+       */
+      drivers?: components['schemas']['ImportDriverChoice'][];
+      /** @description The `slotpilot.result` file. */
+      file: components['schemas']['RaceResult'];
+      /**
+       * Format: int64
+       * @description The round; missing or `null`: the first round without a race, else
+       *     a new one.
+       */
+      round?: number | null;
+    };
+    /** @description What an import made. */
+    SeriesImported: {
+      /** @description Drivers made for it. */
+      created: number;
+      /**
+       * Format: int64
+       * @description The saved result's id.
+       */
+      result: number;
+      /**
+       * Format: int64
+       * @description The round it went to.
+       */
+      round: number;
+    };
+    /** @description What the user enters to create or change a series. */
+    SeriesInput: {
+      /** Format: int32 */
+      drop_results?: number;
+      kind?: components['schemas']['SeriesKind'];
+      name: string;
+      scheme: components['schemas']['PointsScheme'];
+      tie_break?: components['schemas']['TieBreak'];
+    };
+    /**
+     * @description Who a series ranks.
+     * @enum {string}
+     */
+    SeriesKind: 'drivers' | 'teams';
+    /** @description A result assigned to a round, as the series page shows it. */
+    SeriesResult: {
+      /** Format: int64 */
+      id: number;
+      /** @description Imported from another installation. */
+      imported: boolean;
+      kind: components['schemas']['ResultKind'];
+      /** @description When the run began, in UTC. */
+      started_at: string;
+      track: components['schemas']['ResultProfile'];
+    };
+    /** @description A round of a series. */
+    SeriesRound: {
+      /** @description The planned day, `YYYY-MM-DD`. */
+      date: string | null;
+      /** Format: int64 */
+      id: number;
+      /** @description May be empty: then the round is named by its number. */
+      name: string;
+      /**
+       * Format: int64
+       * @description The qualifying's id, for the pole.
+       */
+      qualifying: number | null;
+      /**
+       * Format: int64
+       * @description The race result's id; `None` while the round is open.
+       */
+      race: number | null;
+      /** @description The planned track profile's id. */
+      track: string | null;
+    };
+    /** @description What the user enters to plan or change a round. */
+    SeriesRoundInput: {
+      date?: string | null;
+      name?: string;
+      track?: string | null;
+    };
+    /** @description One row of the table. */
+    SeriesRow: {
+      /** @description One cell per round, in the order of the series' rounds. */
+      cells: components['schemas']['SeriesCell'][];
+      competitor: components['schemas']['SeriesCompetitor'];
+      /**
+       * @description Counting from 1; equal for competitors the tie-break cannot tell
+       *     apart.
+       */
+      place: number;
+      /**
+       * Format: int32
+       * @description The points of the rounds not dropped.
+       */
+      total: number;
+    };
+    /** @description The table of a series: best first. */
+    SeriesTable: {
+      rows: components['schemas']['SeriesRow'][];
+    };
+    SeriesUnassignBody: {
+      /**
+       * Format: int64
+       * @description The saved result's id.
+       */
+      result: number;
     };
     /**
      * @description A message of the service over the WebSocket `/ws`, told apart by
@@ -6925,6 +7673,12 @@ export interface components {
        *     turns the notice off.
        */
       sensor_bounce: number[];
+      /**
+       * @description The series and round race control chose in setup: a race, the
+       *     overall result of a race in heats or a qualifying saved goes there.
+       *     Left out without one.
+       */
+      series_choice?: components['schemas']['SeriesChoice'];
       /** @description Leader first. Before the start, every lane in lane order. */
       standings: components['schemas']['Standing'][];
       start_lights: components['schemas']['StartLights'] | null;
@@ -7434,6 +8188,11 @@ export interface components {
      * @enum {string}
      */
     Thirst: 'economical' | 'normal' | 'thirsty';
+    /**
+     * @description How equal totals are told apart.
+     * @enum {string}
+     */
+    TieBreak: 'places' | 'last_round' | 'shared';
     /** @description The race profile's tire rules, as the race views need them. */
     TireRules: {
       /**
@@ -13559,6 +14318,1376 @@ export interface operations {
       };
     };
   };
+  listSeries: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Every series */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Series'][];
+        };
+      };
+    };
+  };
+  createSeries: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SeriesInput'];
+      };
+    };
+    responses: {
+      /** @description The new series */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Series'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), an empty name (`empty_name`), one too long (`name_too_long`), a points scheme of too many places or points (`invalid_scheme`), or too many dropped results (`invalid_series`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?:
+              'bad_request' | 'empty_name' | 'name_too_long' | 'invalid_scheme' | 'invalid_series';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  chooseSeries: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SeriesChoiceBody'];
+      };
+    };
+    responses: {
+      /** @description Chosen */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not the expected JSON (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such series (`unknown_series`) or round (`unknown_round`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_series' | 'unknown_round';
+          };
+        };
+      };
+      /** @description The series is closed (`series_closed`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'series_closed';
+          };
+        };
+      };
+    };
+  };
+  listPointsSchemes: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The points schemes */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PointsSchemes'];
+        };
+      };
+    };
+  };
+  createPointsScheme: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PointsSchemeBody'];
+      };
+    };
+    responses: {
+      /** @description The template */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SchemeTemplate'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), an empty name (`empty_name`), one too long (`name_too_long`), or too many places or points (`invalid_scheme`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'empty_name' | 'name_too_long' | 'invalid_scheme';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  updatePointsScheme: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The template's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PointsSchemeBody'];
+      };
+    };
+    responses: {
+      /** @description The template as changed */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SchemeTemplate'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), an empty name (`empty_name`), one too long (`name_too_long`), or too many places or points (`invalid_scheme`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'empty_name' | 'name_too_long' | 'invalid_scheme';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such template (`unknown_scheme`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_scheme';
+          };
+        };
+      };
+    };
+  };
+  deletePointsScheme: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The template's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such template (`unknown_scheme`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_scheme';
+          };
+        };
+      };
+    };
+  };
+  getSeries: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The series' id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The series */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SeriesDetail'];
+        };
+      };
+      /** @description No such series (`unknown_series`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_series';
+          };
+        };
+      };
+    };
+  };
+  updateSeries: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The series' id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SeriesInput'];
+      };
+    };
+    responses: {
+      /** @description The series as changed */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Series'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), an empty name (`empty_name`), one too long (`name_too_long`), a points scheme of too many places or points (`invalid_scheme`), or too many dropped results (`invalid_series`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?:
+              'bad_request' | 'empty_name' | 'name_too_long' | 'invalid_scheme' | 'invalid_series';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such series (`unknown_series`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_series';
+          };
+        };
+      };
+      /** @description The series is closed (`series_closed`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'series_closed';
+          };
+        };
+      };
+    };
+  };
+  deleteSeries: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The series' id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such series (`unknown_series`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_series';
+          };
+        };
+      };
+    };
+  };
+  assignSeriesResult: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The series' id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SeriesAssignBody'];
+      };
+    };
+    responses: {
+      /** @description The series with the result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Series'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such series (`unknown_series`), round (`unknown_round`) or result (`unknown_result`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_series' | 'unknown_round' | 'unknown_result';
+          };
+        };
+      };
+      /** @description The series is closed (`series_closed`), the result counts for no series (`not_countable`: practice, a heat, a mini race) or its entrants do not fit the series (`wrong_entrants`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'series_closed' | 'not_countable' | 'wrong_entrants';
+          };
+        };
+      };
+    };
+  };
+  closeSeries: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The series' id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SeriesClosedBody'];
+      };
+    };
+    responses: {
+      /** @description The series */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Series'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such series (`unknown_series`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_series';
+          };
+        };
+      };
+    };
+  };
+  exportSeriesCsv: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The series' id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The file, to download */
+      200: {
+        headers: {
+          /** @description The file name */
+          'Content-Disposition'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'text/csv': string;
+        };
+      };
+      /** @description No such series (`unknown_series`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_series';
+          };
+        };
+      };
+    };
+  };
+  exportSeriesJson: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The series' id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The file, to download */
+      200: {
+        headers: {
+          /** @description The file name */
+          'Content-Disposition'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': string;
+        };
+      };
+      /** @description No such series (`unknown_series`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_series';
+          };
+        };
+      };
+    };
+  };
+  importSeriesResult: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The series' id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SeriesImportBody'];
+      };
+    };
+    responses: {
+      /** @description Imported */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SeriesImported'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), or no valid result file (`invalid_result_file`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'invalid_result_file';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such series (`unknown_series`), round (`unknown_round`) or driver (`unknown_driver`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_series' | 'unknown_round' | 'unknown_driver';
+          };
+        };
+      };
+      /** @description The series is closed (`series_closed`), the result counts for no series (`not_countable`) or its entrants do not fit the series (`wrong_entrants`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'series_closed' | 'not_countable' | 'wrong_entrants';
+          };
+        };
+      };
+      /** @description Larger than 16 MiB (`too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'too_large';
+          };
+        };
+      };
+    };
+  };
+  previewSeriesImport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The series' id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RaceResult'];
+      };
+    };
+    responses: {
+      /** @description What the file holds */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportPreview'];
+        };
+      };
+      /** @description Not JSON (`bad_request`), or no valid result file (`invalid_result_file`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'invalid_result_file';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such series (`unknown_series`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_series';
+          };
+        };
+      };
+      /** @description The series is closed (`series_closed`), the result counts for no series (`not_countable`) or its entrants do not fit the series (`wrong_entrants`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'series_closed' | 'not_countable' | 'wrong_entrants';
+          };
+        };
+      };
+      /** @description Larger than 16 MiB (`too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'too_large';
+          };
+        };
+      };
+    };
+  };
+  addSeriesRound: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The series' id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SeriesRoundInput'];
+      };
+    };
+    responses: {
+      /** @description The series with the round */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Series'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), a name too long (`name_too_long`), or a date that is not `YYYY-MM-DD` (`invalid_series`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'name_too_long' | 'invalid_series';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such series (`unknown_series`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_series';
+          };
+        };
+      };
+      /** @description The series is closed (`series_closed`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'series_closed';
+          };
+        };
+      };
+    };
+  };
+  updateSeriesRound: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The series' id */
+        id: number;
+        /** @description The round's id */
+        round: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SeriesRoundInput'];
+      };
+    };
+    responses: {
+      /** @description The series as changed */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Series'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), a name too long (`name_too_long`), or a date that is not `YYYY-MM-DD` (`invalid_series`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'name_too_long' | 'invalid_series';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such series (`unknown_series`) or round (`unknown_round`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_series' | 'unknown_round';
+          };
+        };
+      };
+      /** @description The series is closed (`series_closed`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'series_closed';
+          };
+        };
+      };
+    };
+  };
+  deleteSeriesRound: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The series' id */
+        id: number;
+        /** @description The round's id */
+        round: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The series without the round */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Series'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such series (`unknown_series`) or round (`unknown_round`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_series' | 'unknown_round';
+          };
+        };
+      };
+      /** @description The series is closed (`series_closed`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'series_closed';
+          };
+        };
+      };
+    };
+  };
+  unassignSeriesResult: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The series' id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SeriesUnassignBody'];
+      };
+    };
+    responses: {
+      /** @description The series without the result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Series'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such series (`unknown_series`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_series';
+          };
+        };
+      };
+      /** @description The series is closed (`series_closed`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'series_closed';
+          };
+        };
+      };
+    };
+  };
   getServiceStatus: {
     parameters: {
       query?: never;
@@ -15322,8 +17451,16 @@ export interface operations {
         from?: string;
         /** @description Only runs started before this instant, in UTC. */
         to?: string;
-        /** @description Only runs on the track profile of this id. */
+        /**
+         * @description Only runs on the track profile of this id (a track of another
+         *     installation's results: `foreign:` and its name).
+         */
         track?: string;
+        /**
+         * @description Only runs with a result assigned to the series of this id (an
+         *     unknown series lets nothing through).
+         */
+        series?: number;
       };
       header?: never;
       path?: never;
@@ -15364,8 +17501,16 @@ export interface operations {
         from?: string;
         /** @description Only runs started before this instant, in UTC. */
         to?: string;
-        /** @description Only runs on the track profile of this id. */
+        /**
+         * @description Only runs on the track profile of this id (a track of another
+         *     installation's results: `foreign:` and its name).
+         */
         track?: string;
+        /**
+         * @description Only runs with a result assigned to the series of this id (an
+         *     unknown series lets nothing through).
+         */
+        series?: number;
       };
       header?: never;
       path: {
@@ -15421,8 +17566,16 @@ export interface operations {
         from?: string;
         /** @description Only runs started before this instant, in UTC. */
         to?: string;
-        /** @description Only runs on the track profile of this id. */
+        /**
+         * @description Only runs on the track profile of this id (a track of another
+         *     installation's results: `foreign:` and its name).
+         */
         track?: string;
+        /**
+         * @description Only runs with a result assigned to the series of this id (an
+         *     unknown series lets nothing through).
+         */
+        series?: number;
       };
       header?: never;
       path: {
@@ -15478,6 +17631,7 @@ export interface operations {
         from?: string;
         to?: string;
         track?: string;
+        series?: number;
       };
       header?: never;
       path?: never;
@@ -15518,8 +17672,16 @@ export interface operations {
         from?: string;
         /** @description Only runs started before this instant, in UTC. */
         to?: string;
-        /** @description Only runs on the track profile of this id. */
+        /**
+         * @description Only runs on the track profile of this id (a track of another
+         *     installation's results: `foreign:` and its name).
+         */
         track?: string;
+        /**
+         * @description Only runs with a result assigned to the series of this id (an
+         *     unknown series lets nothing through).
+         */
+        series?: number;
       };
       header?: never;
       path: {

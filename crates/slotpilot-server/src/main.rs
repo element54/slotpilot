@@ -74,6 +74,7 @@ mod roster;
 mod roster_api;
 mod run_api;
 mod run_log;
+mod series_api;
 mod service_api;
 mod session;
 mod shutdown;
@@ -122,6 +123,7 @@ use crate::result_api::ResultState;
 use crate::roster::Roster;
 use crate::roster_api::RosterState;
 use crate::run_api::RunState;
+use crate::series_api::SeriesState;
 use crate::session::Session;
 use crate::speech::Speech;
 use crate::speech_prepare::Preparer;
@@ -500,6 +502,10 @@ async fn serve(
             },
         }))
         .merge(statistics_api::router(StatisticsState::new(db.clone())))
+        .merge(series_api::router(SeriesState {
+            auth: auth.clone(),
+            app: app.clone(),
+        }))
         .merge(run_api::router(RunState { app: app.clone() }))
         .merge(command_api::router(CommandState {
             auth: auth.clone(),

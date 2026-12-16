@@ -1757,6 +1757,18 @@ const en: Record<keyof typeof de, Message> = {
   'results.not_finished': 'not finished',
   'results.lap_times': 'Lap times',
   'api_error.unknown_result': 'This result does not exist.',
+  'api_error.unknown_series': 'This race series does not exist.',
+  'api_error.unknown_round': 'The series has no such round.',
+  'api_error.unknown_scheme': 'This points scheme does not exist.',
+  'api_error.series_closed': 'The series is closed. Open it again to change it.',
+  'api_error.not_countable': 'Practice, single heats and mini races count for no series.',
+  'api_error.wrong_entrants':
+    'The result does not fit the series: a driver series takes only races without teams, a team series only races of saved teams.',
+  'api_error.invalid_scheme':
+    'A points scheme gives points for at most 100 places, at most 10000 points each, bonuses too.',
+  'api_error.invalid_series':
+    'A series drops at most 100 results, and a date is written YYYY-MM-DD.',
+  'api_error.invalid_result_file': 'This is not a valid SlotPilot result file.',
   'api_error.no_run': 'Nothing is running.',
   'api_error.unknown_preset': 'This preset does not exist.',
   'api_error.unknown_voice': 'This voice does not (or no longer) speak this language.',

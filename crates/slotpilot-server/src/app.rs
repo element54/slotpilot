@@ -33,7 +33,8 @@ use crate::devices::{DeviceEvent, DeviceGroup, DeviceId, device_list, has_timing
 use crate::profile_api::track_logo_url;
 use crate::protocol::{
     ClientMessage, ControllerError, DeviceClock, DeviceDto, DeviceState, EntrantInput, ErrorCode,
-    ProfileRef, RaceStatus, ServerMessage, Snapshot, SpeechDto, Status,
+    PodiumSeriesDto, ProfileRef, RaceStatus, SeriesChoice, ServerMessage, Snapshot, SpeechDto,
+    Status,
 };
 use crate::roster::{EntrantError, Roster};
 use crate::session::{Command, ResultChange, Session, SessionError, SetupChoices};
@@ -84,7 +85,15 @@ pub struct App {
     race_ended: Arc<AtomicBool>,
     /// What race control is told about automatic backups.
     backup_notice: Arc<Mutex<Option<BackupNotice>>>,
+    /// The series table last worked out for the winner screen: of which
+    /// run, at which results stamp.
+    podium_series: Arc<Mutex<Option<KeptSeries>>>,
 }
+
+/// A series table for the winner screen: the run, the results stamp it
+/// was worked out at, and the table (none if the run counts for no
+/// series).
+type KeptSeries = (String, u64, Option<PodiumSeriesDto>);
 
 /// Who sends a command: what their login lets them do, and the name the
 /// logs keep.
@@ -422,6 +431,7 @@ impl App {
             backup_busy: Arc::default(),
             race_ended: Arc::default(),
             backup_notice: Arc::default(),
+            podium_series: Arc::default(),
         };
         app.read_track_logos(&mut app.session());
         app.load_speech_settings();
@@ -864,7 +874,10 @@ impl App {
 
     /// The current snapshot as JSON.
     pub fn snapshot_json(&self) -> String {
-        let snapshot = self.session().snapshot();
+        let mut snapshot = self.session().snapshot();
+        if let Some(podium) = snapshot.podium.as_mut() {
+            podium.series = self.podium_series();
+        }
         to_json(&ServerMessage::Snapshot(Box::new(snapshot)))
     }
 
@@ -959,7 +972,17 @@ impl App {
     /// that changed and followed by the race events since the last one, if
     /// any.
     pub fn publish(&self) {
-        let (snapshot, events, results, journal, commands, choices, devices, counting_down, waits) = {
+        let (
+            mut snapshot,
+            events,
+            results,
+            journal,
+            commands,
+            choices,
+            devices,
+            counting_down,
+            waits,
+        ) = {
             let mut session = self.session();
             // A track chosen or changed in setup may name another controller.
             let track = session.track();
@@ -984,8 +1007,21 @@ impl App {
         self.switch_drive(&devices, wanted_drive(&snapshot, counting_down));
         self.switch_lights();
         self.store_journal(journal);
+        let series_choice = choices.series;
         self.store_choices(choices);
-        self.store_results(results);
+        if let Some(choice) = self.store_results(results, series_choice) {
+            // The round chosen has its race: the next goes to the next.
+            let choices = {
+                let mut session = self.session();
+                session.set_series_choice(choice);
+                session.setup_choices()
+            };
+            snapshot.series_choice = choice;
+            self.store_choices(choices);
+        }
+        if let Some(podium) = snapshot.podium.as_mut() {
+            podium.series = self.podium_series();
+        }
         self.look_up_track_record();
         self.publish_status();
         let _ = self
@@ -1288,11 +1324,19 @@ impl App {
         self.session().run_result()
     }
 
-    /// Saves finished results and deletes those of runs thrown away.
-    fn store_results(&self, changes: Vec<ResultChange>) {
+    /// Saves finished results and deletes those of runs thrown away. A
+    /// result that counts for a series goes to the series and round race
+    /// control chose (`series`); the choice that follows, if it changed,
+    /// is answered.
+    fn store_results(
+        &self,
+        changes: Vec<ResultChange>,
+        mut series: Option<SeriesChoice>,
+    ) -> Option<Option<SeriesChoice>> {
         if changes.is_empty() {
-            return;
+            return None;
         }
+        let before = series;
         let db = self.roster.db();
         for change in changes {
             let outcome = match &change {
@@ -1300,7 +1344,11 @@ impl App {
                     if matches!(result.kind, ResultKind::Race | ResultKind::Meeting) {
                         self.race_ended.store(true, Ordering::SeqCst);
                     }
-                    db.save_or_replace_result(run, result).map(drop)
+                    db.save_or_replace_result(run, result).map(|id| {
+                        if let Some(choice) = series {
+                            series = crate::series_api::assign_chosen(&db, choice, id, result);
+                        }
+                    })
                 }
                 ResultChange::Forget { run } => db.delete_run(run).map(drop),
             };
@@ -1308,6 +1356,50 @@ impl App {
                 tracing::error!("cannot save a result: {error}");
             }
         }
+        (series != before).then_some(series)
+    }
+
+    /// Assigns saved result `result` to a round of `series`, as
+    /// [`slotpilot_store::Database::assign_result`] does: the place a race
+    /// evening uses to assign its final and the qualifying before it.
+    pub fn assign_to_series(
+        &self,
+        series: slotpilot_store::SeriesId,
+        round: Option<slotpilot_store::RoundId>,
+        result: slotpilot_store::ResultId,
+    ) -> Result<slotpilot_store::RoundId, slotpilot_store::SeriesError> {
+        let round = self.roster.db().assign_result(series, round, result)?;
+        self.publish();
+        Ok(round)
+    }
+
+    /// The series and round the results saved go to, if chosen.
+    pub fn series_choice(&self) -> Option<SeriesChoice> {
+        self.session().series_choice()
+    }
+
+    /// Chooses the series and round the results saved go to, or none.
+    pub fn set_series_choice(&self, choice: Option<SeriesChoice>) {
+        self.session().set_series_choice(choice);
+        self.publish();
+    }
+
+    /// The table of the series the run on the winner screen counts for,
+    /// worked out again only when the run or the results changed.
+    fn podium_series(&self) -> Option<PodiumSeriesDto> {
+        let run = self.session().run_id()?;
+        let db = self.roster.db();
+        let stamp = db.results_stamp();
+        let mut kept = self.podium_series.lock_or_recover();
+        if let Some((held, held_stamp, table)) = kept.as_ref()
+            && *held == run
+            && *held_stamp == stamp
+        {
+            return table.clone();
+        }
+        let table = crate::series_api::podium_series(&db, &run);
+        *kept = Some((run, stamp, table.clone()));
+        table
     }
 
     /// Tells the session the track record of the chosen track profile if
@@ -2842,6 +2934,67 @@ pub(crate) mod tests {
         app.session().set_track_record("elsewhere", None);
         app.publish();
         assert_eq!(app.session().track_record_ms(), Some(3_456));
+    }
+
+    #[test]
+    fn a_race_saved_goes_to_the_series_chosen_and_shows_its_table() {
+        use slotpilot_store::{PointsScheme, RoundInput, SeriesId, SeriesInput};
+        let (app, events, _folder) = app();
+        let anna = add_driver(&app, "Anna");
+        let (series, round) = {
+            let db = app.roster().db();
+            let series = db
+                .create_series(&SeriesInput {
+                    name: "Cup".to_owned(),
+                    scheme: PointsScheme::f1(),
+                    ..SeriesInput::default()
+                })
+                .unwrap();
+            let round = db
+                .add_round(SeriesId(series.id), &RoundInput::default())
+                .unwrap();
+            (series.id, round.0)
+        };
+        app.set_series_choice(Some(SeriesChoice {
+            series,
+            round: Some(round),
+        }));
+        assert_eq!(
+            snapshot(&app)["series_choice"],
+            json!({"series": series, "round": round})
+        );
+        let assign = json!({"type": "assign_lane", "lane": 0, "driver": anna, "car": null});
+        app.handle(&assign.to_string(), STAFF).unwrap();
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        for lane in [0, 0] {
+            let pass = json!({"type": "sim_pass", "lane": lane});
+            app.handle(&pass.to_string(), STAFF).unwrap();
+            app.main_event(events.try_recv().unwrap());
+        }
+        app.handle(r#"{"type":"pause"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
+        let last = snapshot(&app);
+        assert_eq!(last["state"], "over");
+        let table = &last["podium"]["series"];
+        assert_eq!(table["name"], "Cup");
+        assert_eq!(table["round_number"], 1);
+        assert_eq!(table["rows"][0]["name"], "Anna");
+        assert_eq!(table["rows"][0]["points"], 25);
+        assert_eq!(table["rows"][0]["gained"], 25);
+        // The round chosen has its race: the next result goes to the next.
+        assert_eq!(
+            last["series_choice"],
+            json!({"series": series, "round": null})
+        );
+        assert_eq!(app.series_choice().unwrap().round, None);
+        let rounds = app
+            .roster()
+            .db()
+            .series(SeriesId(series))
+            .unwrap()
+            .unwrap()
+            .rounds;
+        assert!(rounds[0].race.is_some());
     }
 
     #[test]

@@ -358,6 +358,27 @@ error_codes! {
     UnknownVoice = NOT_FOUND,
     /// No saved result with that id.
     UnknownResult = NOT_FOUND,
+    /// No race series with that id.
+    UnknownSeries = NOT_FOUND,
+    /// The series has no round with that id.
+    UnknownRound = NOT_FOUND,
+    /// No saved points scheme with that id.
+    UnknownScheme = NOT_FOUND,
+    /// The series is closed: open it again to change it.
+    SeriesClosed = CONFLICT,
+    /// Practice, a heat or a mini race counts for no series.
+    NotCountable = CONFLICT,
+    /// A race with teams in a driver series, or one not of saved teams in
+    /// a team series.
+    WrongEntrants = CONFLICT,
+    /// A points scheme gives points for at most 100 places, at most 10000
+    /// points each, bonuses too.
+    InvalidScheme = BAD_REQUEST,
+    /// A series drops at most 100 results, and a round's date is
+    /// `YYYY-MM-DD`.
+    InvalidSeries = BAD_REQUEST,
+    /// Not a valid `slotpilot.result` file.
+    InvalidResultFile = BAD_REQUEST,
     /// Nothing runs: no live result.
     NoRun = NOT_FOUND,
     /// The text to speak is longer than the service accepts.

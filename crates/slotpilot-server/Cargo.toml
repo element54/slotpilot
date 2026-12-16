@@ -24,6 +24,7 @@ slotpilot-store = { workspace = true, features = ["openapi"] }
 argon2.workspace = true
 axum.workspace = true
 http-body-util.workspace = true
+jsonschema.workspace = true
 getrandom.workspace = true
 keepawake.workspace = true
 qrcode.workspace = true
@@ -50,7 +51,6 @@ utoipa-swagger-ui.workspace = true
 
 [dev-dependencies]
 rusqlite.workspace = true
-jsonschema.workspace = true
 slotpilot-cc-legacy = { workspace = true, features = ["fake"] }
 slotpilot-cc-adalight = { workspace = true, features = ["fake"] }
 slotpilot-cc-osrp = { workspace = true, features = ["fake"] }

@@ -85,6 +85,7 @@ pub fn podium(
         ranking,
         entries,
         track_record,
+        series: None,
     }
 }
 

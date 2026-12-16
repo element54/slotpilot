@@ -1,0 +1,1754 @@
+//! The HTTP API for race series under `/api/series`: everyone may read the
+//! series, their tables (worked out from the results assigned whenever
+//! asked) and their exports; race control and administrators create,
+//! change, close and delete series, plan rounds, assign results to them,
+//! keep points schemes as templates and import results of another
+//! installation into a series. Setup's choice of series and round, which
+//! results saved go to, is set here too and shown in the snapshot.
+//! `ui/src/lib/api.ts` mirrors it.
+
+use std::collections::HashMap;
+use std::sync::OnceLock;
+use std::time::SystemTime;
+
+use axum::Json;
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::middleware;
+use axum::response::{IntoResponse, Response};
+use serde::{Deserialize, Serialize};
+use slotpilot_store::{
+    BUILTIN_SCHEMES, Database, DriverInput, DriverName, ImportMap, PointsScheme, RaceResult,
+    ResultDriver, ResultId, ResultKind, ResultProfile, RoundId, RoundInput, RoundSlot, SchemeId,
+    SchemeTemplate, Series, SeriesError, SeriesFile, SeriesId, SeriesInput, SeriesTable, fits,
+    foreign_drivers, localize, same_name, series_csv, utc_timestamp,
+};
+use utoipa::ToSchema;
+use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
+use utoipa_axum::routes;
+
+use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
+use crate::app::App;
+use crate::auth::Auth;
+use crate::bytes::{hex, random_bytes};
+use crate::openapi::{NeedsLogin, ResultFormat};
+use crate::protocol::{PodiumSeriesDto, PodiumSeriesRowDto, SeriesChoice};
+
+/// The largest result file taken for an import.
+pub const MAX_IMPORT_BYTES: usize = 16 * 1024 * 1024;
+
+#[derive(Clone)]
+pub struct SeriesState {
+    pub auth: Auth,
+    pub app: App,
+}
+
+pub fn router(state: SeriesState) -> OpenApiRouter {
+    routes()
+        .layer(middleware::from_fn(same_origin_only))
+        .with_state(state)
+}
+
+/// The routes, described, without their state.
+pub(crate) fn routes() -> OpenApiRouter<SeriesState> {
+    OpenApiRouter::new()
+        .routes(routes!(list, create))
+        .routes(routes!(schemes, create_scheme))
+        .routes(routes!(update_scheme, delete_scheme))
+        .routes(routes!(choice))
+        .routes(routes!(detail, update, delete))
+        .routes(routes!(close))
+        .routes(routes!(add_round))
+        .routes(routes!(update_round, delete_round))
+        .routes(routes!(assign))
+        .routes(routes!(unassign))
+        .routes(routes!(export_json))
+        .routes(routes!(export_csv))
+        .routes(routes!(import_preview).layer(DefaultBodyLimit::max(MAX_IMPORT_BYTES)))
+        .routes(routes!(import).layer(DefaultBodyLimit::max(MAX_IMPORT_BYTES)))
+}
+
+fn internal(error: impl std::fmt::Display) -> ApiError {
+    tracing::error!("{error}");
+    ApiError::Code(ErrorCode::Internal)
+}
+
+fn series_error(error: SeriesError) -> ApiError {
+    ApiError::Code(match error {
+        SeriesError::UnknownSeries => ErrorCode::UnknownSeries,
+        SeriesError::UnknownRound => ErrorCode::UnknownRound,
+        SeriesError::UnknownScheme => ErrorCode::UnknownScheme,
+        SeriesError::UnknownResult => ErrorCode::UnknownResult,
+        SeriesError::EmptyName => ErrorCode::EmptyName,
+        SeriesError::NameTooLong => ErrorCode::NameTooLong,
+        SeriesError::InvalidScheme => ErrorCode::InvalidScheme,
+        SeriesError::InvalidDropResults | SeriesError::InvalidDate => ErrorCode::InvalidSeries,
+        SeriesError::Closed => ErrorCode::SeriesClosed,
+        SeriesError::NotCountable => ErrorCode::NotCountable,
+        SeriesError::WrongEntrants => ErrorCode::WrongEntrants,
+        SeriesError::Db(error) => return internal(error),
+    })
+}
+
+/// Runs `work` where it may block, after checking the login if
+/// `staff_only` (race control and administrators); a change is shown to
+/// every browser (the winner screen's table, setup's series).
+async fn with_app<T: Send + 'static>(
+    state: &SeriesState,
+    headers: &HeaderMap,
+    staff_only: bool,
+    work: impl FnOnce(&App) -> Result<T, ApiError> + Send + 'static,
+) -> ApiResult<T> {
+    let auth = state.auth.clone();
+    let app = state.app.clone();
+    let token = credential(headers);
+    let result = tokio::task::spawn_blocking(move || {
+        if staff_only {
+            auth.require(token.as_deref())?;
+        }
+        let result = work(&app)?;
+        if staff_only {
+            app.publish();
+        }
+        Ok(result)
+    })
+    .await;
+    result.unwrap_or_else(|error| Err(internal(error)))
+}
+
+/// A result assigned to a round, as the series page shows it.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = SeriesResult)]
+struct SeriesResultDto {
+    id: i64,
+    kind: ResultKind,
+    /// When the run began, in UTC.
+    started_at: String,
+    track: ResultProfile,
+    /// Imported from another installation.
+    imported: bool,
+}
+
+/// A series with its table.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = SeriesDetail)]
+struct SeriesDetailDto {
+    series: Series,
+    table: SeriesTable,
+    /// The results assigned to its rounds.
+    results: Vec<SeriesResultDto>,
+}
+
+fn find(db: &Database, id: i64) -> Result<Series, ApiError> {
+    db.series(SeriesId(id))
+        .map_err(internal)?
+        .ok_or(ApiError::Code(ErrorCode::UnknownSeries))
+}
+
+fn detail_of(db: &Database, series: Series) -> Result<SeriesDetailDto, ApiError> {
+    let mut results = Vec::new();
+    let mut documents = HashMap::new();
+    for id in db.series_result_ids(&series) {
+        if let Some(saved) = db.result(ResultId(id)).map_err(internal)? {
+            results.push(SeriesResultDto {
+                id,
+                kind: saved.result.kind,
+                started_at: saved.result.started_at.clone(),
+                track: saved.result.track.clone(),
+                imported: saved.imported,
+            });
+            documents.insert(id, saved.result);
+        }
+    }
+    let table = slotpilot_store::series_table(&series, &documents);
+    Ok(SeriesDetailDto {
+        series,
+        table,
+        results,
+    })
+}
+
+/// List the series
+///
+/// Every series with its rounds, open ones first.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/series",
+    tag = "series",
+    operation_id = "listSeries",
+    extensions(("x-stability" = json!("experimental"))),
+    responses((status = OK, description = "Every series", body = Vec<Series>))
+)]
+async fn list(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Vec<Series>>> {
+    with_app(&state, &headers, false, |app| {
+        app.roster().db().series_list().map(Json).map_err(internal)
+    })
+    .await
+}
+
+/// Create a series
+///
+/// The points scheme is the series' own from now on.
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/series",
+    tag = "series",
+    operation_id = "createSeries",
+    extensions(("x-stability" = json!("experimental"))),
+    request_body = SeriesInput,
+    responses(
+        (status = CREATED, description = "The new series", body = Series),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
+                                              name (`empty_name`), one too long \
+                                              (`name_too_long`), a points scheme of too many \
+                                              places or points (`invalid_scheme`), or too many \
+                                              dropped results (`invalid_series`)"),
+        NeedsLogin,
+    )
+)]
+async fn create(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    body: Result<Json<SeriesInput>, JsonRejection>,
+) -> ApiResult<(StatusCode, Json<Series>)> {
+    let Json(input) = body?;
+    with_app(&state, &headers, true, move |app| {
+        let series = app
+            .roster()
+            .db()
+            .create_series(&input)
+            .map_err(series_error)?;
+        Ok((StatusCode::CREATED, Json(series)))
+    })
+    .await
+}
+
+/// Read a series with its table
+///
+/// The table is worked out from the results assigned as they are now.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/series/{id}",
+    tag = "series",
+    operation_id = "getSeries",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The series' id")),
+    responses(
+        (status = OK, description = "The series", body = SeriesDetailDto),
+        (status = NOT_FOUND, description = "No such series (`unknown_series`)"),
+    )
+)]
+async fn detail(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<SeriesDetailDto>> {
+    with_app(&state, &headers, false, move |app| {
+        let db = app.roster().db();
+        let series = find(&db, id)?;
+        detail_of(&db, series).map(Json)
+    })
+    .await
+}
+
+/// Change a series
+///
+/// Name, kind, points scheme, dropped results and tie-break; the table
+/// follows at once.
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/series/{id}",
+    tag = "series",
+    operation_id = "updateSeries",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The series' id")),
+    request_body = SeriesInput,
+    responses(
+        (status = OK, description = "The series as changed", body = Series),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
+                                              name (`empty_name`), one too long \
+                                              (`name_too_long`), a points scheme of too many \
+                                              places or points (`invalid_scheme`), or too many \
+                                              dropped results (`invalid_series`)"),
+        (status = NOT_FOUND, description = "No such series (`unknown_series`)"),
+        (status = CONFLICT, description = "The series is closed (`series_closed`)"),
+        NeedsLogin,
+    )
+)]
+async fn update(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<SeriesInput>, JsonRejection>,
+) -> ApiResult<Json<Series>> {
+    let Json(input) = body?;
+    with_app(&state, &headers, true, move |app| {
+        let db = app.roster().db();
+        db.update_series(SeriesId(id), &input)
+            .map(Json)
+            .map_err(series_error)
+    })
+    .await
+}
+
+/// Delete a series
+///
+/// With its rounds; the results stay.
+///
+/// Role: race control.
+#[utoipa::path(
+    delete,
+    path = "/api/series/{id}",
+    tag = "series",
+    operation_id = "deleteSeries",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The series' id")),
+    responses(
+        (status = NO_CONTENT, description = "Deleted"),
+        (status = NOT_FOUND, description = "No such series (`unknown_series`)"),
+        NeedsLogin,
+    )
+)]
+async fn delete(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    with_app(&state, &headers, true, move |app| {
+        app.roster()
+            .db()
+            .delete_series(SeriesId(id))
+            .map_err(series_error)?;
+        if app
+            .series_choice()
+            .is_some_and(|choice| choice.series == id)
+        {
+            app.set_series_choice(None);
+        }
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = SeriesClosedBody)]
+struct ClosedBody {
+    /// Closed: read only, offered nowhere to assign results.
+    closed: bool,
+}
+
+/// Close or open a series
+///
+/// A closed series is read only and is offered nowhere to assign results;
+/// it may be opened again.
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/series/{id}/closed",
+    tag = "series",
+    operation_id = "closeSeries",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The series' id")),
+    request_body = ClosedBody,
+    responses(
+        (status = OK, description = "The series", body = Series),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
+        (status = NOT_FOUND, description = "No such series (`unknown_series`)"),
+        NeedsLogin,
+    )
+)]
+async fn close(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<ClosedBody>, JsonRejection>,
+) -> ApiResult<Json<Series>> {
+    let Json(body) = body?;
+    with_app(&state, &headers, true, move |app| {
+        let series = app
+            .roster()
+            .db()
+            .set_series_closed(SeriesId(id), body.closed)
+            .map_err(series_error)?;
+        if body.closed
+            && app
+                .series_choice()
+                .is_some_and(|choice| choice.series == id)
+        {
+            app.set_series_choice(None);
+        }
+        Ok(Json(series))
+    })
+    .await
+}
+
+/// Plan a round
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/series/{id}/rounds",
+    tag = "series",
+    operation_id = "addSeriesRound",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The series' id")),
+    request_body = RoundInput,
+    responses(
+        (status = CREATED, description = "The series with the round", body = Series),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), a name \
+                                              too long (`name_too_long`), or a date that is \
+                                              not `YYYY-MM-DD` (`invalid_series`)"),
+        (status = NOT_FOUND, description = "No such series (`unknown_series`)"),
+        (status = CONFLICT, description = "The series is closed (`series_closed`)"),
+        NeedsLogin,
+    )
+)]
+async fn add_round(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<RoundInput>, JsonRejection>,
+) -> ApiResult<(StatusCode, Json<Series>)> {
+    let Json(input) = body?;
+    with_app(&state, &headers, true, move |app| {
+        let db = app.roster().db();
+        db.add_round(SeriesId(id), &input).map_err(series_error)?;
+        Ok((StatusCode::CREATED, Json(find(&db, id)?)))
+    })
+    .await
+}
+
+/// The error for a round that is not of series `series`.
+fn check_round(db: &Database, series: i64, round: i64) -> Result<(), ApiError> {
+    if find(db, series)?.rounds.iter().any(|r| r.id == round) {
+        Ok(())
+    } else {
+        Err(ApiError::Code(ErrorCode::UnknownRound))
+    }
+}
+
+/// Change a round
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/series/{id}/rounds/{round}",
+    tag = "series",
+    operation_id = "updateSeriesRound",
+    extensions(("x-stability" = json!("experimental"))),
+    params(
+        ("id" = i64, Path, description = "The series' id"),
+        ("round" = i64, Path, description = "The round's id"),
+    ),
+    request_body = RoundInput,
+    responses(
+        (status = OK, description = "The series as changed", body = Series),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), a name \
+                                              too long (`name_too_long`), or a date that is \
+                                              not `YYYY-MM-DD` (`invalid_series`)"),
+        (status = NOT_FOUND, description = "No such series (`unknown_series`) or round \
+                                            (`unknown_round`)"),
+        (status = CONFLICT, description = "The series is closed (`series_closed`)"),
+        NeedsLogin,
+    )
+)]
+async fn update_round(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    Path((id, round)): Path<(i64, i64)>,
+    body: Result<Json<RoundInput>, JsonRejection>,
+) -> ApiResult<Json<Series>> {
+    let Json(input) = body?;
+    with_app(&state, &headers, true, move |app| {
+        let db = app.roster().db();
+        check_round(&db, id, round)?;
+        db.update_round(RoundId(round), &input)
+            .map_err(series_error)?;
+        Ok(Json(find(&db, id)?))
+    })
+    .await
+}
+
+/// Delete a round
+///
+/// Its results stay saved.
+///
+/// Role: race control.
+#[utoipa::path(
+    delete,
+    path = "/api/series/{id}/rounds/{round}",
+    tag = "series",
+    operation_id = "deleteSeriesRound",
+    extensions(("x-stability" = json!("experimental"))),
+    params(
+        ("id" = i64, Path, description = "The series' id"),
+        ("round" = i64, Path, description = "The round's id"),
+    ),
+    responses(
+        (status = OK, description = "The series without the round", body = Series),
+        (status = NOT_FOUND, description = "No such series (`unknown_series`) or round \
+                                            (`unknown_round`)"),
+        (status = CONFLICT, description = "The series is closed (`series_closed`)"),
+        NeedsLogin,
+    )
+)]
+async fn delete_round(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    Path((id, round)): Path<(i64, i64)>,
+) -> ApiResult<Json<Series>> {
+    with_app(&state, &headers, true, move |app| {
+        let series = {
+            let db = app.roster().db();
+            check_round(&db, id, round)?;
+            db.delete_round(RoundId(round)).map_err(series_error)?;
+            find(&db, id)?
+        };
+        if let Some(choice) = app.series_choice()
+            && choice.round == Some(round)
+        {
+            app.set_series_choice(Some(SeriesChoice {
+                round: None,
+                ..choice
+            }));
+        }
+        Ok(Json(series))
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = SeriesAssignBody)]
+struct AssignBody {
+    /// The saved result's id.
+    result: i64,
+    /// The round's id; missing or `null`: the first round without a race,
+    /// else a new one.
+    #[serde(default)]
+    round: Option<i64>,
+}
+
+/// Assign a result to a round
+///
+/// A race, or the overall result of a race in heats, becomes the round's
+/// race result (replacing one it had), a qualifying its qualifying (for
+/// the pole). A result assigned to another round of the series moves. A
+/// driver series takes only runs without teams, a team series only runs
+/// of saved teams.
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/series/{id}/assign",
+    tag = "series",
+    operation_id = "assignSeriesResult",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The series' id")),
+    request_body = AssignBody,
+    responses(
+        (status = OK, description = "The series with the result", body = Series),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
+        (status = NOT_FOUND, description = "No such series (`unknown_series`), round \
+                                            (`unknown_round`) or result (`unknown_result`)"),
+        (status = CONFLICT, description = "The series is closed (`series_closed`), the result \
+                                           counts for no series (`not_countable`: practice, a \
+                                           heat, a mini race) or its entrants do not fit the \
+                                           series (`wrong_entrants`)"),
+        NeedsLogin,
+    )
+)]
+async fn assign(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<AssignBody>, JsonRejection>,
+) -> ApiResult<Json<Series>> {
+    let Json(body) = body?;
+    with_app(&state, &headers, true, move |app| {
+        app.assign_to_series(SeriesId(id), body.round.map(RoundId), ResultId(body.result))
+            .map_err(series_error)?;
+        Ok(Json(find(&app.roster().db(), id)?))
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = SeriesUnassignBody)]
+struct UnassignBody {
+    /// The saved result's id.
+    result: i64,
+}
+
+/// Take a result out of a series
+///
+/// Its round stays, open again.
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/series/{id}/unassign",
+    tag = "series",
+    operation_id = "unassignSeriesResult",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The series' id")),
+    request_body = UnassignBody,
+    responses(
+        (status = OK, description = "The series without the result", body = Series),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
+        (status = NOT_FOUND, description = "No such series (`unknown_series`)"),
+        (status = CONFLICT, description = "The series is closed (`series_closed`)"),
+        NeedsLogin,
+    )
+)]
+async fn unassign(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<UnassignBody>, JsonRejection>,
+) -> ApiResult<Json<Series>> {
+    let Json(body) = body?;
+    with_app(&state, &headers, true, move |app| {
+        let db = app.roster().db();
+        db.unassign_result(SeriesId(id), ResultId(body.result))
+            .map_err(series_error)?;
+        Ok(Json(find(&db, id)?))
+    })
+    .await
+}
+
+/// A file to download, named after the series.
+fn download(id: i64, suffix: &str, content_type: &'static str, body: String) -> Response {
+    let disposition = format!("attachment; filename=\"slotpilot-series-{id}{suffix}\"");
+    let mut response = body.into_response();
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    if let Ok(value) = HeaderValue::from_str(&disposition) {
+        headers.insert(header::CONTENT_DISPOSITION, value);
+    }
+    response
+}
+
+/// Download a series' table as JSON
+///
+/// The series' rules, rounds and table as a `slotpilot.series` file
+/// (`schemas/slotpilot.series.v1.schema.json`).
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/series/{id}/export.json",
+    tag = "series",
+    operation_id = "exportSeriesJson",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The series' id")),
+    responses(
+        (status = OK, description = "The file, to download", content_type = "application/json",
+         body = String,
+         headers(("Content-Disposition" = String, description = "The file name"))),
+        (status = NOT_FOUND, description = "No such series (`unknown_series`)"),
+    )
+)]
+async fn export_json(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<Response> {
+    with_app(&state, &headers, false, move |app| {
+        let db = app.roster().db();
+        let series = find(&db, id)?;
+        let table = db.table_of(&series).map_err(internal)?;
+        let file = SeriesFile::new(&series, &table, utc_timestamp(SystemTime::now()));
+        Ok(download(id, ".json", "application/json", file.to_json()))
+    })
+    .await
+}
+
+/// Download a series' table as CSV
+///
+/// One row per competitor, one column per round; a dropped result in
+/// parentheses, a round missed `-`, a disqualification `DSQ`.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/series/{id}/export.csv",
+    tag = "series",
+    operation_id = "exportSeriesCsv",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The series' id")),
+    responses(
+        (status = OK, description = "The file, to download", content_type = "text/csv",
+         body = String,
+         headers(("Content-Disposition" = String, description = "The file name"))),
+        (status = NOT_FOUND, description = "No such series (`unknown_series`)"),
+    )
+)]
+async fn export_csv(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<Response> {
+    with_app(&state, &headers, false, move |app| {
+        let db = app.roster().db();
+        let series = find(&db, id)?;
+        let table = db.table_of(&series).map_err(internal)?;
+        Ok(download(
+            id,
+            ".csv",
+            "text/csv; charset=utf-8",
+            series_csv(&series, &table),
+        ))
+    })
+    .await
+}
+
+/// A points scheme built in.
+#[derive(Debug, Serialize, ToSchema)]
+struct BuiltinScheme {
+    /// `f1`, `linear` or `club`.
+    name: String,
+    scheme: PointsScheme,
+}
+
+/// The points schemes to start a series from.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = PointsSchemes)]
+struct SchemesDto {
+    builtin: Vec<BuiltinScheme>,
+    saved: Vec<SchemeTemplate>,
+}
+
+/// List the points schemes
+///
+/// Those built in and those saved as templates.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/series/schemes",
+    tag = "series",
+    operation_id = "listPointsSchemes",
+    extensions(("x-stability" = json!("experimental"))),
+    responses((status = OK, description = "The points schemes", body = SchemesDto))
+)]
+async fn schemes(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<SchemesDto>> {
+    with_app(&state, &headers, false, |app| {
+        let saved = app.roster().db().scheme_templates().map_err(internal)?;
+        let builtin = BUILTIN_SCHEMES
+            .iter()
+            .filter_map(|name| {
+                PointsScheme::builtin(name).map(|scheme| BuiltinScheme {
+                    name: (*name).to_owned(),
+                    scheme,
+                })
+            })
+            .collect();
+        Ok(Json(SchemesDto { builtin, saved }))
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = PointsSchemeBody)]
+struct SchemeBody {
+    name: String,
+    scheme: PointsScheme,
+}
+
+/// Save a points scheme as a template
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/series/schemes",
+    tag = "series",
+    operation_id = "createPointsScheme",
+    extensions(("x-stability" = json!("experimental"))),
+    request_body = SchemeBody,
+    responses(
+        (status = CREATED, description = "The template", body = SchemeTemplate),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
+                                              name (`empty_name`), one too long \
+                                              (`name_too_long`), or too many places or points \
+                                              (`invalid_scheme`)"),
+        NeedsLogin,
+    )
+)]
+async fn create_scheme(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    body: Result<Json<SchemeBody>, JsonRejection>,
+) -> ApiResult<(StatusCode, Json<SchemeTemplate>)> {
+    let Json(body) = body?;
+    with_app(&state, &headers, true, move |app| {
+        let template = app
+            .roster()
+            .db()
+            .create_scheme_template(&body.name, &body.scheme)
+            .map_err(series_error)?;
+        Ok((StatusCode::CREATED, Json(template)))
+    })
+    .await
+}
+
+/// Change a points scheme template
+///
+/// Series made from it keep their own copy.
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/series/schemes/{id}",
+    tag = "series",
+    operation_id = "updatePointsScheme",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The template's id")),
+    request_body = SchemeBody,
+    responses(
+        (status = OK, description = "The template as changed", body = SchemeTemplate),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
+                                              name (`empty_name`), one too long \
+                                              (`name_too_long`), or too many places or points \
+                                              (`invalid_scheme`)"),
+        (status = NOT_FOUND, description = "No such template (`unknown_scheme`)"),
+        NeedsLogin,
+    )
+)]
+async fn update_scheme(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<SchemeBody>, JsonRejection>,
+) -> ApiResult<Json<SchemeTemplate>> {
+    let Json(body) = body?;
+    with_app(&state, &headers, true, move |app| {
+        app.roster()
+            .db()
+            .update_scheme_template(SchemeId(id), &body.name, &body.scheme)
+            .map(Json)
+            .map_err(series_error)
+    })
+    .await
+}
+
+/// Delete a points scheme template
+///
+/// Role: race control.
+#[utoipa::path(
+    delete,
+    path = "/api/series/schemes/{id}",
+    tag = "series",
+    operation_id = "deletePointsScheme",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The template's id")),
+    responses(
+        (status = NO_CONTENT, description = "Deleted"),
+        (status = NOT_FOUND, description = "No such template (`unknown_scheme`)"),
+        NeedsLogin,
+    )
+)]
+async fn delete_scheme(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    with_app(&state, &headers, true, move |app| {
+        app.roster()
+            .db()
+            .delete_scheme_template(SchemeId(id))
+            .map_err(series_error)?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = SeriesChoiceBody)]
+struct ChoiceBody {
+    /// `null`: results go to no series.
+    #[serde(default)]
+    choice: Option<SeriesChoice>,
+}
+
+/// Choose the series for the results saved
+///
+/// A race, the overall result of a race in heats or a qualifying saved
+/// from now on goes to this series and round (without a round: the first
+/// round without a race, else a new one); once the chosen round has its
+/// race, the choice moves on to the next round without one. The choice is
+/// kept with the setup choices and shown in the snapshot's
+/// `series_choice`.
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/series/choice",
+    tag = "series",
+    operation_id = "chooseSeries",
+    extensions(("x-stability" = json!("experimental"))),
+    request_body = ChoiceBody,
+    responses(
+        (status = NO_CONTENT, description = "Chosen"),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
+        (status = NOT_FOUND, description = "No such series (`unknown_series`) or round \
+                                            (`unknown_round`)"),
+        (status = CONFLICT, description = "The series is closed (`series_closed`)"),
+        NeedsLogin,
+    )
+)]
+async fn choice(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    body: Result<Json<ChoiceBody>, JsonRejection>,
+) -> ApiResult<StatusCode> {
+    let Json(body) = body?;
+    with_app(&state, &headers, true, move |app| {
+        if let Some(choice) = body.choice {
+            let series = find(&app.roster().db(), choice.series)?;
+            if series.closed {
+                return Err(ApiError::Code(ErrorCode::SeriesClosed));
+            }
+            if let Some(round) = choice.round
+                && !series.rounds.iter().any(|r| r.id == round)
+            {
+                return Err(ApiError::Code(ErrorCode::UnknownRound));
+            }
+        }
+        app.set_series_choice(body.choice);
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+/// A driver of an imported file, and who they are here.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = ImportDriver)]
+struct ImportDriverDto {
+    /// The driver's id in the file, only to tell the file's drivers apart.
+    key: i64,
+    name: String,
+    short_name: String,
+    /// The driver here of the same name (ignoring case and extra spaces),
+    /// if there is one.
+    #[schema(required = true)]
+    driver: Option<i64>,
+}
+
+/// What an imported file holds.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = ImportPreview)]
+struct ImportPreviewDto {
+    kind: ResultKind,
+    /// Where it goes in a round.
+    slot: RoundSlot,
+    /// When the run began, in UTC.
+    started_at: String,
+    /// The track, as the other installation named it.
+    track: ResultProfile,
+    drivers: Vec<ImportDriverDto>,
+}
+
+/// The JSON Schema of result files, compiled once.
+fn result_validator() -> &'static jsonschema::Validator {
+    static VALIDATOR: OnceLock<jsonschema::Validator> = OnceLock::new();
+    VALIDATOR.get_or_init(|| {
+        let schema: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../schemas/slotpilot.result.v1.schema.json"
+        ))
+        .expect("the result schema is JSON");
+        jsonschema::draft202012::new(&schema).expect("the result schema is valid")
+    })
+}
+
+/// The result of an imported file, if it is a result file that may go to
+/// series `series`.
+fn read_file(series: &Series, file: &serde_json::Value) -> Result<RaceResult, ApiError> {
+    let invalid = ApiError::Code(ErrorCode::InvalidResultFile);
+    if !result_validator().is_valid(file) {
+        return Err(invalid);
+    }
+    let result: RaceResult = serde_json::from_value(file.clone()).map_err(|_| invalid)?;
+    if series.closed {
+        return Err(ApiError::Code(ErrorCode::SeriesClosed));
+    }
+    if RoundSlot::of(&result).is_none() {
+        return Err(ApiError::Code(ErrorCode::NotCountable));
+    }
+    if !fits(series.kind, &result) {
+        return Err(ApiError::Code(ErrorCode::WrongEntrants));
+    }
+    Ok(result)
+}
+
+/// Check a result file to import
+///
+/// Reads a `slotpilot.result` file of another installation and tells who
+/// its drivers are here, as the import would match them: by the whole
+/// name, ignoring case and extra spaces. Nothing is saved.
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/series/{id}/import/preview",
+    tag = "series",
+    operation_id = "previewSeriesImport",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The series' id")),
+    request_body = ResultFormat,
+    responses(
+        (status = OK, description = "What the file holds", body = ImportPreviewDto),
+        (status = BAD_REQUEST, description = "Not JSON (`bad_request`), or no valid result \
+                                              file (`invalid_result_file`)"),
+        (status = NOT_FOUND, description = "No such series (`unknown_series`)"),
+        (status = CONFLICT, description = "The series is closed (`series_closed`), the result \
+                                           counts for no series (`not_countable`) or its \
+                                           entrants do not fit the series (`wrong_entrants`)"),
+        (status = PAYLOAD_TOO_LARGE, description = "Larger than 16 MiB (`too_large`)"),
+        NeedsLogin,
+    )
+)]
+async fn import_preview(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<serde_json::Value>, JsonRejection>,
+) -> ApiResult<Json<ImportPreviewDto>> {
+    let Json(file) = body?;
+    with_app(&state, &headers, true, move |app| {
+        let db = app.roster().db();
+        let series = find(&db, id)?;
+        let result = read_file(&series, &file)?;
+        let known = db.drivers().map_err(internal)?;
+        let drivers = foreign_drivers(&result)
+            .into_iter()
+            .map(|driver| ImportDriverDto {
+                driver: known
+                    .iter()
+                    .find(|local| same_name(&local.name.full(), &driver.name))
+                    .map(|local| local.id.0),
+                key: driver.key,
+                name: driver.name,
+                short_name: driver.short_name,
+            })
+            .collect();
+        Ok(Json(ImportPreviewDto {
+            kind: result.kind,
+            slot: RoundSlot::of(&result).expect("checked"),
+            started_at: result.started_at,
+            track: result.track,
+            drivers,
+        }))
+    })
+    .await
+}
+
+/// Who a driver of the file is here.
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = ImportDriverChoice)]
+struct DriverChoice {
+    /// The driver's id in the file.
+    key: i64,
+    /// The driver here; `null`: a new driver of the file's name.
+    #[serde(default)]
+    driver: Option<i64>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = SeriesImportBody)]
+struct ImportBody {
+    /// The `slotpilot.result` file.
+    #[schema(value_type = ResultFormat)]
+    file: serde_json::Value,
+    /// Who the drivers of the file are here; a driver not listed is the
+    /// driver of the same name here, else a new one.
+    #[serde(default)]
+    drivers: Vec<DriverChoice>,
+    /// The round; missing or `null`: the first round without a race, else
+    /// a new one.
+    #[serde(default)]
+    round: Option<i64>,
+}
+
+/// What an import made.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = SeriesImported)]
+struct ImportedDto {
+    /// The saved result's id.
+    result: i64,
+    /// The round it went to.
+    round: i64,
+    /// Drivers made for it.
+    created: usize,
+}
+
+/// A short name for a new driver: the file's, else from the name.
+fn short_name_for(name: &str, short_name: &str) -> String {
+    let short = short_name.trim().to_uppercase();
+    if short.chars().count() == 3 && !short.chars().any(char::is_whitespace) {
+        return short;
+    }
+    let mut made: String = name
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .take(3)
+        .collect::<String>()
+        .to_uppercase();
+    while made.chars().count() < 3 {
+        made.push('X');
+    }
+    made
+}
+
+/// Import a result of another installation into a series
+///
+/// Saves a `slotpilot.result` file of another installation as a result
+/// here (listed with the others, counted in the statistics with its best
+/// laps under a track of its own, never in the records) and assigns it to
+/// a round. Every id of the file is replaced: drivers as `drivers` says
+/// (else by the whole name, else a new driver), saved teams and cars by
+/// name (a team not known here counts as put together for the run, a car
+/// not known here is left out).
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/series/{id}/import",
+    tag = "series",
+    operation_id = "importSeriesResult",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The series' id")),
+    request_body = ImportBody,
+    responses(
+        (status = CREATED, description = "Imported", body = ImportedDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), or no \
+                                              valid result file (`invalid_result_file`)"),
+        (status = NOT_FOUND, description = "No such series (`unknown_series`), round \
+                                            (`unknown_round`) or driver (`unknown_driver`)"),
+        (status = CONFLICT, description = "The series is closed (`series_closed`), the result \
+                                           counts for no series (`not_countable`) or its \
+                                           entrants do not fit the series (`wrong_entrants`)"),
+        (status = PAYLOAD_TOO_LARGE, description = "Larger than 16 MiB (`too_large`)"),
+        NeedsLogin,
+    )
+)]
+async fn import(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<ImportBody>, JsonRejection>,
+) -> ApiResult<(StatusCode, Json<ImportedDto>)> {
+    let Json(body) = body?;
+    with_app(&state, &headers, true, move |app| {
+        let db = app.roster().db();
+        let series = find(&db, id)?;
+        let result = read_file(&series, &body.file)?;
+        if let Some(round) = body.round {
+            check_round(&db, id, round)?;
+        }
+        let known = db.drivers().map_err(internal)?;
+        // Check every choice before anything is made.
+        for choice in &body.drivers {
+            if let Some(driver) = choice.driver
+                && !known.iter().any(|local| local.id.0 == driver)
+            {
+                return Err(ApiError::Code(ErrorCode::UnknownDriver));
+            }
+        }
+        let mut created = 0;
+        let mut drivers: HashMap<i64, ResultDriver> = HashMap::new();
+        for foreign in foreign_drivers(&result) {
+            let chosen = body.drivers.iter().find(|choice| choice.key == foreign.key);
+            let local = match chosen {
+                Some(choice) => choice
+                    .driver
+                    .and_then(|driver| known.iter().find(|local| local.id.0 == driver)),
+                None => known
+                    .iter()
+                    .find(|local| same_name(&local.name.full(), &foreign.name)),
+            };
+            let local = match local {
+                Some(local) => local.clone(),
+                None => {
+                    let name = DriverName::split(&foreign.name);
+                    created += 1;
+                    db.create_driver(&DriverInput {
+                        first_name: name.first,
+                        last_name: name.last,
+                        short_name: short_name_for(&foreign.name, &foreign.short_name),
+                        spoken_name: None,
+                    })
+                    .map_err(|_| ApiError::Code(ErrorCode::InvalidResultFile))?
+                }
+            };
+            drivers.insert(
+                foreign.key,
+                ResultDriver {
+                    id: local.id.0,
+                    name: local.name.full(),
+                    short_name: local.short_name.clone(),
+                },
+            );
+        }
+        let teams = db.teams().map_err(internal)?;
+        let cars = db.cars().map_err(internal)?;
+        let team = |name: &str| {
+            teams
+                .iter()
+                .find(|team| same_name(&team.name, name))
+                .map(|team| team.id.0)
+        };
+        let car = |name: &str| {
+            cars.iter()
+                .find(|car| same_name(&car.name, name))
+                .map(|car| car.id.0)
+        };
+        let result = localize(
+            result,
+            &ImportMap {
+                drivers: &drivers,
+                team: &team,
+                car: &car,
+            },
+        );
+        if !fits(series.kind, &result) {
+            // Teams not known here are no saved teams.
+            return Err(ApiError::Code(ErrorCode::WrongEntrants));
+        }
+        let run = format!("import-{}", hex(&random_bytes::<8>()));
+        let saved = db.save_imported_result(&run, &result).map_err(internal)?;
+        let round = match db.assign_result(SeriesId(id), body.round.map(RoundId), saved) {
+            Ok(round) => round,
+            Err(error) => {
+                let _ = db.delete_result(saved);
+                return Err(series_error(error));
+            }
+        };
+        Ok((
+            StatusCode::CREATED,
+            Json(ImportedDto {
+                result: saved.0,
+                round: round.0,
+                created,
+            }),
+        ))
+    })
+    .await
+}
+
+/// Assigns result `id` (`result`, just saved) to the series and round of
+/// `choice`, unless it counts for no series or is in the series already;
+/// answers the choice that follows: the next round once the chosen one
+/// has its race, none once the series is gone.
+pub(crate) fn assign_chosen(
+    db: &Database,
+    choice: SeriesChoice,
+    id: ResultId,
+    result: &RaceResult,
+) -> Option<SeriesChoice> {
+    let slot = RoundSlot::of(result)?;
+    match db.assignments(id) {
+        Ok(found) if found.iter().any(|held| held.series == choice.series) => {
+            return Some(choice);
+        }
+        Ok(_) => {}
+        Err(error) => {
+            tracing::error!("cannot read where a result is assigned: {error}");
+            return Some(choice);
+        }
+    }
+    let series = SeriesId(choice.series);
+    let assigned = match db.assign_result(series, choice.round.map(RoundId), id) {
+        // A round deleted since: the next round without a race.
+        Err(SeriesError::UnknownRound) => db.assign_result(series, None, id),
+        other => other,
+    };
+    match assigned {
+        Ok(_) if slot == RoundSlot::Race => Some(SeriesChoice {
+            round: None,
+            ..choice
+        }),
+        Ok(_) => Some(choice),
+        Err(SeriesError::UnknownSeries) => None,
+        Err(error) => {
+            tracing::warn!("a result was not assigned to the series chosen: {error}");
+            Some(choice)
+        }
+    }
+}
+
+/// The table of the series the race of `run` counts for, after it, for
+/// the winner screen; `None` unless it was assigned to a series.
+pub(crate) fn podium_series(db: &Database, run: &str) -> Option<PodiumSeriesDto> {
+    let saved = db.run_results(run).ok()?;
+    let assignment = saved
+        .iter()
+        .filter(|saved| RoundSlot::of(&saved.result) == Some(RoundSlot::Race))
+        .flat_map(|saved| db.assignments(saved.id).unwrap_or_default())
+        .find(|assignment| assignment.slot == RoundSlot::Race)?;
+    let series = db.series(SeriesId(assignment.series)).ok()??;
+    let index = series
+        .rounds
+        .iter()
+        .position(|round| round.id == assignment.round)?;
+    let table = db.table_of(&series).ok()?;
+    Some(PodiumSeriesDto {
+        series: series.id,
+        name: series.name.clone(),
+        round_number: index + 1,
+        round_name: assignment.round_name,
+        rows: table
+            .rows
+            .iter()
+            .map(|row| {
+                let cell = &row.cells[index];
+                PodiumSeriesRowDto {
+                    place: row.place,
+                    id: row.competitor.id,
+                    name: row.competitor.name.clone(),
+                    short_name: row.competitor.short_name.clone(),
+                    points: row.total,
+                    gained: cell.points.filter(|_| !cell.missed),
+                }
+            })
+            .collect(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::Router;
+    use axum::body::Body;
+    use axum::http::Method;
+    use serde_json::{Value, json};
+    use tempfile::TempDir;
+
+    use super::*;
+    use crate::app::tests::app;
+    use crate::openapi::assert_matches;
+    use crate::test_support;
+
+    struct Fixture {
+        service: Router,
+        app: App,
+        token: String,
+        _folder: TempDir,
+    }
+
+    fn fixture() -> Fixture {
+        let (app, _events, folder) = app();
+        let auth = Auth::new(Database::open_in_memory().unwrap());
+        let token = auth.setup("Anna", "anna-password").unwrap().token;
+        let (service, _) = router(SeriesState {
+            auth,
+            app: app.clone(),
+        })
+        .split_for_parts();
+        Fixture {
+            service,
+            app,
+            token,
+            _folder: folder,
+        }
+    }
+
+    impl Fixture {
+        async fn send(
+            &self,
+            method: Method,
+            path: &str,
+            logged_in: bool,
+            body: Option<Value>,
+        ) -> (StatusCode, Value, HeaderMap) {
+            let request =
+                test_support::request(method, path, logged_in.then_some(self.token.as_str()))
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(body.map_or_else(Body::empty, |body| Body::from(body.to_string())))
+                    .unwrap();
+            let reply = test_support::send(&self.service, request).await;
+            let json = serde_json::from_slice(&reply.bytes)
+                .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&reply.bytes).into()));
+            (reply.status, json, reply.headers)
+        }
+
+        async fn call(
+            &self,
+            method: Method,
+            path: &str,
+            body: Option<Value>,
+        ) -> (StatusCode, Value) {
+            let (status, json, _) = self.send(method, path, true, body).await;
+            (status, json)
+        }
+
+        fn save(&self, result: &RaceResult) -> i64 {
+            let db = self.app.roster().db();
+            let run = format!("run-{}", db.results().unwrap().len());
+            db.save_result(&run, result).unwrap().0
+        }
+    }
+
+    fn schema(name: &str) -> Value {
+        json!({"$ref": format!("#/components/schemas/{name}")})
+    }
+
+    fn race(names: &[(i64, &str)]) -> RaceResult {
+        let mut result: RaceResult = serde_json::from_value(json!({
+            "format": "slotpilot.result",
+            "version": 1,
+            "kind": "race",
+            "heat": null,
+            "started_at": "2026-12-06T18:00:00Z",
+            "ended_at": "2026-12-06T18:05:00Z",
+            "track": {"id": "home", "name": "Home"},
+            "race_profile": {"id": "laps", "name": "Laps"},
+            "length": {"kind": "laps", "laps": 2},
+            "entries": [],
+            "events": []
+        }))
+        .unwrap();
+        result.entries = names
+            .iter()
+            .enumerate()
+            .map(|(index, (id, name))| {
+                serde_json::from_value(json!({
+                    "position": index + 1,
+                    "lane": index + 1,
+                    "driver": {"id": id, "name": name, "short_name": name[..3].to_uppercase()},
+                    "car": {"id": 99, "name": "Elsewhere GT"},
+                    "laps": 2,
+                    "time_s": 8.0 + index as f64,
+                    "best_lap_s": 4.0 + index as f64,
+                    "penalty_s": 0.0,
+                    "finished": true,
+                    "heats": null,
+                    "lap_times_s": [4.0, 4.0]
+                }))
+                .unwrap()
+            })
+            .collect();
+        result
+    }
+
+    fn cup() -> Value {
+        json!({"name": "Cup", "kind": "drivers", "scheme": {"points": [10, 8, 6]},
+               "drop_results": 0, "tie_break": "places"})
+    }
+
+    #[tokio::test]
+    async fn series_are_managed_by_race_control_and_read_by_everyone() {
+        let f = fixture();
+        let (status, _, _) = f
+            .send(Method::POST, "/api/series", false, Some(cup()))
+            .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        let (status, series) = f.call(Method::POST, "/api/series", Some(cup())).await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_matches(schema("Series"), &series);
+        let id = series["id"].as_i64().unwrap();
+        let (status, series) = f
+            .call(
+                Method::POST,
+                &format!("/api/series/{id}/rounds"),
+                Some(json!({"name": "Opening", "date": "2026-12-06", "track": "home"})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED);
+        let round = series["rounds"][0]["id"].as_i64().unwrap();
+        let (status, body) = f
+            .call(
+                Method::POST,
+                &format!("/api/series/{id}/rounds"),
+                Some(json!({"date": "6.12.2026"})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body, json!({"error": "invalid_series"}));
+        let result = f.save(&race(&[(1, "Anna"), (2, "Bert")]));
+        let (status, series) = f
+            .call(
+                Method::POST,
+                &format!("/api/series/{id}/assign"),
+                Some(json!({"result": result, "round": round})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{series}");
+        assert_eq!(series["rounds"][0]["race"], result);
+        let (status, detail, _) = f
+            .send(Method::GET, &format!("/api/series/{id}"), false, None)
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_matches(schema("SeriesDetail"), &detail);
+        assert_eq!(detail["table"]["rows"][0]["total"], 10);
+        assert_eq!(detail["results"][0]["imported"], false);
+        let (_, list, _) = f.send(Method::GET, "/api/series", false, None).await;
+        assert_matches(json!({"type": "array", "items": schema("Series")}), &list);
+        let (status, csv, headers) = f
+            .send(
+                Method::GET,
+                &format!("/api/series/{id}/export.csv"),
+                false,
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            csv,
+            "place,name,short_name,total,Opening\n1,Anna,ANN,10,10\n2,Bert,BER,8,8\n"
+        );
+        assert!(
+            headers[header::CONTENT_DISPOSITION]
+                .to_str()
+                .unwrap()
+                .contains("slotpilot-series-")
+        );
+        let (_, file, _) = f
+            .send(
+                Method::GET,
+                &format!("/api/series/{id}/export.json"),
+                false,
+                None,
+            )
+            .await;
+        assert_eq!(file["format"], "slotpilot.series");
+        // Closed: read only.
+        let (_, closed) = f
+            .call(
+                Method::PUT,
+                &format!("/api/series/{id}/closed"),
+                Some(json!({"closed": true})),
+            )
+            .await;
+        assert_eq!(closed["closed"], true);
+        let (status, body) = f
+            .call(Method::PUT, &format!("/api/series/{id}"), Some(cup()))
+            .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body, json!({"error": "series_closed"}));
+        let (status, _) = f
+            .call(
+                Method::POST,
+                &format!("/api/series/{id}/unassign"),
+                Some(json!({"result": result})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        f.call(
+            Method::PUT,
+            &format!("/api/series/{id}/closed"),
+            Some(json!({"closed": false})),
+        )
+        .await;
+        let (status, series) = f
+            .call(
+                Method::POST,
+                &format!("/api/series/{id}/unassign"),
+                Some(json!({"result": result})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(series["rounds"][0]["race"], Value::Null);
+        let (status, _) = f
+            .call(
+                Method::DELETE,
+                &format!("/api/series/{id}/rounds/{round}"),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _) = f
+            .call(Method::DELETE, &format!("/api/series/{id}"), None)
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (status, body, _) = f
+            .send(Method::GET, &format!("/api/series/{id}"), false, None)
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body, json!({"error": "unknown_series"}));
+    }
+
+    #[tokio::test]
+    async fn schemes_are_built_in_or_saved() {
+        let f = fixture();
+        let (_, schemes, _) = f
+            .send(Method::GET, "/api/series/schemes", false, None)
+            .await;
+        assert_matches(schema("PointsSchemes"), &schemes);
+        assert_eq!(schemes["builtin"][0]["name"], "f1");
+        assert_eq!(schemes["builtin"][1]["scheme"]["linear"], true);
+        let (status, saved) = f
+            .call(
+                Method::POST,
+                "/api/series/schemes",
+                Some(json!({"name": "Ours", "scheme": {"points": [3, 2, 1], "pole": 1}})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_matches(schema("SchemeTemplate"), &saved);
+        let id = saved["id"].as_i64().unwrap();
+        let (status, _) = f
+            .call(
+                Method::PUT,
+                &format!("/api/series/schemes/{id}"),
+                Some(json!({"name": "Ours", "scheme": {"points": [100001]}})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let (status, _) = f
+            .call(Method::DELETE, &format!("/api/series/schemes/{id}"), None)
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (status, body) = f
+            .call(Method::DELETE, &format!("/api/series/schemes/{id}"), None)
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body, json!({"error": "unknown_scheme"}));
+    }
+
+    #[tokio::test]
+    async fn setup_chooses_the_series_for_the_results_saved() {
+        let f = fixture();
+        let (_, series) = f.call(Method::POST, "/api/series", Some(cup())).await;
+        let id = series["id"].as_i64().unwrap();
+        let choice = json!({"choice": {"series": id, "round": null}});
+        assert_matches(schema("SeriesChoiceBody"), &choice);
+        let (status, _) = f
+            .call(Method::PUT, "/api/series/choice", Some(choice))
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        assert_eq!(f.app.series_choice().unwrap().series, id);
+        let (status, body) = f
+            .call(
+                Method::PUT,
+                "/api/series/choice",
+                Some(json!({"choice": {"series": id, "round": 999}})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body, json!({"error": "unknown_round"}));
+        // Closing the series takes the choice back.
+        f.call(
+            Method::PUT,
+            &format!("/api/series/{id}/closed"),
+            Some(json!({"closed": true})),
+        )
+        .await;
+        assert_eq!(f.app.series_choice(), None);
+        let (status, _) = f
+            .call(
+                Method::PUT,
+                "/api/series/choice",
+                Some(json!({"choice": null})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+
+    #[tokio::test]
+    async fn results_of_another_installation_are_imported() {
+        let f = fixture();
+        let (_, series) = f.call(Method::POST, "/api/series", Some(cup())).await;
+        let id = series["id"].as_i64().unwrap();
+        let anna = f
+            .app
+            .roster()
+            .db()
+            .create_driver(&DriverInput {
+                first_name: "Anna".to_owned(),
+                last_name: Some("Berg".to_owned()),
+                short_name: "ANN".to_owned(),
+                spoken_name: None,
+            })
+            .unwrap();
+        let file = serde_json::to_value(race(&[(51, "anna  BERG"), (52, "Cleo Neu")])).unwrap();
+        let (status, preview) = f
+            .call(
+                Method::POST,
+                &format!("/api/series/{id}/import/preview"),
+                Some(file.clone()),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{preview}");
+        assert_matches(schema("ImportPreview"), &preview);
+        assert_eq!(preview["slot"], "race");
+        assert_eq!(preview["drivers"][0]["driver"], anna.id.0);
+        assert_eq!(preview["drivers"][1]["driver"], Value::Null);
+        let (status, body) = f
+            .call(
+                Method::POST,
+                &format!("/api/series/{id}/import/preview"),
+                Some(json!({"format": "slotpilot.result", "version": 2})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body, json!({"error": "invalid_result_file"}));
+        let (status, body) = f
+            .call(
+                Method::POST,
+                &format!("/api/series/{id}/import"),
+                Some(json!({"file": file, "drivers": [{"key": 52, "driver": 12345}]})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body, json!({"error": "unknown_driver"}));
+        let (status, imported) = f
+            .call(
+                Method::POST,
+                &format!("/api/series/{id}/import"),
+                Some(json!({"file": file})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{imported}");
+        assert_matches(schema("SeriesImported"), &imported);
+        assert_eq!(imported["created"], 1);
+        let db = f.app.roster().db();
+        let saved = db
+            .result(ResultId(imported["result"].as_i64().unwrap()))
+            .unwrap()
+            .unwrap();
+        assert!(saved.imported);
+        let first = saved.result.entries[0].driver.as_ref().unwrap();
+        assert_eq!((first.id, first.name.as_str()), (anna.id.0, "Anna Berg"));
+        assert_eq!(saved.result.entries[0].car, None, "a car not known here");
+        let cleo = db
+            .drivers()
+            .unwrap()
+            .into_iter()
+            .find(|driver| driver.name.full() == "Cleo Neu")
+            .unwrap();
+        assert_eq!(
+            saved.result.entries[1].driver.as_ref().unwrap().id,
+            cleo.id.0
+        );
+        assert_eq!(cleo.short_name, "CLE");
+        let series = db.series(SeriesId(id)).unwrap().unwrap();
+        assert_eq!(series.rounds[0].race, Some(saved.id.0));
+        assert_eq!(
+            series.rounds[0].track, None,
+            "a foreign track is no track here"
+        );
+        assert!(slotpilot_store::track_records(&db.results().unwrap()).is_empty());
+    }
+
+    #[test]
+    fn short_names_come_from_the_file_or_the_name() {
+        assert_eq!(short_name_for("Anna Berg", "abe"), "ABE");
+        assert_eq!(short_name_for("Jo", "too long"), "JOX");
+        assert_eq!(short_name_for("Émile Zola", ""), "ÉMI");
+    }
+}

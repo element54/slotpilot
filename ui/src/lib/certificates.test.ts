@@ -219,6 +219,8 @@ describe('certificates', () => {
       result: result({}),
       certificate,
       consistency: [],
+      imported: false,
+      series: [],
     });
     expect(textsOf(saved(kept), 'en', t)).toEqual(kept);
     expect(textsOf(saved(null), 'en', t).event).toBe('Long lap race');

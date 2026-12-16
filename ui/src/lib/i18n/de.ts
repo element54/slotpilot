@@ -1776,6 +1776,18 @@ const de = {
   'results.not_finished': 'nicht im Ziel',
   'results.lap_times': 'Rundenzeiten',
   'api_error.unknown_result': 'Dieses Ergebnis gibt es nicht.',
+  'api_error.unknown_series': 'Diese Rennserie gibt es nicht.',
+  'api_error.unknown_round': 'Diesen Wertungslauf gibt es in der Serie nicht.',
+  'api_error.unknown_scheme': 'Dieses Punkteschema gibt es nicht.',
+  'api_error.series_closed': 'Die Serie ist abgeschlossen. Öffne sie wieder, um sie zu ändern.',
+  'api_error.not_countable': 'Training, einzelne Läufe und Mini-Rennen zählen für keine Serie.',
+  'api_error.wrong_entrants':
+    'Das Ergebnis passt nicht zur Serie: Eine Fahrerserie nimmt nur Rennen ohne Teams, eine Teamserie nur Rennen fester Teams.',
+  'api_error.invalid_scheme':
+    'Ein Punkteschema vergibt Punkte für höchstens 100 Plätze, je höchstens 10000 Punkte, auch für Boni.',
+  'api_error.invalid_series':
+    'Eine Serie streicht höchstens 100 Ergebnisse, und ein Datum hat die Form JJJJ-MM-TT.',
+  'api_error.invalid_result_file': 'Das ist keine gültige SlotPilot-Ergebnisdatei.',
   'api_error.no_run': 'Gerade läuft nichts.',
   'api_error.unknown_preset': 'Dieses Preset gibt es nicht.',
   'api_error.unknown_voice': 'Diese Stimme gibt es nicht (mehr) für diese Sprache.',

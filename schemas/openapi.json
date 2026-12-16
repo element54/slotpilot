@@ -969,6 +969,47 @@
         ],
         "type": "object"
       },
+      "Assignment": {
+        "description": "Where a result is assigned.",
+        "properties": {
+          "closed": {
+            "type": "boolean"
+          },
+          "round": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "round_name": {
+            "description": "The round's name, maybe empty.",
+            "type": "string"
+          },
+          "round_number": {
+            "description": "The round's number in the series, counting from 1.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "series": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "series_name": {
+            "type": "string"
+          },
+          "slot": {
+            "$ref": "#/components/schemas/RoundSlot"
+          }
+        },
+        "required": [
+          "series",
+          "series_name",
+          "round",
+          "round_name",
+          "round_number",
+          "slot",
+          "closed"
+        ],
+        "type": "object"
+      },
       "AutoBackupOverview": {
         "description": "Automatic backups as the backup page shows them.",
         "properties": {
@@ -1482,6 +1523,23 @@
         },
         "required": [
           "open"
+        ],
+        "type": "object"
+      },
+      "BuiltinScheme": {
+        "description": "A points scheme built in.",
+        "properties": {
+          "name": {
+            "description": "`f1`, `linear` or `club`.",
+            "type": "string"
+          },
+          "scheme": {
+            "$ref": "#/components/schemas/PointsScheme"
+          }
+        },
+        "required": [
+          "name",
+          "scheme"
         ],
         "type": "object"
       },
@@ -4408,7 +4466,7 @@
         "type": "object"
       },
       "ErrorCode": {
-        "description": "Why a request was refused. Each code comes with one HTTP status:\n\n- `bad_request` (400): The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.\n- `unauthorized` (401): No valid login.\n- `forbidden` (403): The role may not do this, or the request comes from another site.\n- `setup_done` (409): The first administrator exists already.\n- `wrong_credentials` (401): Wrong user name or password.\n- `too_many_attempts` (429): Too many failed logins; `retry_after_s` says when to try again.\n- `invalid_name` (400): The name of a user or API token must not be empty, longer than 40 characters or hold control characters.\n- `password_too_short` (400): The password is shorter than allowed.\n- `password_too_long` (400): The password is longer than allowed.\n- `name_taken` (409): A user of this name exists already.\n- `unknown_user` (404): No user with that id.\n- `last_admin` (409): The last administrator cannot be deleted or demoted.\n- `own_account` (409): Administrators cannot delete their own account.\n- `invalid_lifetime` (400): A login must last from 1 hour to 30 days, in whole hours.\n- `login_only` (403): Only a user's login may do this, not an API token.\n- `invalid_expiry` (400): An API token expires after 1 to 3650 days, or never.\n- `unknown_token` (404): No API token with that id.\n- `invalid_origin` (400): A web address must be `http://` or `https://`, a host and maybe a port, nothing else; at most 32.\n- `invalid_display_address` (400): An address for displays must be `http://` or `https://`, a host and maybe a port, nothing else.\n- `unknown_driver` (404): No driver with that id.\n- `unknown_car` (404): No car with that id.\n- `unknown_team` (404): No team with that id.\n- `driver_twice` (400): A driver is listed twice in a team or on a lane.\n- `empty_name` (400): A name must not be empty.\n- `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.\n- `invalid_scale` (400): A car's scale is 1:1 to 1:1000.\n- `unsupported_photo` (415): Photos must be JPEG, PNG, WebP or SVG.\n- `invalid_svg` (415): An SVG image the service cannot read as SVG or make safe: not well-formed XML, no `svg` drawing, or a document type that declares entities.\n- `photo_too_large` (413): The photo is larger than the service accepts.\n- `unsupported_melody` (415): Winner melodies must be MP3, Ogg or WAV files.\n- `melody_too_large` (413): The melody is larger than the service accepts (2 MiB).\n- `unknown_profile` (404): No track or race profile with that id.\n- `invalid_profile` (400): The profile breaks a rule of its file format.\n- `profile_in_use` (409): The chosen profile cannot be deleted.\n- `last_profile` (409): The last track or race profile cannot be deleted.\n- `name_too_long` (400): A name is longer than allowed.\n- `unknown_preset` (404): No view preset with that slug.\n- `unknown_voice` (404): A voice that cannot speak the language it was chosen for.\n- `unknown_result` (404): No saved result with that id.\n- `no_run` (404): Nothing runs: no live result.\n- `text_too_long` (400): The text to speak is longer than the service accepts.\n- `speech_unavailable` (503): No speech engine is installed.\n- `speech_busy` (503): Too many announcements wait to be spoken; try again later.\n- `not_in_setup` (409): Only in setup, not while a run is under way or offered for recovery.\n- `not_connected` (409): The track controller is not connected.\n- `not_allowed` (409): The command does not fit the state of the race now.\n- `no_profiles` (409): The profile folder has no usable track or race profile.\n- `no_entrants` (409): A race in heats needs at least one driver.\n- `not_simulated` (409): The simulator is not the track's controller.\n- `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.\n- `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.\n- `websocket_only` (400): The command is taken over the WebSocket only.\n- `unknown_lane` (404): The track has no such lane.\n- `no_relay` (409): The lane has no relay in the track profile.\n- `test_running` (409): A connector test runs already.\n- `test_not_running` (409): No connector test runs.\n- `unsupported` (409): The controller, or the connector under test, cannot do this.\n- `unknown_setting` (404): The OSRP device has no setting with that key.\n- `invalid_setting_value` (400): A value the device's setting does not take.\n- `invalid_device_name` (400): A name the OSRP device would not take: longer than 32 bytes, or with a quote, a backslash or a control character.\n- `serial_only` (409): Only over a serial link (USB): a firmware update.\n- `device_refused` (502): The device refused or did not answer.\n- `update_running` (409): A firmware update, or the upload of an image, runs already.\n- `old_firmware` (409): The OSRP device runs a firmware of an older OSRP, which SlotPilot no longer speaks: update it over USB with the firmware's own tool.\n- `foreign_configuration` (409): The OSRP device holds a configuration that is not SlotPilot's, e.g. of another program: it is left as it is.\n- `profile_device` (409): The OSRP device found is the one the chosen track profile uses: manage it as that one, never through a session of its own.\n- `no_osrp_device` (409): No OSRP device answers on the serial port opened: something else is plugged in there, or nothing that speaks OSRP yet.\n- `wrong_board` (409): The firmware image is made for another board.\n- `old_osrp_image` (409): The firmware image is one of an older OSRP, which SlotPilot no longer speaks.\n- `firmware_on_trial` (409): The OSRP device still runs the firmware of its last update on trial: it takes another only once it kept that one (or restarted).\n- `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.\n- `image_too_large` (413): The firmware image is larger than the service or the device takes.\n- `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.\n- `backup_too_new` (409): The backup was made by a newer SlotPilot.\n- `backup_too_large` (413): The backup is larger than the service accepts.\n- `invalid_backup_settings` (400): The settings of automatic backups are not usable: a time that is not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path.\n- `unknown_backup` (404): No backup file of the service has this name.\n- `invalid_roster` (400): The file is not a roster file of drivers and cars, or a broken one.\n- `profile_exists` (409): A profile with this id exists already.\n- `unknown_entry` (404): The result has no such entry to penalise.\n- `unknown_penalty` (404): The result has no such penalty.\n- `penalty_revoked` (409): The penalty was already taken back.\n- `penalty_not_allowed` (409): This kind of penalty does not exist in this kind of result.\n- `unknown_correction` (404): The result has no such correction.\n- `correction_not_allowed` (409): This kind of result takes no corrections: practice and the overall result of a race in heats.\n- `no_such_lap` (409): The entry has no such lap to correct.\n- `invalid_lap_time` (409): The lap time must be above 0 and end before the next lap does.\n- `invalid_laps` (409): Laps to add or take off must not be 0 nor leave fewer than none.\n- `not_latest_correction` (409): Only the latest correction of an entry still in force can be taken back.\n- `run_under_way` (409): The result belongs to the run under way; race control changes it.\n- `catalog_unavailable` (502): The Piper voice catalogue on the internet cannot be read.\n- `voice_exists` (409): A voice of this name is installed already.\n- `download_running` (409): A voice download runs already.\n- `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).\n- `voice_too_large` (413): The voice is larger than the service accepts.\n- `shutting_down` (409): The service stops or restarts already.\n- `too_large` (413): The request body is larger than the service accepts.\n- `not_found` (404): No such endpoint.\n- `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.\n- `internal` (500): Something went wrong in the service; its log says what.",
+        "description": "Why a request was refused. Each code comes with one HTTP status:\n\n- `bad_request` (400): The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.\n- `unauthorized` (401): No valid login.\n- `forbidden` (403): The role may not do this, or the request comes from another site.\n- `setup_done` (409): The first administrator exists already.\n- `wrong_credentials` (401): Wrong user name or password.\n- `too_many_attempts` (429): Too many failed logins; `retry_after_s` says when to try again.\n- `invalid_name` (400): The name of a user or API token must not be empty, longer than 40 characters or hold control characters.\n- `password_too_short` (400): The password is shorter than allowed.\n- `password_too_long` (400): The password is longer than allowed.\n- `name_taken` (409): A user of this name exists already.\n- `unknown_user` (404): No user with that id.\n- `last_admin` (409): The last administrator cannot be deleted or demoted.\n- `own_account` (409): Administrators cannot delete their own account.\n- `invalid_lifetime` (400): A login must last from 1 hour to 30 days, in whole hours.\n- `login_only` (403): Only a user's login may do this, not an API token.\n- `invalid_expiry` (400): An API token expires after 1 to 3650 days, or never.\n- `unknown_token` (404): No API token with that id.\n- `invalid_origin` (400): A web address must be `http://` or `https://`, a host and maybe a port, nothing else; at most 32.\n- `invalid_display_address` (400): An address for displays must be `http://` or `https://`, a host and maybe a port, nothing else.\n- `unknown_driver` (404): No driver with that id.\n- `unknown_car` (404): No car with that id.\n- `unknown_team` (404): No team with that id.\n- `driver_twice` (400): A driver is listed twice in a team or on a lane.\n- `empty_name` (400): A name must not be empty.\n- `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.\n- `invalid_scale` (400): A car's scale is 1:1 to 1:1000.\n- `unsupported_photo` (415): Photos must be JPEG, PNG, WebP or SVG.\n- `invalid_svg` (415): An SVG image the service cannot read as SVG or make safe: not well-formed XML, no `svg` drawing, or a document type that declares entities.\n- `photo_too_large` (413): The photo is larger than the service accepts.\n- `unsupported_melody` (415): Winner melodies must be MP3, Ogg or WAV files.\n- `melody_too_large` (413): The melody is larger than the service accepts (2 MiB).\n- `unknown_profile` (404): No track or race profile with that id.\n- `invalid_profile` (400): The profile breaks a rule of its file format.\n- `profile_in_use` (409): The chosen profile cannot be deleted.\n- `last_profile` (409): The last track or race profile cannot be deleted.\n- `name_too_long` (400): A name is longer than allowed.\n- `unknown_preset` (404): No view preset with that slug.\n- `unknown_voice` (404): A voice that cannot speak the language it was chosen for.\n- `unknown_result` (404): No saved result with that id.\n- `unknown_series` (404): No race series with that id.\n- `unknown_round` (404): The series has no round with that id.\n- `unknown_scheme` (404): No saved points scheme with that id.\n- `series_closed` (409): The series is closed: open it again to change it.\n- `not_countable` (409): Practice, a heat or a mini race counts for no series.\n- `wrong_entrants` (409): A race with teams in a driver series, or one not of saved teams in a team series.\n- `invalid_scheme` (400): A points scheme gives points for at most 100 places, at most 10000 points each, bonuses too.\n- `invalid_series` (400): A series drops at most 100 results, and a round's date is `YYYY-MM-DD`.\n- `invalid_result_file` (400): Not a valid `slotpilot.result` file.\n- `no_run` (404): Nothing runs: no live result.\n- `text_too_long` (400): The text to speak is longer than the service accepts.\n- `speech_unavailable` (503): No speech engine is installed.\n- `speech_busy` (503): Too many announcements wait to be spoken; try again later.\n- `not_in_setup` (409): Only in setup, not while a run is under way or offered for recovery.\n- `not_connected` (409): The track controller is not connected.\n- `not_allowed` (409): The command does not fit the state of the race now.\n- `no_profiles` (409): The profile folder has no usable track or race profile.\n- `no_entrants` (409): A race in heats needs at least one driver.\n- `not_simulated` (409): The simulator is not the track's controller.\n- `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.\n- `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.\n- `websocket_only` (400): The command is taken over the WebSocket only.\n- `unknown_lane` (404): The track has no such lane.\n- `no_relay` (409): The lane has no relay in the track profile.\n- `test_running` (409): A connector test runs already.\n- `test_not_running` (409): No connector test runs.\n- `unsupported` (409): The controller, or the connector under test, cannot do this.\n- `unknown_setting` (404): The OSRP device has no setting with that key.\n- `invalid_setting_value` (400): A value the device's setting does not take.\n- `invalid_device_name` (400): A name the OSRP device would not take: longer than 32 bytes, or with a quote, a backslash or a control character.\n- `serial_only` (409): Only over a serial link (USB): a firmware update.\n- `device_refused` (502): The device refused or did not answer.\n- `update_running` (409): A firmware update, or the upload of an image, runs already.\n- `old_firmware` (409): The OSRP device runs a firmware of an older OSRP, which SlotPilot no longer speaks: update it over USB with the firmware's own tool.\n- `foreign_configuration` (409): The OSRP device holds a configuration that is not SlotPilot's, e.g. of another program: it is left as it is.\n- `profile_device` (409): The OSRP device found is the one the chosen track profile uses: manage it as that one, never through a session of its own.\n- `no_osrp_device` (409): No OSRP device answers on the serial port opened: something else is plugged in there, or nothing that speaks OSRP yet.\n- `wrong_board` (409): The firmware image is made for another board.\n- `old_osrp_image` (409): The firmware image is one of an older OSRP, which SlotPilot no longer speaks.\n- `firmware_on_trial` (409): The OSRP device still runs the firmware of its last update on trial: it takes another only once it kept that one (or restarted).\n- `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.\n- `image_too_large` (413): The firmware image is larger than the service or the device takes.\n- `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.\n- `backup_too_new` (409): The backup was made by a newer SlotPilot.\n- `backup_too_large` (413): The backup is larger than the service accepts.\n- `invalid_backup_settings` (400): The settings of automatic backups are not usable: a time that is not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path.\n- `unknown_backup` (404): No backup file of the service has this name.\n- `invalid_roster` (400): The file is not a roster file of drivers and cars, or a broken one.\n- `profile_exists` (409): A profile with this id exists already.\n- `unknown_entry` (404): The result has no such entry to penalise.\n- `unknown_penalty` (404): The result has no such penalty.\n- `penalty_revoked` (409): The penalty was already taken back.\n- `penalty_not_allowed` (409): This kind of penalty does not exist in this kind of result.\n- `unknown_correction` (404): The result has no such correction.\n- `correction_not_allowed` (409): This kind of result takes no corrections: practice and the overall result of a race in heats.\n- `no_such_lap` (409): The entry has no such lap to correct.\n- `invalid_lap_time` (409): The lap time must be above 0 and end before the next lap does.\n- `invalid_laps` (409): Laps to add or take off must not be 0 nor leave fewer than none.\n- `not_latest_correction` (409): Only the latest correction of an entry still in force can be taken back.\n- `run_under_way` (409): The result belongs to the run under way; race control changes it.\n- `catalog_unavailable` (502): The Piper voice catalogue on the internet cannot be read.\n- `voice_exists` (409): A voice of this name is installed already.\n- `download_running` (409): A voice download runs already.\n- `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).\n- `voice_too_large` (413): The voice is larger than the service accepts.\n- `shutting_down` (409): The service stops or restarts already.\n- `too_large` (413): The request body is larger than the service accepts.\n- `not_found` (404): No such endpoint.\n- `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.\n- `internal` (500): Something went wrong in the service; its log says what.",
         "enum": [
           "bad_request",
           "unauthorized",
@@ -4449,6 +4507,15 @@
           "unknown_preset",
           "unknown_voice",
           "unknown_result",
+          "unknown_series",
+          "unknown_round",
+          "unknown_scheme",
+          "series_closed",
+          "not_countable",
+          "wrong_entrants",
+          "invalid_scheme",
+          "invalid_series",
+          "invalid_result_file",
           "no_run",
           "text_too_long",
           "speech_unavailable",
@@ -5047,6 +5114,93 @@
           "created",
           "replaced",
           "skipped"
+        ],
+        "type": "object"
+      },
+      "ImportDriver": {
+        "description": "A driver of an imported file, and who they are here.",
+        "properties": {
+          "driver": {
+            "description": "The driver here of the same name (ignoring case and extra spaces),\nif there is one.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "key": {
+            "description": "The driver's id in the file, only to tell the file's drivers apart.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "short_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "short_name",
+          "driver"
+        ],
+        "type": "object"
+      },
+      "ImportDriverChoice": {
+        "description": "Who a driver of the file is here.",
+        "properties": {
+          "driver": {
+            "description": "The driver here; `null`: a new driver of the file's name.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "key": {
+            "description": "The driver's id in the file.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
+      "ImportPreview": {
+        "description": "What an imported file holds.",
+        "properties": {
+          "drivers": {
+            "items": {
+              "$ref": "#/components/schemas/ImportDriver"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ResultKind"
+          },
+          "slot": {
+            "$ref": "#/components/schemas/RoundSlot",
+            "description": "Where it goes in a round."
+          },
+          "started_at": {
+            "description": "When the run began, in UTC.",
+            "type": "string"
+          },
+          "track": {
+            "$ref": "#/components/schemas/ResultProfile",
+            "description": "The track, as the other installation named it."
+          }
+        },
+        "required": [
+          "kind",
+          "slot",
+          "started_at",
+          "track",
+          "drivers"
         ],
         "type": "object"
       },
@@ -6878,6 +7032,10 @@
             "$ref": "#/components/schemas/PodiumRanking",
             "description": "`qualifying`: ranked by best lap, the first on pole;\n`consistency`: a consistency race, placed by the spread of the lap\ntimes, so there is no gap to the winner."
           },
+          "series": {
+            "$ref": "#/components/schemas/PodiumSeries",
+            "description": "The table of the series the run was assigned to, after it; left\nout unless it counts for a series."
+          },
           "track_record": {
             "oneOf": [
               {
@@ -6994,6 +7152,160 @@
           "consistency"
         ],
         "type": "string"
+      },
+      "PodiumSeries": {
+        "description": "The table of a series after the run on the winner screen, best first.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "round_name": {
+            "type": "string"
+          },
+          "round_number": {
+            "description": "The round the run counts for, counting from 1, and its name (may\nbe empty).",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/PodiumSeriesRow"
+            },
+            "type": "array"
+          },
+          "series": {
+            "description": "The series' id.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "series",
+          "name",
+          "round_number",
+          "round_name",
+          "rows"
+        ],
+        "type": "object"
+      },
+      "PodiumSeriesRow": {
+        "description": "A row of the series' table on the winner screen.",
+        "properties": {
+          "gained": {
+            "description": "The points of this round; `None` if the competitor did not drive it.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The driver's or saved team's id.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "place": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "points": {
+            "description": "The points now.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "short_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "place",
+          "id",
+          "name",
+          "short_name",
+          "points",
+          "gained"
+        ],
+        "type": "object"
+      },
+      "PointsScheme": {
+        "additionalProperties": false,
+        "description": "Points by place and the bonuses; a bonus of 0 is none.",
+        "properties": {
+          "fastest_lap": {
+            "description": "For the fastest lap of the race.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "linear": {
+            "description": "The first place gets as many points as entries started, each\nfollowing place one less.",
+            "type": "boolean"
+          },
+          "participation": {
+            "description": "For every entry that started.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "points": {
+            "description": "The points of each place, the first place first; places beyond get\nnone. Not used when `linear`.",
+            "items": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "pole": {
+            "description": "For the pole of the round's qualifying.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PointsSchemeBody": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "scheme": {
+            "$ref": "#/components/schemas/PointsScheme"
+          }
+        },
+        "required": [
+          "name",
+          "scheme"
+        ],
+        "type": "object"
+      },
+      "PointsSchemes": {
+        "description": "The points schemes to start a series from.",
+        "properties": {
+          "builtin": {
+            "items": {
+              "$ref": "#/components/schemas/BuiltinScheme"
+            },
+            "type": "array"
+          },
+          "saved": {
+            "items": {
+              "$ref": "#/components/schemas/SchemeTemplate"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "builtin",
+          "saved"
+        ],
+        "type": "object"
       },
       "Practice": {
         "description": "How practice runs, from the race profile.",
@@ -10129,6 +10441,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "imported": {
+            "default": false,
+            "description": "Imported from another installation (into a series).",
+            "type": "boolean"
+          },
           "kind": {
             "$ref": "#/components/schemas/ResultKind"
           },
@@ -10226,6 +10543,14 @@
         ],
         "type": "string"
       },
+      "RoundSlot": {
+        "description": "Which result of a round.",
+        "enum": [
+          "race",
+          "qualifying"
+        ],
+        "type": "string"
+      },
       "RoundStandings": {
         "properties": {
           "round": {
@@ -10288,6 +10613,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "imported": {
+            "description": "Imported from another installation (into a series): it counts for\nno records.",
+            "type": "boolean"
+          },
           "result": {
             "$ref": "#/components/schemas/RaceResult",
             "description": "The result, in the `slotpilot.result` format."
@@ -10295,6 +10624,13 @@
           "run": {
             "description": "Results of the same run share it, e.g. the heats of a race in heats.",
             "type": "string"
+          },
+          "series": {
+            "description": "The rounds of series it is assigned to.",
+            "items": {
+              "$ref": "#/components/schemas/Assignment"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -10302,7 +10638,9 @@
           "run",
           "result",
           "certificate",
-          "consistency"
+          "consistency",
+          "imported",
+          "series"
         ],
         "type": "object"
       },
@@ -10329,6 +10667,27 @@
           "id",
           "profile",
           "logo"
+        ],
+        "type": "object"
+      },
+      "SchemeTemplate": {
+        "description": "A saved points scheme to start series from.",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "scheme": {
+            "$ref": "#/components/schemas/PointsScheme"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "scheme"
         ],
         "type": "object"
       },
@@ -10401,6 +10760,473 @@
           "name",
           "usb",
           "device"
+        ],
+        "type": "object"
+      },
+      "Series": {
+        "description": "A series with its rounds, by date (rounds without one last), then in\nthe order they were added.",
+        "properties": {
+          "closed": {
+            "description": "Closed: read only, offered nowhere to assign results.",
+            "type": "boolean"
+          },
+          "drop_results": {
+            "description": "How many of the worst rounds of each competitor are dropped.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SeriesKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rounds": {
+            "items": {
+              "$ref": "#/components/schemas/SeriesRound"
+            },
+            "type": "array"
+          },
+          "scheme": {
+            "$ref": "#/components/schemas/PointsScheme"
+          },
+          "tie_break": {
+            "$ref": "#/components/schemas/TieBreak"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "scheme",
+          "drop_results",
+          "tie_break",
+          "closed",
+          "rounds"
+        ],
+        "type": "object"
+      },
+      "SeriesAssignBody": {
+        "properties": {
+          "result": {
+            "description": "The saved result's id.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "round": {
+            "description": "The round's id; missing or `null`: the first round without a race,\nelse a new one.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      },
+      "SeriesCell": {
+        "description": "What a competitor got in one round.",
+        "properties": {
+          "bonus": {
+            "description": "Of the points, those of bonuses.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "disqualified": {
+            "type": "boolean"
+          },
+          "dropped": {
+            "description": "The round is one of the competitor's dropped results.",
+            "type": "boolean"
+          },
+          "missed": {
+            "description": "The round was driven without the competitor.",
+            "type": "boolean"
+          },
+          "place": {
+            "description": "The place the points were given for (the first of a shared place),\ncounting from 1; `None` when missed or disqualified.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "points": {
+            "description": "The points, bonuses included; `None` for a round without a race\nresult yet.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "points",
+          "bonus",
+          "place",
+          "missed",
+          "disqualified",
+          "dropped"
+        ],
+        "type": "object"
+      },
+      "SeriesChoice": {
+        "description": "Which series and round the results saved go to, as race control chose\nin setup.",
+        "properties": {
+          "round": {
+            "description": "The round's id; `null`: the first round without a race, or a new\none if every round has one.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "series": {
+            "description": "The series' id.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "series",
+          "round"
+        ],
+        "type": "object"
+      },
+      "SeriesChoiceBody": {
+        "properties": {
+          "choice": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SeriesChoice",
+                "description": "`null`: results go to no series."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "SeriesClosedBody": {
+        "properties": {
+          "closed": {
+            "description": "Closed: read only, offered nowhere to assign results.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "closed"
+        ],
+        "type": "object"
+      },
+      "SeriesCompetitor": {
+        "description": "A competitor of a series: a driver in a driver series, a saved team in\na team series, named as in the newest result they drove.",
+        "properties": {
+          "id": {
+            "description": "The driver's or the saved team's id.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "short_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "short_name"
+        ],
+        "type": "object"
+      },
+      "SeriesDetail": {
+        "description": "A series with its table.",
+        "properties": {
+          "results": {
+            "description": "The results assigned to its rounds.",
+            "items": {
+              "$ref": "#/components/schemas/SeriesResult"
+            },
+            "type": "array"
+          },
+          "series": {
+            "$ref": "#/components/schemas/Series"
+          },
+          "table": {
+            "$ref": "#/components/schemas/SeriesTable"
+          }
+        },
+        "required": [
+          "series",
+          "table",
+          "results"
+        ],
+        "type": "object"
+      },
+      "SeriesImportBody": {
+        "properties": {
+          "drivers": {
+            "description": "Who the drivers of the file are here; a driver not listed is the\ndriver of the same name here, else a new one.",
+            "items": {
+              "$ref": "#/components/schemas/ImportDriverChoice"
+            },
+            "type": "array"
+          },
+          "file": {
+            "$ref": "#/components/schemas/RaceResult",
+            "description": "The `slotpilot.result` file."
+          },
+          "round": {
+            "description": "The round; missing or `null`: the first round without a race, else\na new one.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "type": "object"
+      },
+      "SeriesImported": {
+        "description": "What an import made.",
+        "properties": {
+          "created": {
+            "description": "Drivers made for it.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "result": {
+            "description": "The saved result's id.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "round": {
+            "description": "The round it went to.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "result",
+          "round",
+          "created"
+        ],
+        "type": "object"
+      },
+      "SeriesInput": {
+        "description": "What the user enters to create or change a series.",
+        "properties": {
+          "drop_results": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SeriesKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "scheme": {
+            "$ref": "#/components/schemas/PointsScheme"
+          },
+          "tie_break": {
+            "$ref": "#/components/schemas/TieBreak"
+          }
+        },
+        "required": [
+          "name",
+          "scheme"
+        ],
+        "type": "object"
+      },
+      "SeriesKind": {
+        "description": "Who a series ranks.",
+        "enum": [
+          "drivers",
+          "teams"
+        ],
+        "type": "string"
+      },
+      "SeriesResult": {
+        "description": "A result assigned to a round, as the series page shows it.",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "imported": {
+            "description": "Imported from another installation.",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ResultKind"
+          },
+          "started_at": {
+            "description": "When the run began, in UTC.",
+            "type": "string"
+          },
+          "track": {
+            "$ref": "#/components/schemas/ResultProfile"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "started_at",
+          "track",
+          "imported"
+        ],
+        "type": "object"
+      },
+      "SeriesRound": {
+        "description": "A round of a series.",
+        "properties": {
+          "date": {
+            "description": "The planned day, `YYYY-MM-DD`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "May be empty: then the round is named by its number.",
+            "type": "string"
+          },
+          "qualifying": {
+            "description": "The qualifying's id, for the pole.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "race": {
+            "description": "The race result's id; `None` while the round is open.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "track": {
+            "description": "The planned track profile's id.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "date",
+          "track",
+          "race",
+          "qualifying"
+        ],
+        "type": "object"
+      },
+      "SeriesRoundInput": {
+        "description": "What the user enters to plan or change a round.",
+        "properties": {
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "track": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "SeriesRow": {
+        "description": "One row of the table.",
+        "properties": {
+          "cells": {
+            "description": "One cell per round, in the order of the series' rounds.",
+            "items": {
+              "$ref": "#/components/schemas/SeriesCell"
+            },
+            "type": "array"
+          },
+          "competitor": {
+            "$ref": "#/components/schemas/SeriesCompetitor"
+          },
+          "place": {
+            "description": "Counting from 1; equal for competitors the tie-break cannot tell\napart.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "description": "The points of the rounds not dropped.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "place",
+          "competitor",
+          "total",
+          "cells"
+        ],
+        "type": "object"
+      },
+      "SeriesTable": {
+        "description": "The table of a series: best first.",
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SeriesRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "type": "object"
+      },
+      "SeriesUnassignBody": {
+        "properties": {
+          "result": {
+            "description": "The saved result's id.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "result"
         ],
         "type": "object"
       },
@@ -10859,6 +11685,10 @@
               "type": "integer"
             },
             "type": "array"
+          },
+          "series_choice": {
+            "$ref": "#/components/schemas/SeriesChoice",
+            "description": "The series and round race control chose in setup: a race, the\noverall result of a race in heats or a qualifying saved goes there.\nLeft out without one."
           },
           "standings": {
             "description": "Leader first. Before the start, every lane in lane order.",
@@ -12228,6 +13058,15 @@
           "economical",
           "normal",
           "thirsty"
+        ],
+        "type": "string"
+      },
+      "TieBreak": {
+        "description": "How equal totals are told apart.",
+        "enum": [
+          "places",
+          "last_round",
+          "shared"
         ],
         "type": "string"
       },
@@ -24020,6 +24859,2650 @@
         "x-stability": "stable"
       }
     },
+    "/api/series": {
+      "get": {
+        "description": "Every series with its rounds, open ones first.\n\nRole: none.",
+        "operationId": "listSeries",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Series"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Every series"
+          }
+        },
+        "summary": "List the series",
+        "tags": [
+          "series"
+        ],
+        "x-stability": "experimental"
+      },
+      "post": {
+        "description": "The points scheme is the series' own from now on.\n\nRole: race control.",
+        "operationId": "createSeries",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeriesInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Series"
+                }
+              }
+            },
+            "description": "The new series"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request",
+                            "empty_name",
+                            "name_too_long",
+                            "invalid_scheme",
+                            "invalid_series"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`), an empty name (`empty_name`), one too long (`name_too_long`), a points scheme of too many places or points (`invalid_scheme`), or too many dropped results (`invalid_series`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Create a series",
+        "tags": [
+          "series"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/series/choice": {
+      "put": {
+        "description": "A race, the overall result of a race in heats or a qualifying saved\nfrom now on goes to this series and round (without a round: the first\nround without a race, else a new one); once the chosen round has its\nrace, the choice moves on to the next round without one. The choice is\nkept with the setup choices and shown in the snapshot's\n`series_choice`.\n\nRole: race control.",
+        "operationId": "chooseSeries",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeriesChoiceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Chosen"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_series",
+                            "unknown_round"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such series (`unknown_series`) or round (`unknown_round`)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "series_closed"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The series is closed (`series_closed`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Choose the series for the results saved",
+        "tags": [
+          "series"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/series/schemes": {
+      "get": {
+        "description": "Those built in and those saved as templates.\n\nRole: none.",
+        "operationId": "listPointsSchemes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PointsSchemes"
+                }
+              }
+            },
+            "description": "The points schemes"
+          }
+        },
+        "summary": "List the points schemes",
+        "tags": [
+          "series"
+        ],
+        "x-stability": "experimental"
+      },
+      "post": {
+        "description": "Role: race control.",
+        "operationId": "createPointsScheme",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PointsSchemeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemeTemplate"
+                }
+              }
+            },
+            "description": "The template"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request",
+                            "empty_name",
+                            "name_too_long",
+                            "invalid_scheme"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`), an empty name (`empty_name`), one too long (`name_too_long`), or too many places or points (`invalid_scheme`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Save a points scheme as a template",
+        "tags": [
+          "series"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/series/schemes/{id}": {
+      "delete": {
+        "description": "Role: race control.",
+        "operationId": "deletePointsScheme",
+        "parameters": [
+          {
+            "description": "The template's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_scheme"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such template (`unknown_scheme`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete a points scheme template",
+        "tags": [
+          "series"
+        ],
+        "x-stability": "experimental"
+      },
+      "put": {
+        "description": "Series made from it keep their own copy.\n\nRole: race control.",
+        "operationId": "updatePointsScheme",
+        "parameters": [
+          {
+            "description": "The template's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PointsSchemeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemeTemplate"
+                }
+              }
+            },
+            "description": "The template as changed"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request",
+                            "empty_name",
+                            "name_too_long",
+                            "invalid_scheme"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`), an empty name (`empty_name`), one too long (`name_too_long`), or too many places or points (`invalid_scheme`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_scheme"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such template (`unknown_scheme`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Change a points scheme template",
+        "tags": [
+          "series"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/series/{id}": {
+      "delete": {
+        "description": "With its rounds; the results stay.\n\nRole: race control.",
+        "operationId": "deleteSeries",
+        "parameters": [
+          {
+            "description": "The series' id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_series"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such series (`unknown_series`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete a series",
+        "tags": [
+          "series"
+        ],
+        "x-stability": "experimental"
+      },
+      "get": {
+        "description": "The table is worked out from the results assigned as they are now.\n\nRole: none.",
+        "operationId": "getSeries",
+        "parameters": [
+          {
+            "description": "The series' id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesDetail"
+                }
+              }
+            },
+            "description": "The series"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_series"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such series (`unknown_series`)"
+          }
+        },
+        "summary": "Read a series with its table",
+        "tags": [
+          "series"
+        ],
+        "x-stability": "experimental"
+      },
+      "put": {
+        "description": "Name, kind, points scheme, dropped results and tie-break; the table\nfollows at once.\n\nRole: race control.",
+        "operationId": "updateSeries",
+        "parameters": [
+          {
+            "description": "The series' id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeriesInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Series"
+                }
+              }
+            },
+            "description": "The series as changed"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request",
+                            "empty_name",
+                            "name_too_long",
+                            "invalid_scheme",
+                            "invalid_series"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`), an empty name (`empty_name`), one too long (`name_too_long`), a points scheme of too many places or points (`invalid_scheme`), or too many dropped results (`invalid_series`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_series"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such series (`unknown_series`)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "series_closed"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The series is closed (`series_closed`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Change a series",
+        "tags": [
+          "series"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/series/{id}/assign": {
+      "post": {
+        "description": "A race, or the overall result of a race in heats, becomes the round's\nrace result (replacing one it had), a qualifying its qualifying (for\nthe pole). A result assigned to another round of the series moves. A\ndriver series takes only runs without teams, a team series only runs\nof saved teams.\n\nRole: race control.",
+        "operationId": "assignSeriesResult",
+        "parameters": [
+          {
+            "description": "The series' id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeriesAssignBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Series"
+                }
+              }
+            },
+            "description": "The series with the result"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_series",
+                            "unknown_round",
+                            "unknown_result"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such series (`unknown_series`), round (`unknown_round`) or result (`unknown_result`)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "series_closed",
+                            "not_countable",
+                            "wrong_entrants"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The series is closed (`series_closed`), the result counts for no series (`not_countable`: practice, a heat, a mini race) or its entrants do not fit the series (`wrong_entrants`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Assign a result to a round",
+        "tags": [
+          "series"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/series/{id}/closed": {
+      "put": {
+        "description": "A closed series is read only and is offered nowhere to assign results;\nit may be opened again.\n\nRole: race control.",
+        "operationId": "closeSeries",
+        "parameters": [
+          {
+            "description": "The series' id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeriesClosedBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Series"
+                }
+              }
+            },
+            "description": "The series"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_series"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such series (`unknown_series`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Close or open a series",
+        "tags": [
+          "series"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/series/{id}/export.csv": {
+      "get": {
+        "description": "One row per competitor, one column per round; a dropped result in\nparentheses, a round missed `-`, a disqualification `DSQ`.\n\nRole: none.",
+        "operationId": "exportSeriesCsv",
+        "parameters": [
+          {
+            "description": "The series' id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file, to download",
+            "headers": {
+              "Content-Disposition": {
+                "description": "The file name",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_series"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such series (`unknown_series`)"
+          }
+        },
+        "summary": "Download a series' table as CSV",
+        "tags": [
+          "series"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/series/{id}/export.json": {
+      "get": {
+        "description": "The series' rules, rounds and table as a `slotpilot.series` file\n(`schemas/slotpilot.series.v1.schema.json`).\n\nRole: none.",
+        "operationId": "exportSeriesJson",
+        "parameters": [
+          {
+            "description": "The series' id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file, to download",
+            "headers": {
+              "Content-Disposition": {
+                "description": "The file name",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_series"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such series (`unknown_series`)"
+          }
+        },
+        "summary": "Download a series' table as JSON",
+        "tags": [
+          "series"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/series/{id}/import": {
+      "post": {
+        "description": "Saves a `slotpilot.result` file of another installation as a result\nhere (listed with the others, counted in the statistics with its best\nlaps under a track of its own, never in the records) and assigns it to\na round. Every id of the file is replaced: drivers as `drivers` says\n(else by the whole name, else a new driver), saved teams and cars by\nname (a team not known here counts as put together for the run, a car\nnot known here is left out).\n\nRole: race control.",
+        "operationId": "importSeriesResult",
+        "parameters": [
+          {
+            "description": "The series' id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeriesImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesImported"
+                }
+              }
+            },
+            "description": "Imported"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request",
+                            "invalid_result_file"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`), or no valid result file (`invalid_result_file`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_series",
+                            "unknown_round",
+                            "unknown_driver"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such series (`unknown_series`), round (`unknown_round`) or driver (`unknown_driver`)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "series_closed",
+                            "not_countable",
+                            "wrong_entrants"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The series is closed (`series_closed`), the result counts for no series (`not_countable`) or its entrants do not fit the series (`wrong_entrants`)"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "too_large"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Larger than 16 MiB (`too_large`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Import a result of another installation into a series",
+        "tags": [
+          "series"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/series/{id}/import/preview": {
+      "post": {
+        "description": "Reads a `slotpilot.result` file of another installation and tells who\nits drivers are here, as the import would match them: by the whole\nname, ignoring case and extra spaces. Nothing is saved.\n\nRole: race control.",
+        "operationId": "previewSeriesImport",
+        "parameters": [
+          {
+            "description": "The series' id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RaceResult"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPreview"
+                }
+              }
+            },
+            "description": "What the file holds"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request",
+                            "invalid_result_file"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not JSON (`bad_request`), or no valid result file (`invalid_result_file`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_series"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such series (`unknown_series`)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "series_closed",
+                            "not_countable",
+                            "wrong_entrants"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The series is closed (`series_closed`), the result counts for no series (`not_countable`) or its entrants do not fit the series (`wrong_entrants`)"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "too_large"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Larger than 16 MiB (`too_large`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Check a result file to import",
+        "tags": [
+          "series"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/series/{id}/rounds": {
+      "post": {
+        "description": "Role: race control.",
+        "operationId": "addSeriesRound",
+        "parameters": [
+          {
+            "description": "The series' id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeriesRoundInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Series"
+                }
+              }
+            },
+            "description": "The series with the round"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request",
+                            "name_too_long",
+                            "invalid_series"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`), a name too long (`name_too_long`), or a date that is not `YYYY-MM-DD` (`invalid_series`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_series"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such series (`unknown_series`)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "series_closed"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The series is closed (`series_closed`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Plan a round",
+        "tags": [
+          "series"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/series/{id}/rounds/{round}": {
+      "delete": {
+        "description": "Its results stay saved.\n\nRole: race control.",
+        "operationId": "deleteSeriesRound",
+        "parameters": [
+          {
+            "description": "The series' id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The round's id",
+            "in": "path",
+            "name": "round",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Series"
+                }
+              }
+            },
+            "description": "The series without the round"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_series",
+                            "unknown_round"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such series (`unknown_series`) or round (`unknown_round`)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "series_closed"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The series is closed (`series_closed`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete a round",
+        "tags": [
+          "series"
+        ],
+        "x-stability": "experimental"
+      },
+      "put": {
+        "description": "Role: race control.",
+        "operationId": "updateSeriesRound",
+        "parameters": [
+          {
+            "description": "The series' id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The round's id",
+            "in": "path",
+            "name": "round",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeriesRoundInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Series"
+                }
+              }
+            },
+            "description": "The series as changed"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request",
+                            "name_too_long",
+                            "invalid_series"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`), a name too long (`name_too_long`), or a date that is not `YYYY-MM-DD` (`invalid_series`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_series",
+                            "unknown_round"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such series (`unknown_series`) or round (`unknown_round`)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "series_closed"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The series is closed (`series_closed`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Change a round",
+        "tags": [
+          "series"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/series/{id}/unassign": {
+      "post": {
+        "description": "Its round stays, open again.\n\nRole: race control.",
+        "operationId": "unassignSeriesResult",
+        "parameters": [
+          {
+            "description": "The series' id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeriesUnassignBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Series"
+                }
+              }
+            },
+            "description": "The series without the result"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_series"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such series (`unknown_series`)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "series_closed"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The series is closed (`series_closed`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Take a result out of a series",
+        "tags": [
+          "series"
+        ],
+        "x-stability": "experimental"
+      }
+    },
     "/api/service": {
       "get": {
         "description": "Version, commit, start time and uptime, address, data and log folders,\nsystem, memory use, and whether a run is under way.\n\nRole: administrator.",
@@ -27187,12 +30670,22 @@
             }
           },
           {
-            "description": "Only runs on the track profile of this id.",
+            "description": "Only runs on the track profile of this id (a track of another\ninstallation's results: `foreign:` and its name).",
             "in": "query",
             "name": "track",
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "Only runs with a result assigned to the series of this id (an\nunknown series lets nothing through).",
+            "in": "query",
+            "name": "series",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
             }
           }
         ],
@@ -27274,12 +30767,22 @@
             }
           },
           {
-            "description": "Only runs on the track profile of this id.",
+            "description": "Only runs on the track profile of this id (a track of another\ninstallation's results: `foreign:` and its name).",
             "in": "query",
             "name": "track",
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "Only runs with a result assigned to the series of this id (an\nunknown series lets nothing through).",
+            "in": "query",
+            "name": "series",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
             }
           }
         ],
@@ -27386,12 +30889,22 @@
             }
           },
           {
-            "description": "Only runs on the track profile of this id.",
+            "description": "Only runs on the track profile of this id (a track of another\ninstallation's results: `foreign:` and its name).",
             "in": "query",
             "name": "track",
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "Only runs with a result assigned to the series of this id (an\nunknown series lets nothing through).",
+            "in": "query",
+            "name": "series",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
             }
           }
         ],
@@ -27466,7 +30979,7 @@
     },
     "/api/statistics/duel": {
       "get": {
-        "description": "In how many races both drivers drove (each alone or in a team, but not\nin the same team) the first came before the second and the other way\nround, in the saved results the filter (`from`, `to`, `track` as for the\nstatistics) lets through. A disqualified driver comes after one placed;\nequal places decide nothing.\n\nRole: none.",
+        "description": "In how many races both drivers drove (each alone or in a team, but not\nin the same team) the first came before the second and the other way\nround, in the saved results the filter (`from`, `to`, `track`, `series` as for the\nstatistics) lets through. A disqualified driver comes after one placed;\nequal places decide nothing.\n\nRole: none.",
         "operationId": "getDuel",
         "parameters": [
           {
@@ -27511,6 +31024,15 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "series",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
             }
           }
         ],
@@ -27592,12 +31114,22 @@
             }
           },
           {
-            "description": "Only runs on the track profile of this id.",
+            "description": "Only runs on the track profile of this id (a track of another\ninstallation's results: `foreign:` and its name).",
             "in": "query",
             "name": "track",
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "Only runs with a result assigned to the series of this id (an\nunknown series lets nothing through).",
+            "in": "query",
+            "name": "series",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
             }
           }
         ],
@@ -30835,6 +34367,10 @@
     {
       "description": "Statistics of drivers, cars and saved teams worked out from the saved results",
       "name": "statistics"
+    },
+    {
+      "description": "Race series: rounds, points schemes, the tables worked out from the results assigned, and results imported from other installations",
+      "name": "series"
     },
     {
       "description": "The run under way",

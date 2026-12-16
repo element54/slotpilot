@@ -531,6 +531,55 @@ pub struct Snapshot {
     /// the last heat and outside a race in heats.
     #[schema(required = true)]
     pub heat_podium: Option<PodiumDto>,
+    /// The series and round race control chose in setup: a race, the
+    /// overall result of a race in heats or a qualifying saved goes there.
+    /// Left out without one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub series_choice: Option<SeriesChoice>,
+}
+
+/// Which series and round the results saved go to, as race control chose
+/// in setup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct SeriesChoice {
+    /// The series' id.
+    pub series: i64,
+    /// The round's id; `null`: the first round without a race, or a new
+    /// one if every round has one.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub round: Option<i64>,
+}
+
+/// The table of a series after the run on the winner screen, best first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = PodiumSeries)]
+pub struct PodiumSeriesDto {
+    /// The series' id.
+    pub series: i64,
+    pub name: String,
+    /// The round the run counts for, counting from 1, and its name (may
+    /// be empty).
+    pub round_number: usize,
+    pub round_name: String,
+    pub rows: Vec<PodiumSeriesRowDto>,
+}
+
+/// A row of the series' table on the winner screen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = PodiumSeriesRow)]
+pub struct PodiumSeriesRowDto {
+    pub place: usize,
+    /// The driver's or saved team's id.
+    pub id: i64,
+    pub name: String,
+    pub short_name: String,
+    /// The points now.
+    pub points: u32,
+    /// The points of this round; `None` if the competitor did not drive it.
+    #[schema(required = true)]
+    pub gained: Option<u32>,
 }
 
 /// What changes rarely, as the message `status`: sent to every client on
@@ -574,6 +623,11 @@ pub struct PodiumDto {
     /// The track record, if a lap of the run beat it.
     #[schema(required = true)]
     pub track_record: Option<RecordBeatenDto>,
+    /// The table of the series the run was assigned to, after it; left
+    /// out unless it counts for a series.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub series: Option<PodiumSeriesDto>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -2107,12 +2161,15 @@ mod tests {
                     time_ms: 5_874,
                     previous_ms: 5_902,
                 }),
+                series: None,
             }),
             heat_podium: Some(PodiumDto {
                 ranking: PodiumRanking::Race,
                 entries: Vec::new(),
                 track_record: None,
+                series: None,
             }),
+            series_choice: None,
         };
         let value = serde_json::to_value(ServerMessage::Snapshot(Box::new(snapshot))).unwrap();
         assert_message(&value);
