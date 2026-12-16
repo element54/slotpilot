@@ -4105,8 +4105,9 @@ export interface components {
     /** @description Automatic backups as the backup page shows them. */
     AutoBackupOverview: {
       /**
-       * @description The service's own backups, newest first: the automatic ones in the
-       *     folder, those made before a restore in the data folder.
+       * @description The service's own backups, newest first by name, those named later
+       *     than the newest backup last: the automatic ones in the folder,
+       *     those made before a restore in the data folder.
        */
       files: components['schemas']['BackupFile'][];
       /** @description The folder automatic backups go to, as the service sees it. */
@@ -4189,6 +4190,12 @@ export interface components {
       modified_at: string;
       /** @description The file's name, which says when it was made, in UTC. */
       name: string;
+      /**
+       * @description Whether its name says a time later than the newest backup and the
+       *     clock now, so that the clock was wrong when it was named, or is now.
+       *     Old automatic backups named so are pruned first.
+       */
+      named_later: boolean;
       /** Format: int64 */
       size_bytes: number;
     };

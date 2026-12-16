@@ -83,7 +83,7 @@ pub use auto_backup::{
     AUTO_BACKUP_PREFIX, AutoBackupError, AutoBackupJob, AutoBackupSettings, AutoBackupState,
     BackupDone, BackupFailure, BackupFailureKind, BackupFile, BackupFileKind, BackupNotice,
     BackupSchedule, MAX_KEEP, SettingsProblem, Weekday, backup_files, local_time,
-    prune_auto_backups, unix_seconds,
+    order_backup_files, prune_auto_backups, unix_seconds,
 };
 pub use backup::{
     BACKUP_FORMAT, BACKUP_VERSION, BACKUPS_FOLDER, BackupError, Content, DatabaseCopy, Limits,

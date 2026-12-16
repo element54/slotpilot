@@ -334,7 +334,12 @@
                 <tbody>
                   {#each auto.files as backup (backup.name)}
                     <tr>
-                      <td><code>{backup.name}</code></td>
+                      <td>
+                        <code>{backup.name}</code>
+                        {#if backup.named_later}
+                          <p class="warning">{t('backup.file_named_later')}</p>
+                        {/if}
+                      </td>
                       <td>{t(`backup.file_kind.${backup.kind}`)}</td>
                       <td>{formatWhen(backup.modified_at, language)}</td>
                       <td class="num">{formatSize(backup.size_bytes, language)}</td>

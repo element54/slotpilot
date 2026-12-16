@@ -2455,6 +2455,8 @@ const de = {
   'backup.file_kind': 'Art',
   'backup.file_kind.auto': 'Automatisch',
   'backup.file_kind.safety': 'Vor einer Wiederherstellung',
+  'backup.file_named_later':
+    'Später benannt als die neueste Sicherung: Die Uhr ging damals falsch oder geht jetzt falsch. Steht zuletzt; eine automatische Sicherung wird zuerst gelöscht.',
   'backup.file_size': 'Größe',
   'backup.file_when': 'Geschrieben',
   'backup.file_download': 'Herunterladen',

@@ -498,6 +498,10 @@ pub struct BackupFile {
     pub size_bytes: u64,
     /// When the file was last written, in UTC, e.g. `2026-12-15T03:00:04Z`.
     pub modified_at: String,
+    /// Whether its name says a time later than the newest backup and the
+    /// clock now, so that the clock was wrong when it was named, or is now.
+    /// Old automatic backups named so are pruned first.
+    pub named_later: bool,
 }
 
 /// The backups of `kind` in `folder`, newest first; none if the folder is
@@ -529,10 +533,49 @@ pub fn backup_files(folder: &Path, kind: BackupFileKind) -> io::Result<Vec<Backu
             kind,
             size_bytes: metadata.len(),
             modified_at: utc_timestamp(modified),
+            named_later: false,
         });
     }
     files.sort_by_key(|file| std::cmp::Reverse(sort_key(&file.name)));
     Ok(files)
+}
+
+/// Puts backup files, of both kinds, in the order the backup page lists
+/// them, the one [`prune_auto_backups`] keeps them in: newest first by
+/// name, but those named later than the newest backup after all others,
+/// newest first too, each marked `named_later`.
+///
+/// The newest backup is `newest` (the last automatic backup that worked,
+/// which pruning took for the newest when it wrote it) or the clock now,
+/// whichever is later: a name later than both came from a clock that was
+/// ahead, while one named while the clock was behind (a Raspberry Pi
+/// before it has the time from the network) moves to its place by its
+/// name as soon as the clock is right again. Names decide, not the times
+/// the files were written, as for pruning: those come from the same clock
+/// and change when files are copied.
+pub fn order_backup_files(files: &mut [BackupFile], newest: Option<&str>, now: SystemTime) {
+    let now = stamp(now);
+    let reference = match newest.map(|name| sort_key(name).0) {
+        Some(newest) if newest > now => newest,
+        _ => now,
+    };
+    for file in files.iter_mut() {
+        file.named_later = sort_key(&file.name).0 > reference;
+    }
+    files.sort_by(|a, b| {
+        a.named_later
+            .cmp(&b.named_later)
+            .then_with(|| sort_key(&b.name).cmp(&sort_key(&a.name)))
+            .then_with(|| b.name.cmp(&a.name))
+    });
+}
+
+/// `time` as in backup names, `20261215T030000Z`.
+fn stamp(time: SystemTime) -> String {
+    utc_timestamp(time)
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect()
 }
 
 /// A name's time, then its number (none being 1), for sorting.
@@ -551,10 +594,7 @@ fn sort_key(name: &str) -> (String, u32) {
 /// The name of an automatic backup made at `now`, numbered from 2 if one
 /// of the same second is there.
 pub fn auto_backup_name(now: SystemTime, number: u32) -> String {
-    let stamp: String = utc_timestamp(now)
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .collect();
+    let stamp = stamp(now);
     if number <= 1 {
         format!("{AUTO_BACKUP_PREFIX}{stamp}.zip")
     } else {
@@ -1261,6 +1301,111 @@ mod tests {
             backup_files(&dir.join("gone"), BackupFileKind::Auto)
                 .unwrap()
                 .is_empty()
+        );
+    }
+
+    fn file(name: &str) -> BackupFile {
+        BackupFile {
+            name: name.to_owned(),
+            kind: BackupFileKind::of(name).unwrap(),
+            size_bytes: 1,
+            modified_at: "2026-12-16T03:00:00Z".to_owned(),
+            named_later: false,
+        }
+    }
+
+    fn listed(files: &[BackupFile]) -> Vec<(&str, bool)> {
+        files
+            .iter()
+            .map(|f| (f.name.as_str(), f.named_later))
+            .collect()
+    }
+
+    /// 2026-12-16 00:00 UTC.
+    fn december_16() -> SystemTime {
+        UNIX_EPOCH + std::time::Duration::from_secs(1_797_379_200)
+    }
+
+    #[test]
+    fn backups_named_later_than_the_newest_are_listed_last_and_marked() {
+        let mut files = vec![
+            file("slotpilot-auto-20261214T030000Z.zip"),
+            file("slotpilot-auto-20991231T030000Z.zip"),
+            file("before-restore-20261215T120000Z.zip"),
+            file("slotpilot-auto-20261215T030000Z.zip"),
+            file("slotpilot-auto-20991230T030000Z.zip"),
+            file("slotpilot-auto-20261215T030000Z-2.zip"),
+        ];
+        order_backup_files(
+            &mut files,
+            Some("slotpilot-auto-20261215T030000Z-2.zip"),
+            december_16(),
+        );
+        assert_eq!(
+            listed(&files),
+            [
+                ("before-restore-20261215T120000Z.zip", false),
+                ("slotpilot-auto-20261215T030000Z-2.zip", false),
+                ("slotpilot-auto-20261215T030000Z.zip", false),
+                ("slotpilot-auto-20261214T030000Z.zip", false),
+                ("slotpilot-auto-20991231T030000Z.zip", true),
+                ("slotpilot-auto-20991230T030000Z.zip", true),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_list_follows_the_clock_while_it_is_behind_as_pruning_does() {
+        // Started before the clock was set: the backup just written says
+        // 1970, and pruning takes the others for named later.
+        let mut files = vec![
+            file("slotpilot-auto-20261213T030000Z.zip"),
+            file("slotpilot-auto-19700101T000012Z.zip"),
+            file("slotpilot-auto-20261212T030000Z.zip"),
+        ];
+        order_backup_files(
+            &mut files,
+            Some("slotpilot-auto-19700101T000012Z.zip"),
+            UNIX_EPOCH + std::time::Duration::from_secs(60),
+        );
+        assert_eq!(
+            listed(&files),
+            [
+                ("slotpilot-auto-19700101T000012Z.zip", false),
+                ("slotpilot-auto-20261213T030000Z.zip", true),
+                ("slotpilot-auto-20261212T030000Z.zip", true),
+            ]
+        );
+        // Once the clock is right, nothing is named later than now, and
+        // the next backup prunes the one of 1970 first.
+        order_backup_files(
+            &mut files,
+            Some("slotpilot-auto-19700101T000012Z.zip"),
+            december_16(),
+        );
+        assert_eq!(
+            listed(&files),
+            [
+                ("slotpilot-auto-20261213T030000Z.zip", false),
+                ("slotpilot-auto-20261212T030000Z.zip", false),
+                ("slotpilot-auto-19700101T000012Z.zip", false),
+            ]
+        );
+    }
+
+    #[test]
+    fn without_a_backup_that_worked_the_clock_alone_decides() {
+        let mut files = vec![
+            file("before-restore-20261210T030000Z.zip"),
+            file("slotpilot-auto-20991231T030000Z.zip"),
+        ];
+        order_backup_files(&mut files, None, december_16());
+        assert_eq!(
+            listed(&files),
+            [
+                ("before-restore-20261210T030000Z.zip", false),
+                ("slotpilot-auto-20991231T030000Z.zip", true),
+            ]
         );
     }
 

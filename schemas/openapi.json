@@ -1014,7 +1014,7 @@
         "description": "Automatic backups as the backup page shows them.",
         "properties": {
           "files": {
-            "description": "The service's own backups, newest first: the automatic ones in the\nfolder, those made before a restore in the data folder.",
+            "description": "The service's own backups, newest first by name, those named later\nthan the newest backup last: the automatic ones in the folder,\nthose made before a restore in the data folder.",
             "items": {
               "$ref": "#/components/schemas/BackupFile"
             },
@@ -1209,6 +1209,10 @@
             "description": "The file's name, which says when it was made, in UTC.",
             "type": "string"
           },
+          "named_later": {
+            "description": "Whether its name says a time later than the newest backup and the\nclock now, so that the clock was wrong when it was named, or is now.\nOld automatic backups named so are pruned first.",
+            "type": "boolean"
+          },
           "size_bytes": {
             "format": "int64",
             "minimum": 0,
@@ -1219,7 +1223,8 @@
           "name",
           "kind",
           "size_bytes",
-          "modified_at"
+          "modified_at",
+          "named_later"
         ],
         "type": "object"
       },

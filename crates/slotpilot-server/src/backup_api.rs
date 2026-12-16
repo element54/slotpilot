@@ -32,7 +32,7 @@ use serde::Serialize;
 use slotpilot_store::{
     AutoBackupSettings, BACKUPS_FOLDER, BackupDone, BackupError, BackupFailure, BackupFile,
     BackupFileKind, BackupNotice, DbError, Limits, Role, SettingsProblem, backup_files,
-    utc_timestamp,
+    order_backup_files, utc_timestamp,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -243,8 +243,9 @@ struct Overview {
     /// What race control is told, if anything.
     #[schema(required = true)]
     notice: Option<BackupNotice>,
-    /// The service's own backups, newest first: the automatic ones in the
-    /// folder, those made before a restore in the data folder.
+    /// The service's own backups, newest first by name, those named later
+    /// than the newest backup last: the automatic ones in the folder,
+    /// those made before a restore in the data folder.
     files: Vec<BackupFile>,
 }
 
@@ -260,7 +261,11 @@ fn overview(app: &App) -> Result<Overview, ApiError> {
     });
     let safety = app.data_dir().join(BACKUPS_FOLDER);
     files.extend(backup_files(&safety, BackupFileKind::Safety).unwrap_or_default());
-    files.sort_by_key(|file| std::cmp::Reverse(file.modified_at.clone()));
+    order_backup_files(
+        &mut files,
+        state.last_success.as_ref().map(|done| done.file.as_str()),
+        now,
+    );
     Ok(Overview {
         notice: slotpilot_store::auto_backup::notice(
             &settings,
@@ -945,6 +950,51 @@ mod tests {
             .map(|file| file["kind"].as_str().unwrap())
             .collect();
         assert!(kinds.contains(&"safety"), "{kinds:?}");
+    }
+
+    #[tokio::test]
+    async fn backups_named_by_a_clock_that_was_ahead_are_listed_last() {
+        let f = fixture();
+        let backups = f.folder.path().join(BACKUPS_FOLDER);
+        std::fs::create_dir_all(&backups).unwrap();
+        for name in [
+            "slotpilot-auto-20991231T030000Z.zip",
+            "slotpilot-auto-20200101T030000Z.zip",
+            "before-restore-20200102T030000Z.zip",
+        ] {
+            std::fs::write(backups.join(name), b"x").unwrap();
+        }
+        let reply = f
+            .call(
+                Method::POST,
+                "/api/backup/auto/run",
+                Some(&f.admin),
+                Vec::new(),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let json = reply.json();
+        let made = json["last_success"]["file"].as_str().unwrap().to_owned();
+        let files: Vec<(String, bool)> = auto(&f).await["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|file| {
+                (
+                    file["name"].as_str().unwrap().to_owned(),
+                    file["named_later"].as_bool().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            files,
+            [
+                (made, false),
+                ("before-restore-20200102T030000Z.zip".to_owned(), false),
+                ("slotpilot-auto-20200101T030000Z.zip".to_owned(), false),
+                ("slotpilot-auto-20991231T030000Z.zip".to_owned(), true),
+            ]
+        );
     }
 
     #[tokio::test]

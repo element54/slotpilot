@@ -2425,6 +2425,8 @@ const en: Record<keyof typeof de, Message> = {
   'backup.file_kind': 'Kind',
   'backup.file_kind.auto': 'Automatic',
   'backup.file_kind.safety': 'Before a restore',
+  'backup.file_named_later':
+    'Named later than the newest backup: the clock was wrong then, or is now. Listed last; an automatic backup is deleted first.',
   'backup.file_size': 'Size',
   'backup.file_when': 'Written',
   'backup.file_download': 'Download',
