@@ -1102,6 +1102,9 @@ const de = {
   'view.design.chrono': 'Analog: Chronograph',
   'view.design.vintage': 'Analog: Vintage-Tafel',
   'view.design.chaos': 'Chaos-Taster',
+  'view.design.bracket': 'Turnierbaum',
+  'view.bracket_hint':
+    'Zeigt immer den Turnierbaum eines Rennens mit Turnierbaum, mit den Ergebnissen und den nächsten Paarungen; ohne Spuren, Ton und Startampel.',
   'view.chaos_hint':
     'Ein Handy als Chaos-Taster: oben der Stand des Rennens, darunter ein großer Knopf, der das Rennen anhält wie ein Chaos-Taster ohne Spur. Ohne Anmeldung, ohne Spuren, Töne und Ansagen; der Bildschirm bleibt an. Als Rennleitung angemeldet stehen an seiner Stelle die Knöpfe der Rennleitung, solange nichts läuft; die ersten 3 Sekunden sind sie gesperrt.',
   'chaos_view.button': 'Chaos',
@@ -1422,6 +1425,22 @@ const de = {
   'meeting.round.heats': 'Vorläufe',
   'meeting.round.final': 'Finale',
   'meeting.round.bracket': 'Turnierbaum',
+  'bracket.final': 'Finale',
+  'bracket.semi_final': 'Halbfinale',
+  'bracket.quarter_final': 'Viertelfinale',
+  'bracket.round': 'Runde {number}',
+  'bracket.third_place': 'Spiel um Platz 3',
+  'bracket.bye': 'Freilos',
+  'bracket.open': 'noch offen',
+  'bracket.walkover': 'kampflos weiter',
+  'bracket.run': 'Lauf {run} von 2',
+  'bracket.seed': 'Setzplatz {seed}',
+  'bracket.none': 'Dieses Rennen hat keinen Turnierbaum.',
+  'bracket.seeding':
+    'Gesetzt nach der Startreihenfolge: der Erste gegen den Letzten, Freilose an die Besten. Mit „Neu auslosen“ oder von Hand ändern.',
+  'bracket.unused_lane': 'Bei ungerader Spurzahl bleibt Spur {lane} im Turnierbaum frei.',
+  'bracket.unused_lane_off':
+    'Bei ungerader Spurzahl bleibt Spur {lane} im Turnierbaum frei und ohne Strom.',
   'meeting.time': 'Zeit',
   'meeting.heats_driven': 'Läufe',
   'meeting.finalist': 'Finale',

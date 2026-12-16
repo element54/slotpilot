@@ -84,12 +84,13 @@ export function availableDrivers<T extends { id: number }>(
   return drivers.filter((driver) => !taken.includes(driver.id));
 }
 
-/** The title of heat `index`: heats are counted within their round; a
- * final of one heat has no number. */
+/** The title of heat `index`: heats are counted within their round (the
+ * runs of a tournament bracket as heats); a final of one heat has no
+ * number. */
 export function heatTitle(heats: Heat[], index: number): { key: MessageKey; params: Params } {
   const round = heats[index]?.round ?? 'heats';
   const number = heats.slice(0, index + 1).filter((heat) => heat.round === round).length;
-  if (round === 'heats') return { key: 'meeting.heat', params: { number } };
+  if (round !== 'final') return { key: 'meeting.heat', params: { number } };
   const finals = heats.filter((heat) => heat.round === 'final').length;
   return finals === 1
     ? { key: 'meeting.final', params: {} }

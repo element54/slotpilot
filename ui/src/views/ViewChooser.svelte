@@ -323,7 +323,9 @@
             </div>
           </fieldset>
           {#if !showsLanes(design)}
-            <p class="hint">{t('view.chaos_hint')}</p>
+            <p class="hint">
+              {t(design === 'bracket' ? 'view.bracket_hint' : 'view.chaos_hint')}
+            </p>
           {/if}
 
           <div class="selects">
@@ -365,13 +367,14 @@
               <input type="checkbox" bind:checked={startLights} />
               {t('view.start_lights')}
             </label>
-            {#if showsTrackLogo(design, winner)}
-              <label class="check">
-                <input type="checkbox" bind:checked={trackLogo} />
-                {t('view.track_logo')}
-              </label>
-            {/if}
-
+          {/if}
+          {#if showsTrackLogo(design, winner && showsLanes(design))}
+            <label class="check">
+              <input type="checkbox" bind:checked={trackLogo} />
+              {t('view.track_logo')}
+            </label>
+          {/if}
+          {#if showsLanes(design)}
             <fieldset>
               <legend>{t('view.sound')}</legend>
               <label class="check">

@@ -118,7 +118,8 @@ export function certificatesOf(
     const team = entry.team !== undefined && entry.team !== null;
     return {
       index,
-      place: entry.position,
+      // A shared place of a tournament bracket as its best.
+      place: entry.shared_place?.from ?? entry.position,
       name: entryName(entry) ?? (entry.lane === null ? '' : laneNumber(t, entry.lane)),
       drivers: team ? (entry.drivers ?? []).map((driver) => driver.name) : [],
       team,
@@ -149,12 +150,17 @@ export function imagesOf(
   return [...images];
 }
 
-/** The entries chosen when the print view opens: places 1 to 3, unless
+/** The entries chosen when the print view opens: places 1 to 3 (1 to 4
+ * of a tournament bracket, with its match for third place), unless
  * disqualified. */
-export function preselected(result: Pick<RaceResult, 'entries'>): Set<number> {
+export function preselected(
+  result: Pick<RaceResult, 'entries'> & Partial<Pick<RaceResult, 'ranking'>>,
+): Set<number> {
+  const last = result.ranking === 'bracket' ? 4 : 3;
   const chosen = new Set<number>();
   result.entries.forEach((entry, index) => {
-    if (entry.position <= 3 && !entry.disqualified) chosen.add(index);
+    const place = entry.shared_place?.from ?? entry.position;
+    if (place <= last && !entry.disqualified) chosen.add(index);
   });
   return chosen;
 }

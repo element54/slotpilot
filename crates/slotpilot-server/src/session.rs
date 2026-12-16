@@ -5205,6 +5205,9 @@ impl Session {
                     })
                     .collect(),
                 unused_lane: self.unused_lane(),
+                unused_lane_off: self
+                    .unused_lane()
+                    .is_some_and(|lane| self.has_lane_relay(lane)),
             });
         Some(MeetingDto {
             bracket,
@@ -6939,6 +6942,10 @@ mod tests {
         let snapshot = setup.session.snapshot();
         let bracket = snapshot.meeting.as_ref().unwrap().bracket.clone().unwrap();
         assert_eq!(bracket.unused_lane, Some(2));
+        assert!(
+            bracket.unused_lane_off,
+            "the simulator has a relay per lane"
+        );
         assert_eq!(bracket.rounds, 2);
         assert_eq!(
             plan(&snapshot),

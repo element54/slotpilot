@@ -170,6 +170,21 @@ describe('certificates', () => {
     expect([...preselected({ entries: tied })]).toEqual([0, 1, 2]);
   });
 
+  it('chooses places 1 to 4 of a tournament bracket, its shared places by the best', () => {
+    const entries = [1, 2, 3, 4, 5, 6].map((position) => entry({ position }));
+    entries[4] = entry({ position: 5, shared_place: { from: 5, to: 6 } });
+    entries[5] = entry({ position: 6, shared_place: { from: 5, to: 6 } });
+    expect([...preselected({ entries, ranking: 'bracket' })]).toEqual([0, 1, 2, 3]);
+    const early = [1, 2, 3].map((position) =>
+      entry({ position, shared_place: { from: 1, to: 2 } }),
+    );
+    early[2] = entry({ position: 3 });
+    const saved = result({ entries: early, ranking: 'bracket' });
+    expect(certificatesOf(saved, 'en', t).map((certificate) => certificate.place)).toEqual([
+      1, 1, 3,
+    ]);
+  });
+
   it('writes places as ordinals', () => {
     expect(ordinal(1, 'de', de)).toEqual(['1', '.']);
     expect(ordinal(12, 'de', de)).toEqual(['12', '.']);

@@ -13,8 +13,9 @@ import { defaultSpeed, speedFrom, type SpeedMode } from './speed';
 
 /** The designs of the run under way, offered in the chooser and in
  * presets, in the order the arrow keys step through them; `chaos`, a
- * chaos button over the whole screen with the race's state above it, is
- * not stepped to or from (`rotation`). */
+ * chaos button over the whole screen with the race's state above it, and
+ * `bracket`, the tournament bracket of a race with one, are not stepped to
+ * or from (`rotation`). */
 export const designs = [
   'tv',
   'tower',
@@ -24,23 +25,26 @@ export const designs = [
   'sport',
   'chrono',
   'vintage',
+  'bracket',
   'chaos',
 ] as const;
 export type Design = (typeof designs)[number];
 
 /** The designs the arrow keys and swipes step through, in a circle. */
-export const rotation: readonly Design[] = designs.filter((design) => design !== 'chaos');
+export const rotation: readonly Design[] = designs.filter(
+  (design) => design !== 'chaos' && design !== 'bracket',
+);
 
 /** Whether a design shows lanes, and so has lanes, speeds, sound, the
  * start lights and the winner screen to choose; the chaos button shows
- * only the race's state. */
+ * only the race's state, the bracket only the bracket. */
 export function showsLanes(design: Design): boolean {
-  return design !== 'chaos';
+  return design !== 'chaos' && design !== 'bracket';
 }
 
 /** The designs whose header shows the track's logo, if it has one. The
  * winner screen shows it over every design. */
-const withTrackLogo: readonly Design[] = ['tv', 'tower', 'sport', 'chrono', 'vintage'];
+const withTrackLogo: readonly Design[] = ['tv', 'tower', 'sport', 'chrono', 'vintage', 'bracket'];
 
 /** Whether a display shows the track's logo anywhere, in the design's header
  * or on its winner screen, so it can be switched off. */

@@ -878,6 +878,9 @@ pub struct BracketDto {
     /// under way, if it has a relay of its own.
     #[schema(required = true)]
     pub unused_lane: Option<usize>,
+    /// Whether the unused lane is switched off while the bracket is under
+    /// way: it has a relay of its own.
+    pub unused_lane_off: bool,
 }
 
 /// A duel of a tournament bracket.

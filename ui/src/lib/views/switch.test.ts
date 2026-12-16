@@ -15,6 +15,11 @@ describe('stepDesign', () => {
     expect(stepDesign('tv', -1)).toBe('vintage');
   });
 
+  it('leaves the bracket out of the circle and never leaves it', () => {
+    expect(stepDesign('vintage', 1)).not.toBe('bracket');
+    expect(stepDesign('bracket', 1)).toBe('bracket');
+  });
+
   it('leaves the chaos button out of the circle and never leaves it', () => {
     expect(stepDesign('vintage', 1)).not.toBe('chaos');
     expect(stepDesign('chaos', 1)).toBe('chaos');

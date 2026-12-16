@@ -1088,6 +1088,9 @@ const en: Record<keyof typeof de, Message> = {
   'view.design.chrono': 'Analog: chronograph',
   'view.design.vintage': 'Analog: vintage board',
   'view.design.chaos': 'Chaos button',
+  'view.design.bracket': 'Tournament bracket',
+  'view.bracket_hint':
+    'Always shows the bracket of a race with a tournament bracket, with its results and the next pairings; without lanes, sound and start lights.',
   'view.chaos_hint':
     'A phone as a chaos button: the state of the race at the top, below it one big button that stops the race as a chaos button without a lane does. No login, no lanes, tones or announcements; the screen stays on. Logged in as race control, the race control buttons take its place while nothing runs, locked for the first 3 seconds.',
   'chaos_view.button': 'Chaos',
@@ -1406,6 +1409,22 @@ const en: Record<keyof typeof de, Message> = {
   'meeting.round.heats': 'Heats',
   'meeting.round.final': 'Final',
   'meeting.round.bracket': 'Tournament bracket',
+  'bracket.final': 'Final',
+  'bracket.semi_final': 'Semi-final',
+  'bracket.quarter_final': 'Quarter-final',
+  'bracket.round': 'Round {number}',
+  'bracket.third_place': 'Match for third place',
+  'bracket.bye': 'Bye',
+  'bracket.open': 'to be decided',
+  'bracket.walkover': 'through without a race',
+  'bracket.run': 'Run {run} of 2',
+  'bracket.seed': 'Seed {seed}',
+  'bracket.none': 'This race has no tournament bracket.',
+  'bracket.seeding':
+    'Seeded by the start order: the first against the last, byes to the best. Change it with a new draw or by hand.',
+  'bracket.unused_lane': 'With an odd number of lanes, lane {lane} stays unused in the bracket.',
+  'bracket.unused_lane_off':
+    'With an odd number of lanes, lane {lane} stays unused in the bracket, without power.',
   'meeting.time': 'Time',
   'meeting.heats_driven': 'Heats',
   'meeting.finalist': 'Final',

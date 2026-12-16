@@ -13,7 +13,8 @@
   // closed, its button showing only while the mouse moves or the screen is
   // touched; arrow keys and swipes move on to the next design. The chaos
   // button shows only the race's state and the button or race control's: no
-  // lanes, sound or winner screen.
+  // lanes, sound or winner screen. The bracket's design shows only the
+  // tournament bracket, with race control's buttons at its bottom.
   import { untrack } from 'svelte';
   import { announcementText } from '../lib/announcements';
   import { Api, voicesFor, type Me } from '../lib/api';
@@ -40,7 +41,13 @@
   import type { Theme } from '../lib/theme';
   import { appendLog, isForLanes, startsAnew, type LogEntry } from '../lib/views/events';
   import { PHONE_LANES_KEY, phoneButtons, phoneLanes, rememberedLanes } from '../lib/views/phone';
-  import { toggleLane, viewUrl, type Design, type ViewSettings } from '../lib/views/route';
+  import {
+    showsLanes,
+    toggleLane,
+    viewUrl,
+    type Design,
+    type ViewSettings,
+  } from '../lib/views/route';
   import { keyCommand, showsRaceCommands } from '../lib/views/raceCommands';
   import { giveCommand } from '../lib/raceControl';
   import { resultScreen } from '../lib/views/heatScreen';
@@ -51,6 +58,7 @@
   import { shownLanes } from '../lib/views/standings';
   import { arrowStep, stepDesign, swipeStep } from '../lib/views/switch';
   import { usesKey } from '../lib/shortcuts';
+  import BracketScreen from './BracketScreen.svelte';
   import ChaosView from './ChaosView.svelte';
   import ChronoView from './ChronoView.svelte';
   import CockpitView from './CockpitView.svelte';
@@ -92,6 +100,9 @@
 
   const phone = $derived(settings.design === 'phone');
   const chaos = $derived(settings.design === 'chaos');
+  const bracket = $derived(settings.design === 'bracket');
+  /** Whether the design shows lanes and plays sounds. */
+  const withLanes = $derived(showsLanes(settings.design));
 
   // The phone shows the lanes of the link, else those the driver chose on
   // this phone before; with neither, it asks.
@@ -223,7 +234,7 @@
   /** Whether announcements are spoken; `null`: not asked yet. */
   let soundOn = $state<boolean | null>(untrack(() => (settings.sound ? null : false)));
   /** Whether the display still asks about its sound. */
-  const askingSound = $derived(!chaos && settings.sound && soundOn === null);
+  const askingSound = $derived(withLanes && settings.sound && soundOn === null);
   /** Whether race control's buttons show. */
   const commands = $derived(
     snapshot !== null &&
@@ -321,7 +332,7 @@
   let nextEntry = 0;
 
   connection.onannouncements = (events: Announcement[]) => {
-    if (chaos) return;
+    if (!withLanes) return;
     const at_ms = connection.snapshot?.elapsed_ms ?? 0;
     const entries: LogEntry[] = [];
     let clips: QueuedClip<Queued>[] = [];
@@ -406,6 +417,14 @@
     commands={commands ? raceCommands : undefined}
     {recovery}
   />
+{:else if bracket || result === 'bracket'}
+  <BracketScreen
+    {snapshot}
+    vintage={settings.design === 'vintage'}
+    {trackLogo}
+    footer={commands ? raceCommands : undefined}
+    {t}
+  />
 {:else if lanes.length === 0}
   <p class="view-message">{t('view.no_lanes')}</p>
 {:else if result !== null}
@@ -447,21 +466,21 @@
   <TowerView {snapshot} {lanes} {trackLogo} speed={settings.speed} {log} {t} />
 {/if}
 
-{#if commands && !chaos && !(result !== null && lanes.length > 0)}
+{#if commands && !chaos && !bracket && result !== 'bracket' && !(result !== null && lanes.length > 0)}
   <!-- The phone scrolls: its last lines must come out from below. -->
   {#if phone}<div style:height="{overlayHeight}px"></div>{/if}
   <div class="commands-overlay" bind:offsetHeight={overlayHeight}>{@render raceCommands()}</div>
 {/if}
 
-{#if snapshot?.start_lights && settings.startLights && !choosing && !chaos && lanes.length > 0}
+{#if snapshot?.start_lights && settings.startLights && !choosing && withLanes && lanes.length > 0}
   {@const size = lightsSize(snapshot.start_lights)}
   <div class="start-lights" class:big={size === 'large'}>
     <StartLightsPanel lights={snapshot.start_lights} {t} {size} />
   </div>
 {/if}
 
-{#if chaos}
-  <!-- The chaos button has no sound. -->
+{#if !withLanes}
+  <!-- The chaos button and the bracket have no sound. -->
 {:else if askingSound}
   <div class="sound-prompt">
     <div class="card" role="dialog" aria-labelledby="sound-prompt-text">

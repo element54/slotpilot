@@ -417,6 +417,7 @@ describe('showsTrackLogo', () => {
       'sport',
       'chrono',
       'vintage',
+      'bracket',
     ]);
   });
 

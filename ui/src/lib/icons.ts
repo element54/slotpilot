@@ -100,6 +100,7 @@ export const designIcons: Record<Design, LucideIcon> = {
   sport: CircleGauge,
   chrono: Timer,
   vintage: Clock3,
+  bracket: Network,
   chaos: Siren,
 };
 

@@ -17,6 +17,7 @@
   import TireBar from './TireBar.svelte';
   import WeatherBanner from './WeatherBanner.svelte';
   import Logo from './Logo.svelte';
+  import BracketPanel from './BracketPanel.svelte';
   import HeatPlan from './HeatPlan.svelte';
   import MeetingStandings from './MeetingStandings.svelte';
   import PenaltyPanel from './PenaltyPanel.svelte';
@@ -1068,6 +1069,9 @@
 </div>
 
 {#snippet heatPlan(current: Snapshot)}
+  {#if current.meeting?.bracket}
+    <BracketPanel meeting={current.meeting} state={current.state} {t} />
+  {/if}
   {#if current.meeting && heats}
     <HeatPlan meeting={current.meeting} state={current.state} lanes={current.track.lanes} {t} />
   {/if}

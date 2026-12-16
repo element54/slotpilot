@@ -3257,6 +3257,11 @@ export interface components {
        *     under way, if it has a relay of its own.
        */
       unused_lane: number | null;
+      /**
+       * @description Whether the unused lane is switched off while the bracket is under
+       *     way: it has a relay of its own.
+       */
+      unused_lane_off: boolean;
     };
     /** @description A duel of a tournament bracket. */
     BracketDuel: {

@@ -1318,12 +1318,17 @@
               "integer",
               "null"
             ]
+          },
+          "unused_lane_off": {
+            "description": "Whether the unused lane is switched off while the bracket is under\nway: it has a relay of its own.",
+            "type": "boolean"
           }
         },
         "required": [
           "rounds",
           "duels",
-          "unused_lane"
+          "unused_lane",
+          "unused_lane_off"
         ],
         "type": "object"
       },

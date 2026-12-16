@@ -49,6 +49,8 @@
   import RevocableList from './RevocableList.svelte';
   import { correctionText, resultCorrectable, revocableResultCorrections } from './lib/corrections';
   import CertificatesPage from './CertificatesPage.svelte';
+  import BracketTree from './BracketTree.svelte';
+  import { bracketColumns, placeText, savedBracket } from './lib/bracket';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Award from '@lucide/svelte/icons/award';
   import ChartLine from '@lucide/svelte/icons/chart-line';
@@ -338,6 +340,10 @@
     {@const consistency = open.consistency}
     {@const raceSpread = consistency.some((c) => c.race_spread_s !== null)}
     {@const knockout = result.ranking === 'knockout'}
+    {@const saved = savedBracket(result, (driver) => {
+      const entry = result.entries.find((e) => e.driver?.id === driver);
+      return (entry && entryName(entry)) ?? '–';
+    })}
     <div class="actions no-print">
       <button onclick={onclose}><ArrowLeft />{t('results.back')}</button>
       <button onclick={() => window.print()}><Printer />{t('results.print')}</button>
@@ -413,7 +419,11 @@
             {#each result.entries as entry, index (entry.position)}
               {@const rating = consistency[index]}
               <tr>
-                <td class="num">{entry.position}</td>
+                <td class="num">
+                  {entry.shared_place
+                    ? placeText(entry.shared_place.from, entry.shared_place.to)
+                    : entry.position}
+                </td>
                 {#if !overall}<td class="num">{entry.lane ?? ''}</td>{/if}
                 <td>
                   {entryName(entry) ?? ''}
@@ -461,6 +471,11 @@
           </tbody>
         </table>
       </div>
+
+      {#if saved}
+        <h3>{t('meeting.round.bracket')}</h3>
+        <BracketTree columns={bracketColumns(saved.rounds, saved.duels)} {t} />
+      {/if}
 
       {#if (result.standings_after ?? []).length > 0}
         <h3>{t('results.standings_after')}</h3>

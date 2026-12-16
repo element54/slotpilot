@@ -7,9 +7,11 @@ import type { DriverRef, Heat, Meeting, Podium, PodiumEntry, Snapshot } from '..
 import { entrantViewName, oneLine, type ViewName } from './names';
 
 /** Which screen covers the race views: the winner screen once a run is
- * over, the finish screen of a heat between heats, or none. */
-export function resultScreen(snapshot: Snapshot | null): 'winner' | 'heat' | null {
+ * over, between heats the finish screen of a heat or, in a tournament
+ * bracket, the bracket, or none. */
+export function resultScreen(snapshot: Snapshot | null): 'winner' | 'heat' | 'bracket' | null {
   if (snapshot?.podium) return 'winner';
+  if (snapshot?.meeting?.bracket && snapshot.state === 'between_runs') return 'bracket';
   return snapshot?.heat_podium && snapshot.meeting ? 'heat' : null;
 }
 

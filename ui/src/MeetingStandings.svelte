@@ -1,6 +1,7 @@
 <script lang="ts">
   // A race in heats for race control: the standings over all heats and per
   // round, once there are any.
+  import { placeText } from './lib/bracket';
   import { formatLapTime } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
   import { entrantName, entrantOf } from './lib/meeting';
@@ -42,7 +43,9 @@
       <tbody>
         {#each standings as standing, index (standing.driver)}
           <tr>
-            <td class="position">{index + 1}</td>
+            <td class="position">
+              {standing.place ? placeText(standing.place.from, standing.place.to) : index + 1}
+            </td>
             <td>
               {name(standing.driver)}
               {#if standing.finalist}<span class="badge">{t('meeting.finalist')}</span>{/if}

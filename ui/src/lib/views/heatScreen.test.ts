@@ -57,6 +57,17 @@ describe('resultScreen', () => {
     expect(resultScreen(snapshot({ podium: empty, meeting: null }))).toBe('winner');
   });
 
+  it('shows the bracket between the duels of a tournament bracket', () => {
+    const bracket = {
+      ...plan,
+      bracket: { rounds: 1, duels: [], unused_lane: null, unused_lane_off: false },
+    };
+    const between = { meeting: bracket, heat_podium: empty, state: 'between_runs' } as const;
+    expect(resultScreen(snapshot(between))).toBe('bracket');
+    expect(resultScreen(snapshot({ ...between, heat_podium: null, state: 'running' }))).toBeNull();
+    expect(resultScreen(snapshot({ ...between, podium: empty, state: 'over' }))).toBe('winner');
+  });
+
   it('shows nothing while something is driven or counted down to', () => {
     expect(resultScreen(snapshot({}))).toBeNull();
     expect(resultScreen(null)).toBeNull();
