@@ -41,7 +41,7 @@ In the browser, `ui/src/lib/photo.ts` converts HEIC to JPEG with libheif (`libhe
 
 The snapshot carries a car's image address as `photo` on its `CarRef` (lanes, and the `car` of the podium's entries) and the chosen track's logo address as `track.logo`, both versioned as a driver's photo. The session has no files, so `App::read_track_logos` gives it the logo addresses whenever profiles or logos change (a logo shows at once, also during a run).
 
-The designs tv, tower, sport, chrono and vintage in their header, and the winner screen over every design, show the logo with `ui/src/TrackLogo.svelte` beside SlotPilot's own. The link turns it off with `track_logo=off` (preset field `track_logo`, `ViewSettings.trackLogo`, a checkbox in the view chooser, offered where the design or its winner screen shows it, `showsTrackLogo` in `route.ts`). Without a logo nothing shows and no room is kept.
+The designs tv, tower, sport, chrono, vintage and bracket in their header, and the winner screen and a heat's finish screen over every design with lanes (also the race evening's screen and the slide show, which share `ResultFrame.svelte`), show the logo with `ui/src/TrackLogo.svelte` beside SlotPilot's own. The link turns it off with `track_logo=off` (preset field `track_logo`, `ViewSettings.trackLogo`, a checkbox in the view chooser, offered where the design or its winner screen shows it, `showsTrackLogo` in `route.ts`). Without a logo nothing shows and no room is kept.
 
 ### Server side
 

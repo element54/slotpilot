@@ -494,7 +494,7 @@ const de = {
   'profiles.logo_choose': 'Logo wählen',
   'profiles.logo_remove': 'Logo entfernen',
   'profiles.logo_hint':
-    'Wird mit dem Profil gespeichert und heruntergeladen; Rennansichten und Urkunden zeigen es noch nicht.',
+    'Wird mit dem Profil gespeichert und heruntergeladen. Urkunden zeigen es, ebenso TV-Großbild, Timing-Tower, die analogen Designs, der Turnierbaum, der Siegerbildschirm und der Bildschirm nach jedem Lauf, wenn eine Anzeige es nicht ausschaltet.',
   'profiles.grid': 'Startaufstellung',
   'profiles.grid.before_line': 'Vor der Ziellinie (erste Durchfahrt startet die Zeit)',
   'profiles.grid.past_line': 'Hinter der Ziellinie (erste Durchfahrt beendet Runde 1)',

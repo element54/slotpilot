@@ -483,7 +483,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.logo_choose': 'Choose logo',
   'profiles.logo_remove': 'Remove logo',
   'profiles.logo_hint':
-    'Kept with the profile and in its download; race views and certificates do not show it yet.',
+    'Kept with the profile and in its download. Certificates show it, and so do the TV big screen, the timing tower, the analog designs, the tournament bracket, the winner screen and the screen after each heat, unless a display switches it off.',
   'profiles.grid': 'Grid',
   'profiles.grid.before_line': 'Before the line (the first pass starts timing)',
   'profiles.grid.past_line': 'Past the line (the first pass completes lap 1)',

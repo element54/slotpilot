@@ -51,6 +51,15 @@ describe('translate', () => {
     );
   });
 
+  it('names where the track logo shows, as the race views and certificates do', () => {
+    expect(translate('en', 'profiles.logo_hint')).toBe(
+      'Kept with the profile and in its download. Certificates show it, and so do the TV big screen, the timing tower, the analog designs, the tournament bracket, the winner screen and the screen after each heat, unless a display switches it off.',
+    );
+    expect(translate('de', 'profiles.logo_hint')).toBe(
+      'Wird mit dem Profil gespeichert und heruntergeladen. Urkunden zeigen es, ebenso TV-Großbild, Timing-Tower, die analogen Designs, der Turnierbaum, der Siegerbildschirm und der Bildschirm nach jedem Lauf, wenn eine Anzeige es nicht ausschaltet.',
+    );
+  });
+
   it('states the rule of a uid as validUid checks it', () => {
     expect(translate('en', 'profiles.devices.problem.uid', { device: 'A' })).toBe(
       'A: the uid is 2 to 16 hex digits, an even number of them.',
