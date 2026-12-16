@@ -1,0 +1,207 @@
+//! Results of another installation, brought in from their
+//! `slotpilot.result` file: which drivers the file names, and the file
+//! with every id of a driver, team and car replaced by the ids of this
+//! installation, so that no id of the file is trusted.
+
+use std::collections::HashMap;
+
+use crate::results::{RaceResult, ResultDriver, ResultDuelSide, ResultEntry};
+
+/// A driver as the file names them; `key` is their id in the file, only
+/// good for telling the file's drivers apart.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ForeignDriver {
+    pub key: i64,
+    pub name: String,
+    pub short_name: String,
+}
+
+fn entries(result: &RaceResult) -> impl Iterator<Item = &ResultEntry> {
+    result.entries.iter().chain(&result.standings_after)
+}
+
+/// Every driver the file names, in the order they first appear.
+pub fn foreign_drivers(result: &RaceResult) -> Vec<ForeignDriver> {
+    let mut found: Vec<ForeignDriver> = Vec::new();
+    for entry in entries(result) {
+        for driver in entry.driver.iter().chain(&entry.drivers) {
+            if !found.iter().any(|held| held.key == driver.id) {
+                found.push(ForeignDriver {
+                    key: driver.id,
+                    name: driver.name.clone(),
+                    short_name: driver.short_name.clone(),
+                });
+            }
+        }
+    }
+    found
+}
+
+/// What the ids of the file become here.
+pub struct ImportMap<'a> {
+    /// The local driver of each driver of the file, by key; a driver of
+    /// the file missing here goes.
+    pub drivers: &'a HashMap<i64, ResultDriver>,
+    /// The local saved team of a team's name, if there is one.
+    pub team: &'a dyn Fn(&str) -> Option<i64>,
+    /// The local car of a car's name, if there is one.
+    pub car: &'a dyn Fn(&str) -> Option<i64>,
+}
+
+/// `result` with the ids of this installation: drivers as `map` says
+/// (named as here), saved teams and cars by name (a team not known here
+/// counts as put together for the run, a car not known here goes).
+pub fn localize(mut result: RaceResult, map: &ImportMap<'_>) -> RaceResult {
+    // Of drivers the file names nowhere else (events, duels) only the id
+    // is known: they go.
+    let local = |key: i64| map.drivers.get(&key).map(|driver| driver.id);
+    for entry in result
+        .entries
+        .iter_mut()
+        .chain(result.standings_after.iter_mut())
+    {
+        entry.driver = entry
+            .driver
+            .take()
+            .and_then(|driver| map.drivers.get(&driver.id).cloned());
+        entry.drivers = entry
+            .drivers
+            .iter()
+            .filter_map(|driver| map.drivers.get(&driver.id).cloned())
+            .collect();
+        entry.lap_drivers = entry
+            .lap_drivers
+            .iter()
+            .map(|&key| local(key).unwrap_or(0))
+            .collect();
+        entry
+            .driver_changes
+            .retain_mut(|change| match local(change.driver) {
+                Some(id) => {
+                    change.driver = id;
+                    true
+                }
+                None => false,
+            });
+        if let Some(team) = &mut entry.team {
+            team.id = team.id.and((map.team)(&team.name));
+        }
+        entry.car = entry.car.take().and_then(|mut car| {
+            car.id = (map.car)(&car.name)?;
+            Some(car)
+        });
+    }
+    for event in &mut result.events {
+        event.driver = event.driver.and_then(local);
+    }
+    if let Some(bracket) = &mut result.bracket {
+        for duel in &mut bracket.duels {
+            for side in &mut duel.sides {
+                if let ResultDuelSide::Entrant { driver, .. } = side {
+                    *driver = local(*driver).unwrap_or(0);
+                }
+            }
+        }
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::results::tests::sample;
+    use crate::results::{ResultCar, ResultDriverChange, ResultTeam};
+
+    fn driver(id: i64, name: &str) -> ResultDriver {
+        ResultDriver {
+            id,
+            name: name.to_owned(),
+            short_name: name[..3].to_uppercase(),
+        }
+    }
+
+    fn file() -> RaceResult {
+        let mut result = sample();
+        result.entries[1].driver = Some(driver(8, "Bert Berg"));
+        result.entries[1].drivers = vec![driver(8, "Bert Berg"), driver(9, "Cleo")];
+        result.entries[1].lap_drivers = vec![9];
+        result.entries[1].driver_changes = vec![ResultDriverChange {
+            at_s: 1.0,
+            lap: 1,
+            driver: 9,
+        }];
+        result.entries[1].team = Some(ResultTeam {
+            id: Some(77),
+            name: "Blue".to_owned(),
+            short_name: "BLU".to_owned(),
+        });
+        result.events[0].driver = Some(7);
+        result
+    }
+
+    #[test]
+    fn the_drivers_of_the_file_are_listed_once() {
+        let keys: Vec<(i64, String)> = foreign_drivers(&file())
+            .into_iter()
+            .map(|driver| (driver.key, driver.name))
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                (7, "Anna, \"the fast\"".to_owned()),
+                (8, "Bert Berg".to_owned()),
+                (9, "Cleo".to_owned())
+            ]
+        );
+    }
+
+    #[test]
+    fn every_id_becomes_one_of_here() {
+        let drivers: HashMap<i64, ResultDriver> = [
+            (7, driver(107, "Anna Here")),
+            (8, driver(108, "Bert Berg")),
+            (9, driver(109, "Cleo")),
+        ]
+        .into();
+        let team = |name: &str| (name == "Blue").then_some(5);
+        let car = |_: &str| None;
+        let result = localize(
+            file(),
+            &ImportMap {
+                drivers: &drivers,
+                team: &team,
+                car: &car,
+            },
+        );
+        let anna = &result.entries[0];
+        assert_eq!(anna.driver.as_ref().unwrap().id, 107);
+        assert_eq!(anna.driver.as_ref().unwrap().name, "Anna Here");
+        assert_eq!(anna.car, None, "a car not known here goes");
+        let team = &result.entries[1];
+        assert_eq!(
+            team.drivers.iter().map(|d| d.id).collect::<Vec<_>>(),
+            [108, 109]
+        );
+        assert_eq!(team.lap_drivers, [109]);
+        assert_eq!(team.driver_changes[0].driver, 109);
+        assert_eq!(team.team.as_ref().unwrap().id, Some(5));
+        assert_eq!(result.events[0].driver, Some(107));
+        let known_car = |name: &str| (name == "GT3").then_some(42);
+        let result = localize(
+            file(),
+            &ImportMap {
+                drivers: &drivers,
+                team: &|_| None,
+                car: &known_car,
+            },
+        );
+        assert_eq!(
+            result.entries[0].car,
+            Some(ResultCar {
+                id: 42,
+                name: "GT3".to_owned()
+            })
+        );
+        assert_eq!(result.entries[1].team.as_ref().unwrap().id, None);
+    }
+}

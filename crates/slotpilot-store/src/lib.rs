@@ -50,6 +50,7 @@ pub mod record;
 pub mod records;
 pub mod result_bracket;
 pub mod result_corrections;
+pub mod result_import;
 pub mod result_penalties;
 pub mod results;
 pub mod roster_file;
@@ -112,6 +113,7 @@ pub use profile_dir::{Problem, ProfileDir, ProfileKind, Profiles, SaveError, is_
 pub use record::{Invalid, RecordError};
 pub use records::{RecordLap, TrackRecords, track_record, track_records};
 pub use result_corrections::{ResultCorrection, ResultCorrectionError, ResultCorrectionKind};
+pub use result_import::{ForeignDriver, ImportMap, foreign_drivers, localize};
 pub use results::{
     PassStatus, PenaltySource, PenaltyTarget, RESULT_FORMAT, RESULT_VERSION, RaceResult,
     RefuelPlace, ResultBracket, ResultCar, ResultDevice, ResultDriver, ResultDriverChange,
