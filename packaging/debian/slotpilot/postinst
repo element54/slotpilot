@@ -4,7 +4,10 @@ set -e
 if [ "$1" = configure ]; then
     if ! getent passwd slotpilot > /dev/null; then
         # Its home is the data folder, which systemd creates with the first
-        # start of the service.
+        # start of the service. Newer adduser (3.130 on) documents --gecos as
+        # deprecated in favour of --comment but accepts it without a
+        # warning; the adduser of Ubuntu 22.04 (3.118) knows only --gecos.
+        # Switch once 22.04 is no longer supported.
         adduser --system --group --quiet --home /var/lib/slotpilot \
             --no-create-home --gecos SlotPilot slotpilot
     fi
