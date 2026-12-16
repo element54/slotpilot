@@ -11,7 +11,8 @@
 //!
 //! Restoring happens in two steps. [`stage_restore`] unpacks an archive
 //! into a hidden folder in the data folder and checks it (manifest, format
-//! version, the database opens and is brought up to date, at least one
+//! version, the database is whole (`PRAGMA quick_check`), opens and is
+//! brought up to date, at least one
 //! usable track and race profile) without touching anything else.
 //! [`StagedRestore::apply`] then swaps everything in by renaming, which is
 //! quick and undone if it fails half-way. Whoever holds the database open
@@ -410,6 +411,8 @@ pub fn stage_restore<R: Read + Seek>(
     if !db_path.is_file() {
         return Err(BackupError::NoDatabase);
     }
+    // A database damaged past its first page still opens: checked first.
+    db::quick_check(&db_path).map_err(BackupError::Database)?;
     let mut db = Database::open(&db_path).map_err(BackupError::Database)?;
     db.clear_journal().map_err(BackupError::Database)?;
     db.forget_firmware_update().map_err(BackupError::Database)?;
@@ -1284,6 +1287,33 @@ mod tests {
             stage(target.path(), &zip),
             Err(BackupError::Database(DbError::TooNew { .. }))
         ));
+    }
+
+    #[test]
+    fn a_damaged_database_is_refused_even_if_it_opens() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("x.db");
+        let db = Database::open(&path).unwrap();
+        for n in 0..2_000 {
+            db.create_driver(&input(&format!("Driver {n:04} with a longer name"), "DRV"))
+                .unwrap();
+        }
+        drop(db);
+        let mut bytes = fs::read(&path).unwrap();
+        assert!(bytes.len() > 8 * 4096, "{}", bytes.len());
+        // A page in the middle is broken, the first one is whole.
+        let middle = bytes.len() / 4096 / 2 * 4096;
+        bytes[middle..middle + 4096].fill(0x5a);
+        fs::write(&path, &bytes).unwrap();
+        assert!(Database::open(&path).is_ok(), "opens all the same");
+        let manifest = manifest_json(BACKUP_FORMAT, 1);
+        let zip = zip_of(&[("manifest.json", &manifest), ("slotpilot.db", &bytes)]);
+        let target = tempfile::tempdir().unwrap();
+        assert!(matches!(
+            stage(target.path(), &zip),
+            Err(BackupError::Database(DbError::Sqlite(_)))
+        ));
+        assert_eq!(hidden_in(target.path()), Vec::<String>::new());
     }
 
     #[test]

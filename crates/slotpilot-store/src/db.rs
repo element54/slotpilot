@@ -6,7 +6,7 @@ use std::fmt;
 use std::path::Path;
 use std::time::Duration;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags};
 
 use crate::drivers::DriverName;
 
@@ -407,6 +407,24 @@ impl Database {
     pub(crate) fn conn_mut(&mut self) -> &mut Connection {
         &mut self.conn
     }
+}
+
+/// Checks the database file at `path` for damage with SQLite's
+/// `PRAGMA quick_check`, without changing it: a database broken past its
+/// first page opens all the same, and fails only once that page is read.
+pub(crate) fn quick_check(path: &Path) -> Result<(), DbError> {
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let mut statement = conn.prepare("PRAGMA quick_check")?;
+    let problems = statement
+        .query_map([], |row| row.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    if problems == ["ok"] {
+        return Ok(());
+    }
+    Err(DbError::Sqlite(rusqlite::Error::SqliteFailure(
+        rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CORRUPT),
+        Some(problems.join("; ")),
+    )))
 }
 
 /// Undoes the changes since the savepoint of [`Database::atomically`]
