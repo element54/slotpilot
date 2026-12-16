@@ -2,6 +2,7 @@
   // The web addresses whose pages may call every endpoint with an API
   // token (cross-origin requests), for administrators: a list, adding one
   // and removing one, each saved at once.
+  import HelpTip from './HelpTip.svelte';
   import { type Api, failureText } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import IconButton from './IconButton.svelte';
@@ -49,8 +50,7 @@
 </script>
 
 <section class="panel cors">
-  <h3>{t('cors.title')}</h3>
-  <p class="hint">{t('cors.hint')}</p>
+  <h3>{t('cors.title')}<HelpTip {t} text={t('cors.hint')} /></h3>
   {#if error}
     <p class="error" role="alert">{error}</p>
   {/if}

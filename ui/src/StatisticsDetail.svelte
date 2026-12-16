@@ -3,6 +3,7 @@
   // best lap on each track profile, the development of the best lap, a
   // driver's consistency over time, and the cars, teams or drivers that
   // went with them. The service works them out from the saved results.
+  import HelpTip from './HelpTip.svelte';
   import BestLapDevelopment from './BestLapDevelopment.svelte';
   import StatisticsChart from './StatisticsChart.svelte';
   import StatisticsFigures from './StatisticsFigures.svelte';
@@ -167,8 +168,9 @@
     />
 
     {#if shown.kind === 'driver'}
-      <h3 class="subhead">{t('statistics.consistency')}</h3>
-      <p class="hint">{t('statistics.consistency_hint')}</p>
+      <h3 class="subhead">
+        {t('statistics.consistency')}<HelpTip {t} text={t('statistics.consistency_hint')} />
+      </h3>
       {#if spreadDays.length === 0}
         <p class="muted">{t('statistics.no_consistency')}</p>
       {:else}

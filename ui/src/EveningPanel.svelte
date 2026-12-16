@@ -4,6 +4,7 @@
   // next, its plan with skipping and repeating each section, finishing it
   // and the link to its overview. Everyone sees the plan; only race control
   // and administrators get the buttons.
+  import HelpTip from './HelpTip.svelte';
 
   import { failureText, type Api, type EveningTemplate, type Role } from './lib/api';
   import { confirmDialog } from './lib/confirm';
@@ -106,7 +107,9 @@
   <section class="panel evening">
     <h2 class="section-head">
       <MoonStar />
-      <a href={pageUrl('evenings', { kind: 'view', id: String(evening.id) })}>{evening.name}</a>
+      <a href={pageUrl('evenings', { kind: 'view', id: String(evening.id) })}>
+        {evening.name}
+      </a>{#if mayManage && inSetup}<HelpTip {t} text={t('evening.setup_hint')} />{/if}
     </h2>
     {#if !live}
       <p class="next">{nextSectionText(evening, t)}</p>
@@ -142,7 +145,6 @@
       {/each}
     </ol>
     {#if mayManage}
-      {#if inSetup}<p class="hint">{t('evening.setup_hint')}</p>{/if}
       <div class="buttons">
         <button onclick={finish} disabled={busy || evening.running !== null}>
           <Flag />{t('evening.finish')}
@@ -153,7 +155,12 @@
   </section>
 {:else if mayManage && inSetup}
   <form class="panel evening form" onsubmit={begin}>
-    <h2 class="section-head"><MoonStar />{t('evening.begin')}</h2>
+    <h2 class="section-head">
+      <MoonStar />{t('evening.begin')}{#if templates.length > 0}<HelpTip
+          {t}
+          text={t('evening.begin_hint')}
+        />{/if}
+    </h2>
     {#if templates.length === 0}
       <p class="hint">
         <a href={pageUrl('evenings')}>{t('evening.no_templates_hint')}</a>
@@ -173,7 +180,6 @@
           <input bind:value={name} maxlength="80" autocomplete="off" />
         </label>
       </div>
-      <p class="hint">{t('evening.begin_hint')}</p>
       <div class="buttons">
         <button class="primary" type="submit" disabled={busy || template === ''}>
           <Play />{t('evening.begin')}

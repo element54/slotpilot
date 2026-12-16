@@ -6,6 +6,7 @@
   // any display without a login; both come with a QR code, shown large in
   // an overlay when clicked. Links and QR codes carry the address displays
   // reach the service at where the page's own would not do (`linkBase`).
+  import HelpTip from '../HelpTip.svelte';
   import { confirmDialog } from '../lib/confirm';
   import Logo from '../Logo.svelte';
   import QrDialog from '../QrDialog.svelte';
@@ -251,10 +252,9 @@
 <main>
   <header>
     <Logo />
-    <h1>{t('view.chooser_title')}</h1>
+    <h1>{t('view.chooser_title')}<HelpTip {t} text={t('view.chooser_hint')} /></h1>
     <a class="button back" href="/">{t('auth.back')}</a>
   </header>
-  <p class="hint">{t('view.chooser_hint')}</p>
 
   {#if tab !== null}
     <Tabs
@@ -402,11 +402,13 @@
                 {t('view.sound_on_display')}
               </label>
               {#if sound}
-                <label class="check">
-                  <input type="checkbox" bind:checked={ownSounds} />
-                  {t('view.own_sounds')}
-                </label>
-                <p class="hint">{t('view.own_sounds_hint')}</p>
+                <div class="with-help">
+                  <label class="check">
+                    <input type="checkbox" bind:checked={ownSounds} />
+                    {t('view.own_sounds')}
+                  </label>
+                  <HelpTip {t} topic={t('view.own_sounds')} text={t('view.own_sounds_hint')} />
+                </div>
                 {#if voiceHint !== null}
                   <p class="hint">{t(`view.voice.${voiceHint}`)}</p>
                 {/if}
@@ -503,8 +505,7 @@
           </div>
 
           <fieldset>
-            <legend>{t('view.presets')}</legend>
-            <p class="hint">{t('view.presets_hint')}</p>
+            <legend>{t('view.presets')}<HelpTip {t} text={t('view.presets_hint')} /></legend>
             {#if !mayManage}
               <p class="hint">
                 {t('view.presets_login')}

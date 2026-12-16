@@ -4,6 +4,7 @@
   // settings, backing up by hand, and restoring from an upload or one of
   // the service's own backup files. Administrators only; a restore only in
   // setup.
+  import HelpTip from './HelpTip.svelte';
   import { formatWhen } from './lib/format';
   import { confirmDialog } from './lib/confirm';
   import {
@@ -241,11 +242,19 @@
               <input type="checkbox" bind:checked={form.voices} />
               <span>{t('backup.voices')}</span>
             </label>
-            <label>
-              <span>{t('backup.target')}</span>
-              <input type="text" bind:value={form.target} autocomplete="off" spellcheck="false" />
-            </label>
-            <p class="hint">{t('backup.target_hint')}</p>
+            <div class="labelled">
+              <span class="with-help">
+                <label for="backup-target">{t('backup.target')}</label>
+                <HelpTip {t} topic={t('backup.target')} text={t('backup.target_hint')} />
+              </span>
+              <input
+                id="backup-target"
+                type="text"
+                bind:value={form.target}
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
             <label>
               <span>{t('backup.keep')}</span>
               <input

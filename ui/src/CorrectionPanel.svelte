@@ -3,6 +3,7 @@
   // split a lap the sensor missed a pass in, strike one, change a lap time
   // or add and take off laps; take the latest of a driver back. In a race
   // in heats, a correction goes to the heat on show.
+  import HelpTip from './HelpTip.svelte';
   import CorrectionForm from './CorrectionForm.svelte';
   import RevocableList from './RevocableList.svelte';
   import { confirmDialog } from './lib/confirm';
@@ -64,10 +65,11 @@
 
 <section class="corrections" aria-labelledby="corrections-title">
   <h2 class="section-head" id="corrections-title">
-    {heat === null ? t('corrections.title') : t('corrections.title_heat', { heat: heat + 1 })}
+    {heat === null
+      ? t('corrections.title')
+      : t('corrections.title_heat', { heat: heat + 1 })}<HelpTip {t} text={t('corrections.hint')} />
   </h2>
   <CorrectionForm {targets} {recent} {t} oncorrect={correct} />
-  <p class="hint">{t('corrections.hint')}</p>
   <RevocableList {items} revokeLabel={t('corrections.revoke')} onrevoke={revoke} />
 </section>
 

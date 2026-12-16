@@ -7,6 +7,7 @@
   // what is missing, print, exports and certificates. Everyone reads; race
   // control and administrators keep templates and delete evenings (an
   // evening is begun, driven and finished in race control's setup).
+  import HelpTip from './HelpTip.svelte';
 
   import {
     eveningExportUrl,
@@ -364,8 +365,7 @@
       <input bind:value={input.name} required maxlength="80" autocomplete="off" />
     </label>
     <fieldset>
-      <legend>{t('evening.sections')}</legend>
-      <p class="hint">{t('evening.template_hint')}</p>
+      <legend>{t('evening.sections')}<HelpTip {t} text={t('evening.template_hint')} /></legend>
       <ol class="sections">
         {#each input.sections as section, index (index)}
           <li>

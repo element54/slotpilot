@@ -2,6 +2,7 @@
   // A tournament bracket for race control, always beside the heat plan: in
   // setup as it would begin, with how it is seeded and the lane it leaves
   // unused; then with the results and the next pairings.
+  import HelpTip from './HelpTip.svelte';
   import BracketTree from './BracketTree.svelte';
   import { bracketColumns, liveBracket } from './lib/bracket';
   import type { MessageKey, Params } from './lib/i18n';
@@ -28,10 +29,12 @@
 
 {#if bracket}
   <section class="bracket-panel">
-    <h2 class="section-head">{t('meeting.round.bracket')}</h2>
-    {#if state === 'setup'}
-      <p class="hint">{t('bracket.seeding')}</p>
-    {/if}
+    <h2 class="section-head">
+      {t('meeting.round.bracket')}{#if state === 'setup'}<HelpTip
+          {t}
+          text={t('bracket.seeding')}
+        />{/if}
+    </h2>
     {#if bracket.unusedLane !== null}
       <p class="hint">
         {t(bracket.unusedLaneOff ? 'bracket.unused_lane_off' : 'bracket.unused_lane', {

@@ -6,6 +6,7 @@
   // to its result), the calendar of its rounds, the exports, the
   // certificates and the import of a result of another installation.
   // Everyone reads; race control and administrators change.
+  import HelpTip from './HelpTip.svelte';
 
   import {
     seriesExportUrl,
@@ -470,14 +471,16 @@
       <span>{t('series.name')}</span>
       <input bind:value={input.name} required maxlength="80" autocomplete="off" />
     </label>
-    <label>
-      <span>{t('series.kind')}</span>
-      <select bind:value={input.kind}>
+    <div class="labelled">
+      <span class="with-help">
+        <label for="series-kind">{t('series.kind')}</label>
+        <HelpTip {t} topic={t('series.kind')} text={t('series.kind_hint')} />
+      </span>
+      <select id="series-kind" bind:value={input.kind}>
         <option value="drivers">{t('series.kind.drivers')}</option>
         <option value="teams">{t('series.kind.teams')}</option>
       </select>
-    </label>
-    <p class="hint">{t('series.kind_hint')}</p>
+    </div>
 
     <fieldset>
       <legend>{t('series.scheme')}</legend>
@@ -497,17 +500,24 @@
         <input type="checkbox" bind:checked={input.scheme.linear} />
         {t('series.linear')}
       </label>
-      <label>
-        <span>{t('series.points')}</span>
+      <div class="labelled">
+        <span class="with-help">
+          <label for="series-points">{t('series.points')}</label>
+          <HelpTip
+            {t}
+            topic={t('series.points')}
+            text={input.scheme.linear ? t('series.linear_hint') : t('series.points_hint')}
+          />
+        </span>
         <input
+          id="series-points"
           bind:value={pointsTyped}
           disabled={input.scheme.linear}
           placeholder="25, 18, 15, 12, 10, 8, 6, 4, 2, 1"
           aria-invalid={typedPoints === null}
           autocomplete="off"
         />
-      </label>
-      <p class="hint">{input.scheme.linear ? t('series.linear_hint') : t('series.points_hint')}</p>
+      </div>
       <div class="pair">
         <label>
           <span>{t('series.fastest_lap')}</span>
@@ -550,10 +560,13 @@
     </fieldset>
 
     <div class="pair">
-      <label>
-        <span>{t('series.drop_results')}</span>
-        <input type="number" min="0" max="100" bind:value={input.drop_results} />
-      </label>
+      <div class="labelled">
+        <span class="with-help">
+          <label for="series-drop">{t('series.drop_results')}</label>
+          <HelpTip {t} topic={t('series.drop_results')} text={t('series.drop_hint')} />
+        </span>
+        <input id="series-drop" type="number" min="0" max="100" bind:value={input.drop_results} />
+      </div>
       <label>
         <span>{t('series.tie_break')}</span>
         <select bind:value={input.tie_break}>
@@ -563,7 +576,6 @@
         </select>
       </label>
     </div>
-    <p class="hint">{t('series.drop_hint')}</p>
     <div class="buttons">
       <button class="primary" type="submit"><Check />{t('action.save')}</button>
       <button type="button" onclick={onclose}><X />{t('action.cancel')}</button>
@@ -809,7 +821,7 @@
 
     {#if editable}
       <form class="panel form no-print" onsubmit={addRound}>
-        <h3>{t('series.add_round')}</h3>
+        <h3>{t('series.add_round')}<HelpTip {t} text={t('series.assign_hint')} /></h3>
         <div class="pair">
           <label>
             <span>{t('series.round_name')}</span>
@@ -837,15 +849,13 @@
             {/each}
           </select>
         </label>
-        <p class="hint">{t('series.assign_hint')}</p>
         <div class="buttons">
           <button class="primary" type="submit"><Plus />{t('series.add_round')}</button>
         </div>
       </form>
 
       <section class="panel form no-print">
-        <h3>{t('series.import')}</h3>
-        <p class="hint">{t('series.import_hint')}</p>
+        <h3>{t('series.import')}<HelpTip {t} text={t('series.import_hint')} /></h3>
         {#if preview === null}
           <label class="button">
             <Upload />{t('series.import_choose')}

@@ -4,6 +4,7 @@
   // back penalties and corrections and deleted results, newest first. New
   // entries come by themselves, older ones on demand; administrators set
   // here how long entries are kept.
+  import HelpTip from './HelpTip.svelte';
   import CommandLogSettings from './CommandLogSettings.svelte';
   import DataTable from './DataTable.svelte';
   import {
@@ -118,8 +119,7 @@
 </script>
 
 <section class="list-page">
-  <h2>{t('command_log.title')}</h2>
-  <p class="hint">{t('command_log.hint')}</p>
+  <h2>{t('command_log.title')}<HelpTip {t} text={t('command_log.hint')} /></h2>
   {#if error}
     <p class="error" role="alert">{error}</p>
   {/if}

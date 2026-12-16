@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HelpTip from './HelpTip.svelte';
   import { untrack } from 'svelte';
   import { changeThenReload } from './lib/change';
   import { confirmDialog } from './lib/confirm';
@@ -602,7 +603,7 @@
       />
     </label>
     <fieldset class="plain">
-      <legend>{t('melody.title')}</legend>
+      <legend>{t('melody.title')}<HelpTip {t} text={t('melody.hint')} /></legend>
       <ImageUpload
         {t}
         kind="audio"
@@ -615,7 +616,6 @@
           changeMelody({ kind: 'new', image: sound, url: URL.createObjectURL(sound) })}
         onremove={() => changeMelody({ kind: 'remove' })}
       />
-      <p class="hint">{t('melody.hint')}</p>
     </fieldset>
     <div class="buttons">
       <button class="primary" type="submit"><Check />{t('action.save')}</button>

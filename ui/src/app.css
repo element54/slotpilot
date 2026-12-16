@@ -335,9 +335,11 @@ button.help-tip-button::after {
   inset: -6px;
 }
 
+/* As large as the text beside it, but no larger than body text in
+   headings. */
 button.help-tip-button > svg.lucide {
-  width: 1em;
-  height: 1em;
+  width: min(1em, 1.125rem);
+  height: min(1em, 1.125rem);
   margin: 0;
   vertical-align: baseline;
 }
