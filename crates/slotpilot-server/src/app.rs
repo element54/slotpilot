@@ -1629,14 +1629,17 @@ impl App {
         }
     }
 
-    /// Sends the replay on every display and then `events`.
+    /// Sends the replay on every display with `events`, what it announced
+    /// since the last message.
     fn send_replay(&self, events: Vec<crate::protocol::AnnouncementDto>) {
-        let _ = self.updates.send(self.replay_json());
-        if !events.is_empty() {
-            let _ = self
-                .updates
-                .send(to_json(&ServerMessage::Announcements { events }));
-        }
+        let replay = self
+            .replay
+            .lock_or_recover()
+            .as_ref()
+            .map(|player| Box::new(player.dto(ReplayScope::All, events)));
+        let _ = self
+            .updates
+            .send(to_json(&ServerMessage::Replay { replay }));
     }
 
     /// The replay on every display as JSON, `null` without one.
@@ -1645,7 +1648,7 @@ impl App {
             .replay
             .lock_or_recover()
             .as_ref()
-            .map(|player| Box::new(player.dto(ReplayScope::All)));
+            .map(|player| Box::new(player.dto(ReplayScope::All, Vec::new())));
         to_json(&ServerMessage::Replay { replay })
     }
 

@@ -79,7 +79,8 @@ pub const DOCS_PATH: &str = "/api/docs";
                        lights count down), `announcements` (the race events, after the snapshot that shows them), \
                        `replay` (a saved run race control plays on every display: on \
                        connecting and ten times a second while it plays, `null` once it ends; \
-                       the race views show its `snapshot` in place of the race), \
+                       the race views show its `snapshot` in place of the race, its `events` \
+                       are its race events, which `announcements` never carries), \
                        `heartbeat` (every two seconds, whatever else is sent: hearing nothing \
                        for several seconds means that the connection is dead, so connect anew) \
                        and, while administrators measure how long passes take to show, `probe` \
@@ -87,8 +88,8 @@ pub const DOCS_PATH: &str = "/api/docs";
                        ignore those you do not know. Every client gets the same messages; \
                        reading needs no login. A display that replays a saved result for \
                        itself opens `/ws?replay=<result id>` (with `at_ms`, `speed` and \
-                       `paused` to begin elsewhere): it gets the status, its own `replay` and \
-                       its `announcements`, nothing of the race, and steers it with \
+                       `paused` to begin elsewhere): it gets the status and its own `replay`, \
+                       nothing of the race, and steers it with \
                        `replay_control` without a login; other commands are refused there. A client sends commands, the schema `Command`, \
                        as `POST /api/commands` takes them. A command that changes something \
                        needs a login sent with the upgrade request, with a role that may give \

@@ -25,7 +25,7 @@ use tokio::time::{Instant, MissedTickBehavior};
 use crate::api::{websocket_credential, websocket_open_counts};
 use crate::app::{App, Sender, error_json, heartbeat_json, to_json};
 use crate::auth::Auth;
-use crate::protocol::{ClientMessage, ErrorCode, ReplayScope, ServerMessage};
+use crate::protocol::{AnnouncementDto, ClientMessage, ErrorCode, ReplayScope, ServerMessage};
 use crate::replay::{ReplayChange, ReplayPlayer};
 
 /// The times of a connection; shorter in tests.
@@ -291,7 +291,8 @@ impl Client {
             }
         };
         if let Some(player) = &player {
-            self.send(Message::Text(replay_json(player).into())).await?;
+            self.send(Message::Text(replay_json(player, Vec::new()).into()))
+                .await?;
         }
         let heartbeat = self.service.timing.heartbeat;
         let mut beat = tokio::time::interval_at(Instant::now() + heartbeat, heartbeat);
@@ -316,7 +317,7 @@ impl Client {
                                 (Ok(ClientMessage::ReplayControl { speed, paused, at_ms }), Some(player)) => {
                                     let change = ReplayChange { speed, paused, at_ms };
                                     match player.change(change, Instant::now().into_std()) {
-                                        Ok(()) => replay_json(player),
+                                        Ok(()) => replay_json(player, Vec::new()),
                                         Err(code) => error_json(code),
                                     }
                                 }
@@ -335,12 +336,8 @@ impl Client {
                         continue;
                     }
                     let events = player.advance(Instant::now().into_std());
-                    let frame = replay_json(player);
+                    let frame = replay_json(player, events);
                     self.send(Message::Text(frame.into())).await?;
-                    if !events.is_empty() {
-                        let events = to_json(&ServerMessage::Announcements { events });
-                        self.send(Message::Text(events.into())).await?;
-                    }
                 }
                 _ = beat.tick() => self.beat().await?,
             }
@@ -440,9 +437,9 @@ impl Client {
 }
 
 /// A display's own replay as the message `replay`.
-fn replay_json(player: &ReplayPlayer) -> String {
+fn replay_json(player: &ReplayPlayer, events: Vec<AnnouncementDto>) -> String {
     to_json(&ServerMessage::Replay {
-        replay: Some(Box::new(player.dto(ReplayScope::Own))),
+        replay: Some(Box::new(player.dto(ReplayScope::Own, events))),
     })
 }
 

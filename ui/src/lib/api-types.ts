@@ -7675,6 +7675,13 @@ export interface components {
        */
       at_ms: number;
       /**
+       * @description The race events of the replay since its last message, as
+       *     `announcements` has them for the race (which keeps to the race);
+       *     empty on connecting, and over a jump, which says nothing of what it
+       *     skips.
+       */
+      events: components['schemas']['Announcement'][];
+      /**
        * Format: int64
        * @description How long it lasts with its end screens, in ms.
        */

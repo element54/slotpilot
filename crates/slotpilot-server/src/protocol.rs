@@ -509,6 +509,11 @@ pub struct ReplayDto {
     /// weather and start lights are not saved, so they are left out.
     #[schema(no_recursion)]
     pub snapshot: Box<Snapshot>,
+    /// The race events of the replay since its last message, as
+    /// `announcements` has them for the race (which keeps to the race);
+    /// empty on connecting, and over a jump, which says nothing of what it
+    /// skips.
+    pub events: Vec<AnnouncementDto>,
 }
 
 /// Everything a race view needs to show the race.

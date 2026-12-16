@@ -1458,8 +1458,10 @@ impl ReplayPlayer {
     }
 
     /// The replay as the race views get it.
-    pub fn dto(&self, scope: ReplayScope) -> ReplayDto {
+    /// The replay message's content, with `events` since the last one.
+    pub fn dto(&self, scope: ReplayScope, events: Vec<AnnouncementDto>) -> ReplayDto {
         ReplayDto {
+            events,
             result: self.replay.result(),
             scope,
             at_ms: self.at_ms,
@@ -1902,7 +1904,7 @@ mod tests {
         let at = Instant::now();
         let mut player = ReplayPlayer::new(Arc::new(replay_of(race())), at);
         assert!(player.advance(at + Duration::from_millis(1_000)).is_empty());
-        assert_eq!(player.dto(ReplayScope::All).at_ms, 1_000);
+        assert_eq!(player.dto(ReplayScope::All, Vec::new()).at_ms, 1_000);
         player
             .change(
                 ReplayChange {
@@ -1913,7 +1915,7 @@ mod tests {
             )
             .unwrap();
         let cues = player.advance(at + Duration::from_millis(1_500));
-        assert_eq!(player.dto(ReplayScope::All).at_ms, 5_000);
+        assert_eq!(player.dto(ReplayScope::All, Vec::new()).at_ms, 5_000);
         assert!(cues.contains(&AnnouncementDto::LapCompleted {
             lane: 0,
             lap: 1,
@@ -1942,7 +1944,7 @@ mod tests {
             )
             .unwrap();
         assert!(player.advance(now + Duration::from_secs(5)).is_empty());
-        assert_eq!(player.dto(ReplayScope::Own).at_ms, 13_000);
+        assert_eq!(player.dto(ReplayScope::Own, Vec::new()).at_ms, 13_000);
         player
             .change(
                 ReplayChange {
@@ -1982,7 +1984,7 @@ mod tests {
                 )
                 .unwrap();
             let message = crate::app::to_json(&crate::protocol::ServerMessage::Replay {
-                replay: Some(Box::new(player.dto(ReplayScope::All))),
+                replay: Some(Box::new(player.dto(ReplayScope::All, Vec::new()))),
             });
             crate::openapi::assert_matches(
                 serde_json::json!({"$ref": "#/components/schemas/ServerMessage"}),
