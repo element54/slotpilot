@@ -17,14 +17,13 @@
   import { ListPage } from './lib/listPage.svelte';
   import type { Column } from './lib/table';
   import { authorizationHeader, curlExample, expiryChoices, tokenState } from './lib/tokens';
+  import CopyField from './CopyField.svelte';
   import CorsOrigins from './CorsOrigins.svelte';
   import DeleteButton from './DeleteButton.svelte';
   import EditorPanel from './EditorPanel.svelte';
   import Notice from './Notice.svelte';
   import { EditorForm } from './lib/editorForm.svelte';
   import Check from '@lucide/svelte/icons/check';
-  import Copy from '@lucide/svelte/icons/copy';
-  import CopyCheck from '@lucide/svelte/icons/copy-check';
   import KeyRound from '@lucide/svelte/icons/key-round';
 
   interface Props {
@@ -48,8 +47,6 @@
   /** The token just made, with its secret, until the page is left or the
    * secret dismissed: it is never shown again. */
   let made = $state<NewApiToken | null>(null);
-  let copied = $state(false);
-  let secretField: HTMLInputElement | undefined = $state();
 
   let name = $state('');
   let role = $state<Role>('race_control');
@@ -119,20 +116,7 @@
     });
     if (!done || answer.made === undefined) return false;
     made = answer.made;
-    copied = false;
     return true;
-  }
-
-  async function copySecret() {
-    if (made === null) return;
-    try {
-      await navigator.clipboard.writeText(made.secret);
-      copied = true;
-    } catch {
-      // No clipboard outside secure contexts (plain http on the LAN):
-      // select the secret so that it can be copied by hand.
-      secretField?.select();
-    }
   }
 
   async function revoke(token: ApiToken) {
@@ -166,18 +150,7 @@
       <div class="panel secret" role="status">
         <h3>{t('tokens.made', { name: made.token.name })}</h3>
         <p class="error">{t('tokens.shown_once')}</p>
-        <div class="secret-row">
-          <input
-            bind:this={secretField}
-            readonly
-            value={made.secret}
-            aria-label={t('tokens.secret')}
-            onfocus={(event) => event.currentTarget.select()}
-          />
-          <button onclick={copySecret}>
-            {#if copied}<CopyCheck />{t('tokens.copied')}{:else}<Copy />{t('tokens.copy')}{/if}
-          </button>
-        </div>
+        <CopyField {t} value={made.secret} label={t('tokens.secret')} />
         <p class="hint">{t('tokens.example')}</p>
         <code>{curlExample(location.origin, made.secret)}</code>
         <div class="buttons">
@@ -265,17 +238,6 @@
 
   .secret h3 {
     margin: 0;
-  }
-
-  .secret-row {
-    display: flex;
-    gap: 8px;
-  }
-
-  .secret-row input {
-    flex: 1;
-    min-width: 0;
-    font-family: var(--font-mono);
   }
 
   .secret code {

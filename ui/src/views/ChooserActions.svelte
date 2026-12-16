@@ -8,6 +8,7 @@
   import type { Snippet } from 'svelte';
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import QrCode from '@lucide/svelte/icons/qr-code';
+  import CopyField from '../CopyField.svelte';
   import HelpTip from '../HelpTip.svelte';
   import { qrUrl, type Preset } from '../lib/api';
   import { pageUrl } from '../lib/menu';
@@ -64,20 +65,6 @@
   } = $props();
 
   let asking = $state(false);
-  let copied = $state(false);
-  let linkField: HTMLInputElement | undefined = $state();
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(link);
-      copied = true;
-      setTimeout(() => (copied = false), 2_000);
-    } catch {
-      // No clipboard outside secure contexts (plain http on the LAN):
-      // select the link so that it can be copied by hand.
-      linkField?.select();
-    }
-  }
 </script>
 
 <aside class="actions-bar" aria-label={t('view.actions')}>
@@ -93,14 +80,7 @@
   {/if}
 
   <div class="link-row">
-    <input
-      readonly
-      aria-label={t('view.link')}
-      value={link}
-      bind:this={linkField}
-      onfocus={(event) => event.currentTarget.select()}
-    />
-    <button onclick={copy} disabled={empty}>{copied ? t('view.copied') : t('view.copy')}</button>
+    <CopyField {t} value={link} label={t('view.link')} disabled={empty} />
   </div>
   <div class="address">{@render addressNote()}</div>
 
@@ -153,10 +133,7 @@
       {@const shown = presetLink}
       {@const name = current.name}
       <div class="preset-link">
-        <label>
-          <span>{t('view.preset_link', { name })}</span>
-          <input readonly value={shown} onfocus={(event) => event.currentTarget.select()} />
-        </label>
+        <CopyField {t} value={shown} label={t('view.preset_link', { name })} showLabel />
         <button type="button" onclick={() => onenlarge(shown, name)}>
           <QrCode />{t('view.preset_qr')}
         </button>
@@ -206,18 +183,6 @@
     text-align: center;
   }
 
-  .link-row {
-    display: flex;
-    gap: 6px;
-  }
-
-  .link-row input {
-    flex: 1 1 auto;
-    min-width: 0;
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
-  }
-
   .address :global(p) {
     margin: 0;
     font-size: var(--text-sm);
@@ -265,18 +230,6 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-  }
-
-  .preset-link label {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: var(--text-sm);
-  }
-
-  .preset-link input {
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
   }
 
   .preset-link button {
