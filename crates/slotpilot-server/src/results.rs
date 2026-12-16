@@ -667,5 +667,6 @@ fn round(round: Round) -> ResultRound {
     match round {
         Round::Heats => ResultRound::Heats,
         Round::Final => ResultRound::Final,
+        Round::Bracket => ResultRound::Bracket,
     }
 }

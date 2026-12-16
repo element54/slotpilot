@@ -1421,6 +1421,7 @@ const de = {
   'meeting.standings': 'Gesamtwertung',
   'meeting.round.heats': 'Vorläufe',
   'meeting.round.final': 'Finale',
+  'meeting.round.bracket': 'Turnierbaum',
   'meeting.time': 'Zeit',
   'meeting.heats_driven': 'Läufe',
   'meeting.finalist': 'Finale',
@@ -1429,6 +1430,9 @@ const de = {
   'profiles.meeting.none': 'Ein Fahrer pro Spur',
   'profiles.meeting.rotation': 'Jeder auf jeder Spur',
   'profiles.meeting.heats_and_final': 'Vorläufe und Finale',
+  'profiles.meeting.bracket': 'Turnierbaum',
+  'profiles.meeting_bracket_hint':
+    'Duelle zu zweit, jedes mit Hin- und Rückrunde und Spurtausch; Runden oder Zeit wie oben, die Runden beider Läufe zählen zusammen. Wer verliert, ist raus; die Verlierer der Halbfinals fahren um Platz 3. Gesetzt wird nach der Startreihenfolge (nach Qualifying: 1 gegen Letzten, Freilose für die Besten). Auf mehr Spuren fahren Duelle gleichzeitig auf Spurpaaren; eine ungerade letzte Spur bleibt frei. Der Tank geht nur vom ersten zum zweiten Lauf eines Duells mit.',
   'profiles.meeting_rotation': 'Spurwechsel',
   'profiles.meeting_rotation_hint':
     'Ab doppelt so vielen Fahrern wie Spuren fährt niemand zweimal hintereinander. Bei noch mehr Fahrern sorgt der Laufplan selbst für wechselnde Gegner, dann hat diese Einstellung keine Wirkung.',

@@ -1405,6 +1405,7 @@ const en: Record<keyof typeof de, Message> = {
   'meeting.standings': 'Overall standings',
   'meeting.round.heats': 'Heats',
   'meeting.round.final': 'Final',
+  'meeting.round.bracket': 'Tournament bracket',
   'meeting.time': 'Time',
   'meeting.heats_driven': 'Heats',
   'meeting.finalist': 'Final',
@@ -1413,6 +1414,9 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.meeting.none': 'One driver per lane',
   'profiles.meeting.rotation': 'Everyone on every lane',
   'profiles.meeting.heats_and_final': 'Heats and final',
+  'profiles.meeting.bracket': 'Tournament bracket',
+  'profiles.meeting_bracket_hint':
+    'Duels of two, each driven twice with the lanes swapped; laps or time as above, the laps of both runs added up. Whoever loses is out; the losers of the semi-finals drive for third place. Seeding follows the start order (after a qualifying: 1 against the last, byes for the best). On more lanes duels run side by side on pairs of lanes; an odd last lane stays unused. Fuel is taken only from the first to the second run of a duel.',
   'profiles.meeting_rotation': 'Lane changes',
   'profiles.meeting_rotation_hint':
     'From twice as many drivers as lanes, nobody drives twice in a row. With even more drivers, the plan itself varies who meets whom, and this setting makes no difference.',

@@ -5250,6 +5250,10 @@ export interface components {
           /** @description Without it, each group drives one heat. */
           heat_rotation?: components['schemas']['Rotation'];
           seeding: components['schemas']['Seeding'];
+        }
+      | {
+          /** @enum {string} */
+          format: 'bracket';
         };
     MeetingStanding: {
       /** Format: int64 */
@@ -5712,6 +5716,10 @@ export interface components {
              * @enum {unknown}
              */
             seeding: 'consecutive' | 'spread';
+          }
+        | {
+            /** @constant */
+            format: 'bracket';
           };
       /** @description A lap race or a time race. */
       mode: components['schemas']['RaceProfileLength'];
@@ -5948,8 +5956,11 @@ export interface components {
       heat: null | {
         /** @description Counting from 1, in driving order over all rounds. */
         number: number;
-        /** @enum {unknown} */
-        round: 'heats' | 'final';
+        /**
+         * @description heats or final of a race in heats; bracket: a heat of a duel of a tournament bracket.
+         * @enum {unknown}
+         */
+        round: 'heats' | 'final' | 'bracket';
       };
       /**
        * @description race: one driver per lane. heat: one heat of a race in heats. meeting: the overall result of a race in heats.
@@ -6477,7 +6488,7 @@ export interface components {
      * @description The part of a race in heats a heat belongs to.
      * @enum {string}
      */
-    ResultRound: 'heats' | 'final';
+    ResultRound: 'heats' | 'final' | 'bracket';
     /** @description How saved results are worked out when shown. */
     ResultSettings: {
       /**
@@ -6531,7 +6542,7 @@ export interface components {
      */
     Rotation: 'sequential' | 'alternating';
     /** @enum {string} */
-    Round: 'heats' | 'final';
+    Round: 'heats' | 'final' | 'bracket';
     RoundStandings: {
       round: components['schemas']['Round'];
       standings: components['schemas']['MeetingStanding'][];

@@ -4,6 +4,7 @@
 use std::cmp::Reverse;
 use std::time::Duration;
 
+use crate::bracket::{Bracket, Outcome, Place, Side};
 use crate::consistency::{RaceSpread, race_spread};
 use crate::correction::{Correction, CorrectionError, CorrectionId, CorrectionRecord};
 use crate::fuel::{FULL_TANK, FuelGauge, Tank};
@@ -36,6 +37,11 @@ pub enum MeetingFormat {
         /// Whether the final is one heat (`None`) or one heat per lane.
         final_rotation: Option<LaneRotation>,
     },
+    /// A tournament bracket: single elimination in duels of two runs with
+    /// the lanes swapped, a match for third place, see [`Bracket`]. The
+    /// lanes are taken in pairs, one duel on each pair at a time; with an
+    /// odd number of lanes the last stays unused.
+    Bracket,
 }
 
 /// The rules of a meeting, from the race profile.
@@ -51,6 +57,8 @@ pub struct MeetingRules {
 pub enum Round {
     Heats,
     Final,
+    /// A run of a duel of a tournament bracket.
+    Bracket,
 }
 
 /// One heat of the plan.
@@ -74,6 +82,10 @@ pub enum MeetingSetupError {
     DuplicateParticipant(ParticipantId),
     /// A final for nobody.
     NoFinalists,
+    /// A tournament bracket needs two lanes for a duel.
+    TooFewLanes,
+    /// A tournament bracket needs two drivers.
+    TooFewEntrants,
 }
 
 /// Where a meeting stands.
@@ -201,6 +213,72 @@ pub struct MeetingStanding {
     /// The time penalties of the heats counted, but those the participant
     /// was disqualified in.
     pub penalty: Duration,
+    /// In a tournament bracket, the place, shared by everyone out in the
+    /// same round; `None` in any other race.
+    pub place: Option<Place>,
+}
+
+/// A duel of a tournament bracket as it stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DuelView {
+    /// The round, counting from 0; the last is the final's.
+    pub round: usize,
+    /// The match for third place.
+    pub third_place: bool,
+    pub sides: [DuelSide; 2],
+    /// The heats of its two runs, once planned; never for a duel won
+    /// without a race.
+    pub runs: Option<[usize; 2]>,
+    /// The side that won, once decided (also without a race).
+    pub winner: Option<usize>,
+}
+
+/// Who is on one side of a duel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DuelSide {
+    Entrant(DuelEntrant),
+    /// Nobody: a bye.
+    Bye,
+    /// Not known until a duel before it is decided.
+    Open,
+}
+
+/// A driver in a duel, with the figures of its runs so far.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DuelEntrant {
+    pub participant: ParticipantId,
+    /// Counting from 0, the best first.
+    pub seed: usize,
+    /// Laps of both runs added up, but a run disqualified in.
+    pub laps: usize,
+    /// The times of the last laps of both runs added up (see
+    /// [`HeatResult::last_lap_completed`]), but a run disqualified in.
+    pub time: Duration,
+    /// Disqualified in either run, which loses the duel.
+    pub disqualified: bool,
+}
+
+/// A tournament bracket as it stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BracketView {
+    /// How many rounds the bracket has, the final's included.
+    pub rounds: usize,
+    /// Round by round, from the top of the bracket; the match for third
+    /// place last.
+    pub duels: Vec<DuelView>,
+}
+
+/// How far a tournament bracket is driven.
+#[derive(Debug, Clone)]
+struct BracketPlan {
+    bracket: Bracket,
+    /// Per duel: the heats of its two runs, once planned.
+    runs: Vec<Option<[usize; 2]>>,
+    /// Per duel: the side that won, fixed once the round after it is
+    /// planned, so a penalty given later changes no pairing.
+    fixed: Vec<Option<usize>>,
+    /// How many rounds have been planned.
+    planned: usize,
 }
 
 /// A meeting: more drivers than lanes, in heats that race control starts
@@ -245,6 +323,8 @@ pub struct Meeting {
     finalists: Option<Vec<usize>>,
     /// Race control ended the whole meeting.
     ended: bool,
+    /// The tournament bracket, in that format.
+    bracket: Option<BracketPlan>,
 }
 
 impl Meeting {
@@ -283,7 +363,24 @@ impl Meeting {
                 heat_rotation,
                 ..
             } => group_heats(&participants, &lanes, seeding, heat_rotation),
+            MeetingFormat::Bracket if lanes.len() < 2 => {
+                return Err(MeetingSetupError::TooFewLanes);
+            }
+            MeetingFormat::Bracket if participants.len() < 2 => {
+                return Err(MeetingSetupError::TooFewEntrants);
+            }
+            MeetingFormat::Bracket => Vec::new(),
         };
+        let bracket = (rules.format == MeetingFormat::Bracket).then(|| {
+            let bracket = Bracket::new(participants.len());
+            let duels = bracket.duels().len();
+            BracketPlan {
+                bracket,
+                runs: vec![None; duels],
+                fixed: vec![None; duels],
+                planned: 0,
+            }
+        });
         let mut meeting = Self {
             track,
             rules,
@@ -297,8 +394,10 @@ impl Meeting {
             races: Vec::new(),
             finalists: None,
             ended: false,
+            bracket,
         };
         meeting.plan(Round::Heats, seats);
+        meeting.plan_bracket();
         Ok(meeting)
     }
 
@@ -384,7 +483,7 @@ impl Meeting {
         let tires = self.tires_left_for(self.next_heat);
         let mut rules = self.rules.race.clone();
         // Only the final of heats and a final knocks out.
-        if self.heats[self.next_heat].round == Round::Heats {
+        if self.heats[self.next_heat].round != Round::Final {
             rules.knockout = None;
         }
         // Every heat has a weather of its own, beginning dry.
@@ -393,6 +492,24 @@ impl Meeting {
         }
         self.current = Some(Race::start_with(track, rules, at, &fuel, &tires));
         Ok(())
+    }
+
+    /// The heats before heat `heat` whose fuel and tires its drivers may
+    /// take into it, the latest first: every heat before it in the heats,
+    /// none in the final, and in a tournament bracket the first run of the
+    /// same duel for the second, so each duel begins full.
+    fn carried_from(&self, heat: usize) -> Vec<usize> {
+        match self.heats[heat].round {
+            Round::Heats => (0..heat).rev().collect(),
+            Round::Final => Vec::new(),
+            Round::Bracket => self
+                .bracket
+                .iter()
+                .flat_map(|plan| plan.runs.iter().flatten())
+                .find(|runs| runs[1] == heat)
+                .map(|runs| vec![runs[0]])
+                .unwrap_or_default(),
+        }
     }
 
     /// The tires (percent) each driver of heat `heat` starts it with, seat
@@ -404,14 +521,15 @@ impl Meeting {
             .race
             .tires
             .as_ref()
-            .is_some_and(|tires| tires.carry_between_heats)
-            && self.heats[heat].round == Round::Heats;
+            .is_some_and(|tires| tires.carry_between_heats);
+        let before = self.carried_from(heat);
         self.heats[heat]
             .seats
             .iter()
             .map(|seat| {
-                (0..heat)
-                    .rev()
+                before
+                    .iter()
+                    .copied()
                     .filter(|_| carries)
                     .find_map(|index| {
                         let of = |s: &Seat| s.participant == seat.participant;
@@ -443,14 +561,15 @@ impl Meeting {
             .race
             .fuel
             .as_ref()
-            .is_some_and(|fuel| fuel.carry_between_heats)
-            && self.heats[heat].round == Round::Heats;
+            .is_some_and(|fuel| fuel.carry_between_heats);
+        let before = self.carried_from(heat);
         self.heats[heat]
             .seats
             .iter()
             .map(|seat| {
-                (0..heat)
-                    .rev()
+                before
+                    .iter()
+                    .copied()
                     .filter(|_| carries)
                     .find_map(|index| {
                         let of = |s: &Seat| s.participant == seat.participant;
@@ -859,6 +978,7 @@ impl Meeting {
         if self.next_heat < self.heats.len() {
             return;
         }
+        self.plan_bracket();
         let MeetingFormat::HeatsAndFinal {
             finalists,
             final_rotation,
@@ -909,6 +1029,7 @@ impl Meeting {
             heats: 0,
             spread: None,
             penalty: Duration::ZERO,
+            place: None,
         };
         let heats = self
             .heats
@@ -1004,10 +1125,14 @@ impl Meeting {
     }
 
     /// The figures of `round` alone, best first: everyone for the heats,
-    /// only the finalists for the final (empty until it is seeded).
+    /// only the finalists for the final (empty until it is seeded), and
+    /// for a tournament bracket everyone by their places.
     pub fn round_standings(&self, round: Round) -> Vec<MeetingStanding> {
+        if round == Round::Bracket {
+            return self.bracket_standings();
+        }
         let among = match round {
-            Round::Heats => (0..self.participants.len()).collect(),
+            Round::Heats | Round::Bracket => (0..self.participants.len()).collect(),
             Round::Final => self.finalists.clone().unwrap_or_default(),
         };
         self.rank(round, &among)
@@ -1027,6 +1152,8 @@ impl Meeting {
         let among = match round {
             Round::Heats => (0..self.participants.len()).collect(),
             Round::Final => self.finalists.clone().unwrap_or_default(),
+            // A bracket has places, not standings after each run.
+            Round::Bracket => return Vec::new(),
         };
         self.rank_until(round, &among, heat + 1)
             .into_iter()
@@ -1038,6 +1165,9 @@ impl Meeting {
     /// finalists come first in the order of the final, then everyone else
     /// in the order of the heats.
     pub fn standings(&self) -> Vec<MeetingStanding> {
+        if self.bracket.is_some() {
+            return self.bracket_standings();
+        }
         let mut standings = self.round_standings(Round::Final);
         let finalists = self.finalists.clone().unwrap_or_default();
         let rest: Vec<usize> = (0..self.participants.len())
@@ -1049,6 +1179,218 @@ impl Meeting {
                 .map(|index| self.totals(Round::Heats, index)),
         );
         standings
+    }
+}
+
+impl Meeting {
+    /// Plans the next rounds of a tournament bracket until one has a duel
+    /// to drive or the bracket is planned to its end; nothing in any other
+    /// format.
+    fn plan_bracket(&mut self) {
+        while let Some(plan) = &self.bracket {
+            if plan.planned >= plan.bracket.rounds() || self.plan_bracket_round() {
+                return;
+            }
+        }
+    }
+
+    /// Plans the duels of the next round that have a driver on both sides,
+    /// each its two runs with the lanes of its pair swapped, as many duels
+    /// at once as there are pairs of lanes; whether any was planned. Fixes
+    /// who won each duel before it.
+    fn plan_bracket_round(&mut self) -> bool {
+        let Some(plan) = &self.bracket else {
+            return false;
+        };
+        let round = plan.planned;
+        let fixed: Vec<Option<usize>> = (0..plan.bracket.duels().len())
+            .map(|duel| {
+                (plan.bracket.duels()[duel].round < round)
+                    .then(|| self.duel_won(duel))
+                    .flatten()
+            })
+            .collect();
+        let won = |duel: usize| self.duel_won(duel);
+        let mut duels: Vec<(usize, usize, usize)> = plan
+            .bracket
+            .duels()
+            .iter()
+            .enumerate()
+            .filter(|(_, duel)| duel.round == round)
+            .filter_map(|(index, _)| match plan.bracket.sides(index, &won) {
+                [Side::Entrant(a), Side::Entrant(b)] => Some((index, a, b)),
+                _ => None,
+            })
+            .collect();
+        let pairs: Vec<(usize, usize)> = self
+            .lanes
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&[left, right]| (left, right))
+            .collect();
+        // Driven one after the other, the match for third place comes
+        // before the final; side by side the final has the first pair.
+        if pairs.len() == 1 {
+            duels.sort_by_key(|&(index, _, _)| !plan.bracket.duels()[index].third_place);
+        }
+        let mut runs: Vec<(usize, [usize; 2])> = Vec::new();
+        let mut heats: Vec<Vec<Seat>> = Vec::new();
+        for group in duels.chunks(pairs.len()) {
+            let first = self.heats.len() + heats.len();
+            let mut there = Vec::new();
+            let mut back = Vec::new();
+            for (&(index, a, b), &(left, right)) in group.iter().zip(&pairs) {
+                let (a, b) = (self.participants[a], self.participants[b]);
+                there.push(Seat {
+                    lane: left,
+                    participant: a,
+                });
+                there.push(Seat {
+                    lane: right,
+                    participant: b,
+                });
+                back.push(Seat {
+                    lane: left,
+                    participant: b,
+                });
+                back.push(Seat {
+                    lane: right,
+                    participant: a,
+                });
+                runs.push((index, [first, first + 1]));
+            }
+            heats.push(there);
+            heats.push(back);
+        }
+        let planned = !heats.is_empty();
+        self.plan(Round::Bracket, heats);
+        if let Some(plan) = &mut self.bracket {
+            for (duel, won) in fixed.into_iter().enumerate() {
+                plan.fixed[duel] = plan.fixed[duel].or(won);
+            }
+            for (duel, heats) in runs {
+                plan.runs[duel] = Some(heats);
+            }
+            plan.planned += 1;
+        }
+        planned
+    }
+
+    /// The side that won duel `duel`, which has a driver on both sides:
+    /// fixed once the next round is planned, else from its figures once
+    /// both runs are driven. Disqualified loses; then more laps, then the
+    /// smaller sum of the times of the last laps, then the better seed.
+    fn duel_won(&self, duel: usize) -> Option<usize> {
+        let plan = self.bracket.as_ref()?;
+        if let Some(side) = plan.fixed[duel] {
+            return Some(side);
+        }
+        let runs = plan.runs[duel]?;
+        if !runs.iter().all(|&heat| self.heat_driven(heat)) {
+            return None;
+        }
+        let [a, b] = self.duel_entrants(duel)?;
+        let key = |e: &DuelEntrant| (e.disqualified, Reverse(e.laps), e.time, e.seed);
+        Some(usize::from(key(&b) < key(&a)))
+    }
+
+    /// The drivers of duel `duel` with their figures, once both sides are
+    /// known.
+    fn duel_entrants(&self, duel: usize) -> Option<[DuelEntrant; 2]> {
+        let plan = self.bracket.as_ref()?;
+        let won = |duel: usize| self.duel_won(duel);
+        match plan.bracket.sides(duel, &won) {
+            [Side::Entrant(a), Side::Entrant(b)] => {
+                Some([self.duel_entrant(duel, a), self.duel_entrant(duel, b)])
+            }
+            _ => None,
+        }
+    }
+
+    /// The figures of seed `seed` in the runs of duel `duel` so far.
+    fn duel_entrant(&self, duel: usize, seed: usize) -> DuelEntrant {
+        let participant = self.participants[seed];
+        let mut entrant = DuelEntrant {
+            participant,
+            seed,
+            laps: 0,
+            time: Duration::ZERO,
+            disqualified: false,
+        };
+        let runs = self.bracket.as_ref().and_then(|plan| plan.runs[duel]);
+        for heat in runs.into_iter().flatten() {
+            let Some(result) = self.results[heat]
+                .iter()
+                .find(|r| r.participant == participant)
+            else {
+                continue;
+            };
+            if result.disqualified {
+                entrant.disqualified = true;
+                continue;
+            }
+            entrant.laps += result.laps;
+            entrant.time += result.last_lap_completed.unwrap_or_default();
+        }
+        entrant
+    }
+
+    /// The tournament bracket as it stands; `None` in any other format.
+    pub fn bracket(&self) -> Option<BracketView> {
+        let plan = self.bracket.as_ref()?;
+        let won = |duel: usize| self.duel_won(duel);
+        let duels = plan
+            .bracket
+            .duels()
+            .iter()
+            .enumerate()
+            .map(|(index, duel)| {
+                let sides = plan.bracket.sides(index, &won);
+                let side = |side: Side| match side {
+                    Side::Entrant(seed) => DuelSide::Entrant(self.duel_entrant(index, seed)),
+                    Side::Bye => DuelSide::Bye,
+                    Side::Open => DuelSide::Open,
+                };
+                let winner = match plan.bracket.outcome(index, &won) {
+                    Outcome::Won { winner, .. } | Outcome::Walkover(winner) => {
+                        sides.iter().position(|&s| s == Side::Entrant(winner))
+                    }
+                    Outcome::Open | Outcome::Empty => None,
+                };
+                DuelView {
+                    round: duel.round,
+                    third_place: duel.third_place,
+                    sides: [side(sides[0]), side(sides[1])],
+                    runs: plan.runs[index],
+                    winner,
+                }
+            })
+            .collect();
+        Some(BracketView {
+            rounds: plan.bracket.rounds(),
+            duels,
+        })
+    }
+
+    /// Everyone of a tournament bracket by their places (see
+    /// [`Bracket::places`]), the better seed first among those who share
+    /// one, with the figures of all their runs.
+    fn bracket_standings(&self) -> Vec<MeetingStanding> {
+        let Some(plan) = &self.bracket else {
+            return Vec::new();
+        };
+        let won = |duel: usize| self.duel_won(duel);
+        let places = plan.bracket.places(&won);
+        let mut order: Vec<usize> = (0..self.participants.len()).collect();
+        order.sort_by_key(|&seed| (places[seed].from, seed));
+        order
+            .into_iter()
+            .map(|seed| MeetingStanding {
+                place: Some(places[seed]),
+                ..self.totals(Round::Bracket, seed)
+            })
+            .collect()
     }
 }
 
@@ -1489,6 +1831,7 @@ mod tests {
                 heats: 2,
                 spread: None,
                 penalty: Duration::ZERO,
+                place: None,
             }
         );
         assert_eq!(standings[2].time, ms(14_000));
@@ -2073,5 +2416,249 @@ mod tests {
         // Laps taken off later do not change who went out first.
         meeting.penalize(2, 0, Penalty::Laps(2), t(7_000)).unwrap();
         assert_eq!(order(&meeting.standings()), [D, A, B, C]);
+    }
+
+    // Tournament brackets.
+
+    const F: ParticipantId = ParticipantId(60);
+
+    /// Drives the next heat: each participant completes `laps` laps of
+    /// `lap` ms, then race control ends it.
+    fn duel_run(meeting: &mut Meeting, laps: &[(ParticipantId, usize, u64)]) {
+        let start = 1_000_000 * meeting.current_heat().unwrap() as u64;
+        drive_each(
+            meeting,
+            start,
+            &laps
+                .iter()
+                .map(|&(p, count, lap)| (p, vec![lap; count]))
+                .collect::<Vec<_>>()
+                .iter()
+                .map(|(p, laps)| (*p, laps.as_slice()))
+                .collect::<Vec<_>>(),
+        );
+        meeting.end_heat(t(start + 500_000)).unwrap();
+    }
+
+    fn bracket(lanes: usize, participants: &[ParticipantId]) -> Meeting {
+        let lanes_used = (0..lanes).collect();
+        Meeting::new(
+            track(lanes),
+            rules(99, MeetingFormat::Bracket),
+            lanes_used,
+            participants.to_vec(),
+        )
+        .unwrap()
+    }
+
+    fn places(meeting: &Meeting) -> Vec<(ParticipantId, usize, usize)> {
+        meeting
+            .standings()
+            .iter()
+            .map(|s| {
+                let place = s.place.unwrap();
+                (s.participant, place.from, place.to)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_bracket_drives_each_duel_twice_with_the_lanes_swapped() {
+        let meeting = bracket(2, &[A, B, C, D]);
+        let plan: Vec<_> = meeting.heats().iter().map(seats).collect();
+        assert_eq!(
+            plan,
+            [
+                vec![(0, A), (1, D)],
+                vec![(0, D), (1, A)],
+                vec![(0, B), (1, C)],
+                vec![(0, C), (1, B)],
+            ]
+        );
+        assert!(meeting.heats().iter().all(|h| h.round == Round::Bracket));
+        let view = meeting.bracket().unwrap();
+        assert_eq!(view.rounds, 2);
+        assert_eq!(view.duels.len(), 4);
+        assert_eq!(view.duels[0].runs, Some([0, 1]));
+        assert_eq!(view.duels[2].sides, [DuelSide::Open, DuelSide::Open]);
+    }
+
+    #[test]
+    fn duels_on_more_lanes_run_side_by_side_and_an_odd_lane_stays_unused() {
+        let meeting = bracket(5, &[A, B, C, D]);
+        let plan: Vec<_> = meeting.heats().iter().map(seats).collect();
+        assert_eq!(
+            plan,
+            [
+                vec![(0, A), (1, D), (2, B), (3, C)],
+                vec![(0, D), (1, A), (2, C), (3, B)],
+            ]
+        );
+    }
+
+    #[test]
+    fn the_laps_of_both_runs_decide_and_the_winners_drive_the_final() {
+        let mut meeting = bracket(2, &[A, B, C, D]);
+        // D beats A over both runs (3 + 3 against 4 + 1).
+        duel_run(&mut meeting, &[(A, 4, 3_000), (D, 3, 3_000)]);
+        duel_run(&mut meeting, &[(D, 3, 3_000), (A, 1, 3_000)]);
+        duel_run(&mut meeting, &[(B, 3, 3_000), (C, 2, 3_000)]);
+        duel_run(&mut meeting, &[(C, 2, 3_000), (B, 2, 3_000)]);
+        // Third place first, then the final; each twice.
+        let plan: Vec<_> = meeting.heats()[4..].iter().map(seats).collect();
+        assert_eq!(
+            plan,
+            [
+                vec![(0, A), (1, C)],
+                vec![(0, C), (1, A)],
+                vec![(0, D), (1, B)],
+                vec![(0, B), (1, D)],
+            ]
+        );
+        let view = meeting.bracket().unwrap();
+        assert_eq!(view.duels[0].winner, Some(1));
+        let DuelSide::Entrant(d) = view.duels[0].sides[1] else {
+            panic!("D")
+        };
+        assert_eq!((d.participant, d.seed, d.laps), (D, 3, 6));
+        duel_run(&mut meeting, &[(A, 3, 3_000), (C, 3, 3_000)]);
+        duel_run(&mut meeting, &[(C, 3, 3_000), (A, 3, 3_100)]);
+        duel_run(&mut meeting, &[(D, 3, 3_000), (B, 3, 3_000)]);
+        assert!(!meeting.is_over());
+        duel_run(&mut meeting, &[(B, 3, 3_000), (D, 4, 3_000)]);
+        assert!(meeting.is_over());
+        // Equal laps: C completed them sooner over both runs.
+        assert_eq!(
+            places(&meeting),
+            [(D, 1, 1), (B, 2, 2), (C, 3, 3), (A, 4, 4)]
+        );
+    }
+
+    #[test]
+    fn a_disqualified_driver_loses_the_duel() {
+        let mut meeting = bracket(2, &[A, B]);
+        duel_run(&mut meeting, &[(A, 5, 3_000), (B, 3, 3_000)]);
+        meeting
+            .penalize(0, 0, Penalty::Disqualified, t(600_000))
+            .unwrap();
+        duel_run(&mut meeting, &[(B, 3, 3_000), (A, 5, 3_000)]);
+        assert!(meeting.is_over());
+        assert_eq!(places(&meeting), [(B, 1, 1), (A, 2, 2)]);
+    }
+
+    #[test]
+    fn a_full_tie_goes_to_the_better_seed() {
+        let mut meeting = bracket(2, &[A, B]);
+        duel_run(&mut meeting, &[(A, 3, 3_000), (B, 3, 3_000)]);
+        duel_run(&mut meeting, &[(B, 3, 3_000), (A, 3, 3_000)]);
+        assert_eq!(places(&meeting), [(A, 1, 1), (B, 2, 2)]);
+    }
+
+    #[test]
+    fn byes_go_to_the_best_and_those_out_early_share_their_places() {
+        let mut meeting = bracket(2, &[A, B, C, D, E, F]);
+        // First round: A and B have byes; D v E and C v F are driven.
+        let plan: Vec<_> = meeting.heats().iter().step_by(2).map(seats).collect();
+        assert_eq!(plan, [vec![(0, D), (1, E)], vec![(0, C), (1, F)]]);
+        for _ in 0..2 {
+            duel_run(&mut meeting, &[(D, 3, 3_000), (E, 2, 3_000)]);
+        }
+        for _ in 0..2 {
+            duel_run(&mut meeting, &[(C, 3, 3_000), (F, 2, 3_000)]);
+        }
+        // Semi-finals: A v D and B v C.
+        let plan: Vec<_> = meeting.heats()[4..].iter().step_by(2).map(seats).collect();
+        assert_eq!(plan, [vec![(0, A), (1, D)], vec![(0, B), (1, C)]]);
+        let standings = places(&meeting);
+        assert_eq!(&standings[4..], [(E, 5, 6), (F, 5, 6)]);
+        assert_eq!(standings[0], (A, 1, 4));
+    }
+
+    #[test]
+    fn ending_a_bracket_early_shares_the_places_of_those_still_in() {
+        let mut meeting = bracket(2, &[A, B, C]);
+        // A has a bye; B v C.
+        duel_run(&mut meeting, &[(B, 3, 3_000), (C, 4, 3_000)]);
+        duel_run(&mut meeting, &[(C, 3, 3_000), (B, 3, 3_000)]);
+        meeting.end(t(9_000_000)).unwrap();
+        assert_eq!(places(&meeting), [(A, 1, 2), (C, 1, 2), (B, 3, 3)]);
+    }
+
+    #[test]
+    fn three_drivers_have_no_match_for_third_place() {
+        let mut meeting = bracket(2, &[A, B, C]);
+        duel_run(&mut meeting, &[(B, 3, 3_000), (C, 4, 3_000)]);
+        duel_run(&mut meeting, &[(C, 3, 3_000), (B, 3, 3_000)]);
+        // Only the final is left: A v C.
+        assert_eq!(meeting.heats().len(), 4);
+        duel_run(&mut meeting, &[(A, 3, 3_000), (C, 4, 3_000)]);
+        duel_run(&mut meeting, &[(C, 3, 3_000), (A, 3, 3_000)]);
+        assert!(meeting.is_over());
+        assert_eq!(places(&meeting), [(C, 1, 1), (A, 2, 2), (B, 3, 3)]);
+    }
+
+    #[test]
+    fn a_penalty_after_the_next_round_is_planned_changes_no_pairing() {
+        let mut meeting = bracket(2, &[A, B, C, D]);
+        duel_run(&mut meeting, &[(A, 4, 3_000), (D, 3, 3_000)]);
+        duel_run(&mut meeting, &[(D, 3, 3_000), (A, 3, 3_000)]);
+        duel_run(&mut meeting, &[(B, 3, 3_000), (C, 2, 3_000)]);
+        duel_run(&mut meeting, &[(C, 2, 3_000), (B, 2, 3_000)]);
+        meeting
+            .penalize(0, 0, Penalty::Disqualified, t(9_000_000))
+            .unwrap();
+        let view = meeting.bracket().unwrap();
+        assert_eq!(view.duels[0].winner, Some(0));
+        assert_eq!(seats(&meeting.heats()[6]), [(0, A), (1, B)]);
+    }
+
+    #[test]
+    fn fuel_is_taken_only_within_a_duel() {
+        let mut rules = fuel_rules(99, MeetingFormat::Bracket);
+        rules.race.fuel.as_mut().unwrap().carry_between_heats = true;
+        let mut meeting = Meeting::new(track(2), rules, vec![0, 1], vec![A, B, C, D]).unwrap();
+        meeting.start_heat(t(0)).unwrap();
+        lap(&mut meeting, 0, &[(0, 3), (1, 2)]);
+        meeting.end_heat(t(20_000)).unwrap();
+        // The second run: A on lane 1 with 70, D on lane 0 with 80.
+        assert_eq!(levels(&meeting, 1), [(D, 80.0), (A, 70.0)]);
+        meeting.start_heat(t(60_000)).unwrap();
+        lap(&mut meeting, 60_000, &[(0, 1), (1, 1)]);
+        meeting.end_heat(t(80_000)).unwrap();
+        // The next duel begins full.
+        assert_eq!(levels(&meeting, 2), [(B, 100.0), (C, 100.0)]);
+        for heat in 2..4 {
+            meeting.start_heat(t(100_000 * heat)).unwrap();
+            lap(&mut meeting, 100_000 * heat, &[(0, 2), (1, 1)]);
+            meeting.end_heat(t(100_000 * heat + 20_000)).unwrap();
+        }
+        // So does each duel of the next round.
+        assert!(levels(&meeting, 4).iter().all(|(_, level)| *level == 100.0));
+        assert!(levels(&meeting, 6).iter().all(|(_, level)| *level == 100.0));
+    }
+
+    #[test]
+    fn a_bracket_needs_two_lanes_and_two_drivers() {
+        let one_lane = Meeting::new(
+            track(1),
+            rules(5, MeetingFormat::Bracket),
+            vec![0],
+            vec![A, B],
+        );
+        assert_eq!(one_lane.unwrap_err(), MeetingSetupError::TooFewLanes);
+        let one_driver = Meeting::new(
+            track(2),
+            rules(5, MeetingFormat::Bracket),
+            vec![0, 1],
+            vec![A],
+        );
+        assert_eq!(one_driver.unwrap_err(), MeetingSetupError::TooFewEntrants);
+    }
+
+    #[test]
+    fn a_bracket_has_no_standings_after_a_run() {
+        let mut meeting = bracket(2, &[A, B]);
+        duel_run(&mut meeting, &[(A, 3, 3_000), (B, 2, 3_000)]);
+        assert!(meeting.standings_after(0).is_empty());
     }
 }

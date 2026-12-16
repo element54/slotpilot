@@ -19,6 +19,7 @@ import {
   raceFormat,
   defaultDevice,
   hasClock,
+  knocksOut,
   laneRows,
   mainDevice,
   newDeviceForm,
@@ -1779,6 +1780,22 @@ describe('a knock-out race', () => {
     // A rotation never knocks out.
     chooseMeeting(form, 'rotation');
     expect(raceFileFrom(form)).not.toHaveProperty('knockout');
+    expect(raceProblems(form)).toEqual([]);
+  });
+});
+
+describe('a tournament bracket', () => {
+  it('is a format for more drivers than lanes, raced by distance without knock-outs', () => {
+    const form = raceFormFrom(raceFile);
+    form.ranking = 'consistency';
+    form.knockout = true;
+    chooseMeeting(form, 'bracket');
+    expect(knocksOut(form)).toBe(false);
+    const file = raceFileFrom(form);
+    expect(file.meeting).toEqual({ format: 'bracket' });
+    expect(file).not.toHaveProperty('knockout');
+    expect(file).not.toHaveProperty('ranking');
+    expect(raceFormFrom(file).meeting).toBe('bracket');
     expect(raceProblems(form)).toEqual([]);
   });
 });

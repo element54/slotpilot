@@ -881,6 +881,8 @@ pub struct EntrantDto {
 pub enum RoundDto {
     Heats,
     Final,
+    /// A heat of a duel of a tournament bracket.
+    Bracket,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]

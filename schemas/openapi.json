@@ -6102,6 +6102,21 @@
               "format"
             ],
             "type": "object"
+          },
+          {
+            "description": "A tournament bracket: duels of two runs with the lanes swapped,\nwhoever loses is out; the losers of the semi-finals drive for third\nplace.",
+            "properties": {
+              "format": {
+                "enum": [
+                  "bracket"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "format"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -7471,6 +7486,19 @@
                   "seeding"
                 ],
                 "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "bracket: a tournament bracket. Drivers are seeded in the start order (a qualifying result places 1 against the last; byes go to the best). Each duel is two heats with the two lanes swapped, raced by mode; the laps of both are added up, on equal laps the smaller sum of the times of the last laps wins, a disqualified driver loses. Whoever loses is out; the losers of the semi-finals drive for third place, everyone out earlier shares the places of their round. Lanes are taken in pairs, one duel on each pair at a time; with an odd number of lanes the last is not used. Fuel is taken only from the first heat of a duel to its second. ranking must be distance, knockout must be missing.",
+                "properties": {
+                  "format": {
+                    "const": "bracket"
+                  }
+                },
+                "required": [
+                  "format"
+                ],
+                "type": "object"
               }
             ]
           },
@@ -8199,9 +8227,11 @@
                     "type": "integer"
                   },
                   "round": {
+                    "description": "heats or final of a race in heats; bracket: a heat of a duel of a tournament bracket.",
                     "enum": [
                       "heats",
-                      "final"
+                      "final",
+                      "bracket"
                     ]
                   }
                 },
@@ -9746,7 +9776,8 @@
         "description": "The part of a race in heats a heat belongs to.",
         "enum": [
           "heats",
-          "final"
+          "final",
+          "bracket"
         ],
         "type": "string"
       },
@@ -9887,7 +9918,8 @@
       "Round": {
         "enum": [
           "heats",
-          "final"
+          "final",
+          "bracket"
         ],
         "type": "string"
       },

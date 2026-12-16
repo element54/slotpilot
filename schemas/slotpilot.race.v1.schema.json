@@ -662,6 +662,15 @@
               "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/rotation" }]
             }
           }
+        },
+        {
+          "description": "bracket: a tournament bracket. Drivers are seeded in the start order (a qualifying result places 1 against the last; byes go to the best). Each duel is two heats with the two lanes swapped, raced by mode; the laps of both are added up, on equal laps the smaller sum of the times of the last laps wins, a disqualified driver loses. Whoever loses is out; the losers of the semi-finals drive for third place, everyone out earlier shares the places of their round. Lanes are taken in pairs, one duel on each pair at a time; with an odd number of lanes the last is not used. Fuel is taken only from the first heat of a duel to its second. ranking must be distance, knockout must be missing.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["format"],
+          "properties": {
+            "format": { "const": "bracket" }
+          }
         }
       ]
     }

@@ -54,6 +54,8 @@ pub enum ResultKind {
 pub enum ResultRound {
     Heats,
     Final,
+    /// A heat of a duel of a tournament bracket.
+    Bracket,
 }
 
 /// Which heat of a race in heats a result is.

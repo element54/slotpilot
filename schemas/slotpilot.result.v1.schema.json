@@ -38,7 +38,10 @@
               "type": "integer",
               "minimum": 1
             },
-            "round": { "enum": ["heats", "final"] }
+            "round": {
+              "description": "heats or final of a race in heats; bracket: a heat of a duel of a tournament bracket.",
+              "enum": ["heats", "final", "bracket"]
+            }
           }
         }
       ]

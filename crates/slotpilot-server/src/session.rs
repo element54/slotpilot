@@ -905,6 +905,7 @@ impl Session {
         let rotates = match meeting.rules().format {
             MeetingFormat::Rotation { .. } => true,
             MeetingFormat::HeatsAndFinal { heat_rotation, .. } => heat_rotation.is_some(),
+            MeetingFormat::Bracket => true,
         };
         rotates
             && entries.iter().any(|entry| match entry {
@@ -5557,6 +5558,7 @@ fn round_dto(round: Round) -> RoundDto {
     match round {
         Round::Heats => RoundDto::Heats,
         Round::Final => RoundDto::Final,
+        Round::Bracket => RoundDto::Bracket,
     }
 }
 

@@ -2,6 +2,7 @@
 
 pub mod announce;
 pub mod bounce;
+pub mod bracket;
 pub mod consistency;
 pub mod correction;
 pub mod device_id;
@@ -29,6 +30,7 @@ pub const MAX_LANES: usize = 16;
 
 pub use announce::{Announcement, Announcer};
 pub use bounce::{BounceRule, BounceWatch};
+pub use bracket::{Bracket, BracketDuel, Feed, Outcome, Place, Side, seed_order};
 pub use consistency::{
     Consistency, DEFAULT_OUTLIER_PERCENT, RATED_LAPS, RaceSpread, RatedLap, consistency,
     race_spread,
@@ -46,8 +48,9 @@ pub use knockout::{
 };
 pub use lap::{FirstPass, LaneTimer, PassOutcome, Rejection};
 pub use meeting::{
-    Heat, HeatResult, HeatStanding, Meeting, MeetingControlError, MeetingFormat, MeetingPass,
-    MeetingRejection, MeetingRules, MeetingSetupError, MeetingStanding, MeetingState, Round,
+    BracketView, DuelEntrant, DuelSide, DuelView, Heat, HeatResult, HeatStanding, Meeting,
+    MeetingControlError, MeetingFormat, MeetingPass, MeetingRejection, MeetingRules,
+    MeetingSetupError, MeetingStanding, MeetingState, Round,
 };
 pub use penalty::{
     Penalty, PenaltyBook, PenaltyError, PenaltyId, PenaltyRecord, PenaltyStatus, StopAndGoDue,

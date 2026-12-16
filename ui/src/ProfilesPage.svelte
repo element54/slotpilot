@@ -1404,7 +1404,7 @@
               <!-- A knock-out race places by going out; a knock-out final's
                    fields are with the heats. -->
               {#if knockoutRace(race)}{@render knockoutFields(race)}{/if}
-            {:else}
+            {:else if race.meeting !== 'bracket'}
               <label>
                 <span>{t('profiles.ranking')}</span>
                 <select bind:value={race.ranking}>
@@ -1559,8 +1559,12 @@
                 <option value="none">{t('profiles.meeting.none')}</option>
                 <option value="rotation">{t('profiles.meeting.rotation')}</option>
                 <option value="heats_and_final">{t('profiles.meeting.heats_and_final')}</option>
+                <option value="bracket">{t('profiles.meeting.bracket')}</option>
               </select>
             </label>
+            {#if race.meeting === 'bracket'}
+              <p class="hint">{t('profiles.meeting_bracket_hint')}</p>
+            {/if}
             {#if race.meeting === 'rotation'}
               <label>
                 <span>{t('profiles.meeting_rotation')}</span>

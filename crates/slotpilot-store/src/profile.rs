@@ -1606,6 +1606,11 @@ impl RaceProfile {
             RaceRankingFile::Distance => Ranking::Distance,
             RaceRankingFile::Consistency => Ranking::Consistency,
         };
+        if meeting == Some(MeetingFormat::Bracket) && ranking != Ranking::Distance {
+            return Err(invalid(
+                "meeting: a tournament bracket decides its duels by distance",
+            ));
+        }
         let knockout = file
             .knockout
             .map(|section| knockout_rules(section, meeting.as_ref(), ranking))
@@ -3720,6 +3725,10 @@ pub enum MeetingFormatFile {
         #[cfg_attr(feature = "openapi", schema(nullable = false))]
         final_rotation: Option<LaneRotationFile>,
     },
+    /// A tournament bracket: duels of two runs with the lanes swapped,
+    /// whoever loses is out; the losers of the semi-finals drive for third
+    /// place.
+    Bracket,
 }
 
 /// How drivers change lanes from one heat to the next.
@@ -3804,6 +3813,7 @@ impl TryFrom<MeetingFormatFile> for MeetingFormat {
                     final_rotation: final_rotation.map(Into::into),
                 }
             }
+            MeetingFormatFile::Bracket => MeetingFormat::Bracket,
         })
     }
 }
@@ -3825,6 +3835,7 @@ impl From<MeetingFormat> for MeetingFormatFile {
                 finalists,
                 final_rotation: final_rotation.map(Into::into),
             },
+            MeetingFormat::Bracket => MeetingFormatFile::Bracket,
         }
     }
 }
@@ -5936,6 +5947,25 @@ mod tests {
     }
 
     #[test]
+    fn a_tournament_bracket_is_raced_by_distance_without_knock_outs() {
+        let mut value = race_json();
+        value["meeting"] = json!({"format": "bracket"});
+        let profile = race(value.clone()).unwrap();
+        assert_eq!(profile.meeting, Some(MeetingFormat::Bracket));
+        assert!(profile.to_json().contains(r#""format": "bracket""#));
+        assert_eq!(
+            RaceProfile::from_json("short", &profile.to_json()),
+            Ok(profile)
+        );
+        let mut knockout = value.clone();
+        knockout["knockout"] = json!({"every": {"kind": "laps", "laps": 5}});
+        assert!(invalid(race(knockout)));
+        let mut consistency = value;
+        consistency["ranking"] = json!("consistency");
+        assert!(invalid(race(consistency)));
+    }
+
+    #[test]
     fn lanes_keep_their_power_at_the_finish_by_default() {
         let profile = race(race_json()).unwrap();
         assert_eq!(profile.lane_off_at_finish, None);
@@ -6374,6 +6404,7 @@ mod tests {
             Some(LaneRotation::Alternating),
         ];
         let mut formats = vec![
+            MeetingFormat::Bracket,
             MeetingFormat::Rotation {
                 rotation: LaneRotation::Sequential,
             },

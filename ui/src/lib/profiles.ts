@@ -1594,9 +1594,15 @@ export function knockoutRace(form: Pick<RaceForm, 'knockout' | 'meeting'>): bool
 }
 
 /** Whether the form knocks drivers out: a knock-out race, or a knock-out
- * final of a race in heats. A rotation never does. */
+ * final of a race in heats. A rotation or a tournament bracket never does. */
 export function knocksOut(form: Pick<RaceForm, 'knockout' | 'meeting'>): boolean {
-  return form.knockout && form.meeting !== 'rotation';
+  return form.knockout && (form.meeting === 'none' || form.meeting === 'heats_and_final');
+}
+
+/** Whether the form places by distance whatever its ranking says: a
+ * knock-out race (by going out) and a tournament bracket (its duels). */
+export function placesByDistance(form: Pick<RaceForm, 'knockout' | 'meeting'>): boolean {
+  return knocksOut(form) || form.meeting === 'bracket';
 }
 
 /** The race format the form's first choice shows: laps, time, or a
@@ -2133,6 +2139,7 @@ function meetingForm(meeting: MeetingFile | null | undefined, form: RaceForm): P
   if (meeting.format === 'rotation') {
     return { meeting: 'rotation', meetingRotation: meeting.rotation };
   }
+  if (meeting.format === 'bracket') return { meeting: 'bracket' };
   const finalists = meeting.finalists ?? null;
   return {
     meeting: 'heats_and_final',
@@ -2161,6 +2168,8 @@ function meetingFile(form: RaceForm): MeetingFile | undefined {
           ? { final_rotation: form.meetingFinalRotation }
           : {}),
       };
+    case 'bracket':
+      return { format: 'bracket' };
   }
 }
 
@@ -2485,8 +2494,9 @@ export function raceFileFrom(form: RaceForm): RaceFile {
     name: form.name.trim(),
     mode: length(form.mode, form.laps, form.durationMin),
     finish: form.finish,
-    // A knock-out race places by going out, so by distance in its file.
-    ...(form.ranking === 'consistency' && !knockout ? { ranking: form.ranking } : {}),
+    // A knock-out race places by going out and a bracket by its duels, so
+    // both by distance in their file.
+    ...(form.ranking === 'consistency' && !placesByDistance(form) ? { ranking: form.ranking } : {}),
     ...(knockout ? { knockout } : {}),
     ...(form.laneOffOn
       ? { lane_off_at_finish: { delay_s: roundSeconds(form.laneOffDelayS ?? 0) } }
