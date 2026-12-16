@@ -127,6 +127,11 @@ impl DriverInput {
         DriverName::new(&self.first_name, self.last_name.as_deref())
     }
 
+    /// Whether the input may be saved.
+    pub fn is_valid(&self) -> bool {
+        self.checked().is_ok()
+    }
+
     /// The input as it is saved, or the first rule it breaks.
     pub(crate) fn checked(&self) -> Result<DriverInput, Invalid> {
         let name = self.name();

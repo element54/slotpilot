@@ -1173,8 +1173,9 @@ async fn import(
                 return Err(ApiError::Code(ErrorCode::UnknownDriver));
             }
         }
-        let mut created = 0;
-        let mut drivers: HashMap<i64, ResultDriver> = HashMap::new();
+        // Each driver of the file: one known here, else a new one, checked
+        // before anything is made.
+        let mut planned = Vec::new();
         for foreign in foreign_drivers(&result) {
             let chosen = body.drivers.iter().find(|choice| choice.key == foreign.key);
             let local = match chosen {
@@ -1185,63 +1186,79 @@ async fn import(
                     .iter()
                     .find(|local| same_name(&local.name.full(), &foreign.name)),
             };
-            let local = match local {
-                Some(local) => local.clone(),
+            let driver = match local {
+                Some(local) => Ok(local.clone()),
                 None => {
                     let name = DriverName::split(&foreign.name);
-                    created += 1;
-                    db.create_driver(&DriverInput {
+                    let input = DriverInput {
                         first_name: name.first,
                         last_name: name.last,
                         short_name: short_name_for(&foreign.name, &foreign.short_name),
                         spoken_name: None,
-                    })
-                    .map_err(|_| ApiError::Code(ErrorCode::InvalidResultFile))?
+                    };
+                    if !input.is_valid() {
+                        return Err(ApiError::Code(ErrorCode::InvalidResultFile));
+                    }
+                    Err(input)
                 }
             };
-            drivers.insert(
-                foreign.key,
-                ResultDriver {
-                    id: local.id.0,
-                    name: local.name.full(),
-                    short_name: local.short_name.clone(),
-                },
-            );
+            planned.push((foreign.key, driver));
         }
         let teams = db.teams().map_err(internal)?;
         let cars = db.cars().map_err(internal)?;
-        let team = |name: &str| {
-            teams
-                .iter()
-                .find(|team| same_name(&team.name, name))
-                .map(|team| team.id.0)
-        };
-        let car = |name: &str| {
-            cars.iter()
-                .find(|car| same_name(&car.name, name))
-                .map(|car| car.id.0)
-        };
-        let result = localize(
-            result,
-            &ImportMap {
-                drivers: &drivers,
-                team: &team,
-                car: &car,
-            },
-        );
-        if !fits(series.kind, &result) {
-            // Teams not known here are no saved teams.
-            return Err(ApiError::Code(ErrorCode::WrongEntrants));
-        }
-        let run = format!("import-{}", hex(&random_bytes::<8>()));
-        let saved = db.save_imported_result(&run, &result).map_err(internal)?;
-        let round = match db.assign_result(SeriesId(id), body.round.map(RoundId), saved) {
-            Ok(round) => round,
-            Err(error) => {
-                let _ = db.delete_result(saved);
-                return Err(series_error(error));
+        // The new drivers, the result and its round all or nothing: a
+        // refusal found out on the way leaves no driver behind.
+        let (saved, round, created) = db.atomically(|db| {
+            let mut created = 0;
+            let mut drivers: HashMap<i64, ResultDriver> = HashMap::new();
+            for (key, driver) in planned {
+                let local = match driver {
+                    Ok(local) => local,
+                    Err(input) => {
+                        created += 1;
+                        db.create_driver(&input)
+                            .map_err(|_| ApiError::Code(ErrorCode::InvalidResultFile))?
+                    }
+                };
+                drivers.insert(
+                    key,
+                    ResultDriver {
+                        id: local.id.0,
+                        name: local.name.full(),
+                        short_name: local.short_name.clone(),
+                    },
+                );
             }
-        };
+            let team = |name: &str| {
+                teams
+                    .iter()
+                    .find(|team| same_name(&team.name, name))
+                    .map(|team| team.id.0)
+            };
+            let car = |name: &str| {
+                cars.iter()
+                    .find(|car| same_name(&car.name, name))
+                    .map(|car| car.id.0)
+            };
+            let result = localize(
+                result,
+                &ImportMap {
+                    drivers: &drivers,
+                    team: &team,
+                    car: &car,
+                },
+            );
+            if !fits(series.kind, &result) {
+                // Teams not known here are no saved teams.
+                return Err(ApiError::Code(ErrorCode::WrongEntrants));
+            }
+            let run = format!("import-{}", hex(&random_bytes::<8>()));
+            let saved = db.save_imported_result(&run, &result).map_err(internal)?;
+            let round = db
+                .assign_result(SeriesId(id), body.round.map(RoundId), saved)
+                .map_err(series_error)?;
+            Ok((saved, round, created))
+        })?;
         Ok((
             StatusCode::CREATED,
             Json(ImportedDto {
@@ -1765,6 +1782,49 @@ mod tests {
             "a foreign track is no track here"
         );
         assert!(slotpilot_store::track_records(&db.results().unwrap()).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_refused_import_makes_no_drivers() {
+        let f = fixture();
+        let (_, series) = f.call(Method::POST, "/api/series", Some(cup())).await;
+        let id = series["id"].as_i64().unwrap();
+        // The second new driver has no name to save.
+        let file = serde_json::to_value(race(&[(51, "Cleo Neu"), (52, "   ")])).unwrap();
+        let (status, body) = f
+            .call(
+                Method::POST,
+                &format!("/api/series/{id}/import"),
+                Some(json!({"file": file})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert!(f.app.roster().db().drivers().unwrap().is_empty());
+        // A team not known here does not fit a series of teams, which is
+        // found out once the drivers are matched.
+        let mut teams = cup();
+        teams["kind"] = json!("teams");
+        let (_, series) = f.call(Method::POST, "/api/series", Some(teams)).await;
+        let id = series["id"].as_i64().unwrap();
+        let mut result = race(&[(51, "Cleo Neu")]);
+        result.entries[0].team = Some(slotpilot_store::ResultTeam {
+            id: Some(7),
+            name: "Elsewhere".to_owned(),
+            short_name: "ELS".to_owned(),
+        });
+        let file = serde_json::to_value(result).unwrap();
+        let (status, body) = f
+            .call(
+                Method::POST,
+                &format!("/api/series/{id}/import"),
+                Some(json!({"file": file})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body, json!({"error": "wrong_entrants"}));
+        let db = f.app.roster().db();
+        assert!(db.drivers().unwrap().is_empty());
+        assert!(db.results().unwrap().is_empty());
     }
 
     #[test]

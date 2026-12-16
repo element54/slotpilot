@@ -378,12 +378,53 @@ impl Database {
             .pragma_query_value(None, "user_version", |row| row.get(0))?)
     }
 
+    /// Runs `work` so that either all it changes is kept or, if it fails
+    /// (or panics), nothing: as a transaction of its own, or as a part of
+    /// one begun already that is undone on its own.
+    pub fn atomically<T, E: From<DbError>>(
+        &self,
+        work: impl FnOnce(&Self) -> Result<T, E>,
+    ) -> Result<T, E> {
+        self.conn
+            .execute_batch("SAVEPOINT atomically")
+            .map_err(|error| E::from(error.into()))?;
+        let mut part = Undo {
+            conn: &self.conn,
+            kept: false,
+        };
+        let value = work(self)?;
+        self.conn
+            .execute_batch("RELEASE atomically")
+            .map_err(|error| E::from(error.into()))?;
+        part.kept = true;
+        Ok(value)
+    }
+
     pub(crate) fn conn(&self) -> &Connection {
         &self.conn
     }
 
     pub(crate) fn conn_mut(&mut self) -> &mut Connection {
         &mut self.conn
+    }
+}
+
+/// Undoes the changes since the savepoint of [`Database::atomically`]
+/// unless they are to be kept.
+struct Undo<'a> {
+    conn: &'a Connection,
+    kept: bool,
+}
+
+impl Drop for Undo<'_> {
+    fn drop(&mut self) {
+        if !self.kept
+            && let Err(error) = self
+                .conn
+                .execute_batch("ROLLBACK TO atomically; RELEASE atomically")
+        {
+            tracing::error!("cannot undo the changes of a failed step: {error}");
+        }
     }
 }
 
@@ -432,7 +473,57 @@ pub(crate) fn write_version_3(path: &Path, fill: &str) {
 mod tests {
     use super::*;
     use crate::drivers::DriverId;
-    use crate::{LaneAssignment, TeamId};
+    use crate::{DriverInput, LaneAssignment, TeamId};
+
+    #[test]
+    fn what_fails_atomically_leaves_nothing_behind() {
+        let db = Database::open_in_memory().unwrap();
+        let names = |db: &Database| -> Vec<String> {
+            db.drivers()
+                .unwrap()
+                .into_iter()
+                .map(|driver| driver.name.full())
+                .collect()
+        };
+        let refused: Result<(), DbError> = db.atomically(|db| {
+            db.create_driver(&DriverInput::named("Anna", "ANN"))
+                .unwrap();
+            Err(DbError::TooNew { version: 0 })
+        });
+        assert!(refused.is_err());
+        assert!(names(&db).is_empty());
+        // Nested: a part that fails is undone, the rest is kept.
+        let kept: Result<(), DbError> = db.atomically(|db| {
+            db.create_driver(&DriverInput::named("Bert", "BER"))
+                .unwrap();
+            let inner: Result<(), DbError> = db.atomically(|db| {
+                db.create_driver(&DriverInput::named("Cleo", "CLE"))
+                    .unwrap();
+                Err(DbError::TooNew { version: 0 })
+            });
+            assert!(inner.is_err());
+            db.atomically(|db| {
+                db.create_driver(&DriverInput::named("Dora", "DOR"))
+                    .map(drop)
+                    .map_err(|_| DbError::TooNew { version: 0 })
+            })
+        });
+        kept.unwrap();
+        assert_eq!(names(&db), ["Bert", "Dora"]);
+        // A panic undoes it too.
+        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _: Result<(), DbError> = db.atomically(|db| {
+                db.create_driver(&DriverInput::named("Emil", "EMI"))
+                    .unwrap();
+                panic!("in the middle");
+            });
+        }));
+        assert!(caught.is_err());
+        assert_eq!(names(&db), ["Bert", "Dora"]);
+        db.create_driver(&DriverInput::named("Fritz", "FRI"))
+            .unwrap();
+        assert!(db.conn().is_autocommit());
+    }
 
     #[test]
     fn names_of_one_text_become_first_and_last_names() {

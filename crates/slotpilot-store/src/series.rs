@@ -721,59 +721,60 @@ impl Database {
         round: Option<RoundId>,
         result: ResultId,
     ) -> Result<RoundId, SeriesError> {
-        let held = self.series_to_change(series, true)?;
-        let saved = self.result(result)?.ok_or(SeriesError::UnknownResult)?;
-        let slot = RoundSlot::of(&saved.result).ok_or(SeriesError::NotCountable)?;
-        if !fits(held.kind, &saved.result) {
-            return Err(SeriesError::WrongEntrants);
-        }
-        let round = match round {
-            Some(round) => {
-                if !held.rounds.iter().any(|r| r.id == round.0) {
-                    return Err(SeriesError::UnknownRound);
-                }
-                round
+        // A round added for it goes again if the result cannot be assigned.
+        self.atomically(|_| {
+            let held = self.series_to_change(series, true)?;
+            let saved = self.result(result)?.ok_or(SeriesError::UnknownResult)?;
+            let slot = RoundSlot::of(&saved.result).ok_or(SeriesError::NotCountable)?;
+            if !fits(held.kind, &saved.result) {
+                return Err(SeriesError::WrongEntrants);
             }
-            None => match held.rounds.iter().find(|r| r.race.is_none()) {
-                Some(open) => RoundId(open.id),
-                None => {
-                    let date: Option<String> = self
-                        .conn()
-                        .query_row(
-                            "SELECT date(?1, 'localtime')",
-                            [&saved.result.started_at],
-                            |row| row.get(0),
-                        )
-                        .optional()?
-                        .flatten();
-                    let track = Some(saved.result.track.id.clone())
-                        .filter(|track| !track.is_empty() && !self.is_imported(result));
-                    self.add_round(
-                        series,
-                        &RoundInput {
-                            name: String::new(),
-                            date,
-                            track,
-                        },
-                    )?
+            let round = match round {
+                Some(round) => {
+                    if !held.rounds.iter().any(|r| r.id == round.0) {
+                        return Err(SeriesError::UnknownRound);
+                    }
+                    round
                 }
-            },
-        };
-        let column = slot.column();
-        let tx = self.conn().unchecked_transaction()?;
-        tx.execute(
-            &format!(
-                "UPDATE series_rounds SET {column} = NULL WHERE series_id = ?1 AND {column} = ?2"
-            ),
-            params![series.0, result.0],
-        )?;
-        tx.execute(
-            &format!("UPDATE series_rounds SET {column} = ?2 WHERE id = ?1"),
-            params![round.0, result.0],
-        )?;
-        tx.commit()?;
-        results_touched();
-        Ok(round)
+                None => match held.rounds.iter().find(|r| r.race.is_none()) {
+                    Some(open) => RoundId(open.id),
+                    None => {
+                        let date: Option<String> = self
+                            .conn()
+                            .query_row(
+                                "SELECT date(?1, 'localtime')",
+                                [&saved.result.started_at],
+                                |row| row.get(0),
+                            )
+                            .optional()?
+                            .flatten();
+                        let track = Some(saved.result.track.id.clone())
+                            .filter(|track| !track.is_empty() && !self.is_imported(result));
+                        self.add_round(
+                            series,
+                            &RoundInput {
+                                name: String::new(),
+                                date,
+                                track,
+                            },
+                        )?
+                    }
+                },
+            };
+            let column = slot.column();
+            self.conn().execute(
+                &format!(
+                    "UPDATE series_rounds SET {column} = NULL WHERE series_id = ?1 AND {column} = ?2"
+                ),
+                params![series.0, result.0],
+            )?;
+            self.conn().execute(
+                &format!("UPDATE series_rounds SET {column} = ?2 WHERE id = ?1"),
+                params![round.0, result.0],
+            )?;
+            results_touched();
+            Ok(round)
+        })
     }
 
     /// Takes result `result` out of every round of `series`.
