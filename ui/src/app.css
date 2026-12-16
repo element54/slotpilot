@@ -682,8 +682,11 @@ ul.warning {
 }
 
 /* Every table of the UI looks the same: DataTable.svelte and the tables in
-   forms put their <table> in a .table-frame. */
+   forms put their <table> in a .table-frame. Positioned, so that what is
+   placed absolutely inside (a .visually-hidden heading) stays within it and
+   scrolls with the table instead of widening the page. */
 .table-frame {
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: 10px;
