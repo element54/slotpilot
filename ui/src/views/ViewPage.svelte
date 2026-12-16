@@ -614,7 +614,7 @@
 
 {#if !snapshot}
   <p class="view-message">
-    {ownResult !== null && connection.error === 'unknown_result'
+    {ownResult !== null && connection.missingResult
       ? t('error.unknown_result')
       : t('connection.lost')}
   </p>

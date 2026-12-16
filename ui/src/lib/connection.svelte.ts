@@ -89,7 +89,12 @@ export class Connection {
    * (`replayMoved`), changing together with `replay`. */
   replayMoves = $state(0);
   connected = $state(false);
+  /** Why the last command was refused, for a few seconds. */
   error = $state<ErrorCode | null>(null);
+  /** Whether the service said that the saved result this connection asked
+   * to replay does not exist (`unknown_result`). It stays, unlike `error`:
+   * asking again would not find it either. */
+  missingResult = $state(false);
   /** Called with the race events that came with the latest snapshot. */
   onannouncements: ((events: Announcement[]) => void) | null = null;
   /** Called with the race events of the replay shown, after the replay
@@ -280,6 +285,7 @@ export class Connection {
   }
 
   #showError(code: ErrorCode) {
+    if (code === 'unknown_result') this.missingResult = true;
     this.error = code;
     clearTimeout(this.#errorTimer);
     this.#errorTimer = setTimeout(() => (this.error = null), ERROR_SHOWN_MS);

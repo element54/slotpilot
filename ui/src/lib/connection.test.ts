@@ -162,6 +162,24 @@ describe('Connection with a replay', () => {
     // it stays until the next frame.
     expect(connection.replay?.scope).toBe('own');
   });
+
+  it('remembers that the result to replay does not exist, unlike other errors', async () => {
+    const connection = new Connection(
+      'ws://host/ws',
+      'tv',
+      async () => true,
+      undefined,
+      () => 'replay=7',
+    );
+    FakeSocket.all[0].open();
+    FakeSocket.all[0].receive({ type: 'error', code: 'not_allowed' });
+    expect(connection.missingResult).toBe(false);
+    FakeSocket.all[0].receive({ type: 'error', code: 'unknown_result' });
+    expect(connection.missingResult).toBe(true);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(connection.error).toBeNull();
+    expect(connection.missingResult).toBe(true);
+  });
 });
 
 describe('Connection that goes silent', () => {
