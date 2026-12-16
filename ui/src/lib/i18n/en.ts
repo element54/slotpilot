@@ -2422,6 +2422,7 @@ const en: Record<keyof typeof de, Message> = {
   'clash.import': 'Import',
   'language.de': 'Deutsch',
   'language.en': 'English',
+  'error.unknown_result': 'There is no such result.',
   'error.unknown_team': 'There is no such team.',
   'error.driver_twice': 'A driver is on the lane twice.',
   'api_error.unknown_team': 'There is no such team.',

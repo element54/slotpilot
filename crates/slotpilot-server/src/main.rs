@@ -70,6 +70,7 @@ mod profile_api;
 mod pronunciation;
 mod protocol;
 mod qr;
+mod replay;
 mod result_api;
 mod results;
 mod roster;
@@ -434,6 +435,7 @@ async fn serve(
             if live_app.is_live() {
                 live_app.tick();
             }
+            live_app.tick_replay();
         }
     });
 
@@ -507,6 +509,10 @@ async fn serve(
             run_under_way: {
                 let app = app.clone();
                 Arc::new(move || app.run_id())
+            },
+            replays: {
+                let app = app.clone();
+                Arc::new(move |id| app.replay_of(id))
             },
         }))
         .merge(statistics_api::router(statistics.clone()))

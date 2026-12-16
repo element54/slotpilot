@@ -217,6 +217,30 @@ pub enum ClientMessage {
         heat: Option<usize>,
         id: usize,
     },
+    /// Play saved result `result` on every race view from its beginning at
+    /// 1×, while no run is under way (setup, or a run over; no start lights
+    /// counting down). Starting a run or the start lights end it at once.
+    ///
+    /// Role: race control.
+    ReplayStart { result: i64 },
+    /// Steer the replay on every display: speed (1, 2, 4 or 8), pause, and
+    /// where it stands in ms; what is left out stays. Over a WebSocket
+    /// opened with `?replay=`, it steers that display's own replay, for
+    /// which no login is needed.
+    ///
+    /// Role: race control.
+    ReplayControl {
+        #[serde(default)]
+        speed: Option<u32>,
+        #[serde(default)]
+        paused: Option<bool>,
+        #[serde(default)]
+        at_ms: Option<u64>,
+    },
+    /// End the replay on every display; the views show the race again.
+    ///
+    /// Role: race control.
+    ReplayStop,
 }
 
 /// A correction of a lane's laps; laps count from 1 as the corrected laps
@@ -382,6 +406,15 @@ pub enum ServerMessage {
     /// What just happened in the race, for announcements; in order. Sent
     /// to every client after the snapshot that shows it.
     Announcements { events: Vec<AnnouncementDto> },
+    /// A saved run played back on the race views: to every client ten
+    /// times a second while race control plays one on every display (and
+    /// on connecting), `null` once it ends; on a WebSocket opened with
+    /// `?replay=<result id>`, that display's own replay instead of the
+    /// race. Announcements of the replay follow it as `announcements`.
+    Replay {
+        #[schema(required = true)]
+        replay: Option<Box<ReplayDto>>,
+    },
     /// Follows a snapshot with a pass while administrators measure how
     /// long passes take to show: browsers answer with `probe_ack` once they
     /// drew it.
@@ -440,6 +473,42 @@ pub enum ErrorCode {
     /// stalled, so it was not run; give it again if it still fits. Only to
     /// clients that named themselves with `display`, and never for `chaos`.
     TooLate,
+    /// No saved result with that id.
+    UnknownResult,
+}
+
+/// Who a replay plays for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReplayScope {
+    /// Every display: race control started it and steers it.
+    All,
+    /// This display alone, opened with `?replay=<result id>`.
+    Own,
+}
+
+/// A saved run played back on the race views, and what they show of it
+/// now.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[schema(as = Replay)]
+pub struct ReplayDto {
+    /// The saved result played back.
+    pub result: i64,
+    pub scope: ReplayScope,
+    /// Where the replay stands, in ms from its beginning.
+    pub at_ms: u64,
+    /// How long it lasts with its end screens, in ms.
+    pub length_ms: u64,
+    /// How many times faster than the run: 1, 2, 4 or 8. Displays speak
+    /// and play tones only at 1.
+    pub speed: u32,
+    pub paused: bool,
+    /// Where each run begins, in ms: one, or each heat of a race in heats.
+    pub parts: Vec<u64>,
+    /// What the race views show at `at_ms`, as during a run. Fuel, tires,
+    /// weather and start lights are not saved, so they are left out.
+    #[schema(no_recursion)]
+    pub snapshot: Box<Snapshot>,
 }
 
 /// Everything a race view needs to show the race.
@@ -1887,6 +1956,7 @@ mod tests {
                 "snapshot",
                 "status",
                 "announcements",
+                "replay",
                 "probe",
                 "heartbeat",
                 "error"

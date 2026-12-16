@@ -32,10 +32,11 @@ use serde::{Deserialize, Serialize};
 use crate::devices::{DeviceEvent, DeviceGroup, DeviceId, device_list, has_timing_inputs};
 use crate::profile_api::track_logo_url;
 use crate::protocol::{
-    ClientMessage, ControllerError, DeviceClock, DeviceDto, DeviceState, EntrantInput, ErrorCode,
-    PodiumSeriesDto, ProfileRef, RaceStatus, SeriesChoice, ServerMessage, Snapshot, SpeechDto,
-    Status,
+    CarRef, ClientMessage, ControllerError, DeviceClock, DeviceDto, DeviceState, EntrantInput,
+    ErrorCode, PodiumSeriesDto, ProfileRef, RaceStatus, ReplayScope, SeriesChoice, ServerMessage,
+    Snapshot, SpeechDto, Status,
 };
+use crate::replay::{Known, KnownLane, Replay, ReplayChange, ReplayPlayer, people_of};
 use crate::roster::{EntrantError, Roster};
 use crate::session::{Command, ResultChange, Session, SessionError, SetupChoices};
 
@@ -90,6 +91,8 @@ pub struct App {
     podium_series: Arc<Mutex<Option<KeptSeries>>>,
     /// The race evening open, if any, and its section set up last.
     pub(crate) evening: Arc<Mutex<crate::evening::EveningRuntime>>,
+    /// The replay race control plays on every display, if any.
+    replay: Arc<Mutex<Option<ReplayPlayer>>>,
 }
 
 /// A series table for the winner screen: the run, the results stamp it
@@ -389,8 +392,11 @@ impl Feed {
                     // What is still queued is older than what follows:
                     // go on with messages sent from now on.
                     self.updates = self.updates.resubscribe();
-                    self.pending
-                        .extend([self.app.status_json(), self.app.snapshot_json()]);
+                    self.pending.extend([
+                        self.app.status_json(),
+                        self.app.snapshot_json(),
+                        self.app.replay_json(),
+                    ]);
                 }
                 Err(RecvError::Closed) => return None,
             }
@@ -435,6 +441,7 @@ impl App {
             backup_notice: Arc::default(),
             podium_series: Arc::default(),
             evening: Arc::default(),
+            replay: Arc::default(),
         };
         app.read_track_logos(&mut app.session());
         app.load_speech_settings();
@@ -841,8 +848,12 @@ impl App {
     /// message for all browsers.
     pub fn feed(&self) -> Feed {
         let updates = self.subscribe();
+        let mut pending = vec![self.status_json(), self.snapshot_json()];
+        if self.replay.lock_or_recover().is_some() {
+            pending.push(self.replay_json());
+        }
         Feed {
-            pending: vec![self.status_json(), self.snapshot_json()].into(),
+            pending: pending.into(),
             updates,
             app: self.clone(),
             missed: 0,
@@ -1049,6 +1060,7 @@ impl App {
         snapshot.evening = self.evening_dto();
         self.look_up_track_record();
         self.publish_status();
+        let busy = counting_down || !matches!(snapshot.state, RaceStatus::Setup | RaceStatus::Over);
         let _ = self
             .updates
             .send(to_json(&ServerMessage::Snapshot(Box::new(snapshot))));
@@ -1056,6 +1068,10 @@ impl App {
             let _ = self
                 .updates
                 .send(to_json(&ServerMessage::Announcements { events }));
+        }
+        // A run under way, or the start lights, end a replay at once.
+        if busy {
+            self.end_replay();
         }
         // Last: it holds up nothing the race needs.
         self.log_commands(&commands);
@@ -1472,6 +1488,167 @@ impl App {
             )
     }
 
+    /// A saved result as the race views replay it, with its run's other
+    /// results (the heats of a race in heats) and the drivers, cars, teams
+    /// and lanes as known now; `unknown_result` without such a result.
+    pub fn replay_of(&self, id: i64) -> Result<Replay, ErrorCode> {
+        let (chosen, run) = {
+            let db = self.roster.db();
+            let chosen = db
+                .result(slotpilot_store::ResultId(id))
+                .map_err(|error| {
+                    tracing::error!("cannot read result {id} for a replay: {error}");
+                    ErrorCode::NotAllowed
+                })?
+                .ok_or(ErrorCode::UnknownResult)?;
+            let run = db.run_results(&chosen.run).unwrap_or_else(|error| {
+                tracing::error!("cannot read the run of result {id} for a replay: {error}");
+                Vec::new()
+            });
+            (chosen, run)
+        };
+        let track = &chosen.result.track.id;
+        let lanes = self
+            .session()
+            .track_profile(track)
+            .map(|profile| {
+                profile
+                    .lanes
+                    .iter()
+                    .map(|lane| KnownLane {
+                        name: lane.name.clone(),
+                        color: lane.color.clone(),
+                        length_cm: lane.length_cm,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut known = Known {
+            lanes,
+            logo: track_logo_url(&self.profile_dir, track),
+            ..Known::default()
+        };
+        // An imported result's ids are another installation's.
+        if !chosen.imported {
+            let results = run
+                .iter()
+                .map(|saved| &saved.result)
+                .chain(std::iter::once(&chosen.result));
+            let (drivers, cars, teams) = people_of(results);
+            let db = self.roster.db();
+            known.drivers = drivers
+                .into_iter()
+                .filter_map(|id| db.driver(DriverId(id)).ok().flatten())
+                .map(|driver| self.roster.driver_ref(&driver))
+                .collect();
+            known.cars = cars
+                .into_iter()
+                .filter_map(|id| db.car(CarId(id)).ok().flatten())
+                .map(|car| CarRef {
+                    id: car.id.0,
+                    name: car.name.clone(),
+                    scale: car.scale,
+                    photo: self.roster.car_photo(car.id),
+                })
+                .collect();
+            known.teams = teams
+                .into_iter()
+                .filter_map(|id| db.team(TeamId(id)).ok().flatten())
+                .map(|team| self.roster.team_ref(&team))
+                .collect();
+        }
+        let run = if run.iter().any(|saved| saved.id == chosen.id) {
+            run
+        } else {
+            vec![chosen.clone()]
+        };
+        Ok(Replay::new(&chosen, &run, known))
+    }
+
+    /// Plays saved result `id` on every display from its beginning, while
+    /// no run is under way.
+    fn start_replay(&self, id: i64) -> Result<(), ErrorCode> {
+        if !self.replay_may_run() {
+            return Err(ErrorCode::NotAllowed);
+        }
+        let replay = self.replay_of(id)?;
+        let player = ReplayPlayer::new(Arc::new(replay), Instant::now());
+        *self.replay.lock_or_recover() = Some(player);
+        self.send_replay(Vec::new());
+        Ok(())
+    }
+
+    /// Whether a replay may play on every display: no run under way and no
+    /// start lights counting down.
+    fn replay_may_run(&self) -> bool {
+        let session = self.session();
+        !session.counting_down()
+            && matches!(
+                session.snapshot().state,
+                RaceStatus::Setup | RaceStatus::Over
+            )
+    }
+
+    /// Steers the replay on every display; `not_allowed` without one.
+    fn control_replay(&self, change: ReplayChange) -> Result<(), ErrorCode> {
+        {
+            let mut replay = self.replay.lock_or_recover();
+            let player = replay.as_mut().ok_or(ErrorCode::NotAllowed)?;
+            player.change(change, Instant::now())?;
+        }
+        self.send_replay(Vec::new());
+        Ok(())
+    }
+
+    /// Ends the replay on every display, if one plays.
+    fn end_replay(&self) {
+        let ended = self.replay.lock_or_recover().take().is_some();
+        if ended {
+            let _ = self.updates.send(self.replay_json());
+        }
+    }
+
+    /// Moves the replay on every display on, sends it with what it
+    /// announces, and ends it once it has played to its end. Called ten
+    /// times a second.
+    pub fn tick_replay(&self) {
+        let (events, over) = {
+            let mut replay = self.replay.lock_or_recover();
+            let Some(player) = replay.as_mut() else {
+                return;
+            };
+            if player.paused() {
+                return;
+            }
+            let events = player.advance(Instant::now());
+            (events, player.at_end())
+        };
+        self.send_replay(events);
+        if over {
+            self.end_replay();
+        }
+    }
+
+    /// Sends the replay on every display and then `events`.
+    fn send_replay(&self, events: Vec<crate::protocol::AnnouncementDto>) {
+        let _ = self.updates.send(self.replay_json());
+        if !events.is_empty() {
+            let _ = self
+                .updates
+                .send(to_json(&ServerMessage::Announcements { events }));
+        }
+    }
+
+    /// The replay on every display as JSON, `null` without one.
+    pub fn replay_json(&self) -> String {
+        let replay = self
+            .replay
+            .lock_or_recover()
+            .as_ref()
+            .map(|player| Box::new(player.dto(ReplayScope::All)));
+        to_json(&ServerMessage::Replay { replay })
+    }
+
     /// Hands a track event of the main device to the race.
     #[cfg(test)]
     pub(crate) fn main_event(&self, event: TrackEvent) {
@@ -1565,6 +1742,22 @@ impl App {
             self.change(|session| session.given_by(sender.giver.clone(), action, change))
         };
         let (action, command) = match message {
+            ClientMessage::ReplayStart { result } => return self.start_replay(result),
+            ClientMessage::ReplayControl {
+                speed,
+                paused,
+                at_ms,
+            } => {
+                return self.control_replay(ReplayChange {
+                    speed,
+                    paused,
+                    at_ms,
+                });
+            }
+            ClientMessage::ReplayStop => {
+                self.end_replay();
+                return Ok(());
+            }
             ClientMessage::ProbeAck { id, display } => {
                 self.probe_ack(id, &display);
                 return Ok(());
@@ -1945,7 +2138,10 @@ fn required_role(message: &ClientMessage) -> Option<Role> {
         | ClientMessage::GivePenalty { .. }
         | ClientMessage::RevokePenalty { .. }
         | ClientMessage::Correct { .. }
-        | ClientMessage::RevokeCorrection { .. } => race_control,
+        | ClientMessage::RevokeCorrection { .. }
+        | ClientMessage::ReplayStart { .. }
+        | ClientMessage::ReplayControl { .. }
+        | ClientMessage::ReplayStop => race_control,
     }
 }
 
@@ -2029,7 +2225,7 @@ pub fn heartbeat_json() -> String {
     to_json(&ServerMessage::Heartbeat)
 }
 
-fn to_json(message: &ServerMessage) -> String {
+pub(crate) fn to_json(message: &ServerMessage) -> String {
     // Serializing these plain data types cannot fail.
     serde_json::to_string(message).expect("server message serializes")
 }
@@ -2907,6 +3103,69 @@ pub(crate) mod tests {
 
         app.clear_latency();
         assert!(app.diagnostics().latency.is_empty());
+    }
+
+    /// The messages sent so far that are replays, as JSON.
+    fn replays(updates: &mut broadcast::Receiver<String>) -> Vec<Value> {
+        std::iter::from_fn(|| updates.try_recv().ok())
+            .map(|text| serde_json::from_str::<Value>(&text).unwrap())
+            .filter(|message| message["type"] == "replay")
+            .collect()
+    }
+
+    #[test]
+    fn race_control_replays_a_saved_run_on_every_display_until_a_run_starts() {
+        let (app, _events, _folder) = app();
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"sim_pass","lane":0}"#, STAFF)
+            .unwrap();
+        // A replay waits until no run is under way.
+        let id = {
+            app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
+            app.roster().db().results().unwrap()[0].id.0
+        };
+        let start = json!({"type": "replay_start", "result": id}).to_string();
+        assert_eq!(app.handle(&start, None), Err(ErrorCode::Unauthorized));
+        assert_eq!(
+            app.handle(r#"{"type":"replay_start","result":999}"#, STAFF),
+            Err(ErrorCode::UnknownResult)
+        );
+        assert_eq!(
+            app.handle(r#"{"type":"replay_control","speed":2}"#, STAFF),
+            Err(ErrorCode::NotAllowed)
+        );
+        let mut updates = app.subscribe();
+        app.handle(&start, STAFF).unwrap();
+        let sent = replays(&mut updates);
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0]["replay"]["result"], id);
+        assert_eq!(sent[0]["replay"]["scope"], "all");
+        assert_eq!(sent[0]["replay"]["snapshot"]["kind"], "race");
+        // A display connecting now gets it too.
+        assert_eq!(app.feed().pending.len(), 3);
+        app.handle(r#"{"type":"replay_control","speed":3}"#, STAFF)
+            .expect_err("1, 2, 4 or 8");
+        app.handle(
+            r#"{"type":"replay_control","speed":8,"paused":true}"#,
+            STAFF,
+        )
+        .unwrap();
+        let sent = replays(&mut updates);
+        assert_eq!(sent[0]["replay"]["speed"], 8);
+        assert_eq!(sent[0]["replay"]["paused"], true);
+        // Back to setup keeps it; the start ends it at once.
+        app.handle(r#"{"type":"back_to_setup"}"#, STAFF).unwrap();
+        assert!(app.replay.lock_or_recover().is_some());
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        let sent = replays(&mut updates);
+        assert_eq!(sent.last().unwrap()["replay"], Value::Null);
+        assert!(app.replay.lock_or_recover().is_none());
+        // Not while a run is under way.
+        assert_eq!(app.handle(&start, STAFF), Err(ErrorCode::NotAllowed));
+        app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
+        app.handle(&start, STAFF).unwrap();
+        app.handle(r#"{"type":"replay_stop"}"#, STAFF).unwrap();
+        assert_eq!(replays(&mut updates).last().unwrap()["replay"], Value::Null);
     }
 
     #[test]
@@ -4121,6 +4380,10 @@ pub(crate) mod tests {
         let snapshot = next(&mut feed).await;
         assert_eq!(snapshot["type"], "snapshot");
         assert_eq!(snapshot["state"], "running");
+        // And whether a replay plays on every display, which ended meanwhile.
+        let replay = next(&mut feed).await;
+        assert_eq!(replay["type"], "replay");
+        assert_eq!(replay["replay"], Value::Null);
         // Then what is sent from now on, not the messages still queued.
         assert!(feed.updates.try_recv().is_err());
         app.tick();
@@ -4448,6 +4711,9 @@ pub(crate) mod tests {
             json!({"type": "revoke_penalty", "id": 0}),
             json!({"type": "correct", "lane": 0, "correction": {"kind": "adjust_laps", "laps": 1}}),
             json!({"type": "revoke_correction", "id": 0}),
+            json!({"type": "replay_start", "result": 1}),
+            json!({"type": "replay_control", "speed": 2, "paused": false, "at_ms": 0}),
+            json!({"type": "replay_stop"}),
         ]
     }
 

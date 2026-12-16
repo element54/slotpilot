@@ -1930,6 +1930,34 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/results/{id}/replay': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Look into the replay of a saved result
+     * @description What the race views show at a moment of the replay of a saved result:
+     *     the run as it was driven, worked out from the result (its laps at their
+     *     passes, pauses, penalties), the result as saved once the run is over,
+     *     with the winner screen; the overall result of a race in heats plays its
+     *     heats one after another. Race control plays a replay on every display
+     *     with the command `replay_start`; a display plays one for itself over
+     *     the WebSocket opened with `?replay=<id>`.
+     *
+     *     Role: none.
+     */
+    get: operations['getResultReplay'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/results/{id}/timing.csv': {
     parameters: {
       query?: never;
@@ -4372,6 +4400,25 @@ export interface components {
           id: number;
           /** @enum {string} */
           type: 'revoke_correction';
+        }
+      | {
+          /** Format: int64 */
+          result: number;
+          /** @enum {string} */
+          type: 'replay_start';
+        }
+      | {
+          /** Format: int64 */
+          at_ms?: number | null;
+          paused?: boolean | null;
+          /** Format: int32 */
+          speed?: number | null;
+          /** @enum {string} */
+          type: 'replay_control';
+        }
+      | {
+          /** @enum {string} */
+          type: 'replay_stop';
         };
     /**
      * @description What was done.
@@ -7617,6 +7664,59 @@ export interface components {
      * @enum {string}
      */
     Refuel: 'start_finish' | 'sensor' | 'zone' | 'none';
+    /**
+     * @description A saved run played back on the race views, and what they show of it
+     *     now.
+     */
+    Replay: {
+      /**
+       * Format: int64
+       * @description Where the replay stands, in ms from its beginning.
+       */
+      at_ms: number;
+      /**
+       * Format: int64
+       * @description How long it lasts with its end screens, in ms.
+       */
+      length_ms: number;
+      /** @description Where each run begins, in ms: one, or each heat of a race in heats. */
+      parts: number[];
+      paused: boolean;
+      /**
+       * Format: int64
+       * @description The saved result played back.
+       */
+      result: number;
+      scope: components['schemas']['ReplayScope'];
+      /**
+       * @description What the race views show at `at_ms`, as during a run. Fuel, tires,
+       *     weather and start lights are not saved, so they are left out.
+       */
+      snapshot: components['schemas']['Snapshot'];
+      /**
+       * Format: int32
+       * @description How many times faster than the run: 1, 2, 4 or 8. Displays speak
+       *     and play tones only at 1.
+       */
+      speed: number;
+    };
+    /** @description A moment of a saved run's replay. */
+    ReplayFrame: {
+      /**
+       * Format: int64
+       * @description How long the replay lasts with its end screens, in ms.
+       */
+      length_ms: number;
+      /** @description Where each run begins, in ms: one, or each heat of a race in heats. */
+      parts: number[];
+      /** @description What the race views show then, as the WebSocket's `replay` has it. */
+      snapshot: components['schemas']['Snapshot'];
+    };
+    /**
+     * @description Who a replay plays for.
+     * @enum {string}
+     */
+    ReplayScope: 'all' | 'own';
     ResultCar: {
       /** Format: int64 */
       id: number;
@@ -8096,6 +8196,11 @@ export interface components {
           events: components['schemas']['Announcement'][];
           /** @enum {string} */
           type: 'announcements';
+        }
+      | {
+          replay: components['schemas']['Replay'] | null;
+          /** @enum {string} */
+          type: 'replay';
         }
       | {
           /** Format: int64 */
@@ -9421,7 +9526,8 @@ export interface components {
       | 'chaos_switch_on'
       | 'invalid'
       | 'update_running'
-      | 'too_late';
+      | 'too_late'
+      | 'unknown_result';
   };
   responses: never;
   parameters: never;
@@ -10663,7 +10769,7 @@ export interface operations {
           };
         };
       };
-      /** @description No such lane or standings row (`unknown_lane`), profile (`unknown_profile`), driver (`unknown_driver`), car (`unknown_car`) or team (`unknown_team`) */
+      /** @description No such lane or standings row (`unknown_lane`), profile (`unknown_profile`), driver (`unknown_driver`), car (`unknown_car`), team (`unknown_team`) or saved result to replay (`unknown_result`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -10676,7 +10782,8 @@ export interface operations {
               | 'unknown_profile'
               | 'unknown_driver'
               | 'unknown_car'
-              | 'unknown_team';
+              | 'unknown_team'
+              | 'unknown_result';
           };
         };
       };
@@ -15713,6 +15820,59 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'penalty_revoked' | 'penalty_not_allowed' | 'run_under_way';
+          };
+        };
+      };
+    };
+  };
+  getResultReplay: {
+    parameters: {
+      query?: {
+        /**
+         * @description Where in the replay, in ms from its beginning; 0 if left out,
+         *     its end if beyond.
+         */
+        at_ms?: number;
+      };
+      header?: never;
+      path: {
+        /** @description The result's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The replay at that moment */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReplayFrame'];
+        };
+      };
+      /** @description `at_ms` is not a whole number (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+      /** @description No such result (`unknown_result`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_result';
           };
         };
       };

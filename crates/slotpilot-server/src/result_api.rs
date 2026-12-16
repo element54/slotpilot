@@ -31,6 +31,8 @@ use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::auth::Auth;
 use crate::command_log::{self, ResultChange};
 use crate::openapi::{NeedsLogin, ResultFormat};
+use crate::protocol::{self, Snapshot};
+use crate::replay::Replay;
 
 #[derive(Clone)]
 pub struct ResultState {
@@ -39,6 +41,8 @@ pub struct ResultState {
     /// The id of the run the session holds, if any: its results change
     /// through race control, not here.
     pub run_under_way: Arc<dyn Fn() -> Option<String> + Send + Sync>,
+    /// The replay of a saved result, as the race views play it.
+    pub replays: Arc<dyn Fn(i64) -> Result<Replay, protocol::ErrorCode> + Send + Sync>,
 }
 
 pub fn router(state: ResultState) -> OpenApiRouter {
@@ -57,6 +61,7 @@ pub(crate) fn routes() -> OpenApiRouter<ResultState> {
         .routes(routes!(export_csv))
         .routes(routes!(events_csv))
         .routes(routes!(timing_csv))
+        .routes(routes!(replay))
         .routes(routes!(give_penalty))
         .routes(routes!(revoke_penalty))
         .routes(routes!(correct))
@@ -309,6 +314,70 @@ async fn result(
         Ok(Json(detail(db, find(db, id)?)?))
     })
     .await
+}
+
+/// Where to look into a replay.
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+struct ReplayAt {
+    /// Where in the replay, in ms from its beginning; 0 if left out,
+    /// its end if beyond.
+    at_ms: Option<u64>,
+}
+
+/// A moment of a saved run's replay.
+#[derive(Debug, Serialize, ToSchema)]
+struct ReplayFrame {
+    /// How long the replay lasts with its end screens, in ms.
+    length_ms: u64,
+    /// Where each run begins, in ms: one, or each heat of a race in heats.
+    parts: Vec<u64>,
+    /// What the race views show then, as the WebSocket's `replay` has it.
+    snapshot: Snapshot,
+}
+
+/// Look into the replay of a saved result
+///
+/// What the race views show at a moment of the replay of a saved result:
+/// the run as it was driven, worked out from the result (its laps at their
+/// passes, pauses, penalties), the result as saved once the run is over,
+/// with the winner screen; the overall result of a race in heats plays its
+/// heats one after another. Race control plays a replay on every display
+/// with the command `replay_start`; a display plays one for itself over
+/// the WebSocket opened with `?replay=<id>`.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/results/{id}/replay",
+    tag = "results",
+    operation_id = "getResultReplay",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The result's id"), ReplayAt),
+    responses(
+        (status = OK, description = "The replay at that moment", body = ReplayFrame),
+        (status = BAD_REQUEST, description = "`at_ms` is not a whole number (`bad_request`)"),
+        (status = NOT_FOUND, description = "No such result (`unknown_result`)"),
+    )
+)]
+async fn replay(
+    State(state): State<ResultState>,
+    Path(id): Path<i64>,
+    axum::extract::Query(at): axum::extract::Query<ReplayAt>,
+) -> ApiResult<Json<ReplayFrame>> {
+    let replays = state.replays.clone();
+    let built = tokio::task::spawn_blocking(move || replays(id))
+        .await
+        .map_err(internal)?;
+    let replay = built.map_err(|code| match code {
+        protocol::ErrorCode::UnknownResult => ApiError::Code(ErrorCode::UnknownResult),
+        _ => ApiError::Code(ErrorCode::Internal),
+    })?;
+    Ok(Json(ReplayFrame {
+        length_ms: replay.length_ms(),
+        parts: replay.part_starts(),
+        snapshot: replay.snapshot(at.at_ms.unwrap_or(0)),
+    }))
 }
 
 /// A file to download, named after the result: `slotpilot-result-<id>`
@@ -1040,6 +1109,18 @@ mod tests {
                 auth,
                 db: db.clone(),
                 run_under_way: Arc::new(|| Some("live".to_owned())),
+                replays: {
+                    let db = db.clone();
+                    Arc::new(move |id| {
+                        let db = db.lock_or_recover();
+                        let saved = db
+                            .result(ResultId(id))
+                            .unwrap()
+                            .ok_or(protocol::ErrorCode::UnknownResult)?;
+                        let run = db.run_results(&saved.run).unwrap();
+                        Ok(Replay::new(&saved, &run, Default::default()))
+                    })
+                },
             })
             .split_for_parts()
             .0,
@@ -1196,6 +1277,14 @@ mod tests {
             json!({"$ref": "#/components/schemas/SavedResult"}),
             &detail,
         );
+        let path = format!("/api/results/{id}/replay?at_ms=1500");
+        let reply = f.call(Method::GET, &path, false).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let frame = reply.json();
+        crate::openapi::assert_matches(json!({"$ref": "#/components/schemas/ReplayFrame"}), &frame);
+        assert_eq!(frame["snapshot"]["elapsed_ms"], 1500);
+        let reply = f.call(Method::GET, "/api/results/999/replay", false).await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
         let records = f.call(Method::GET, "/api/records", false).await.json();
         assert!(!records.as_array().unwrap().is_empty());
         crate::openapi::assert_matches(

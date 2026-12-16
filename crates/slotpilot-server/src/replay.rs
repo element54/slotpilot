@@ -1,0 +1,1997 @@
+//! Replays of saved runs on the race views: what the views would have
+//! shown at any moment of a run, worked out from its saved result alone.
+//!
+//! A saved result keeps every pass at start/finish with what became of it
+//! and the race clock (its `events`), the laps as timed and as corrected,
+//! the penalties and the pit stops, but not the profiles it was driven
+//! with. So a replay does not race the run again; it reads the result:
+//! the laps counted at their passes, pauses where the run was paused
+//! (for as long as they lasted, also where the race clock stood still),
+//! the race events as announcements, and once the run is over the figures
+//! of the result exactly as saved, with the winner screen (or a heat's
+//! finish screen). Results without events (older ones) still replay their
+//! laps from the times saved; there is then nothing to announce. Fuel,
+//! tires, the weather and the start lights are not saved, so they are not
+//! shown.
+//!
+//! Every run of a result is a part of the replay: a run alone is one part,
+//! the overall result of a race in heats has its heats one after another,
+//! each followed by its finish screen, and the overall winner screen at the
+//! end. The time of the replay runs as the run did, from the start of its
+//! first part. [`ReplayPlayer`] plays a replay at a speed, paused or not,
+//! and jumps.
+
+use std::collections::BTreeSet;
+use std::time::Instant;
+
+use slotpilot_store::{
+    LaneRotationFile, MeetingFormatFile, PassStatus, RaceResult, ResultEntry, ResultEvent,
+    ResultEventKind, ResultKind, ResultLength, ResultPenaltyKind, ResultPenaltyStatus,
+    ResultRanking, ResultRound, SavedResult, TireKind,
+};
+
+use crate::podium::{self, Known as PodiumKnown};
+use crate::protocol::{
+    AnnouncementDto, CarRef, DriverRef, EntrantDto, ErrorCode, GapDto, HeatDto, LaneDto,
+    MeetingDto, MeetingStandingDto, Mode, PenaltyDto, PodiumDto, PodiumRanking, PracticeDto,
+    ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RefuelDto, ReplayDto,
+    ReplayScope, RoundDto, RoundStandingsDto, SeatDto, SessionKind, Snapshot, StandingDto,
+    StartOrder, TeamRef, TrackDto,
+};
+
+/// The speeds a replay plays at.
+pub const SPEEDS: [u32; 4] = [1, 2, 4, 8];
+
+/// How long the views wait between the runs of a qualifying one at a time.
+const BETWEEN_RUNS_MS: u64 = 5_000;
+/// How long a heat's finish screen shows before the next heat.
+const HEAT_SCREEN_MS: u64 = 10_000;
+/// How long the winner screen (or the end of practice) shows at the end.
+const END_SCREEN_MS: u64 = 20_000;
+
+/// Lane colours for a track profile that is gone.
+const LANE_COLORS: [&str; 8] = [
+    "#3b82f6", "#ef4444", "#22c55e", "#eab308", "#a855f7", "#f97316", "#06b6d4", "#ec4899",
+];
+
+/// A lane of the track profile the run was driven on, if it is still there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KnownLane {
+    pub name: Option<String>,
+    pub color: String,
+    pub length_cm: Option<u32>,
+}
+
+/// What a replay shows beside the result: the track's lanes and logo as
+/// the track profile has them now, and the drivers, cars and teams with
+/// their photos and melodies. Anything missing is shown from the result.
+#[derive(Debug, Clone, Default)]
+pub struct Known {
+    pub lanes: Vec<KnownLane>,
+    pub logo: Option<String>,
+    pub drivers: Vec<DriverRef>,
+    pub cars: Vec<CarRef>,
+    pub teams: Vec<TeamRef>,
+}
+
+impl Known {
+    fn driver(&self, id: i64, name: &str, short_name: &str) -> DriverRef {
+        self.drivers
+            .iter()
+            .find(|driver| driver.id == id)
+            .cloned()
+            .unwrap_or_else(|| DriverRef::named(id, name, short_name))
+    }
+
+    fn car(&self, entry: &ResultEntry) -> Option<CarRef> {
+        let car = entry.car.as_ref()?;
+        Some(
+            self.cars
+                .iter()
+                .find(|known| known.id == car.id)
+                .cloned()
+                .unwrap_or_else(|| CarRef {
+                    id: car.id,
+                    name: car.name.clone(),
+                    scale: entry.scale,
+                    photo: None,
+                }),
+        )
+    }
+
+    fn team(&self, entry: &ResultEntry) -> Option<TeamRef> {
+        let team = entry.team.as_ref()?;
+        Some(
+            team.id
+                .and_then(|id| self.teams.iter().find(|known| known.id == Some(id)))
+                .cloned()
+                .unwrap_or_else(|| TeamRef {
+                    id: team.id,
+                    name: team.name.clone(),
+                    short_name: team.short_name.clone(),
+                    spoken_name: None,
+                    melody: None,
+                }),
+        )
+    }
+
+    fn podium(&self, ranking: PodiumRanking, result: &RaceResult) -> PodiumDto {
+        podium::podium(
+            ranking,
+            result,
+            PodiumKnown {
+                drivers: &self.drivers,
+                cars: &self.cars,
+                teams: &self.teams,
+            },
+            None,
+        )
+    }
+}
+
+/// The ids of every driver, car and team in `results`, to look them up
+/// for [`Known`].
+pub fn people_of<'a>(
+    results: impl IntoIterator<Item = &'a RaceResult>,
+) -> (BTreeSet<i64>, BTreeSet<i64>, BTreeSet<i64>) {
+    let mut drivers = BTreeSet::new();
+    let mut cars = BTreeSet::new();
+    let mut teams = BTreeSet::new();
+    for result in results {
+        for entry in &result.entries {
+            drivers.extend(entry.driver.iter().map(|driver| driver.id));
+            drivers.extend(entry.drivers.iter().map(|driver| driver.id));
+            cars.extend(entry.car.iter().map(|car| car.id));
+            teams.extend(entry.team.as_ref().and_then(|team| team.id));
+        }
+    }
+    (drivers, cars, teams)
+}
+
+/// A saved run as the race views replay it.
+#[derive(Debug, Clone)]
+pub struct Replay {
+    result: i64,
+    parts: Vec<Part>,
+    /// The overall result of a race in heats: when its winner screen
+    /// begins, and the screen.
+    finale: Option<(u64, PodiumDto)>,
+    /// The race in heats the parts are heats of.
+    meeting: Option<MeetingContext>,
+    known: Known,
+    length_ms: u64,
+    /// Every announcement, by the time of the replay.
+    cues: Vec<(u64, AnnouncementDto)>,
+}
+
+impl Replay {
+    /// The replay of `chosen`, one of `run`, the results of its run (the
+    /// heats and overall result of a race in heats; `chosen` alone else).
+    pub fn new(chosen: &SavedResult, run: &[SavedResult], known: Known) -> Self {
+        let mut heats: Vec<&RaceResult> = run
+            .iter()
+            .map(|saved| &saved.result)
+            .filter(|result| result.kind == ResultKind::Heat)
+            .collect();
+        heats.sort_by_key(|result| result.heat.map_or(0, |heat| heat.number));
+        let overall = run
+            .iter()
+            .map(|saved| &saved.result)
+            .find(|result| result.kind == ResultKind::Meeting);
+        let meeting = match chosen.result.kind {
+            ResultKind::Heat | ResultKind::Meeting if !heats.is_empty() => {
+                Some(MeetingContext::new(&heats, overall, &known))
+            }
+            _ => None,
+        };
+        let played: Vec<(Option<usize>, &RaceResult)> = match chosen.result.kind {
+            ResultKind::Meeting => heats
+                .iter()
+                .copied()
+                .enumerate()
+                .map(|(index, heat)| (Some(index), heat))
+                .collect(),
+            ResultKind::Heat => {
+                let index = heats
+                    .iter()
+                    .position(|heat| heat.heat == chosen.result.heat)
+                    .unwrap_or(0);
+                vec![(Some(index), &chosen.result)]
+            }
+            _ => vec![(None, &chosen.result)],
+        };
+        let finale_wanted = chosen.result.kind == ResultKind::Meeting;
+        let mut parts = Vec::new();
+        let mut start = 0;
+        let count = played.len();
+        for (number, (heat, result)) in played.into_iter().enumerate() {
+            let last = number + 1 == count;
+            let screen = if heat.is_some() && !(last && finale_wanted) {
+                HEAT_SCREEN_MS
+            } else if finale_wanted {
+                0
+            } else {
+                END_SCREEN_MS
+            };
+            let part = Part::new(result, start, heat, screen, &known);
+            start = part.start + part.run_ms + part.screen_ms;
+            parts.push(part);
+        }
+        let finale = finale_wanted.then(|| {
+            let podium = overall.map_or_else(
+                || PodiumDto {
+                    ranking: PodiumRanking::Race,
+                    entries: Vec::new(),
+                    track_record: None,
+                    series: None,
+                },
+                |overall| known.podium(PodiumRanking::Race, overall),
+            );
+            (start, podium)
+        });
+        let length_ms = start + if finale.is_some() { END_SCREEN_MS } else { 0 };
+        let mut cues: Vec<(u64, AnnouncementDto)> = Vec::new();
+        for (index, part) in parts.iter().enumerate() {
+            let last = index + 1 == parts.len();
+            for (at, cue) in &part.cues {
+                cues.push((part.start + at, cue.clone()));
+            }
+            let end = part.start + part.run_ms;
+            match (part.heat, &meeting) {
+                (Some(_), Some(_)) if last && finale_wanted => {
+                    let winner = overall
+                        .and_then(|overall| overall.entries.first())
+                        .filter(|entry| !entry.disqualified)
+                        .and_then(|entry| entry.driver.as_ref())
+                        .map(|driver| known.driver(driver.id, &driver.name, &driver.short_name));
+                    cues.push((end, AnnouncementDto::MeetingOver { winner }));
+                }
+                (Some(_), _) => {
+                    let number = part.result.heat.map_or(index + 1, |heat| heat.number);
+                    cues.push((end, AnnouncementDto::HeatOver { heat: number }));
+                }
+                (None, _) => {
+                    if let Some(cue) = part.end_cue() {
+                        cues.push((end, cue));
+                    }
+                }
+            }
+        }
+        cues.sort_by_key(|(at, _)| *at);
+        Replay {
+            result: chosen.id.0,
+            parts,
+            finale,
+            meeting,
+            known,
+            length_ms,
+            cues,
+        }
+    }
+
+    /// How long the replay lasts, end screens included, in ms.
+    pub fn length_ms(&self) -> u64 {
+        self.length_ms
+    }
+
+    /// The id of the result replayed.
+    pub fn result(&self) -> i64 {
+        self.result
+    }
+
+    /// Where each part (run, heat) begins, in ms of the replay.
+    pub fn part_starts(&self) -> Vec<u64> {
+        self.parts.iter().map(|part| part.start).collect()
+    }
+
+    /// The announcements due after `from` up to `to` (both ms of the
+    /// replay), in order.
+    pub fn cues(&self, from: u64, to: u64) -> Vec<AnnouncementDto> {
+        self.cues
+            .iter()
+            .filter(|(at, _)| *at > from && *at <= to)
+            .map(|(_, cue)| cue.clone())
+            .collect()
+    }
+
+    /// What the race views show at `at_ms` of the replay.
+    pub fn snapshot(&self, at_ms: u64) -> Snapshot {
+        let at_ms = at_ms.min(self.length_ms);
+        if let Some((start, podium)) = &self.finale
+            && at_ms >= *start
+            && let Some(last) = self.parts.last()
+        {
+            let mut snapshot = last.snapshot(last.run_ms, self);
+            snapshot.state = RaceStatus::Over;
+            snapshot.podium = Some(podium.clone());
+            snapshot.heat_podium = None;
+            if let Some(meeting) = snapshot.meeting.as_mut() {
+                meeting.current_heat = None;
+                for heat in &mut meeting.heats {
+                    heat.driven = true;
+                }
+            }
+            return snapshot;
+        }
+        let part = self
+            .parts
+            .iter()
+            .rev()
+            .find(|part| part.start <= at_ms)
+            .or(self.parts.first())
+            .expect("a replay has a part");
+        part.snapshot(at_ms.saturating_sub(part.start), self)
+    }
+}
+
+/// The race in heats a replay's heats belong to, for the views' tables
+/// and the finish screen of a heat.
+#[derive(Debug, Clone)]
+struct MeetingContext {
+    format: MeetingFormatFile,
+    entrants: Vec<EntrantDto>,
+    /// The heats in driving order: round, seats, and the standings of the
+    /// round right after it.
+    heats: Vec<(RoundDto, Vec<SeatDto>, Vec<MeetingStandingDto>)>,
+}
+
+impl MeetingContext {
+    fn new(heats: &[&RaceResult], overall: Option<&RaceResult>, known: &Known) -> Self {
+        let mut entrants: Vec<EntrantDto> = Vec::new();
+        let sources = overall.into_iter().chain(heats.iter().copied());
+        for result in sources {
+            for entry in &result.entries {
+                let Some(driver) = &entry.driver else {
+                    continue;
+                };
+                if entrants.iter().any(|known| known.driver.id == driver.id) {
+                    continue;
+                }
+                entrants.push(EntrantDto {
+                    driver: known.driver(driver.id, &driver.name, &driver.short_name),
+                    car: known.car(entry),
+                    team: known.team(entry),
+                    drivers: entry
+                        .drivers
+                        .iter()
+                        .map(|d| known.driver(d.id, &d.name, &d.short_name))
+                        .collect(),
+                });
+            }
+        }
+        let finals = heats.iter().any(|heat| {
+            heat.heat
+                .is_some_and(|heat| heat.round == ResultRound::Final)
+        });
+        let format = if finals {
+            MeetingFormatFile::HeatsAndFinal {
+                seeding: slotpilot_store::GroupSeedingFile::Consecutive,
+                heat_rotation: None,
+                finalists: None,
+                final_rotation: None,
+            }
+        } else {
+            MeetingFormatFile::Rotation {
+                rotation: LaneRotationFile::Sequential,
+            }
+        };
+        let heats = heats
+            .iter()
+            .map(|heat| {
+                let round = match heat.heat.map(|heat| heat.round) {
+                    Some(ResultRound::Final) => RoundDto::Final,
+                    Some(ResultRound::Bracket) => RoundDto::Bracket,
+                    _ => RoundDto::Heats,
+                };
+                let seats = heat
+                    .entries
+                    .iter()
+                    .filter_map(|entry| {
+                        Some(SeatDto {
+                            lane: entry.lane? - 1,
+                            driver: entry.driver.as_ref()?.id,
+                            fuel: None,
+                            tires: None,
+                        })
+                    })
+                    .collect();
+                let standings = heat
+                    .standings_after
+                    .iter()
+                    .filter_map(|entry| {
+                        Some(MeetingStandingDto {
+                            driver: entry.driver.as_ref()?.id,
+                            laps: entry.laps,
+                            time_ms: entry.time_s.map_or(0, millis),
+                            best_lap_ms: entry.best_lap_s.map(millis),
+                            finalist: round == RoundDto::Final,
+                            heats: entry.heats.unwrap_or(0),
+                            consistency: None,
+                            place: None,
+                        })
+                    })
+                    .collect();
+                (round, seats, standings)
+            })
+            .collect();
+        MeetingContext {
+            format,
+            entrants,
+            heats,
+        }
+    }
+
+    /// The race in heats as the views see it during heat `shown`, before
+    /// it is over or after.
+    fn dto(&self, shown: usize, over: bool) -> MeetingDto {
+        let after = if over {
+            Some(shown)
+        } else {
+            shown.checked_sub(1)
+        };
+        let round = self.heats.get(shown).map_or(RoundDto::Heats, |heat| heat.0);
+        let standings = after
+            .and_then(|index| self.heats.get(index))
+            .filter(|heat| heat.0 == round || over)
+            .map(|heat| heat.2.clone())
+            .unwrap_or_default();
+        let next = shown + 1;
+        MeetingDto {
+            format: self.format,
+            order: StartOrder::Manual,
+            qualifying_result: false,
+            entrants: self.entrants.clone(),
+            heats: self
+                .heats
+                .iter()
+                .enumerate()
+                .map(|(index, (round, seats, _))| HeatDto {
+                    round: *round,
+                    seats: seats.clone(),
+                    driven: index < shown || (over && index == shown),
+                })
+                .collect(),
+            current_heat: if over {
+                (next < self.heats.len()).then_some(next)
+            } else {
+                Some(shown)
+            },
+            shown_heat: Some(shown),
+            standings: standings.clone(),
+            rounds: vec![RoundStandingsDto { round, standings }],
+            bracket: None,
+        }
+    }
+}
+
+/// One run of a replay.
+#[derive(Debug, Clone)]
+struct Part {
+    /// When it begins, in ms of the replay; times below are from there.
+    start: u64,
+    result: RaceResult,
+    kind: SessionKind,
+    /// The heat (counting from 0) of a race in heats it is.
+    heat: Option<usize>,
+    /// The lanes shown: the track's, or one per entry in a qualifying
+    /// one at a time.
+    lanes: Vec<KnownLane>,
+    rows: Vec<Row>,
+    segments: Vec<Segment>,
+    /// When the run is over.
+    run_ms: u64,
+    /// How long its end screen shows.
+    screen_ms: u64,
+    cues: Vec<(u64, AnnouncementDto)>,
+}
+
+/// A run's own race clock: the whole run, or one participant's run in a
+/// qualifying one at a time.
+#[derive(Debug, Clone, Default)]
+struct Segment {
+    start: u64,
+    end: u64,
+    /// The race clock at the end, in ms.
+    clock_end: u64,
+    /// Where the race clock stood still during a pause: race clock and
+    /// for how long, in ms.
+    holds: Vec<(u64, u64)>,
+    /// Pauses, from and to in ms of the part.
+    pauses: Vec<(u64, u64)>,
+}
+
+impl Segment {
+    /// The time in the part at race clock `clock` (ms); `after_hold`: after
+    /// the race clock stood still there, e.g. for a resume.
+    fn time_of(&self, clock: u64, after_hold: bool) -> u64 {
+        let held: u64 = self
+            .holds
+            .iter()
+            .filter(|(at, _)| *at < clock || (after_hold && *at == clock))
+            .map(|(_, hold)| hold)
+            .sum();
+        self.start + clock + held
+    }
+
+    /// The race clock at `time` of the part.
+    fn clock_at(&self, time: u64) -> u64 {
+        let mut wall = time.saturating_sub(self.start);
+        let mut clock = 0;
+        for &(at, hold) in &self.holds {
+            if wall <= at.saturating_sub(clock) {
+                break;
+            }
+            wall -= at - clock;
+            clock = at;
+            if wall <= hold {
+                return clock.min(self.clock_end);
+            }
+            wall -= hold;
+        }
+        (clock + wall).min(self.clock_end)
+    }
+}
+
+/// An entry of a run and what it did when.
+#[derive(Debug, Clone)]
+struct Row {
+    entry: usize,
+    /// The lane shown (counting from 0).
+    lane: usize,
+    segment: usize,
+    laps: Vec<RowLap>,
+    finish: Option<u64>,
+    pits: Vec<u64>,
+    penalties: Vec<(u64, ResultPenaltyKind)>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct RowLap {
+    end: u64,
+    time_ms: u64,
+}
+
+fn millis(seconds: f64) -> u64 {
+    if seconds <= 0.0 {
+        0
+    } else {
+        (seconds * 1_000.0).round() as u64
+    }
+}
+
+fn counts(status: Option<PassStatus>) -> bool {
+    matches!(
+        status,
+        Some(PassStatus::Lap | PassStatus::Finished | PassStatus::Penalty)
+    )
+}
+
+/// The events of a result split into its runs: at every start after the
+/// first. Events before the start (a countdown) are left out.
+fn split(events: &[ResultEvent]) -> Vec<Vec<&ResultEvent>> {
+    let mut segments: Vec<Vec<&ResultEvent>> = vec![Vec::new()];
+    let mut started = false;
+    for event in events {
+        if event.kind == ResultEventKind::Start {
+            if started {
+                segments.push(Vec::new());
+            }
+            started = true;
+        }
+        if event.at_s >= 0.0 {
+            segments.last_mut().expect("one segment").push(event);
+        }
+    }
+    segments
+}
+
+impl Part {
+    fn new(
+        result: &RaceResult,
+        start: u64,
+        heat: Option<usize>,
+        screen_ms: u64,
+        known: &Known,
+    ) -> Self {
+        let kind = match result.kind {
+            ResultKind::Practice => SessionKind::Practice,
+            ResultKind::Qualifying => SessionKind::Qualifying,
+            _ if result.mini => SessionKind::Mini,
+            _ => SessionKind::Race,
+        };
+        let by_events = result
+            .events
+            .iter()
+            .any(|event| event.kind == ResultEventKind::Pass && counts(event.pass));
+        let groups = if by_events {
+            split(&result.events)
+        } else {
+            vec![result.events.iter().filter(|e| e.at_s >= 0.0).collect()]
+        };
+        // A qualifying one at a time drives every run on one lane: each
+        // entry gets a lane of its own on the views.
+        let entry_lanes: Vec<Option<usize>> = result.entries.iter().map(|e| e.lane).collect();
+        let unique = entry_lanes.iter().all(Option::is_some)
+            && entry_lanes.iter().collect::<BTreeSet<_>>().len() == entry_lanes.len();
+        let lane_info = |lane: usize| {
+            known.lanes.get(lane).cloned().unwrap_or_else(|| KnownLane {
+                name: None,
+                color: LANE_COLORS[lane % LANE_COLORS.len()].to_owned(),
+                length_cm: None,
+            })
+        };
+        let lanes: Vec<KnownLane> = if unique {
+            let most = entry_lanes.iter().flatten().max().copied().unwrap_or(0);
+            (0..most.max(known.lanes.len())).map(lane_info).collect()
+        } else {
+            entry_lanes
+                .iter()
+                .map(|lane| lane_info(lane.map_or(0, |lane| lane - 1)))
+                .collect()
+        };
+        // Which entry drove which run: by lane, else (one at a time) by the
+        // first lap's time, else in order.
+        let mut segment_of: Vec<Option<usize>> = vec![None; result.entries.len()];
+        if unique {
+            for (index, entry) in result.entries.iter().enumerate() {
+                segment_of[index] = groups
+                    .iter()
+                    .position(|events| {
+                        events
+                            .iter()
+                            .any(|e| e.kind == ResultEventKind::Pass && e.lane == entry.lane)
+                    })
+                    .or(Some(0));
+            }
+        } else {
+            for (number, events) in groups.iter().enumerate() {
+                let passes: Vec<&&ResultEvent> = events
+                    .iter()
+                    .filter(|e| e.kind == ResultEventKind::Pass && e.pass.is_some())
+                    .collect();
+                let Some(lane) = passes.first().and_then(|e| e.lane) else {
+                    continue;
+                };
+                let first_lap = passes.iter().position(|e| counts(e.pass)).map(|index| {
+                    let end = passes[index].at_s;
+                    let before = index.checked_sub(1).map_or(0.0, |i| passes[i].at_s);
+                    millis(end - before)
+                });
+                let free = |index: &usize| {
+                    segment_of[*index].is_none() && result.entries[*index].lane == Some(lane)
+                };
+                let candidates: Vec<usize> = (0..result.entries.len()).filter(free).collect();
+                let matching = candidates.iter().copied().find(|&index| {
+                    let entry = &result.entries[index];
+                    let saved = entry
+                        .timed_laps
+                        .first()
+                        .map(|lap| lap.time_s)
+                        .or(entry.lap_times_s.first().copied())
+                        .map(millis);
+                    first_lap.is_some()
+                        && saved
+                            .zip(first_lap)
+                            .is_some_and(|(a, b)| a.abs_diff(b) <= 2)
+                });
+                if let Some(index) = matching.or(candidates.first().copied()) {
+                    segment_of[index] = Some(number);
+                }
+            }
+        }
+        // The race clock of each run, with its pauses.
+        let mut segments: Vec<Segment> = Vec::new();
+        let mut begin = 0;
+        for (number, events) in groups.iter().enumerate() {
+            let mut holds = Vec::new();
+            let mut paused: Vec<(u64, Option<u64>)> = Vec::new();
+            for (index, event) in events.iter().enumerate() {
+                if matches!(
+                    event.kind,
+                    ResultEventKind::Pause
+                        | ResultEventKind::Chaos
+                        | ResultEventKind::ConnectionLost
+                ) {
+                    // Chaos and a lost connection come with the pause they
+                    // made; count it once.
+                    if paused
+                        .last()
+                        .is_some_and(|(at, to)| to.is_none() && *at == millis(event.at_s))
+                    {
+                        continue;
+                    }
+                    let at = millis(event.at_s);
+                    let resume = events[index + 1..]
+                        .iter()
+                        .find(|e| e.kind == ResultEventKind::Resume)
+                        .map(|e| millis(e.at_s));
+                    if let (Some(duration), Some(resume)) = (event.duration_s, resume) {
+                        let hold = millis(duration).saturating_sub(resume.saturating_sub(at));
+                        if hold > 0 {
+                            holds.push((at, hold));
+                        }
+                    }
+                    paused.push((at, resume));
+                }
+            }
+            let laps_end = result
+                .entries
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| segment_of[*index] == Some(number) || !by_events)
+                .flat_map(|(_, entry)| {
+                    entry
+                        .timed_laps
+                        .iter()
+                        .map(|lap| millis(lap.end_s))
+                        .chain(Some(millis(entry.lap_times_s.iter().sum())))
+                })
+                .max()
+                .unwrap_or(0);
+            let clock_end = events
+                .iter()
+                .find(|e| e.kind == ResultEventKind::End)
+                .map(|e| millis(e.at_s))
+                .unwrap_or_else(|| {
+                    events
+                        .iter()
+                        .map(|e| millis(e.at_s))
+                        .max()
+                        .unwrap_or(0)
+                        .max(if by_events { 0 } else { laps_end })
+                });
+            let mut segment = Segment {
+                start: begin,
+                end: 0,
+                clock_end,
+                holds,
+                pauses: Vec::new(),
+            };
+            segment.end = segment.time_of(clock_end, true);
+            segment.pauses = paused
+                .iter()
+                .map(|&(at, to)| {
+                    let from = segment.time_of(at, false);
+                    let to = to.map_or(segment.end, |to| segment.time_of(to, true));
+                    (from, to)
+                })
+                .collect();
+            begin = segment.end + BETWEEN_RUNS_MS;
+            segments.push(segment);
+        }
+        let run_ms = segments.last().map_or(0, |segment| segment.end);
+        // Where each entry was shown and what it did when.
+        let mut rows = Vec::new();
+        for (index, entry) in result.entries.iter().enumerate() {
+            let lane = if unique {
+                entry.lane.map_or(index, |lane| lane - 1)
+            } else {
+                index
+            };
+            let segment_index = segment_of[index].unwrap_or(0);
+            let segment = &segments[segment_index];
+            let passes: Vec<&ResultEvent> = if by_events && segment_of[index].is_some() {
+                groups[segment_index]
+                    .iter()
+                    .copied()
+                    .filter(|e| e.kind == ResultEventKind::Pass && e.lane == entry.lane)
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let counted: Vec<(usize, &ResultEvent)> = passes
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| counts(e.pass) || e.pass == Some(PassStatus::Started))
+                .map(|(i, e)| (i, *e))
+                .collect();
+            let laps: Vec<RowLap> = if by_events {
+                let mut laps = Vec::new();
+                let mut before = 0.0;
+                for (_, event) in &counted {
+                    if counts(event.pass) {
+                        let number = laps.len();
+                        let time_ms = if entry.timed_laps.len() == count_laps(&counted) {
+                            millis(entry.timed_laps[number].time_s)
+                        } else if entry.lap_times_s.len() == count_laps(&counted) {
+                            millis(entry.lap_times_s[number])
+                        } else {
+                            millis(event.at_s - before)
+                        };
+                        laps.push(RowLap {
+                            end: segment.time_of(millis(event.at_s), false),
+                            time_ms,
+                        });
+                    }
+                    before = event.at_s;
+                }
+                laps
+            } else if !entry.timed_laps.is_empty() && result.kind != ResultKind::Qualifying {
+                entry
+                    .timed_laps
+                    .iter()
+                    .map(|lap| RowLap {
+                        end: segment.time_of(millis(lap.end_s), false),
+                        time_ms: millis(lap.time_s),
+                    })
+                    .collect()
+            } else {
+                let mut end = 0.0;
+                entry
+                    .lap_times_s
+                    .iter()
+                    .map(|time| {
+                        end += time;
+                        RowLap {
+                            end: segment.time_of(millis(end), false),
+                            time_ms: millis(*time),
+                        }
+                    })
+                    .collect()
+            };
+            let finish = entry.finished.then(|| {
+                passes
+                    .iter()
+                    .find(|e| e.pass == Some(PassStatus::Finished))
+                    .map(|e| segment.time_of(millis(e.at_s), false))
+                    .or(laps.last().map(|lap| lap.end))
+                    .unwrap_or(run_ms)
+            });
+            let pits = entry
+                .pit_stops
+                .iter()
+                .map(|stop| segment.time_of(millis(stop.at_s), false))
+                .collect();
+            let penalties = result
+                .penalties
+                .iter()
+                .filter(|penalty| {
+                    penalty.lane == entry.lane
+                        && penalty.driver.as_ref().map(|d| d.id)
+                            == entry.driver.as_ref().map(|d| d.id)
+                        && penalty.status != ResultPenaltyStatus::Revoked
+                })
+                .filter_map(|penalty| {
+                    let at = penalty
+                        .at_s
+                        .map_or(run_ms, |at| segment.time_of(millis(at), false));
+                    let kind = match (penalty.penalty, penalty.status) {
+                        (
+                            ResultPenaltyKind::StopAndGo { replacement_ms },
+                            ResultPenaltyStatus::Replaced,
+                        ) => ResultPenaltyKind::Time {
+                            time_ms: replacement_ms,
+                        },
+                        (ResultPenaltyKind::StopAndGo { .. }, _) => return None,
+                        (kind, _) => kind,
+                    };
+                    Some((at, kind))
+                })
+                .collect();
+            rows.push(Row {
+                entry: index,
+                lane,
+                segment: segment_index,
+                laps,
+                finish,
+                pits,
+                penalties,
+            });
+        }
+        // What was announced, on the lanes shown.
+        let mut cues = Vec::new();
+        for (number, events) in groups.iter().enumerate() {
+            let segment = &segments[number];
+            let shown_lane = |lane: Option<usize>| -> Option<usize> {
+                let lane = lane?;
+                rows.iter()
+                    .find(|row| {
+                        result.entries[row.entry].lane == Some(lane)
+                            && (unique || row.segment == number)
+                    })
+                    .map(|row| row.lane)
+            };
+            let last = number + 1 == groups.len();
+            for event in events {
+                let after_hold = event.kind == ResultEventKind::Resume;
+                let at = segment.time_of(millis(event.at_s), after_hold);
+                // A participant's run ends on the lane it was shown on.
+                let row = if event.kind == ResultEventKind::End {
+                    rows.iter()
+                        .find(|row| row.segment == number)
+                        .map(|row| row.lane)
+                } else {
+                    shown_lane(event.lane)
+                };
+                let entry = row
+                    .and_then(|lane| rows.iter().find(|r| r.lane == lane))
+                    .map(|r| &result.entries[r.entry]);
+                if let Some(cue) = cue_of(event, row, entry, result, known, last, kind) {
+                    cues.push((at, cue));
+                }
+            }
+        }
+        Part {
+            start,
+            result: result.clone(),
+            kind,
+            heat,
+            lanes,
+            rows,
+            segments,
+            run_ms,
+            screen_ms,
+            cues,
+        }
+    }
+
+    /// What the views announce at the end of the run, after its last run's
+    /// end: the winner of a race or the pole of a qualifying.
+    fn end_cue(&self) -> Option<AnnouncementDto> {
+        let winner = self
+            .result
+            .entries
+            .first()
+            .filter(|entry| !entry.disqualified)
+            .and_then(|entry| {
+                self.rows
+                    .iter()
+                    .find(|row| std::ptr::eq(&self.result.entries[row.entry], entry))
+            })
+            .map(|row| row.lane);
+        match self.kind {
+            SessionKind::Practice => None,
+            _ => Some(AnnouncementDto::RaceOver { winner }),
+        }
+    }
+
+    fn snapshot(&self, time: u64, replay: &Replay) -> Snapshot {
+        let over = time >= self.run_ms;
+        let segment_index = self
+            .segments
+            .iter()
+            .rposition(|segment| segment.start <= time)
+            .unwrap_or(0);
+        let segment = &self.segments[segment_index];
+        let between = !over && time >= segment.end;
+        let paused = segment
+            .pauses
+            .iter()
+            .any(|&(from, to)| from <= time && time < to);
+        let state = if over {
+            if self.heat.is_some() {
+                RaceStatus::BetweenRuns
+            } else {
+                RaceStatus::Over
+            }
+        } else if between {
+            RaceStatus::BetweenRuns
+        } else if paused {
+            RaceStatus::Paused
+        } else {
+            RaceStatus::Running
+        };
+        let elapsed_ms = segment.clock_at(time);
+        let standings = self.standings(time, over);
+        let mode = match self.result.length {
+            Some(ResultLength::Laps { laps }) => Mode::Laps { laps },
+            Some(ResultLength::Time { duration_s }) => Mode::Time {
+                duration_ms: millis(duration_s),
+            },
+            None => Mode::Laps { laps: 0 },
+        };
+        let known = &replay.known;
+        let lanes = self
+            .lanes
+            .iter()
+            .enumerate()
+            .map(|(index, lane)| {
+                let row = self.rows.iter().find(|row| row.lane == index);
+                let entry = row.map(|row| &self.result.entries[row.entry]);
+                let clock_s = row.map_or(0.0, |row| {
+                    self.segments[row.segment].clock_at(time) as f64 / 1_000.0
+                });
+                let driver = entry.and_then(|entry| {
+                    let id = entry.driver_at(clock_s)?;
+                    let named = entry
+                        .drivers
+                        .iter()
+                        .chain(entry.driver.as_ref())
+                        .find(|driver| driver.id == id)?;
+                    Some(known.driver(id, &named.name, &named.short_name))
+                });
+                let car = entry.and_then(|entry| known.car(entry));
+                LaneDto {
+                    name: lane.name.clone(),
+                    color: lane.color.clone(),
+                    scale: entry
+                        .and_then(|entry| entry.scale)
+                        .or(car.as_ref().and_then(|car| car.scale)),
+                    driver,
+                    car,
+                    team: entry.and_then(|entry| known.team(entry)),
+                    drivers: entry.map_or_else(Vec::new, |entry| {
+                        entry
+                            .drivers
+                            .iter()
+                            .map(|d| known.driver(d.id, &d.name, &d.short_name))
+                            .collect()
+                    }),
+                    refuel: RefuelDto::None,
+                    length_cm: lane.length_cm,
+                }
+            })
+            .collect();
+        let run_rows = if over {
+            Vec::new()
+        } else {
+            let wanted = if between {
+                segment_index + 1
+            } else {
+                segment_index
+            };
+            self.rows
+                .iter()
+                .filter(|row| row.segment == wanted)
+                .map(|row| row.lane)
+                .collect()
+        };
+        let podium =
+            (over && self.heat.is_none() && self.kind != SessionKind::Practice).then(|| {
+                let ranking = if self.kind == SessionKind::Qualifying {
+                    PodiumRanking::Qualifying
+                } else {
+                    PodiumRanking::Race
+                };
+                known.podium(ranking, &self.result)
+            });
+        let heat_podium =
+            (over && self.heat.is_some()).then(|| known.podium(PodiumRanking::Race, &self.result));
+        let meeting = self
+            .heat
+            .zip(replay.meeting.as_ref())
+            .map(|(heat, meeting)| meeting.dto(heat, over));
+        Snapshot {
+            kind: self.kind,
+            state,
+            track: TrackDto {
+                id: self.result.track.id.clone(),
+                name: self.result.track.name.clone(),
+                logo: known.logo.clone(),
+                lanes,
+                power_relays: false,
+                chaos_buttons: false,
+            },
+            race_profile: ProfileRef {
+                id: self.result.race_profile.id.clone(),
+                name: self.result.race_profile.name.clone(),
+            },
+            mode,
+            fuel: false,
+            fuel_reminders: Vec::new(),
+            tires: None,
+            weather: None,
+            knockout: None,
+            elapsed_ms,
+            standings,
+            practice: PracticeDto {
+                ranking: RankingDto::BestLap,
+                time_limit_ms: match self.result.length {
+                    Some(ResultLength::Time { duration_s }) => Some(millis(duration_s)),
+                    _ => None,
+                },
+            },
+            qualifying: QualifyingDto {
+                length: mode,
+                lane: None,
+                run: if self.kind == SessionKind::Qualifying {
+                    run_rows
+                } else {
+                    Vec::new()
+                },
+            },
+            meeting,
+            start_lights: None,
+            track_power: matches!(state, RaceStatus::Running | RaceStatus::BetweenRuns),
+            power_cut: Vec::new(),
+            chaos_switches: Vec::new(),
+            sensor_bounce: Vec::new(),
+            penalties: Vec::new(),
+            corrections: Vec::new(),
+            podium,
+            heat_podium,
+            series_choice: None,
+            evening: None,
+        }
+    }
+
+    /// The standings at `time`; once the run is over, the result's.
+    fn standings(&self, time: u64, over: bool) -> Vec<StandingDto> {
+        struct Now {
+            lane: usize,
+            position: usize,
+            laps: usize,
+            crossed: Option<u64>,
+            penalty_ms: u64,
+            disqualified: bool,
+            best: Option<u64>,
+            dto: StandingDto,
+        }
+        let mut now: Vec<Now> = self
+            .rows
+            .iter()
+            .map(|row| {
+                let entry = &self.result.entries[row.entry];
+                let driven: Vec<RowLap> = row
+                    .laps
+                    .iter()
+                    .copied()
+                    .filter(|lap| lap.end <= time)
+                    .collect();
+                let times: Vec<u64> = if over {
+                    entry.lap_times_s.iter().map(|time| millis(*time)).collect()
+                } else {
+                    driven.iter().map(|lap| lap.time_ms).collect()
+                };
+                let given: Vec<ResultPenaltyKind> = row
+                    .penalties
+                    .iter()
+                    .filter(|(at, _)| *at <= time)
+                    .map(|(_, kind)| *kind)
+                    .collect();
+                let mut penalty_ms = 0;
+                let mut deducted = 0;
+                let mut disqualified = false;
+                for kind in &given {
+                    match *kind {
+                        ResultPenaltyKind::Time { time_ms } => penalty_ms += time_ms,
+                        ResultPenaltyKind::Laps { laps } => deducted += laps,
+                        ResultPenaltyKind::StopAndGo { .. } => {}
+                        ResultPenaltyKind::Disqualified {} => disqualified = true,
+                    }
+                }
+                let (laps, deducted, penalty_ms, disqualified, best, finished) = if over {
+                    (
+                        entry.laps,
+                        entry.laps_deducted,
+                        millis(entry.penalty_s),
+                        entry.disqualified,
+                        entry.best_lap_s.map(millis),
+                        entry.finished,
+                    )
+                } else {
+                    (
+                        driven.len().saturating_sub(deducted),
+                        deducted,
+                        penalty_ms,
+                        disqualified,
+                        times.iter().min().copied(),
+                        row.finish.is_some_and(|at| at <= time),
+                    )
+                };
+                let last = times.last().copied();
+                let previous_best = times
+                    .len()
+                    .checked_sub(1)
+                    .and_then(|n| times[..n].iter().min().copied());
+                let recent = times[times.len().saturating_sub(RECENT_LAPS)..].to_vec();
+                let pit_stops = row.pits.iter().filter(|at| **at <= time).count();
+                Now {
+                    lane: row.lane,
+                    position: entry.position,
+                    laps,
+                    crossed: driven.last().map(|lap| lap.end),
+                    penalty_ms,
+                    disqualified,
+                    best,
+                    dto: StandingDto {
+                        lane: row.lane,
+                        laps,
+                        last_lap_ms: last,
+                        best_lap_ms: best,
+                        finished: finished && !disqualified,
+                        gap: None,
+                        fuel: None,
+                        tires: None,
+                        penalty_ms,
+                        recent_laps_ms: recent,
+                        previous_best_lap_ms: previous_best,
+                        laps_deducted: deducted,
+                        disqualified,
+                        stop_and_go: None,
+                        pit_stops,
+                        pit_stops_open: None,
+                        next_change: None,
+                        consistency: None,
+                        knocked_out: None,
+                        in_danger: false,
+                    },
+                }
+            })
+            .collect();
+        let by_best_lap = matches!(self.kind, SessionKind::Practice | SessionKind::Qualifying);
+        let started = now.iter().any(|row| row.crossed.is_some());
+        if over {
+            now.sort_by_key(|row| row.position);
+        } else if !started {
+            now.sort_by_key(|row| row.lane);
+        } else if by_best_lap {
+            now.sort_by_key(|row| (row.disqualified, row.best.is_none(), row.best, row.lane));
+        } else {
+            now.sort_by_key(|row| {
+                (
+                    row.disqualified,
+                    std::cmp::Reverse(row.laps),
+                    row.crossed.map(|at| at + row.penalty_ms),
+                    row.lane,
+                )
+            });
+        }
+        // Gaps to the leader, as in a race.
+        if !by_best_lap && self.result.ranking == ResultRanking::Distance {
+            let leader = now
+                .first()
+                .map(|row| (row.laps, row.crossed.map(|at| at + row.penalty_ms)));
+            if let Some((leader_laps, leader_total)) = leader {
+                for row in now.iter_mut().skip(1) {
+                    if leader_laps == 0 || row.disqualified {
+                        continue;
+                    }
+                    row.dto.gap = if row.laps < leader_laps {
+                        Some(GapDto::Laps {
+                            laps: leader_laps - row.laps,
+                        })
+                    } else {
+                        row.crossed
+                            .map(|at| at + row.penalty_ms)
+                            .zip(leader_total)
+                            .map(|(own, leader)| GapDto::Time {
+                                ms: own.saturating_sub(leader),
+                            })
+                    };
+                }
+            }
+        }
+        now.into_iter().map(|row| row.dto).collect()
+    }
+}
+
+fn count_laps(counted: &[(usize, &ResultEvent)]) -> usize {
+    counted.iter().filter(|(_, e)| counts(e.pass)).count()
+}
+
+/// The announcement of a result's event, on the lane shown (`lane`).
+fn cue_of(
+    event: &ResultEvent,
+    lane: Option<usize>,
+    entry: Option<&ResultEntry>,
+    result: &RaceResult,
+    known: &Known,
+    last: bool,
+    kind: SessionKind,
+) -> Option<AnnouncementDto> {
+    use ResultEventKind as K;
+    let time_ms = event.time_s.map(millis);
+    Some(match event.kind {
+        K::Start => AnnouncementDto::RaceStarted,
+        K::Pause => AnnouncementDto::RacePaused,
+        K::Chaos => AnnouncementDto::ChaosCalled {
+            lane: event.lane.map(|l| l - 1),
+        },
+        K::ConnectionLost => AnnouncementDto::ConnectionLost,
+        K::Resume => AnnouncementDto::RaceResumed,
+        K::TimeUp => AnnouncementDto::TimeUp,
+        K::PersonalBest => AnnouncementDto::PersonalBest {
+            lane: lane?,
+            time_ms: time_ms?,
+        },
+        K::FastestLap => AnnouncementDto::FastestLap {
+            lane: lane?,
+            time_ms: time_ms?,
+        },
+        K::TrackRecord => AnnouncementDto::TrackRecord {
+            lane: lane?,
+            time_ms: time_ms?,
+        },
+        K::TopSpeed => AnnouncementDto::TopSpeed {
+            lane: lane?,
+            speed_mm_s: (event.speed_m_s? * 1_000.0).round() as u32,
+            scale: entry.and_then(|entry| entry.scale),
+        },
+        K::LeadChange => AnnouncementDto::LeadChange { lane: lane? },
+        K::FinalLap => AnnouncementDto::FinalLap { lane: lane? },
+        K::Finished => AnnouncementDto::Finished {
+            lane: lane?,
+            position: event.position.or(entry.map(|entry| entry.position))?,
+        },
+        K::FuelEmpty => AnnouncementDto::FuelEmpty { lane: lane? },
+        K::PitStop => AnnouncementDto::PitStop {
+            lane: lane?,
+            stood_ms: event.duration_s.map(millis)?,
+        },
+        K::DriverChange => {
+            let entry = entry?;
+            let id = event.driver?;
+            let driver = entry
+                .drivers
+                .iter()
+                .chain(entry.driver.as_ref())
+                .find(|d| d.id == id)?;
+            AnnouncementDto::DriverChange {
+                lane: lane?,
+                driver: known.driver(id, &driver.name, &driver.short_name),
+            }
+        }
+        K::Penalty => {
+            let penalty = result
+                .penalties
+                .iter()
+                .find(|p| Some(p.id) == event.penalty)?;
+            AnnouncementDto::Penalty {
+                lane: lane?,
+                penalty: match penalty.penalty {
+                    ResultPenaltyKind::Time { time_ms } => PenaltyDto::Time { time_ms },
+                    ResultPenaltyKind::Laps { laps } => PenaltyDto::Laps { laps },
+                    ResultPenaltyKind::StopAndGo { .. } => PenaltyDto::StopAndGo,
+                    ResultPenaltyKind::Disqualified {} => PenaltyDto::Disqualified,
+                },
+            }
+        }
+        K::StopAndGoServed => AnnouncementDto::StopAndGoServed { lane: lane? },
+        K::KnockoutWarning => AnnouncementDto::KnockoutWarning { lane: lane? },
+        K::KnockedOut => AnnouncementDto::KnockedOut { lane: lane? },
+        K::RainStart => AnnouncementDto::RainStarted,
+        K::RainEnd => AnnouncementDto::RainStopped,
+        K::TiresWorn => AnnouncementDto::TiresWorn { lane: lane? },
+        K::TireChange => AnnouncementDto::TiresChanged {
+            lane: lane?,
+            rain: event.tires == Some(TireKind::Rain),
+        },
+        K::Pass if counts(event.pass) => AnnouncementDto::LapCompleted {
+            lane: lane?,
+            lap: event.lap,
+            time_ms: entry
+                .and_then(|entry| {
+                    let index = event.lap.checked_sub(1)?;
+                    entry
+                        .timed_laps
+                        .get(index)
+                        .map(|lap| lap.time_s)
+                        .or(entry.lap_times_s.get(index).copied())
+                })
+                .map(millis)?,
+        },
+        // The end of a participant's run in a qualifying one at a time;
+        // the end of the whole run is announced by the replay.
+        K::End if !last && kind == SessionKind::Qualifying => AnnouncementDto::QualifyingRunOver {
+            lane: lane?,
+            position: entry?.position,
+        },
+        _ => return None,
+    })
+}
+
+/// A replay as it is played: where it stands, how fast, and whether it
+/// is paused.
+#[derive(Debug, Clone)]
+pub struct ReplayPlayer {
+    replay: std::sync::Arc<Replay>,
+    at_ms: u64,
+    speed: u32,
+    paused: bool,
+    /// When `at_ms` was last moved on.
+    moved: Instant,
+}
+
+/// What a control of a replay changes; whatever is `None` stays.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ReplayChange {
+    pub speed: Option<u32>,
+    pub paused: Option<bool>,
+    pub at_ms: Option<u64>,
+}
+
+impl ReplayPlayer {
+    /// Plays `replay` from its beginning at 1×.
+    pub fn new(replay: std::sync::Arc<Replay>, now: Instant) -> Self {
+        ReplayPlayer {
+            replay,
+            at_ms: 0,
+            speed: 1,
+            paused: false,
+            moved: now,
+        }
+    }
+
+    pub fn paused(&self) -> bool {
+        self.paused
+    }
+
+    /// Whether it has played to its end.
+    pub fn at_end(&self) -> bool {
+        self.at_ms >= self.replay.length_ms()
+    }
+
+    /// Moves on to `now` and gives the announcements passed on the way.
+    /// At the end it stops there, paused.
+    pub fn advance(&mut self, now: Instant) -> Vec<AnnouncementDto> {
+        let passed = now.saturating_duration_since(self.moved);
+        self.moved = now;
+        if self.paused {
+            return Vec::new();
+        }
+        let step = u64::try_from(passed.as_millis())
+            .unwrap_or(u64::MAX)
+            .saturating_mul(u64::from(self.speed));
+        let from = self.at_ms;
+        self.at_ms = from.saturating_add(step).min(self.replay.length_ms());
+        if self.at_end() {
+            self.paused = true;
+        }
+        self.replay.cues(from, self.at_ms)
+    }
+
+    /// Changes speed, pause and position; a jump says nothing of what it
+    /// skips. `invalid` for a speed not in [`SPEEDS`].
+    pub fn change(&mut self, change: ReplayChange, now: Instant) -> Result<(), ErrorCode> {
+        if let Some(speed) = change.speed
+            && !SPEEDS.contains(&speed)
+        {
+            return Err(ErrorCode::Invalid);
+        }
+        // What played until now counts at the old speed.
+        let _ = self.advance(now);
+        if let Some(speed) = change.speed {
+            self.speed = speed;
+        }
+        if let Some(at_ms) = change.at_ms {
+            self.at_ms = at_ms.min(self.replay.length_ms());
+        }
+        if let Some(paused) = change.paused {
+            // Playing again from the end starts over.
+            if !paused && self.at_end() {
+                self.at_ms = 0;
+            }
+            self.paused = paused;
+        }
+        Ok(())
+    }
+
+    /// The replay as the race views get it.
+    pub fn dto(&self, scope: ReplayScope) -> ReplayDto {
+        ReplayDto {
+            result: self.replay.result(),
+            scope,
+            at_ms: self.at_ms,
+            length_ms: self.replay.length_ms(),
+            speed: self.speed,
+            paused: self.paused,
+            parts: self.replay.part_starts(),
+            snapshot: Box::new(self.replay.snapshot(self.at_ms)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use slotpilot_store::{
+        RESULT_FORMAT, RESULT_VERSION, ResultDriver, ResultHeat, ResultId, ResultProfile,
+        ResultTimedLap,
+    };
+
+    use super::*;
+
+    /// An entry on `lane` (from 1) that completed laps at these race clocks
+    /// (s), in `position`.
+    fn entry(position: usize, lane: usize, driver: i64, ends: &[f64]) -> ResultEntry {
+        let mut before = 0.0;
+        let timed: Vec<ResultTimedLap> = ends
+            .iter()
+            .map(|&end| {
+                let lap = ResultTimedLap {
+                    time_s: end - before,
+                    end_s: end,
+                };
+                before = end;
+                lap
+            })
+            .collect();
+        ResultEntry {
+            shared_place: None,
+            knocked_out: None,
+            tires: None,
+            position,
+            lane: Some(lane),
+            driver: Some(ResultDriver {
+                id: driver,
+                name: format!("Driver {driver}"),
+                short_name: "DRV".into(),
+            }),
+            car: None,
+            laps: ends.len(),
+            time_s: ends.last().copied(),
+            best_lap_s: timed.iter().map(|lap| lap.time_s).reduce(f64::min),
+            penalty_s: 0.0,
+            finished: true,
+            heats: None,
+            lap_times_s: timed.iter().map(|lap| lap.time_s).collect(),
+            timed_laps: timed,
+            laps_deducted: 0,
+            disqualified: false,
+            lap_timing: Vec::new(),
+            scale: None,
+            pit_stops: Vec::new(),
+            team: None,
+            drivers: Vec::new(),
+            driver_changes: Vec::new(),
+            lap_drivers: Vec::new(),
+        }
+    }
+
+    fn event(kind: ResultEventKind, at_s: f64, lane: Option<usize>) -> ResultEvent {
+        ResultEvent {
+            kind,
+            at_s,
+            lap: 0,
+            lane,
+            time_s: None,
+            duration_s: None,
+            position: None,
+            pass: None,
+            place: None,
+            penalty: None,
+            correction: None,
+            sector: None,
+            speed_m_s: None,
+            driver: None,
+            device: None,
+            by: None,
+            tires: None,
+        }
+    }
+
+    fn pass(at_s: f64, lane: usize, status: PassStatus, lap: usize) -> ResultEvent {
+        ResultEvent {
+            pass: Some(status),
+            lap,
+            ..event(ResultEventKind::Pass, at_s, Some(lane))
+        }
+    }
+
+    /// The passes of an entry's laps, the last one finishing.
+    fn passes_of(entry: &ResultEntry) -> Vec<ResultEvent> {
+        let lane = entry.lane.unwrap();
+        let count = entry.timed_laps.len();
+        entry
+            .timed_laps
+            .iter()
+            .enumerate()
+            .map(|(index, lap)| {
+                let status = if index + 1 == count {
+                    PassStatus::Finished
+                } else {
+                    PassStatus::Lap
+                };
+                pass(lap.end_s, lane, status, index + 1)
+            })
+            .collect()
+    }
+
+    fn result(
+        kind: ResultKind,
+        entries: Vec<ResultEntry>,
+        mut events: Vec<ResultEvent>,
+    ) -> RaceResult {
+        events.sort_by(|a, b| a.at_s.total_cmp(&b.at_s));
+        RaceResult {
+            bracket: None,
+            rain: Vec::new(),
+            format: RESULT_FORMAT.into(),
+            version: RESULT_VERSION,
+            kind,
+            heat: None,
+            started_at: String::new(),
+            ended_at: String::new(),
+            track: ResultProfile {
+                id: "club".into(),
+                name: "Club".into(),
+            },
+            race_profile: ResultProfile {
+                id: "gp".into(),
+                name: "GP".into(),
+            },
+            mini: false,
+            length: Some(ResultLength::Laps { laps: 3 }),
+            entries,
+            events,
+            penalties: Vec::new(),
+            corrections: Vec::new(),
+            standings_after: Vec::new(),
+            ranking: ResultRanking::Distance,
+        }
+    }
+
+    /// A race of three laps on two lanes: lane 1 wins in 12 s, lane 2
+    /// follows in 13.5 s.
+    fn race() -> RaceResult {
+        let entries = vec![
+            entry(1, 1, 7, &[4.0, 8.0, 12.0]),
+            entry(2, 2, 8, &[4.5, 9.0, 13.5]),
+        ];
+        let mut events = vec![event(ResultEventKind::Start, 0.0, None)];
+        events.extend(entries.iter().flat_map(passes_of));
+        events.push(ResultEvent {
+            time_s: Some(4.0),
+            ..event(ResultEventKind::FastestLap, 8.0, Some(1))
+        });
+        events.push(event(ResultEventKind::End, 13.5, None));
+        result(ResultKind::Race, entries, events)
+    }
+
+    fn saved(id: i64, run: &str, result: RaceResult) -> SavedResult {
+        SavedResult {
+            id: ResultId(id),
+            run: run.into(),
+            result,
+            certificate: None,
+            imported: false,
+        }
+    }
+
+    fn replay_of(result: RaceResult) -> Replay {
+        let saved = saved(1, "run", result);
+        Replay::new(&saved, std::slice::from_ref(&saved), Known::default())
+    }
+
+    fn laps(snapshot: &Snapshot) -> Vec<(usize, usize)> {
+        snapshot
+            .standings
+            .iter()
+            .map(|standing| (standing.lane, standing.laps))
+            .collect()
+    }
+
+    #[test]
+    fn a_race_is_shown_as_it_was_driven_then_as_saved() {
+        let replay = replay_of(race());
+        assert_eq!(replay.length_ms(), 13_500 + END_SCREEN_MS);
+        let start = replay.snapshot(0);
+        assert_eq!(start.state, RaceStatus::Running);
+        assert_eq!(start.kind, SessionKind::Race);
+        assert_eq!(laps(&start), [(0, 0), (1, 0)]);
+        assert_eq!(start.track.lanes.len(), 2);
+        assert_eq!(start.track.lanes[0].driver.as_ref().map(|d| d.id), Some(7));
+        let mid = replay.snapshot(8_600);
+        assert_eq!(mid.elapsed_ms, 8_600);
+        assert_eq!(laps(&mid), [(0, 2), (1, 1)]);
+        assert_eq!(mid.standings[0].last_lap_ms, Some(4_000));
+        assert_eq!(mid.standings[1].gap, Some(GapDto::Laps { laps: 1 }));
+        let level = replay.snapshot(9_000);
+        assert_eq!(level.standings[1].gap, Some(GapDto::Time { ms: 1_000 }));
+        // Lane 1 finished, lane 2 still drives.
+        let finishing = replay.snapshot(12_500);
+        assert!(finishing.standings[0].finished);
+        assert!(!finishing.standings[1].finished);
+        assert_eq!(finishing.podium, None);
+        let over = replay.snapshot(14_000);
+        assert_eq!(over.state, RaceStatus::Over);
+        assert_eq!(over.elapsed_ms, 13_500);
+        let podium = over.podium.expect("the winner screen");
+        assert_eq!(podium.ranking, PodiumRanking::Race);
+        assert_eq!(podium.entries[0].driver.as_ref().map(|d| d.id), Some(7));
+        assert_eq!(over.standings[1].recent_laps_ms, [4_500, 4_500, 4_500]);
+    }
+
+    #[test]
+    fn announcements_come_at_their_time_and_the_end_names_the_winner() {
+        let replay = replay_of(race());
+        assert_eq!(replay.cues(0, 1_000), []);
+        assert_eq!(
+            replay.cues(7_000, 8_000),
+            [
+                AnnouncementDto::LapCompleted {
+                    lane: 0,
+                    lap: 2,
+                    time_ms: 4_000
+                },
+                AnnouncementDto::FastestLap {
+                    lane: 0,
+                    time_ms: 4_000
+                },
+            ]
+        );
+        let end = replay.cues(13_000, 14_000);
+        assert_eq!(
+            end.last(),
+            Some(&AnnouncementDto::RaceOver { winner: Some(0) })
+        );
+    }
+
+    #[test]
+    fn a_pause_lasts_as_long_as_it_did_while_the_clock_stood_still() {
+        let mut race = race();
+        // Paused for 10 s at 5 s of race time; the race clock stood still.
+        race.events.push(ResultEvent {
+            duration_s: Some(10.0),
+            ..event(ResultEventKind::Pause, 5.0, None)
+        });
+        race.events.push(event(ResultEventKind::Resume, 5.0, None));
+        race.events.sort_by(|a, b| a.at_s.total_cmp(&b.at_s));
+        let replay = replay_of(race);
+        let paused = replay.snapshot(10_000);
+        assert_eq!(paused.state, RaceStatus::Paused);
+        assert_eq!(paused.elapsed_ms, 5_000);
+        assert_eq!(laps(&paused), [(0, 1), (1, 1)]);
+        // The lap at 8 s of race time comes 10 s later.
+        assert_eq!(laps(&replay.snapshot(17_900))[0], (0, 1));
+        assert_eq!(laps(&replay.snapshot(18_000))[0], (0, 2));
+        let resumed = replay.snapshot(15_500);
+        assert_eq!(resumed.state, RaceStatus::Running);
+        assert_eq!(resumed.elapsed_ms, 5_500);
+        assert_eq!(replay.length_ms(), 23_500 + END_SCREEN_MS);
+    }
+
+    #[test]
+    fn a_result_without_events_replays_its_saved_laps() {
+        let mut race = race();
+        race.events.clear();
+        let replay = replay_of(race);
+        assert_eq!(laps(&replay.snapshot(8_600)), [(0, 2), (1, 1)]);
+        assert_eq!(replay.snapshot(13_600).state, RaceStatus::Over);
+        // Nothing to say but the end.
+        assert_eq!(
+            replay.cues(0, replay.length_ms()),
+            [AnnouncementDto::RaceOver { winner: Some(0) }]
+        );
+    }
+
+    #[test]
+    fn a_qualifying_one_at_a_time_shows_each_run_on_a_lane_of_its_own() {
+        // Both drive on lane 2, one after the other; each run has its own
+        // race clock from a flying start.
+        let mut second = entry(1, 2, 8, &[3.9, 7.8]);
+        let mut first = entry(2, 2, 7, &[4.2, 8.4]);
+        for entry in [&mut first, &mut second] {
+            entry.time_s = None;
+        }
+        let mut events = vec![event(ResultEventKind::Start, 0.0, None)];
+        events.push(pass(0.0, 2, PassStatus::Started, 0));
+        events.push(pass(4.2, 2, PassStatus::Lap, 1));
+        events.push(pass(8.4, 2, PassStatus::Finished, 2));
+        events.push(event(ResultEventKind::End, 9.0, None));
+        events.push(event(ResultEventKind::Start, 0.0, None));
+        events.push(pass(0.0, 2, PassStatus::Started, 0));
+        events.push(pass(3.9, 2, PassStatus::Lap, 1));
+        events.push(pass(7.8, 2, PassStatus::Finished, 2));
+        events.push(event(ResultEventKind::End, 8.0, None));
+        let mut qualifying = result(ResultKind::Qualifying, vec![second, first], Vec::new());
+        qualifying.events = events;
+        let replay = replay_of(qualifying);
+        let during_first = replay.snapshot(5_000);
+        assert_eq!(during_first.kind, SessionKind::Qualifying);
+        assert_eq!(during_first.track.lanes.len(), 2);
+        // The second entry of the result drove first, on lane 1 of the view.
+        assert_eq!(during_first.qualifying.run, [1]);
+        assert_eq!(
+            during_first
+                .standings
+                .iter()
+                .map(|s| (s.lane, s.laps, s.best_lap_ms))
+                .collect::<Vec<_>>(),
+            [(1, 1, Some(4_200)), (0, 0, None)]
+        );
+        let between = replay.snapshot(9_000 + BETWEEN_RUNS_MS / 2);
+        assert_eq!(between.state, RaceStatus::BetweenRuns);
+        assert_eq!(between.qualifying.run, [0]);
+        let second_run = replay.snapshot(9_000 + BETWEEN_RUNS_MS + 4_000);
+        assert_eq!(second_run.elapsed_ms, 4_000);
+        assert_eq!(second_run.standings[0].lane, 0);
+        assert_eq!(second_run.standings[0].best_lap_ms, Some(3_900));
+        let over = replay.snapshot(replay.length_ms());
+        let podium = over.podium.expect("the pole screen");
+        assert_eq!(podium.ranking, PodiumRanking::Qualifying);
+        assert!(
+            replay
+                .cues(0, replay.length_ms())
+                .contains(&AnnouncementDto::QualifyingRunOver {
+                    lane: 1,
+                    position: 2
+                })
+        );
+    }
+
+    /// A race in heats: two heats of two drivers on two lanes and its
+    /// overall result.
+    fn meeting() -> Vec<SavedResult> {
+        let heat = |number: usize, ends: [&[f64]; 2], drivers: [i64; 2]| {
+            let entries = vec![
+                entry(1, 1, drivers[0], ends[0]),
+                entry(2, 2, drivers[1], ends[1]),
+            ];
+            let mut events = vec![event(ResultEventKind::Start, 0.0, None)];
+            events.extend(entries.iter().flat_map(passes_of));
+            let end = ends[1].last().copied().unwrap();
+            events.push(event(ResultEventKind::End, end, None));
+            let mut heat = result(ResultKind::Heat, entries.clone(), events);
+            heat.heat = Some(ResultHeat {
+                number,
+                round: ResultRound::Heats,
+            });
+            heat.standings_after = entries
+                .iter()
+                .map(|entry| ResultEntry {
+                    lane: None,
+                    heats: Some(number),
+                    ..entry.clone()
+                })
+                .collect();
+            heat
+        };
+        let first = heat(1, [&[4.0, 8.0], &[5.0, 10.0]], [7, 8]);
+        let second = heat(2, [&[4.5, 9.0], &[5.5, 11.0]], [8, 7]);
+        let mut overall = result(
+            ResultKind::Meeting,
+            vec![entry(1, 1, 8, &[]), entry(2, 2, 7, &[])],
+            Vec::new(),
+        );
+        for entry in &mut overall.entries {
+            entry.lane = None;
+        }
+        vec![
+            saved(1, "meeting", first),
+            saved(2, "meeting", second),
+            saved(3, "meeting", overall),
+        ]
+    }
+
+    #[test]
+    fn the_overall_result_plays_its_heats_with_the_finish_screen_between() {
+        let run = meeting();
+        let replay = Replay::new(&run[2], &run, Known::default());
+        assert_eq!(replay.part_starts(), [0, 10_000 + HEAT_SCREEN_MS]);
+        assert_eq!(
+            replay.length_ms(),
+            10_000 + HEAT_SCREEN_MS + 11_000 + END_SCREEN_MS
+        );
+        let first = replay.snapshot(6_000);
+        assert_eq!(first.state, RaceStatus::Running);
+        let meeting = first.meeting.as_ref().expect("the race in heats");
+        assert_eq!(meeting.shown_heat, Some(0));
+        assert_eq!(meeting.heats.len(), 2);
+        assert_eq!(meeting.entrants.len(), 2);
+        let screen = replay.snapshot(12_000);
+        assert_eq!(screen.state, RaceStatus::BetweenRuns);
+        assert!(screen.heat_podium.is_some());
+        assert_eq!(screen.podium, None);
+        let meeting = screen.meeting.as_ref().unwrap();
+        assert_eq!(meeting.current_heat, Some(1));
+        assert_eq!(meeting.rounds[0].standings.len(), 2);
+        let second = replay.snapshot(20_000 + 5_000);
+        assert_eq!(second.meeting.as_ref().unwrap().shown_heat, Some(1));
+        assert_eq!(laps(&second), [(0, 1), (1, 0)]);
+        let finale = replay.snapshot(replay.length_ms() - 1);
+        assert_eq!(finale.state, RaceStatus::Over);
+        assert_eq!(finale.heat_podium, None);
+        let podium = finale.podium.expect("the overall winner screen");
+        assert_eq!(podium.entries[0].driver.as_ref().map(|d| d.id), Some(8));
+        let cues = replay.cues(0, replay.length_ms());
+        assert!(cues.contains(&AnnouncementDto::HeatOver { heat: 1 }));
+        assert!(matches!(
+            cues.last(),
+            Some(AnnouncementDto::MeetingOver { winner: Some(driver) }) if driver.id == 8
+        ));
+    }
+
+    #[test]
+    fn a_heat_alone_ends_with_its_finish_screen() {
+        let run = meeting();
+        let replay = Replay::new(&run[1], &run, Known::default());
+        assert_eq!(replay.part_starts(), [0]);
+        assert_eq!(replay.length_ms(), 11_000 + HEAT_SCREEN_MS);
+        let end = replay.snapshot(replay.length_ms());
+        assert_eq!(end.state, RaceStatus::BetweenRuns);
+        assert!(end.heat_podium.is_some());
+        assert_eq!(end.meeting.unwrap().shown_heat, Some(1));
+    }
+
+    #[test]
+    fn the_player_plays_at_its_speed_pauses_and_jumps_silently() {
+        let at = Instant::now();
+        let mut player = ReplayPlayer::new(Arc::new(replay_of(race())), at);
+        assert!(player.advance(at + Duration::from_millis(1_000)).is_empty());
+        assert_eq!(player.dto(ReplayScope::All).at_ms, 1_000);
+        player
+            .change(
+                ReplayChange {
+                    speed: Some(8),
+                    ..ReplayChange::default()
+                },
+                at + Duration::from_millis(1_000),
+            )
+            .unwrap();
+        let cues = player.advance(at + Duration::from_millis(1_500));
+        assert_eq!(player.dto(ReplayScope::All).at_ms, 5_000);
+        assert!(cues.contains(&AnnouncementDto::LapCompleted {
+            lane: 0,
+            lap: 1,
+            time_ms: 4_000
+        }));
+        assert_eq!(
+            player.change(
+                ReplayChange {
+                    speed: Some(3),
+                    ..ReplayChange::default()
+                },
+                at
+            ),
+            Err(ErrorCode::Invalid)
+        );
+        // A jump says nothing of what it skips.
+        let now = at + Duration::from_millis(1_500);
+        player
+            .change(
+                ReplayChange {
+                    at_ms: Some(13_000),
+                    paused: Some(true),
+                    ..ReplayChange::default()
+                },
+                now,
+            )
+            .unwrap();
+        assert!(player.advance(now + Duration::from_secs(5)).is_empty());
+        assert_eq!(player.dto(ReplayScope::Own).at_ms, 13_000);
+        player
+            .change(
+                ReplayChange {
+                    paused: Some(false),
+                    ..ReplayChange::default()
+                },
+                now,
+            )
+            .unwrap();
+        player.advance(now + Duration::from_secs(60));
+        assert!(player.at_end());
+        assert!(player.paused());
+    }
+
+    #[test]
+    fn the_replay_message_matches_the_specification() {
+        let player = ReplayPlayer::new(Arc::new(replay_of(race())), Instant::now());
+        let run = meeting();
+        let heats = ReplayPlayer::new(
+            Arc::new(Replay::new(&run[2], &run, Known::default())),
+            Instant::now(),
+        );
+        for (player, at_ms) in [
+            (&player, 6_000),
+            (&player, 30_000),
+            (&heats, 12_000),
+            (&heats, 40_000),
+        ] {
+            let mut player = player.clone();
+            player
+                .change(
+                    ReplayChange {
+                        at_ms: Some(at_ms),
+                        ..ReplayChange::default()
+                    },
+                    Instant::now(),
+                )
+                .unwrap();
+            let message = crate::app::to_json(&crate::protocol::ServerMessage::Replay {
+                replay: Some(Box::new(player.dto(ReplayScope::All))),
+            });
+            crate::openapi::assert_matches(
+                serde_json::json!({"$ref": "#/components/schemas/ServerMessage"}),
+                &serde_json::from_str(&message).unwrap(),
+            );
+        }
+        crate::openapi::assert_matches(
+            serde_json::json!({"$ref": "#/components/schemas/ServerMessage"}),
+            &serde_json::json!({"type": "replay", "replay": null}),
+        );
+    }
+}

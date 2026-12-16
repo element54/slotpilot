@@ -3128,6 +3128,13 @@ impl Session {
         &self.track
     }
 
+    /// The track profile `id`, if there is one.
+    pub fn track_profile(&self, id: &str) -> Option<&TrackProfile> {
+        std::iter::once(&self.track)
+            .chain(&self.tracks)
+            .find(|track| track.id == id)
+    }
+
     /// The ids of the chosen track and race profile.
     pub fn chosen_profiles(&self) -> (&str, &str) {
         (&self.track.id, &self.race_profile.id)

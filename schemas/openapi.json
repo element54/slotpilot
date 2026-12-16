@@ -2666,6 +2666,78 @@
               "type"
             ],
             "type": "object"
+          },
+          {
+            "description": "Play saved result `result` on every race view from its beginning at\n1×, while no run is under way (setup, or a run over; no start lights\ncounting down). Starting a run or the start lights end it at once.\n\nRole: race control.",
+            "properties": {
+              "result": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "type": {
+                "enum": [
+                  "replay_start"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "result",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Steer the replay on every display: speed (1, 2, 4 or 8), pause, and\nwhere it stands in ms; what is left out stays. Over a WebSocket\nopened with `?replay=`, it steers that display's own replay, for\nwhich no login is needed.\n\nRole: race control.",
+            "properties": {
+              "at_ms": {
+                "format": "int64",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "paused": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "speed": {
+                "format": "int32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "type": {
+                "enum": [
+                  "replay_control"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "End the replay on every display; the views show the race again.\n\nRole: race control.",
+            "properties": {
+              "type": {
+                "enum": [
+                  "replay_stop"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -10763,6 +10835,102 @@
         ],
         "type": "string"
       },
+      "Replay": {
+        "description": "A saved run played back on the race views, and what they show of it\nnow.",
+        "properties": {
+          "at_ms": {
+            "description": "Where the replay stands, in ms from its beginning.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "length_ms": {
+            "description": "How long it lasts with its end screens, in ms.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "parts": {
+            "description": "Where each run begins, in ms: one, or each heat of a race in heats.",
+            "items": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "result": {
+            "description": "The saved result played back.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ReplayScope"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/Snapshot",
+            "description": "What the race views show at `at_ms`, as during a run. Fuel, tires,\nweather and start lights are not saved, so they are left out."
+          },
+          "speed": {
+            "description": "How many times faster than the run: 1, 2, 4 or 8. Displays speak\nand play tones only at 1.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "result",
+          "scope",
+          "at_ms",
+          "length_ms",
+          "speed",
+          "paused",
+          "parts",
+          "snapshot"
+        ],
+        "type": "object"
+      },
+      "ReplayFrame": {
+        "description": "A moment of a saved run's replay.",
+        "properties": {
+          "length_ms": {
+            "description": "How long the replay lasts with its end screens, in ms.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "parts": {
+            "description": "Where each run begins, in ms: one, or each heat of a race in heats.",
+            "items": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/Snapshot",
+            "description": "What the race views show then, as the WebSocket's `replay` has it."
+          }
+        },
+        "required": [
+          "length_ms",
+          "parts",
+          "snapshot"
+        ],
+        "type": "object"
+      },
+      "ReplayScope": {
+        "description": "Who a replay plays for.",
+        "enum": [
+          "all",
+          "own"
+        ],
+        "type": "string"
+      },
       "ResultCar": {
         "properties": {
           "id": {
@@ -11980,6 +12148,32 @@
             },
             "required": [
               "events",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A saved run played back on the race views: to every client ten\ntimes a second while race control plays one on every display (and\non connecting), `null` once it ends; on a WebSocket opened with\n`?replay=<result id>`, that display's own replay instead of the\nrace. Announcements of the replay follow it as `announcements`.",
+            "properties": {
+              "replay": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Replay"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "replay"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "replay",
               "type"
             ],
             "type": "object"
@@ -15603,7 +15797,8 @@
           "chaos_switch_on",
           "invalid",
           "update_running",
-          "too_late"
+          "too_late",
+          "unknown_result"
         ],
         "type": "string"
       }
@@ -15623,7 +15818,7 @@
     }
   },
   "info": {
-    "description": "The HTTP API of a SlotPilot service: what its own browser UI uses, open to other programs too. Endpoints that change something need a login; reading public data does not. A login is the session cookie `slotpilot_session` that `POST /api/login` sets (security scheme `cookieAuth`), or for programs an API token that an administrator made on the page API tokens (`/api-tokens`), sent as `Authorization: Bearer <token>` (`bearerAuth`); it has the role the token was made with. Operations that need a login list both. A bearer header wins over the cookie, also when its token fails (then there is no login). Requests that change something are refused from pages of other sites (`forbidden`, by their `Origin`) unless they carry a token. While an administrator has opened race control to everyone (the login settings' `open_race_control`), a request without a valid login has race control's rights (`GET /api/me` says so); what needs an administrator still answers `unauthorized` without a login.\n\nEvery error answer carries a JSON body `{\"error\": code}` (schema `Error`); each code has one HTTP status, and each answer lists the codes it may carry. Besides, any operation may answer `internal` (500), `bad_request` (400) for a path or query parameter that does not parse, and `too_large` (413) for a body over its limit; a path under `/api/` that is no endpoint answers `not_found` (404), a method an endpoint does not take `method_not_allowed` (405).\n\nEach operation says how stable it is in `x-stability`. `stable`: what other programs may build on; from version 1.0 on it changes in ways that break them only with a new major version, announced before (before 1.0, with a new minor version). `experimental`: still taking shape; it may change or go in any release.\n\nLive data comes over the WebSocket `/ws`, which OpenAPI does not describe as an operation; its messages are components here. The service sends JSON text messages of the schema `ServerMessage`, told apart by `type`: `status` (what changes rarely: speech settings, the track profile's devices and their connections, a run interrupted by a crash, the mini race, penalty rules, the profiles to choose from; on connecting, whenever it changes, and again with a fresh snapshot to a client that missed messages), `snapshot` (the race as it stands: on connecting after the status, after every change and ten times a second while a run is live or the start lights count down), `announcements` (the race events, after the snapshot that shows them), `heartbeat` (every two seconds, whatever else is sent: hearing nothing for several seconds means that the connection is dead, so connect anew) and, while administrators measure how long passes take to show, `probe` (answered with `probe_ack`). Further types may come in later versions; ignore those you do not know. Every client gets the same messages; reading needs no login. A client sends commands, the schema `Command`, as `POST /api/commands` takes them. A command that changes something needs a login sent with the upgrade request, with a role that may give it: an API token as `Authorization: Bearer` from any program, or the login cookie from a page of the service itself (browsers cannot set the header, and the cookie from a page of another site does not count). The login is checked again for every command, so a revoked token counts no more. While race control is open to everyone, a connection without a login gives race control's commands too, unless it came from a page of another site. `chaos` and `probe_ack` need none. A refused command is answered only to its sender, with `error` and a code of `WsErrorCode`. The service sends WebSocket pings, which WebSocket libraries answer by themselves while the client reads; a client that takes or answers nothing for 30 s is dropped. `/ws?display=<name>` (at most 40 characters) names the client in the service's log, as the service's own pages do; commands of a client so named are refused with `too_late`, but for `chaos`, when they were held up on the way for seconds.",
+    "description": "The HTTP API of a SlotPilot service: what its own browser UI uses, open to other programs too. Endpoints that change something need a login; reading public data does not. A login is the session cookie `slotpilot_session` that `POST /api/login` sets (security scheme `cookieAuth`), or for programs an API token that an administrator made on the page API tokens (`/api-tokens`), sent as `Authorization: Bearer <token>` (`bearerAuth`); it has the role the token was made with. Operations that need a login list both. A bearer header wins over the cookie, also when its token fails (then there is no login). Requests that change something are refused from pages of other sites (`forbidden`, by their `Origin`) unless they carry a token. While an administrator has opened race control to everyone (the login settings' `open_race_control`), a request without a valid login has race control's rights (`GET /api/me` says so); what needs an administrator still answers `unauthorized` without a login.\n\nEvery error answer carries a JSON body `{\"error\": code}` (schema `Error`); each code has one HTTP status, and each answer lists the codes it may carry. Besides, any operation may answer `internal` (500), `bad_request` (400) for a path or query parameter that does not parse, and `too_large` (413) for a body over its limit; a path under `/api/` that is no endpoint answers `not_found` (404), a method an endpoint does not take `method_not_allowed` (405).\n\nEach operation says how stable it is in `x-stability`. `stable`: what other programs may build on; from version 1.0 on it changes in ways that break them only with a new major version, announced before (before 1.0, with a new minor version). `experimental`: still taking shape; it may change or go in any release.\n\nLive data comes over the WebSocket `/ws`, which OpenAPI does not describe as an operation; its messages are components here. The service sends JSON text messages of the schema `ServerMessage`, told apart by `type`: `status` (what changes rarely: speech settings, the track profile's devices and their connections, a run interrupted by a crash, the mini race, penalty rules, the profiles to choose from; on connecting, whenever it changes, and again with a fresh snapshot to a client that missed messages), `snapshot` (the race as it stands: on connecting after the status, after every change and ten times a second while a run is live or the start lights count down), `announcements` (the race events, after the snapshot that shows them), `replay` (a saved run race control plays on every display: on connecting and ten times a second while it plays, `null` once it ends; the race views show its `snapshot` in place of the race), `heartbeat` (every two seconds, whatever else is sent: hearing nothing for several seconds means that the connection is dead, so connect anew) and, while administrators measure how long passes take to show, `probe` (answered with `probe_ack`). Further types may come in later versions; ignore those you do not know. Every client gets the same messages; reading needs no login. A display that replays a saved result for itself opens `/ws?replay=<result id>` (with `at_ms`, `speed` and `paused` to begin elsewhere): it gets the status, its own `replay` and its `announcements`, nothing of the race, and steers it with `replay_control` without a login; other commands are refused there. A client sends commands, the schema `Command`, as `POST /api/commands` takes them. A command that changes something needs a login sent with the upgrade request, with a role that may give it: an API token as `Authorization: Bearer` from any program, or the login cookie from a page of the service itself (browsers cannot set the header, and the cookie from a page of another site does not count). The login is checked again for every command, so a revoked token counts no more. While race control is open to everyone, a connection without a login gives race control's commands too, unless it came from a page of another site. `chaos` and `probe_ack` need none. A refused command is answered only to its sender, with `error` and a code of `WsErrorCode`. The service sends WebSocket pings, which WebSocket libraries answer by themselves while the client reads; a client that takes or answers nothing for 30 s is dropped. `/ws?display=<name>` (at most 40 characters) names the client in the service's log, as the service's own pages do; commands of a client so named are refused with `too_late`, but for `chaos`, when they were held up on the way for seconds.",
     "license": {
       "identifier": "GPL-3.0-or-later",
       "name": "GPL-3.0-or-later"
@@ -17896,7 +18091,8 @@
                             "unknown_profile",
                             "unknown_driver",
                             "unknown_car",
-                            "unknown_team"
+                            "unknown_team",
+                            "unknown_result"
                           ],
                           "type": "string"
                         }
@@ -17907,7 +18103,7 @@
                 }
               }
             },
-            "description": "No such lane or standings row (`unknown_lane`), profile (`unknown_profile`), driver (`unknown_driver`), car (`unknown_car`) or team (`unknown_team`)"
+            "description": "No such lane or standings row (`unknown_lane`), profile (`unknown_profile`), driver (`unknown_driver`), car (`unknown_car`), team (`unknown_team`) or saved result to replay (`unknown_result`)"
           },
           "409": {
             "content": {
@@ -27125,6 +27321,102 @@
           }
         ],
         "summary": "Take back a penalty in a saved result",
+        "tags": [
+          "results"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/results/{id}/replay": {
+      "get": {
+        "description": "What the race views show at a moment of the replay of a saved result:\nthe run as it was driven, worked out from the result (its laps at their\npasses, pauses, penalties), the result as saved once the run is over,\nwith the winner screen; the overall result of a race in heats plays its\nheats one after another. Race control plays a replay on every display\nwith the command `replay_start`; a display plays one for itself over\nthe WebSocket opened with `?replay=<id>`.\n\nRole: none.",
+        "operationId": "getResultReplay",
+        "parameters": [
+          {
+            "description": "The result's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Where in the replay, in ms from its beginning; 0 if left out,\nits end if beyond.",
+            "in": "query",
+            "name": "at_ms",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayFrame"
+                }
+              }
+            },
+            "description": "The replay at that moment"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "`at_ms` is not a whole number (`bad_request`)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_result"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such result (`unknown_result`)"
+          }
+        },
+        "summary": "Look into the replay of a saved result",
         "tags": [
           "results"
         ],

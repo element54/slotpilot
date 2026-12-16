@@ -23,9 +23,10 @@ use serde::Deserialize;
 use tokio::time::{Instant, MissedTickBehavior};
 
 use crate::api::{websocket_credential, websocket_open_counts};
-use crate::app::{App, Sender, error_json, heartbeat_json};
+use crate::app::{App, Sender, error_json, heartbeat_json, to_json};
 use crate::auth::Auth;
-use crate::protocol::{ClientMessage, ErrorCode};
+use crate::protocol::{ClientMessage, ErrorCode, ReplayScope, ServerMessage};
+use crate::replay::{ReplayChange, ReplayPlayer};
 
 /// The times of a connection; shorter in tests.
 #[derive(Debug, Clone, Copy)]
@@ -75,6 +76,23 @@ pub fn router(app: App, auth: Auth, timing: Timing) -> Router {
 struct Params {
     /// How the client names itself, e.g. `control` or `sport 1,2`.
     display: Option<String>,
+    /// A saved result this display replays for itself instead of the race.
+    replay: Option<i64>,
+    /// Where its replay begins, how fast and whether paused, e.g. when
+    /// connecting anew.
+    at_ms: Option<u64>,
+    speed: Option<u32>,
+    paused: Option<bool>,
+}
+
+/// How often a display's own replay moves on.
+const REPLAY_FRAME: Duration = Duration::from_millis(100);
+
+/// A replay a display asked for when connecting.
+#[derive(Debug, Clone, Copy)]
+struct OwnReplay {
+    result: i64,
+    change: ReplayChange,
 }
 
 /// The longest name of a display, in characters.
@@ -105,9 +123,18 @@ async fn websocket(
     // Race control open to everyone counts for programs and the service's
     // own pages, not for a page of another site a browser has open.
     let open_counts = websocket_open_counts(&headers);
-    let display = params
-        .ok()
-        .and_then(|Query(params)| display_name(&params.display?));
+    let params = params.ok().map(|Query(params)| params);
+    let own_replay = params.as_ref().and_then(|params| {
+        Some(OwnReplay {
+            result: params.replay?,
+            change: ReplayChange {
+                speed: params.speed,
+                paused: params.paused,
+                at_ms: params.at_ms,
+            },
+        })
+    });
+    let display = params.and_then(|params| display_name(&params.display?));
     upgrade.on_upgrade(move |socket| {
         Client {
             socket,
@@ -116,6 +143,7 @@ async fn websocket(
             open_counts,
             address,
             display,
+            own_replay,
             unanswered: VecDeque::new(),
             pings: 0,
             silent: 0,
@@ -174,6 +202,8 @@ struct Client {
     open_counts: bool,
     address: SocketAddr,
     display: Option<String>,
+    /// The saved result this display replays for itself, if it asked.
+    own_replay: Option<OwnReplay>,
     /// The pings not answered yet, the oldest first: number and when sent.
     unanswered: VecDeque<(u64, Instant)>,
     /// How many pings were sent.
@@ -214,6 +244,9 @@ impl Client {
     /// clients, and handles the client's messages. `missed` counts the
     /// messages the client was too slow for.
     async fn serve(&mut self, missed: &mut u64) -> Result<std::convert::Infallible, End> {
+        if let Some(own) = self.own_replay {
+            return self.serve_replay(own).await;
+        }
         let mut feed = self.service.app.feed();
         let heartbeat = self.service.timing.heartbeat;
         let mut beat = tokio::time::interval_at(Instant::now() + heartbeat, heartbeat);
@@ -228,6 +261,86 @@ impl Client {
                     let message = message.ok_or(End::Gone)?.map_err(End::Failed)?;
                     self.silent = 0;
                     self.receive(message).await?;
+                }
+                _ = beat.tick() => self.beat().await?,
+            }
+        }
+    }
+
+    /// Serves a display that replays a saved result for itself: the
+    /// status (and its changes), then its own replay ten times a second
+    /// while it plays, with its announcements, and whenever the display
+    /// steers it. Nothing of the race; no other command is taken.
+    async fn serve_replay(&mut self, own: OwnReplay) -> Result<std::convert::Infallible, End> {
+        let app = self.service.app.clone();
+        let mut feed = app.feed();
+        self.send(Message::Text(app.status_json().into())).await?;
+        let built = tokio::task::spawn_blocking(move || app.replay_of(own.result))
+            .await
+            .unwrap_or(Err(ErrorCode::NotAllowed));
+        let mut player = match built {
+            Ok(replay) => {
+                let mut player =
+                    ReplayPlayer::new(std::sync::Arc::new(replay), Instant::now().into_std());
+                let _ = player.change(own.change, Instant::now().into_std());
+                Some(player)
+            }
+            Err(code) => {
+                self.send(Message::Text(error_json(code).into())).await?;
+                None
+            }
+        };
+        if let Some(player) = &player {
+            self.send(Message::Text(replay_json(player).into())).await?;
+        }
+        let heartbeat = self.service.timing.heartbeat;
+        let mut beat = tokio::time::interval_at(Instant::now() + heartbeat, heartbeat);
+        beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let mut frames = tokio::time::interval(REPLAY_FRAME);
+        frames.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                update = feed.next() => {
+                    let update = update.ok_or(End::Over)?;
+                    // Only the status: the speech settings apply.
+                    if update.starts_with(r#"{"type":"status""#) {
+                        self.send(Message::Text(update.into())).await?;
+                    }
+                }
+                message = self.socket.recv() => {
+                    let message = message.ok_or(End::Gone)?.map_err(End::Failed)?;
+                    self.silent = 0;
+                    match message {
+                        Message::Text(text) => {
+                            let answer = match (serde_json::from_str(&text), player.as_mut()) {
+                                (Ok(ClientMessage::ReplayControl { speed, paused, at_ms }), Some(player)) => {
+                                    let change = ReplayChange { speed, paused, at_ms };
+                                    match player.change(change, Instant::now().into_std()) {
+                                        Ok(()) => replay_json(player),
+                                        Err(code) => error_json(code),
+                                    }
+                                }
+                                (Ok(ClientMessage::ProbeAck { .. }), _) => continue,
+                                (Ok(_), _) => error_json(ErrorCode::NotAllowed),
+                                (Err(_), _) => error_json(ErrorCode::BadMessage),
+                            };
+                            self.send(Message::Text(answer.into())).await?;
+                        }
+                        other => self.receive(other).await?,
+                    }
+                }
+                _ = frames.tick() => {
+                    let Some(player) = player.as_mut() else { continue };
+                    if player.paused() {
+                        continue;
+                    }
+                    let events = player.advance(Instant::now().into_std());
+                    let frame = replay_json(player);
+                    self.send(Message::Text(frame.into())).await?;
+                    if !events.is_empty() {
+                        let events = to_json(&ServerMessage::Announcements { events });
+                        self.send(Message::Text(events.into())).await?;
+                    }
                 }
                 _ = beat.tick() => self.beat().await?,
             }
@@ -326,6 +439,13 @@ impl Client {
     }
 }
 
+/// A display's own replay as the message `replay`.
+fn replay_json(player: &ReplayPlayer) -> String {
+    to_json(&ServerMessage::Replay {
+        replay: Some(Box::new(player.dto(ReplayScope::Own))),
+    })
+}
+
 /// Whether a message counts however late it comes: chaos, since stopping
 /// the cars is always safe, and answers to probes.
 fn may_be_late(text: &str) -> bool {
@@ -341,7 +461,7 @@ mod tests {
     use std::time::Duration;
 
     use futures_util::{SinkExt, StreamExt};
-    use serde_json::Value;
+    use serde_json::{Value, json};
     use slotpilot_store::{Database, Role};
     use tokio::io::AsyncWriteExt;
     use tokio::net::TcpStream;
@@ -608,6 +728,54 @@ mod tests {
         let mut frame = vec![0x81, 0x80 | u8::try_from(text.len()).unwrap(), 0, 0, 0, 0];
         frame.extend(text.as_bytes());
         frame
+    }
+
+    #[tokio::test]
+    async fn a_display_replays_a_saved_run_for_itself_without_a_login() {
+        let f = fixture().await;
+        let result: slotpilot_store::RaceResult = serde_json::from_value(json!({
+            "format": "slotpilot.result", "version": 1, "kind": "race", "heat": null,
+            "started_at": "2026-12-16T18:00:00Z", "ended_at": "2026-12-16T18:01:00Z",
+            "track": {"id": "club", "name": "Club"}, "race_profile": {"id": "gp", "name": "GP"},
+            "length": {"kind": "laps", "laps": 1},
+            "entries": [{"position": 1, "lane": 1,
+                         "driver": {"id": 1, "name": "Anna", "short_name": "ANN"},
+                         "car": null, "laps": 1, "time_s": 4.0, "best_lap_s": 4.0,
+                         "penalty_s": 0.0, "finished": true, "heats": null, "lap_times_s": [4.0],
+                         "timed_laps": [{"time_s": 4.0, "end_s": 4.0}]}],
+            "events": []
+        }))
+        .unwrap();
+        let id = f.app.roster().db().save_result("run", &result).unwrap().0;
+        let url = format!(
+            "ws://{}/ws?display=tv&replay={id}&speed=4&paused=true",
+            f.addr
+        );
+        let (mut client, _) = tokio_tungstenite::connect_async(url).await.unwrap();
+        wait_for(&mut client, "status").await;
+        let replay = wait_for(&mut client, "replay").await;
+        assert_eq!(replay["replay"]["scope"], "own");
+        assert_eq!(replay["replay"]["result"], id);
+        assert_eq!(replay["replay"]["speed"], 4);
+        assert_eq!(replay["replay"]["paused"], true);
+        // It steers its own replay; nothing else.
+        let control = json!({"type": "replay_control", "speed": 2, "at_ms": 0}).to_string();
+        client.send(WsMessage::text(control)).await.unwrap();
+        let replay = wait_for(&mut client, "replay").await;
+        assert_eq!(replay["replay"]["speed"], 2);
+        client
+            .send(WsMessage::text(r#"{"type":"start"}"#))
+            .await
+            .unwrap();
+        assert_eq!(wait_for(&mut client, "error").await["code"], "not_allowed");
+        assert_eq!(f.state(), "setup");
+
+        let url = format!("ws://{}/ws?replay=999", f.addr);
+        let (mut client, _) = tokio_tungstenite::connect_async(url).await.unwrap();
+        assert_eq!(
+            wait_for(&mut client, "error").await["code"],
+            "unknown_result"
+        );
     }
 
     #[tokio::test]

@@ -2450,6 +2450,7 @@ const de = {
   'clash.import': 'Importieren',
   'language.de': 'Deutsch',
   'language.en': 'English',
+  'error.unknown_result': 'Dieses Ergebnis gibt es nicht.',
   'error.unknown_team': 'Dieses Team gibt es nicht.',
   'error.driver_twice': 'Ein Fahrer steht doppelt auf der Spur.',
   'api_error.unknown_team': 'Dieses Team gibt es nicht.',

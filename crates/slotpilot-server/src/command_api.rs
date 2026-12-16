@@ -77,6 +77,7 @@ fn refusal(code: protocol::ErrorCode, role: Option<Role>) -> ErrorCode {
         Ws::ChaosSwitchOn => ErrorCode::ChaosSwitchOn,
         Ws::Invalid => ErrorCode::Invalid,
         Ws::UpdateRunning => ErrorCode::UpdateRunning,
+        Ws::UnknownResult => ErrorCode::UnknownResult,
         // Only the WebSocket knows what was held up on the way.
         Ws::TooLate => ErrorCode::NotAllowed,
     }
@@ -116,8 +117,9 @@ fn refusal(code: protocol::ErrorCode, role: Option<Role>) -> ErrorCode {
                                             (`forbidden`)"),
         (status = NOT_FOUND, description = "No such lane or standings row (`unknown_lane`), \
                                             profile (`unknown_profile`), driver \
-                                            (`unknown_driver`), car (`unknown_car`) or team \
-                                            (`unknown_team`)"),
+                                            (`unknown_driver`), car (`unknown_car`), team \
+                                            (`unknown_team`) or saved result to replay \
+                                            (`unknown_result`)"),
         (status = CONFLICT, description = "The command does not fit the state of the race now \
                                            (`not_allowed`), e.g. chaos while nothing runs; \
                                            nothing starts or resumes while the controller is \
@@ -507,6 +509,7 @@ mod tests {
             Ws::ChaosSwitchOn,
             Ws::Invalid,
             Ws::UpdateRunning,
+            Ws::UnknownResult,
         ];
         for code in &all {
             match code {
@@ -525,7 +528,8 @@ mod tests {
                 | Ws::NotSimulated
                 | Ws::ChaosSwitchOn
                 | Ws::Invalid
-                | Ws::UpdateRunning => {}
+                | Ws::UpdateRunning
+                | Ws::UnknownResult => {}
                 // Never over HTTP, so not described there.
                 Ws::TooLate => {}
             }
