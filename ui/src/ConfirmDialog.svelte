@@ -9,6 +9,7 @@
     confirmLabel,
     cancelLabel,
     danger,
+    detail,
     onanswer,
   }: {
     text: string;
@@ -17,6 +18,8 @@
     /** Something is deleted or thrown away: the confirm button is red and
      * cancelling has the focus. */
     danger: boolean;
+    /** What follows from it, below the question. */
+    detail?: string;
     onanswer: (yes: boolean) => void;
   } = $props();
 
@@ -30,7 +33,12 @@
   onclose={() => onanswer(false)}
   initialFocus={() => (danger ? cancel : confirm)}
 >
-  <p id={`${id}-text`}>{text}</p>
+  <div id={`${id}-text`}>
+    <p>{text}</p>
+    {#if detail}
+      <p>{detail}</p>
+    {/if}
+  </div>
   <div class="buttons">
     <button type="button" bind:this={cancel} onclick={() => onanswer(false)}>{cancelLabel}</button>
     <button

@@ -11,7 +11,7 @@
   // overlay when clicked. Links and QR codes carry the address displays
   // reach the service at where the page's own would not do (`linkBase`).
   import HelpTip from '../HelpTip.svelte';
-  import { confirmDialog } from '../lib/confirm';
+  import { confirmDelete } from '../lib/confirm';
   import QrDialog from '../QrDialog.svelte';
   import ChooserActions from './ChooserActions.svelte';
   import DesignTiles from './DesignTiles.svelte';
@@ -274,8 +274,8 @@
   }
 
   async function deletePreset(preset: Preset) {
-    const question = t('view.preset_confirm_delete', { name: preset.name });
-    if (!(await confirmDialog(t, question, { confirm: t('action.delete'), danger: true }))) return;
+    const consequence = t('view.preset_delete_consequence');
+    if (!(await confirmDelete(t, preset.name, consequence))) return;
     presetError = null;
     try {
       await api.deletePreset(preset.slug);

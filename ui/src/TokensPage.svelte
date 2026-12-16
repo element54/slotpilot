@@ -18,7 +18,7 @@
   import type { Column } from './lib/table';
   import { authorizationHeader, curlExample, expiryChoices, tokenState } from './lib/tokens';
   import CorsOrigins from './CorsOrigins.svelte';
-  import IconButton from './IconButton.svelte';
+  import DeleteButton from './DeleteButton.svelte';
   import EditorPanel from './EditorPanel.svelte';
   import Notice from './Notice.svelte';
   import { EditorForm } from './lib/editorForm.svelte';
@@ -26,7 +26,6 @@
   import Copy from '@lucide/svelte/icons/copy';
   import CopyCheck from '@lucide/svelte/icons/copy-check';
   import KeyRound from '@lucide/svelte/icons/key-round';
-  import Trash from '@lucide/svelte/icons/trash';
 
   interface Props {
     api: Api;
@@ -215,7 +214,7 @@
           {/if}
         {:else}
           <div class="row-actions">
-            <IconButton icon={Trash} label={t('tokens.revoke')} onclick={() => revoke(token)} />
+            <DeleteButton label={t('tokens.revoke')} onclick={() => revoke(token)} />
           </div>
         {/if}
       {/snippet}

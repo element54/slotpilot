@@ -1,9 +1,10 @@
 <script lang="ts">
   import HelpTip from './HelpTip.svelte';
   import { untrack } from 'svelte';
-  import { confirmDialog } from './lib/confirm';
+  import { confirmDelete } from './lib/confirm';
   import DataTable from './DataTable.svelte';
   import IconButton from './IconButton.svelte';
+  import DeleteButton from './DeleteButton.svelte';
   import { statisticsUrl } from './lib/statistics';
   import ChartColumn from '@lucide/svelte/icons/chart-column';
   import ImageUpload from './ImageUpload.svelte';
@@ -24,7 +25,6 @@
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
-  import Trash from '@lucide/svelte/icons/trash';
   import X from '@lucide/svelte/icons/x';
 
   interface Props {
@@ -156,13 +156,7 @@
   }
 
   async function remove(existing: Team) {
-    if (
-      !(await confirmDialog(t, t('roster.confirm_delete', { name: existing.name }), {
-        confirm: t('action.delete'),
-        danger: true,
-      }))
-    )
-      return;
+    if (!(await confirmDelete(t, existing.name))) return;
     void lists.change(() => api.deleteTeam(existing.id));
   }
 </script>
@@ -211,7 +205,7 @@
               label={t('roster.edit')}
               onclick={() => onopen({ kind: 'edit', id: String(existing.id) })}
             />
-            <IconButton icon={Trash} label={t('roster.delete')} onclick={() => remove(existing)} />
+            <DeleteButton label={t('roster.delete')} onclick={() => remove(existing)} />
           </div>
         {/if}
       {/snippet}

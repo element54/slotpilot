@@ -22,7 +22,7 @@
     type SeriesRound,
     type SeriesRoundInput,
   } from './lib/api';
-  import { confirmDialog } from './lib/confirm';
+  import { confirmDelete } from './lib/confirm';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { pageUrl, type Editor } from './lib/menu';
   import { EditorFill, ListPage } from './lib/listPage.svelte';
@@ -44,6 +44,7 @@
   import CertificatePrint from './CertificatePrint.svelte';
   import DataTable from './DataTable.svelte';
   import IconButton from './IconButton.svelte';
+  import DeleteButton from './DeleteButton.svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import EditorPanel from './EditorPanel.svelte';
   import Notice from './Notice.svelte';
@@ -137,13 +138,7 @@
   ]);
 
   async function remove(series: Series) {
-    if (
-      !(await confirmDialog(t, t('series.confirm_delete', { name: series.name }), {
-        confirm: t('action.delete'),
-        danger: true,
-      }))
-    )
-      return;
+    if (!(await confirmDelete(t, series.name, t('series.delete_consequence')))) return;
     if (await lists.change(() => api.deleteSeries(series.id))) onclose();
   }
 
@@ -247,13 +242,7 @@
   }
 
   async function removeTemplate(id: number, name: string) {
-    if (
-      !(await confirmDialog(t, t('series.confirm_delete_scheme', { name }), {
-        confirm: t('action.delete'),
-        danger: true,
-      }))
-    )
-      return;
+    if (!(await confirmDelete(t, name, t('series.delete_scheme_consequence')))) return;
     void lists.change(() => api.deletePointsScheme(id));
   }
 
@@ -300,14 +289,8 @@
   async function removeRound(round: SeriesRound, index: number) {
     if (!shown) return;
     const id = shown.id;
-    if (
-      !(await confirmDialog(
-        t,
-        t('series.confirm_delete_round', { name: roundLabel(round, index, t) }),
-        { confirm: t('action.delete'), danger: true },
-      ))
-    )
-      return;
+    const name = roundLabel(round, index, t);
+    if (!(await confirmDelete(t, name, t('series.delete_round_consequence')))) return;
     void lists.change(() => api.deleteSeriesRound(id, round.id));
   }
 
@@ -436,7 +419,7 @@
             />
           {/if}
           {#if mayEdit}
-            <IconButton icon={Trash} label={t('series.delete')} onclick={() => remove(series)} />
+            <DeleteButton label={t('series.delete')} onclick={() => remove(series)} />
           {/if}
         </div>
       {/if}
@@ -549,8 +532,7 @@
           {#each schemes.saved as each (each.id)}
             <li>
               <span>{each.name}</span>
-              <IconButton
-                icon={Trash}
+              <DeleteButton
                 label={t('series.delete_template')}
                 onclick={() => removeTemplate(each.id, each.name)}
               />
@@ -802,8 +784,7 @@
                       label={t('series.edit_round')}
                       onclick={() => editRound(round)}
                     />
-                    <IconButton
-                      icon={Trash}
+                    <DeleteButton
                       label={t('series.delete_round')}
                       onclick={() => removeRound(round, index)}
                     />

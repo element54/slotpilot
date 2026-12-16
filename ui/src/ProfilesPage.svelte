@@ -4,7 +4,7 @@
   import ImageUpload from './ImageUpload.svelte';
   import { applyImageChange, keepImage, shownImage, type ImageChange } from './lib/imageChange';
   import { logoPlan } from './lib/trackLogo';
-  import { confirmDialog } from './lib/confirm';
+  import { confirmDelete } from './lib/confirm';
   import ClashList from './ClashList.svelte';
   import DataTable from './DataTable.svelte';
   import HelpTip from './HelpTip.svelte';
@@ -87,6 +87,7 @@
     type TrackForm,
   } from './lib/profiles';
   import IconButton from './IconButton.svelte';
+  import DeleteButton from './DeleteButton.svelte';
   import Tabs from './Tabs.svelte';
   import Minus from '@lucide/svelte/icons/minus';
   import EditorPanel from './EditorPanel.svelte';
@@ -96,7 +97,6 @@
   import Download from '@lucide/svelte/icons/download';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
-  import Trash from '@lucide/svelte/icons/trash';
   import Upload from '@lucide/svelte/icons/upload';
 
   interface Props {
@@ -379,8 +379,8 @@
   }
 
   async function deleteTrack(existing: Profile<TrackFile>) {
-    const question = t('profiles.confirm_delete', { name: existing.profile.name });
-    if (!(await confirmDialog(t, question, { confirm: t('action.delete'), danger: true }))) return;
+    const logo = existing.logo ? t('profiles.delete_logo') : undefined;
+    if (!(await confirmDelete(t, existing.profile.name, logo))) return;
     void lists.change(() => api.deleteTrack(existing.id));
   }
 
@@ -405,8 +405,7 @@
   }
 
   async function deleteRace(existing: Profile<RaceFile>) {
-    const question = t('profiles.confirm_delete', { name: existing.profile.name });
-    if (!(await confirmDialog(t, question, { confirm: t('action.delete'), danger: true }))) return;
+    if (!(await confirmDelete(t, existing.profile.name))) return;
     void lists.change(() => api.deleteRace(existing.id));
   }
 
@@ -783,8 +782,7 @@
             {/if}
             <td>
               <div class="row-actions">
-                <IconButton
-                  icon={Trash}
+                <DeleteButton
                   label={`${label}: ${t('profiles.remove_lane')}`}
                   disabled={track.lanes.length <= 1}
                   onclick={() => (track = removeLane(track, index))}
@@ -1084,7 +1082,7 @@
       label={t('profiles.copy')}
       onclick={() => onopen({ kind: 'copy', id: existing.id })}
     />
-    <IconButton icon={Trash} label={t('profiles.delete')} onclick={remove} />
+    <DeleteButton label={t('profiles.delete')} onclick={remove} />
   </div>
 {/snippet}
 
@@ -1285,8 +1283,7 @@
                       </td>
                       <td>
                         <div class="row-actions">
-                          <IconButton
-                            icon={Trash}
+                          <DeleteButton
                             label={t('profiles.remove_chaos_button')}
                             onclick={() => (track = removeChaosButton(track, index))}
                           />
@@ -2355,8 +2352,7 @@
                         )}
                         <td>
                           <div class="row-actions">
-                            <IconButton
-                              icon={Trash}
+                            <DeleteButton
                               label={t('profiles.penalty_remove')}
                               onclick={() =>
                                 (race.penaltyCatalog = race.penaltyCatalog.filter(

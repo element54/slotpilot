@@ -1,7 +1,7 @@
 <script lang="ts">
   import HelpTip from './HelpTip.svelte';
   import { untrack } from 'svelte';
-  import { confirmDialog } from './lib/confirm';
+  import { confirmDelete } from './lib/confirm';
   import ClashList from './ClashList.svelte';
   import ComboBox from './ComboBox.svelte';
   import DataTable from './DataTable.svelte';
@@ -35,6 +35,7 @@
   import type { Column } from './lib/table';
   import { applyImageChange, keepImage, shownImage, type ImageChange } from './lib/imageChange';
   import IconButton from './IconButton.svelte';
+  import DeleteButton from './DeleteButton.svelte';
   import { statisticsUrl } from './lib/statistics';
   import ChartColumn from '@lucide/svelte/icons/chart-column';
   import ImageUpload from './ImageUpload.svelte';
@@ -45,7 +46,6 @@
   import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
-  import Trash from '@lucide/svelte/icons/trash';
   import Upload from '@lucide/svelte/icons/upload';
 
   interface Props {
@@ -306,13 +306,7 @@
   }
 
   async function deleteDriver(existing: Driver) {
-    if (
-      !(await confirmDialog(t, t('roster.confirm_delete', { name: existing.name }), {
-        confirm: t('action.delete'),
-        danger: true,
-      }))
-    )
-      return;
+    if (!(await confirmDelete(t, existing.name))) return;
     void lists.change(() => api.deleteDriver(existing.id));
   }
 
@@ -370,13 +364,7 @@
   }
 
   async function deleteCar(existing: Car) {
-    if (
-      !(await confirmDialog(t, t('roster.confirm_delete', { name: existing.name }), {
-        confirm: t('action.delete'),
-        danger: true,
-      }))
-    )
-      return;
+    if (!(await confirmDelete(t, existing.name))) return;
     void lists.change(() => api.deleteCar(existing.id));
   }
 </script>
@@ -472,11 +460,7 @@
                 label={t('roster.edit')}
                 onclick={() => onopen({ kind: 'edit', id: String(existing.id) })}
               />
-              <IconButton
-                icon={Trash}
-                label={t('roster.delete')}
-                onclick={() => deleteDriver(existing)}
-              />
+              <DeleteButton label={t('roster.delete')} onclick={() => deleteDriver(existing)} />
             </div>
           {/if}
         {/snippet}
@@ -523,11 +507,7 @@
                 label={t('roster.edit')}
                 onclick={() => onopen({ kind: 'edit', id: String(existing.id) })}
               />
-              <IconButton
-                icon={Trash}
-                label={t('roster.delete')}
-                onclick={() => deleteCar(existing)}
-              />
+              <DeleteButton label={t('roster.delete')} onclick={() => deleteCar(existing)} />
             </div>
           {/if}
         {/snippet}

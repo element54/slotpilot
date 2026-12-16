@@ -1,7 +1,7 @@
 <script lang="ts">
   // The users of the service, for administrators: a table, and a form of its
   // own to create a user or set another user's password.
-  import { confirmDialog } from './lib/confirm';
+  import { confirmDelete } from './lib/confirm';
   import DataTable from './DataTable.svelte';
   import {
     MIN_PASSWORD_CHARS,
@@ -16,11 +16,11 @@
   import { EditorFill, ListPage } from './lib/listPage.svelte';
   import type { Column } from './lib/table';
   import IconButton from './IconButton.svelte';
+  import DeleteButton from './DeleteButton.svelte';
   import EditorPanel from './EditorPanel.svelte';
   import Notice from './Notice.svelte';
   import { EditorForm } from './lib/editorForm.svelte';
   import KeyRound from '@lucide/svelte/icons/key-round';
-  import Trash from '@lucide/svelte/icons/trash';
   import UserPlus from '@lucide/svelte/icons/user-plus';
 
   interface Props {
@@ -116,13 +116,7 @@
   }
 
   async function deleteUser(other: User) {
-    if (
-      !(await confirmDialog(t, t('users.confirm_delete', { name: other.name }), {
-        confirm: t('action.delete'),
-        danger: true,
-      }))
-    )
-      return;
+    if (!(await confirmDelete(t, other.name))) return;
     void lists.change(() => api.deleteUser(other.id));
   }
 
@@ -178,7 +172,7 @@
               label={t('users.set_password')}
               onclick={() => onopen({ kind: 'password', id: String(other.id) })}
             />
-            <IconButton icon={Trash} label={t('users.delete')} onclick={() => deleteUser(other)} />
+            <DeleteButton label={t('users.delete')} onclick={() => deleteUser(other)} />
           </div>
         {/if}
       {/snippet}

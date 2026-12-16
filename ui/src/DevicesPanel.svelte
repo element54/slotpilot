@@ -8,8 +8,9 @@
   import ControllerConnectionFields from './ControllerConnectionFields.svelte';
   import HelpTip from './HelpTip.svelte';
   import IconButton from './IconButton.svelte';
+  import DeleteButton from './DeleteButton.svelte';
   import type { Api, KnownPins } from './lib/api';
-  import { confirmDialog } from './lib/confirm';
+  import { confirmDelete } from './lib/confirm';
   import { hasClock, removeDevice, setMainDevice } from './lib/devices';
   import {
     addProposedDevice,
@@ -30,7 +31,6 @@
   import Plug from '@lucide/svelte/icons/plug';
   import Plus from '@lucide/svelte/icons/plus';
   import Settings from '@lucide/svelte/icons/settings';
-  import Trash from '@lucide/svelte/icons/trash';
 
   interface Props {
     api: Api;
@@ -108,8 +108,8 @@
   }
 
   async function remove(device: DeviceForm) {
-    const question = t('profiles.devices.confirm_remove', { name: nameOf(device) });
-    if (!(await confirmDialog(t, question, { confirm: t('action.delete'), danger: true }))) return;
+    const consequence = t('profiles.devices.remove_consequence');
+    if (!(await confirmDelete(t, nameOf(device), consequence))) return;
     track = removeDevice(track, device.id);
   }
 
@@ -221,8 +221,7 @@
                   onclick={() => ontest(device)}
                 />
               {/if}
-              <IconButton
-                icon={Trash}
+              <DeleteButton
                 label={removable
                   ? t('profiles.devices.remove', { name })
                   : t('profiles.devices.remove_last')}

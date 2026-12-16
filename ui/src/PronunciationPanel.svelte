@@ -7,9 +7,9 @@
   import { MAX_WORD_CHARS, withNewRow, wordProblem, type WordRow } from './lib/pronunciations';
   import { blobClip, type Clip } from './lib/speech';
   import IconButton from './IconButton.svelte';
+  import DeleteButton from './DeleteButton.svelte';
   import Play from '@lucide/svelte/icons/play';
   import Plus from '@lucide/svelte/icons/plus';
-  import Trash2 from '@lucide/svelte/icons/trash-2';
 
   interface Props {
     api: Api;
@@ -108,8 +108,7 @@
                   onclick={() => say(row)}
                   disabled={busy || row.spoken.trim() === ''}
                 />
-                <IconButton
-                  icon={Trash2}
+                <DeleteButton
                   label={t('action.delete')}
                   onclick={() => (rows = rows.filter((other) => other.id !== row.id))}
                 />

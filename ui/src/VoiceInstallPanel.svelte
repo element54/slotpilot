@@ -3,7 +3,7 @@
   // the service's voices folder, the Piper catalogue on the internet in
   // the languages of the UI (the service downloads them), and uploading a
   // model with its config for a service without internet.
-  import { confirmDialog } from './lib/confirm';
+  import { confirmDelete } from './lib/confirm';
   import DataTable from './DataTable.svelte';
   import VoiceDownloadDialog from './VoiceDownloadDialog.svelte';
   import {
@@ -102,8 +102,7 @@
   }
 
   async function remove(voice: InstalledVoice) {
-    const question = t('voice_install.confirm_delete', { voice: voice.id });
-    if (!(await confirmDialog(t, question, { confirm: t('action.delete'), danger: true }))) return;
+    if (!(await confirmDelete(t, voice.id))) return;
     message = null;
     try {
       await api.deleteVoice(voice.id);

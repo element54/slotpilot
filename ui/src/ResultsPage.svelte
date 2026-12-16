@@ -2,6 +2,7 @@
   import HelpTip from './HelpTip.svelte';
   import { untrack } from 'svelte';
   import { confirmDialog } from './lib/confirm';
+  import { deleteChoice } from './lib/deleteQuestion';
   import { entryName, lapsPerDriver, teamDrivers } from './lib/teams';
   import {
     ApiError,
@@ -23,6 +24,7 @@
   import type { Column } from './lib/table';
   import DataTable from './DataTable.svelte';
   import IconButton from './IconButton.svelte';
+  import DeleteButton from './DeleteButton.svelte';
   import { hasTiming, speedOf, timingSummary } from './lib/timing';
   import { formatSpeed } from './lib/views/speed';
   import {
@@ -335,13 +337,7 @@
   });
 
   async function remove(id: number) {
-    if (
-      !(await confirmDialog(t, t('results.confirm_delete'), {
-        confirm: t('action.delete'),
-        danger: true,
-      }))
-    )
-      return;
+    if (!(await confirmDialog(t, t('results.confirm_delete'), deleteChoice(t)))) return;
     error = null;
     try {
       await api.deleteResult(id);
@@ -883,11 +879,7 @@
                 onclick={() => onopen({ kind: 'certificates', id: String(result.id) })}
               />
               {#if mayDelete}
-                <IconButton
-                  icon={Trash}
-                  label={t('results.delete')}
-                  onclick={() => remove(result.id)}
-                />
+                <DeleteButton label={t('results.delete')} onclick={() => remove(result.id)} />
               {/if}
             </div>
           {/if}

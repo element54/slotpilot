@@ -31,17 +31,17 @@
     rowName,
   } from './lib/osrpDevices';
   import { usbDetail } from './lib/serialPorts';
+  import { confirmDelete } from './lib/confirm';
   import type { Column } from './lib/table';
   import BleUnidentified from './BleUnidentified.svelte';
   import ControllerConnectionFields from './ControllerConnectionFields.svelte';
   import DataTable from './DataTable.svelte';
-  import IconButton from './IconButton.svelte';
+  import DeleteButton from './DeleteButton.svelte';
   import OsrpDeviceDetail from './OsrpDeviceDetail.svelte';
   import BluetoothSearching from '@lucide/svelte/icons/bluetooth-searching';
   import Plug from '@lucide/svelte/icons/plug';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Settings from '@lucide/svelte/icons/settings';
-  import Trash from '@lucide/svelte/icons/trash';
 
   interface Props {
     api: Api;
@@ -126,6 +126,12 @@
   function keep(links: string[]) {
     remembered = links;
     localStorage.setItem(REMEMBERED_KEY, JSON.stringify(links));
+  }
+
+  /** Forgets a device entered by hand, once confirmed. */
+  async function forgetRow(row: DeviceRow) {
+    if (!(await confirmDelete(t, rowName(row), t('osrp_devices.forget_consequence')))) return;
+    keep(forget(remembered, row.id));
   }
 
   function open(id: string) {
@@ -254,11 +260,7 @@
               <Settings />{t('osrp_devices.open')}
             </button>
             {#if row.manual}
-              <IconButton
-                icon={Trash}
-                label={t('osrp_devices.forget')}
-                onclick={() => keep(forget(remembered, row.id))}
-              />
+              <DeleteButton label={t('osrp_devices.forget')} onclick={() => void forgetRow(row)} />
             {/if}
           </span>
         {/if}

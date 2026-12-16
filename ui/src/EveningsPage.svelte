@@ -21,7 +21,7 @@
     type Role,
     type SectionKind,
   } from './lib/api';
-  import { confirmDialog } from './lib/confirm';
+  import { confirmDelete } from './lib/confirm';
   import {
     cellText,
     eveningCertificatesOf,
@@ -43,6 +43,7 @@
   import CertificatePrint from './CertificatePrint.svelte';
   import DataTable from './DataTable.svelte';
   import IconButton from './IconButton.svelte';
+  import DeleteButton from './DeleteButton.svelte';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import EditorPanel from './EditorPanel.svelte';
@@ -147,24 +148,13 @@
   ]);
 
   async function removeEvening(evening: Pick<Evening, 'id' | 'name'>) {
-    if (
-      !(await confirmDialog(t, t('evening.confirm_delete', { name: evening.name }), {
-        confirm: t('action.delete'),
-        danger: true,
-      }))
-    )
-      return;
+    if (!(await confirmDelete(t, evening.name, t('evening.delete_consequence')))) return;
     if (await lists.change(() => api.deleteEvening(evening.id))) onclose();
   }
 
   async function removeTemplate(template: EveningTemplate) {
-    if (
-      !(await confirmDialog(t, t('evening.confirm_delete_template', { name: template.name }), {
-        confirm: t('action.delete'),
-        danger: true,
-      }))
-    )
-      return;
+    const consequence = t('evening.template_delete_consequence');
+    if (!(await confirmDelete(t, template.name, consequence))) return;
     void lists.change(() => api.deleteEveningTemplate(template.id));
   }
 
@@ -303,11 +293,7 @@
               onclick={() => onopen({ kind: 'view', id: String(evening.id) })}
             />
             {#if mayEdit}
-              <IconButton
-                icon={Trash}
-                label={t('evening.delete')}
-                onclick={() => removeEvening(evening)}
-              />
+              <DeleteButton label={t('evening.delete')} onclick={() => removeEvening(evening)} />
             {/if}
           </div>
         {/if}
@@ -338,8 +324,7 @@
               label={t('evening.template_edit')}
               onclick={() => onopen({ kind: 'edit', id: String(template.id) })}
             />
-            <IconButton
-              icon={Trash}
+            <DeleteButton
               label={t('evening.template_delete')}
               onclick={() => removeTemplate(template)}
             />
@@ -396,8 +381,7 @@
                 disabled={index === input.sections.length - 1}
                 onclick={() => move(index, 1)}
               />
-              <IconButton
-                icon={Trash}
+              <DeleteButton
                 label={t('evening.remove_section')}
                 disabled={input.sections.length === 1}
                 onclick={() => input.sections.splice(index, 1)}

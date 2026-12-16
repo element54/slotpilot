@@ -5,14 +5,16 @@
   // dates), each a slide. Images are added and removed at once; the rest
   // is saved with its button.
   import { type Api, failureText, type SlideChoice, type SlideImage } from './lib/api';
+  import { confirmDialog } from './lib/confirm';
+  import { deleteChoice } from './lib/deleteQuestion';
   import type { MessageKey, Params } from './lib/i18n';
   import { moveChoice, SLIDE_SECONDS, slideshowValid, WAIT_SECONDS } from './lib/views/slideshow';
   import IconButton from './IconButton.svelte';
+  import DeleteButton from './DeleteButton.svelte';
   import ImageUpload from './ImageUpload.svelte';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Check from '@lucide/svelte/icons/check';
-  import Trash2 from '@lucide/svelte/icons/trash-2';
   import Notice from './Notice.svelte';
   import { fail, ok, type Outcome } from './lib/notice';
 
@@ -65,6 +67,12 @@
     } catch (error) {
       message = fail(failed(error));
     }
+  }
+
+  async function removeImage(image: SlideImage) {
+    const question = t('slideshow_settings.image_confirm_delete');
+    if (!(await confirmDialog(t, question, deleteChoice(t)))) return;
+    await changeImages(() => api.deleteSlideshowImage(image.id));
   }
 
   async function changeImages(change: () => Promise<unknown>) {
@@ -146,11 +154,10 @@
     {#each images as image (image.id)}
       <li>
         <div class="image-upload-preview"><img src={image.url} alt="" /></div>
-        <IconButton
-          icon={Trash2}
+        <DeleteButton
           label={t('slideshow_settings.image_remove')}
           disabled={busy}
-          onclick={() => void changeImages(() => api.deleteSlideshowImage(image.id))}
+          onclick={() => void removeImage(image)}
         />
       </li>
     {/each}

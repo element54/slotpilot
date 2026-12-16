@@ -4,10 +4,10 @@
   // and removing one, each saved at once.
   import HelpTip from './HelpTip.svelte';
   import { type Api, failureText } from './lib/api';
+  import { confirmDelete } from './lib/confirm';
   import type { MessageKey, Params } from './lib/i18n';
-  import IconButton from './IconButton.svelte';
+  import DeleteButton from './DeleteButton.svelte';
   import Plus from '@lucide/svelte/icons/plus';
-  import Trash from '@lucide/svelte/icons/trash';
 
   interface Props {
     api: Api;
@@ -44,7 +44,8 @@
     if (await run(() => api.setCorsOrigins([...origins, address]))) address = '';
   }
 
-  function remove(origin: string) {
+  async function remove(origin: string) {
+    if (!(await confirmDelete(t, origin, t('cors.delete_consequence')))) return;
     void run(() => api.setCorsOrigins(origins.filter((other) => other !== origin)));
   }
 </script>
@@ -73,11 +74,7 @@
               <td><code>{origin}</code></td>
               <td>
                 <div class="row-actions">
-                  <IconButton
-                    icon={Trash}
-                    label={t('cors.remove')}
-                    onclick={() => remove(origin)}
-                  />
+                  <DeleteButton label={t('cors.remove')} onclick={() => remove(origin)} />
                 </div>
               </td>
             </tr>

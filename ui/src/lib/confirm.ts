@@ -1,6 +1,7 @@
 // Asking before something that cannot be undone (ConfirmDialog.svelte).
 import { mount, unmount } from 'svelte';
 import ConfirmDialog from '../ConfirmDialog.svelte';
+import { deleteQuestion } from './deleteQuestion';
 import type { MessageKey, Params } from './i18n';
 import { mayLeave } from './leaveGuard';
 
@@ -11,6 +12,8 @@ interface ConfirmOptions {
   cancel?: string;
   /** Something is deleted or thrown away. */
   danger?: boolean;
+  /** What follows from it, below the question. */
+  detail?: string;
 }
 
 /** Asks `text` in a dialog of the app; true if confirmed. The focus goes
@@ -28,6 +31,7 @@ export function confirmDialog(
         confirmLabel: options.confirm ?? t('action.ok'),
         cancelLabel: options.cancel ?? t('action.cancel'),
         danger: options.danger ?? false,
+        detail: options.detail,
         onanswer: (yes: boolean) => {
           void unmount(dialog);
           resolve(yes);
@@ -35,6 +39,17 @@ export function confirmDialog(
       },
     });
   });
+}
+
+/** Asks before `name` is deleted, in the one wording of every delete
+ * (lib/deleteQuestion.ts), with `consequence` below it; true if confirmed. */
+export function confirmDelete(
+  t: (key: MessageKey, params?: Params) => string,
+  name: string,
+  consequence?: string,
+): Promise<boolean> {
+  const question = deleteQuestion(t, name, consequence);
+  return confirmDialog(t, question.text, question);
 }
 
 /** Whether leaving what is shown is fine: asks the leave guard's question
