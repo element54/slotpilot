@@ -1088,8 +1088,8 @@ struct Runner<P> {
     /// tracker takes them at the first device time, never at 0, which
     /// would anchor its clock far from the device's.
     levels_waiting: bool,
-    /// Events up to this number came before this host's configuration
-    /// and are not passed on.
+    /// Events up to this number came before this host started or before
+    /// its configuration, and are not passed on.
     skip_through: u32,
     /// The configuration the device had in force when first greeted,
     /// until the connection is set up and it is known whether it was this
@@ -1297,6 +1297,12 @@ impl<P: Read + Write> Runner<P> {
                     let mut state = self.shared.lock();
                     if state.hello.is_none() {
                         self.first_cfg = Some(hello.cfg.clone());
+                        // Buffered before this host started, e.g. while
+                        // the service was away with its configuration
+                        // still in force: not passes of this host's run.
+                        // Later greetings, after a break, keep what came
+                        // meanwhile.
+                        self.skip_through = hello.last;
                     }
                     state.hello = Some(hello);
                 }
@@ -1616,6 +1622,37 @@ mod tests {
         let osrp = start(device, config(), Options::default()).unwrap();
         assert_eq!(state(&fake).cfg, id);
         assert!(state(&fake).received_starting("CFG").is_empty());
+        osrp.controller.close();
+    }
+
+    #[test]
+    fn events_from_before_this_host_started_are_not_passed_on() {
+        let (device, fake) = FakeDevice::new();
+        let osrp = start(device, config(), Options::default()).unwrap();
+        // The service stops without BYE, and cars pass while it is away.
+        drop(osrp.connection);
+        std::mem::forget(osrp.controller);
+        {
+            let mut fake = state(&fake);
+            fake.cut();
+            fake.set_input(1, Level::Low);
+            fake.set_input(1, Level::High);
+            fake.received.clear();
+        }
+        // Started again, it finds its configuration still in force.
+        let device = FakeDevice::connect(&fake).unwrap();
+        let osrp = start(device, config(), Options::default()).unwrap();
+        assert!(state(&fake).received_starting("CFG").is_empty());
+        let buffered = state(&fake).last();
+        wait_until("the events from before", || state(&fake).acked >= buffered);
+        assert_eq!(
+            osrp.connection
+                .events
+                .recv_timeout(Duration::from_millis(200)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        );
+        state(&fake).set_input(1, Level::Low);
+        assert!(matches!(pressed(&osrp), TrackEvent::Pass { lane: 0, .. }));
         osrp.controller.close();
     }
 
