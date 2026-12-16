@@ -475,18 +475,21 @@ impl Race {
         }
     }
 
-    /// Nobody drives on `lane`: it takes no part in the knock-outs of a
-    /// knock-out race and is never on its final lap. Call it before the
-    /// first pass.
+    /// Nobody drives on `lane`: the race does not wait for it to finish
+    /// (a car may still drive there), it takes no part in the knock-outs
+    /// of a knock-out race and is never on its final lap. Call it before
+    /// the first pass.
     pub fn leave_out(&mut self, lane: usize) {
         if let Some(state) = self.lanes.get_mut(lane) {
             state.left_out = true;
         }
     }
 
-    /// Whether nobody drives on `lane` (see [`Race::leave_out`]).
+    /// Whether nobody drives on `lane` (see [`Race::leave_out`]); never
+    /// while every lane is left out, as nobody would drive at all then.
     pub fn left_out(&self, lane: usize) -> bool {
         self.lanes.get(lane).is_some_and(|state| state.left_out)
+            && self.lanes.iter().any(|state| !state.left_out)
     }
 
     /// The rules this race runs by.
@@ -1127,14 +1130,16 @@ impl Race {
     }
 
     /// Ends the race at `at` once every driver has finished or is
-    /// disqualified.
+    /// disqualified. Lanes nobody drives on are not waited for, unless
+    /// every lane is left out.
     fn end_if_everyone_is_done(&mut self, at: Timestamp) {
         if self.rules.knockout.is_some() {
             self.knock_out(at);
             return;
         }
-        let done = (0..self.lanes.len())
-            .all(|lane| self.lanes[lane].finished() || self.penalties.disqualified(lane));
+        let done = (0..self.lanes.len()).all(|lane| {
+            self.left_out(lane) || self.lanes[lane].finished() || self.penalties.disqualified(lane)
+        });
         if done && !self.is_over() {
             self.close(at.max(self.latest_moment()));
         }
@@ -2662,6 +2667,48 @@ mod tests {
         let mut race = race(1, RaceMode::Laps(1), FinishRule::EachDriver);
         race.record(0, t(4_000));
         assert_eq!(race.state(), RaceState::Over);
+    }
+
+    #[test]
+    fn the_race_ends_without_waiting_for_lanes_nobody_drives() {
+        for finish_rule in [FinishRule::EachDriver, FinishRule::AfterLeader] {
+            let mut race = race(4, RaceMode::Laps(2), finish_rule);
+            race.leave_out(1);
+            race.leave_out(3);
+            // A car without a driver may drive along.
+            race.record(1, t(3_000));
+            race.record(0, t(4_000));
+            race.record(2, t(4_500));
+            race.record(0, t(8_000));
+            assert!(!race.is_over(), "{finish_rule:?}");
+            race.record(2, t(9_000));
+            assert!(race.is_over(), "{finish_rule:?}");
+            assert_eq!(race.elapsed(t(20_000)), ms(9_000));
+        }
+        // Without anyone left out every lane counts, and so it does with
+        // every lane left out.
+        let mut all = race(2, RaceMode::Laps(1), FinishRule::EachDriver);
+        all.record(0, t(4_000));
+        assert!(!all.is_over());
+        let mut nobody = race(2, RaceMode::Laps(1), FinishRule::EachDriver);
+        nobody.leave_out(0);
+        nobody.leave_out(1);
+        assert!(!nobody.left_out(0));
+        nobody.record(0, t(4_000));
+        assert!(!nobody.is_over());
+        nobody.record(1, t(4_500));
+        assert!(nobody.is_over());
+    }
+
+    #[test]
+    fn a_time_race_ends_without_waiting_for_lanes_nobody_drives() {
+        let mut race = race(3, RaceMode::Time(ms(10_000)), FinishRule::EachDriver);
+        race.leave_out(2);
+        race.record(0, t(6_000));
+        race.record(1, t(7_000));
+        race.record(0, t(11_000));
+        race.record(1, t(12_000));
+        assert!(race.is_over());
     }
 
     #[test]

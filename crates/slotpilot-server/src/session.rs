@@ -287,6 +287,9 @@ pub struct Session {
     /// Race control restarted the run: the next start begins it again,
     /// unless other choices are made in setup meanwhile.
     restart_next: bool,
+    /// The `RULES_VERSION` the run under way is raced by: this version's
+    /// for a run begun now, the journal's for a run replayed from it.
+    rules_version: u32,
     /// A start or resume waiting for the start lights to go out.
     countdown: Option<Countdown>,
     /// When the last countdown that ended in a start went out, for the
@@ -502,6 +505,7 @@ impl Session {
             clock: None,
             recovery: None,
             restart_next: false,
+            rules_version: RULES_VERSION,
             countdown: None,
             lights_out: None,
             hold: random_fraction,
@@ -633,6 +637,7 @@ impl Session {
             }
             self.race_profile = profile;
         }
+        self.rules_version = *rules_version;
         self.kind = *kind;
         self.lane_entries = lanes.clone();
         for entry in &mut self.lane_entries {
@@ -3646,6 +3651,9 @@ impl Session {
     /// records it in the journal.
     fn execute(&mut self, command: Command, now: Timestamp) -> Result<(), SessionError> {
         let begin = self.in_setup().then(|| self.begin_entry());
+        if begin.is_some() {
+            self.rules_version = RULES_VERSION;
+        }
         let outcome = self.command_at(command, now);
         let new_runs = std::mem::take(&mut self.new_runs);
         outcome?;
@@ -4005,10 +4013,14 @@ impl Session {
                 self.begin_meeting(self.start_order(), now, restart)?
             }
             SessionKind::Race | SessionKind::Mini => {
-                let mut race = Race::start(track, self.race_rules(), now);
-                // Lanes nobody drives on take no part in knock-outs.
+                let rules = self.race_rules();
+                // Lanes nobody drives on are not waited for and take no
+                // part in knock-outs; a run begun by a version that waited
+                // for every lane keeps waiting.
+                let leave_out = self.rules_version >= 2 || rules.knockout.is_some();
+                let mut race = Race::start(track, rules, now);
                 for (lane, entry) in self.lane_entries.iter().enumerate() {
-                    if entry.driver.is_none() {
+                    if leave_out && entry.driver.is_none() {
                         race.leave_out(lane);
                     }
                 }
@@ -10082,6 +10094,68 @@ mod tests {
             .filter(|event| event.kind == ResultEventKind::Refuel)
             .count();
         assert_eq!(refuelled, 0);
+    }
+
+    /// A race of 2 laps on four lanes, drivers on lanes 0 and 1 only.
+    fn two_of_four_driven(kind: SessionKind) -> Setup {
+        let mut setup = Setup::with(
+            vec![track_profile("a", 4)],
+            vec![race_profile("r", RaceMode::Laps(2))],
+        );
+        setup.session.select_kind(kind).unwrap();
+        if kind == SessionKind::Mini {
+            setup.session.set_mini(mini(2, None, false)).unwrap();
+        }
+        let empty = LaneEntry::default();
+        setup
+            .session
+            .set_lane_entries(vec![driver(0), driver(1), empty.clone(), empty]);
+        setup.command_at(0, Command::Start).unwrap();
+        // A car without a driver drives along on lane 2.
+        for (lane, at) in [(0, 4_000), (1, 4_500), (2, 4_700), (0, 8_000), (1, 8_500)] {
+            setup.pass(lane, at);
+        }
+        setup
+    }
+
+    #[test]
+    fn a_race_ends_once_every_lane_with_a_driver_has_finished() {
+        for kind in [SessionKind::Race, SessionKind::Mini] {
+            let setup = two_of_four_driven(kind);
+            assert_eq!(setup.session.snapshot().state, RaceStatus::Over, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_race_begun_before_waits_for_every_lane_when_recovered() {
+        let mut before = two_of_four_driven(SessionKind::Race);
+        let mut journal = Vec::new();
+        journal_of(&mut before, &mut journal);
+        let old: Vec<JournalEntry> = journal
+            .iter()
+            .map(|entry| {
+                let mut json = serde_json::to_value(entry).unwrap();
+                if json["type"] == "begin" {
+                    json["rules_version"] = 1.into();
+                }
+                serde_json::from_value(json).unwrap()
+            })
+            .collect();
+        // As raced now, the run is over and nothing is left to continue.
+        let mut now = Setup::with(
+            vec![track_profile("a", 4)],
+            vec![race_profile("r", RaceMode::Laps(2))],
+        );
+        now.session.offer_recovery(journal, Some(9_000));
+        assert!(now.session.recover().is_err());
+        // Begun by a version that waited for every lane, it goes on so.
+        let mut then = Setup::with(
+            vec![track_profile("a", 4)],
+            vec![race_profile("r", RaceMode::Laps(2))],
+        );
+        then.session.offer_recovery(old, Some(9_000));
+        then.session.recover().unwrap();
+        assert_eq!(then.session.snapshot().state, RaceStatus::Paused);
     }
 
     /// `journal` as a version wrote it that filled every tank for each

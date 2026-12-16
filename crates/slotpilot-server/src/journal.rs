@@ -23,7 +23,9 @@ use crate::session::Command;
 /// - 0: every heat of a race in heats starts with full tanks; the race
 ///   profile does not say so.
 /// - 1: the race profile says whether fuel is carried between heats.
-pub const RULES_VERSION: u32 = 1;
+/// - 2: a race or mini race ends once every lane with a driver has
+///   finished; before, it waited for every lane.
+pub const RULES_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
