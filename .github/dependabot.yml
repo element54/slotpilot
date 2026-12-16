@@ -1,0 +1,14 @@
+version: 2
+updates:
+  # Raises the SHA-pinned actions in .github/workflows/ and their version
+  # comments, all in one pull request a month. Rust, Node, pnpm and the
+  # container images in the workflows are raised by hand.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"
