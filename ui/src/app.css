@@ -304,6 +304,96 @@ button.danger {
   font-size: 0.9em;
 }
 
+/* A help button (HelpTip.svelte): a small, quiet ⓘ beside a label, legend
+   or heading, its text in a box below it. Explanations go there; a .hint
+   stays visible only where a setting would otherwise be made wrong, and
+   for states, warnings and values. */
+.help-tip {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+button.help-tip-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin: 0 2px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font-size: inherit;
+  line-height: 1;
+}
+
+/* A target larger than the icon, for fingers. */
+button.help-tip-button::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+button.help-tip-button > svg.lucide {
+  width: 1em;
+  height: 1em;
+  margin: 0;
+  vertical-align: baseline;
+}
+
+button.help-tip-button:hover,
+button.help-tip-button:focus-visible,
+button.help-tip-button[aria-expanded='true'] {
+  color: var(--accent);
+}
+
+/* The box with the text: in the top layer (popover) or fixed above the
+   page, placed by the component inside the window. */
+.help-tip-box {
+  display: none;
+  position: fixed;
+  inset: auto;
+  z-index: 60;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(22rem, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  margin: 0;
+  padding: 8px 12px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 18%);
+  font:
+    400 var(--text-md) / 1.45 system-ui,
+    sans-serif;
+  letter-spacing: normal;
+  text-align: start;
+  text-transform: none;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
+
+.help-tip-box.open {
+  display: block;
+}
+
+/* A label (or a checkbox's label) with its help button after it: the
+   button stays outside the label, so it is no part of the field's name
+   and clicking it ticks nothing. */
+.with-help {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.with-help > label,
+.form .with-help > label {
+  flex: 0 1 auto;
+}
+
 /* A combo box (ComboBox.svelte): a text field with a chevron beside it
    that opens a list to pick from. The list floats over the page (fixed,
    placed by the component), so a table's scrolling frame never clips it. */
@@ -394,8 +484,10 @@ button.danger {
 
 /* A combo box with its label above, laid out like a field whose label
    wraps its input (the list must stay outside the label, so its entries
-   are not read as the field's name). */
-.combo-labelled {
+   are not read as the field's name). `.labelled` is the same for any
+   field whose label has a help button beside it (`.with-help`). */
+.combo-labelled,
+.labelled {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -473,7 +565,8 @@ code {
 }
 
 .form label,
-.form .combo-labelled {
+.form .combo-labelled,
+.form .labelled {
   flex: 1;
   min-width: 0;
 }

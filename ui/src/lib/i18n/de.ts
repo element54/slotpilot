@@ -176,6 +176,8 @@ const de = {
   'view.say.heat_discarded': 'Lauf verworfen (Rennen in Läufen)',
   'connection.lost': 'Keine Verbindung zum Dienst – verbinde neu …',
   'hint.simulator': 'Simulator: Tasten 1–{lanes} für Durchfahrten, ? für alle Tastaturkürzel',
+  'help.label': 'Hilfe',
+  'help.about': 'Hilfe: {topic}',
   'settings.language': 'Sprache',
   'settings.theme.light': 'Hell',
   'settings.theme.dark': 'Dunkel',

@@ -6,6 +6,7 @@
   // a device. The id is made from the name when a device is added and never
   // changes. Logic in lib/devices.ts and lib/devicesPanel.ts.
   import ControllerConnectionFields from './ControllerConnectionFields.svelte';
+  import HelpTip from './HelpTip.svelte';
   import IconButton from './IconButton.svelte';
   import type { Api, KnownPins } from './lib/api';
   import { confirmDialog } from './lib/confirm';
@@ -127,7 +128,13 @@
     <thead>
       <tr>
         <th scope="col">{t('profiles.devices.name')}</th>
-        <th scope="col" title={t('profiles.devices.id_hint')}>{t('profiles.devices.id')}</th>
+        <th scope="col">
+          {t('profiles.devices.id')}<HelpTip
+            {t}
+            topic={t('profiles.devices.id')}
+            text={t('profiles.devices.id_hint')}
+          />
+        </th>
         <th scope="col">{t('profiles.devices.kind')}</th>
         <th scope="col">{t('profiles.devices.connection')}</th>
         <th scope="col">{t('profiles.devices.main')}</th>
@@ -150,7 +157,7 @@
               autocomplete="off"
             />
           </td>
-          <td><code title={t('profiles.devices.id_hint')}>{device.id}</code></td>
+          <td><code>{device.id}</code></td>
           <td>{kindName(device.kind)}</td>
           <td><span class="mono">{connectionText(device)}</span></td>
           <td>

@@ -177,6 +177,8 @@ const en: Record<keyof typeof de, Message> = {
   'view.say.heat_discarded': 'Heat discarded (races in heats)',
   'connection.lost': 'No connection to the service – reconnecting …',
   'hint.simulator': 'Simulator: keys 1–{lanes} for passes, ? for all keyboard shortcuts',
+  'help.label': 'Help',
+  'help.about': 'Help: {topic}',
   'settings.language': 'Language',
   'settings.theme.light': 'Light',
   'settings.theme.dark': 'Dark',
