@@ -10447,7 +10447,7 @@
           },
           "knockout": {
             "$ref": "#/components/schemas/Knockout",
-            "description": "The race under way (or the knock-out final of a race in heats) is\na knock-out race, and where it stands; missing in any other run,\nand once it is over."
+            "description": "The race is a knock-out race (or the heat under way the knock-out\nfinal of a race in heats), and where it stands: in setup as it will\nbegin, once over as it ended. Missing in any other run."
           },
           "meeting": {
             "oneOf": [

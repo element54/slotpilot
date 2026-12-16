@@ -470,9 +470,9 @@ pub struct Snapshot {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub weather: Option<WeatherDto>,
-    /// The race under way (or the knock-out final of a race in heats) is
-    /// a knock-out race, and where it stands; missing in any other run,
-    /// and once it is over.
+    /// The race is a knock-out race (or the heat under way the knock-out
+    /// final of a race in heats), and where it stands: in setup as it will
+    /// begin, once over as it ended. Missing in any other run.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub knockout: Option<KnockoutDto>,

@@ -1016,16 +1016,17 @@ impl Session {
         })
     }
 
-    /// Where the knock-out race under way (a race, or the knock-out final
-    /// of a race in heats) stands at `now`; `None` in any other run and
-    /// once it is over.
+    /// Where the knock-out race (a race, or the knock-out final of a race
+    /// in heats under way) stands at `now`, also once it is over; before
+    /// the start of a knock-out race as it will begin. `None` in any other
+    /// run.
     fn knockout_dto(&self, now: Timestamp) -> Option<KnockoutDto> {
         let race = match &self.heat {
-            Some(Heat::Race { race, .. }) => Some(race),
-            Some(Heat::Meeting { meeting, .. }) => meeting.heat_race(),
-            _ => None,
-        }
-        .filter(|race| !race.is_over())?;
+            Some(Heat::Race { race, .. }) => race,
+            Some(Heat::Meeting { meeting, .. }) => meeting.heat_race()?,
+            Some(_) => return None,
+            None => return self.coming_knockout_dto(),
+        };
         let rules = race.rules().knockout?;
         let state = race.knockout_state(now)?;
         let (laps_left, in_ms) = match state.due {
@@ -1033,14 +1034,36 @@ impl Session {
             KnockoutDue::Time(time) => (None, Some(saturating_millis(time))),
         };
         Some(KnockoutDto {
-            every: match rules.every {
-                KnockoutInterval::Laps(laps) => Mode::Laps { laps },
-                KnockoutInterval::Time(duration) => Mode::Time {
-                    duration_ms: saturating_millis(duration),
-                },
-            },
+            every: knockout_every(rules.every),
             section: state.section,
             remaining: state.remaining,
+            laps_left,
+            in_ms,
+        })
+    }
+
+    /// The knock-out race chosen in setup as it will begin: everyone with
+    /// a driver in, the first section whole.
+    fn coming_knockout_dto(&self) -> Option<KnockoutDto> {
+        let profile = self.profile();
+        if self.kind != SessionKind::Race || profile.meeting.is_some() {
+            return None;
+        }
+        let every = profile.rules.knockout?.every;
+        let (laps_left, in_ms) = match every {
+            KnockoutInterval::Laps(laps) => (Some(laps), None),
+            KnockoutInterval::Time(time) => (None, Some(saturating_millis(time))),
+        };
+        Some(KnockoutDto {
+            every: knockout_every(every),
+            section: 1,
+            remaining: (0..self.track.lanes.len())
+                .filter(|&lane| {
+                    self.lane_entries
+                        .get(lane)
+                        .is_some_and(|entry| entry.driver.is_some())
+                })
+                .count(),
             laps_left,
             in_ms,
         })
@@ -5521,6 +5544,15 @@ fn shown_standings(meeting: &Meeting, heat: Option<usize>, now: Timestamp) -> Ve
         .collect()
 }
 
+fn knockout_every(every: KnockoutInterval) -> Mode {
+    match every {
+        KnockoutInterval::Laps(laps) => Mode::Laps { laps },
+        KnockoutInterval::Time(duration) => Mode::Time {
+            duration_ms: saturating_millis(duration),
+        },
+    }
+}
+
 fn round_dto(round: Round) -> RoundDto {
     match round {
         Round::Heats => RoundDto::Heats,
@@ -8481,18 +8513,17 @@ mod tests {
     #[test]
     fn a_knockout_race_puts_the_last_out_until_one_is_left() {
         let mut setup = knockout(3, &[0, 1, 2], KnockoutInterval::Laps(2));
+        let coming = KnockoutDto {
+            every: Mode::Laps { laps: 2 },
+            section: 1,
+            remaining: 3,
+            laps_left: Some(2),
+            in_ms: None,
+        };
+        // Shown before the start as it will begin.
+        assert_eq!(setup.session.snapshot().knockout, Some(coming));
         setup.command_at(0, Command::Start).unwrap();
-        let knockout = setup.session.snapshot().knockout.unwrap();
-        assert_eq!(
-            knockout,
-            KnockoutDto {
-                every: Mode::Laps { laps: 2 },
-                section: 1,
-                remaining: 3,
-                laps_left: Some(2),
-                in_ms: None,
-            }
-        );
+        assert_eq!(setup.session.snapshot().knockout, Some(coming));
         setup.take_result_changes_and_announcements();
         // The leader begins the last lap of the section: the last is warned.
         setup.pass(0, 3_000);
@@ -8538,7 +8569,7 @@ mod tests {
         );
         let snapshot = setup.session.snapshot();
         assert_eq!(snapshot.state, RaceStatus::Over);
-        assert!(snapshot.knockout.is_none());
+        assert_eq!(snapshot.knockout.unwrap().remaining, 1);
         assert!(cut(&setup).is_empty());
 
         let (saved, _) = results(&mut setup);
@@ -8592,6 +8623,7 @@ mod tests {
     #[test]
     fn a_lane_nobody_drives_takes_no_part_in_a_knockout_race() {
         let mut setup = knockout(3, &[0, 1], KnockoutInterval::Laps(2));
+        assert_eq!(setup.session.snapshot().knockout.unwrap().remaining, 2);
         setup.command_at(0, Command::Start).unwrap();
         assert_eq!(setup.session.snapshot().knockout.unwrap().remaining, 2);
         setup.pass(0, 3_000);
@@ -8684,6 +8716,8 @@ mod tests {
     #[test]
     fn a_knockout_final_ends_the_race_in_heats_at_its_last_knockout() {
         let mut setup = knockout_final(KnockoutInterval::Time(Duration::from_secs(5)));
+        // The heats knock nobody out.
+        assert!(setup.session.snapshot().knockout.is_none());
         setup.command_at(20_000, Command::Start).unwrap();
         assert!(setup.session.snapshot().knockout.is_some());
         setup.take_result_changes_and_announcements();
