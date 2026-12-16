@@ -34,8 +34,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use slotpilot_store::photo_image::prepare;
 use slotpilot_store::{
-    MAX_PHOTO_BYTES, ProfileDir, ProfileError, ProfileKind, Profiles, RaceProfile, Role, SaveError,
-    TrackLogo, TrackProfile, is_safe_id,
+    MAX_PHOTO_BYTES, Photo, PhotoError, ProfileDir, ProfileError, ProfileKind, Profiles,
+    RaceProfile, Role, SaveError, TrackLogo, TrackProfile, is_safe_id,
 };
 
 use utoipa::ToSchema;
@@ -103,17 +103,19 @@ trait Kind: Sized + Send + 'static {
     fn logo(_dir: &ProfileDir, _id: &str) -> Option<Option<String>> {
         None
     }
-    /// The logo an imported file carries, made ready to store; `None`
-    /// without one.
-    fn imported_logo(_file: &Value) -> Result<Option<Vec<u8>>, ApiError> {
+    /// The logo an imported file carries, made ready to store (decoded,
+    /// checked, scaled) before the profiles are locked; `None` without one.
+    fn imported_logo(_file: &Value) -> Result<Option<Photo>, ApiError> {
         Ok(None)
     }
-    /// Gives an imported profile the logo of its file, or none.
-    fn set_logo(_dir: &ProfileDir, _id: &str, _logo: Option<Vec<u8>>) -> Result<(), ApiError> {
-        Ok(())
+    /// The logo of the profile `id` as stored, read before the profiles
+    /// are locked, e.g. for a copy; `None` without one.
+    fn read_logo(_dir: &ProfileDir, _id: &str) -> Result<Option<Photo>, ApiError> {
+        Ok(None)
     }
-    /// Gives the new profile `to` the logo of `from`.
-    fn copy_logo(_dir: &ProfileDir, _from: &str, _to: &str) -> Result<(), ApiError> {
+    /// Gives the profile `id` the logo, ready to store, or none: only
+    /// writes, since the profiles are locked meanwhile.
+    fn set_logo(_dir: &ProfileDir, _id: &str, _logo: Option<Photo>) -> Result<(), ApiError> {
         Ok(())
     }
 }
@@ -151,27 +153,34 @@ impl Kind for TrackProfile {
     fn logo(dir: &ProfileDir, id: &str) -> Option<Option<String>> {
         Some(track_logo_url(dir, id))
     }
-    fn imported_logo(file: &Value) -> Result<Option<Vec<u8>>, ApiError> {
+    fn imported_logo(file: &Value) -> Result<Option<Photo>, ApiError> {
         let invalid = |_| ApiError::Code(ErrorCode::InvalidProfile);
         TrackProfile::exported_logo(&file.to_string())
             .map_err(invalid)?
             .map(|bytes| {
-                prepare(&bytes)
-                    .map(|(_, prepared)| prepared.into_owned())
-                    .map_err(|_| ApiError::Code(ErrorCode::InvalidProfile))
+                let (image_type, prepared) =
+                    prepare(&bytes).map_err(|_| ApiError::Code(ErrorCode::InvalidProfile))?;
+                if prepared.len() > MAX_PHOTO_BYTES {
+                    return Err(photo_error(PhotoError::TooLarge));
+                }
+                Ok(Photo {
+                    image_type,
+                    bytes: prepared.into_owned(),
+                })
             })
             .transpose()
     }
-    fn set_logo(dir: &ProfileDir, id: &str, logo: Option<Vec<u8>>) -> Result<(), ApiError> {
+    fn read_logo(dir: &ProfileDir, id: &str) -> Result<Option<Photo>, ApiError> {
+        let owner = TrackLogo::of(id).ok_or(ApiError::Code(ErrorCode::BadRequest))?;
+        dir.track_logos().read(owner).map_err(internal)
+    }
+    fn set_logo(dir: &ProfileDir, id: &str, logo: Option<Photo>) -> Result<(), ApiError> {
         let owner = TrackLogo::of(id).ok_or(ApiError::Code(ErrorCode::BadRequest))?;
         let logos = dir.track_logos();
         match logo {
-            Some(bytes) => logos.save(owner, &bytes).map(drop).map_err(photo_error),
+            Some(logo) => logos.put(owner, &logo).map_err(internal),
             None => logos.remove(owner).map_err(internal),
         }
-    }
-    fn copy_logo(dir: &ProfileDir, from: &str, to: &str) -> Result<(), ApiError> {
-        dir.copy_track_logo(from, to).map_err(internal)
     }
 }
 
@@ -336,11 +345,15 @@ async fn create<K: Kind>(
     }
     run(&state, &headers, K::EDIT_ROLE, move |app| {
         let mut profile: K = parse("new", &body)?;
+        let logo = match &logo_from {
+            Some(from) => Some(K::read_logo(app.profile_dir(), from)?),
+            None => None,
+        };
         app.change_profiles(|dir, _| {
             profile.set_id(dir.free_id(K::KIND, profile.name()));
             let created = K::create(dir, &profile).map_err(save_error)?;
-            if let Some(from) = &logo_from {
-                K::copy_logo(dir, from, created.id())?;
+            if let Some(logo) = logo {
+                K::set_logo(dir, created.id(), logo)?;
             }
             Ok((StatusCode::CREATED, Json(dto(&created, dir))))
         })
@@ -1014,6 +1027,7 @@ mod tests {
     use super::*;
     use crate::roster::tests::PNG;
     use crate::test_support;
+    use slotpilot_store::ImageType;
 
     use crate::app::tests::{app, snapshot, status as live_status};
 
@@ -1297,6 +1311,34 @@ mod tests {
         );
         let reply = f.raw(As::Nobody, Method::GET, &logo, b"").await;
         assert_eq!(reply.bytes, PNG);
+    }
+
+    #[test]
+    fn a_logo_is_made_ready_before_the_profiles_are_locked_and_only_written_then() {
+        let f = fixture();
+        let (folder, dir) = (&f.folder, f.app.profile_dir());
+        // Made ready (decoded, checked) while reading the file ...
+        let png = Photo {
+            image_type: ImageType::Png,
+            bytes: PNG.to_vec(),
+        };
+        let profile: TrackProfile = find(dir, "standard").unwrap();
+        let file: Value = serde_json::from_str(&profile.to_export_json(Some(&png))).unwrap();
+        let logo = TrackProfile::imported_logo(&file).unwrap().unwrap();
+        assert_eq!(logo.image_type, ImageType::Png);
+        // ... so that storing it, with the profiles locked, only writes.
+        let unchecked = Photo {
+            image_type: ImageType::Png,
+            bytes: b"not decoded again".to_vec(),
+        };
+        TrackProfile::set_logo(dir, "standard", Some(unchecked)).unwrap();
+        assert_eq!(
+            std::fs::read(folder.path().join("tracks/standard.logo.png")).unwrap(),
+            b"not decoded again"
+        );
+        let read = TrackProfile::read_logo(dir, "standard").unwrap().unwrap();
+        assert_eq!(read.bytes, b"not decoded again");
+        assert!(TrackProfile::read_logo(dir, "other").unwrap().is_none());
     }
 
     #[tokio::test]

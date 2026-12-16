@@ -265,15 +265,6 @@ impl ProfileDir {
         self.path(kind, id).is_ok_and(|path| path.is_file())
     }
 
-    /// Gives the track profile `to` the logo of `from`, or none if `from`
-    /// has none, e.g. for a copy of a profile.
-    pub fn copy_track_logo(&self, from: &str, to: &str) -> Result<(), SaveError> {
-        let (Some(from), Some(to)) = (TrackLogo::of(from), TrackLogo::of(to)) else {
-            return Err(SaveError::InvalidId);
-        };
-        Ok(self.track_logos().copy(from, to)?)
-    }
-
     /// An id for a new profile called `name` that no file of `kind` has
     /// yet: the name in lower-case letters and digits joined by `-`, with a
     /// number added if needed.
@@ -786,27 +777,6 @@ mod tests {
             files(root.path(), "tracks"),
             ["standard.json", "standard.logo.png"]
         );
-    }
-
-    #[test]
-    fn a_copied_track_profile_gets_the_logo_of_the_original() {
-        let (root, dir) = dir_with_defaults();
-        let mut track = default_tracks().remove(0);
-        track.id = "copy".into();
-        dir.create_track(&track).unwrap();
-        dir.track_logos()
-            .save(TrackLogo::of("standard").unwrap(), &png())
-            .unwrap();
-        dir.copy_track_logo("standard", "copy").unwrap();
-        assert_eq!(
-            fs::read(root.path().join("tracks/copy.logo.png")).unwrap(),
-            png()
-        );
-        assert!(root.path().join("tracks/standard.logo.png").is_file());
-        assert!(matches!(
-            dir.copy_track_logo("../x", "copy"),
-            Err(SaveError::InvalidId)
-        ));
     }
 
     #[test]
