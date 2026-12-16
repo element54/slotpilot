@@ -203,7 +203,10 @@ pub struct FoundDevices {
 
 struct Inner {
     reach: Arc<dyn Reach>,
+    /// Held only briefly: never while connecting or saying goodbye.
     session: Mutex<Option<Session>>,
+    /// Held while a session is opened, so that one opens at a time.
+    opening: Mutex<()>,
     /// Whether a session may be open: in setup.
     allowed: Mutex<Check>,
     /// Whether the session must stay open whatever else: a firmware
@@ -233,6 +236,7 @@ impl FoundDevices {
         let inner = Arc::new(Inner {
             reach,
             session: Mutex::new(None),
+            opening: Mutex::new(()),
             allowed: Mutex::new(Arc::new(|| true)),
             busy: Mutex::new(Arc::new(|| false)),
         });
@@ -267,21 +271,26 @@ impl FoundDevices {
     }
 
     /// The session with `target`: the one open, or a new one (which ends
-    /// any other).
+    /// any other). Connecting takes up to seconds; meanwhile no session
+    /// is open, and nothing else waits for it but another `open`.
     pub fn open(&self, target: &DeviceTarget) -> Result<Managed, OpenError> {
-        let mut session = self.inner.session.lock_or_recover();
-        if let Some(open) = session.as_mut()
-            && open.target == *target
-            && open.device.controller.ended().is_none()
-        {
-            open.used = Instant::now();
-            return Ok(Managed {
-                target: target.clone(),
-                controller: open.device.controller.clone(),
-                address: open.address.clone(),
-            });
-        }
-        if let Some(old) = session.take() {
+        let _opening = self.inner.opening.lock_or_recover();
+        let old = {
+            let mut session = self.inner.session.lock_or_recover();
+            if let Some(open) = session.as_mut()
+                && open.target == *target
+                && open.device.controller.ended().is_none()
+            {
+                open.used = Instant::now();
+                return Ok(Managed {
+                    target: target.clone(),
+                    controller: open.device.controller.clone(),
+                    address: open.address.clone(),
+                });
+            }
+            session.take()
+        };
+        if let Some(old) = old {
             end(old);
         }
         let (device, address) = self.inner.reach.manage(target, osrp::Timing::default())?;
@@ -297,7 +306,7 @@ impl FoundDevices {
             controller: device.controller.clone(),
             address: address.clone(),
         };
-        *session = Some(Session {
+        *self.inner.session.lock_or_recover() = Some(Session {
             target: target.clone(),
             device,
             address,
@@ -307,12 +316,15 @@ impl FoundDevices {
     }
 
     /// Ends the session with `target`, if one is open, e.g. before a
-    /// firmware update opens a connection of its own.
+    /// firmware update opens a connection of its own; one being opened
+    /// is waited for.
     pub fn close(&self, target: &DeviceTarget) {
-        let mut session = self.inner.session.lock_or_recover();
-        if session.as_ref().is_some_and(|open| open.target == *target)
-            && let Some(old) = session.take()
-        {
+        let _opening = self.inner.opening.lock_or_recover();
+        let old = {
+            let mut session = self.inner.session.lock_or_recover();
+            session.take_if(|open| open.target == *target)
+        };
+        if let Some(old) = old {
             end(old);
         }
     }
@@ -328,12 +340,13 @@ fn reap(inner: &Weak<Inner>) {
         };
         let allowed = inner.allowed.lock_or_recover().clone();
         let busy = inner.busy.lock_or_recover().clone();
-        let mut session = inner.session.lock_or_recover();
-        let over = session.as_ref().is_some_and(|session| {
+        // Not while a session is opened or closed by hand.
+        let _opening = inner.opening.lock_or_recover();
+        let over = inner.session.lock_or_recover().take_if(|session| {
             session.device.controller.ended().is_some()
                 || (!busy() && (!allowed() || session.used.elapsed() >= IDLE))
         });
-        if over && let Some(session) = session.take() {
+        if let Some(session) = over {
             tracing::debug!("the session with {} ends", session.target.link());
             end(session);
         }
@@ -366,6 +379,8 @@ pub(crate) mod tests {
         pub nearby: Mutex<Vec<BleDeviceDto>>,
         /// How many connections were opened (`info`, `manage`).
         pub opened: AtomicUsize,
+        /// How long connecting to manage a device takes.
+        pub connecting: Mutex<Duration>,
     }
 
     /// The USB descriptors every fake port has.
@@ -438,6 +453,7 @@ pub(crate) mod tests {
             timing: osrp::Timing,
         ) -> Result<(osrp::Osrp, Option<String>), OpenError> {
             let fake = self.find(target)?;
+            thread::sleep(*self.connecting.lock_or_recover());
             let stream = FakeDevice::connect(&fake).map_err(OpenError::Connect)?;
             let options = osrp::Options::new(timing)
                 .over(target.transport())
@@ -552,7 +568,42 @@ pub(crate) mod tests {
             assert!(Instant::now() < until, "still open");
             thread::sleep(Duration::from_millis(10));
         }
-        assert_eq!(fake.lock().unwrap().received_starting("BYE").len(), 2);
+        // Said once the session is taken away.
+        while fake.lock().unwrap().received_starting("BYE").len() < 2 {
+            assert!(Instant::now() < until, "no BYE");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn nothing_waits_while_a_session_connects() {
+        let reach = Arc::new(FakeReach::default());
+        *reach.connecting.lock_or_recover() = Duration::from_secs(2);
+        reach
+            .ports
+            .lock_or_recover()
+            .insert("COM7".into(), fake_device("5BA2"));
+        let found_devices = FoundDevices::new(reach.clone());
+        let opening = found_devices.clone();
+        let opened = thread::spawn(move || {
+            opening
+                .open(&DeviceTarget::Serial("COM7".into()))
+                .map(|managed| managed.target)
+        });
+        let until = Instant::now() + Duration::from_secs(10);
+        while reach.opened.load(Ordering::SeqCst) == 0 {
+            assert!(Instant::now() < until, "not connecting");
+            thread::sleep(Duration::from_millis(1));
+        }
+        let began = Instant::now();
+        assert!(found_devices.current().is_none());
+        assert!(
+            began.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            began.elapsed()
+        );
+        assert!(opened.join().unwrap().is_ok());
+        assert!(found_devices.current().is_some());
     }
 
     #[test]
