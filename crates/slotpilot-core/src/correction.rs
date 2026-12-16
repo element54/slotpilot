@@ -30,6 +30,9 @@ pub enum Correction {
     AdjustLaps(i64),
 }
 
+/// The most laps [`Correction::AdjustLaps`] adds or takes off at once.
+pub const MAX_LAP_ADJUSTMENT: i64 = 10_000;
+
 /// A completed lap: its time and when it was completed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimedLap {
@@ -62,7 +65,8 @@ pub enum CorrectionError {
     /// The lap time is zero, or would move its pass past the next one or
     /// into the future.
     InvalidTime,
-    /// The lap count would drop below zero, or the adjustment is zero.
+    /// The lap count would drop below zero, or the adjustment is zero or
+    /// beyond [`MAX_LAP_ADJUSTMENT`].
     InvalidLaps,
     UnknownCorrection,
     /// Only the latest correction of a lane, not yet taken back, can be
@@ -115,9 +119,13 @@ impl CorrectionBook {
                 }
                 Ok(())
             }
-            Correction::AdjustLaps(0) => Err(CorrectionError::InvalidLaps),
-            Correction::AdjustLaps(laps) if count + laps < 0 => Err(CorrectionError::InvalidLaps),
-            Correction::AdjustLaps(_) => Ok(()),
+            Correction::AdjustLaps(laps) => {
+                let counted = count.checked_add(laps).filter(|&count| count >= 0);
+                if laps == 0 || laps.abs_diff(0) > MAX_LAP_ADJUSTMENT as u64 || counted.is_none() {
+                    return Err(CorrectionError::InvalidLaps);
+                }
+                Ok(())
+            }
         }
     }
 
@@ -169,14 +177,15 @@ impl CorrectionBook {
         laps
     }
 
-    /// Laps added to `lane`'s count without times (negative: taken off).
+    /// Laps added to `lane`'s count without times (negative: taken off),
+    /// held to what an `i64` holds.
     pub fn lap_adjustment(&self, lane: usize) -> i64 {
         self.in_force(lane)
             .map(|correction| match correction {
                 Correction::AdjustLaps(laps) => laps,
                 _ => 0,
             })
-            .sum()
+            .fold(0, i64::saturating_add)
     }
 }
 
@@ -381,5 +390,31 @@ mod tests {
             check(Correction::AdjustLaps(-3)),
             Err(CorrectionError::InvalidLaps)
         );
+        // At most so many laps at once, and never past what a count holds.
+        assert_eq!(check(Correction::AdjustLaps(MAX_LAP_ADJUSTMENT)), Ok(()));
+        for laps in [
+            MAX_LAP_ADJUSTMENT + 1,
+            -MAX_LAP_ADJUSTMENT - 1,
+            i64::MAX,
+            i64::MIN,
+        ] {
+            assert_eq!(
+                check(Correction::AdjustLaps(laps)),
+                Err(CorrectionError::InvalidLaps),
+                "{laps}"
+            );
+        }
+        assert_eq!(
+            CorrectionBook::check(Correction::AdjustLaps(1), &laps, i64::MAX, at(7_000)),
+            Err(CorrectionError::InvalidLaps)
+        );
+    }
+
+    #[test]
+    fn laps_adjusted_add_up_without_overflowing() {
+        let mut book = CorrectionBook::new();
+        book.give(0, Correction::AdjustLaps(i64::MAX));
+        book.give(0, Correction::AdjustLaps(1));
+        assert_eq!(book.lap_adjustment(0), i64::MAX);
     }
 }

@@ -378,7 +378,8 @@ impl RaceResult {
         let entry = &self.entries[index];
         match self.kind {
             ResultKind::Race | ResultKind::Heat => {
-                let count = entry.lap_times_s.len() as i64 + self.lap_adjustment(index);
+                let count =
+                    (entry.lap_times_s.len() as i64).saturating_add(self.lap_adjustment(index));
                 usize::try_from(count).unwrap_or(0)
             }
             _ => entry.laps,

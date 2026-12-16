@@ -14,13 +14,13 @@ use crate::devices::{DeviceGroup, DeviceId};
 use slotpilot_core::time::saturating_millis;
 use slotpilot_core::{
     Announcement, Announcer, BounceWatch, Consumption, Correction, CorrectionId, CorrectionRecord,
-    DuelSide, FuelGauge, Gap, HEAT_PLAN_VERSION, KnockoutDue, KnockoutInterval, Meeting,
-    MeetingFormat, MeetingPass, MeetingRejection, MeetingStanding, MeetingState, ParticipantId,
-    Penalty, PenaltyId, PenaltyRecord, PenaltyStatus, Practice, PracticeAnnouncer, PracticeEnd,
-    PracticeRanking, Qualifying, QualifyingAnnouncement, QualifyingAnnouncer, QualifyingFormat,
-    QualifyingLength, QualifyingPass, QualifyingRejection, QualifyingState, Race, RaceMode,
-    RacePass, RaceRejection, RaceRules, RaceState, RainRules, Ranking, Rejection, Round, Seat,
-    Standing, StartLights, StopAndGoDue, Thirst, Timestamp, TireGauge, TireRules, TireType,
+    DuelSide, FuelGauge, Gap, HEAT_PLAN_VERSION, KnockoutDue, KnockoutInterval, MAX_LAP_ADJUSTMENT,
+    Meeting, MeetingFormat, MeetingPass, MeetingRejection, MeetingStanding, MeetingState,
+    ParticipantId, Penalty, PenaltyId, PenaltyRecord, PenaltyStatus, Practice, PracticeAnnouncer,
+    PracticeEnd, PracticeRanking, Qualifying, QualifyingAnnouncement, QualifyingAnnouncer,
+    QualifyingFormat, QualifyingLength, QualifyingPass, QualifyingRejection, QualifyingState, Race,
+    RaceMode, RacePass, RaceRejection, RaceRules, RaceState, RainRules, Ranking, Rejection, Round,
+    Seat, Standing, StartLights, StopAndGoDue, Thirst, Timestamp, TireGauge, TireRules, TireType,
 };
 use slotpilot_store::{
     ChangePlan, ChangeProcedure, ChaosKind, CommandAction, CommandGiver, CommandPenalty,
@@ -2459,13 +2459,19 @@ impl Session {
 
     /// Corrects the laps of standings row `lane` (in qualifying the
     /// participant), in heat `heat` of a race in heats or the heat on
-    /// show, now. For race control.
+    /// show, now. For race control. More laps added or taken off at once
+    /// than `MAX_LAP_ADJUSTMENT` are refused as invalid.
     pub fn correct(
         &mut self,
         lane: usize,
         heat: Option<usize>,
         correction: CorrectionDto,
     ) -> Result<(), SessionError> {
+        if let CorrectionDto::AdjustLaps { laps } = correction
+            && laps.abs_diff(0) > MAX_LAP_ADJUSTMENT as u64
+        {
+            return Err(SessionError::Invalid);
+        }
         let now = self.now();
         // As for a penalty: refused for a heat called up but not started.
         let heat = heat.or(self.heat_on_show());
@@ -14435,6 +14441,25 @@ mod tests {
                 .correct(0, None, CorrectionDto::AdjustLaps { laps: 1 }),
             Err(SessionError::NotAllowed)
         );
+    }
+
+    #[test]
+    fn laps_added_or_taken_off_by_hand_are_bounded() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        for laps in [10_001, -10_001, i64::MAX, i64::MIN] {
+            assert_eq!(
+                setup
+                    .session
+                    .correct(0, None, CorrectionDto::AdjustLaps { laps }),
+                Err(SessionError::Invalid),
+                "{laps}"
+            );
+        }
+        setup
+            .session
+            .correct(0, None, CorrectionDto::AdjustLaps { laps: 10_000 })
+            .unwrap();
     }
 
     #[test]

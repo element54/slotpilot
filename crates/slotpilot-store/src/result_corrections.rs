@@ -88,7 +88,7 @@ impl RaceResult {
             .ok_or(ResultCorrectionError::UnknownEntry)?;
         self.keep_timed_laps(index);
         let laps = self.book(index).apply(0, &self.raw_laps(index));
-        let count = laps.len() as i64 + self.lap_adjustment(index);
+        let count = (laps.len() as i64).saturating_add(self.lap_adjustment(index));
         // After the run any lap may end later; only the next lap bounds it.
         let open = Timestamp::from_millis(u64::MAX / 4);
         CorrectionBook::check(core_correction(correction), &laps, count, open).map_err(
@@ -223,7 +223,7 @@ impl RaceResult {
         entry.best_lap_s = entry.lap_times_s.iter().copied().reduce(f64::min);
         match kind {
             ResultKind::Qualifying => {
-                let count = laps.len() as i64 + adjustment;
+                let count = (laps.len() as i64).saturating_add(adjustment);
                 entry.laps = usize::try_from(count).unwrap_or(0);
             }
             _ => {

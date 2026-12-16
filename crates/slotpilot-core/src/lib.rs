@@ -36,7 +36,8 @@ pub use consistency::{
     race_spread,
 };
 pub use correction::{
-    Correction, CorrectionBook, CorrectionError, CorrectionId, CorrectionRecord, TimedLap,
+    Correction, CorrectionBook, CorrectionError, CorrectionId, CorrectionRecord,
+    MAX_LAP_ADJUSTMENT, TimedLap,
 };
 pub use driving_style::{
     Consumption, DrivingStyle, ESTIMATED_FROM_LAPS, LapUse, Pace, StyleReference, Thirst,

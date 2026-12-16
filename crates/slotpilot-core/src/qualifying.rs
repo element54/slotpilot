@@ -540,7 +540,8 @@ impl Qualifying {
 
     /// Entry `index`'s laps, corrected and with those set by hand.
     fn lap_count(&self, index: usize) -> usize {
-        let count = self.timed_laps(index).len() as i64 + self.corrections.lap_adjustment(index);
+        let timed = self.timed_laps(index).len() as i64;
+        let count = timed.saturating_add(self.corrections.lap_adjustment(index));
         usize::try_from(count).unwrap_or(0)
     }
 

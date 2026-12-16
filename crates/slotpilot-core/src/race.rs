@@ -1376,7 +1376,7 @@ impl Race {
     /// `lane`'s laps, corrected and with those set by hand.
     fn counted_laps(&self, lane: usize) -> usize {
         let timed = self.timed_laps(lane).len() as i64;
-        let count = timed + self.corrections.lap_adjustment(lane);
+        let count = timed.saturating_add(self.corrections.lap_adjustment(lane));
         usize::try_from(count).unwrap_or(0)
     }
 

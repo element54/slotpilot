@@ -255,8 +255,12 @@ pub enum CorrectionDto {
     RemoveLap { lap: usize },
     /// The lap took `time_ms`; the next lap gets the difference.
     SetLapTime { lap: usize, time_ms: u64 },
-    /// Laps added (taken off, if negative) without times.
-    AdjustLaps { laps: i64 },
+    /// Laps added (taken off, if negative) without times; at most 10000
+    /// at once, else refused as `invalid`.
+    AdjustLaps {
+        #[schema(minimum = -10_000, maximum = 10_000)]
+        laps: i64,
+    },
 }
 
 /// A correction made in the run under way or just over.
