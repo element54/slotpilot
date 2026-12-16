@@ -57,6 +57,9 @@
     raceFileFrom,
     raceFormFrom,
     raceProblems,
+    fuelTireRows,
+    styleShown,
+    type FuelTireRow,
     rainTiresShown,
     remindersFromText,
     tidyReminders,
@@ -1397,6 +1400,273 @@
             <small id="{id}-problem" class="error" role="alert">{t(problem)}</small>
           {/if}
         {/snippet}
+        {#snippet shortNumber(
+          label: string,
+          value: number | null,
+          set: (v: number | null) => void,
+          min = 0,
+          max?: number,
+          step = 'any',
+        )}
+          <input
+            type="number"
+            {min}
+            {max}
+            {step}
+            aria-label={label}
+            value={value ?? ''}
+            oninput={(e) => set(numberOf(e.currentTarget))}
+          />
+        {/snippet}
+        {#snippet supplyColumn(column: 'fuel' | 'tires', rows: FuelTireRow[])}
+          <!-- A column of the fuel and tires table: on wide screens its cells
+               sit in the grid beside the other column's (the fuel column's
+               labels name the rows), on narrow ones it is a block of its own
+               with its labels. -->
+          {@const on = column === 'fuel' ? race.fuel : race.tires}
+          {@const gridColumn = column === 'fuel' ? 2 : 3}
+          <div class="supply-col {column}">
+            <label class="check supply-head" style:grid-column={gridColumn}>
+              {#if column === 'fuel'}
+                <input
+                  type="checkbox"
+                  bind:checked={race.fuel}
+                  aria-label={t('profiles.fuel_on')}
+                />
+              {:else}
+                <input
+                  type="checkbox"
+                  bind:checked={race.tires}
+                  aria-label={t('profiles.tires_on')}
+                />
+              {/if}
+              <span>{t(column === 'fuel' ? 'profiles.fuel' : 'profiles.tires')}</span>
+            </label>
+            {#each rows as row, index (row)}
+              {@const empty = !on && index > 0}
+              {@const last = index === rows.length - 1}
+              <span
+                class="supply-label"
+                class:empty
+                class:off={!on}
+                class:last
+                style:grid-row={index + 2}
+              >
+                {t(`profiles.supply.${row}`)}
+              </span>
+              <div
+                class="supply-cell"
+                class:empty
+                class:last
+                style:grid-row={index + 2}
+                style:grid-column={gridColumn}
+              >
+                {#if on}
+                  {@render supplyCell(column, row)}
+                {:else if index === 0}
+                  <span class="muted">
+                    {t(column === 'fuel' ? 'profiles.fuel_off' : 'profiles.tires_off')}
+                  </span>
+                {/if}
+              </div>
+            {/each}
+          </div>
+        {/snippet}
+        {#snippet supplyCell(column: 'fuel' | 'tires', row: FuelTireRow)}
+          {#if column === 'fuel'}
+            {#if row === 'consumption'}
+              {@render shortNumber(
+                t('profiles.fuel_consumption'),
+                race.fuelConsumption,
+                (v) => (race.fuelConsumption = v),
+                0,
+                100,
+              )}
+            {:else if row === 'reminders'}
+              {@render remindersField(
+                'fuel-reminders',
+                t('profiles.fuel_reminders'),
+                t('profiles.fuel_reminders_hint'),
+                race.fuelReminders,
+                (text) => (race.fuelReminders = text),
+                'profiles.problem.fuel_reminders',
+              )}
+            {:else if row === 'level'}
+              <span>{t('profiles.supply.low_from')}</span>
+              {@render shortNumber(
+                t('profiles.fuel_low'),
+                race.fuelLow,
+                (v) => (race.fuelLow = v),
+                0,
+                100,
+              )}
+              <span class="muted">%</span>
+            {:else if row === 'pit'}
+              <select bind:value={race.fuelRefuel} aria-label={t('profiles.fuel_refuel')}>
+                <option value="rate">{t('profiles.fuel_refuel.rate')}</option>
+                <option value="amount">{t('profiles.fuel_refuel.amount')}</option>
+                <option value="full">{t('profiles.fuel_refuel.full')}</option>
+              </select>
+              {#if race.fuelRefuel === 'rate'}
+                <span class="group">
+                  {@render shortNumber(
+                    t('profiles.fuel_rate'),
+                    race.fuelRate,
+                    (v) => (race.fuelRate = v),
+                  )}
+                  <span class="muted">%/s</span>
+                </span>
+              {:else if race.fuelRefuel === 'amount'}
+                <span class="group">
+                  {@render shortNumber(
+                    t('profiles.fuel_amount'),
+                    race.fuelAmount,
+                    (v) => (race.fuelAmount = v),
+                    0,
+                    100,
+                  )}
+                  <span class="muted">%</span>
+                </span>
+              {/if}
+              <span class="group">
+                <span>{t('profiles.supply.after')}</span>
+                {@render shortNumber(
+                  t('profiles.fuel_delay'),
+                  race.fuelDelayS,
+                  (v) => (race.fuelDelayS = v),
+                  0,
+                  undefined,
+                  '0.1',
+                )}
+                <span class="muted">{t('penalties.unit_seconds')}</span>
+              </span>
+            {:else if row === 'consequence'}
+              <select bind:value={race.fuelEmpty} aria-label={t('profiles.fuel_empty')}>
+                <option value="laps_do_not_count">
+                  {t('profiles.fuel_empty.laps_do_not_count')}
+                </option>
+                <option value="penalty">{t('profiles.fuel_empty.penalty')}</option>
+              </select>
+              {#if race.fuelEmpty === 'penalty'}
+                <span class="group">
+                  {@render shortNumber(
+                    t('profiles.fuel_penalty'),
+                    race.fuelPenaltyS,
+                    (v) => (race.fuelPenaltyS = v),
+                  )}
+                  <span class="muted">{t('penalties.unit_seconds')}</span>
+                </span>
+              {/if}
+            {:else if row === 'carried'}
+              <label class="check" title={t('profiles.fuel_carried_hint')}>
+                <input
+                  type="checkbox"
+                  bind:checked={race.fuelCarried}
+                  aria-label={t('profiles.fuel_carried')}
+                />
+                <span>{t('profiles.supply.carried_fuel')}</span>
+              </label>
+            {:else if row === 'style'}
+              <label class="check">
+                <input
+                  type="checkbox"
+                  bind:checked={race.styleFuel}
+                  aria-label={t('profiles.style_fuel')}
+                />
+                <span>{t('profiles.supply.style_fast')}</span>
+              </label>
+            {/if}
+          {:else if row === 'consumption'}
+            {@render shortNumber(
+              t('profiles.tire_wear'),
+              race.tireWear,
+              (v) => (race.tireWear = v),
+              0,
+              100,
+            )}
+          {:else if row === 'reminders'}
+            {@render remindersField(
+              'tire-reminders',
+              t('profiles.tire_reminders'),
+              t('profiles.tire_reminders_hint'),
+              race.tireReminders,
+              (text) => (race.tireReminders = text),
+              'profiles.problem.tire_reminders',
+            )}
+          {:else if row === 'level'}
+            <span>{t('profiles.supply.worn_below')}</span>
+            {@render shortNumber(
+              t('profiles.tire_worn_level'),
+              race.tireWornLevel,
+              (v) => (race.tireWornLevel = v),
+              0,
+              100,
+            )}
+            <span class="muted">%</span>
+          {:else if row === 'pit'}
+            <span>{t('profiles.supply.change_takes')}</span>
+            {@render shortNumber(
+              t('profiles.tire_change'),
+              race.tireChangeS,
+              (v) => (race.tireChangeS = v),
+            )}
+            <span class="muted">{t('penalties.unit_seconds')}</span>
+          {:else if row === 'consequence'}
+            <select bind:value={race.tireWorn} aria-label={t('profiles.tire_worn')}>
+              <option value="rising_penalty">{t('profiles.tire_worn.rising_penalty')}</option>
+              <option value="laps_do_not_count">
+                {t('profiles.tire_worn.laps_do_not_count')}
+              </option>
+              <option value="penalty">{t('profiles.tire_worn.penalty')}</option>
+            </select>
+            {#if race.tireWorn === 'penalty'}
+              <span class="group">
+                {@render shortNumber(
+                  t('profiles.tire_penalty'),
+                  race.tirePenaltyS,
+                  (v) => (race.tirePenaltyS = v),
+                )}
+                <span class="muted">{t('penalties.unit_seconds')}</span>
+              </span>
+            {:else if race.tireWorn === 'rising_penalty'}
+              <span class="group">
+                {@render shortNumber(
+                  t('profiles.tire_rising_at_level'),
+                  race.tireRisingAtLevelS,
+                  (v) => (race.tireRisingAtLevelS = v),
+                )}
+                <span class="muted">{t('penalties.unit_seconds')}</span>
+              </span>
+              <span class="group">
+                <span>{t('profiles.supply.up_to')}</span>
+                {@render shortNumber(
+                  t('profiles.tire_rising_at_zero'),
+                  race.tireRisingAtZeroS,
+                  (v) => (race.tireRisingAtZeroS = v),
+                )}
+                <span class="muted">{t('profiles.supply.at_zero')}</span>
+              </span>
+            {/if}
+          {:else if row === 'carried'}
+            <label class="check" title={t('profiles.tire_carried_hint')}>
+              <input
+                type="checkbox"
+                bind:checked={race.tireCarried}
+                aria-label={t('profiles.tire_carried')}
+              />
+              <span>{t('profiles.tires')}</span>
+            </label>
+          {:else if row === 'style'}
+            <label class="check">
+              <input
+                type="checkbox"
+                bind:checked={race.styleTires}
+                aria-label={t('profiles.style_tires')}
+              />
+              <span>{t('profiles.supply.style_fast')}</span>
+            </label>
+          {/if}
+        {/snippet}
         {#if raceTab === 'general'}
           <label>
             <span>{t('profiles.name')}</span>
@@ -1690,125 +1960,56 @@
             {/if}
           </fieldset>
         {:else if raceTab === 'fuel'}
+          {@const rows = fuelTireRows(race)}
           <fieldset>
-            <legend>{t('profiles.fuel')}</legend>
-            <label class="check">
-              <input type="checkbox" bind:checked={race.fuel} />
-              <span>{t('profiles.fuel_on')}</span>
-            </label>
-            {#if race.fuel}
-              <p class="hint">{t('profiles.fuel_hint')}</p>
-              <div class="pair">
-                <label>
-                  <span>{t('profiles.fuel_consumption')}</span>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="any"
-                    value={race.fuelConsumption ?? ''}
-                    oninput={(e) => (race.fuelConsumption = numberOf(e.currentTarget))}
-                  />
-                </label>
-                <label>
-                  <span>{t('profiles.fuel_low')}</span>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="any"
-                    value={race.fuelLow ?? ''}
-                    oninput={(e) => (race.fuelLow = numberOf(e.currentTarget))}
-                  />
-                </label>
+            <legend>{t('profiles.fuel_tires')}</legend>
+            <p class="hint">{t('profiles.fuel_tires_hint')}</p>
+            <div class="table-frame supply">
+              <div class="supply-grid">
+                <span class="supply-corner" aria-hidden="true"></span>
+                {@render supplyColumn('fuel', rows)}
+                {@render supplyColumn('tires', rows)}
               </div>
-              <div class="pair">
-                <label>
-                  <span>{t('profiles.fuel_refuel')}</span>
-                  <select bind:value={race.fuelRefuel}>
-                    <option value="rate">{t('profiles.fuel_refuel.rate')}</option>
-                    <option value="amount">{t('profiles.fuel_refuel.amount')}</option>
-                    <option value="full">{t('profiles.fuel_refuel.full')}</option>
-                  </select>
-                </label>
-                {#if race.fuelRefuel === 'rate'}
-                  <label>
-                    <span>{t('profiles.fuel_rate')}</span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={race.fuelRate ?? ''}
-                      oninput={(e) => (race.fuelRate = numberOf(e.currentTarget))}
-                    />
-                  </label>
-                {:else if race.fuelRefuel === 'amount'}
-                  <label>
-                    <span>{t('profiles.fuel_amount')}</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="any"
-                      value={race.fuelAmount ?? ''}
-                      oninput={(e) => (race.fuelAmount = numberOf(e.currentTarget))}
-                    />
-                  </label>
-                {/if}
-              </div>
-              <div class="pair">
-                <label>
-                  <span>{t('profiles.fuel_delay')}</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.1"
-                    value={race.fuelDelayS ?? ''}
-                    oninput={(e) => (race.fuelDelayS = numberOf(e.currentTarget))}
-                  />
-                </label>
-                <label>
-                  <span>{t('profiles.fuel_empty')}</span>
-                  <select bind:value={race.fuelEmpty}>
-                    <option value="laps_do_not_count">
-                      {t('profiles.fuel_empty.laps_do_not_count')}
-                    </option>
-                    <option value="penalty">{t('profiles.fuel_empty.penalty')}</option>
-                  </select>
-                </label>
-              </div>
-              {#if race.fuelEmpty === 'penalty'}
+            </div>
+            {#if styleShown(race)}
+              <fieldset class="inset">
+                <legend>{t('profiles.style')}</legend>
+                <p class="hint" title={t('profiles.style_hint_more')}>{t('profiles.style_hint')}</p>
                 <div class="pair">
                   <label>
-                    <span>{t('profiles.fuel_penalty')}</span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={race.fuelPenaltyS ?? ''}
-                      oninput={(e) => (race.fuelPenaltyS = numberOf(e.currentTarget))}
-                    />
+                    <span>{t('profiles.style_reference')}</span>
+                    <select bind:value={race.styleReference}>
+                      <option value="own_best">{t('profiles.style_reference.own_best')}</option>
+                      <option value="fastest_of_all">
+                        {t('profiles.style_reference.fastest_of_all')}
+                      </option>
+                    </select>
                   </label>
+                  {@render simField(
+                    t('profiles.style_fast_factor'),
+                    race.styleFastFactor,
+                    (v) => (race.styleFastFactor = v),
+                    0,
+                    MAX_STYLE_FACTOR,
+                  )}
                 </div>
-              {/if}
-              {#if race.meeting !== 'none'}
-                <label class="check">
-                  <input type="checkbox" bind:checked={race.fuelCarried} />
-                  <span>{t('profiles.fuel_carried')}</span>
-                </label>
-                <p class="hint">{t('profiles.fuel_carried_hint')}</p>
-              {/if}
-              <div class="combo-labelled">
-                <label for="fuel-reminders">{t('profiles.fuel_reminders')}</label>
-                {@render remindersField(
-                  'fuel-reminders',
-                  t('profiles.fuel_reminders'),
-                  t('profiles.fuel_reminders_hint'),
-                  race.fuelReminders,
-                  (text) => (race.fuelReminders = text),
-                  'profiles.problem.fuel_reminders',
-                )}
-              </div>
+                <div class="pair">
+                  {@render simField(
+                    t('profiles.style_slow_percent'),
+                    race.styleSlowPercent,
+                    (v) => (race.styleSlowPercent = v),
+                    0,
+                    100,
+                  )}
+                  {@render simField(
+                    t('profiles.style_slow_factor'),
+                    race.styleSlowFactor,
+                    (v) => (race.styleSlowFactor = v),
+                    0,
+                    MAX_STYLE_FACTOR,
+                  )}
+                </div>
+              </fieldset>
             {/if}
           </fieldset>
           <fieldset>
@@ -1927,144 +2128,6 @@
                 </tbody>
               </table>
             </div>
-          </fieldset>
-          <fieldset>
-            <legend>{t('profiles.tires')}</legend>
-            <label class="check">
-              <input type="checkbox" bind:checked={race.tires} />
-              <span>{t('profiles.tires_on')}</span>
-            </label>
-            {#if race.tires}
-              <p class="hint">{t('profiles.tires_hint')}</p>
-              <div class="pair">
-                {@render simField(
-                  t('profiles.tire_wear'),
-                  race.tireWear,
-                  (v) => (race.tireWear = v),
-                  0,
-                  100,
-                )}
-                {@render simField(
-                  t('profiles.tire_worn_level'),
-                  race.tireWornLevel,
-                  (v) => (race.tireWornLevel = v),
-                  0,
-                  100,
-                )}
-              </div>
-              <div class="pair">
-                {@render simField(
-                  t('profiles.tire_change'),
-                  race.tireChangeS,
-                  (v) => (race.tireChangeS = v),
-                )}
-                <label>
-                  <span>{t('profiles.tire_worn')}</span>
-                  <select bind:value={race.tireWorn}>
-                    <option value="laps_do_not_count">
-                      {t('profiles.tire_worn.laps_do_not_count')}
-                    </option>
-                    <option value="penalty">{t('profiles.tire_worn.penalty')}</option>
-                    <option value="rising_penalty">{t('profiles.tire_worn.rising_penalty')}</option>
-                  </select>
-                </label>
-              </div>
-              {#if race.tireWorn === 'penalty'}
-                <div class="pair">
-                  {@render simField(
-                    t('profiles.tire_penalty'),
-                    race.tirePenaltyS,
-                    (v) => (race.tirePenaltyS = v),
-                  )}
-                </div>
-              {:else if race.tireWorn === 'rising_penalty'}
-                <div class="pair">
-                  {@render simField(
-                    t('profiles.tire_rising_at_level'),
-                    race.tireRisingAtLevelS,
-                    (v) => (race.tireRisingAtLevelS = v),
-                  )}
-                  {@render simField(
-                    t('profiles.tire_rising_at_zero'),
-                    race.tireRisingAtZeroS,
-                    (v) => (race.tireRisingAtZeroS = v),
-                  )}
-                </div>
-              {/if}
-              {#if race.meeting !== 'none'}
-                <label class="check">
-                  <input type="checkbox" bind:checked={race.tireCarried} />
-                  <span>{t('profiles.tire_carried')}</span>
-                </label>
-                <p class="hint">{t('profiles.tire_carried_hint')}</p>
-              {/if}
-              <div class="combo-labelled">
-                <label for="tire-reminders">{t('profiles.tire_reminders')}</label>
-                {@render remindersField(
-                  'tire-reminders',
-                  t('profiles.tire_reminders'),
-                  t('profiles.tire_reminders_hint'),
-                  race.tireReminders,
-                  (text) => (race.tireReminders = text),
-                  'profiles.problem.tire_reminders',
-                )}
-              </div>
-            {/if}
-          </fieldset>
-          <fieldset>
-            <legend>{t('profiles.style')}</legend>
-            <p class="hint">{t('profiles.style_hint')}</p>
-            {#if race.fuel || race.styleFuel}
-              <label class="check">
-                <input type="checkbox" bind:checked={race.styleFuel} />
-                <span>{t('profiles.style_fuel')}</span>
-              </label>
-            {/if}
-            {#if race.tires || race.styleTires}
-              <label class="check">
-                <input type="checkbox" bind:checked={race.styleTires} />
-                <span>{t('profiles.style_tires')}</span>
-              </label>
-            {/if}
-            {#if !race.fuel && !race.tires && !race.styleFuel && !race.styleTires}
-              <p class="hint">{t('profiles.style_needs')}</p>
-            {/if}
-            {#if race.styleFuel || race.styleTires}
-              <div class="pair">
-                <label>
-                  <span>{t('profiles.style_reference')}</span>
-                  <select bind:value={race.styleReference}>
-                    <option value="own_best">{t('profiles.style_reference.own_best')}</option>
-                    <option value="fastest_of_all">
-                      {t('profiles.style_reference.fastest_of_all')}
-                    </option>
-                  </select>
-                </label>
-                {@render simField(
-                  t('profiles.style_slow_percent'),
-                  race.styleSlowPercent,
-                  (v) => (race.styleSlowPercent = v),
-                  0,
-                  100,
-                )}
-              </div>
-              <div class="pair">
-                {@render simField(
-                  t('profiles.style_fast_factor'),
-                  race.styleFastFactor,
-                  (v) => (race.styleFastFactor = v),
-                  0,
-                  MAX_STYLE_FACTOR,
-                )}
-                {@render simField(
-                  t('profiles.style_slow_factor'),
-                  race.styleSlowFactor,
-                  (v) => (race.styleSlowFactor = v),
-                  0,
-                  MAX_STYLE_FACTOR,
-                )}
-              </div>
-            {/if}
           </fieldset>
         {:else if raceTab === 'rain'}
           <fieldset>
@@ -2580,6 +2643,132 @@
 
   .form .rule-table input[type='number'] {
     width: 8em;
+  }
+
+  /* The table of fuel and tires: row labels, then a column each, whose
+     headings switch them on; on narrow screens the columns stack, each
+     with its own labels. */
+  .supply {
+    container-type: inline-size;
+  }
+
+  .supply-grid {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .supply-col {
+    display: contents;
+  }
+
+  .supply-corner,
+  .supply-head,
+  .supply-label,
+  .supply-cell {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .supply-corner,
+  .supply-head {
+    grid-row: 1;
+  }
+
+  .supply-corner,
+  .supply-label {
+    grid-column: 1;
+  }
+
+  .supply-head {
+    font-weight: 600;
+  }
+
+  .supply-label {
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    color: var(--muted);
+    font-size: var(--text-md);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .supply-col.tires .supply-label {
+    display: none;
+  }
+
+  .supply-cell {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .supply-cell .error {
+    flex-basis: 100%;
+  }
+
+  .supply .last {
+    border-bottom: none;
+  }
+
+  .group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .form .supply-cell input[type='number'] {
+    width: 6em;
+  }
+
+  .form .supply-cell select {
+    width: auto;
+    max-width: 100%;
+  }
+
+  .form .supply-cell input.reminders {
+    width: 12em;
+  }
+
+  @container (max-width: 640px) {
+    .supply-grid {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .supply-col {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .supply-col.tires {
+      border-top: 1px solid var(--border);
+    }
+
+    .supply-corner,
+    .supply .empty,
+    .supply-label.off {
+      display: none;
+    }
+
+    .supply-col.tires .supply-label {
+      display: flex;
+    }
+
+    .supply-label,
+    .supply-cell {
+      border-bottom: none;
+    }
+
+    .supply-label {
+      padding-bottom: 0;
+    }
+  }
+
+  /* The fields of one setting under a table, e.g. the driving style. */
+  fieldset.inset {
+    background: var(--bg);
   }
 
   .reminders[aria-invalid='true'] {
