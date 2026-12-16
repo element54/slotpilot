@@ -4868,6 +4868,7 @@ impl Session {
         let profile = self.profile();
         Status {
             backup: None,
+            signups: Default::default(),
             speech,
             devices: crate::devices::device_list(&self.track, links, &self.devices),
             recovery: self.recovery.as_ref().map(|r| r.info.clone()),

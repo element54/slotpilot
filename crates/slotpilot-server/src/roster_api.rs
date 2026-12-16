@@ -105,6 +105,10 @@ struct DriverDto {
     /// Where the winner melody is served, versioned; `None` without one.
     #[schema(required = true)]
     melody: Option<String>,
+    /// The car the driver usually drives (the one they signed up with),
+    /// which lane assignment suggests; `None` without one.
+    #[schema(required = true)]
+    preferred_car: Option<i64>,
 }
 
 /// A car.
@@ -251,6 +255,13 @@ fn driver_dto(app: &App, driver: &Driver) -> DriverDto {
         spoken_name: driver.spoken_name.clone(),
         photo: shown.photo,
         melody: shown.melody,
+        preferred_car: app
+            .roster()
+            .db()
+            .preferred_car(driver.id)
+            .ok()
+            .flatten()
+            .map(|car| car.0),
     }
 }
 
@@ -1738,7 +1749,7 @@ mod tests {
             reply.json(),
             json!({"id": 1, "name": "Anna Berg", "first_name": "Anna", "last_name": "Berg",
                    "short_name": "BER",
-                   "spoken_name": null, "photo": null, "melody": null})
+                   "spoken_name": null, "photo": null, "melody": null, "preferred_car": null})
         );
 
         let reply = f

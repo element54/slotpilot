@@ -135,6 +135,8 @@ pub const DOCS_PATH: &str = "/api/docs";
         (name = "slideshow", description = "The slide show of race views while nothing is under \
                                             way: what its slides show, its settings and its own \
                                             images"),
+        (name = "signups", description = "Guests signing themselves up by QR code: the sign-up \
+                                          desk, the guests' form and race control's decisions"),
         (name = "run", description = "The run under way"),
         (name = "race", description = "Race control's commands: starting, pausing and ending \
                                        runs, setting up the next one, penalties, lap \
@@ -470,6 +472,7 @@ pub fn specification() -> serde_json::Value {
         crate::result_api::routes().into_openapi(),
         crate::statistics_api::routes().into_openapi(),
         crate::slideshow_api::routes().into_openapi(),
+        crate::signup_api::routes().into_openapi(),
         crate::series_api::routes().into_openapi(),
         crate::evening_api::routes().into_openapi(),
         crate::run_api::routes().into_openapi(),

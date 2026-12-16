@@ -717,6 +717,18 @@ pub struct Status {
     pub penalty_rules: PenaltyRulesDto,
     /// The profiles to choose from in setup.
     pub profiles: ProfileLists,
+    /// Guests signing themselves up: whether the desk is open and how
+    /// many sign-ups wait for race control.
+    pub signups: SignupNotice,
+}
+
+/// Guests signing themselves up, as race control's notice shows it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, ToSchema)]
+pub struct SignupNotice {
+    /// Whether guests may sign up now.
+    pub open: bool,
+    /// How many sign-ups wait to be accepted, merged or rejected.
+    pub pending: usize,
 }
 
 /// The classification of a run that is over, as the winner screen shows
@@ -2497,6 +2509,10 @@ mod tests {
                     name: "10 laps".into(),
                 }],
             },
+            signups: SignupNotice {
+                open: true,
+                pending: 2,
+            },
         };
         let value = serde_json::to_value(ServerMessage::Status(Box::new(status))).unwrap();
         assert_message(&value);
@@ -2561,6 +2577,7 @@ mod tests {
                     "tracks": [{"id": "home", "name": "Home"}],
                     "races": [{"id": "laps-10", "name": "10 laps"}],
                 },
+                "signups": {"open": true, "pending": 2},
             })
         );
     }

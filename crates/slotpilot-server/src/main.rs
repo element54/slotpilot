@@ -81,6 +81,7 @@ mod series_api;
 mod service_api;
 mod session;
 mod shutdown;
+mod signup_api;
 mod slideshow_api;
 mod speech;
 mod speech_api;
@@ -150,6 +151,9 @@ const LIGHTS_INTERVAL: Duration = Duration::from_millis(10);
 /// How often the devices' clocks are matched with their newest clock
 /// samples, also in setup, so they are matched before the start.
 const SYNC_INTERVAL: Duration = Duration::from_millis(250);
+
+/// How often to look whether the sign-up closed by itself.
+const SIGNUP_INTERVAL: Duration = Duration::from_secs(15);
 
 /// How often expired entries of the log of commands are removed.
 const EXPIRE_INTERVAL: Duration = Duration::from_secs(60 * 60);
@@ -471,6 +475,18 @@ async fn serve(
         }
     });
 
+    let signup_app = app.clone();
+    tokio::spawn(async move {
+        // The desk closes by itself; the status follows within this time.
+        let mut interval = tokio::time::interval(SIGNUP_INTERVAL);
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            interval.tick().await;
+            let app = signup_app.clone();
+            let _ = tokio::task::spawn_blocking(move || app.refresh_signups()).await;
+        }
+    });
+
     let backup_app = app.clone();
     tokio::spawn(async move {
         // The first time at once, so a backup missed while the computer was
@@ -522,6 +538,10 @@ async fn serve(
             app: app.clone(),
             statistics: statistics.clone(),
         }))
+        .merge(signup_api::router(signup_api::SignupApiState::new(
+            auth.clone(),
+            app.clone(),
+        )))
         .merge(series_api::router(SeriesState {
             auth: auth.clone(),
             app: app.clone(),

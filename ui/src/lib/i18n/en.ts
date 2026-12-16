@@ -2317,6 +2317,16 @@ const en: Record<keyof typeof de, Message> = {
     'This is no Piper voice: it takes the model (.onnx) and its config (.onnx.json).',
   'api_error.voice_too_large': 'The voice is too large.',
   'api_error.shutting_down': 'The service is stopping or restarting already.',
+  'api_error.signup_closed': 'Sign-up is closed, or the link is from an earlier opening.',
+  'api_error.too_many_signups': 'Too many sign-ups just now. Please try again later.',
+  'api_error.invalid_signup':
+    'This cannot be taken: the first name is missing, a name, maker or model is longer than 40 characters (spoken name 60), or a new car has neither maker nor model.',
+  'api_error.unknown_signup': 'This sign-up does not exist (any more).',
+  'api_error.signup_decided': 'This sign-up was decided already.',
+  'api_error.invalid_wifi':
+    'The Wi-Fi name needs 1 to 32 bytes, the password 8 to 63 characters (or none for an open network).',
+  'api_error.invalid_signup_hours': 'Sign-up opens for 1 to 72 hours.',
+  'api_error.no_wifi': 'No Wi-Fi is set for the sign-up.',
   'api_error.run_under_way':
     'The run is still in race control; give penalties and correct laps there.',
   'service.title': 'Service',

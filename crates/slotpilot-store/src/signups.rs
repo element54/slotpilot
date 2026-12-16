@@ -739,6 +739,20 @@ impl Database {
         Ok(())
     }
 
+    /// The car `driver` usually drives, if any.
+    pub fn preferred_car(&self, driver: DriverId) -> Result<Option<CarId>, DbError> {
+        Ok(self
+            .conn()
+            .query_row(
+                "SELECT preferred_car_id FROM drivers WHERE id = ?1",
+                [driver.0],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .optional()?
+            .flatten()
+            .map(CarId))
+    }
+
     /// The car each driver usually drives, of those who have one.
     pub fn preferred_cars(&self) -> Result<HashMap<DriverId, CarId>, DbError> {
         let mut statement = self.conn().prepare(
@@ -1043,6 +1057,7 @@ mod tests {
         assert!(f.photos.find(anna.id).unwrap().is_some());
         assert_eq!(db.drivers().unwrap().len(), 1);
         assert_eq!(db.preferred_cars().unwrap().get(&anna.id), Some(&car.id));
+        assert_eq!(db.preferred_car(anna.id).unwrap(), Some(car.id));
         assert_eq!(db.cars().unwrap().len(), 1);
     }
 

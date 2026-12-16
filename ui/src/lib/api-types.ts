@@ -2895,6 +2895,245 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/signup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The sign-up form
+     * @description What a guest's sign-up page offers while the sign-up is open with the
+     *     key of the link: the saved cars by name.
+     *
+     *     Role: none.
+     */
+    get: operations['getSignupForm'];
+    put?: never;
+    /**
+     * Sign up
+     * @description A guest signs up while the sign-up is open with the key of the link:
+     *     what they entered (`data`, JSON) and maybe a photo of themselves and
+     *     of their new car. At most 30 sign-ups an hour are taken, 5 from one
+     *     device. Answers the token by which the guest's phone asks after it.
+     *
+     *     Role: none.
+     */
+    post: operations['signUp'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/signup/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What became of a sign-up
+     * @description For the guest's phone, by the token its sign-up answered: waiting,
+     *     accepted or rejected. Decided sign-ups are kept a week.
+     *
+     *     Role: none.
+     */
+    get: operations['getSignupStatus'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/signup/wifi-qr': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The Wi-Fi's QR code
+     * @description The QR code by which a phone joins the Wi-Fi set for the sign-up, in
+     *     SVG, while the sign-up is open with the key of the link.
+     *
+     *     Role: none.
+     */
+    get: operations['getSignupWifiQr'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/signups': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The sign-up desk and the sign-ups
+     * @description Whether guests may sign up, until when and with which key, the Wi-Fi
+     *     shown beside the link, and every sign-up kept: those waiting and those
+     *     decided in the last week.
+     *
+     *     Role: race control.
+     */
+    get: operations['listSignups'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/signups/close': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Close the sign-up
+     * @description Its key counts no more; sign-ups made stay to be decided.
+     *
+     *     Role: race control.
+     */
+    post: operations['closeSignup'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/signups/open': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Open the sign-up
+     * @description From now for the hours given, with a new key: links and QR codes of an
+     *     earlier opening stop working. Open already, it gets the new key and
+     *     time.
+     *
+     *     Role: race control.
+     */
+    post: operations['openSignup'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/signups/wifi': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set the Wi-Fi of the sign-up
+     * @description The network guests join to reach the service, shown as a QR code
+     *     beside the link's.
+     *
+     *     Role: administrator.
+     */
+    put: operations['setSignupWifi'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/signups/{id}/car-photo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A sign-up's car photo
+     * @description The photo of the guest's new car, until the sign-up is decided.
+     *
+     *     Role: race control.
+     */
+    get: operations['getSignupCarPhoto'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/signups/{id}/decide': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Decide on a sign-up
+     * @description Accept it (a new driver with the guest's photo, and their new car with
+     *     its photo; the car becomes the driver's preferred one, which lane
+     *     assignment suggests), merge it with a driver there is, or reject it.
+     *
+     *     Role: race control.
+     */
+    post: operations['decideSignup'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/signups/{id}/photo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A sign-up's photo
+     * @description The guest's photo, until the sign-up is decided.
+     *
+     *     Role: race control.
+     */
+    get: operations['getSignupPhoto'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/slideshow': {
     parameters: {
       query?: never;
@@ -4834,6 +5073,22 @@ export interface components {
       name: string;
       password: string;
     };
+    /** @description What race control does with a sign-up. */
+    DecisionBody:
+      | {
+          /** @enum {string} */
+          action: 'accept';
+        }
+      | {
+          /** @enum {string} */
+          action: 'merge';
+          /** Format: int64 */
+          driver: number;
+        }
+      | {
+          /** @enum {string} */
+          action: 'reject';
+        };
     /**
      * @description How a device's clock is matched to the main device's, whose clock
      *     times the race.
@@ -5033,6 +5288,12 @@ export interface components {
       name: string;
       /** @description Where the photo is served, versioned; `None` without a photo. */
       photo: string | null;
+      /**
+       * Format: int64
+       * @description The car the driver usually drives (the one they signed up with),
+       *     which lane assignment suggests; `None` without one.
+       */
+      preferred_car: number | null;
       /** @description Three characters, e.g. for the timing tower. */
       short_name: string;
       /** @description What announcements call the driver, if not by the first name. */
@@ -5341,6 +5602,14 @@ export interface components {
      *     - `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).
      *     - `voice_too_large` (413): The voice is larger than the service accepts.
      *     - `shutting_down` (409): The service stops or restarts already.
+     *     - `signup_closed` (410): Guests cannot sign up now: race control closed the sign-up, or the link is from an earlier opening.
+     *     - `too_many_signups` (429): Too many sign-ups in the last hour, from this device or in all; try again later.
+     *     - `invalid_signup` (400): What a guest entered is not taken: no first name, a name, maker or model over 40 characters (a spoken name over 60), control characters, or a new car without maker and model.
+     *     - `unknown_signup` (404): No sign-up with that id or token (decided ones are kept a week).
+     *     - `signup_decided` (409): The sign-up was accepted, merged or rejected already.
+     *     - `invalid_wifi` (400): The Wi-Fi's name must have 1 to 32 bytes, its password 8 to 63 characters (or none for an open network), without control characters.
+     *     - `invalid_signup_hours` (400): The sign-up opens for 1 to 72 hours.
+     *     - `no_wifi` (404): No Wi-Fi is set for the sign-up.
      *     - `too_large` (413): The request body is larger than the service accepts.
      *     - `not_found` (404): No such endpoint.
      *     - `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.
@@ -5463,6 +5732,14 @@ export interface components {
       | 'invalid_voice'
       | 'voice_too_large'
       | 'shutting_down'
+      | 'signup_closed'
+      | 'too_many_signups'
+      | 'invalid_signup'
+      | 'unknown_signup'
+      | 'signup_decided'
+      | 'invalid_wifi'
+      | 'invalid_signup_hours'
+      | 'no_wifi'
       | 'too_large'
       | 'not_found'
       | 'method_not_allowed'
@@ -5896,6 +6173,12 @@ export interface components {
        *     disqualification.
        */
       penalty: components['schemas']['ResultPenaltyKind'];
+    };
+    /** @description What became of a sign-up, as its guest sees it. */
+    GuestSignup: {
+      /** @description The name on one line, as entered. */
+      name: string;
+      state: components['schemas']['SignupState'];
     };
     Heat: {
       /** @description Whether the heat has been driven. */
@@ -6556,6 +6839,14 @@ export interface components {
      * @enum {string}
      */
     OnFailure: 'pause' | 'warn';
+    /** @description How long the desk opens. */
+    OpenBody: {
+      /**
+       * Format: int32
+       * @description 1 to 72 hours.
+       */
+      hours: number;
+    };
     /** @description An OSRP device found on the network. */
     OsrpDevice: {
       addresses: string[];
@@ -8444,6 +8735,149 @@ export interface components {
       from: number;
       to: number;
     };
+    /** @description A sign-up made: the token to ask after it with. */
+    SignedUp: {
+      signup: components['schemas']['GuestSignup'];
+      /** @description Known only to the guest's phone: `GET /api/signup/status` takes it. */
+      token: string;
+    };
+    /** @description A sign-up as race control sees it. */
+    Signup: {
+      car: components['schemas']['SignupCar'];
+      /**
+       * @description The car's name: a saved car's as it is now, a new one's of maker
+       *     and model; `null` without a car.
+       */
+      car_name: string | null;
+      /** @description Where the new car's photo is served, versioned; `null` without one. */
+      car_photo: string | null;
+      /**
+       * Format: int64
+       * @description When the guest signed up, in Unix seconds.
+       */
+      created_at: number;
+      /**
+       * Format: int64
+       * @description The driver it became, once accepted or merged.
+       */
+      driver: number | null;
+      first_name: string;
+      /** Format: int64 */
+      id: number;
+      last_name: string | null;
+      /** @description The name on one line: "First Last". */
+      name: string;
+      /**
+       * @description Where the guest's photo is served, versioned; `null` without one
+       *     (or once decided).
+       */
+      photo: string | null;
+      /**
+       * @description The drivers of the same name (ignoring case and extra spaces), to
+       *     merge it with; empty once decided.
+       */
+      same_name: number[];
+      spoken_name: string | null;
+      state: components['schemas']['SignupState'];
+    };
+    /** @description The car a guest drives. */
+    SignupCar:
+      | {
+          /** @enum {string} */
+          kind: 'none';
+        }
+      | {
+          /** Format: int64 */
+          id: number;
+          /** @enum {string} */
+          kind: 'saved';
+        }
+      | {
+          /** @enum {string} */
+          kind: 'new';
+          maker: string | null;
+          model: string | null;
+        };
+    /** @description A car a guest may pick. */
+    SignupCarChoice: {
+      /** Format: int64 */
+      id: number;
+      name: string;
+    };
+    /** @description The sign-up desk as race control sees it. */
+    SignupDesk: {
+      /**
+       * Format: int64
+       * @description When it closes by itself, in Unix seconds; `null` while closed.
+       */
+      closes_at: number | null;
+      /**
+       * Format: int32
+       * @description For how many hours it opens, as last chosen (4 at first).
+       */
+      hours: number;
+      /** @description The key the links of this opening carry; `null` while closed. */
+      key: string | null;
+      /** @description Whether guests may sign up now. */
+      open: boolean;
+      wifi: components['schemas']['Wifi'] | null;
+    };
+    /** @description What the sign-up form offers. */
+    SignupForm: {
+      /** @description The cars saved, to pick one's own, by name. */
+      cars: components['schemas']['SignupCarChoice'][];
+      /**
+       * Format: int64
+       * @description When the sign-up closes, in Unix seconds.
+       */
+      closes_at: number;
+    };
+    /** @description What a guest enters. */
+    SignupInput: {
+      car: components['schemas']['SignupCar'];
+      /** @description 1 to 40 characters. */
+      first_name: string;
+      /** @description Up to 40 characters; empty counts as none. */
+      last_name?: string | null;
+      /**
+       * @description What announcements call them, if not by the first name: up to 60
+       *     characters.
+       */
+      spoken_name?: string | null;
+    };
+    /** @description Guests signing themselves up, as race control's notice shows it. */
+    SignupNotice: {
+      /** @description Whether guests may sign up now. */
+      open: boolean;
+      /** @description How many sign-ups wait to be accepted, merged or rejected. */
+      pending: number;
+    };
+    /** @description The desk and the sign-ups. */
+    SignupOverview: {
+      desk: components['schemas']['SignupDesk'];
+      /** @description Those waiting and those decided in the last week, oldest first. */
+      signups: components['schemas']['Signup'][];
+    };
+    /**
+     * @description What became of a sign-up.
+     * @enum {string}
+     */
+    SignupState: 'pending' | 'accepted' | 'rejected';
+    /** @description A sign-up as `multipart/form-data`. */
+    SignupUpload: {
+      /**
+       * Format: binary
+       * @description A photo of the new car, likewise.
+       */
+      car_photo?: string | null;
+      /** @description What the guest entered, as JSON. */
+      data: components['schemas']['SignupInput'];
+      /**
+       * Format: binary
+       * @description A photo of the guest: JPEG, PNG or WebP, at most 10 MiB.
+       */
+      photo?: string | null;
+    };
     /**
      * @description What can be pressed on the simulator under test.
      * @enum {string}
@@ -8964,6 +9398,11 @@ export interface components {
       /** @description The profiles to choose from in setup. */
       profiles: components['schemas']['ProfileLists'];
       recovery: components['schemas']['Recovery'] | null;
+      /**
+       * @description Guests signing themselves up: whether the desk is open and how
+       *     many sign-ups wait for race control.
+       */
+      signups: components['schemas']['SignupNotice'];
       /** @description What the displays speak, as administrators set it. */
       speech: components['schemas']['Speech'];
     };
@@ -9646,6 +10085,20 @@ export interface components {
     };
     /** @enum {string} */
     Weekday: 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
+    /**
+     * @description The Wi-Fi guests join to reach the service, shown as a QR code beside
+     *     the link.
+     */
+    Wifi: {
+      /** @description The network's name (SSID): 1 to 32 bytes. */
+      name: string;
+      /** @description WPA's password, 8 to 63 characters; `null` for an open network. */
+      password: string | null;
+    };
+    /** @description The Wi-Fi to show beside the link. */
+    WifiBody: {
+      wifi?: components['schemas']['Wifi'] | null;
+    };
     /**
      * @description Why a command over the WebSocket was refused, as the message `error`
      *     says; `POST /api/commands` answers the HTTP error code of the same name
@@ -19109,6 +19562,678 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'setup_done';
+          };
+        };
+      };
+    };
+  };
+  getSignupForm: {
+    parameters: {
+      query: {
+        /** @description The key of the link, as the QR code carries it. */
+        key: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description What the form offers */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SignupForm'];
+        };
+      };
+      /** @description Closed, or a link of an earlier opening (`signup_closed`) */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'signup_closed';
+          };
+        };
+      };
+    };
+  };
+  signUp: {
+    parameters: {
+      query: {
+        /** @description The key of the link, as the QR code carries it. */
+        key: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['SignupUpload'];
+      };
+    };
+    responses: {
+      /** @description Signed up, waiting for race control */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SignedUp'];
+        };
+      };
+      /** @description Not the expected form (`bad_request`), or what was entered is not taken (`invalid_signup`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'invalid_signup';
+          };
+        };
+      };
+      /** @description The request came from a page of another site (`forbidden`). */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description The car picked is gone (`unknown_car`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_car';
+          };
+        };
+      };
+      /** @description Closed, or a link of an earlier opening (`signup_closed`) */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'signup_closed';
+          };
+        };
+      };
+      /** @description A photo over 10 MiB (`photo_too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'photo_too_large';
+          };
+        };
+      };
+      /** @description A photo that is not JPEG, PNG or WebP (`unsupported_photo`) */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unsupported_photo';
+          };
+        };
+      };
+      /** @description Too many sign-ups in the last hour (`too_many_signups`) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'too_many_signups';
+          };
+        };
+      };
+    };
+  };
+  getSignupStatus: {
+    parameters: {
+      query: {
+        /** @description The token the sign-up answered. */
+        token: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The sign-up */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GuestSignup'];
+        };
+      };
+      /** @description No sign-up with that token (`unknown_signup`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_signup';
+          };
+        };
+      };
+    };
+  };
+  getSignupWifiQr: {
+    parameters: {
+      query: {
+        /** @description The key of the link, as the QR code carries it. */
+        key: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The QR code */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'image/svg+xml': string;
+        };
+      };
+      /** @description No Wi-Fi is set (`no_wifi`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'no_wifi';
+          };
+        };
+      };
+      /** @description Closed, or a key of an earlier opening (`signup_closed`) */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'signup_closed';
+          };
+        };
+      };
+    };
+  };
+  listSignups: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The desk and the sign-ups */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SignupOverview'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  closeSignup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The desk, closed */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SignupDesk'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  openSignup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OpenBody'];
+      };
+    };
+    responses: {
+      /** @description The desk, open */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SignupDesk'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), or not 1 to 72 hours (`invalid_signup_hours`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'invalid_signup_hours';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  setSignupWifi: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WifiBody'];
+      };
+    };
+    responses: {
+      /** @description The desk with the Wi-Fi */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SignupDesk'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), or a name or password out of bounds (`invalid_wifi`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'invalid_wifi';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  getSignupCarPhoto: {
+    parameters: {
+      query?: {
+        /** @description The photo's version; ignored */
+        v?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The sign-up's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The photo */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'image/jpeg': unknown;
+          'image/png': unknown;
+          'image/webp': unknown;
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such sign-up, or no photo (`unknown_signup`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_signup';
+          };
+        };
+      };
+    };
+  };
+  decideSignup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The sign-up's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DecisionBody'];
+      };
+    };
+    responses: {
+      /** @description The sign-up as decided */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Signup'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such sign-up (`unknown_signup`), or no driver to merge with (`unknown_driver`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_signup' | 'unknown_driver';
+          };
+        };
+      };
+      /** @description Decided already (`signup_decided`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'signup_decided';
+          };
+        };
+      };
+    };
+  };
+  getSignupPhoto: {
+    parameters: {
+      query?: {
+        /** @description The photo's version; ignored */
+        v?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The sign-up's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The photo */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'image/jpeg': unknown;
+          'image/png': unknown;
+          'image/webp': unknown;
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such sign-up, or no photo (`unknown_signup`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_signup';
           };
         };
       };

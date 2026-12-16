@@ -34,7 +34,7 @@ use crate::profile_api::track_logo_url;
 use crate::protocol::{
     CarRef, ClientMessage, ControllerError, DeviceClock, DeviceDto, DeviceState, EntrantInput,
     ErrorCode, PodiumSeriesDto, ProfileRef, RaceStatus, ReplayScope, SeriesChoice, ServerMessage,
-    Snapshot, SpeechDto, Status,
+    SignupNotice, Snapshot, SpeechDto, Status,
 };
 use crate::replay::{Known, KnownLane, Replay, ReplayChange, ReplayPlayer, people_of};
 use crate::roster::{EntrantError, Roster};
@@ -86,6 +86,8 @@ pub struct App {
     race_ended: Arc<AtomicBool>,
     /// What race control is told about automatic backups.
     backup_notice: Arc<Mutex<Option<BackupNotice>>>,
+    /// Guests signing themselves up, as the status tells race control.
+    signup_notice: Arc<Mutex<SignupNotice>>,
     /// The series table last worked out for the winner screen: of which
     /// run, at which results stamp.
     podium_series: Arc<Mutex<Option<KeptSeries>>>,
@@ -439,6 +441,7 @@ impl App {
             backup_busy: Arc::default(),
             race_ended: Arc::default(),
             backup_notice: Arc::default(),
+            signup_notice: Arc::default(),
             podium_series: Arc::default(),
             evening: Arc::default(),
             replay: Arc::default(),
@@ -914,7 +917,41 @@ impl App {
         };
         let mut status = self.session().status(&links, speech);
         status.backup = *self.backup_notice.lock_or_recover();
+        status.signups = *self.signup_notice.lock_or_recover();
         status
+    }
+
+    /// Reads whether guests may sign up and how many sign-ups wait, and
+    /// sends the status if that changed: after every change of the
+    /// sign-ups, and now and then, since the desk closes by itself.
+    pub fn refresh_signups(&self) {
+        let now = slotpilot_store::unix_seconds(std::time::SystemTime::now());
+        let notice = {
+            let db = self.roster().db();
+            let open = match db.signup_desk() {
+                Ok(desk) => desk.is_open(now),
+                Err(error) => {
+                    tracing::error!("cannot read the sign-up desk: {error}");
+                    return;
+                }
+            };
+            if let Err(error) = db.forget_decided_signups(now - slotpilot_store::KEEP_DECIDED_S) {
+                tracing::warn!("cannot forget old sign-ups: {error}");
+            }
+            SignupNotice {
+                open,
+                pending: db.pending_signups().unwrap_or_default(),
+            }
+        };
+        let changed = {
+            let mut current = self.signup_notice.lock_or_recover();
+            let changed = *current != notice;
+            *current = notice;
+            changed
+        };
+        if changed {
+            self.publish_status();
+        }
     }
 
     /// Whether device `id` of the track is connected.

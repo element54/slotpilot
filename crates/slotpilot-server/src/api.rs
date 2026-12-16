@@ -527,6 +527,28 @@ error_codes! {
     VoiceTooLarge = PAYLOAD_TOO_LARGE,
     /// The service stops or restarts already.
     ShuttingDown = CONFLICT,
+    /// Guests cannot sign up now: race control closed the sign-up, or the
+    /// link is from an earlier opening.
+    SignupClosed = GONE,
+    /// Too many sign-ups in the last hour, from this device or in all;
+    /// try again later.
+    TooManySignups = TOO_MANY_REQUESTS,
+    /// What a guest entered is not taken: no first name, a name, maker or
+    /// model over 40 characters (a spoken name over 60), control
+    /// characters, or a new car without maker and model.
+    InvalidSignup = BAD_REQUEST,
+    /// No sign-up with that id or token (decided ones are kept a week).
+    UnknownSignup = NOT_FOUND,
+    /// The sign-up was accepted, merged or rejected already.
+    SignupDecided = CONFLICT,
+    /// The Wi-Fi's name must have 1 to 32 bytes, its password 8 to 63
+    /// characters (or none for an open network), without control
+    /// characters.
+    InvalidWifi = BAD_REQUEST,
+    /// The sign-up opens for 1 to 72 hours.
+    InvalidSignupHours = BAD_REQUEST,
+    /// No Wi-Fi is set for the sign-up.
+    NoWifi = NOT_FOUND,
     /// The request body is larger than the service accepts.
     TooLarge = PAYLOAD_TOO_LARGE,
     /// No such endpoint.

@@ -2344,6 +2344,18 @@ const de = {
     'Das ist keine Piper-Stimme: nötig sind das Modell (.onnx) und seine Konfiguration (.onnx.json).',
   'api_error.voice_too_large': 'Die Stimme ist zu groß.',
   'api_error.shutting_down': 'Der Dienst wird bereits beendet oder neu gestartet.',
+  'api_error.signup_closed':
+    'Die Anmeldung ist geschlossen, oder der Link stammt von einer früheren Öffnung.',
+  'api_error.too_many_signups':
+    'Gerade melden sich zu viele an. Bitte später noch einmal versuchen.',
+  'api_error.invalid_signup':
+    'Die Angaben passen nicht: Vorname fehlt, ein Name, Hersteller oder Modell ist länger als 40 Zeichen (Rufname 60), oder beim neuen Auto fehlen Hersteller und Modell.',
+  'api_error.unknown_signup': 'Diese Anmeldung gibt es nicht (mehr).',
+  'api_error.signup_decided': 'Über diese Anmeldung wurde schon entschieden.',
+  'api_error.invalid_wifi':
+    'Der WLAN-Name braucht 1 bis 32 Bytes, das Passwort 8 bis 63 Zeichen (oder keines für ein offenes Netz).',
+  'api_error.invalid_signup_hours': 'Die Anmeldung öffnet für 1 bis 72 Stunden.',
+  'api_error.no_wifi': 'Für die Anmeldung ist kein WLAN eingetragen.',
   'api_error.run_under_way': 'Der Lauf ist noch in der Rennleitung; Strafen und Korrekturen dort.',
   'service.title': 'Dienst',
   'service.status': 'Status',
