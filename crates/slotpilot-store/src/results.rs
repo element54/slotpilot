@@ -192,6 +192,56 @@ pub struct ResultEntry {
     /// the lap was completed), by id; missing for a single driver.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lap_drivers: Vec<i64>,
+    /// What the tires did, in a run with tire wear; missing without, and
+    /// in the overall result of a race in heats.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tires: Option<ResultTires>,
+}
+
+/// What the tires of an entry did in a run.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultTires {
+    /// The tire changes, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<ResultTireChange>,
+    /// Penalty time for laps on worn tires or the wrong type, included in
+    /// `penalty_s`.
+    pub penalty_s: f64,
+    /// Laps driven on worn tires, counted or not.
+    pub worn_laps: usize,
+    /// Laps driven on the wrong type for the weather.
+    pub wrong_type_laps: usize,
+}
+
+/// A change of tires.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultTireChange {
+    /// The laps the driver had completed.
+    pub lap: usize,
+    /// The race clock when it was done, in seconds.
+    pub at_s: f64,
+    /// The type put on.
+    pub tires: TireKind,
+}
+
+/// A type of tires.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TireKind {
+    Slick,
+    Rain,
+}
+
+/// A phase of rain.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultRain {
+    /// The race clock when it began and ended, in seconds; `to_s` is
+    /// `None` if it rained until the end.
+    pub from_s: f64,
+    pub to_s: Option<f64>,
 }
 
 impl ResultEntry {
@@ -382,6 +432,20 @@ pub enum ResultEventKind {
     Correction,
     /// Race control took a correction back; `correction` says which.
     CorrectionRevoked,
+    /// The tires of a lane wore down to one of the race profile's reminder
+    /// levels.
+    TiresLow,
+    /// The tires of a lane wore below the race profile's worn level.
+    TiresWorn,
+    /// A car got new tires (`tires`) at its lane's refuel point.
+    TireChange,
+    /// Rain or dry weather was announced to come in `duration_s`; `tires`
+    /// says which: `rain` for rain.
+    RainWarning,
+    /// Rain began.
+    RainStart,
+    /// Rain ended.
+    RainEnd,
 }
 
 /// What became of a pass at start/finish (or of an ignored one at a
@@ -396,7 +460,7 @@ pub enum PassStatus {
     /// The lap was counted and was the lane's last.
     Finished,
     /// A lap was counted with a penalty, since it was driven on an empty
-    /// tank.
+    /// tank, on worn tires or on the wrong tires for the weather.
     Penalty,
     /// Not counted: sooner than the minimum lap time after the last pass.
     TooSoon,
@@ -417,6 +481,8 @@ pub enum PassStatus {
     BetweenRuns,
     /// Not counted: the driver was disqualified.
     Disqualified,
+    /// Not counted: the lap was driven on worn tires.
+    WornTires,
 }
 
 /// Where a car refuels: its lane's refuel point.
@@ -491,6 +557,10 @@ pub struct ResultEvent {
     /// command made, and for one without a login (chaos).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<CommandGiver>,
+    /// The tires put on at a tire change, and what comes at a rain
+    /// warning (`rain` for rain, `slick` for dry weather); only for those.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tires: Option<TireKind>,
 }
 
 impl ResultEventKind {
@@ -569,6 +639,9 @@ pub struct RaceResult {
     /// a race in heats; written only for a consistency race.
     #[serde(default, skip_serializing_if = "ResultRanking::is_distance")]
     pub ranking: ResultRanking,
+    /// The phases of rain, in order; missing without rain.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rain: Vec<ResultRain>,
 }
 
 /// What placed the entries of a result.
@@ -789,6 +862,18 @@ impl RaceResult {
         if by_spread {
             header.push("race_spread_s".to_owned());
         }
+        let with_tires = self.entries.iter().any(|entry| entry.tires.is_some());
+        if with_tires {
+            header.extend(
+                [
+                    "tire_changes",
+                    "tire_penalty_s",
+                    "worn_tire_laps",
+                    "wrong_tire_laps",
+                ]
+                .map(str::to_owned),
+            );
+        }
         header.extend((1..=laps).map(|lap| format!("lap_{lap}")));
         let mut csv = csv_row(&header);
         for (index, entry) in self.entries.iter().enumerate() {
@@ -834,6 +919,15 @@ impl RaceResult {
                 row.push(optional(
                     rating.and_then(|rating| rating.race_spread_s).map(seconds),
                 ));
+            }
+            if with_tires {
+                let tires = entry.tires.as_ref();
+                row.extend([
+                    optional(tires.map(|tires| tires.changes.len())),
+                    optional(tires.map(|tires| seconds(tires.penalty_s))),
+                    optional(tires.map(|tires| tires.worn_laps)),
+                    optional(tires.map(|tires| tires.wrong_type_laps)),
+                ]);
             }
             row.extend(entry.lap_times_s.iter().map(|&lap| seconds(lap)));
             row.resize(header.len(), String::new());
@@ -917,6 +1011,7 @@ impl RaceResult {
             "speed_m_s",
             "by",
             "by_token",
+            "tires",
         ]
         .iter()
         .map(|name| (*name).to_owned())
@@ -949,6 +1044,7 @@ impl RaceResult {
                     .as_ref()
                     .map_or_else(String::new, |by| by.name.clone()),
                 optional(event.by.as_ref().map(|by| by.token)),
+                event.tires.as_ref().map_or_else(String::new, name_of),
             ];
             csv.push_str(&csv_row(&row));
         }
@@ -1024,6 +1120,7 @@ pub(crate) mod tests {
 
     pub(crate) fn sample() -> RaceResult {
         RaceResult {
+            rain: Vec::new(),
             format: RESULT_FORMAT.to_owned(),
             version: RESULT_VERSION,
             kind: ResultKind::Race,
@@ -1042,6 +1139,7 @@ pub(crate) mod tests {
             length: Some(ResultLength::Laps { laps: 2 }),
             entries: vec![
                 ResultEntry {
+                    tires: None,
                     position: 1,
                     lane: Some(2),
                     driver: Some(ResultDriver {
@@ -1072,6 +1170,7 @@ pub(crate) mod tests {
                     lap_drivers: Vec::new(),
                 },
                 ResultEntry {
+                    tires: None,
                     position: 2,
                     lane: Some(1),
                     driver: None,
@@ -1097,6 +1196,7 @@ pub(crate) mod tests {
             ],
             events: vec![
                 ResultEvent {
+                    tires: None,
                     kind: ResultEventKind::Chaos,
                     at_s: 3.2,
                     lap: 1,
@@ -1115,6 +1215,7 @@ pub(crate) mod tests {
                     by: None,
                 },
                 ResultEvent {
+                    tires: None,
                     kind: ResultEventKind::Countdown,
                     at_s: -6.25,
                     lap: 0,
@@ -1136,6 +1237,7 @@ pub(crate) mod tests {
                     }),
                 },
                 ResultEvent {
+                    tires: None,
                     kind: ResultEventKind::PersonalBest,
                     at_s: 8.1,
                     lap: 2,
@@ -1154,6 +1256,7 @@ pub(crate) mod tests {
                     by: None,
                 },
                 ResultEvent {
+                    tires: None,
                     kind: ResultEventKind::Pass,
                     at_s: 8.1,
                     lap: 2,
@@ -1172,6 +1275,7 @@ pub(crate) mod tests {
                     by: None,
                 },
                 ResultEvent {
+                    tires: None,
                     kind: ResultEventKind::Pass,
                     at_s: 8.9,
                     lap: 1,
@@ -1357,6 +1461,7 @@ pub(crate) mod tests {
     fn writes_the_events_as_csv_with_the_driver_of_each_lane() {
         let mut result = sample();
         result.events.push(ResultEvent {
+            tires: None,
             kind: ResultEventKind::Sector,
             at_s: 9.4,
             lap: 1,
@@ -1384,21 +1489,21 @@ pub(crate) mod tests {
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert_eq!(
             lines[0],
-            "at_s,kind,lane,driver,lap,pass,time_s,duration_s,position,place,penalty,sector,speed_m_s,by,by_token"
+            "at_s,kind,lane,driver,lap,pass,time_s,duration_s,position,place,penalty,sector,speed_m_s,by,by_token,tires"
         );
-        assert_eq!(lines[1], "3.200,chaos,1,,1,,,12.500,,,,,,,");
-        assert_eq!(lines[2], "-6.250,countdown,,,0,,,,,,,,,Overlay,true");
+        assert_eq!(lines[1], "3.200,chaos,1,,1,,,12.500,,,,,,,,");
+        assert_eq!(lines[2], "-6.250,countdown,,,0,,,,,,,,,Overlay,true,");
         assert_eq!(
             lines[3],
-            "8.100,personal_best,2,\"Anna, \"\"the fast\"\"\",2,,4.000,,,,,,,,"
+            "8.100,personal_best,2,\"Anna, \"\"the fast\"\"\",2,,4.000,,,,,,,,,"
         );
         assert_eq!(
             lines[4],
-            "8.100,pass,2,\"Anna, \"\"the fast\"\"\",2,lap,4.000,,,,,,,,"
+            "8.100,pass,2,\"Anna, \"\"the fast\"\"\",2,lap,4.000,,,,,,,,,"
         );
-        assert_eq!(lines[5], "8.900,pass,1,,1,too_soon,,,,,,,,,");
-        assert_eq!(lines[6], "9.400,sector,1,,1,,,,,,,2,,,");
-        assert_eq!(lines[7], "9.400,speed,1,,1,,,,,,,,4.250,,");
+        assert_eq!(lines[5], "8.900,pass,1,,1,too_soon,,,,,,,,,,");
+        assert_eq!(lines[6], "9.400,sector,1,,1,,,,,,,2,,,,");
+        assert_eq!(lines[7], "9.400,speed,1,,1,,,,,,,,4.250,,,");
         assert_eq!(lines[8], "");
     }
 
@@ -1407,6 +1512,7 @@ pub(crate) mod tests {
         let mut result = sample();
         result.events = vec![
             ResultEvent {
+                tires: None,
                 kind: ResultEventKind::RefuelEnter,
                 at_s: 20.0,
                 lap: 4,
@@ -1425,6 +1531,7 @@ pub(crate) mod tests {
                 by: None,
             },
             ResultEvent {
+                tires: None,
                 kind: ResultEventKind::Refuel,
                 at_s: 20.0,
                 lap: 4,
@@ -1453,7 +1560,7 @@ pub(crate) mod tests {
         assert!(json["events"][0].get("place").is_none());
         let csv = result.events_csv();
         let lines: Vec<&str> = csv.split("\r\n").collect();
-        assert_eq!(lines[2], "20.000,refuel,1,,4,,,3.500,,zone,,,,,");
+        assert_eq!(lines[2], "20.000,refuel,1,,4,,,3.500,,zone,,,,,,");
     }
 
     #[test]
@@ -1506,6 +1613,41 @@ pub(crate) mod tests {
             "{}",
             lines[1]
         );
+    }
+
+    #[test]
+    fn tires_and_rain_go_into_the_csv_and_the_file() {
+        let mut result = sample();
+        assert!(!result.to_csv(&[]).contains("tire_changes"));
+        result.entries[0].tires = Some(ResultTires {
+            changes: vec![ResultTireChange {
+                lap: 3,
+                at_s: 12.5,
+                tires: TireKind::Rain,
+            }],
+            penalty_s: 1.2,
+            worn_laps: 2,
+            wrong_type_laps: 1,
+        });
+        result.rain = vec![ResultRain {
+            from_s: 10.0,
+            to_s: None,
+        }];
+        let csv = result.to_csv(&[]);
+        let lines: Vec<&str> = csv.split("\r\n").collect();
+        assert!(
+            lines[0].contains(
+                ",consistency_left_out,tire_changes,tire_penalty_s,worn_tire_laps,wrong_tire_laps,lap_1,"
+            ),
+            "{}",
+            lines[0]
+        );
+        assert!(lines[1].contains(",,,1,1.200,2,1,4.100,"), "{}", lines[1]);
+        assert!(lines[2].contains(",,,,,,,4.500,"), "{}", lines[2]);
+        let json = result.to_json();
+        let back: RaceResult = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, result);
+        assert!(json.contains("\"tires\": \"rain\""));
     }
 
     #[test]

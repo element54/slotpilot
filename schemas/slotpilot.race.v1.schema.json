@@ -194,6 +194,117 @@
         }
       ]
     },
+    "tires": {
+      "description": "Optional: tire wear for races and practice (not qualifying and mini races; in practice penalties have no effect, as there is no total time). Missing or null: no tire wear. Levels are percent of new tires, the same for every car; every car starts on new slicks, but see carry_between_heats. A car gets new tires by standing at its lane's refuel point for change_s (refuelling goes on meanwhile; the stop counts as a pit stop): rain tires while it rains, slicks while it is dry. Without a refuel point on the track, tires and rain are off.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "wear_per_lap": {
+              "description": "Percent of new tires worn per lap. Default: 2.",
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 100
+            },
+            "worn_level": {
+              "description": "Below this percentage the tires are worn: laps driven on them have the consequence of worn. Default: 20.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "reminders": {
+              "description": "The tire levels, in whole percent, at which the driver is reminded to change tires: announced once when the tires wear down to the level, again only after a change. Empty: no reminders. Default: 30, 20 and 10.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "type": "integer", "minimum": 1, "maximum": 99 }
+            },
+            "change_s": {
+              "description": "How long a car must stand at its refuel point to get new tires. Default: 5.",
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "worn": {
+              "description": "What a lap driven on worn tires means. laps_do_not_count: it does not count. penalty: it counts, and penalty_s is added to the driver's total time. rising_penalty: it counts with a penalty from at_level_s at the worn level to at_zero_s at 0 %, linear in between. Default: rising_penalty from 0.2 to 1.",
+              "type": "object",
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "required": ["mode"],
+                  "properties": { "mode": { "const": "laps_do_not_count" } }
+                },
+                {
+                  "additionalProperties": false,
+                  "required": ["mode", "penalty_s"],
+                  "properties": {
+                    "mode": { "const": "penalty" },
+                    "penalty_s": { "type": "number", "exclusiveMinimum": 0 }
+                  }
+                },
+                {
+                  "additionalProperties": false,
+                  "required": ["mode", "at_level_s", "at_zero_s"],
+                  "properties": {
+                    "mode": { "const": "rising_penalty" },
+                    "at_level_s": { "type": "number", "minimum": 0 },
+                    "at_zero_s": { "type": "number", "minimum": 0 }
+                  }
+                }
+              ]
+            },
+            "wrong_type_penalty_s": {
+              "description": "Added to the driver's total time for every lap on the wrong tires for the weather: slicks in the rain, rain tires on a dry track. Default: 1.",
+              "type": "number",
+              "minimum": 0
+            },
+            "rain_tires_dry_factor": {
+              "description": "How many times faster rain tires wear on a dry track. Default: 3.",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 10
+            },
+            "carry_between_heats": {
+              "description": "In a race in heats (meeting), whether every driver takes their tires to their next heat, as slicks worn as they were. false: every heat starts on new slicks. The final always does. Default: true.",
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "rain": {
+      "description": "Optional: rain in races and practice (not qualifying and mini races), for the whole track; every run and every heat starts dry. Race control may call rain or dry weather at any time; random drawn phases come on top. Each change is announced warning_s before. With tires, laps on the wrong tires for the weather cost a penalty. Missing or null: no rain.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "random": {
+              "description": "Rain drawn at random: every every_s on the race clock, while it is dry, rain comes with chance percent, after the warning, for shortest_s to longest_s. null: only when race control calls it. Default: every 300 s, 20 %, 120 to 300 s.",
+              "oneOf": [
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "every_s": { "type": "number", "exclusiveMinimum": 0 },
+                    "chance": { "type": "number", "minimum": 0, "maximum": 100 },
+                    "shortest_s": { "type": "number", "exclusiveMinimum": 0 },
+                    "longest_s": { "type": "number", "exclusiveMinimum": 0 }
+                  }
+                }
+              ]
+            },
+            "warning_s": {
+              "description": "How long before rain begins or ends it is announced. Default: 30.",
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        }
+      ]
+    },
     "start_lights": {
       "description": "Optional: start lights as in Formula 1, shown in the race views. Five red lights come on one per second; after a random 0.2 to 3 seconds they go out, which is the start, and a green light shows for 3 seconds. While a race or qualifying is paused (also by chaos) a yellow light shows. Missing or null: no start lights, every start is at once. A section that is there switches them on for each occasion unless it says false.",
       "oneOf": [

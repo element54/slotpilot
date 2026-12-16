@@ -892,6 +892,58 @@ fn schema_and_parser_agree_on_fuel() {
 }
 
 #[test]
+fn schema_and_parser_agree_on_tires_and_rain() {
+    let kind = race();
+    let base = race_sample();
+    let tires = |value: Value| set(&base, "tires", value);
+    let rain = |value: Value| set(&base, "rain", value);
+    for valid in [
+        tires(Value::Null),
+        tires(json!({})),
+        tires(json!({
+            "wear_per_lap": 100,
+            "worn_level": 0,
+            "reminders": [],
+            "change_s": 0.5,
+            "worn": {"mode": "laps_do_not_count"},
+            "wrong_type_penalty_s": 0,
+            "rain_tires_dry_factor": 1,
+            "carry_between_heats": false,
+        })),
+        tires(json!({"worn": {"mode": "penalty", "penalty_s": 2}})),
+        tires(json!({"worn": {"mode": "rising_penalty", "at_level_s": 0, "at_zero_s": 3}})),
+        rain(Value::Null),
+        rain(json!({})),
+        rain(json!({"random": null, "warning_s": 0})),
+        rain(json!({"random": {"every_s": 60, "chance": 100, "shortest_s": 10, "longest_s": 20}})),
+    ] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [
+        tires(json!({"wear_per_lap": 0})),
+        tires(json!({"wear_per_lap": 101})),
+        tires(json!({"worn_level": -1})),
+        tires(json!({"reminders": [100]})),
+        tires(json!({"reminders": [20, 20]})),
+        tires(json!({"change_s": 0})),
+        tires(json!({"worn": {"mode": "penalty"}})),
+        tires(json!({"worn": {"mode": "penalty", "penalty_s": 0}})),
+        tires(json!({"worn": {"mode": "rising_penalty", "at_level_s": 1}})),
+        tires(json!({"worn": {"mode": "skid"}})),
+        tires(json!({"wrong_type_penalty_s": -1})),
+        tires(json!({"rain_tires_dry_factor": 11})),
+        tires(json!({"grip": 1})),
+        rain(json!({"random": {"every_s": 0}})),
+        rain(json!({"random": {"chance": 101}})),
+        rain(json!({"random": {"shortest_s": 0}})),
+        rain(json!({"warning_s": -1})),
+        rain(json!({"storm": true})),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}
+
+#[test]
 fn schema_and_parser_agree_on_start_lights() {
     let kind = race();
     let base = race_sample();
@@ -1155,6 +1207,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
         ResultProfile, ResultRound,
     };
     let mut result = RaceResult {
+        rain: Vec::new(),
         format: RESULT_FORMAT.to_owned(),
         version: RESULT_VERSION,
         kind: ResultKind::Heat,
@@ -1176,6 +1229,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
         length: Some(ResultLength::Time { duration_s: 300.0 }),
         entries: vec![
             ResultEntry {
+                tires: None,
                 position: 1,
                 lane: Some(2),
                 driver: Some(ResultDriver {
@@ -1206,6 +1260,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 lap_drivers: Vec::new(),
             },
             ResultEntry {
+                tires: None,
                 position: 2,
                 lane: None,
                 driver: None,
@@ -1231,6 +1286,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
         ],
         events: vec![
             ResultEvent {
+                tires: None,
                 kind: ResultEventKind::DrivingShareShort,
                 at_s: 300.0,
                 lap: 40,
@@ -1249,6 +1305,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 by: None,
             },
             ResultEvent {
+                tires: None,
                 kind: ResultEventKind::Chaos,
                 at_s: 3.2,
                 lap: 1,
@@ -1270,6 +1327,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 by: None,
             },
             ResultEvent {
+                tires: None,
                 kind: ResultEventKind::Countdown,
                 at_s: -5.9,
                 lap: 0,
@@ -1291,6 +1349,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 }),
             },
             ResultEvent {
+                tires: None,
                 kind: ResultEventKind::Pass,
                 at_s: 4.1,
                 lap: 1,
@@ -1309,6 +1368,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 by: None,
             },
             ResultEvent {
+                tires: None,
                 kind: ResultEventKind::Finished,
                 at_s: 8.1,
                 lap: 2,
@@ -1327,6 +1387,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 by: None,
             },
             ResultEvent {
+                tires: None,
                 kind: ResultEventKind::Refuel,
                 at_s: 9.5,
                 lap: 2,

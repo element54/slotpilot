@@ -155,6 +155,13 @@ pub enum ClientMessage {
     ///
     /// Role: race control.
     ChangeDriver { lane: usize, driver: i64 },
+    /// Call rain (`rain` true) or dry weather during practice or a race
+    /// whose race profile has rain; it comes after the race profile's
+    /// warning time and lasts until called off. Calling what it is now
+    /// calls off a change coming.
+    ///
+    /// Role: race control.
+    Weather { rain: bool },
     /// Who drives in a race with more drivers than lanes, each with a car,
     /// in the order race control chose. Replaces the whole list.
     ///
@@ -452,6 +459,17 @@ pub struct Snapshot {
     /// The tank levels (percent) at which drivers are reminded to refuel;
     /// empty without fuel.
     pub fuel_reminders: Vec<u8>,
+    /// The tire rules, if races and practice under the race profile wear
+    /// tires; missing without, and on a track without a refuel point.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub tires: Option<TireRulesDto>,
+    /// The weather, if races and practice under the race profile have
+    /// rain; missing without, and on a track without a refuel point.
+    /// Dry before the start and in qualifying.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub weather: Option<WeatherDto>,
     /// Race time in milliseconds.
     pub elapsed_ms: u64,
     /// Leader first. Before the start, every lane in lane order.
@@ -880,6 +898,11 @@ pub struct SeatDto {
     /// heat; else `None`.
     #[schema(required = true)]
     pub fuel: Option<FuelDto>,
+    /// The same for the tires, if the race profile has drivers take them
+    /// from heat to heat; missing otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub tires: Option<TiresDto>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -1308,6 +1331,33 @@ pub enum AnnouncementDto {
     FuelEmpty {
         lane: usize,
     },
+    /// The tires of `lane` wore down to `percent`, one of the race
+    /// profile's reminder levels.
+    TiresLow {
+        lane: usize,
+        percent: u8,
+    },
+    /// The tires of `lane` wore below the race profile's worn level.
+    TiresWorn {
+        lane: usize,
+    },
+    /// The car of `lane` got new tires: rain tires (`rain`) or slicks.
+    TiresChanged {
+        lane: usize,
+        rain: bool,
+    },
+    /// Rain begins in `in_ms`.
+    RainComing {
+        in_ms: u64,
+    },
+    /// Rain ends in `in_ms`.
+    RainEnding {
+        in_ms: u64,
+    },
+    /// Rain began.
+    RainStarted,
+    /// Rain ended.
+    RainStopped,
     /// The driver of `lane` got `penalty`.
     Penalty {
         lane: usize,
@@ -1350,6 +1400,10 @@ pub struct StandingDto {
     /// The tank, in a race with fuel.
     #[schema(required = true)]
     pub fuel: Option<FuelDto>,
+    /// The tires, in a race with tire wear; missing without.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub tires: Option<TiresDto>,
     /// Penalty time added to the driver's total, in ms.
     pub penalty_ms: u64,
     /// The times of the last laps, oldest first, at most
@@ -1445,6 +1499,58 @@ pub struct FuelDto {
     pub laps_left: u32,
     /// The race profile's low level, in whole percent.
     pub low_level: u8,
+}
+
+/// Tires as the race views show them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = Tires)]
+pub struct TiresDto {
+    /// Percent of new tires, rounded up: 0 only when worn down entirely.
+    pub percent: u8,
+    /// Rain tires; else slicks.
+    pub rain: bool,
+    /// Below the race profile's worn level.
+    pub worn: bool,
+    /// The car stands for a change: how long so far, in ms, until the
+    /// tires are changed; `null` otherwise.
+    #[schema(required = true)]
+    pub changing_ms: Option<u64>,
+    /// How often the tires were changed in the run (the heat).
+    pub changes: u32,
+}
+
+/// The race profile's tire rules, as the race views need them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = TireRules)]
+pub struct TireRulesDto {
+    /// The levels (percent) at which drivers are reminded to change tires.
+    pub reminders: Vec<u8>,
+    /// Below this level (whole percent) tires are worn.
+    pub worn_level: u8,
+    /// How long a car stands at its refuel point to change tires, in ms.
+    pub change_ms: u64,
+}
+
+/// The weather of the run (the heat) under way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = Weather)]
+pub struct WeatherDto {
+    /// It rains.
+    pub rain: bool,
+    /// A change coming: rain or dry weather, and in how long; `null`
+    /// while nothing is coming.
+    #[schema(required = true)]
+    pub coming: Option<WeatherComingDto>,
+}
+
+/// A change of weather coming.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = WeatherComing)]
+pub struct WeatherComingDto {
+    /// Rain comes; else dry weather.
+    pub rain: bool,
+    /// In how long on the race clock, in ms.
+    pub in_ms: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -1616,6 +1722,8 @@ mod tests {
     #[test]
     fn writes_snapshots() {
         let snapshot = Snapshot {
+            tires: None,
+            weather: None,
             kind: SessionKind::Race,
             state: RaceStatus::Running,
             track: TrackDto {
@@ -1673,6 +1781,7 @@ mod tests {
             elapsed_ms: 8_100,
             standings: vec![
                 StandingDto {
+                    tires: None,
                     lane: 0,
                     laps: 2,
                     last_lap_ms: Some(4_100),
@@ -1699,6 +1808,7 @@ mod tests {
                     consistency: None,
                 },
                 StandingDto {
+                    tires: None,
                     lane: 1,
                     laps: 1,
                     last_lap_ms: Some(4_500),
@@ -2139,6 +2249,7 @@ mod tests {
             heats: vec![HeatDto {
                 round: RoundDto::Heats,
                 seats: vec![SeatDto {
+                    tires: None,
                     lane: 1,
                     driver: 7,
                     fuel: None,

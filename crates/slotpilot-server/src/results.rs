@@ -6,12 +6,13 @@ use std::time::{Duration, SystemTime};
 
 use slotpilot_core::{
     Meeting, MeetingStanding, ParticipantId, Practice, Qualifying, Race, RaceMode, Ranking, Round,
-    TimedLap,
+    TimedLap, TireType, WeatherChange,
 };
 use slotpilot_store::{
     RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultDriver, ResultDriverChange,
     ResultEntry, ResultHeat, ResultKind, ResultLapTiming, ResultLength, ResultPitStop,
-    ResultProfile, ResultRanking, ResultRound, ResultTeam, ResultTimedLap, utc_timestamp,
+    ResultProfile, ResultRain, ResultRanking, ResultRound, ResultTeam, ResultTimedLap,
+    ResultTireChange, ResultTires, TireKind, utc_timestamp,
 };
 
 use crate::crews::{Crews, DriverChange};
@@ -68,6 +69,8 @@ struct Row {
     /// A team's driver changes, and the driver of each of `lap_times`.
     driver_changes: Vec<DriverChange>,
     lap_drivers: Vec<i64>,
+    /// The tires, in a run with tire wear.
+    tires: Option<ResultTires>,
 }
 
 /// What the session measured besides lap times, by driver.
@@ -210,6 +213,7 @@ fn result(
                         })
                         .collect(),
                     lap_drivers: row.lap_drivers,
+                    tires: row.tires,
                 }
             })
             .collect(),
@@ -218,6 +222,67 @@ fn result(
         corrections: Vec::new(),
         standings_after: Vec::new(),
         ranking: Default::default(),
+        rain: Vec::new(),
+    }
+}
+
+/// What the tires of `lane` of `race` did; `None` without tire wear.
+/// `penalised` false for practice, whose penalties have no effect.
+fn tires_of(race: &Race, lane: usize, penalised: bool) -> Option<ResultTires> {
+    race.rules().tires.as_ref()?;
+    let tally = race.tire_tally(lane);
+    Some(ResultTires {
+        changes: race
+            .tire_changes(lane)
+            .iter()
+            .map(|change| ResultTireChange {
+                lap: change.lap,
+                at_s: seconds(change.clock),
+                tires: tire_kind(change.tire_type),
+            })
+            .collect(),
+        penalty_s: if penalised {
+            seconds(tally.penalty)
+        } else {
+            0.0
+        },
+        worn_laps: tally.worn_laps,
+        wrong_type_laps: tally.wrong_type_laps,
+    })
+}
+
+pub fn tire_kind(tire_type: TireType) -> TireKind {
+    match tire_type {
+        TireType::Slick => TireKind::Slick,
+        TireType::Rain => TireKind::Rain,
+    }
+}
+
+/// The phases of rain of `race`, on its race clock.
+fn rain_of(race: &Race) -> Vec<ResultRain> {
+    let mut phases: Vec<ResultRain> = Vec::new();
+    for record in race.weather_log() {
+        match record.event.kind {
+            WeatherChange::Changed { rain: true } => phases.push(ResultRain {
+                from_s: seconds(record.event.clock),
+                to_s: None,
+            }),
+            WeatherChange::Changed { rain: false } => {
+                if let Some(phase) = phases.last_mut().filter(|phase| phase.to_s.is_none()) {
+                    phase.to_s = Some(seconds(record.event.clock));
+                }
+            }
+            WeatherChange::Warning { .. } => {}
+        }
+    }
+    phases
+}
+
+/// `result` with the rain of `race`.
+fn with_rain(result: RaceResult, race: Option<&Race>) -> RaceResult {
+    RaceResult {
+        rain: race.map_or_else(Vec::new, rain_of),
+        ..result
     }
 }
 
@@ -270,10 +335,12 @@ pub fn practice_result(
                 pit_stops: pit_stops(measured, (None, s.lane)),
                 driver_changes,
                 lap_drivers,
+                tires: tires_of(practice.race(), s.lane, false),
             }
         })
         .collect();
-    result(info, ResultKind::Practice, None, length, rows)
+    let result = result(info, ResultKind::Practice, None, length, rows);
+    with_rain(result, Some(practice.race()))
 }
 
 /// Participants of a qualifying are named by the lane whose driver they
@@ -305,6 +372,7 @@ pub fn qualifying_result(
             pit_stops: pit_stops(measured, (None, s.participant.0 as usize)),
             driver_changes: Vec::new(),
             lap_drivers: Vec::new(),
+            tires: None,
         })
         .collect();
     result(info, ResultKind::Qualifying, None, Some(length), rows)
@@ -339,14 +407,16 @@ pub fn race_result(
                 pit_stops: pit_stops(measured, (None, s.lane)),
                 driver_changes,
                 lap_drivers,
+                tires: tires_of(race, s.lane, true),
             }
         })
         .collect();
     let length = Some(length_of(race.rules().mode));
-    ranked(
+    let result = ranked(
         result(info, ResultKind::Race, None, length, rows),
         race.rules().ranking,
-    )
+    );
+    with_rain(result, Some(race))
 }
 
 /// `result` with the ranking of the race it is of.
@@ -429,6 +499,7 @@ pub fn heat_result(
             pit_stops: pit_stops(measured, (Some(index), r.lane)),
             driver_changes,
             lap_drivers,
+            tires: race.and_then(|race| tires_of(race, seat, true)),
         })
         .collect();
     let heat = meeting.heats().get(index).map(|heat| ResultHeat {
@@ -436,7 +507,10 @@ pub fn heat_result(
         round: round(heat.round),
     });
     let length = Some(length_of(meeting.rules().race.mode));
-    let mut heat_result = ranked(result(info, ResultKind::Heat, heat, length, rows), ranking);
+    let mut heat_result = with_rain(
+        ranked(result(info, ResultKind::Heat, heat, length, rows), ranking),
+        race,
+    );
     let after = standing_rows(
         meeting,
         entrants,
@@ -480,6 +554,7 @@ pub fn running_heat_result(
                 pit_stops: pit_stops(measured, (Some(index), lane)),
                 driver_changes: Vec::new(),
                 lap_drivers: Vec::new(),
+                tires: tires_of(race, s.lane, true),
             }
         })
         .collect();
@@ -488,10 +563,11 @@ pub fn running_heat_result(
         round: round(heat.round),
     });
     let length = Some(length_of(meeting.rules().race.mode));
-    Some(ranked(
+    let result = ranked(
         result(info, ResultKind::Heat, number, length, rows),
         meeting.rules().race.ranking,
-    ))
+    );
+    Some(with_rain(result, Some(race)))
 }
 
 /// The overall result of `meeting`.
@@ -551,6 +627,7 @@ fn standing_rows(
                 pit_stops: Vec::new(),
                 driver_changes: Vec::new(),
                 lap_drivers: Vec::new(),
+                tires: None,
             }
         })
         .collect()

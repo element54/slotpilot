@@ -18,8 +18,9 @@ use slotpilot_core::{
     MeetingState, ParticipantId, Penalty, PenaltyId, PenaltyRecord, PenaltyStatus, Practice,
     PracticeAnnouncer, PracticeEnd, PracticeRanking, Qualifying, QualifyingAnnouncement,
     QualifyingAnnouncer, QualifyingFormat, QualifyingLength, QualifyingPass, QualifyingRejection,
-    QualifyingState, Race, RaceMode, RacePass, RaceRejection, RaceState, Ranking, Rejection, Round,
-    Seat, Standing, StartLights, StopAndGoDue, Timestamp,
+    QualifyingState, Race, RaceMode, RacePass, RaceRejection, RaceRules, RaceState, RainRules,
+    Ranking, Rejection, Round, Seat, Standing, StartLights, StopAndGoDue, Timestamp, TireGauge,
+    TireRules, TireType,
 };
 use slotpilot_store::{
     ChangePlan, ChangeProcedure, ChaosKind, CommandAction, CommandGiver, CommandPenalty,
@@ -37,7 +38,8 @@ use crate::protocol::{
     PenaltyRulesDto, PodiumDto, PodiumRanking, PracticeDto, ProfileLists, ProfileRef,
     QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto, RefuelDto,
     RoundDto, RoundStandingsDto, SeatDto, SessionKind, Snapshot, SpeechDto, StandingDto,
-    StartLightsDto, StartOrder, Status, StopAndGoDto, StopAndGoRulesDto, TeamRef, TrackDto,
+    StartLightsDto, StartOrder, Status, StopAndGoDto, StopAndGoRulesDto, TeamRef, TireRulesDto,
+    TiresDto, TrackDto, WeatherComingDto, WeatherDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -73,6 +75,10 @@ pub enum Command {
     Restart,
     /// Leave a race that is over and go back to setup for the next one.
     BackToSetup,
+    /// Call rain (`rain`) or dry weather in practice, a race or a heat.
+    Weather {
+        rain: bool,
+    },
 }
 
 /// A change to the saved results that the session asks for.
@@ -971,6 +977,73 @@ impl Session {
         self.track_record = Some((track.to_owned(), record_ms));
     }
 
+    /// The tire and rain rules a run under the chosen profiles goes by:
+    /// none on a track without a refuel point, where no car could change
+    /// tires; the rain's seed from the run's id, which the journal keeps,
+    /// so a replay gets the same weather.
+    fn simulation(
+        &self,
+        tires: Option<TireRules>,
+        rain: Option<RainRules>,
+    ) -> (Option<TireRules>, Option<RainRules>) {
+        if !self.has_refuel_point() {
+            return (None, None);
+        }
+        let seed = self.run.as_ref().map_or(0, |run| rain_seed(&run.id));
+        (tires, rain.map(|rain| RainRules { seed, ..rain }))
+    }
+
+    /// Whether any lane of the chosen track has a refuel point.
+    fn has_refuel_point(&self) -> bool {
+        (0..self.track.lanes.len()).any(|lane| self.refuel_place(lane).is_some())
+    }
+
+    /// The rules of a race (or mini race) under the chosen profile.
+    fn race_rules(&self) -> RaceRules {
+        let mut rules = self.profile().rules.clone();
+        (rules.tires, rules.rain) = self.simulation(rules.tires, rules.rain);
+        rules
+    }
+
+    /// The tire rules for the race views, if races and practice wear tires.
+    fn tire_rules_dto(&self) -> Option<TireRulesDto> {
+        let tires = self.profile().rules.tires.as_ref()?;
+        self.has_refuel_point().then(|| TireRulesDto {
+            reminders: tires.reminders.clone(),
+            worn_level: tires.worn_level.clamp(0.0, 100.0).round() as u8,
+            change_ms: saturating_millis(tires.change_time),
+        })
+    }
+
+    /// The weather at `now`, if races and practice have rain: dry unless a
+    /// race, practice or heat with rain is under way.
+    fn weather_dto(&self, now: Timestamp) -> Option<WeatherDto> {
+        if self.profile().rules.rain.is_none() || !self.has_refuel_point() {
+            return None;
+        }
+        let race = match &self.heat {
+            Some(Heat::Race { race, .. }) => Some(race),
+            Some(Heat::Practice { practice, .. }) => Some(practice.race()),
+            Some(Heat::Meeting { meeting, .. }) => meeting.heat_race(),
+            _ => None,
+        }
+        .filter(|race| !race.is_over());
+        let Some(race) = race else {
+            return Some(WeatherDto {
+                rain: false,
+                coming: None,
+            });
+        };
+        let elapsed = race.elapsed(now);
+        Some(WeatherDto {
+            rain: race.wet(),
+            coming: race.weather_coming().map(|(rain, at)| WeatherComingDto {
+                rain,
+                in_ms: saturating_millis(at.saturating_sub(elapsed)),
+            }),
+        })
+    }
+
     /// The track record of the chosen track profile as last set, in ms.
     pub fn track_record_ms(&self) -> Option<u64> {
         match &self.track_record {
@@ -1463,6 +1536,13 @@ impl Session {
     }
 
     fn observe_run(&mut self, now: Timestamp) {
+        // The weather and the tire changes up to now, whenever looked at.
+        match &mut self.heat {
+            Some(Heat::Race { race, .. }) => race.advance(now),
+            Some(Heat::Practice { practice, .. }) => practice.advance(now),
+            Some(Heat::Meeting { meeting, .. }) => meeting.advance(now),
+            _ => {}
+        }
         let (events, seats) = match &mut self.heat {
             Some(Heat::Race { race, announcer }) => (announcer.observe(race, now), Vec::new()),
             Some(Heat::Meeting {
@@ -2425,7 +2505,9 @@ impl Session {
             if matches!(event, Announcement::FuelEmpty { again: true, .. }) {
                 self.announcements.push(dto);
             } else {
-                self.say(dto, at);
+                // The weather and tire changes may be noticed a little
+                // after they happened, and are logged when they did.
+                self.say(dto, event.at().unwrap_or(at));
             }
         }
     }
@@ -3206,6 +3288,10 @@ impl Session {
         }
         self.check_power(now, false);
         self.advance(now);
+        // The weather leaves start lights counting down to a resume alone.
+        if matches!(command, Command::Weather { .. }) {
+            return self.execute(command, now);
+        }
         if self.countdown.is_some() {
             return match command {
                 Command::Start | Command::Resume => Err(SessionError::NotAllowed),
@@ -3521,6 +3607,15 @@ impl Session {
         }
         match (command, heat) {
             (command, Heat::Meeting { .. }) => self.meeting_command(command, now)?,
+            (Command::Weather { rain }, Heat::Race { race, .. }) => {
+                race.call_weather(rain, now).map_err(refused)?;
+            }
+            (Command::Weather { rain }, Heat::Practice { practice: p, .. }) => {
+                p.call_weather(rain, now).map_err(refused)?;
+            }
+            (Command::Weather { .. }, Heat::Qualifying { .. }) => {
+                return Err(SessionError::NotAllowed);
+            }
             (Command::Restart, _) => {
                 self.restart();
                 return Ok(());
@@ -3644,6 +3739,10 @@ impl Session {
                 end = Some(end_of_heat(meeting, entrants, heat));
                 events
             }
+            Command::Weather { rain } => {
+                meeting.call_weather(rain, now).map_err(refused)?;
+                return Ok(());
+            }
             Command::DiscardHeat => {
                 let heat = meeting.current_heat();
                 meeting.discard_heat().map_err(refused)?;
@@ -3669,7 +3768,9 @@ impl Session {
         let track = self.track.settings();
         Ok(match kind {
             SessionKind::Practice => {
-                let practice = Practice::start(track, self.profile().practice_rules(), now);
+                let mut rules = self.profile().practice_rules();
+                (rules.tires, rules.rain) = self.simulation(rules.tires, rules.rain);
+                let practice = Practice::start(track, rules, now);
                 let (announcer, events) = if restart {
                     PracticeAnnouncer::restart(&practice)
                 } else {
@@ -3713,7 +3814,7 @@ impl Session {
                 self.begin_meeting(self.start_order(), now, restart)?
             }
             SessionKind::Race | SessionKind::Mini => {
-                let race = Race::start(track, self.profile().rules.clone(), now);
+                let race = Race::start(track, self.race_rules(), now);
                 let (announcer, events) = if restart {
                     Announcer::restart(&race)
                 } else {
@@ -3756,10 +3857,11 @@ impl Session {
     /// A race in heats by the chosen profiles for `count` drivers, none
     /// started yet.
     fn plan_meeting(&self, count: usize) -> Result<Meeting, SessionError> {
-        let rules = self
+        let mut rules = self
             .race_profile
             .meeting_rules()
             .ok_or(SessionError::NotAllowed)?;
+        (rules.race.tires, rules.race.rain) = self.simulation(rules.race.tires, rules.race.rain);
         let lanes = (0..self.track.lanes.len()).collect();
         let participants = (0..count).map(|i| ParticipantId(i as u32)).collect();
         Meeting::new(self.track.settings(), rules, lanes, participants).map_err(refused)
@@ -4417,6 +4519,7 @@ impl Session {
                             ..empty_standing(s.lane)
                         };
                         let standing = with_laps(standing, &practice.laps(s.lane));
+                        let standing = with_tires(standing, practice.tires(s.lane, now));
                         with_fuel(standing, practice.fuel(s.lane, now))
                     })
                     .collect(),
@@ -4448,6 +4551,7 @@ impl Session {
                     .map(|s| {
                         let standing = with_laps(standing_dto(s), &race.laps(s.lane));
                         let standing = with_stand(standing, race.stop_and_go_stand(s.lane, now));
+                        let standing = with_tires(standing, race.tires(s.lane, now));
                         with_fuel(standing, race.fuel(s.lane, now))
                     })
                     .collect(),
@@ -4507,6 +4611,8 @@ impl Session {
                 .fuel
                 .as_ref()
                 .map_or_else(Vec::new, |fuel| fuel.reminders.clone()),
+            tires: self.tire_rules_dto(),
+            weather: self.weather_dto(now),
             elapsed_ms,
             standings,
             practice: PracticeDto {
@@ -4885,6 +4991,11 @@ impl Session {
                 .current_heat()
                 .filter(|_| running && meeting.state() == MeetingState::BetweenHeats)
                 .filter(|_| fuel.is_some_and(|fuel| fuel.carry_between_heats));
+            let tires = meeting.rules().race.tires.as_ref();
+            let carries_tires = meeting
+                .current_heat()
+                .filter(|_| running && meeting.state() == MeetingState::BetweenHeats)
+                .filter(|_| tires.is_some_and(|tires| tires.carry_between_heats));
             meeting
                 .heats()
                 .iter()
@@ -4901,6 +5012,10 @@ impl Session {
                                 .filter(|next| *next == index)
                                 .and_then(|next| meeting.fuel_at_start(next, seat.lane))
                                 .map(fuel_dto),
+                            tires: carries_tires
+                                .filter(|next| *next == index)
+                                .and_then(|next| meeting.tires_at_start(next, seat.lane))
+                                .map(tires_dto),
                         })
                         .collect(),
                     driven: meeting.heat_driven(index),
@@ -5070,6 +5185,7 @@ fn race_pass(pass: RacePass) -> Option<PassLog> {
                 RaceRejection::UnknownLane => PassStatus::NotInRun,
                 RaceRejection::EmptyTank => PassStatus::EmptyTank,
                 RaceRejection::Disqualified => PassStatus::Disqualified,
+                RaceRejection::WornTires => PassStatus::WornTires,
             },
             None,
         ),
@@ -5113,6 +5229,7 @@ fn meeting_pass(pass: MeetingPass) -> Option<PassLog> {
                 MeetingRejection::Over => PassStatus::Over,
                 MeetingRejection::EmptyTank => PassStatus::EmptyTank,
                 MeetingRejection::Disqualified => PassStatus::Disqualified,
+                MeetingRejection::WornTires => PassStatus::WornTires,
             },
             None,
         ),
@@ -5132,6 +5249,14 @@ fn run_id() -> String {
 }
 
 /// A random number from 0 to 1.
+/// The seed of a run's rain, from its id (FNV-1a), so that a replay of
+/// the journal, which keeps the id, draws the same weather.
+fn rain_seed(run_id: &str) -> u64 {
+    run_id.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
 fn random_fraction() -> f64 {
     f64::from(u32::from_le_bytes(random_bytes())) / f64::from(u32::MAX)
 }
@@ -5256,6 +5381,7 @@ fn shown_standings(meeting: &Meeting, heat: Option<usize>, now: Timestamp) -> Ve
                 let lane = heat.standing.lane;
                 let standing = with_laps(standing_dto(&heat.standing), &heat_laps(meeting, lane));
                 let standing = with_stand(standing, meeting.stop_and_go_stand(lane, now));
+                let standing = with_tires(standing, meeting.tires(lane, now));
                 with_fuel(standing, meeting.fuel(lane, now))
             })
             .collect();
@@ -5280,8 +5406,15 @@ fn shown_standings(meeting: &Meeting, heat: Option<usize>, now: Timestamp) -> Ve
             *seat,
         )
     });
-    // Whoever waits for the start sees the tank they will start with.
+    // Whoever waits for the start sees the tank they will start with, and
+    // the tires if they take them along.
     let next = meeting.current_heat() == Some(index);
+    let carries_tires = meeting
+        .rules()
+        .race
+        .tires
+        .as_ref()
+        .is_some_and(|tires| tires.carry_between_heats);
     results
         .into_iter()
         .map(|(seat, result)| {
@@ -5301,6 +5434,8 @@ fn shown_standings(meeting: &Meeting, heat: Option<usize>, now: Timestamp) -> Ve
                 ..empty_standing(result.lane)
             };
             let fuel = meeting.fuel_at_start(index, result.lane);
+            let tires = meeting.tires_at_start(index, result.lane);
+            let standing = with_tires(standing, tires.filter(|_| next && carries_tires));
             with_fuel(
                 with_laps(standing, &result.lap_times),
                 fuel.filter(|_| next),
@@ -5357,6 +5492,7 @@ fn empty_standing(lane: usize) -> StandingDto {
         finished: false,
         gap: None,
         fuel: None,
+        tires: None,
         penalty_ms: 0,
         recent_laps_ms: Vec::new(),
         previous_best_lap_ms: None,
@@ -5432,6 +5568,23 @@ fn with_laps(standing: StandingDto, laps: &[Duration]) -> StandingDto {
     }
 }
 
+fn with_tires(standing: StandingDto, gauge: Option<TireGauge>) -> StandingDto {
+    StandingDto {
+        tires: gauge.map(tires_dto),
+        ..standing
+    }
+}
+
+fn tires_dto(gauge: TireGauge) -> TiresDto {
+    TiresDto {
+        percent: gauge.level.clamp(0.0, 100.0).ceil() as u8,
+        rain: gauge.tire_type == TireType::Rain,
+        worn: gauge.worn,
+        changing_ms: gauge.changing.map(saturating_millis),
+        changes: gauge.changes,
+    }
+}
+
 fn with_fuel(standing: StandingDto, gauge: Option<FuelGauge>) -> StandingDto {
     StandingDto {
         fuel: gauge.map(fuel_dto),
@@ -5464,6 +5617,7 @@ fn standing_dto(standing: &Standing) -> StandingDto {
             },
         }),
         fuel: None,
+        tires: None,
         penalty_ms: saturating_millis(standing.penalty),
         recent_laps_ms: Vec::new(),
         previous_best_lap_ms: None,
@@ -5556,6 +5710,25 @@ fn announcement_dto(event: Announcement, lane: &dyn Fn(usize) -> usize) -> Annou
             percent,
         },
         Announcement::FuelEmpty { lane: l, .. } => AnnouncementDto::FuelEmpty { lane: lane(l) },
+        Announcement::TiresLow { lane: l, percent } => AnnouncementDto::TiresLow {
+            lane: lane(l),
+            percent,
+        },
+        Announcement::TiresWorn { lane: l } => AnnouncementDto::TiresWorn { lane: lane(l) },
+        Announcement::TiresChanged { lane: l, rain, .. } => AnnouncementDto::TiresChanged {
+            lane: lane(l),
+            rain,
+        },
+        Announcement::WeatherWarning { rain, within, .. } => {
+            let in_ms = saturating_millis(within);
+            if rain {
+                AnnouncementDto::RainComing { in_ms }
+            } else {
+                AnnouncementDto::RainEnding { in_ms }
+            }
+        }
+        Announcement::WeatherChanged { rain: true, .. } => AnnouncementDto::RainStarted,
+        Announcement::WeatherChanged { rain: false, .. } => AnnouncementDto::RainStopped,
     }
 }
 
@@ -5648,6 +5821,8 @@ mod tests {
             id: id.into(),
             name: format!("Race {id}"),
             rules: RaceRules {
+                tires: None,
+                rain: None,
                 stop_and_go: Default::default(),
                 ranking: Default::default(),
                 mode,
@@ -13558,5 +13733,198 @@ mod tests {
         let row = snapshot.standings.iter().find(|s| s.lane == 0).unwrap();
         assert_eq!(row.laps, 3);
         assert_eq!(row.recent_laps_ms, [2_000, 3_000, 3_000]);
+    }
+
+    fn tire_profile(rain: Option<slotpilot_core::RandomRain>) -> RaceProfile {
+        let mut profile = race_profile("tires", RaceMode::Laps(50));
+        profile.rules.tires = Some(slotpilot_core::TireRules {
+            wear_per_lap: 30.0,
+            ..Default::default()
+        });
+        profile.rules.rain = Some(slotpilot_core::RainRules {
+            random: rain,
+            warning: Duration::from_secs(2),
+            seed: 0,
+        });
+        profile
+    }
+
+    fn tires_of(setup: &Setup, lane: usize) -> Option<TiresDto> {
+        let snapshot = setup.session.snapshot();
+        snapshot.standings.iter().find(|s| s.lane == lane)?.tires
+    }
+
+    #[test]
+    fn tires_wear_and_are_changed_in_the_rain_race_control_calls() {
+        let mut setup = Setup::with(vec![track_profile("a", 2)], vec![tire_profile(None)]);
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.tires.as_ref().map(|t| t.change_ms), Some(5_000));
+        assert_eq!(snapshot.weather.map(|w| w.rain), Some(false));
+        assert_eq!(
+            setup.session.command(Command::Weather { rain: true }),
+            Err(SessionError::NotAllowed)
+        );
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(
+            tires_of(&setup, 0).map(|t| (t.percent, t.rain)),
+            Some((100, false))
+        );
+        for at in [4_000, 8_000] {
+            setup.pass(0, at);
+            setup.leave(0, at + 10);
+        }
+        assert_eq!(tires_of(&setup, 0).map(|t| t.percent), Some(40));
+        setup
+            .command_at(9_000, Command::Weather { rain: true })
+            .unwrap();
+        let snapshot = setup.session.snapshot();
+        crate::openapi::assert_matches(
+            serde_json::json!({"$ref": "#/components/schemas/Snapshot"}),
+            &serde_json::to_value(&snapshot).unwrap(),
+        );
+        let weather = snapshot.weather.unwrap();
+        assert_eq!(
+            weather.coming,
+            Some(WeatherComingDto {
+                rain: true,
+                in_ms: 2_000
+            })
+        );
+        tick_at(&mut setup, 11_500);
+        assert!(setup.session.snapshot().weather.unwrap().rain);
+        setup.pass(0, 12_000);
+        // Standing for the change time gives rain tires.
+        tick_at(&mut setup, 14_000);
+        assert_eq!(tires_of(&setup, 0).and_then(|t| t.changing_ms), Some(2_000));
+        tick_at(&mut setup, 17_100);
+        setup.leave(0, 17_500);
+        let tires = tires_of(&setup, 0).unwrap();
+        assert_eq!((tires.percent, tires.rain, tires.changes), (100, true, 1));
+        let events = setup.session.take_announcements();
+        for expected in [
+            AnnouncementDto::TiresLow {
+                lane: 0,
+                percent: 10,
+            },
+            AnnouncementDto::TiresWorn { lane: 0 },
+            AnnouncementDto::RainComing { in_ms: 2_000 },
+            AnnouncementDto::RainStarted,
+            AnnouncementDto::TiresChanged {
+                lane: 0,
+                rain: true,
+            },
+        ] {
+            assert!(events.contains(&expected), "{expected:?} in {events:?}");
+        }
+        use ResultEventKind as K;
+        let log: Vec<_> = log_of(&setup)
+            .into_iter()
+            .filter(|(kind, ..)| {
+                matches!(
+                    kind,
+                    K::TiresLow | K::RainWarning | K::RainStart | K::TireChange | K::PitStop
+                )
+            })
+            .map(|(kind, at, lane, _)| (kind, at, lane))
+            .collect();
+        assert_eq!(
+            log,
+            [
+                (K::RainWarning, 9.0, None),
+                (K::RainStart, 11.0, None),
+                (K::TiresLow, 12.0, Some(1)),
+                (K::PitStop, 12.0, Some(1)),
+                (K::TireChange, 17.0, Some(1)),
+            ]
+        );
+        let (_, result) = setup.session.run_result().unwrap();
+        assert_eq!(
+            result.rain,
+            [slotpilot_store::ResultRain {
+                from_s: 11.0,
+                to_s: None
+            }]
+        );
+        let value = serde_json::to_value(&result).unwrap();
+        crate::openapi::assert_matches(
+            serde_json::json!({"$ref": "#/components/schemas/RaceResult"}),
+            &value,
+        );
+        let entry = result.entries.iter().find(|e| e.lane == Some(1)).unwrap();
+        let tires = entry.tires.as_ref().unwrap();
+        assert_eq!(tires.changes.len(), 1);
+        assert_eq!(tires.changes[0].tires, slotpilot_store::TireKind::Rain);
+        // Qualifying stays without them.
+        setup.command_at(18_000, Command::Discard).unwrap();
+        setup.session.select_kind(SessionKind::Qualifying).unwrap();
+        setup.command_at(19_000, Command::Start).unwrap();
+        assert_eq!(tires_of(&setup, 0), None);
+        assert_eq!(
+            setup.session.command(Command::Weather { rain: true }),
+            Err(SessionError::NotAllowed)
+        );
+    }
+
+    #[test]
+    fn a_track_without_a_refuel_point_has_neither_tires_nor_rain() {
+        let mut track = track_profile("a", 2);
+        for lane in &mut track.lanes {
+            lane.refuel = LaneRefuel::Nowhere;
+        }
+        let mut setup = Setup::with(vec![track], vec![tire_profile(None)]);
+        let snapshot = setup.session.snapshot();
+        assert_eq!((snapshot.tires, snapshot.weather), (None, None));
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(tires_of(&setup, 0), None);
+        assert_eq!(
+            setup.session.command(Command::Weather { rain: true }),
+            Err(SessionError::NotAllowed)
+        );
+    }
+
+    #[test]
+    fn a_recovered_run_has_the_same_rain_and_tires_again() {
+        let random = slotpilot_core::RandomRain {
+            every: Duration::from_secs(5),
+            chance: 50.0,
+            shortest: Duration::from_secs(3),
+            longest: Duration::from_secs(9),
+        };
+        let setup = || {
+            Setup::with(
+                vec![track_profile("a", 2)],
+                vec![tire_profile(Some(random))],
+            )
+        };
+        let mut before = setup();
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        let mut at = 0;
+        for lap in 1..=20 {
+            at += 4_000;
+            before.pass(0, at);
+            // Every fourth lap a stop long enough for new tires.
+            let stood = if lap % 4 == 0 { 5_500 } else { 10 };
+            tick_at(&mut before, at + stood / 2);
+            before.leave(0, at + stood);
+            at += stood;
+        }
+        journal_of(&mut before, &mut journal);
+        let expected = log_of(&before);
+        use ResultEventKind as K;
+        assert!(expected.iter().any(|(kind, ..)| *kind == K::RainStart));
+        assert!(expected.iter().any(|(kind, ..)| *kind == K::TireChange));
+        let tires = tires_of(&before, 0);
+
+        let mut after = setup();
+        after.session.offer_recovery(journal, Some(at));
+        after.session.recover().unwrap();
+        let log = log_of(&after);
+        assert_eq!(log[..expected.len()], expected[..]);
+        assert_eq!(tires_of(&after, 0), tires);
+        let (_, first) = before.session.run_result().unwrap();
+        let (_, again) = after.session.run_result().unwrap();
+        assert_eq!(again.rain, first.rain);
+        assert_eq!(again.entries[0].tires, first.entries[0].tires);
     }
 }

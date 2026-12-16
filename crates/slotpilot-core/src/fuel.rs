@@ -54,6 +54,15 @@ pub struct FuelRules {
     pub carry_between_heats: bool,
 }
 
+impl FuelRules {
+    /// Percent of a full tank one lap uses. The one place the fuel of a
+    /// lap is worked out, beside the wear of the tires
+    /// ([`TireRules::lap_wear`](crate::tires::TireRules::lap_wear)).
+    pub fn lap_consumption(&self) -> f64 {
+        self.consumption_per_lap
+    }
+}
+
 impl Default for FuelRules {
     fn default() -> Self {
         Self {
@@ -266,7 +275,7 @@ impl Tank {
     fn use_lap(&mut self, level: f64) -> bool {
         let had_fuel = level > 0.0;
         self.driven = true;
-        self.level = (level - self.rules.consumption_per_lap).max(0.0);
+        self.level = (level - self.rules.lap_consumption()).max(0.0);
         if !had_fuel {
             self.empty_laps.driven += 1;
         } else if self.level <= 0.0 {

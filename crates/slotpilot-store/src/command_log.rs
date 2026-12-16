@@ -55,6 +55,8 @@ pub enum CommandAction {
     DiscardRecovery,
     /// A team's car was handed to another driver.
     ChangeDriver,
+    /// Race control called rain or dry weather.
+    Weather,
     GivePenalty,
     RevokePenalty,
     Correct,

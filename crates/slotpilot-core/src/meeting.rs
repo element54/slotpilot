@@ -16,6 +16,7 @@ use crate::race::{
     TrackSettings,
 };
 use crate::time::Timestamp;
+use crate::tires::{NEW_TIRES, TireGauge, Tires};
 
 /// How the drivers of a meeting are put into heats, from the race profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,6 +101,8 @@ pub enum MeetingControlError {
     NotPaused,
     /// The meeting is over.
     Over,
+    /// The race has no rain.
+    NoRain,
 }
 
 /// What happened to a pass reported during a meeting.
@@ -136,6 +139,8 @@ pub enum MeetingRejection {
     EmptyTank,
     /// The driver on this lane is disqualified.
     Disqualified,
+    /// The lap was driven on worn tires and does not count.
+    WornTires,
 }
 
 /// What one participant drove in one heat.
@@ -374,9 +379,53 @@ impl Meeting {
                 .collect(),
         };
         let fuel = self.fuel_left_for(self.next_heat);
-        let rules = self.rules.race.clone();
-        self.current = Some(Race::start_with_fuel(track, rules, at, &fuel));
+        let tires = self.tires_left_for(self.next_heat);
+        let mut rules = self.rules.race.clone();
+        // Every heat has a weather of its own, beginning dry.
+        if let Some(rain) = &mut rules.rain {
+            *rain = rain.for_part(self.next_heat as u64);
+        }
+        self.current = Some(Race::start_with(track, rules, at, &fuel, &tires));
         Ok(())
+    }
+
+    /// The tires (percent) each driver of heat `heat` starts it with, seat
+    /// by seat, as slicks: what they had left after their last heat before
+    /// it, else new ones. The final always starts on new tires.
+    fn tires_left_for(&self, heat: usize) -> Vec<f64> {
+        let carries = self
+            .rules
+            .race
+            .tires
+            .as_ref()
+            .is_some_and(|tires| tires.carry_between_heats)
+            && self.heats[heat].round == Round::Heats;
+        self.heats[heat]
+            .seats
+            .iter()
+            .map(|seat| {
+                (0..heat)
+                    .rev()
+                    .filter(|_| carries)
+                    .find_map(|index| {
+                        let of = |s: &Seat| s.participant == seat.participant;
+                        let before = self.heats[index].seats.iter().position(of)?;
+                        self.races[index].as_ref()?.tires_left(before)
+                    })
+                    .unwrap_or(NEW_TIRES)
+            })
+            .collect()
+    }
+
+    /// The tires the driver on track lane `lane` starts heat `heat` with,
+    /// as far as the heats before it are driven; `None` without tire wear
+    /// or if nobody drives there.
+    pub fn tires_at_start(&self, heat: usize, lane: usize) -> Option<TireGauge> {
+        let rules = self.rules.race.tires.clone()?;
+        let seats = &self.heats.get(heat)?.seats;
+        let seat = seats.iter().position(|seat| seat.lane == lane)?;
+        let level = self.tires_left_for(heat)[seat];
+        Some(Tires::worn_to(rules, level).gauge(Timestamp::from_millis(0)))
     }
 
     /// The fuel (percent) each driver of heat `heat` starts it with, seat
@@ -509,6 +558,30 @@ impl Meeting {
         let seats = &self.heats[self.next_heat].seats;
         let seat = seats.iter().position(|seat| seat.lane == lane)?;
         race.fuel(seat, now)
+    }
+
+    /// The tires on track lane `lane` in the heat under way, at `now`;
+    /// `None` without tire wear, between heats, or if nobody drives there.
+    pub fn tires(&self, lane: usize, now: Timestamp) -> Option<TireGauge> {
+        let race = self.current.as_ref()?;
+        let seats = &self.heats[self.next_heat].seats;
+        let seat = seats.iter().position(|seat| seat.lane == lane)?;
+        race.tires(seat, now)
+    }
+
+    /// Works out the weather and tire changes of the heat under way up to
+    /// `now`, see [`Race::advance`].
+    pub fn advance(&mut self, now: Timestamp) {
+        if let Some(race) = &mut self.current {
+            race.advance(now);
+        }
+    }
+
+    /// Race control calls rain or dry weather in the heat under way, see
+    /// [`Race::call_weather`].
+    pub fn call_weather(&mut self, rain: bool, at: Timestamp) -> Result<(), MeetingControlError> {
+        let race = self.race_mut(MeetingControlError::NoHeat)?;
+        race.call_weather(rain, at).map_err(map_control_error)
     }
 
     /// The car on track lane `lane` left the start/finish sensor at `at`.
@@ -943,6 +1016,7 @@ fn map_control_error(error: ControlError) -> MeetingControlError {
         ControlError::NotRunning => MeetingControlError::NotRunning,
         ControlError::NotPaused => MeetingControlError::NotPaused,
         ControlError::Over => MeetingControlError::Over,
+        ControlError::NoRain => MeetingControlError::NoRain,
     }
 }
 
@@ -955,6 +1029,7 @@ fn map_rejection(rejection: RaceRejection) -> MeetingRejection {
         RaceRejection::UnknownLane => MeetingRejection::LaneNotInHeat,
         RaceRejection::EmptyTank => MeetingRejection::EmptyTank,
         RaceRejection::Disqualified => MeetingRejection::Disqualified,
+        RaceRejection::WornTires => MeetingRejection::WornTires,
     }
 }
 
@@ -994,6 +1069,8 @@ mod tests {
     fn rules(laps: usize, format: MeetingFormat) -> MeetingRules {
         MeetingRules {
             race: RaceRules {
+                tires: None,
+                rain: None,
                 stop_and_go: Default::default(),
                 ranking: Default::default(),
                 mode: RaceMode::Laps(laps),
@@ -1838,5 +1915,73 @@ mod tests {
             start += 60_000;
         }
         assert_eq!(finals, 2);
+    }
+
+    /// Rules with tires: 10 % a lap, and rain race control calls.
+    fn tire_rules(laps: usize, carry: bool) -> MeetingRules {
+        let mut rules = rules(laps, ROTATION);
+        rules.race.tires = Some(crate::tires::TireRules {
+            wear_per_lap: 10.0,
+            carry_between_heats: carry,
+            ..Default::default()
+        });
+        rules.race.rain = Some(crate::weather::RainRules {
+            random: None,
+            warning: ms(0),
+            seed: 3,
+        });
+        rules
+    }
+
+    #[test]
+    fn drivers_take_their_tires_to_their_next_heat_as_slicks_on_a_dry_track() {
+        let mut meeting =
+            Meeting::new(track(2), tire_rules(9, true), vec![0, 1], vec![A, B]).unwrap();
+        meeting.start_heat(t(0)).unwrap();
+        meeting.call_weather(true, t(1_000)).unwrap();
+        // Lane 0 changes to rain tires at once, then drives 3 laps.
+        meeting.record(0, t(2_000));
+        meeting.advance(t(7_000));
+        meeting.leave(0, t(7_000));
+        let rain = meeting.tires(0, t(7_000)).unwrap();
+        assert_eq!((rain.level, rain.tire_type), (100.0, crate::TireType::Rain));
+        lap(&mut meeting, 7_000, &[(0, 3), (1, 2)]);
+        meeting.end_heat(t(30_000)).unwrap();
+        let heat = meeting.current_heat().unwrap();
+        let start: Vec<_> = meeting.heats()[heat]
+            .seats
+            .iter()
+            .map(|seat| {
+                let gauge = meeting.tires_at_start(heat, seat.lane).unwrap();
+                (seat.participant, gauge.level, gauge.tire_type)
+            })
+            .collect();
+        assert!(
+            start.contains(&(A, 70.0, crate::TireType::Slick)),
+            "{start:?}"
+        );
+        meeting.start_heat(t(60_000)).unwrap();
+        assert!(!meeting.heat_race().unwrap().wet());
+        let levels: Vec<_> = meeting.heats()[heat]
+            .seats
+            .iter()
+            .map(|seat| meeting.tires(seat.lane, t(60_000)).unwrap().level)
+            .collect();
+        assert!(
+            levels.contains(&70.0) && levels.contains(&80.0),
+            "{levels:?}"
+        );
+    }
+
+    #[test]
+    fn without_the_setting_every_heat_starts_on_new_tires() {
+        let mut meeting =
+            Meeting::new(track(2), tire_rules(9, false), vec![0, 1], vec![A, B]).unwrap();
+        meeting.start_heat(t(0)).unwrap();
+        lap(&mut meeting, 0, &[(0, 3), (1, 2)]);
+        meeting.end_heat(t(20_000)).unwrap();
+        meeting.start_heat(t(60_000)).unwrap();
+        assert_eq!(meeting.tires(0, t(60_000)).unwrap().level, 100.0);
+        assert_eq!(meeting.tires(1, t(60_000)).unwrap().level, 100.0);
     }
 }

@@ -663,6 +663,148 @@
             "type": "object"
           },
           {
+            "description": "The tires of `lane` wore down to `percent`, one of the race\nprofile's reminder levels.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tires_low"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "percent": {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "percent",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The tires of `lane` wore below the race profile's worn level.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tires_worn"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The car of `lane` got new tires: rain tires (`rain`) or slicks.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tires_changed"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "rain": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "lane",
+              "rain",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Rain begins in `in_ms`.",
+            "properties": {
+              "in_ms": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "rain_coming"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "in_ms",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Rain ends in `in_ms`.",
+            "properties": {
+              "in_ms": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "rain_ending"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "in_ms",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Rain began.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "rain_started"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Rain ended.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "rain_stopped"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
             "description": "The driver of `lane` got `penalty`.",
             "properties": {
               "kind": {
@@ -2071,6 +2213,25 @@
             "type": "object"
           },
           {
+            "description": "Call rain (`rain` true) or dry weather during practice or a race\nwhose race profile has rain; it comes after the race profile's\nwarning time and lasts until called off. Calling what it is now\ncalls off a change coming.\n\nRole: race control.",
+            "properties": {
+              "rain": {
+                "type": "boolean"
+              },
+              "type": {
+                "enum": [
+                  "weather"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "rain",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
             "description": "Who drives in a race with more drivers than lanes, each with a car,\nin the order race control chose. Replaces the whole list.\n\nRole: race control.",
             "properties": {
               "entrants": {
@@ -2265,6 +2426,7 @@
           "recover_run",
           "discard_recovery",
           "change_driver",
+          "weather",
           "give_penalty",
           "revoke_penalty",
           "correct",
@@ -7384,6 +7546,56 @@
             },
             "type": "object"
           },
+          "rain": {
+            "description": "Optional: rain in races and practice (not qualifying and mini races), for the whole track; every run and every heat starts dry. Race control may call rain or dry weather at any time; random drawn phases come on top. Each change is announced warning_s before. With tires, laps on the wrong tires for the weather cost a penalty. Missing or null: no rain.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "random": {
+                    "description": "Rain drawn at random: every every_s on the race clock, while it is dry, rain comes with chance percent, after the warning, for shortest_s to longest_s. null: only when race control calls it. Default: every 300 s, 20 %, 120 to 300 s.",
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "chance": {
+                            "maximum": 100,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "every_s": {
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                          },
+                          "longest_s": {
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                          },
+                          "shortest_s": {
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "warning_s": {
+                    "description": "How long before rain begins or ends it is announced. Default: 30.",
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
           "ranking": {
             "description": "Optional: what places the drivers of a race (also of each heat and of a race in heats; not practice, qualifying or mini races). distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first (of each heat), with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted come after the others, by laps. The goal and the finish are those of mode and finish either way; a race finished after the leader ends with the leader by laps. Missing: distance.",
             "enum": [
@@ -7435,6 +7647,116 @@
                   },
                   "roll_out_s": {
                     "description": "How many seconds after a pause began a car passing start/finish makes no false start while the lights count down to resume, since it may still roll out. 0: every pass on red is one. Default: 2.",
+                    "minimum": 0,
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
+          "tires": {
+            "description": "Optional: tire wear for races and practice (not qualifying and mini races; in practice penalties have no effect, as there is no total time). Missing or null: no tire wear. Levels are percent of new tires, the same for every car; every car starts on new slicks, but see carry_between_heats. A car gets new tires by standing at its lane's refuel point for change_s (refuelling goes on meanwhile; the stop counts as a pit stop): rain tires while it rains, slicks while it is dry. Without a refuel point on the track, tires and rain are off.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "carry_between_heats": {
+                    "description": "In a race in heats (meeting), whether every driver takes their tires to their next heat, as slicks worn as they were. false: every heat starts on new slicks. The final always does. Default: true.",
+                    "type": "boolean"
+                  },
+                  "change_s": {
+                    "description": "How long a car must stand at its refuel point to get new tires. Default: 5.",
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  "rain_tires_dry_factor": {
+                    "description": "How many times faster rain tires wear on a dry track. Default: 3.",
+                    "maximum": 10,
+                    "minimum": 1,
+                    "type": "number"
+                  },
+                  "reminders": {
+                    "description": "The tire levels, in whole percent, at which the driver is reminded to change tires: announced once when the tires wear down to the level, again only after a change. Empty: no reminders. Default: 30, 20 and 10.",
+                    "items": {
+                      "maximum": 99,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "wear_per_lap": {
+                    "description": "Percent of new tires worn per lap. Default: 2.",
+                    "exclusiveMinimum": 0,
+                    "maximum": 100,
+                    "type": "number"
+                  },
+                  "worn": {
+                    "description": "What a lap driven on worn tires means. laps_do_not_count: it does not count. penalty: it counts, and penalty_s is added to the driver's total time. rising_penalty: it counts with a penalty from at_level_s at the worn level to at_zero_s at 0 %, linear in between. Default: rising_penalty from 0.2 to 1.",
+                    "oneOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "mode": {
+                            "const": "laps_do_not_count"
+                          }
+                        },
+                        "required": [
+                          "mode"
+                        ]
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "mode": {
+                            "const": "penalty"
+                          },
+                          "penalty_s": {
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "mode",
+                          "penalty_s"
+                        ]
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "at_level_s": {
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "at_zero_s": {
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "mode": {
+                            "const": "rising_penalty"
+                          }
+                        },
+                        "required": [
+                          "mode",
+                          "at_level_s",
+                          "at_zero_s"
+                        ]
+                      }
+                    ],
+                    "type": "object"
+                  },
+                  "worn_level": {
+                    "description": "Below this percentage the tires are worn: laps driven on them have the consequence of worn. Default: 20.",
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "wrong_type_penalty_s": {
+                    "description": "Added to the driver's total time for every lap on the wrong tires for the weather: slicks in the rain, rain tires on a dry track. Default: 1.",
                     "minimum": 0,
                     "type": "number"
                   }
@@ -7743,6 +8065,31 @@
           "race_profile": {
             "$ref": "#/components/schemas/RaceResultProfile",
             "description": "For a mini race, set up without a race profile, id and name are empty."
+          },
+          "rain": {
+            "description": "The phases of rain, in order: when on the race clock each began and ended (to_s null: it rained until the end). Missing without rain.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "from_s": {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "to_s": {
+                  "minimum": 0,
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "from_s",
+                "to_s"
+              ],
+              "type": "object"
+            },
+            "type": "array"
           },
           "ranking": {
             "description": "What placed the entries of a race, a heat or the overall result of a race in heats. distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first of each heat, with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted after the others, by laps. Missing: distance.",
@@ -8190,6 +8537,54 @@
               "type": "object"
             },
             "type": "array"
+          },
+          "tires": {
+            "additionalProperties": false,
+            "description": "What the tires did, in a run with tire wear: the changes in order (the laps completed, the race clock in seconds, the type put on), the penalty time for laps on worn tires or the wrong type (included in penalty_s), and how many laps were driven on worn tires (counted or not) and on the wrong type for the weather. Missing without tire wear and in the overall result of a race in heats.",
+            "properties": {
+              "changes": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "at_s": {
+                      "type": "number"
+                    },
+                    "lap": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "tires": {
+                      "$ref": "#/components/schemas/RaceResultTires"
+                    }
+                  },
+                  "required": [
+                    "lap",
+                    "at_s",
+                    "tires"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "penalty_s": {
+                "minimum": 0,
+                "type": "number"
+              },
+              "worn_laps": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "wrong_type_laps": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "penalty_s",
+              "worn_laps",
+              "wrong_type_laps"
+            ],
+            "type": "object"
           }
         },
         "required": [
@@ -8264,7 +8659,7 @@
             "description": "How long a pause lasted or a car stood to refuel; null otherwise, or while it lasts."
           },
           "kind": {
-            "description": "pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sensor_bounce: the lane's start/finish sensor seems to bounce, more of its passes were rejected as too soon within a few laps than the track profile allows (logged once per bout); sector: a car passed a timing point between start/finish and start/finish (see sector); sector_time: a sector of a lap was timed (sector, time_s); speed: a car's speed was measured in its lane's speed trap (speed_m_s); top_speed: a car set the highest speed of the run so far (speed_m_s); pit_stop: a car made a pit stop at its lane's refuel point (place), standing duration_s from at_s; start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile. The others are the race events of the same name.",
+            "description": "pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sensor_bounce: the lane's start/finish sensor seems to bounce, more of its passes were rejected as too soon within a few laps than the track profile allows (logged once per bout); sector: a car passed a timing point between start/finish and start/finish (see sector); sector_time: a sector of a lap was timed (sector, time_s); speed: a car's speed was measured in its lane's speed trap (speed_m_s); top_speed: a car set the highest speed of the run so far (speed_m_s); pit_stop: a car made a pit stop at its lane's refuel point (place), standing duration_s from at_s; start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile; tires_low: a lane's tires wore down to a reminder level of the race profile; tires_worn: they wore below its worn level; tire_change: a car got new tires (see tires) at its lane's refuel point; rain_warning: rain (tires rain) or dry weather (tires slick) comes in duration_s; rain_start, rain_end: rain began or ended. The others are the race events of the same name.",
             "enum": [
               "pause",
               "chaos",
@@ -8311,7 +8706,13 @@
               "stop_and_go_served",
               "stop_and_go_replaced",
               "correction",
-              "correction_revoked"
+              "correction_revoked",
+              "tires_low",
+              "tires_worn",
+              "tire_change",
+              "rain_warning",
+              "rain_start",
+              "rain_end"
             ]
           },
           "lane": {
@@ -8329,7 +8730,7 @@
             "type": "integer"
           },
           "pass": {
-            "description": "Only for a pass (at start/finish, or at a timing point that was ignored): what became of it. started: timing starts; lap: a lap counted; finished: the lane's last lap counted; penalty: a lap counted with a penalty for an empty tank. Not counted: too_soon (under the minimum lap time), out_of_order (earlier than the last counted pass; a timing point earlier than the last pass, reported late by its device), paused, after_finish (the lane had finished), over (the run was over), empty_tank, not_in_run (nobody drives on the lane), between_runs (between two qualifying runs or heats), disqualified (the driver was disqualified).",
+            "description": "Only for a pass (at start/finish, or at a timing point that was ignored): what became of it. started: timing starts; lap: a lap counted; finished: the lane's last lap counted; penalty: a lap counted with a penalty for an empty tank, worn tires or the wrong tires for the weather. Not counted: too_soon (under the minimum lap time), out_of_order (earlier than the last counted pass; a timing point earlier than the last pass, reported late by its device), paused, after_finish (the lane had finished), over (the run was over), empty_tank, not_in_run (nobody drives on the lane), between_runs (between two qualifying runs or heats), disqualified (the driver was disqualified), worn_tires (driven on worn tires).",
             "enum": [
               "started",
               "lap",
@@ -8343,7 +8744,8 @@
               "empty_tank",
               "not_in_run",
               "between_runs",
-              "disqualified"
+              "disqualified",
+              "worn_tires"
             ]
           },
           "penalty": {
@@ -8380,6 +8782,10 @@
           "time_s": {
             "$ref": "#/components/schemas/RaceResultOptionalSeconds",
             "description": "The lap time of a personal best or fastest lap, or the time of a sector; null otherwise."
+          },
+          "tires": {
+            "$ref": "#/components/schemas/RaceResultTires",
+            "description": "Only for tire_change: the type put on; for rain_warning: what comes, rain for rain and slick for dry weather."
           }
         },
         "required": [
@@ -8582,6 +8988,13 @@
       "RaceResultSeconds": {
         "minimum": 0,
         "type": "number"
+      },
+      "RaceResultTires": {
+        "description": "A type of tires: slick for a dry track, rain for a wet one.",
+        "enum": [
+          "slick",
+          "rain"
+        ]
       },
       "RaceResultUtc": {
         "description": "UTC, from the clock of the machine running the service; for the record only.",
@@ -9363,6 +9776,10 @@
           "lane": {
             "minimum": 0,
             "type": "integer"
+          },
+          "tires": {
+            "$ref": "#/components/schemas/Tires",
+            "description": "The same for the tires, if the race profile has drivers take them\nfrom heat to heat; missing otherwise."
           }
         },
         "required": [
@@ -9865,6 +10282,10 @@
           "state": {
             "$ref": "#/components/schemas/RaceStatus"
           },
+          "tires": {
+            "$ref": "#/components/schemas/TireRules",
+            "description": "The tire rules, if races and practice under the race profile wear\ntires; missing without, and on a track without a refuel point."
+          },
           "track": {
             "$ref": "#/components/schemas/Track",
             "description": "The track profile of the race, or chosen for the next one."
@@ -9872,6 +10293,10 @@
           "track_power": {
             "description": "Whether the track power should be on: in setup and between runs,\nso cars can drive to the grid, while a run runs and, unless the race\nprofile says otherwise, while the start lights count down; off\nduring a pause, after the end and while an interrupted run is\noffered.",
             "type": "boolean"
+          },
+          "weather": {
+            "$ref": "#/components/schemas/Weather",
+            "description": "The weather, if races and practice under the race profile have\nrain; missing without, and on a track without a refuel point.\nDry before the start and in qualifying."
           }
         },
         "required": [
@@ -10206,6 +10631,10 @@
                 "type": "null"
               }
             ]
+          },
+          "tires": {
+            "$ref": "#/components/schemas/Tires",
+            "description": "The tires, in a race with tire wear; missing without."
           }
         },
         "required": [
@@ -11183,6 +11612,80 @@
           "raw",
           "entries",
           "next"
+        ],
+        "type": "object"
+      },
+      "TireRules": {
+        "description": "The race profile's tire rules, as the race views need them.",
+        "properties": {
+          "change_ms": {
+            "description": "How long a car stands at its refuel point to change tires, in ms.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reminders": {
+            "description": "The levels (percent) at which drivers are reminded to change tires.",
+            "items": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "worn_level": {
+            "description": "Below this level (whole percent) tires are worn.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reminders",
+          "worn_level",
+          "change_ms"
+        ],
+        "type": "object"
+      },
+      "Tires": {
+        "description": "Tires as the race views show them.",
+        "properties": {
+          "changes": {
+            "description": "How often the tires were changed in the run (the heat).",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "changing_ms": {
+            "description": "The car stands for a change: how long so far, in ms, until the\ntires are changed; `null` otherwise.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "percent": {
+            "description": "Percent of new tires, rounded up: 0 only when worn down entirely.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rain": {
+            "description": "Rain tires; else slicks.",
+            "type": "boolean"
+          },
+          "worn": {
+            "description": "Below the race profile's worn level.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "percent",
+          "rain",
+          "worn",
+          "changing_ms",
+          "changes"
         ],
         "type": "object"
       },
@@ -12611,6 +13114,51 @@
         },
         "required": [
           "voices"
+        ],
+        "type": "object"
+      },
+      "Weather": {
+        "description": "The weather of the run (the heat) under way.",
+        "properties": {
+          "coming": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WeatherComing",
+                "description": "A change coming: rain or dry weather, and in how long; `null`\nwhile nothing is coming."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rain": {
+            "description": "It rains.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "rain",
+          "coming"
+        ],
+        "type": "object"
+      },
+      "WeatherComing": {
+        "description": "A change of weather coming.",
+        "properties": {
+          "in_ms": {
+            "description": "In how long on the race clock, in ms.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rain": {
+            "description": "Rain comes; else dry weather.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "rain",
+          "in_ms"
         ],
         "type": "object"
       },

@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use slotpilot_core::Timestamp;
 use slotpilot_store::{
-    CommandGiver, PassStatus, RefuelPlace, ResultDevice, ResultEvent, ResultEventKind,
+    CommandGiver, PassStatus, RefuelPlace, ResultDevice, ResultEvent, ResultEventKind, TireKind,
 };
 
 use crate::pit_stops::PitStop;
@@ -136,6 +136,14 @@ impl RunLog {
             AnnouncementDto::Finished { .. } => ResultEventKind::Finished,
             AnnouncementDto::FuelLow { .. } => ResultEventKind::FuelLow,
             AnnouncementDto::FuelEmpty { .. } => ResultEventKind::FuelEmpty,
+            AnnouncementDto::TiresLow { .. } => ResultEventKind::TiresLow,
+            AnnouncementDto::TiresWorn { .. } => ResultEventKind::TiresWorn,
+            AnnouncementDto::TiresChanged { .. } => ResultEventKind::TireChange,
+            AnnouncementDto::RainComing { .. } | AnnouncementDto::RainEnding { .. } => {
+                ResultEventKind::RainWarning
+            }
+            AnnouncementDto::RainStarted => ResultEventKind::RainStart,
+            AnnouncementDto::RainStopped => ResultEventKind::RainEnd,
             _ => return None,
         })
     }
@@ -168,6 +176,7 @@ impl RunLog {
             driver: None,
             device: None,
             by: moment.by.clone().filter(|_| kind.is_command()),
+            tires: None,
         }
     }
 
@@ -374,7 +383,32 @@ impl RunLog {
             },
             AnnouncementDto::LeadChange { lane }
             | AnnouncementDto::FuelLow { lane, .. }
-            | AnnouncementDto::FuelEmpty { lane } => lane_event(lane, moment.laps_of(lane)),
+            | AnnouncementDto::FuelEmpty { lane }
+            | AnnouncementDto::TiresLow { lane, .. }
+            | AnnouncementDto::TiresWorn { lane } => lane_event(lane, moment.laps_of(lane)),
+            AnnouncementDto::TiresChanged { lane, rain } => ResultEvent {
+                tires: Some(if rain {
+                    TireKind::Rain
+                } else {
+                    TireKind::Slick
+                }),
+                ..lane_event(lane, moment.laps_of(lane))
+            },
+            AnnouncementDto::RainComing { in_ms } | AnnouncementDto::RainEnding { in_ms } => {
+                let rain = matches!(event, AnnouncementDto::RainComing { .. });
+                ResultEvent {
+                    duration_s: Some(millis_to_seconds(in_ms)),
+                    tires: Some(if rain {
+                        TireKind::Rain
+                    } else {
+                        TireKind::Slick
+                    }),
+                    ..Self::event(kind, moment, moment.lap_under_way())
+                }
+            }
+            AnnouncementDto::RainStarted | AnnouncementDto::RainStopped => {
+                Self::event(kind, moment, moment.lap_under_way())
+            }
             _ => return,
         };
         self.push(moment, false, event);

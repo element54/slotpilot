@@ -456,6 +456,8 @@ fn default_races() -> Vec<RaceProfile> {
         id: id.to_owned(),
         name: name.to_owned(),
         rules: RaceRules {
+            tires: None,
+            rain: None,
             stop_and_go: Default::default(),
             ranking: Default::default(),
             mode,

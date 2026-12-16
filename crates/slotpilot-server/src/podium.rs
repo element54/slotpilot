@@ -102,6 +102,7 @@ mod tests {
 
     fn entry(position: usize, lane: Option<usize>, driver: Option<i64>) -> ResultEntry {
         ResultEntry {
+            tires: None,
             position,
             lane,
             driver: driver.map(|id| ResultDriver {
@@ -132,6 +133,7 @@ mod tests {
 
     fn result(entries: Vec<ResultEntry>) -> RaceResult {
         RaceResult {
+            rain: Vec::new(),
             format: "slotpilot.result".into(),
             version: 1,
             kind: ResultKind::Race,

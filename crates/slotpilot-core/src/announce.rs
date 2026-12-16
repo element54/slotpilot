@@ -1,5 +1,5 @@
 //! Which moments of a race are worth announcing: starts, laps, best laps,
-//! lead changes, final laps, finishes and fuel.
+//! lead changes, final laps, finishes, fuel, tires and rain.
 //!
 //! This module only decides *what* happened. Turning it into speech, and
 //! choosing which of it a display plays, is up to the server and the
@@ -11,6 +11,8 @@ use std::time::Duration;
 use crate::fuel::{FuelNotice, FuelWatch};
 use crate::race::{FinishRule, Race, RaceMode, RaceRules, RaceState, Standing};
 use crate::time::Timestamp;
+use crate::tires::{TireNotice, TireType, TireWatch};
+use crate::weather::WeatherChange;
 
 /// Something that happened in a race and may be announced.
 ///
@@ -78,6 +80,34 @@ pub enum Announcement {
         lane: usize,
         again: bool,
     },
+    /// The tires of `lane` have worn down to `percent`, one of the
+    /// reminder levels of the race profile. Once more only after a change.
+    TiresLow {
+        lane: usize,
+        percent: u8,
+    },
+    /// The tires of `lane` have worn below the race profile's worn level.
+    TiresWorn {
+        lane: usize,
+    },
+    /// The car on `lane` got new tires at `at`: rain tires (`rain`) or
+    /// slicks.
+    TiresChanged {
+        lane: usize,
+        rain: bool,
+        at: Timestamp,
+    },
+    /// Rain (`rain`) or dry weather comes in `within`; warned at `at`.
+    WeatherWarning {
+        rain: bool,
+        within: Duration,
+        at: Timestamp,
+    },
+    /// Rain began (`rain`) or ended at `at`.
+    WeatherChanged {
+        rain: bool,
+        at: Timestamp,
+    },
 }
 
 impl Announcement {
@@ -90,7 +120,9 @@ impl Announcement {
             | Announcement::RaceResumed
             | Announcement::RaceDiscarded
             | Announcement::TimeUp
-            | Announcement::RaceOver { .. } => None,
+            | Announcement::RaceOver { .. }
+            | Announcement::WeatherWarning { .. }
+            | Announcement::WeatherChanged { .. } => None,
             Announcement::LapCompleted { lane, .. }
             | Announcement::PersonalBest { lane, .. }
             | Announcement::FastestLap { lane, .. }
@@ -98,7 +130,88 @@ impl Announcement {
             | Announcement::FinalLap { lane }
             | Announcement::Finished { lane, .. }
             | Announcement::FuelLow { lane, .. }
-            | Announcement::FuelEmpty { lane, .. } => Some(lane),
+            | Announcement::FuelEmpty { lane, .. }
+            | Announcement::TiresLow { lane, .. }
+            | Announcement::TiresWorn { lane }
+            | Announcement::TiresChanged { lane, .. } => Some(lane),
+        }
+    }
+
+    /// When the event happened, for events noticed after the moment they
+    /// happened (the weather and tire changes); `None` for the others,
+    /// which happen when they are noticed.
+    pub fn at(&self) -> Option<Timestamp> {
+        match *self {
+            Announcement::TiresChanged { at, .. }
+            | Announcement::WeatherWarning { at, .. }
+            | Announcement::WeatherChanged { at, .. } => Some(at),
+            _ => None,
+        }
+    }
+}
+
+/// What was last seen of the weather and the tires of a race, to tell
+/// what is new.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct SimWatch {
+    /// How many weather events were seen.
+    weather: usize,
+    /// By lane: the tires, and how many changes were seen.
+    tires: Vec<(TireWatch, usize)>,
+}
+
+impl SimWatch {
+    /// What is new in the weather and the tires of `race` at `now`, in
+    /// order: weather, tire changes, worn tires. Nothing about the tires
+    /// of lanes that are `done`.
+    pub(crate) fn observe(
+        &mut self,
+        race: &Race,
+        now: Timestamp,
+        done: impl Fn(usize) -> bool,
+        events: &mut Vec<Announcement>,
+    ) {
+        let log = race.weather_log();
+        for record in log.get(self.weather..).unwrap_or_default() {
+            events.push(match record.event.kind {
+                WeatherChange::Warning { rain, at } => Announcement::WeatherWarning {
+                    rain,
+                    within: at.saturating_sub(record.event.clock),
+                    at: record.at,
+                },
+                WeatherChange::Changed { rain } => Announcement::WeatherChanged {
+                    rain,
+                    at: record.at,
+                },
+            });
+        }
+        self.weather = log.len();
+        for lane in 0.. {
+            let Some(gauge) = race.tires(lane, now) else {
+                break;
+            };
+            if self.tires.len() <= lane {
+                self.tires.push(Default::default());
+            }
+            let (watch, seen) = &mut self.tires[lane];
+            let changes = race.tire_changes(lane);
+            let notices = watch.see(&gauge);
+            if done(lane) {
+                *seen = changes.len();
+                continue;
+            }
+            for change in changes.get(*seen..).unwrap_or_default() {
+                events.push(Announcement::TiresChanged {
+                    lane,
+                    rain: change.tire_type == TireType::Rain,
+                    at: change.at,
+                });
+            }
+            *seen = changes.len();
+            events.extend(notices.into_iter().map(|notice| match notice {
+                TireNotice::Reminder(percent) => Announcement::TiresLow { lane, percent },
+                TireNotice::Worn => Announcement::TiresWorn { lane },
+            }));
         }
     }
 }
@@ -140,6 +253,12 @@ impl Announcement {
 ///   An empty tank is announced at every lap a lane completes on it, also
 ///   one that does not count, until the car has refuelled; not at a pass
 ///   that is rejected for another reason, and not once the lane finished.
+/// - Tires: each reminder level once, until the tires were changed, and
+///   wearing below the worn level once; each change of tires; not once
+///   the lane finished.
+/// - Rain: each warning, and rain beginning and ending, with the moment
+///   they happened ([`Announcement::at`]), which may be a little before
+///   they were noticed.
 #[derive(Debug, Clone)]
 pub struct Announcer {
     rules: RaceRules,
@@ -149,6 +268,7 @@ pub struct Announcer {
     leader: Option<usize>,
     fastest_lap: Option<Duration>,
     time_up: bool,
+    sim: SimWatch,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -181,6 +301,7 @@ impl Announcer {
             leader: None,
             fastest_lap: None,
             time_up: false,
+            sim: SimWatch::default(),
         };
         let mut events = vec![first];
         announcer.final_laps(&by_lane(&standings), &mut events);
@@ -214,6 +335,9 @@ impl Announcer {
         self.lead(&standings, &mut events);
         self.finishes(&standings, &lanes, &mut events);
         self.fuel(race, now, &mut events);
+        let finished: Vec<bool> = self.lanes.iter().map(|lane| lane.finished).collect();
+        let done = |lane: usize| finished.get(lane).copied().unwrap_or(false);
+        self.sim.observe(race, now, done, &mut events);
         if state != RaceState::Over {
             self.final_laps(&lanes, &mut events);
         }
@@ -386,6 +510,8 @@ mod tests {
 
     fn rules(mode: RaceMode, finish_rule: FinishRule, pause: PauseRules) -> RaceRules {
         RaceRules {
+            tires: None,
+            rain: None,
             stop_and_go: Default::default(),
             ranking: Default::default(),
             mode,
@@ -1122,5 +1248,62 @@ mod tests {
         // Stands until the tank is full.
         assert_eq!(fuel_events(&mut race, &mut a, 8_000, 2_000), [STILL_EMPTY]);
         assert_eq!(fuel_events(&mut race, &mut a, 14_000, 10), []);
+    }
+
+    #[test]
+    fn tires_and_rain_are_announced() {
+        let mut rules = rules(RaceMode::Laps(100), FinishRule::EachDriver, CONTINUE);
+        rules.tires = Some(crate::tires::TireRules {
+            wear_per_lap: 35.0,
+            reminders: vec![50],
+            ..Default::default()
+        });
+        rules.rain = Some(crate::weather::RainRules {
+            random: None,
+            warning: ms(10_000),
+            seed: 0,
+        });
+        let mut race = Race::start(track(1), rules, START);
+        let (mut a, _) = Announcer::start(&race);
+        race.call_weather(true, t(1_000)).unwrap();
+        assert_eq!(
+            a.observe(&race, t(1_000)),
+            [Announcement::WeatherWarning {
+                rain: true,
+                within: ms(10_000),
+                at: t(1_000)
+            }]
+        );
+        race.record(0, t(4_000));
+        race.leave(0, t(4_010));
+        race.record(0, t(8_000));
+        race.leave(0, t(8_010));
+        let events = a.observe(&race, t(8_010));
+        assert!(events.contains(&Announcement::TiresLow {
+            lane: 0,
+            percent: 50
+        }));
+        race.record(0, t(12_000)); // 30 %, worn; it rains since 11 s
+        let events = a.observe(&race, t(12_500));
+        assert!(events.contains(&Announcement::WeatherChanged {
+            rain: true,
+            at: t(11_000)
+        }));
+        assert!(
+            events.contains(&Announcement::TiresWorn { lane: 0 }),
+            "{events:?}"
+        );
+        race.advance(t(17_500));
+        let events = a.observe(&race, t(17_500));
+        assert_eq!(
+            events,
+            [Announcement::TiresChanged {
+                lane: 0,
+                rain: true,
+                at: t(17_000)
+            }]
+        );
+        assert_eq!(events[0].at(), Some(t(17_000)));
+        assert_eq!(events[0].lane(), Some(0));
     }
 }

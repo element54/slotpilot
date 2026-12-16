@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use crate::announce::{Announcement, fuel_announcement};
+use crate::announce::{Announcement, SimWatch, fuel_announcement};
 use crate::fuel::FuelWatch;
 use crate::practice::{Practice, PracticeStanding};
 use crate::race::RaceState;
@@ -27,7 +27,7 @@ use crate::time::Timestamp;
 ///   the practice so far; the very first lap only sets the mark, but a
 ///   lane's first lap may beat it.
 /// - Fuel as in a race: the reminder levels, and an empty tank at every
-///   lap until the car has refuelled.
+///   lap until the car has refuelled. Tires and rain as in a race.
 /// - [`Announcement::TimeUp`] once the time limit has run out, if there is
 ///   one.
 /// - [`Announcement::RaceOver`] once the practice is over, with the lane
@@ -42,6 +42,7 @@ pub struct PracticeAnnouncer {
     fastest_lap: Option<Duration>,
     time_up: bool,
     over: bool,
+    sim: SimWatch,
 }
 
 impl PracticeAnnouncer {
@@ -64,6 +65,7 @@ impl PracticeAnnouncer {
             fastest_lap: None,
             time_up: false,
             over: false,
+            sim: SimWatch::default(),
         }
     }
 
@@ -118,6 +120,8 @@ impl PracticeAnnouncer {
                 events.extend(notice.map(|notice| fuel_announcement(lane, notice)));
             }
         }
+        let done = |lane: usize| standings.iter().any(|s| s.lane == lane && s.finished);
+        self.sim.observe(practice.race(), now, done, &mut events);
         if was == RaceState::Running && state == RaceState::Paused {
             events.push(Announcement::RacePaused);
         }
@@ -168,6 +172,8 @@ mod tests {
             lanes: vec![LaneSettings::new(ms(1_500)); lanes],
         };
         let rules = PracticeRules {
+            tires: None,
+            rain: None,
             ranking,
             end,
             pause: PauseRules {

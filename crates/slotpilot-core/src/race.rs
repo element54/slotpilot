@@ -13,6 +13,8 @@ use crate::penalty::{
     Penalty, PenaltyBook, PenaltyError, PenaltyId, PenaltyRecord, StopAndGoDue, StopAndGoRules,
 };
 use crate::time::Timestamp;
+use crate::tires::{NEW_TIRES, TireGauge, TireRules, TireType, Tires, WornTires};
+use crate::weather::{RainRules, Weather, WeatherChange, WeatherEvent};
 
 /// What ends a race.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,6 +66,10 @@ pub struct RaceRules {
     pub pause: PauseRules,
     /// `None` for a race without fuel.
     pub fuel: Option<FuelRules>,
+    /// `None` for a race without tire wear.
+    pub tires: Option<TireRules>,
+    /// `None` for a race without rain.
+    pub rain: Option<RainRules>,
     pub stop_and_go: StopAndGoRules,
     /// What places the drivers.
     pub ranking: Ranking,
@@ -143,6 +149,8 @@ pub enum ControlError {
     NotPaused,
     /// The race is already over.
     Over,
+    /// The race has no rain.
+    NoRain,
 }
 
 /// What happened to a pass reported during a race.
@@ -176,6 +184,39 @@ pub enum RaceRejection {
     EmptyTank,
     /// The driver on this lane is disqualified.
     Disqualified,
+    /// The lap was driven on worn tires and does not count. The pass
+    /// still times the next lap.
+    WornTires,
+}
+
+/// A change of tires in a race.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TireChangeRecord {
+    /// When it was done, and the race clock then.
+    pub at: Timestamp,
+    pub clock: Duration,
+    /// The laps the driver had completed.
+    pub lap: usize,
+    pub tire_type: TireType,
+}
+
+/// What the tires cost a driver so far.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TireTally {
+    /// Penalty time for worn tires and the wrong type.
+    pub penalty: Duration,
+    /// Laps driven on worn tires, counted or not.
+    pub worn_laps: usize,
+    /// Laps driven on the wrong type for the weather.
+    pub wrong_type_laps: usize,
+}
+
+/// What the weather did in a race, at `at` (controller time); the event's
+/// clock is the race clock then.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WeatherRecord {
+    pub at: Timestamp,
+    pub event: WeatherEvent,
 }
 
 /// How far a driver is behind the leader.
@@ -227,6 +268,10 @@ struct Lane {
     finished_at: Option<Timestamp>,
     /// `None` in a race without fuel.
     tank: Option<Tank>,
+    /// `None` in a race without tire wear.
+    tires: Option<Tires>,
+    tire_tally: TireTally,
+    tire_changes: Vec<TireChangeRecord>,
     penalty: Duration,
     /// The race clock when each counted lap was completed; parallel to
     /// the timer's laps.
@@ -265,6 +310,9 @@ pub struct Race {
     ended_at: Option<Timestamp>,
     penalties: PenaltyBook,
     corrections: CorrectionBook,
+    /// `None` in a race without rain.
+    weather: Option<Weather>,
+    weather_log: Vec<WeatherRecord>,
 }
 
 impl Race {
@@ -283,6 +331,19 @@ impl Race {
         start: Timestamp,
         fuel: &[f64],
     ) -> Self {
+        Self::start_with(track, rules, start, fuel, &[])
+    }
+
+    /// [`Race::start_with_fuel`] with slicks worn to `tires` percent on
+    /// each lane, in lane order; lanes left out have new ones. Without
+    /// tire wear in `rules` there are no tires.
+    pub fn start_with(
+        track: TrackSettings,
+        rules: RaceRules,
+        start: Timestamp,
+        fuel: &[f64],
+        tires: &[f64],
+    ) -> Self {
         let lanes = track
             .lanes
             .iter()
@@ -293,6 +354,11 @@ impl Race {
                 tank: rules.fuel.clone().map(|rules| {
                     Tank::filled_to(rules, fuel.get(index).copied().unwrap_or(FULL_TANK))
                 }),
+                tires: rules.tires.clone().map(|rules| {
+                    Tires::worn_to(rules, tires.get(index).copied().unwrap_or(NEW_TIRES))
+                }),
+                tire_tally: TireTally::default(),
+                tire_changes: Vec::new(),
                 penalty: Duration::ZERO,
                 lap_clocks: Vec::new(),
                 refuel_point: lane.refuel_point,
@@ -312,6 +378,8 @@ impl Race {
             ended_at: None,
             penalties: PenaltyBook::new(rules.stop_and_go),
             corrections: CorrectionBook::new(),
+            weather: rules.rain.clone().map(Weather::new),
+            weather_log: Vec::new(),
             rules,
         }
     }
@@ -344,12 +412,16 @@ impl Race {
             RaceState::Over => Err(ControlError::Over),
             RaceState::Paused => Err(ControlError::NotRunning),
             RaceState::Running => {
+                self.advance(at);
                 self.paused_since = Some(at);
                 for lane in &mut self.lanes {
                     lane.stand_since = None;
                 }
                 for tank in self.lanes.iter_mut().filter_map(|lane| lane.tank.as_mut()) {
                     tank.pause(at);
+                }
+                for tires in self.lanes.iter_mut().filter_map(|lane| lane.tires.as_mut()) {
+                    tires.pause();
                 }
                 Ok(())
             }
@@ -361,6 +433,7 @@ impl Race {
             RaceState::Over => Err(ControlError::Over),
             RaceState::Running => Err(ControlError::NotPaused),
             RaceState::Paused => {
+                self.advance(at);
                 self.close_pause(at);
                 for lane in &mut self.lanes {
                     if lane.at_penalty_point && !lane.finished() {
@@ -372,6 +445,12 @@ impl Race {
                         // Also a car that got there during the pause.
                         if standing {
                             tank.arrive(at);
+                        }
+                    }
+                    if let Some(tires) = &mut lane.tires {
+                        tires.resume(at);
+                        if standing && !lane.refuel_barred {
+                            tires.arrive(at);
                         }
                     }
                 }
@@ -401,14 +480,155 @@ impl Race {
         Ok(())
     }
 
-    /// The race is over at `at`: no fuel flows any more.
+    /// The race is over at `at`: no fuel flows any more, and no tires
+    /// are changed.
     fn close(&mut self, at: Timestamp) {
+        self.advance(at);
         self.close_pause(at);
         self.ended_at = Some(at);
         self.close_penalties();
-        for tank in self.lanes.iter_mut().filter_map(|lane| lane.tank.as_mut()) {
-            tank.leave(at);
+        for lane in &mut self.lanes {
+            if let Some(tank) = &mut lane.tank {
+                tank.leave(at);
+            }
+            if let Some(tires) = &mut lane.tires {
+                tires.leave();
+            }
         }
+    }
+
+    /// Works out the weather and the tire changes up to `now`: rain that
+    /// began or ended, its warnings, and tires changed by cars that have
+    /// stood long enough. Every other change of the race does it first;
+    /// call it besides regularly while the race is live.
+    pub fn advance(&mut self, now: Timestamp) {
+        if self.is_over() {
+            return;
+        }
+        let clock = self.elapsed(now);
+        let mut wet = self.wet();
+        let events = match &mut self.weather {
+            Some(weather) => weather.advance(clock),
+            None => Vec::new(),
+        };
+        for event in events {
+            let before = clock.saturating_sub(event.clock);
+            let at = Timestamp::from_duration(now.since_origin().saturating_sub(before));
+            self.settle_tires(at, wet);
+            if let WeatherChange::Changed { rain } = event.kind {
+                wet = rain;
+            }
+            self.weather_log.push(WeatherRecord { at, event });
+        }
+        self.settle_tires(now, wet);
+    }
+
+    /// Changes the tires of cars that have stood long enough by `until`,
+    /// with the weather `wet` or not.
+    fn settle_tires(&mut self, until: Timestamp, wet: bool) {
+        for lane in 0..self.lanes.len() {
+            let state = &mut self.lanes[lane];
+            let Some(change) = state.tires.as_mut().and_then(|t| t.settle(until, wet)) else {
+                continue;
+            };
+            let lap = state.timer.lap_count();
+            let clock = self.elapsed(change.at);
+            self.lanes[lane].tire_changes.push(TireChangeRecord {
+                at: change.at,
+                clock,
+                lap,
+                tire_type: change.tire_type,
+            });
+        }
+    }
+
+    /// Race control calls rain (`rain`) or dry weather at `at`; it comes
+    /// after the warning time of the rules. Refused in a race without
+    /// rain and once it is over.
+    pub fn call_weather(&mut self, rain: bool, at: Timestamp) -> Result<(), ControlError> {
+        if self.is_over() {
+            return Err(ControlError::Over);
+        }
+        if self.weather.is_none() {
+            return Err(ControlError::NoRain);
+        }
+        self.advance(at);
+        let clock = self.elapsed(at);
+        let events = match &mut self.weather {
+            Some(weather) => weather.call(rain, clock),
+            None => Vec::new(),
+        };
+        let mut wet = self.wet_before(&events);
+        for event in events {
+            if let WeatherChange::Changed { rain } = event.kind {
+                self.settle_tires(at, wet);
+                wet = rain;
+            }
+            self.weather_log.push(WeatherRecord { at, event });
+        }
+        self.settle_tires(at, wet);
+        Ok(())
+    }
+
+    /// Whether it rained before `events`, which brought the weather to
+    /// what it is now.
+    fn wet_before(&self, events: &[WeatherEvent]) -> bool {
+        let changes = events
+            .iter()
+            .filter(|event| matches!(event.kind, WeatherChange::Changed { .. }))
+            .count();
+        self.wet() ^ (changes % 2 == 1)
+    }
+
+    /// Whether it rains.
+    pub fn wet(&self) -> bool {
+        self.weather.as_ref().is_some_and(Weather::wet)
+    }
+
+    /// The change of weather coming: rain or dry, and when on the race
+    /// clock; `None` without rain or while nothing is coming.
+    pub fn weather_coming(&self) -> Option<(bool, Duration)> {
+        self.weather.as_ref()?.pending()
+    }
+
+    /// Whether the race has rain at all.
+    pub fn has_rain(&self) -> bool {
+        self.weather.is_some()
+    }
+
+    /// What the weather did so far, in order.
+    pub fn weather_log(&self) -> &[WeatherRecord] {
+        &self.weather_log
+    }
+
+    /// The tires of `lane` at `now`; `None` in a race without tire wear.
+    pub fn tires(&self, lane: usize, now: Timestamp) -> Option<TireGauge> {
+        self.lanes
+            .get(lane)?
+            .tires
+            .as_ref()
+            .map(|tires| tires.gauge(now))
+    }
+
+    /// The tire changes of `lane` so far, in order.
+    pub fn tire_changes(&self, lane: usize) -> &[TireChangeRecord] {
+        self.lanes
+            .get(lane)
+            .map_or(&[], |state| state.tire_changes.as_slice())
+    }
+
+    /// What the tires cost `lane` so far.
+    pub fn tire_tally(&self, lane: usize) -> TireTally {
+        self.lanes
+            .get(lane)
+            .map_or_else(TireTally::default, |state| state.tire_tally)
+    }
+
+    /// The percent of tread `lane`'s tires have left, once the race is
+    /// over; `None` before, and in a race without tire wear.
+    pub fn tires_left(&self, lane: usize) -> Option<f64> {
+        self.ended_at?;
+        Some(self.lanes.get(lane)?.tires.as_ref()?.level())
     }
 
     /// Stop-and-gos still due can no longer be served.
@@ -445,6 +665,7 @@ impl Race {
 
     /// Records a pass at start/finish on `lane` (counting from 0).
     pub fn record(&mut self, lane: usize, at: Timestamp) -> RacePass {
+        self.advance(at);
         if let Some(state) = self.lanes.get_mut(lane)
             && state.refuel_point == RefuelPoint::StartFinish
         {
@@ -477,22 +698,50 @@ impl Race {
                 };
             }
         };
-        if let Some(tank) = &mut state.tank {
-            let had_fuel = match state.refuel_point {
-                RefuelPoint::Apart => tank.complete_lap_during_stop(at),
-                RefuelPoint::StartFinish | RefuelPoint::Nowhere => tank.complete_lap(),
-            };
-            if !had_fuel {
-                match self.rules.fuel.as_ref().map(|fuel| fuel.empty_tank) {
-                    Some(EmptyTank::Penalty(penalty)) => state.penalty += penalty,
-                    _ => {
-                        state.timer.uncount_last_lap();
-                        self.begin_stop(lane, at);
-                        return RacePass::Rejected(RaceRejection::EmptyTank);
-                    }
+        let apart = state.refuel_point == RefuelPoint::Apart;
+        let had_fuel = state.tank.as_mut().is_none_or(|tank| {
+            if apart {
+                tank.complete_lap_during_stop(at)
+            } else {
+                tank.complete_lap()
+            }
+        });
+        let wet = self.weather.as_ref().is_some_and(Weather::wet);
+        let tire_lap = state
+            .tires
+            .as_mut()
+            .map(|tires| tires.complete_lap(wet, apart));
+        let tire_rules = self.rules.tires.as_ref();
+        if let Some(lap) = tire_lap {
+            state.tire_tally.worn_laps += usize::from(lap.worn);
+            state.tire_tally.wrong_type_laps += usize::from(lap.wrong_type);
+        }
+        let mut penalty = Duration::ZERO;
+        if !had_fuel {
+            match self.rules.fuel.as_ref().map(|fuel| fuel.empty_tank) {
+                Some(EmptyTank::Penalty(fuel)) => penalty += fuel,
+                _ => {
+                    state.timer.uncount_last_lap();
+                    self.begin_stop(lane, at);
+                    return RacePass::Rejected(RaceRejection::EmptyTank);
                 }
             }
         }
+        if let (Some(lap), Some(rules)) = (tire_lap, tire_rules) {
+            if lap.worn && rules.worn == WornTires::LapsDoNotCount {
+                state.timer.uncount_last_lap();
+                self.begin_stop(lane, at);
+                return RacePass::Rejected(RaceRejection::WornTires);
+            }
+            let worn = rules.worn_penalty(lap.level).unwrap_or_default();
+            let wrong = if lap.wrong_type {
+                rules.wrong_type_penalty
+            } else {
+                Duration::ZERO
+            };
+            state.tire_tally.penalty += worn + wrong;
+        }
+        state.penalty += penalty;
         let clock = self.elapsed(at);
         self.lanes[lane].lap_clocks.push(clock);
         let count = self.lanes[lane].timer.lap_count();
@@ -509,11 +758,13 @@ impl Race {
     /// begins if the lane refuels there.
     fn begin_stop(&mut self, lane: usize, at: Timestamp) {
         let state = &mut self.lanes[lane];
-        if state.refuel_point == RefuelPoint::StartFinish
-            && !state.refuel_barred
-            && let Some(tank) = &mut state.tank
-        {
-            tank.arrive(at);
+        if state.refuel_point == RefuelPoint::StartFinish && !state.refuel_barred {
+            if let Some(tank) = &mut state.tank {
+                tank.arrive(at);
+            }
+            if let Some(tires) = &mut state.tires {
+                tires.arrive(at);
+            }
         }
     }
 
@@ -526,6 +777,9 @@ impl Race {
         if let Some(tank) = &mut state.tank {
             tank.leave(at);
         }
+        if let Some(tires) = &mut state.tires {
+            tires.leave();
+        }
         self.penalties.close(lane);
         self.first_finish.get_or_insert(at);
         self.end_if_everyone_is_done(at);
@@ -534,6 +788,7 @@ impl Race {
     /// The car on `lane` left the start/finish sensor at `at`, ending a
     /// refuelling stop if the lane refuels there.
     pub fn leave(&mut self, lane: usize, at: Timestamp) {
+        self.advance(at);
         self.leave_point(lane, RefuelPoint::StartFinish, at);
         self.leave_penalty_point(lane, RefuelPoint::StartFinish, at);
     }
@@ -716,6 +971,7 @@ impl Race {
     /// at `at`: it stands over its refuel sensor or entered its refuel
     /// zone. Ignored on a lane that refuels elsewhere or nowhere.
     pub fn enter_refuel_point(&mut self, lane: usize, at: Timestamp) {
+        self.advance(at);
         let running = self.state() == RaceState::Running;
         let Some(state) = self
             .lanes
@@ -725,12 +981,13 @@ impl Race {
             return;
         };
         state.at_refuel_point = true;
-        if running
-            && !state.finished()
-            && !state.refuel_barred
-            && let Some(tank) = &mut state.tank
-        {
-            tank.arrive(at);
+        if running && !state.finished() && !state.refuel_barred {
+            if let Some(tank) = &mut state.tank {
+                tank.arrive(at);
+            }
+            if let Some(tires) = &mut state.tires {
+                tires.arrive(at);
+            }
         }
         self.arrive_at_penalty_point(lane, RefuelPoint::Apart, at);
     }
@@ -738,6 +995,7 @@ impl Race {
     /// The car on `lane` left its refuel point apart from start/finish at
     /// `at`, ending a refuelling stop.
     pub fn leave_refuel_point(&mut self, lane: usize, at: Timestamp) {
+        self.advance(at);
         self.leave_point(lane, RefuelPoint::Apart, at);
         self.leave_penalty_point(lane, RefuelPoint::Apart, at);
     }
@@ -756,17 +1014,24 @@ impl Race {
         if let Some(tank) = &mut state.tank {
             tank.leave(at);
         }
+        if let Some(tires) = &mut state.tires {
+            tires.leave();
+        }
     }
 
     /// From `at` on the car on `lane` gets no more fuel, e.g. once it has
     /// made the last pit stop the race allows; a stop under way ends.
     pub fn bar_refuel(&mut self, lane: usize, at: Timestamp) {
+        self.advance(at);
         let Some(state) = self.lanes.get_mut(lane) else {
             return;
         };
         state.refuel_barred = true;
         if let Some(tank) = &mut state.tank {
             tank.leave(at);
+        }
+        if let Some(tires) = &mut state.tires {
+            tires.leave();
         }
     }
 
@@ -832,7 +1097,7 @@ impl Race {
     /// Penalty time added to `lane`'s total so far.
     pub fn penalty(&self, lane: usize) -> Duration {
         self.lanes.get(lane).map_or(Duration::ZERO, |state| {
-            state.penalty + self.penalties.time(lane)
+            state.penalty + state.tire_tally.penalty + self.penalties.time(lane)
         })
     }
 
@@ -1035,6 +1300,8 @@ mod tests {
             finish_rule: FinishRule::EachDriver,
             pause,
             fuel: None,
+            tires: None,
+            rain: None,
         };
         Race::start(track(lanes), rules, START)
     }
@@ -1047,6 +1314,8 @@ mod tests {
             finish_rule,
             pause: CONTINUE,
             fuel: None,
+            tires: None,
+            rain: None,
         };
         Race::start(track(lanes), rules, START)
     }
@@ -1858,6 +2127,8 @@ mod tests {
 
     fn fuel_race(lanes: usize, empty_tank: EmptyTank) -> Race {
         let rules = RaceRules {
+            tires: None,
+            rain: None,
             stop_and_go: Default::default(),
             ranking: Default::default(),
             mode: RaceMode::Laps(100),
@@ -2176,5 +2447,218 @@ mod tests {
         race.resume(t(10_000)).unwrap();
         // The delay of 1 s, then 10 % a second.
         assert_eq!(race.fuel(0, t(13_000)).unwrap().level, 80.0);
+    }
+
+    fn tire_rules(worn: WornTires) -> TireRules {
+        TireRules {
+            wear_per_lap: 30.0,
+            worn_level: 20.0,
+            reminders: vec![30],
+            change_time: ms(5_000),
+            worn,
+            wrong_type_penalty: ms(1_000),
+            rain_tires_dry_factor: 2.0,
+            carry_between_heats: true,
+        }
+    }
+
+    fn tire_race(worn: WornTires, rain: Option<RainRules>) -> Race {
+        let mut rules = race(1, RaceMode::Laps(100), FinishRule::EachDriver).rules;
+        rules.tires = Some(tire_rules(worn));
+        rules.rain = rain;
+        Race::start(track(1), rules, START)
+    }
+
+    fn manual_rain() -> RainRules {
+        RainRules {
+            random: None,
+            warning: ms(10_000),
+            seed: 1,
+        }
+    }
+
+    /// Passes of lane 0 every 4 s from `from` on, `count` of them.
+    fn laps(race: &mut Race, from: u64, count: u64) -> Vec<RacePass> {
+        (0..count)
+            .map(|lap| {
+                let at = t(from + lap * 4_000);
+                let pass = race.record(0, at);
+                race.leave(0, t(from + lap * 4_000 + 10));
+                pass
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_race_without_tire_wear_or_rain_has_neither() {
+        let mut race = race(1, RaceMode::Laps(3), FinishRule::EachDriver);
+        assert_eq!(race.tires(0, t(0)), None);
+        assert!(!race.has_rain());
+        assert_eq!(race.call_weather(true, t(0)), Err(ControlError::NoRain));
+    }
+
+    #[test]
+    fn laps_on_worn_tires_can_be_left_uncounted() {
+        let mut race = tire_race(WornTires::LapsDoNotCount, None);
+        // Driven on 100, 70, 40 and 10 %: the fourth is on worn tires.
+        let passes = laps(&mut race, 4_000, 4);
+        assert!(matches!(passes[2], RacePass::Lap(_)));
+        assert_eq!(passes[3], RacePass::Rejected(RaceRejection::WornTires));
+        assert_eq!(race.standings()[0].laps, 3);
+        assert_eq!(race.tire_tally(0).worn_laps, 1);
+        assert_eq!(race.penalty(0), Duration::ZERO);
+    }
+
+    #[test]
+    fn laps_on_worn_tires_can_cost_a_rising_penalty() {
+        let worn = WornTires::RisingPenalty {
+            at_level: ms(200),
+            at_zero: ms(1_000),
+        };
+        let mut race = tire_race(worn, None);
+        let passes = laps(&mut race, 4_000, 5);
+        assert!(passes.iter().all(|pass| matches!(pass, RacePass::Lap(_))));
+        // The fourth lap on 10 % (600 ms), the fifth on 0 % (1 s).
+        assert_eq!(race.penalty(0), ms(1_600));
+        assert_eq!(race.tire_tally(0).penalty, ms(1_600));
+        assert_eq!(race.tire_tally(0).worn_laps, 2);
+        assert_eq!(race.total_time(0), Some(ms(20_000 + 1_600)));
+    }
+
+    #[test]
+    fn standing_at_the_refuel_point_for_the_change_time_gives_new_tires() {
+        let mut race = tire_race(WornTires::LapsDoNotCount, None);
+        laps(&mut race, 4_000, 3); // 10 % left
+        // The car stops on the sensor at its fourth pass.
+        race.record(0, t(16_000));
+        assert_eq!(race.tires(0, t(18_000)).unwrap().changing, Some(ms(2_000)));
+        race.advance(t(21_000));
+        let gauge = race.tires(0, t(21_000)).unwrap();
+        assert_eq!((gauge.level, gauge.changes), (100.0, 1));
+        assert_eq!(
+            race.tire_changes(0),
+            [TireChangeRecord {
+                at: t(21_000),
+                clock: ms(21_000),
+                lap: 3,
+                tire_type: TireType::Slick,
+            }]
+        );
+        race.leave(0, t(22_000));
+        assert!(matches!(race.record(0, t(26_000)), RacePass::Lap(_)));
+    }
+
+    #[test]
+    fn a_change_is_done_when_due_whenever_it_is_noticed() {
+        let mut race = tire_race(WornTires::LapsDoNotCount, None);
+        race.record(0, t(4_000));
+        // Nothing looks until the car leaves.
+        race.leave(0, t(30_000));
+        assert_eq!(race.tire_changes(0)[0].at, t(9_000));
+    }
+
+    #[test]
+    fn a_short_stop_a_pause_or_a_bar_keeps_the_old_tires() {
+        let mut race = tire_race(WornTires::LapsDoNotCount, None);
+        race.record(0, t(4_000));
+        race.leave(0, t(8_000));
+        race.record(0, t(12_000));
+        race.pause(t(14_000)).unwrap();
+        race.resume(t(20_000)).unwrap();
+        race.advance(t(24_000));
+        assert!(race.tire_changes(0).is_empty());
+        race.advance(t(25_000));
+        assert_eq!(race.tire_changes(0).len(), 1);
+        race.leave(0, t(26_000));
+        race.bar_refuel(0, t(27_000));
+        race.record(0, t(30_000));
+        race.advance(t(40_000));
+        assert_eq!(race.tire_changes(0).len(), 1);
+    }
+
+    #[test]
+    fn the_wrong_tires_for_the_weather_cost_a_penalty_a_lap() {
+        let mut race = tire_race(WornTires::LapsDoNotCount, Some(manual_rain()));
+        race.call_weather(true, t(1_000)).unwrap();
+        assert_eq!(race.weather_coming(), Some((true, ms(11_000))));
+        laps(&mut race, 4_000, 2); // dry, then dry until 11 s
+        assert_eq!(race.penalty(0), Duration::ZERO);
+        assert!(race.wet() || race.weather_coming().is_some());
+        laps(&mut race, 12_000, 1); // wet on slicks
+        assert!(race.wet());
+        assert_eq!(race.penalty(0), ms(1_000));
+        assert_eq!(race.tire_tally(0).wrong_type_laps, 1);
+        // A change in the rain puts rain tires on; the lap that brings the
+        // car there is on worn tires and does not count.
+        assert_eq!(
+            race.record(0, t(16_000)),
+            RacePass::Rejected(RaceRejection::WornTires)
+        );
+        assert_eq!(race.tire_tally(0).wrong_type_laps, 2);
+        race.leave(0, t(22_000));
+        assert_eq!(race.tires(0, t(22_000)).unwrap().tire_type, TireType::Rain);
+        laps(&mut race, 26_000, 1);
+        assert_eq!(race.penalty(0), ms(1_000));
+        // Dry again: rain tires are wrong and wear twice as fast.
+        race.call_weather(false, t(27_000)).unwrap();
+        laps(&mut race, 38_000, 1);
+        assert_eq!(race.penalty(0), ms(2_000));
+        assert_eq!(race.tires(0, t(38_000)).unwrap().level, 100.0 - 30.0 - 60.0);
+        let log: Vec<_> = race
+            .weather_log()
+            .iter()
+            .map(|record| (record.at, record.event.kind))
+            .collect();
+        assert_eq!(
+            log,
+            [
+                (
+                    t(1_000),
+                    WeatherChange::Warning {
+                        rain: true,
+                        at: ms(11_000)
+                    }
+                ),
+                (t(11_000), WeatherChange::Changed { rain: true }),
+                (
+                    t(27_000),
+                    WeatherChange::Warning {
+                        rain: false,
+                        at: ms(37_000)
+                    }
+                ),
+                (t(37_000), WeatherChange::Changed { rain: false }),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_weather_follows_the_race_clock_through_pauses() {
+        let mut rules = tire_race(WornTires::LapsDoNotCount, Some(manual_rain()))
+            .rules
+            .clone();
+        rules.pause.race_clock = RaceClockOnPause::Stops;
+        let mut race = Race::start(track(1), rules, START);
+        race.call_weather(true, t(1_000)).unwrap();
+        race.pause(t(5_000)).unwrap();
+        race.advance(t(30_000));
+        assert!(!race.wet());
+        race.resume(t(30_000)).unwrap();
+        race.advance(t(36_000));
+        assert!(race.wet());
+        // 6 s after the resume, on the race clock at 11 s.
+        let started = race.weather_log()[1];
+        assert_eq!((started.at, started.event.clock), (t(36_000), ms(11_000)));
+    }
+
+    #[test]
+    fn tires_carry_their_level_to_a_race_started_with_them() {
+        let rules = tire_race(WornTires::LapsDoNotCount, None).rules.clone();
+        let mut race = Race::start_with(track(2), rules, START, &[], &[40.0]);
+        assert_eq!(race.tires(0, t(0)).unwrap().level, 40.0);
+        assert_eq!(race.tires(1, t(0)).unwrap().level, 100.0);
+        assert_eq!(race.tires_left(0), None);
+        race.end(t(1_000)).unwrap();
+        assert_eq!(race.tires_left(0), Some(40.0));
     }
 }

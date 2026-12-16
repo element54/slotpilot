@@ -421,6 +421,7 @@ mod tests {
 
     fn entry(position: usize, id: i64, name: &str, laps: &[f64]) -> ResultEntry {
         ResultEntry {
+            tires: None,
             position,
             lane: Some(position),
             driver: Some(ResultDriver {
@@ -455,6 +456,7 @@ mod tests {
     /// A race on `Home` of Anna (7) before Ben (8).
     fn race(started_at: &str) -> RaceResult {
         RaceResult {
+            rain: Vec::new(),
             format: RESULT_FORMAT.to_owned(),
             version: RESULT_VERSION,
             kind: ResultKind::Race,

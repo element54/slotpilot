@@ -1,4 +1,4 @@
-//! Race logic: modes, laps, times, fuel, qualifying, heats and scoring, free of hardware and network code.
+//! Race logic: modes, laps, times, fuel, tires, rain, qualifying, heats and scoring, free of hardware and network code.
 
 pub mod announce;
 pub mod bounce;
@@ -18,6 +18,8 @@ pub mod race;
 pub mod start_lights;
 pub mod sync;
 pub mod time;
+pub mod tires;
+pub mod weather;
 
 /// Most lanes a track can have: the one limit that track profiles, wiring
 /// configs, lane assignments and the file schemas share.
@@ -59,3 +61,5 @@ pub use race::{
 pub use start_lights::{Lights, StartLights};
 pub use sync::{CondvarExt, LockExt, RwLockExt};
 pub use time::Timestamp;
+pub use tires::{NEW_TIRES, TireChange, TireGauge, TireLap, TireRules, TireType, Tires, WornTires};
+pub use weather::{RainRules, RandomRain, Weather, WeatherChange, WeatherEvent};

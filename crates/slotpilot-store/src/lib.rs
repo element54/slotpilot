@@ -111,8 +111,8 @@ pub use results::{
     RefuelPlace, ResultCar, ResultDevice, ResultDriver, ResultDriverChange, ResultEntry,
     ResultEvent, ResultEventKind, ResultHeat, ResultId, ResultKind, ResultLapTiming, ResultLength,
     ResultPenalty, ResultPenaltyError, ResultPenaltyKind, ResultPenaltyStatus, ResultPitStop,
-    ResultProfile, ResultRanking, ResultRound, ResultTeam, ResultTimedLap, SavedResult,
-    utc_timestamp,
+    ResultProfile, ResultRain, ResultRanking, ResultRound, ResultTeam, ResultTimedLap,
+    ResultTireChange, ResultTires, SavedResult, TireKind, utc_timestamp,
 };
 pub use roster_file::{
     CARS_FORMAT, CARS_VERSION, CarsFile, DRIVERS_FORMAT, DRIVERS_VERSION, DriversFile,

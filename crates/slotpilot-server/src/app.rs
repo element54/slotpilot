@@ -1580,6 +1580,7 @@ impl App {
             ClientMessage::End => (CommandAction::End, Command::End),
             ClientMessage::Discard => (CommandAction::Discard, Command::Discard),
             ClientMessage::Restart => (CommandAction::Restart, Command::Restart),
+            ClientMessage::Weather { rain } => (CommandAction::Weather, Command::Weather { rain }),
         };
         change_run(action, &|session| session.command(command))
     }
@@ -1808,6 +1809,7 @@ fn required_role(message: &ClientMessage) -> Option<Role> {
         | ClientMessage::ReloadProfiles
         | ClientMessage::AssignLane { .. }
         | ClientMessage::ChangeDriver { .. }
+        | ClientMessage::Weather { .. }
         | ClientMessage::SelectKind { .. }
         | ClientMessage::SetMini { .. }
         | ClientMessage::EndRun
@@ -2806,6 +2808,7 @@ pub(crate) mod tests {
         app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
         let mut saved = app.roster().db().results().unwrap().remove(0);
         saved.result.entries.push(slotpilot_store::ResultEntry {
+            tires: None,
             position: 1,
             lane: Some(1),
             driver: None,
@@ -4242,6 +4245,7 @@ pub(crate) mod tests {
             json!({"type": "reload_profiles"}),
             json!({"type": "assign_lane", "lane": 0, "driver": null, "car": null}),
             json!({"type": "change_driver", "lane": 0, "driver": 1}),
+            json!({"type": "weather", "rain": true}),
             json!({"type": "set_entrants", "entrants": []}),
             json!({"type": "set_start_order", "order": "manual"}),
             json!({"type": "draw_start_order"}),

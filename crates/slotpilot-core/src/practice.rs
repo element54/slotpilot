@@ -8,6 +8,8 @@ use crate::race::{
     TrackSettings,
 };
 use crate::time::Timestamp;
+use crate::tires::{TireGauge, TireRules};
+use crate::weather::RainRules;
 
 /// How the practice standings are ordered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +42,11 @@ pub struct PracticeRules {
     /// tank adds to a total time, which practice has none of: such laps
     /// then just count.
     pub fuel: Option<FuelRules>,
+    /// `None` for a practice without tire wear. Penalties for worn tires
+    /// or the wrong type have no effect, as those for an empty tank.
+    pub tires: Option<TireRules>,
+    /// `None` for a practice without rain.
+    pub rain: Option<RainRules>,
 }
 
 /// One row of the practice standings.
@@ -98,6 +105,8 @@ impl Practice {
             finish_rule: FinishRule::EachDriver,
             pause: rules.pause,
             fuel: rules.fuel,
+            tires: rules.tires,
+            rain: rules.rain,
         };
         let lanes = vec![LaneLog::default(); track.lanes.len()];
         Self {
@@ -188,6 +197,28 @@ impl Practice {
         self.race.fuel(lane, now)
     }
 
+    /// What the tires of `lane` show at `now`; `None` without tire wear.
+    pub fn tires(&self, lane: usize, now: Timestamp) -> Option<TireGauge> {
+        self.race.tires(lane, now)
+    }
+
+    /// Works out the weather and tire changes up to `now`, see
+    /// [`Race::advance`].
+    pub fn advance(&mut self, now: Timestamp) {
+        self.race.advance(now);
+    }
+
+    /// Race control calls rain or dry weather, see [`Race::call_weather`].
+    pub fn call_weather(&mut self, rain: bool, at: Timestamp) -> Result<(), ControlError> {
+        self.race.call_weather(rain, at)
+    }
+
+    /// The race that times the practice, e.g. for its weather and tire
+    /// changes.
+    pub fn race(&self) -> &Race {
+        &self.race
+    }
+
     /// When `lane` completed its last lap after the time limit; `None`
     /// while it still drives.
     pub fn finished_at(&self, lane: usize) -> Option<Timestamp> {
@@ -270,6 +301,8 @@ mod tests {
 
     fn practice_with(lanes: usize, ranking: PracticeRanking, end: PracticeEnd) -> Practice {
         let rules = PracticeRules {
+            tires: None,
+            rain: None,
             ranking,
             end,
             pause: CONTINUE,
@@ -315,6 +348,8 @@ mod tests {
     #[test]
     fn first_pass_follows_the_grid_setting() {
         let rules = PracticeRules {
+            tires: None,
+            rain: None,
             ranking: PracticeRanking::BestLap,
             end: PracticeEnd::Open,
             pause: CONTINUE,
@@ -341,6 +376,8 @@ mod tests {
         let mut track = track(2, FirstPass::CompletesLap);
         track.lanes[1].min_lap = ms(5_000);
         let rules = PracticeRules {
+            tires: None,
+            rain: None,
             ranking: PracticeRanking::BestLap,
             end: PracticeEnd::Open,
             pause: CONTINUE,
@@ -507,6 +544,8 @@ mod tests {
     #[test]
     fn time_limit_a_lane_that_started_timing_is_waited_for() {
         let rules = PracticeRules {
+            tires: None,
+            rain: None,
             ranking: PracticeRanking::BestLap,
             end: PracticeEnd::TimeLimit(ms(60_000)),
             pause: CONTINUE,
@@ -553,6 +592,8 @@ mod tests {
     #[test]
     fn running_lap_can_restart_after_a_pause() {
         let rules = PracticeRules {
+            tires: None,
+            rain: None,
             ranking: PracticeRanking::BestLap,
             end: PracticeEnd::Open,
             pause: PauseRules {
@@ -572,6 +613,8 @@ mod tests {
     #[test]
     fn practice_clock_can_stop_during_a_pause() {
         let rules = PracticeRules {
+            tires: None,
+            rain: None,
             ranking: PracticeRanking::BestLap,
             end: PracticeEnd::TimeLimit(ms(60_000)),
             pause: PauseRules {
@@ -606,6 +649,8 @@ mod tests {
     #[test]
     fn fuel_runs_out_lap_by_lap_and_is_refilled_at_a_stop() {
         let rules = PracticeRules {
+            tires: None,
+            rain: None,
             ranking: PracticeRanking::BestLap,
             end: PracticeEnd::Open,
             pause: CONTINUE,

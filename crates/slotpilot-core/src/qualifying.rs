@@ -339,6 +339,8 @@ impl Qualifying {
             finish_rule: FinishRule::EachDriver,
             pause: self.rules.pause,
             fuel: None,
+            tires: None,
+            rain: None,
         };
         self.current = Some(Run {
             entries,
@@ -646,7 +648,8 @@ fn map_control_error(error: ControlError) -> QualifyingControlError {
     match error {
         ControlError::NotRunning => QualifyingControlError::NotRunning,
         ControlError::NotPaused => QualifyingControlError::NotPaused,
-        ControlError::Over => QualifyingControlError::Over,
+        // Qualifying runs without rain.
+        ControlError::Over | ControlError::NoRain => QualifyingControlError::Over,
     }
 }
 
@@ -655,8 +658,11 @@ fn map_rejection(rejection: RaceRejection) -> QualifyingRejection {
         RaceRejection::Lane(why) => QualifyingRejection::Lane(why),
         RaceRejection::AlreadyFinished => QualifyingRejection::AlreadyFinished,
         RaceRejection::Paused => QualifyingRejection::Paused,
-        // Qualifying runs without fuel, so no tank is ever empty.
-        RaceRejection::Over | RaceRejection::EmptyTank => QualifyingRejection::Over,
+        // Qualifying runs without fuel and tires, so no tank is ever empty
+        // and no tires are worn.
+        RaceRejection::Over | RaceRejection::EmptyTank | RaceRejection::WornTires => {
+            QualifyingRejection::Over
+        }
         RaceRejection::UnknownLane => QualifyingRejection::LaneNotInRun,
         RaceRejection::Disqualified => QualifyingRejection::Disqualified,
     }

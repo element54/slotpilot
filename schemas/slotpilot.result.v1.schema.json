@@ -102,12 +102,29 @@
       "type": "array",
       "items": { "$ref": "#/$defs/entry" }
     },
+    "rain": {
+      "description": "The phases of rain, in order: when on the race clock each began and ended (to_s null: it rained until the end). Missing without rain.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["from_s", "to_s"],
+        "properties": {
+          "from_s": { "type": "number", "minimum": 0 },
+          "to_s": { "type": ["number", "null"], "minimum": 0 }
+        }
+      }
+    },
     "ranking": {
       "description": "What placed the entries of a race, a heat or the overall result of a race in heats. distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first of each heat, with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted after the others, by laps. Missing: distance.",
       "enum": ["distance", "consistency"]
     }
   },
   "$defs": {
+    "tires": {
+      "description": "A type of tires: slick for a dry track, rain for a wet one.",
+      "enum": ["slick", "rain"]
+    },
     "utc": {
       "description": "UTC, from the clock of the machine running the service; for the record only.",
       "type": "string",
@@ -284,6 +301,30 @@
             }
           }
         },
+        "tires": {
+          "description": "What the tires did, in a run with tire wear: the changes in order (the laps completed, the race clock in seconds, the type put on), the penalty time for laps on worn tires or the wrong type (included in penalty_s), and how many laps were driven on worn tires (counted or not) and on the wrong type for the weather. Missing without tire wear and in the overall result of a race in heats.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["penalty_s", "worn_laps", "wrong_type_laps"],
+          "properties": {
+            "changes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["lap", "at_s", "tires"],
+                "properties": {
+                  "lap": { "type": "integer", "minimum": 0 },
+                  "at_s": { "type": "number" },
+                  "tires": { "$ref": "#/$defs/tires" }
+                }
+              }
+            },
+            "penalty_s": { "type": "number", "minimum": 0 },
+            "worn_laps": { "type": "integer", "minimum": 0 },
+            "wrong_type_laps": { "type": "integer", "minimum": 0 }
+          }
+        },
         "lap_drivers": {
           "description": "The id of the driver of each of lap_times_s: the one at the controller when the lap was completed. Missing for a single driver.",
           "type": "array",
@@ -449,7 +490,7 @@
       "required": ["kind", "at_s", "lap", "lane", "time_s", "duration_s", "position"],
       "properties": {
         "kind": {
-          "description": "pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sensor_bounce: the lane's start/finish sensor seems to bounce, more of its passes were rejected as too soon within a few laps than the track profile allows (logged once per bout); sector: a car passed a timing point between start/finish and start/finish (see sector); sector_time: a sector of a lap was timed (sector, time_s); speed: a car's speed was measured in its lane's speed trap (speed_m_s); top_speed: a car set the highest speed of the run so far (speed_m_s); pit_stop: a car made a pit stop at its lane's refuel point (place), standing duration_s from at_s; start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile. The others are the race events of the same name.",
+          "description": "pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sensor_bounce: the lane's start/finish sensor seems to bounce, more of its passes were rejected as too soon within a few laps than the track profile allows (logged once per bout); sector: a car passed a timing point between start/finish and start/finish (see sector); sector_time: a sector of a lap was timed (sector, time_s); speed: a car's speed was measured in its lane's speed trap (speed_m_s); top_speed: a car set the highest speed of the run so far (speed_m_s); pit_stop: a car made a pit stop at its lane's refuel point (place), standing duration_s from at_s; start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile; tires_low: a lane's tires wore down to a reminder level of the race profile; tires_worn: they wore below its worn level; tire_change: a car got new tires (see tires) at its lane's refuel point; rain_warning: rain (tires rain) or dry weather (tires slick) comes in duration_s; rain_start, rain_end: rain began or ended. The others are the race events of the same name.",
           "enum": [
             "pause",
             "chaos",
@@ -496,7 +537,13 @@
             "stop_and_go_served",
             "stop_and_go_replaced",
             "correction",
-            "correction_revoked"
+            "correction_revoked",
+            "tires_low",
+            "tires_worn",
+            "tire_change",
+            "rain_warning",
+            "rain_start",
+            "rain_end"
           ]
         },
         "at_s": {
@@ -579,8 +626,12 @@
             }
           }
         },
+        "tires": {
+          "description": "Only for tire_change: the type put on; for rain_warning: what comes, rain for rain and slick for dry weather.",
+          "$ref": "#/$defs/tires"
+        },
         "pass": {
-          "description": "Only for a pass (at start/finish, or at a timing point that was ignored): what became of it. started: timing starts; lap: a lap counted; finished: the lane's last lap counted; penalty: a lap counted with a penalty for an empty tank. Not counted: too_soon (under the minimum lap time), out_of_order (earlier than the last counted pass; a timing point earlier than the last pass, reported late by its device), paused, after_finish (the lane had finished), over (the run was over), empty_tank, not_in_run (nobody drives on the lane), between_runs (between two qualifying runs or heats), disqualified (the driver was disqualified).",
+          "description": "Only for a pass (at start/finish, or at a timing point that was ignored): what became of it. started: timing starts; lap: a lap counted; finished: the lane's last lap counted; penalty: a lap counted with a penalty for an empty tank, worn tires or the wrong tires for the weather. Not counted: too_soon (under the minimum lap time), out_of_order (earlier than the last counted pass; a timing point earlier than the last pass, reported late by its device), paused, after_finish (the lane had finished), over (the run was over), empty_tank, not_in_run (nobody drives on the lane), between_runs (between two qualifying runs or heats), disqualified (the driver was disqualified), worn_tires (driven on worn tires).",
           "enum": [
             "started",
             "lap",
@@ -594,7 +645,8 @@
             "empty_tank",
             "not_in_run",
             "between_runs",
-            "disqualified"
+            "disqualified",
+            "worn_tires"
           ]
         }
       }
