@@ -158,6 +158,7 @@ fn result(
                 let entry = row.entry.unwrap_or_default();
                 let scale = info.scale.or(entry.car.as_ref().and_then(|car| car.scale));
                 ResultEntry {
+                    knocked_out: None,
                     position: index + 1,
                     lane: row.lane.map(|lane| lane + 1),
                     driver: entry.driver.map(|driver| ResultDriver {

@@ -70,6 +70,8 @@ const GROUP_OF: Record<ResultEvent['kind'], LogGroup> = {
   lead_change: 'race',
   final_lap: 'race',
   finished: 'race',
+  knockout_warning: 'race',
+  knocked_out: 'race',
   penalty: 'penalties',
   penalty_revoked: 'penalties',
   stop_and_go_served: 'penalties',

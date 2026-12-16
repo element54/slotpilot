@@ -5633,6 +5633,15 @@ export interface components {
         /** @description The tank levels, in whole percent, at which the driver is reminded to refuel: announced once when the tank drops to the level, again only after refuelling above it. Empty: no reminders. Default: 20, 10 and 5. */
         reminders?: number[];
       };
+      /** @description Optional: a knock-out race. At the end of each section the driver still in with the fewest laps (laps taken off by penalties count; on equal laps who completed their last lap later) is out: their lane loses power and their passes count no more. The race ends when one driver is left; the places go in reverse order of going out, the disqualified last. mode and finish are then not used for the race, and ranking must be distance. Fuel, pit stops, penalties and teams work as in any race. Without meeting the race is one run of at most one driver per lane; with heats_and_final (whose final_rotation must be null) only the final knocks out; rotation cannot. Mini races never knock out. Missing or null: a race to its goal. */
+      knockout?: null | {
+        /** @description How long a section lasts. laps: until the leader of those still in has completed another this many laps. time: this much racing time; pauses never count, whatever pause.race_clock says. */
+        every: components['schemas']['RaceProfileLength'];
+        /** @description With sections by laps: the driver last is warned when the leader has this many laps of the section left. 0: no warning. Default: 1. */
+        warn_laps?: number;
+        /** @description With sections by time: the driver last is warned this many seconds before the section ends. 0: no warning. Default: 30. */
+        warn_s?: number;
+      };
       /** @description Optional: switches a lane's power off once its driver has finished while others still drive, in a race, each heat, a qualifying with everyone at once and a practice with a time limit. Only where each lane has a power relay of its own; elsewhere it does nothing. Missing or null: the lane keeps its power. */
       lane_off_at_finish?: null | {
         /** @description How many seconds after the driver's finishing pass the power goes off. 0: at once, at the line. Default: 2. */
@@ -5929,10 +5938,10 @@ export interface components {
         to_s: number | null;
       }[];
       /**
-       * @description What placed the entries of a race, a heat or the overall result of a race in heats. distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first of each heat, with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted after the others, by laps. Missing: distance.
+       * @description What placed the entries of a race, a heat or the overall result of a race in heats. distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first of each heat, with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted after the others, by laps. knockout: a knock-out race (or a race in heats with a knock-out final), placed by going out: whoever is still in first, then the entries with knocked_out, the last to go out first; the disqualified last. Missing: distance.
        * @enum {unknown}
        */
-      ranking?: 'distance' | 'consistency';
+      ranking?: 'distance' | 'consistency' | 'knockout';
       /** @description For a heat of a race in heats: the standings of its round right after it, the heats until it added up, as the overall result shows them (lane null, no lap times). Missing for anything else. */
       standings_after?: components['schemas']['RaceResultEntry'][];
       started_at: components['schemas']['RaceResultUtc'];
@@ -6007,6 +6016,12 @@ export interface components {
       finished: boolean;
       /** @description The overall result of a race in heats: how many heats the driver drove; null otherwise. */
       heats: number | null;
+      /** @description In a knock-out race (or the knock-out final of a race in heats): when the entry was knocked out. lap: the laps it had then, without those taken off; at_s: the race clock then, in seconds; section: the section that ended, counting from 1. Missing for anyone not knocked out. */
+      knocked_out?: {
+        at_s: number;
+        lap: number;
+        section: number;
+      };
       /** @description Counting from 1; null in the overall result of a race in heats. */
       lane: number | null;
       /** @description The id of the driver of each of lap_times_s: the one at the controller when the lap was completed. Missing for a single driver. */
@@ -6144,13 +6159,15 @@ export interface components {
         | 'tire_change'
         | 'rain_warning'
         | 'rain_start'
-        | 'rain_end';
+        | 'rain_end'
+        | 'knockout_warning'
+        | 'knocked_out';
       /** @description Counting from 1; null for an event of the whole race. */
       lane: number | null;
       /** @description The lap it belongs to, counting from 1: for a lane's event the lane's laps so far (the lap under way for its final lap and a false start); for a pause and the end of the time the lap under way of the leader. */
       lap: number;
       /**
-       * @description Only for a pass (at start/finish, or at a timing point that was ignored): what became of it. started: timing starts; lap: a lap counted; finished: the lane's last lap counted; penalty: a lap counted with a penalty for an empty tank, worn tires or the wrong tires for the weather. Not counted: too_soon (under the minimum lap time), out_of_order (earlier than the last counted pass; a timing point earlier than the last pass, reported late by its device), paused, after_finish (the lane had finished), over (the run was over), empty_tank, not_in_run (nobody drives on the lane), between_runs (between two qualifying runs or heats), disqualified (the driver was disqualified), worn_tires (driven on worn tires).
+       * @description Only for a pass (at start/finish, or at a timing point that was ignored): what became of it. started: timing starts; lap: a lap counted; finished: the lane's last lap counted; penalty: a lap counted with a penalty for an empty tank, worn tires or the wrong tires for the weather. Not counted: too_soon (under the minimum lap time), out_of_order (earlier than the last counted pass; a timing point earlier than the last pass, reported late by its device), paused, after_finish (the lane had finished), over (the run was over), empty_tank, not_in_run (nobody drives on the lane), between_runs (between two qualifying runs or heats), disqualified (the driver was disqualified), worn_tires (driven on worn tires), knocked_out (the driver was knocked out of a knock-out race).
        * @enum {unknown}
        */
       pass?:
@@ -6167,7 +6184,8 @@ export interface components {
         | 'not_in_run'
         | 'between_runs'
         | 'disqualified'
-        | 'worn_tires';
+        | 'worn_tires'
+        | 'knocked_out';
       /** @description Only for penalty, penalty_revoked, stop_and_go_served and stop_and_go_replaced: the id of the penalty in penalties. */
       penalty?: number;
       /**

@@ -15,10 +15,11 @@ use serde::{Deserialize, Serialize};
 use slotpilot_core::device_id::normalize_uid;
 use slotpilot_core::{
     BounceRule, DrivingStyle, EmptyTank, FULL_TANK, FinishRule, FirstPass, FuelRules, GroupSeeding,
-    LaneRotation, LaneSettings, MeetingFormat, MeetingRules, NEW_TIRES, PauseRules, Penalty,
-    PracticeEnd, PracticeRanking, PracticeRules, QualifyingLength, QualifyingRules,
-    RaceClockOnPause, RaceMode, RaceRules, RainRules, RandomRain, Ranking, RefuelPoint, Refuelling,
-    RunningLapOnPause, StopAndGoRules, StyleReference, TireRules, TrackSettings, WornTires,
+    KnockoutInterval, KnockoutRules, LaneRotation, LaneSettings, MeetingFormat, MeetingRules,
+    NEW_TIRES, PauseRules, Penalty, PracticeEnd, PracticeRanking, PracticeRules, QualifyingLength,
+    QualifyingRules, RaceClockOnPause, RaceMode, RaceRules, RainRules, RandomRain, Ranking,
+    RefuelPoint, Refuelling, RunningLapOnPause, StopAndGoRules, StyleReference, TireRules,
+    TrackSettings, WornTires,
 };
 
 pub const TRACK_FORMAT: &str = "slotpilot.track";
@@ -1601,6 +1602,14 @@ impl RaceProfile {
             .lane_off_at_finish
             .map(|section| lane_off_delay(section.delay_s))
             .transpose()?;
+        let ranking = match file.ranking {
+            RaceRankingFile::Distance => Ranking::Distance,
+            RaceRankingFile::Consistency => Ranking::Consistency,
+        };
+        let knockout = file
+            .knockout
+            .map(|section| knockout_rules(section, meeting.as_ref(), ranking))
+            .transpose()?;
         Ok(RaceProfile {
             lane_off_at_finish,
             sensor_bounce_notice: file.sensor_bounce_notice,
@@ -1616,11 +1625,8 @@ impl RaceProfile {
             start_lights: file.start_lights.map(start_lights).transpose()?,
             rules: RaceRules {
                 stop_and_go,
-                knockout: None,
-                ranking: match file.ranking {
-                    RaceRankingFile::Distance => Ranking::Distance,
-                    RaceRankingFile::Consistency => Ranking::Consistency,
-                },
+                knockout,
+                ranking,
                 mode,
                 finish_rule: match file.finish {
                     FinishFile::EachDriver => FinishRule::EachDriver,
@@ -1753,6 +1759,7 @@ impl RaceProfile {
                 Ranking::Distance => RaceRankingFile::Distance,
                 Ranking::Consistency => RaceRankingFile::Consistency,
             },
+            knockout: rules.knockout.map(knockout_file),
         })
     }
 }
@@ -2583,6 +2590,83 @@ struct RaceFile {
     /// Written only for a consistency race.
     #[serde(default, skip_serializing_if = "RaceRankingFile::is_distance")]
     ranking: RaceRankingFile,
+    /// Left out for a race to its goal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    knockout: Option<KnockoutFile>,
+}
+
+/// A knock-out race: how long each section lasts and when the driver in
+/// danger is warned.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KnockoutFile {
+    every: ModeFile,
+    #[serde(default = "default_knockout_warn_laps")]
+    warn_laps: usize,
+    #[serde(default = "default_knockout_warn_s")]
+    warn_s: f64,
+}
+
+fn default_knockout_warn_laps() -> usize {
+    KnockoutRules::WARN_LAPS
+}
+
+fn default_knockout_warn_s() -> f64 {
+    KnockoutRules::WARN_TIME.as_secs_f64()
+}
+
+/// The rules of a knock-out race from its section, checked against the
+/// rest of the profile.
+fn knockout_rules(
+    file: KnockoutFile,
+    meeting: Option<&MeetingFormat>,
+    ranking: Ranking,
+) -> Result<KnockoutRules, ProfileError> {
+    let every = match file.every {
+        ModeFile::Laps { laps: 0 } => {
+            return Err(invalid("knockout: laps must be at least 1"));
+        }
+        ModeFile::Laps { laps } => KnockoutInterval::Laps(laps),
+        ModeFile::Time { duration_s } => KnockoutInterval::Time(
+            positive_seconds(duration_s)
+                .ok_or_else(|| invalid("knockout: duration_s must be above 0"))?,
+        ),
+    };
+    let warn_time = seconds_or_zero(file.warn_s)
+        .ok_or_else(|| invalid("knockout: warn_s must not be below 0"))?;
+    match meeting {
+        None
+        | Some(MeetingFormat::HeatsAndFinal {
+            final_rotation: None,
+            ..
+        }) => {}
+        Some(_) => {
+            return Err(invalid(
+                "knockout: only a race of one heat or a final of one heat knocks out",
+            ));
+        }
+    }
+    if ranking != Ranking::Distance {
+        return Err(invalid("knockout: a knock-out race is placed by going out"));
+    }
+    Ok(KnockoutRules {
+        every,
+        warn_laps: file.warn_laps,
+        warn_time,
+    })
+}
+
+fn knockout_file(rules: KnockoutRules) -> KnockoutFile {
+    KnockoutFile {
+        every: match rules.every {
+            KnockoutInterval::Laps(laps) => ModeFile::Laps { laps },
+            KnockoutInterval::Time(duration) => ModeFile::Time {
+                duration_s: duration.as_secs_f64(),
+            },
+        },
+        warn_laps: rules.warn_laps,
+        warn_s: rules.warn_time.as_secs_f64(),
+    }
 }
 
 /// What places the drivers of a race.
@@ -5779,6 +5863,76 @@ mod tests {
         let profile = race(race_json()).unwrap();
         assert_eq!(profile.driver_changes, DriverChangeSettings::default());
         assert!(!profile.to_json().contains("driver_changes"));
+    }
+
+    #[test]
+    fn races_knock_nobody_out_by_default() {
+        let profile = race(race_json()).unwrap();
+        assert_eq!(profile.rules.knockout, None);
+        assert!(!profile.to_json().contains("knockout"));
+    }
+
+    #[test]
+    fn reads_a_knockout_race() {
+        for (section, rules) in [
+            (
+                json!({"every": {"kind": "laps", "laps": 5}}),
+                KnockoutRules {
+                    every: KnockoutInterval::Laps(5),
+                    warn_laps: 1,
+                    warn_time: Duration::from_secs(30),
+                },
+            ),
+            (
+                json!({"every": {"kind": "time", "duration_s": 120}, "warn_laps": 2, "warn_s": 0}),
+                KnockoutRules {
+                    every: KnockoutInterval::Time(Duration::from_secs(120)),
+                    warn_laps: 2,
+                    warn_time: Duration::ZERO,
+                },
+            ),
+        ] {
+            let mut value = race_json();
+            value["knockout"] = section;
+            let profile = race(value).unwrap();
+            assert_eq!(profile.rules.knockout, Some(rules));
+            let written = profile.to_json();
+            assert_eq!(RaceProfile::from_json("short", &written), Ok(profile));
+        }
+        for wrong in [
+            json!({"every": {"kind": "laps", "laps": 0}}),
+            json!({"every": {"kind": "time", "duration_s": 0}}),
+            json!({"every": {"kind": "laps", "laps": 5}, "warn_s": -1}),
+        ] {
+            let mut value = race_json();
+            value["knockout"] = wrong.clone();
+            assert!(invalid(race(value)), "{wrong}");
+        }
+        let mut value = race_json();
+        value["knockout"] = json!({});
+        assert!(race(value).is_err());
+    }
+
+    #[test]
+    fn a_knockout_race_in_heats_is_a_knockout_final_of_one_heat() {
+        let knockout = json!({"every": {"kind": "laps", "laps": 5}});
+        let mut value = race_json();
+        value["knockout"] = knockout.clone();
+        value["meeting"] = json!({"format": "heats_and_final", "seeding": "spread"});
+        assert!(race(value).unwrap().rules.knockout.is_some());
+        for meeting in [
+            json!({"format": "rotation", "rotation": "sequential"}),
+            json!({"format": "heats_and_final", "seeding": "spread", "final_rotation": "sequential"}),
+        ] {
+            let mut value = race_json();
+            value["knockout"] = knockout.clone();
+            value["meeting"] = meeting.clone();
+            assert!(invalid(race(value)), "{meeting}");
+        }
+        let mut value = race_json();
+        value["knockout"] = knockout;
+        value["ranking"] = json!("consistency");
+        assert!(invalid(race(value)));
     }
 
     #[test]

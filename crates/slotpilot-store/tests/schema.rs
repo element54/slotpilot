@@ -1164,6 +1164,34 @@ fn schema_and_parser_agree_on_bouncing_sensors() {
 }
 
 #[test]
+fn schema_and_parser_agree_on_knockout_races() {
+    let kind = race();
+    let base = race_sample();
+    let knockout = |value: Value| set(&base, "knockout", value);
+    for valid in [
+        knockout(Value::Null),
+        knockout(json!({"every": {"kind": "laps", "laps": 5}})),
+        knockout(
+            json!({"every": {"kind": "time", "duration_s": 120}, "warn_laps": 0, "warn_s": 0}),
+        ),
+        knockout(json!({"every": {"kind": "laps", "laps": 1}, "warn_laps": 3, "warn_s": 12.5})),
+    ] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [
+        knockout(json!({})),
+        knockout(json!(5)),
+        knockout(json!({"every": {"kind": "laps", "laps": 0}})),
+        knockout(json!({"every": {"kind": "time", "duration_s": 0}})),
+        knockout(json!({"every": {"kind": "laps", "laps": 5}, "warn_laps": -1})),
+        knockout(json!({"every": {"kind": "laps", "laps": 5}, "warn_s": -1})),
+        knockout(json!({"every": {"kind": "laps", "laps": 5}, "extra": 1})),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}
+
+#[test]
 fn schema_and_parser_agree_on_the_ranking_of_a_race() {
     let kind = race();
     let base = race_sample();
@@ -1263,6 +1291,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
         length: Some(ResultLength::Time { duration_s: 300.0 }),
         entries: vec![
             ResultEntry {
+                knocked_out: None,
                 tires: None,
                 position: 1,
                 lane: Some(2),
@@ -1294,6 +1323,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 lap_drivers: Vec::new(),
             },
             ResultEntry {
+                knocked_out: None,
                 tires: None,
                 position: 2,
                 lane: None,
@@ -1465,6 +1495,14 @@ fn written_results_match_the_schema() {
     check(&result);
     result.ranking = slotpilot_store::ResultRanking::Consistency;
     check(&result);
+    result.ranking = slotpilot_store::ResultRanking::Knockout;
+    result.entries[0].knocked_out = Some(slotpilot_store::ResultKnockout {
+        lap: 3,
+        at_s: 61.5,
+        section: 2,
+    });
+    check(&result);
+    result.entries[0].knocked_out = None;
     result.ranking = slotpilot_store::ResultRanking::Distance;
     result.kind = slotpilot_store::ResultKind::Practice;
     result.heat = None;
@@ -1684,6 +1722,7 @@ fn the_result_schema_refuses_what_the_reader_refuses() {
         set(&base, "extra", json!(1)),
         set(&base, "mini", json!("yes")),
         set(&base, "ranking", json!("spread")),
+        set(&base, "entries/0/knocked_out", json!({"lap": 1, "at_s": 2})),
         set(&base, "ranking", Value::Null),
         without(&base, "entries"),
         set(&base, "entries/0/extra", json!(1)),

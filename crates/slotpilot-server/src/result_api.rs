@@ -1106,6 +1106,7 @@ mod tests {
             mini: false,
             length: Some(ResultLength::Laps { laps: 2 }),
             entries: vec![ResultEntry {
+                knocked_out: None,
                 tires: None,
                 position: 1,
                 lane: Some(1),

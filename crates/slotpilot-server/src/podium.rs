@@ -102,6 +102,7 @@ mod tests {
 
     fn entry(position: usize, lane: Option<usize>, driver: Option<i64>) -> ResultEntry {
         ResultEntry {
+            knocked_out: None,
             tires: None,
             position,
             lane,

@@ -288,6 +288,9 @@ impl RaceResult {
         // A consistency race places by the spread first, while rated.
         let consistency = matches!(kind, ResultKind::Race | ResultKind::Heat)
             && self.ranking == ResultRanking::Consistency;
+        // A knock-out race places those still in first, then the last to
+        // go out.
+        let knockout = self.ranking == ResultRanking::Knockout;
         let scores: Vec<Option<std::time::Duration>> = (0..self.entries.len())
             .map(|index| consistency.then(|| self.consistency_score(index)).flatten())
             .collect();
@@ -302,6 +305,16 @@ impl RaceResult {
                     .is_none()
                     .cmp(&b_score.is_none())
                     .then(a_score.cmp(&b_score))
+            } else if knockout {
+                let out = |entry: &ResultEntry| entry.knocked_out.map(|out| Reverse(out.at_s));
+                a.knocked_out
+                    .is_some()
+                    .cmp(&b.knocked_out.is_some())
+                    .then_with(|| {
+                        out(a)
+                            .zip(out(b))
+                            .map_or(std::cmp::Ordering::Equal, |(a, b)| b.0.total_cmp(&a.0))
+                    })
             } else {
                 std::cmp::Ordering::Equal
             };
@@ -453,6 +466,26 @@ mod tests {
             (0, 2, 2)
         );
         assert_eq!(result.penalties[0].name.as_deref(), Some("Cutting"));
+    }
+
+    #[test]
+    fn a_knockout_race_keeps_its_order_after_laps_are_taken_off() {
+        let mut result = sample();
+        result.ranking = ResultRanking::Knockout;
+        result.entries[1].knocked_out = Some(crate::results::ResultKnockout {
+            lap: 1,
+            at_s: 9.5,
+            section: 1,
+        });
+        result
+            .give_penalty(WINNER, ResultPenaltyKind::Laps { laps: 2 }, None)
+            .unwrap();
+        // The winner was never knocked out: still first.
+        assert_eq!(lanes(&result), [Some(2), Some(1)]);
+        result
+            .give_penalty(WINNER, ResultPenaltyKind::Disqualified {}, None)
+            .unwrap();
+        assert_eq!(lanes(&result), [Some(1), Some(2)]);
     }
 
     #[test]

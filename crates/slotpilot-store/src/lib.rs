@@ -109,10 +109,11 @@ pub use result_corrections::{ResultCorrection, ResultCorrectionError, ResultCorr
 pub use results::{
     PassStatus, PenaltySource, PenaltyTarget, RESULT_FORMAT, RESULT_VERSION, RaceResult,
     RefuelPlace, ResultCar, ResultDevice, ResultDriver, ResultDriverChange, ResultEntry,
-    ResultEvent, ResultEventKind, ResultHeat, ResultId, ResultKind, ResultLapTiming, ResultLength,
-    ResultPenalty, ResultPenaltyError, ResultPenaltyKind, ResultPenaltyStatus, ResultPitStop,
-    ResultProfile, ResultRain, ResultRanking, ResultRound, ResultTeam, ResultTimedLap,
-    ResultTireChange, ResultTires, SavedResult, TireKind, utc_timestamp,
+    ResultEvent, ResultEventKind, ResultHeat, ResultId, ResultKind, ResultKnockout,
+    ResultLapTiming, ResultLength, ResultPenalty, ResultPenaltyError, ResultPenaltyKind,
+    ResultPenaltyStatus, ResultPitStop, ResultProfile, ResultRain, ResultRanking, ResultRound,
+    ResultTeam, ResultTimedLap, ResultTireChange, ResultTires, SavedResult, TireKind,
+    utc_timestamp,
 };
 pub use roster_file::{
     CARS_FORMAT, CARS_VERSION, CarsFile, DRIVERS_FORMAT, DRIVERS_VERSION, DriversFile,

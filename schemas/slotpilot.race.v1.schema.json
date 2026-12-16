@@ -43,6 +43,33 @@
       "description": "Optional: what places the drivers of a race (also of each heat and of a race in heats; not practice, qualifying or mini races). distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first (of each heat), with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted come after the others, by laps. The goal and the finish are those of mode and finish either way; a race finished after the leader ends with the leader by laps. Missing: distance.",
       "enum": ["distance", "consistency"]
     },
+    "knockout": {
+      "description": "Optional: a knock-out race. At the end of each section the driver still in with the fewest laps (laps taken off by penalties count; on equal laps who completed their last lap later) is out: their lane loses power and their passes count no more. The race ends when one driver is left; the places go in reverse order of going out, the disqualified last. mode and finish are then not used for the race, and ranking must be distance. Fuel, pit stops, penalties and teams work as in any race. Without meeting the race is one run of at most one driver per lane; with heats_and_final (whose final_rotation must be null) only the final knocks out; rotation cannot. Mini races never knock out. Missing or null: a race to its goal.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["every"],
+          "properties": {
+            "every": {
+              "description": "How long a section lasts. laps: until the leader of those still in has completed another this many laps. time: this much racing time; pauses never count, whatever pause.race_clock says.",
+              "$ref": "#/$defs/length"
+            },
+            "warn_laps": {
+              "description": "With sections by laps: the driver last is warned when the leader has this many laps of the section left. 0: no warning. Default: 1.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "warn_s": {
+              "description": "With sections by time: the driver last is warned this many seconds before the section ends. 0: no warning. Default: 30.",
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        }
+      ]
+    },
     "sensor_bounce_notice": {
       "description": "Optional: whether race control is told of a lane whose start/finish sensor seems to bounce (more passes rejected as too soon than the track profile's sensor_bounce allows), on its page and in the event log, in races, mini races, qualifying and practice. Missing: true.",
       "type": "boolean"

@@ -421,6 +421,7 @@ mod tests {
 
     fn entry(position: usize, id: i64, name: &str, laps: &[f64]) -> ResultEntry {
         ResultEntry {
+            knocked_out: None,
             tires: None,
             position,
             lane: Some(position),

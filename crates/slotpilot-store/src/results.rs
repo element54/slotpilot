@@ -196,6 +196,23 @@ pub struct ResultEntry {
     /// in the overall result of a race in heats.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tires: Option<ResultTires>,
+    /// In a knock-out race (or the knock-out final of a race in heats),
+    /// when the entry was knocked out; missing for anyone not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub knocked_out: Option<ResultKnockout>,
+}
+
+/// When an entry was knocked out of a knock-out race.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(deny_unknown_fields)]
+pub struct ResultKnockout {
+    /// The laps the entry had then, without those taken off.
+    pub lap: usize,
+    /// The race clock then, in seconds.
+    pub at_s: f64,
+    /// The section that ended, counting from 1.
+    pub section: usize,
 }
 
 /// What the tires of an entry did in a run.
@@ -446,6 +463,10 @@ pub enum ResultEventKind {
     RainStart,
     /// Rain ended.
     RainEnd,
+    /// In a knock-out race the section ends soon, and the lane is last.
+    KnockoutWarning,
+    /// In a knock-out race the lane was knocked out.
+    KnockedOut,
 }
 
 /// What became of a pass at start/finish (or of an ignored one at a
@@ -483,6 +504,8 @@ pub enum PassStatus {
     Disqualified,
     /// Not counted: the lap was driven on worn tires.
     WornTires,
+    /// Not counted: the driver was knocked out of a knock-out race.
+    KnockedOut,
 }
 
 /// Where a car refuels: its lane's refuel point.
@@ -656,6 +679,9 @@ pub enum ResultRanking {
     /// A consistency race: the smallest spread of the lap times, every lap
     /// but the first of each run, with time penalties on top.
     Consistency,
+    /// A knock-out race: whoever is still in first, then the knocked out,
+    /// the last to go first ([`ResultEntry::knocked_out`]).
+    Knockout,
 }
 
 impl ResultRanking {
@@ -874,6 +900,10 @@ impl RaceResult {
                 .map(str::to_owned),
             );
         }
+        let knockout = self.ranking == ResultRanking::Knockout;
+        if knockout {
+            header.extend(["knocked_out_lap", "knocked_out_s"].map(str::to_owned));
+        }
         header.extend((1..=laps).map(|lap| format!("lap_{lap}")));
         let mut csv = csv_row(&header);
         for (index, entry) in self.entries.iter().enumerate() {
@@ -927,6 +957,12 @@ impl RaceResult {
                     optional(tires.map(|tires| seconds(tires.penalty_s))),
                     optional(tires.map(|tires| tires.worn_laps)),
                     optional(tires.map(|tires| tires.wrong_type_laps)),
+                ]);
+            }
+            if knockout {
+                row.extend([
+                    optional(entry.knocked_out.map(|out| out.lap)),
+                    optional(entry.knocked_out.map(|out| seconds(out.at_s))),
                 ]);
             }
             row.extend(entry.lap_times_s.iter().map(|&lap| seconds(lap)));
@@ -1139,6 +1175,7 @@ pub(crate) mod tests {
             length: Some(ResultLength::Laps { laps: 2 }),
             entries: vec![
                 ResultEntry {
+                    knocked_out: None,
                     tires: None,
                     position: 1,
                     lane: Some(2),
@@ -1170,6 +1207,7 @@ pub(crate) mod tests {
                     lap_drivers: Vec::new(),
                 },
                 ResultEntry {
+                    knocked_out: None,
                     tires: None,
                     position: 2,
                     lane: Some(1),
@@ -1648,6 +1686,31 @@ pub(crate) mod tests {
         let back: RaceResult = serde_json::from_str(&json).unwrap();
         assert_eq!(back, result);
         assert!(json.contains("\"tires\": \"rain\""));
+    }
+
+    #[test]
+    fn knockouts_go_into_the_csv_and_the_file() {
+        let mut result = sample();
+        assert!(!result.to_csv(&[]).contains("knocked_out"));
+        result.ranking = ResultRanking::Knockout;
+        result.entries[1].knocked_out = Some(ResultKnockout {
+            lap: 1,
+            at_s: 9.5,
+            section: 1,
+        });
+        let csv = result.to_csv(&[]);
+        let lines: Vec<&str> = csv.split("\r\n").collect();
+        assert!(
+            lines[0].contains(",consistency_left_out,knocked_out_lap,knocked_out_s,lap_1,"),
+            "{}",
+            lines[0]
+        );
+        assert!(lines[1].contains(",,,,,4.100,"), "{}", lines[1]);
+        assert!(lines[2].contains(",,,1,9.500,4.500"), "{}", lines[2]);
+        let json = result.to_json();
+        let back: RaceResult = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, result);
+        assert!(json.contains("\"ranking\": \"knockout\""));
     }
 
     #[test]
