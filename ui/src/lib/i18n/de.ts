@@ -117,7 +117,7 @@ const de = {
   'setup.car': 'Fahrzeug',
   'setup.no_driver': '– kein Fahrer –',
   'setup.no_car': '– kein Fahrzeug –',
-  'setup.no_drivers_yet': 'Fahrer und Fahrzeuge legst du unter „Fahrer & Fahrzeuge“ an.',
+  'setup.no_drivers_yet': 'Fahrer legst du unter „Fahrer“ an, Fahrzeuge unter „Fahrzeuge“.',
   'status.between_runs': 'Zwischen den Läufen',
   'kind.practice': 'Training',
   'kind.qualifying': 'Qualifying',

@@ -69,6 +69,15 @@ describe('translate', () => {
     );
   });
 
+  it('sends to the menu entries for drivers and cars by their names', () => {
+    expect(translate('en', 'setup.no_drivers_yet')).toBe(
+      `Add drivers under “${translate('en', 'roster.drivers')}” and cars under “${translate('en', 'roster.cars')}”.`,
+    );
+    expect(translate('de', 'setup.no_drivers_yet')).toBe(
+      `Fahrer legst du unter „${translate('de', 'roster.drivers')}“ an, Fahrzeuge unter „${translate('de', 'roster.cars')}“.`,
+    );
+  });
+
   it('states the rule of a uid as validUid checks it', () => {
     expect(translate('en', 'profiles.devices.problem.uid', { device: 'A' })).toBe(
       'A: the uid is 2 to 16 hex digits, an even number of them.',

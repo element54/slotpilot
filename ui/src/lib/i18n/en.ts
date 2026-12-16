@@ -118,7 +118,7 @@ const en: Record<keyof typeof de, Message> = {
   'setup.car': 'Car',
   'setup.no_driver': '– no driver –',
   'setup.no_car': '– no car –',
-  'setup.no_drivers_yet': 'Add drivers and cars under “Drivers & cars”.',
+  'setup.no_drivers_yet': 'Add drivers under “Drivers” and cars under “Cars”.',
   'status.between_runs': 'Between runs',
   'kind.practice': 'Practice',
   'kind.qualifying': 'Qualifying',
