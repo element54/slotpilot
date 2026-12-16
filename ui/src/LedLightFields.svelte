@@ -4,6 +4,7 @@
   // painted on a picture of the strip or matrix: choose a lamp, then click
   // or drag over the LEDs (or move with the arrow keys and press the space
   // bar). Logic in lib/ledLight.ts.
+  import HelpTip from './HelpTip.svelte';
   import Shuffle from '@lucide/svelte/icons/rotate-ccw';
   import type { MessageKey, Params } from './lib/i18n';
   import { LAMP_SLOTS, type LampSlot } from './lib/lamps';
@@ -191,18 +192,20 @@
     </label>
   </div>
   {#if light.shape === 'matrix'}
-    <label class="check">
-      <input
-        type="checkbox"
-        checked={light.zigzag}
-        onchange={(e) => {
-          const zigzag = e.currentTarget.checked;
-          onchange((now) => ({ ...now, zigzag }));
-        }}
-      />
-      <span>{t('profiles.leds.zigzag')}</span>
-    </label>
-    <p class="hint">{t('profiles.leds.matrix_hint')}</p>
+    <div class="with-help">
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={light.zigzag}
+          onchange={(e) => {
+            const zigzag = e.currentTarget.checked;
+            onchange((now) => ({ ...now, zigzag }));
+          }}
+        />
+        <span>{t('profiles.leds.zigzag')}</span>
+      </label>
+      <HelpTip {t} topic={t('profiles.leds.zigzag')} text={t('profiles.leds.matrix_hint')} />
+    </div>
   {/if}
   <p class="hint">{t('profiles.leds.brightness_hint')}</p>
 

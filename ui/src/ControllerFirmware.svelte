@@ -3,6 +3,7 @@
   // as an update, over USB only, followed until the device kept the new
   // firmware. Shown only for a device that can be updated; nothing changes
   // while a run is under way.
+  import HelpTip from './HelpTip.svelte';
   import {
     type Api,
     type ControllerDevice,
@@ -145,7 +146,10 @@
   <section>
     {#if device.update_max !== null}
       <p class="hint">
-        {t('controller_page.firmware.hint', { now: device.firmware, max: kib(device.update_max) })}
+        {t('controller_page.firmware.hint', {
+          now: device.firmware,
+          max: kib(device.update_max),
+        })}<HelpTip {t} text={t('controller_page.firmware.trial_hint')} />
       </p>
       {#if !serial}
         <p class="hint">{t('controller_page.firmware.needs_usb')}</p>

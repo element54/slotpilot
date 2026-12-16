@@ -3,6 +3,7 @@
   // in a combo box from the devices a search found nearby, started from
   // the list's first entry. The search runs only when asked (a few
   // seconds) and never during a run.
+  import HelpTip from './HelpTip.svelte';
   import BleUnidentified from './BleUnidentified.svelte';
   import ComboBox from './ComboBox.svelte';
   import { type Api, type BleSearch, failureText } from './lib/api';
@@ -72,7 +73,14 @@
 </script>
 
 <div class="combo-labelled">
-  <label for="{id}-uid">{t('profiles.uid')}</label>
+  <span class="with-help">
+    <label for="{id}-uid">{t('profiles.uid')}</label>
+    <HelpTip
+      {t}
+      topic={t('profiles.uid')}
+      text={`${t('ble.uid_hint')}\n\n${t('ble.search_hint')}`}
+    />
+  </span>
   <ComboBox
     bind:value={uid}
     id="{id}-uid"
@@ -97,6 +105,4 @@
   <p class="error" role="alert">{t('ble.failed', { reason: search.error })}</p>
 {/if}
 <BleUnidentified {t} {devices} />
-<p class="hint">{t('ble.uid_hint')}</p>
 <p class="hint">{t('ble.pairing_hint')}</p>
-<p class="hint">{t('ble.search_hint')}</p>

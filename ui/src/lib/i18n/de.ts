@@ -657,7 +657,8 @@ const de = {
   'profiles.port': 'Anschluss (Port)',
   'profiles.port_hint': 'z. B. /dev/ttyACM0 oder COM3',
   'profiles.gpio_hint':
-    'Die Pins des Raspberry Pi, auf dem SlotPilot läuft, nach ihrer GPIO-Nummer (BCM), nicht nach dem Platz auf der Stiftleiste. Sie vertragen höchstens 3,3 V. Einige haben vielleicht schon eine andere Aufgabe: GPIO 2 und 3 (I2C, mit festem Pull-up), 7 bis 11 (SPI), 14 und 15 (serielle Konsole).',
+    'Die Pins des Raspberry Pi, auf dem SlotPilot läuft, nach ihrer GPIO-Nummer (BCM), nicht nach dem Platz auf der Stiftleiste. Einige haben vielleicht schon eine andere Aufgabe: GPIO 2 und 3 (I2C, mit festem Pull-up), 7 bis 11 (SPI), 14 und 15 (serielle Konsole).',
+  'profiles.gpio_volts': 'Die Pins vertragen höchstens 3,3 V.',
   'profiles.gpio_power_hint':
     'Hier wacht nichts über SlotPilot: Beim Beenden schaltet es die Ausgänge ab, aber wenn es hart abgebrochen wird oder der Pi hängt, kann der Fahrstrom anbleiben. Es sollte immer eine Möglichkeit geben, den Fahrstrom von Hand zu trennen.',
   'profiles.gpio_elsewhere':
@@ -2642,7 +2643,9 @@ const de = {
   'osc_setting.eth_gateway': 'Gateway',
   'osc_setting.eth_gateway.help': 'Gilt nur mit fester IP-Adresse; leer heißt keins.',
   'controller_page.firmware.hint':
-    'Jetzt: Firmware {now}. Ein Abbild (.bin) bis {max} lässt sich über USB hochladen; die Zentrale prüft es, startet damit neu, lässt es zur Probe laufen und fällt auf die alte Firmware zurück, wenn sie es nicht behält.',
+    'Jetzt: Firmware {now}. Ein Abbild (.bin) bis {max} lässt sich über USB hochladen.',
+  'controller_page.firmware.trial_hint':
+    'Die Zentrale prüft das Abbild, startet damit neu, lässt es zur Probe laufen und fällt auf die alte Firmware zurück, wenn sie es nicht behält.',
   'controller_page.firmware.file': 'Firmware-Abbild',
   'controller_page.firmware.size': 'Größe',
   'controller_page.firmware.versions': 'Version',

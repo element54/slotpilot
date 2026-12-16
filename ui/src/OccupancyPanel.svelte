@@ -24,7 +24,6 @@
 </script>
 
 <div class="occupancy">
-  <p class="hint">{t('profiles.occupancy.hint')}</p>
   {#each devices as entry (entry.device.id)}
     {#if entry.pins.length === 0}
       <p class="muted">{t('profiles.occupancy.unused', { device: nameOf(entry.device) })}</p>

@@ -7,6 +7,7 @@
   // and its firmware. Tabs show only for the capabilities the device
   // reports. Administrators only; nothing changes while a run is under way
   // or the start lights count down.
+  import HelpTip from './HelpTip.svelte';
   import { type Api, type ControllerPage, type ControllerSetting, failureText } from './lib/api';
   import { confirmDialog } from './lib/confirm';
   import { controllerKindKey } from './lib/controller';
@@ -46,6 +47,7 @@
   }
 
   let { api, t, id, onclose, onloginchange }: Props = $props();
+  const fieldId = $props.id();
 
   /** How often the device is asked again. */
   const POLL_MS = 3_000;
@@ -238,6 +240,11 @@
   <p class="error" role="alert">{error}</p>
 {/if}
 
+{#snippet settingTip(setting: ControllerSetting)}
+  {@const help = settingHelp(setting, t)}
+  {#if help}<HelpTip {t} topic={settingLabel(setting, t)} text={help} />{/if}
+{/snippet}
+
 <section class="panel editor">
   <div class="editor-head">
     <button type="button" onclick={close}><ArrowLeft />{t('table.back')}</button>
@@ -288,7 +295,13 @@
           <dl class="facts">
             <dt>{t('controller_page.uid')}</dt>
             <dd class="mono">{device.uid}</dd>
-            <dt>{t('controller_page.name')}</dt>
+            <dt>
+              {t('controller_page.name')}{#if canName}<HelpTip
+                  {t}
+                  topic={t('controller_page.name')}
+                  text={t('controller_page.name_hint')}
+                />{/if}
+            </dt>
             <dd class="name-field">
               {#if naming}
                 <form class="rename" onsubmit={saveName}>
@@ -313,7 +326,6 @@
                 {#if nameProblem !== null}
                   <span class="error" role="alert">{t(`controller_page.name_${nameProblem}`)}</span>
                 {/if}
-                <span class="hint">{t('controller_page.name_hint')}</span>
               {:else}
                 <span class="rename">
                   {device.name || '–'}
@@ -354,8 +366,9 @@
             </dd>
           </dl>
           {#if hasSettings}
-            <h3 class="subhead">{t('controller_page.restart')}</h3>
-            <p class="hint">{t('controller_page.restart_hint')}</p>
+            <h3 class="subhead">
+              {t('controller_page.restart')}<HelpTip {t} text={t('controller_page.restart_hint')} />
+            </h3>
             <div class="buttons">
               <button
                 type="button"
@@ -373,7 +386,6 @@
           {/if}
         {:else if tab === 'settings'}
           <form class="form" onsubmit={save}>
-            <p class="hint">{t('controller_page.settings_hint')}</p>
             {#if device.settings_error}
               <p class="error" role="alert">{device.settings_error}</p>
             {:else if settings.length === 0}
@@ -393,23 +405,28 @@
                       : valueProblem(setting, changes[setting.key])}
                   <div class="setting">
                     {#if locked !== null}
-                      <span class="name">{settingLabel(setting, t)}</span>
+                      <span class="name">
+                        {settingLabel(setting, t)}{@render settingTip(setting)}
+                      </span>
                       <span class="value">{shown(setting)}</span>
                       {@const why = lockedText[locked]}
                       {#if why}<p class="hint">{t(why)}</p>{/if}
                     {:else if setting.type === 'bool'}
-                      <label class="check">
-                        <input
-                          type="checkbox"
-                          checked={form[setting.key] === '1'}
-                          onchange={(e) =>
-                            (form[setting.key] = e.currentTarget.checked ? '1' : '0')}
-                        />
-                        {settingLabel(setting, t)}
-                      </label>
+                      <div class="with-help">
+                        <label class="check">
+                          <input
+                            type="checkbox"
+                            checked={form[setting.key] === '1'}
+                            onchange={(e) =>
+                              (form[setting.key] = e.currentTarget.checked ? '1' : '0')}
+                          />
+                          {settingLabel(setting, t)}
+                        </label>
+                        {@render settingTip(setting)}
+                      </div>
                     {:else if setting.type === 'set'}
                       <fieldset class="plain">
-                        <legend>{settingLabel(setting, t)}</legend>
+                        <legend>{settingLabel(setting, t)}{@render settingTip(setting)}</legend>
                         {#each setting.values as choice (choice)}
                           <label class="check">
                             <input
@@ -428,18 +445,23 @@
                         {/each}
                       </fieldset>
                     {:else}
-                      <label>
-                        <span>
-                          {settingLabel(setting, t)}{#if setting.unit}&nbsp;({setting.unit}){/if}
+                      {@const inputId = `${fieldId}-${setting.key}`}
+                      <div class="labelled">
+                        <span class="with-help">
+                          <label for={inputId}>
+                            {settingLabel(setting, t)}{#if setting.unit}&nbsp;({setting.unit}){/if}
+                          </label>
+                          {@render settingTip(setting)}
                         </span>
                         {#if setting.type === 'enum'}
-                          <select bind:value={form[setting.key]}>
+                          <select id={inputId} bind:value={form[setting.key]}>
                             {#each setting.values as choice (choice)}
                               <option value={choice}>{choiceLabel(setting, choice, t)}</option>
                             {/each}
                           </select>
                         {:else if setting.type === 'int'}
                           <input
+                            id={inputId}
                             type="number"
                             min={setting.min}
                             max={setting.max}
@@ -451,6 +473,7 @@
                           />
                         {:else if setting.type === 'secret'}
                           <input
+                            id={inputId}
                             type="password"
                             autocomplete="new-password"
                             disabled={cleared.includes(setting.key)}
@@ -462,9 +485,9 @@
                             bind:value={form[setting.key]}
                           />
                         {:else}
-                          <input type="text" bind:value={form[setting.key]} />
+                          <input id={inputId} type="text" bind:value={form[setting.key]} />
                         {/if}
-                      </label>
+                      </div>
                     {/if}
                     {#if locked === null && setting.type === 'secret' && setting.empty === false}
                       <label class="check">
@@ -482,7 +505,6 @@
                     {#if problem}
                       <p class="error" role="alert">{t(`controller_page.problem.${problem}`)}</p>
                     {/if}
-                    {#if settingHelp(setting, t)}<p class="hint">{settingHelp(setting, t)}</p>{/if}
                     {#if setting.restart}<p class="hint">
                         {t('controller_page.needs_restart')}
                       </p>{/if}
@@ -504,6 +526,7 @@
                 >
                   <Check />{t('action.save')}
                 </button>
+                <HelpTip {t} text={t('controller_page.settings_hint')} />
               </div>
             {/if}
           </form>

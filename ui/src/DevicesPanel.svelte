@@ -122,7 +122,6 @@
   }
 </script>
 
-<p class="hint">{t('profiles.devices.hint')}</p>
 <div class="table-frame">
   <table>
     <thead>
@@ -137,8 +136,20 @@
         </th>
         <th scope="col">{t('profiles.devices.kind')}</th>
         <th scope="col">{t('profiles.devices.connection')}</th>
-        <th scope="col">{t('profiles.devices.main')}</th>
-        <th scope="col">{t('profiles.devices.on_failure')}</th>
+        <th scope="col">
+          {t('profiles.devices.main')}<HelpTip
+            {t}
+            topic={t('profiles.devices.main')}
+            text={t('profiles.devices.hint')}
+          />
+        </th>
+        <th scope="col">
+          {t('profiles.devices.on_failure')}<HelpTip
+            {t}
+            topic={t('profiles.devices.on_failure')}
+            text={t('profiles.devices.on_failure_main')}
+          />
+        </th>
         {#if status !== undefined}
           <th scope="col">{t('profiles.devices.status')}</th>
         {/if}
@@ -225,7 +236,6 @@
     </tbody>
   </table>
 </div>
-<p class="hint">{t('profiles.devices.on_failure_main')}</p>
 
 {#if shown}
   <fieldset>
@@ -247,33 +257,48 @@
       {onloginchange}
     />
     {#if shown.kind === 'simulator'}
-      <label class="check">
-        <input type="checkbox" bind:checked={track.devices[shownIndex].simHalts} />
-        <span>{t('profiles.sim_halts')}</span>
-      </label>
-      <p class="hint">{t('profiles.sim_halts_hint')}</p>
-      <label class="check">
-        <input type="checkbox" bind:checked={track.devices[shownIndex].simOwnLights} />
-        <span>{t('profiles.sim_own_lights')}</span>
-      </label>
-      <p class="hint">{t('profiles.sim_own_lights_hint')}</p>
+      <div class="with-help">
+        <label class="check">
+          <input type="checkbox" bind:checked={track.devices[shownIndex].simHalts} />
+          <span>{t('profiles.sim_halts')}</span>
+        </label>
+        <HelpTip {t} topic={t('profiles.sim_halts')} text={t('profiles.sim_halts_hint')} />
+      </div>
+      <div class="with-help">
+        <label class="check">
+          <input type="checkbox" bind:checked={track.devices[shownIndex].simOwnLights} />
+          <span>{t('profiles.sim_own_lights')}</span>
+        </label>
+        <HelpTip
+          {t}
+          topic={t('profiles.sim_own_lights')}
+          text={t('profiles.sim_own_lights_hint')}
+        />
+      </div>
     {/if}
     {#if shown.kind === 'adalight'}
-      <label class="narrow">
-        <span>{t('profiles.leds.baud')}</span>
-        <select bind:value={track.devices[shownIndex].baud}>
+      <div class="labelled narrow">
+        <span class="with-help">
+          <label for="{id}-baud">{t('profiles.leds.baud')}</label>
+          <HelpTip {t} topic={t('profiles.leds.baud')} text={t('profiles.leds.baud_hint')} />
+        </span>
+        <select id="{id}-baud" bind:value={track.devices[shownIndex].baud}>
           {#each LED_BAUDS as baud (baud)}
             <option value={baud} disabled={shown.switchWled && !wledBaud(baud)}>{baud}</option>
           {/each}
         </select>
-      </label>
-      <label class="check">
-        <input type="checkbox" bind:checked={track.devices[shownIndex].switchWled} />
-        <span>{t('profiles.leds.switch_wled')}</span>
-      </label>
-      <p class="hint">
-        {t(shown.switchWled ? 'profiles.leds.switch_wled_hint' : 'profiles.leds.baud_hint')}
-      </p>
+      </div>
+      <div class="with-help">
+        <label class="check">
+          <input type="checkbox" bind:checked={track.devices[shownIndex].switchWled} />
+          <span>{t('profiles.leds.switch_wled')}</span>
+        </label>
+        <HelpTip
+          {t}
+          topic={t('profiles.leds.switch_wled')}
+          text={t('profiles.leds.switch_wled_hint')}
+        />
+      </div>
       {#if picture !== null}
         <p class="hint">{t('profiles.leds.delay', picture)}</p>
       {/if}

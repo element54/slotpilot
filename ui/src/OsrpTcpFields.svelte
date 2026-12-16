@@ -2,6 +2,7 @@
   // Naming an OSRP device on the network: by its uid or at a fixed
   // address, each typed in or picked from the devices found by mDNS
   // (combo boxes, the list fetched again every 2 s and when it opens).
+  import HelpTip from './HelpTip.svelte';
   import ComboBox from './ComboBox.svelte';
   import type { Api, OsrpDevice } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
@@ -63,7 +64,10 @@
 </label>
 {#if tcpBy === 'uid'}
   <div class="combo-labelled">
-    <label for="{id}-uid">{t('profiles.uid')}</label>
+    <span class="with-help">
+      <label for="{id}-uid">{t('profiles.uid')}</label>
+      <HelpTip {t} topic={t('profiles.uid')} text={t('profiles.uid_hint')} />
+    </span>
     <ComboBox
       bind:value={uid}
       id="{id}-uid"
@@ -76,7 +80,6 @@
       onopen={() => void load()}
     />
   </div>
-  <p class="hint">{t('profiles.uid_hint')}</p>
 {:else}
   <div class="combo-labelled">
     <label for="{id}-host">{t('profiles.host')}</label>

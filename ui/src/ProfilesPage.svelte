@@ -668,7 +668,13 @@
           <th scope="col">{t('profiles.min_lap_s')}</th>
           <th scope="col">{t('profiles.length_cm')}</th>
           <th scope="col">{t('profiles.refuel')}</th>
-          <th scope="col">{t('profiles.timing_points_row')}</th>
+          <th scope="col">
+            {t('profiles.timing_points_row')}<HelpTip
+              {t}
+              topic={t('profiles.timing_points_row')}
+              text={t('profiles.timing_hint')}
+            />
+          </th>
           <th scope="col">{t('profiles.speed_trap')}</th>
           {#if rows.trapSensors}<th scope="col">{t('profiles.trap_distance_cm')}</th>{/if}
           {#if rows.trapSector}
@@ -933,9 +939,6 @@
        their wiring and, once a lane has any, its further sensors. -->
   {@const rows = laneRows(track.lanes)}
   {@render laneSettings(rows)}
-  {#if rows.timingPoints > 0 || rows.trapSensors || rows.trapSector}
-    <p class="hint">{t('profiles.timing_hint')}</p>
-  {/if}
   <div>
     <button
       type="button"
@@ -1206,8 +1209,7 @@
             </select>
           </label>
           <fieldset>
-            <legend>{t('profiles.bounce')}</legend>
-            <p class="hint">{t('profiles.bounce_hint')}</p>
+            <legend>{t('profiles.bounce')}<HelpTip {t} text={t('profiles.bounce_hint')} /></legend>
             <div class="pair">
               <label>
                 <span>{t('profiles.bounce_rejections')}</span>
@@ -1234,8 +1236,7 @@
             </div>
           </fieldset>
           <fieldset class="plain">
-            <legend>{t('profiles.logo')}</legend>
-            <p class="hint">{t('profiles.logo_hint')}</p>
+            <legend>{t('profiles.logo')}<HelpTip {t} text={t('profiles.logo_hint')} /></legend>
             <ImageUpload
               {t}
               image={shownImage(savedTrackLogo, trackLogo)}
@@ -1261,13 +1262,14 @@
             {onloginchange}
           />
           <section class="occupancy">
-            <h3 class="subhead">{t('profiles.occupancy.title')}</h3>
+            <h3 class="subhead">
+              {t('profiles.occupancy.title')}<HelpTip {t} text={t('profiles.occupancy.hint')} />
+            </h3>
             <OccupancyPanel {t} {track} {seen} />
           </section>
         {:else if trackTab === 'lanes'}
           {@render laneTable()}
         {:else if trackTab === 'chaos'}
-          <p class="hint">{t('profiles.chaos_buttons_hint')}</p>
           {#if track.chaosButtons.length > 0}
             <div class="table-frame">
               <table class="pin-table">
@@ -1319,10 +1321,15 @@
               </table>
             </div>
           {/if}
-          <div>
+          <div class="with-help">
             <button type="button" onclick={() => (track = addChaosButton(track))}>
               <Plus />{t('profiles.add_chaos_button')}
             </button>
+            <HelpTip
+              {t}
+              topic={t('profiles.add_chaos_button')}
+              text={t('profiles.chaos_buttons_hint')}
+            />
           </div>
         {:else}
           <StartLightsList

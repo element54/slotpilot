@@ -310,6 +310,7 @@ button.danger {
    for states, warnings and values. */
 .help-tip {
   display: inline-flex;
+  align-self: center;
   vertical-align: middle;
 }
 

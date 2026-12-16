@@ -6,6 +6,7 @@
   // look wherever a controller is chosen: the track profile editor, the
   // connector test and the OSRP devices page. What each page adds of its
   // own (the simulator's options) goes after it.
+  import HelpTip from './HelpTip.svelte';
   import type { Api } from './lib/api';
   import { controllerKindKey } from './lib/controller';
   import {
@@ -61,6 +62,8 @@
     onPi = null,
     onloginchange = () => {},
   }: Props = $props();
+
+  const id = $props.id();
 </script>
 
 {#if kinds.length > 1}
@@ -87,9 +90,13 @@
     {disabled}
   />
 {:else if kind === 'legacy_usb_box'}
-  <label class="narrow">
-    <span>{t('profiles.box_number')}</span>
+  <div class="labelled narrow">
+    <span class="with-help">
+      <label for="{id}-box">{t('profiles.box_number')}</label>
+      <HelpTip {t} topic={t('profiles.box_number')} text={t('profiles.box_number_hint')} />
+    </span>
     <input
+      id="{id}-box"
       type="number"
       min="1"
       max={MAX_BOX_NUMBER}
@@ -102,12 +109,17 @@
           ? null
           : e.currentTarget.valueAsNumber)}
     />
-  </label>
-  <p class="hint">{t('profiles.box_number_hint')}</p>
+  </div>
 {:else if kind === 'rpi_gpio'}
   {#if onPi === false}
     <p class="hint">{t('profiles.gpio_elsewhere')}</p>
   {/if}
-  <p class="hint">{t('profiles.gpio_hint')}</p>
+  <p class="hint">
+    {t('profiles.gpio_volts')}<HelpTip
+      {t}
+      topic={kindName('rpi_gpio')}
+      text={t('profiles.gpio_hint')}
+    />
+  </p>
   <p class="hint">{t('profiles.gpio_power_hint')}</p>
 {/if}

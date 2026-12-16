@@ -646,7 +646,8 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.port': 'Port',
   'profiles.port_hint': 'e.g. /dev/ttyACM0 or COM3',
   'profiles.gpio_hint':
-    'The pins of the Raspberry Pi SlotPilot runs on, by their GPIO (BCM) number, not by their place on the header. They take 3.3 V at most. Some may have another job: GPIO 2 and 3 (I2C, with a fixed pull-up), 7 to 11 (SPI), 14 and 15 (serial console).',
+    'The pins of the Raspberry Pi SlotPilot runs on, by their GPIO (BCM) number, not by their place on the header. Some may have another job: GPIO 2 and 3 (I2C, with a fixed pull-up), 7 to 11 (SPI), 14 and 15 (serial console).',
+  'profiles.gpio_volts': 'The pins take 3.3 V at most.',
   'profiles.gpio_power_hint':
     'Nothing watches over SlotPilot here: it switches the outputs off when it stops, but if it is killed or the Pi hangs, the track power may stay on. Keep a way to cut the track power by hand.',
   'profiles.gpio_elsewhere':
@@ -2608,7 +2609,9 @@ const en: Record<keyof typeof de, Message> = {
   'osc_setting.eth_gateway': 'Gateway',
   'osc_setting.eth_gateway.help': 'Only used with a fixed IP address; empty for none.',
   'controller_page.firmware.hint':
-    'Now: firmware {now}. An image (.bin) of up to {max} can be uploaded over USB; the controller checks it, restarts with it, runs it on trial and goes back to the old firmware if it does not keep it.',
+    'Now: firmware {now}. An image (.bin) of up to {max} can be uploaded over USB.',
+  'controller_page.firmware.trial_hint':
+    'The controller checks the image, restarts with it, runs it on trial and goes back to the old firmware if it does not keep it.',
   'controller_page.firmware.file': 'Firmware image',
   'controller_page.firmware.size': 'Size',
   'controller_page.firmware.versions': 'Version',

@@ -10,6 +10,7 @@
   // responses; whether a host holds a device is known only for the track
   // profile's devices and the one managed. A Bluetooth search runs only
   // when asked. Administrators only.
+  import HelpTip from './HelpTip.svelte';
   import {
     type Api,
     type BleDevice,
@@ -171,8 +172,7 @@
 
   {#if manual}
     <form class="panel wide form" onsubmit={openManual}>
-      <h2>{t('osrp_devices.manual_title')}</h2>
-      <p class="hint">{t('osrp_devices.manual_hint')}</p>
+      <h2>{t('osrp_devices.manual_title')}<HelpTip {t} text={t('osrp_devices.manual_hint')} /></h2>
       <ControllerConnectionFields
         {api}
         {t}
@@ -197,8 +197,7 @@
   {/if}
 
   <section class="panel wide">
-    <h2>{t('osrp_devices.title')}</h2>
-    <p class="hint">{t('osrp_devices.intro')}</p>
+    <h2>{t('osrp_devices.title')}<HelpTip {t} text={t('osrp_devices.intro')} /></h2>
     {#if profile && found !== null && !hasProfileDevice && !profile.kind.startsWith('osrp_')}
       <p class="muted">
         {t('osrp_devices.profile_none', { kind: t(`profiles.controller.${profile.kind}`) })}

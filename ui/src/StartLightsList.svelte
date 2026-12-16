@@ -5,6 +5,7 @@
   // its LEDs (LedLightFields.svelte), whether yellow
   // flashes and a button to remove it; below them adding one to a device
   // chosen. An LED light is a device of its own with this one light.
+  import HelpTip from './HelpTip.svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import Trash from '@lucide/svelte/icons/trash';
   import LedLightFields from './LedLightFields.svelte';
@@ -136,7 +137,6 @@
 {/snippet}
 
 <div class="start-lights">
-  <p class="hint">{t('profiles.lights.hint')}</p>
   {@render problemList(overall)}
   {#if lights.length === 0}
     <p class="muted">{t('profiles.lights.none')}</p>
@@ -215,6 +215,7 @@
       <button type="button" onclick={add} disabled={!canAdd}>
         <Plus />{t('profiles.lights.add')}
       </button>
+      <HelpTip {t} topic={t('profiles.lights.add')} text={t('profiles.lights.hint')} />
     </div>
     {#if !canAdd}
       <p class="hint">{t('profiles.lights.full', { max: MAX_START_LIGHTS })}</p>
