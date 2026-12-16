@@ -2,7 +2,7 @@
 // their sign-ups, checks before sending and sends; and the address the QR
 // code of the sign-up carries.
 
-import type { GuestSignup, SignupCar, SignupInput } from './api';
+import { ApiError, type GuestSignup, type SignupCar, type SignupInput } from './api';
 
 /** The longest names, maker and model the service takes. */
 export const MAX_NAME_CHARS = 40;
@@ -112,8 +112,20 @@ export function keep(kept: KeptSignup[], added: KeptSignup): KeptSignup[] {
   return [...kept.filter((item) => item.token !== added.token), added];
 }
 
+/** The sign-ups kept once asking after `token` failed with `failure`. The
+ * service forgets decided sign-ups after a while; one it no longer knows is
+ * dropped without a word. Any other failure (the network) keeps it. */
+export function afterStatusFailure(
+  kept: KeptSignup[],
+  token: string,
+  failure: unknown,
+): KeptSignup[] {
+  if (!(failure instanceof ApiError && failure.code === 'unknown_signup')) return kept;
+  return kept.filter((item) => item.token !== token);
+}
+
 /** What the page shows of a kept sign-up. */
-export type KeptState = GuestSignup['state'] | 'unknown';
+export type KeptState = GuestSignup['state'];
 
 /** Whether to ask the service again: something still waits. */
 export function stillWaiting(states: KeptState[]): boolean {

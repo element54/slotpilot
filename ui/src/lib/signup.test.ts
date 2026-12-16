@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { ApiError } from './api';
 import {
+  afterStatusFailure,
   draftProblems,
   emptyDraft,
   keep,
@@ -71,9 +73,21 @@ describe('the sign-ups a phone keeps', () => {
     expect(keep(keep([anna], bo), anna)).toEqual([bo, anna]);
   });
 
+  it('drops a sign-up the service forgot, and only that one', () => {
+    const anna = { token: 'a', name: 'Anna' };
+    const bo = { token: 'b', name: 'Bo' };
+    expect(afterStatusFailure([anna, bo], 'a', new ApiError('unknown_signup'))).toEqual([bo]);
+  });
+
+  it('keeps a sign-up when asking after it failed otherwise', () => {
+    const anna = { token: 'a', name: 'Anna' };
+    expect(afterStatusFailure([anna], 'a', new ApiError('network'))).toEqual([anna]);
+    expect(afterStatusFailure([anna], 'a', new TypeError('Failed to fetch'))).toEqual([anna]);
+  });
+
   it('asks again while one waits', () => {
     expect(stillWaiting(['accepted', 'pending'])).toBe(true);
-    expect(stillWaiting(['accepted', 'rejected', 'unknown'])).toBe(false);
+    expect(stillWaiting(['accepted', 'rejected'])).toBe(false);
   });
 });
 

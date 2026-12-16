@@ -2925,7 +2925,6 @@ const en: Record<keyof typeof de, Message> = {
   'signup.guest.pending': 'Signed up, waiting for confirmation',
   'signup.guest.accepted': 'Confirmed',
   'signup.guest.rejected': 'Not accepted – please ask race control',
-  'signup.guest.unknown': 'This sign-up is no longer known',
   'signup.guest.phone_view': 'Open the race view',
   'signup.guest.another': 'Sign up another person',
   'signup.guest.closed':

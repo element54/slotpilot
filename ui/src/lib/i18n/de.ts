@@ -2966,7 +2966,6 @@ const de = {
   'signup.guest.pending': 'Angemeldet, wartet auf Bestätigung',
   'signup.guest.accepted': 'Bestätigt',
   'signup.guest.rejected': 'Nicht angenommen – bitte bei der Rennleitung melden',
-  'signup.guest.unknown': 'Diese Anmeldung ist nicht mehr bekannt',
   'signup.guest.phone_view': 'Zur Rennansicht',
   'signup.guest.another': 'Weitere Person anmelden',
   'signup.guest.closed':

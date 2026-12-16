@@ -4,7 +4,8 @@
   // camera and the car (one of the list, or a new one with a photo). The
   // phone keeps every sign-up it made (`localStorage`) and shows what
   // became of each: waiting, confirmed (with a button to the phone view)
-  // or not taken.
+  // or not taken. One the service forgot (decided ones go after a while)
+  // is dropped without a word.
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import Hourglass from '@lucide/svelte/icons/hourglass';
   import Send from '@lucide/svelte/icons/send';
@@ -19,6 +20,7 @@
   import { CAMERA_ACCEPT } from './lib/photo';
   import { poll } from './lib/poll';
   import {
+    afterStatusFailure,
     draftProblems,
     emptyDraft,
     keep,
@@ -79,12 +81,15 @@
   }
 
   async function loadStates() {
-    for (const item of kept) {
+    for (const item of [...kept]) {
       try {
         states[item.token] = (await api.signupStatus(item.token)).state;
       } catch (failure) {
-        if (failure instanceof ApiError && failure.code === 'unknown_signup') {
-          states[item.token] = 'unknown';
+        const left = afterStatusFailure(kept, item.token, failure);
+        if (left !== kept) {
+          kept = left;
+          localStorage.setItem(KEPT_KEY, JSON.stringify(kept));
+          delete states[item.token];
         }
       }
     }
@@ -150,8 +155,6 @@
         return t('signup.guest.accepted');
       case 'rejected':
         return t('signup.guest.rejected');
-      case 'unknown':
-        return t('signup.guest.unknown');
       default:
         return t('signup.guest.pending');
     }
@@ -166,9 +169,8 @@
     {@const state = states[item.token]}
     <section class="panel kept" data-state={state ?? 'pending'}>
       <div class="kept-head">
-        {#if state === 'accepted'}<CircleCheck
-          />{:else if state === 'rejected' || state === 'unknown'}<CircleX />{:else}<Hourglass
-          />{/if}
+        {#if state === 'accepted'}<CircleCheck />{:else if state === 'rejected'}<CircleX
+          />{:else}<Hourglass />{/if}
         <div>
           <strong>{item.name}</strong>
           <p role="status">{stateText(state)}</p>
