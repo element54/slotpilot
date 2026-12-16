@@ -69,7 +69,8 @@ export function canRemoveDevice(form: Pick<TrackForm, 'devices'>): boolean {
 }
 
 /** Adds a device of `kind` named `name` (`addDevice`) with what it should
- * do when it fails proposed by what is wired to it; the id it got, `null`
+ * do when it fails as `proposedOnFailure` proposes it (nothing is wired to
+ * it yet, so pause, or only warn for an LED light); the id it got, `null`
  * if none was added (a blank name or `MAX_DEVICES` reached). */
 export function addProposedDevice(
   form: TrackForm,

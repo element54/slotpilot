@@ -89,6 +89,9 @@ describe('addProposedDevice', () => {
     // A device with nothing wired pauses the race, as proposedOnFailure says.
     const { form, id } = addProposedDevice(newTrackForm(), 'osrp_ble', 'Lights');
     expect(form.devices.find((d) => d.id === id)?.onFailure).toBe('pause');
+    // An LED start light only warns: the software start lights go on.
+    const led = addProposedDevice(newTrackForm(), 'adalight', 'LED light');
+    expect(led.form.devices.find((d) => d.id === led.id)?.onFailure).toBe('warn');
   });
 
   it('adds nothing for a blank name or past MAX_DEVICES', () => {

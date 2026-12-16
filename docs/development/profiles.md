@@ -141,7 +141,7 @@ The devices tab (`DevicesPanel.svelte`, `ui/src/lib/devicesPanel.ts`):
 
 - A table of the devices with kind, connection, main, on failure and, for the chosen track, the status dot. Each row has its settings, Test and remove (not the last).
 - The chosen device's settings below the table.
-- Adding a device below (`canAddDevice`). A new one is proposed to pause or warn by what is wired to it (`proposedOnFailure`).
+- Adding a device below (`canAddDevice`). A new one is proposed to pause the run on failure, an LED start light only to warn (`addProposedDevice`, `proposedOnFailure`; the latter also weighs what is wired to the device, but nothing is wired to one just added).
 - Problems: devices on the same connection, lane power on a device that only warns, a speed trap's or refuel zone's sensors on two devices.
 - Warnings:
   - timing inputs on a Legacy USB-Box other than the main device (matched only to about ±30 ms);

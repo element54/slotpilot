@@ -206,7 +206,8 @@ Two pages for administrators test the hardware: the track test shows the chosen 
 The connector test (`connector_test.rs`, also under `/api/diagnostics`, in setup only) connects:
 
 - a legacy controller, the Arduino Due on a port or the USB box (the only one, or by its number; settings typed in freely; `hardware_test_opener`);
-- an OSRP device on a port or on the network;
+- an OSRP device on a port, on the network or over Bluetooth LE;
+- the Raspberry Pi's own GPIO pins;
 - or a simulator of its own.
 
 `POST` takes `connection` as a track profile's device names it, with an optional `device` (the profile's device id, only echoed in the test's status). It is read as the store's `ControllerChoice` and so checked the same way, the simulator's options played; `lanes` with the simulator only.
