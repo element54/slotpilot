@@ -41,6 +41,20 @@ The handbook in `docs/user/` is built with mdBook 0.5.4 exactly, not just any 0.
 
 To raise mdBook, renew those licences together with the version in the workflows; the [README there](../../crates/slotpilot-server/third-party/mdbook/README.md) says how, and [Raising the pinned tools](releasing.md#raising-the-pinned-tools) lists every place that names the version. The about page's side of it is in [ui.md](ui.md#about-page).
 
+### Screenshots
+
+The pages mark the screenshots they want with an HTML comment, `<!-- screenshot: what it shows -->`. `ui/scripts/screenshots.ts` takes those it knows how to and writes them as PNG files to `docs/user/src/images/`, one per marker under a fixed name (such as `race-control/race-views-tv.png`), in a 1280×800 window (taller for a few long pages) with the English UI. It is run by hand, never in CI:
+
+```sh
+cd ui
+pnpm screenshots            # every shot
+pnpm screenshots results    # only shots whose file name contains "results"
+```
+
+It builds the UI and the service's debug binary (`cargo build -p slotpilot-server`), starts the service on a free port of `127.0.0.1` with a new data folder in the system's temporary folder, and fills it over the HTTP API: the first administrator, a race control user, invented drivers, cars and a team, a four-lane track profile, and a practice and a race driven on the simulator in real time (about two minutes). It then opens the pages and takes the pictures, stops the service and deletes the folder, so a real installation is never touched. At the end it lists the markers it covered and those still without a shot; the comment at the top of the script says why the rest are missing. A marker whose text changes no longer matches its shot, which the script warns about; keep the shot's text in the script in step with the page.
+
+It needs a Chromium or Chrome and downloads none: it takes the program `SLOTPILOT_SCREENSHOT_BROWSER` names, else Playwright's own Chromium if it is installed, else `chromium`, `chromium-browser`, `google-chrome` or `chrome` on the `PATH` (and Chrome's usual place on macOS and Windows). Without any, it stops and says so; `pnpm exec playwright install chromium` installs Playwright's own.
+
 ## Third-party licences
 
 The build script also lists every crate the service and the tray are linked with, together with its licence texts, for the about page. It reads them with `cargo metadata --offline`, which needs every crate of the workspace downloaded, not only those just built. Run `cargo fetch --locked` first.
