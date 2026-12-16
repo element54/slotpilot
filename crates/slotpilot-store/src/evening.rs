@@ -15,6 +15,7 @@
 use std::fmt;
 
 use rusqlite::{OptionalExtension, params};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, DbError};
@@ -492,21 +493,54 @@ impl Evening {
     }
 }
 
+/// The JSON of column `index` of `row`, whose id is in column 0, read.
+/// One that cannot be read is an error, never a default: what a default
+/// hid, the next save would write over.
+fn json_column<T: DeserializeOwned>(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<T> {
+    let text: String = row.get(index)?;
+    serde_json::from_str(&text).map_err(|error| {
+        let id: i64 = row.get(0).unwrap_or_default();
+        let name = row.as_ref().column_name(index).unwrap_or("?").to_owned();
+        rusqlite::Error::FromSqlConversionFailure(
+            index,
+            rusqlite::types::Type::Text,
+            format!("row {id}, {name}: {error}").into(),
+        )
+    })
+}
+
+/// The rows of `rows` that can be read; one whose JSON cannot be read is
+/// left out of the list and said in the log, at error level.
+fn readable<T>(
+    what: &str,
+    rows: impl Iterator<Item = rusqlite::Result<T>>,
+) -> Result<Vec<T>, DbError> {
+    let mut read = Vec::new();
+    for row in rows {
+        match row {
+            Ok(row) => read.push(row),
+            Err(error @ rusqlite::Error::FromSqlConversionFailure(..)) => {
+                tracing::error!("cannot read {what}, left out: {error}");
+            }
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(read)
+}
+
 /// A template row: id, name, sections as JSON.
 fn template_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<EveningTemplate> {
-    let sections: String = row.get(2)?;
     Ok(EveningTemplate {
         id: row.get(0)?,
         name: row.get(1)?,
-        sections: serde_json::from_str(&sections).unwrap_or_default(),
+        sections: json_column(row, 2)?,
     })
 }
 
 const EVENING_COLUMNS: &str = "id, name, started_at, finished_at, state";
 
 fn evening_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Evening> {
-    let state: String = row.get(4)?;
-    let state: State = serde_json::from_str(&state).unwrap_or_default();
+    let state: State = json_column(row, 4)?;
     Ok(Evening {
         id: row.get(0)?,
         name: row.get(1)?,
@@ -525,10 +559,10 @@ impl Database {
         let mut statement = self.conn().prepare(
             "SELECT id, name, sections FROM evening_templates ORDER BY name COLLATE NOCASE, id",
         )?;
-        let rows = statement
-            .query_map([], template_from_row)?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(rows)
+        readable(
+            "an evening template",
+            statement.query_map([], template_from_row)?,
+        )
     }
 
     pub fn evening_template(
@@ -600,10 +634,7 @@ impl Database {
             "SELECT {EVENING_COLUMNS} FROM evenings
              ORDER BY finished_at IS NOT NULL, started_at DESC, id DESC"
         ))?;
-        let rows = statement
-            .query_map([], evening_from_row)?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(rows)
+        readable("an evening", statement.query_map([], evening_from_row)?)
     }
 
     pub fn evening(&self, id: EveningId) -> Result<Option<Evening>, DbError> {
@@ -1068,6 +1099,57 @@ mod tests {
         );
         db.delete_evening(EveningId(first.id)).unwrap();
         assert_eq!(db.evening(EveningId(first.id)).unwrap(), None);
+    }
+
+    #[test]
+    fn an_evening_that_cannot_be_read_is_reported_not_emptied() {
+        let db = Database::open_in_memory().unwrap();
+        let mut finished = evening();
+        db.create_evening(&mut finished).unwrap();
+        finished.finish("2026-12-17T01:00:00Z".to_owned()).unwrap();
+        db.save_evening(&finished).unwrap();
+        let mut open = evening();
+        db.create_evening(&mut open).unwrap();
+        let broken = r#"{"sections": [{"kind": "rac"#;
+        db.conn()
+            .execute(
+                "UPDATE evenings SET state = ?2 WHERE id = ?1",
+                params![open.id, broken],
+            )
+            .unwrap();
+        assert!(db.open_evening().is_err());
+        assert!(db.evening(EveningId(open.id)).is_err());
+        // Still open: no second one, and nothing written over it.
+        assert!(db.create_evening(&mut evening()).is_err());
+        let list = db.evenings().unwrap();
+        assert_eq!(list.iter().map(|e| e.id).collect::<Vec<_>>(), [finished.id]);
+        let kept: String = db
+            .conn()
+            .query_row(
+                "SELECT state FROM evenings WHERE id = ?1",
+                [open.id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(kept, broken);
+
+        let template = db
+            .create_evening_template(&EveningTemplateInput {
+                name: "Club night".to_owned(),
+                sections: vec![TemplateSection {
+                    kind: SectionKind::Race,
+                    race_profile: "laps".to_owned(),
+                }],
+            })
+            .unwrap();
+        db.conn()
+            .execute(
+                "UPDATE evening_templates SET sections = 'x' WHERE id = ?1",
+                [template.id],
+            )
+            .unwrap();
+        assert!(db.evening_template(EveningTemplateId(template.id)).is_err());
+        assert!(db.evening_templates().unwrap().is_empty());
     }
 
     #[test]
