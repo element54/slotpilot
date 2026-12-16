@@ -61,7 +61,8 @@
   import TokensPage from './TokensPage.svelte';
   import SpeechSettingsPage from './SpeechSettingsPage.svelte';
   import ViewChooser from './views/ViewChooser.svelte';
-  import { Api, type Car, type Driver, type Me, type Team } from './lib/api';
+  import { Api, failureText, type Car, type Driver, type Me, type Team } from './lib/api';
+  import { Latest } from './lib/latest';
   import { changeBadge, type Assignment } from './lib/teams';
   import { announcementText } from './lib/announcements';
   import { chaosSwitchNotice, stateBadge } from './lib/commands';
@@ -397,17 +398,34 @@
   /** Drivers and cars to choose from for the lanes, loaded for race control
    * when the setup shows. */
   let roster = $state<{ drivers: Driver[]; teams: Team[]; cars: Car[] } | null>(null);
+  /** Why the drivers, teams and cars could not be loaded. */
+  let rosterError = $state<string | null>(null);
+  /** An answer to an earlier request, e.g. from before the setup last
+   * closed, may be out of date. */
+  const rosterRequests = new Latest();
   const assigning = $derived(
     page === 'race' && snapshot?.state === 'setup' && !countingDown && can(role, 'manage_roster'),
   );
   $effect(() => {
     if (!assigning) {
+      rosterRequests.drop();
       roster = null;
+      rosterError = null;
       return;
     }
-    void Promise.all([api.drivers(), api.teams(), api.cars()])
-      .then(([drivers, teams, cars]) => (roster = { drivers, teams, cars }))
-      .catch(() => (roster = { drivers: [], teams: [], cars: [] }));
+    const current = rosterRequests.begin();
+    Promise.all([api.drivers(), api.teams(), api.cars()]).then(
+      ([drivers, teams, cars]) => {
+        if (!current()) return;
+        roster = { drivers, teams, cars };
+        rosterError = null;
+      },
+      (problem: unknown) => {
+        if (!current()) return;
+        roster = { drivers: [], teams: [], cars: [] };
+        rosterError = failureText(problem, t, recheckLogin);
+      },
+    );
   });
 
   function assign(index: number, assignment: Assignment) {
@@ -956,6 +974,10 @@
         </section>
       {/if}
 
+      {#if assigning && rosterError}
+        <!-- The drivers, teams and cars to choose from could not be loaded. -->
+        <p class="error" role="alert">{rosterError}</p>
+      {/if}
       {#if snapshot?.meeting && heats && assigning && roster}
         <MeetingSetup
           meeting={snapshot.meeting}
@@ -979,7 +1001,7 @@
               {t}
             />
           {/each}
-          {#if roster.drivers.length === 0}
+          {#if roster.drivers.length === 0 && !rosterError}
             <p class="muted">{t('setup.no_drivers_yet')}</p>
           {/if}
         </section>
