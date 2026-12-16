@@ -9,8 +9,9 @@
 //! - API tokens for programs, stored by the hash of their secret
 //!   ([`ApiToken`]);
 //! - presets of race views in the database ([`Preset`]);
-//! - driver and car photos as files in `photos/` ([`Photos`]), and the
-//!   logos of track profiles beside them in `tracks/` ([`TrackLogos`]);
+//! - driver and car photos as files in `photos/` ([`Photos`]), the slide
+//!   show's own images there too ([`SlideImages`]), and the logos of track
+//!   profiles beside them in `tracks/` ([`TrackLogos`]);
 //! - winner melodies of drivers and teams as files in `melodies/`
 //!   ([`Melodies`]);
 //! - drivers and cars exported to and imported from a file each
@@ -23,6 +24,8 @@
 //! - race evenings: templates of their sections and the evenings with
 //!   where each stands ([`evening`]), their overview worked out from the
 //!   results of their runs ([`evening_overview`]);
+//! - the slide show of idle race views: its settings, the latest races and
+//!   highlights of the statistics it shows ([`slideshow`]);
 //! - the log of race control's commands, apart from the results
 //!   ([`LoggedCommand`]);
 //! - the journal of the run under way, to rebuild it after a crash
@@ -64,6 +67,7 @@ pub mod series;
 pub mod series_file;
 pub mod series_table;
 pub mod settings;
+pub mod slideshow;
 pub mod statistics;
 pub mod svg;
 pub mod teams;
@@ -108,7 +112,7 @@ pub use melodies::{
 pub use photo_image::MAX_PHOTO_EDGE;
 pub use photos::{
     CarPhotos, ImageType, MAX_PHOTO_BYTES, Photo, PhotoError, PhotoFile, PhotoOwner, Photos,
-    TrackLogo, TrackLogos,
+    SLIDE_IMAGES_FOLDER, SlideImageId, SlideImages, TrackLogo, TrackLogos,
 };
 pub use presets::{MAX_PRESET_NAME_CHARS, MAX_PRESET_SETTINGS_BYTES, Preset, PresetInput};
 pub use profile::{
@@ -155,6 +159,11 @@ pub use series_table::{
     series_table,
 };
 pub use settings::{BrowserStart, OUTLIER_PERCENTS, SpeechOutput, SpeechSettings};
+pub use slideshow::{
+    Highlight, HighlightKind, MAX_SLIDE_IMAGES, PodiumPlace, RECENT_RESULTS, RecentResult,
+    SLIDE_SECONDS, SlideChoice, SlideKind, SlideshowProblem, SlideshowSettings, WAIT_SECONDS,
+    highlights, period_starts, recent_results,
+};
 pub use statistics::{
     BestLap, CarRow, CarStatistics, CarUse, DriverRow, DriverStatistics, DriverUse, Duel, Figures,
     LapPoint, RunFacts, SpreadPoint, StatTeam, StatisticsFilter, StatisticsOverview, TeamRow,

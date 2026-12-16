@@ -2,7 +2,9 @@
 //! `<data dir>/photos/cars/` (cars), one per driver or car, named after
 //! its id with the extension of the image type, e.g. `7.jpg`. Track
 //! profile logos are the same kind of file beside the profile, in
-//! `<data dir>/tracks/`, named `<profile id>.logo.<extension>`.
+//! `<data dir>/tracks/`, named `<profile id>.logo.<extension>`. The own
+//! images of the slide show of idle race views are numbered files in
+//! `<data dir>/photos/slides/`, so a backup of the photos holds them too.
 
 use std::fmt;
 use std::fs;
@@ -27,6 +29,9 @@ pub const PHOTOS_FOLDER: &str = "photos";
 
 /// The folder of the car photos in the photo folder.
 pub const CAR_PHOTOS_FOLDER: &str = "cars";
+
+/// The folder of the slide show's images in the photo folder.
+pub const SLIDE_IMAGES_FOLDER: &str = "slides";
 
 /// What a photo belongs to: a driver, a car or a track profile, by id.
 pub trait PhotoOwner {
@@ -66,6 +71,17 @@ impl PhotoOwner for TrackLogo {
     }
 }
 
+/// One of the slide show's own images (a club logo, a sponsor, dates), by
+/// its number: 1 for the first ever added, each new one after the last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SlideImageId(pub u32);
+
+impl PhotoOwner for SlideImageId {
+    fn photo_key(&self) -> String {
+        self.0.to_string()
+    }
+}
+
 /// The photos of drivers (or, as [`CarPhotos`], of cars) in a data folder.
 #[derive(Debug, Clone)]
 pub struct Photos<Id = DriverId> {
@@ -78,6 +94,9 @@ pub type CarPhotos = Photos<CarId>;
 
 /// The logos of the track profiles in a data folder.
 pub type TrackLogos = Photos<TrackLogo>;
+
+/// The slide show's own images in a data folder.
+pub type SlideImages = Photos<SlideImageId>;
 
 /// The image types accepted for photos, told apart by their first bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -189,6 +208,62 @@ impl Photos<DriverId> {
             folder: self.folder.join(CAR_PHOTOS_FOLDER),
             owner: PhantomData,
         }
+    }
+
+    /// The slide show's own images, in the folder `slides/` of this one
+    /// (so a backup of the photo folder holds them too).
+    pub fn slides(&self) -> SlideImages {
+        Photos {
+            folder: self.folder.join(SLIDE_IMAGES_FOLDER),
+            owner: PhantomData,
+        }
+    }
+}
+
+impl Photos<SlideImageId> {
+    /// The images there are, in the order they were added. Files of other
+    /// names are left alone.
+    pub fn list(&self) -> io::Result<Vec<SlideImageId>> {
+        let entries = match fs::read_dir(&self.folder) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error),
+        };
+        let mut ids = Vec::new();
+        for entry in entries {
+            let entry = entry?;
+            if !entry.file_type()?.is_file() {
+                continue;
+            }
+            let name = entry.file_name();
+            let Some((stem, extension)) = name.to_str().and_then(|name| name.split_once('.'))
+            else {
+                continue;
+            };
+            let known = ImageType::ALL
+                .iter()
+                .any(|image_type| image_type.extension() == extension);
+            let number = stem
+                .bytes()
+                .all(|b| b.is_ascii_digit())
+                .then(|| stem.parse::<u32>().ok())
+                .flatten();
+            if let (true, Some(number)) = (known, number) {
+                ids.push(SlideImageId(number));
+            }
+        }
+        ids.sort();
+        ids.dedup();
+        Ok(ids)
+    }
+
+    /// Saves `bytes` as a new image, after the last one, as [`Photos::save`]
+    /// saves a photo.
+    pub fn add(&self, bytes: &[u8]) -> Result<SlideImageId, PhotoError> {
+        let last = self.list()?.last().map_or(0, |id| id.0);
+        let id = SlideImageId(last.checked_add(1).ok_or(PhotoError::TooLarge)?);
+        self.save(id, bytes)?;
+        Ok(id)
     }
 }
 
@@ -580,6 +655,54 @@ pub(crate) mod tests {
         logos.copy(c, b.clone()).unwrap();
         assert_eq!(logos.find(b).unwrap(), None);
         assert!(logos.find(a).unwrap().is_some());
+    }
+
+    #[test]
+    fn slide_images_are_numbered_in_their_own_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let drivers = Photos::new(dir.path());
+        let slides = drivers.slides();
+        assert_eq!(slides.list().unwrap(), []);
+        drivers.save(DriverId(1), &png()).unwrap();
+        assert_eq!(slides.add(&png()).unwrap(), SlideImageId(1));
+        assert_eq!(slides.add(SVG).unwrap(), SlideImageId(2));
+        assert_eq!(slides.add(&jpeg()).unwrap(), SlideImageId(3));
+        assert_eq!(
+            slides.find(SlideImageId(2)).unwrap().unwrap().path,
+            dir.path().join("photos").join("slides").join("2.svg")
+        );
+        slides.remove(SlideImageId(2)).unwrap();
+        assert_eq!(slides.list().unwrap(), [SlideImageId(1), SlideImageId(3)]);
+        // A new one comes after the last, never in a gap.
+        assert_eq!(slides.add(&png()).unwrap(), SlideImageId(4));
+        assert!(drivers.find(DriverId(1)).unwrap().is_some());
+    }
+
+    #[test]
+    fn slide_images_list_only_their_own_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let slides = Photos::new(dir.path()).slides();
+        slides.add(&png()).unwrap();
+        let folder = slides.folder().to_path_buf();
+        fs::write(folder.join("notes.txt"), b"x").unwrap();
+        fs::write(folder.join("x.png"), b"x").unwrap();
+        fs::write(folder.join("7.gif"), b"x").unwrap();
+        fs::create_dir(folder.join("9.png.d")).unwrap();
+        assert_eq!(slides.list().unwrap(), [SlideImageId(1)]);
+    }
+
+    #[test]
+    fn slide_images_are_checked_as_photos() {
+        let dir = tempfile::tempdir().unwrap();
+        let slides = Photos::new(dir.path()).slides();
+        assert!(matches!(
+            slides.add(b"GIF89a"),
+            Err(PhotoError::UnsupportedType)
+        ));
+        assert_eq!(slides.list().unwrap(), []);
+        slides.add(SVG).unwrap();
+        let svg = slides.read(SlideImageId(1)).unwrap().unwrap();
+        assert!(!String::from_utf8(svg.bytes).unwrap().contains("script"));
     }
 
     #[test]
