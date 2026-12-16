@@ -1650,15 +1650,16 @@ impl Race {
     }
 
     /// Lane indices, leader first: most laps (without those taken off),
-    /// then who completed their laps first (penalties added), then lane
-    /// order; the disqualified last.
+    /// then who completed their laps first (penalties added; laps set by
+    /// hand alone after laps driven), then lane order; the disqualified
+    /// last.
     fn distance_ranking(&self) -> Vec<usize> {
         let mut order: Vec<usize> = (0..self.lanes.len()).collect();
-        order.sort_by_key(|&lane| {
+        order.sort_by_cached_key(|&lane| {
             (
                 self.penalties.disqualified(lane),
                 Reverse(self.net_laps(lane)),
-                self.crossed(lane),
+                self.crossed_key(lane),
                 lane,
             )
         });
@@ -1677,11 +1678,19 @@ impl Race {
                 score.is_none(),
                 score,
                 Reverse(self.net_laps(lane)),
-                self.crossed(lane),
+                self.crossed_key(lane),
                 lane,
             )
         });
         order
+    }
+
+    /// [`Self::crossed`] as it orders lanes on the same laps: earlier
+    /// first, a lane that completed no lap (whose laps were all set by
+    /// hand) last.
+    fn crossed_key(&self, lane: usize) -> (bool, Option<Timestamp>) {
+        let crossed = self.crossed(lane);
+        (crossed.is_none(), crossed)
     }
 
     /// The spread of `lane`'s laps as a consistency race counts them.
@@ -2584,6 +2593,20 @@ mod tests {
         race.record(1, t(8_000));
         let order: Vec<_> = race.standings().iter().map(|s| s.lane).collect();
         assert_eq!(order, [1, 2, 0]);
+    }
+
+    #[test]
+    fn laps_set_by_hand_alone_come_after_as_many_laps_driven() {
+        let mut race = race(3, RaceMode::Laps(10), FinishRule::EachDriver);
+        race.record(1, t(4_000));
+        race.correct(0, Correction::AdjustLaps(1), t(5_000))
+            .unwrap();
+        assert_eq!(order(&race), [1, 0, 2]);
+        let mut race = consistency_race(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        race.record(1, t(4_000));
+        race.correct(0, Correction::AdjustLaps(1), t(5_000))
+            .unwrap();
+        assert_eq!(order(&race), [1, 0]);
     }
 
     #[test]
