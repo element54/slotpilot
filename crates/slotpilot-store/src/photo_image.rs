@@ -5,13 +5,20 @@
 //! decoded, turned upright, scaled down and written again without the
 //! EXIF data; any other photo is kept byte for byte. An SVG image is
 //! kept as a drawing, written again with only its harmless parts.
+//!
+//! Guests send photos without a login, so a small file that claims a huge
+//! picture must not take the memory of a Raspberry Pi: pictures beyond
+//! [`MAX_DECODED_EDGE`] or [`MAX_DECODED_BYTES`] are refused before their
+//! pixels are decoded, and photos are decoded one at a time.
 
 use std::borrow::Cow;
 use std::io::Cursor;
+use std::sync::Mutex;
 
 use image::codecs::jpeg::JpegEncoder;
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
+use image::{ColorType, DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
+use slotpilot_core::LockExt;
 
 use crate::photos::{ImageType, PhotoError};
 
@@ -21,6 +28,37 @@ pub const MAX_PHOTO_EDGE: u32 = 1024;
 
 /// The JPEG quality of a photo written again.
 const JPEG_QUALITY: u8 = 85;
+
+/// The longest edge of a picture that is decoded at all, in pixels: more
+/// than any phone or camera takes (50 megapixels are some 8000 × 6000).
+pub const MAX_DECODED_EDGE: u32 = 12_000;
+
+/// The most memory a decoded picture may take, in bytes: enough for 50
+/// megapixels with transparency (8160 × 6120 × 4 bytes, some 191 MiB),
+/// a third of what a picture of the longest edges in colour would take.
+pub const MAX_DECODED_BYTES: u64 = 192 * 1024 * 1024;
+
+/// Held while a photo is decoded and written again, so that requests at
+/// the same time (guests signing up, say) never hold several pictures in
+/// memory at once.
+static DECODING: Mutex<()> = Mutex::new(());
+
+/// Whether a picture of `width` × `height` in `color` may be decoded.
+fn fits(width: u32, height: u32, color: ColorType) -> bool {
+    width <= MAX_DECODED_EDGE
+        && height <= MAX_DECODED_EDGE
+        && u64::from(width) * u64::from(height) * u64::from(color.bytes_per_pixel())
+            <= MAX_DECODED_BYTES
+}
+
+/// The limits the decoders themselves keep to.
+fn limits() -> Limits {
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_DECODED_EDGE);
+    limits.max_image_height = Some(MAX_DECODED_EDGE);
+    limits.max_alloc = Some(MAX_DECODED_BYTES);
+    limits
+}
 
 /// The photo as it is stored: `bytes` unchanged, or written again as a
 /// JPEG (or a PNG if it has transparency), or an SVG image made safe.
@@ -36,8 +74,10 @@ pub fn prepare(bytes: &[u8]) -> Result<(ImageType, Cow<'_, [u8]>), PhotoError> {
             return Ok((ImageType::Svg, Cow::Owned(cleaned)));
         }
     };
+    let _one_at_a_time = DECODING.lock_or_recover();
     let mut reader = ImageReader::new(Cursor::new(bytes));
     reader.set_format(format);
+    reader.limits(limits());
     let mut decoder = reader.into_decoder().map_err(|_| PhotoError::Unreadable)?;
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let has_exif = decoder
@@ -46,18 +86,24 @@ pub fn prepare(bytes: &[u8]) -> Result<(ImageType, Cow<'_, [u8]>), PhotoError> {
         .flatten()
         .is_some_and(|exif| !exif.is_empty());
     let (width, height) = decoder.dimensions();
+    // Checked here too, since not every decoder keeps to its limits.
+    if !fits(width, height, decoder.color_type()) {
+        return Err(PhotoError::Unreadable);
+    }
     let too_large = width.max(height) > MAX_PHOTO_EDGE;
     // Decoded in full even if kept, so a damaged file is never stored.
     let mut image = DynamicImage::from_decoder(decoder).map_err(|_| PhotoError::Unreadable)?;
     if !too_large && !has_exif && orientation == Orientation::NoTransforms {
         return Ok((image_type, Cow::Borrowed(bytes)));
     }
-    image.apply_orientation(orientation);
     if too_large {
         // Averages the pixels each new one covers: as good as finer
         // filters for shrinking, and fast enough for a Raspberry Pi.
+        // Before turning, which then copies only the small picture; the
+        // bounds are square, so the order changes nothing else.
         image = image.thumbnail(MAX_PHOTO_EDGE, MAX_PHOTO_EDGE);
     }
+    image.apply_orientation(orientation);
     let mut out = Vec::new();
     if image.color().has_alpha() {
         image
@@ -187,6 +233,35 @@ pub(crate) mod tests {
         assert!(matches!(stored, Cow::Owned(_)));
         assert!(!stored.windows(6).any(|window| window == b"Exif\0\0"));
         assert_eq!(decode(&stored).dimensions(), (40, 20));
+    }
+
+    #[test]
+    fn photos_beyond_the_decoding_limits_are_refused() {
+        // Thin, so cheap to make, but wider or higher than any photo.
+        for format in [ImageFormat::Jpeg, ImageFormat::Png, ImageFormat::WebP] {
+            for (width, height) in [(MAX_DECODED_EDGE + 1, 8), (8, MAX_DECODED_EDGE + 1)] {
+                let bytes = image_bytes(width, height, format);
+                let result = prepare(&bytes).map(|(image_type, _)| image_type);
+                assert!(
+                    matches!(result, Err(PhotoError::Unreadable)),
+                    "{format:?} {width}×{height}: {result:?}"
+                );
+            }
+        }
+        let bytes = image_bytes(MAX_DECODED_EDGE, 8, ImageFormat::Png);
+        assert_eq!(decode(&prepare(&bytes).unwrap().1).width(), MAX_PHOTO_EDGE);
+    }
+
+    #[test]
+    fn photos_of_phones_fit_the_decoding_limits_and_bombs_do_not() {
+        // 50 megapixels, as phones take them, also with transparency.
+        assert!(fits(8160, 6120, ColorType::Rgb8));
+        assert!(fits(8160, 6120, ColorType::Rgba8));
+        assert!(fits(6120, 8160, ColorType::Rgb8));
+        // A few hundred kilobytes of PNG that would take gigabytes.
+        assert!(!fits(MAX_DECODED_EDGE, MAX_DECODED_EDGE, ColorType::Rgb8));
+        assert!(!fits(10_000, 10_000, ColorType::Rgba16));
+        assert!(!fits(MAX_DECODED_EDGE + 1, 1, ColorType::L8));
     }
 
     #[test]
