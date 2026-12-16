@@ -9,6 +9,9 @@ use crate::correction::{
 };
 use crate::driving_style::{DrivingStyle, Pace, StyleReference};
 use crate::fuel::{EmptyTank, FULL_TANK, FuelGauge, FuelRules, Tank};
+use crate::knockout::{
+    Knockout, KnockoutDue, KnockoutEvent, KnockoutInterval, KnockoutRules, KnockoutState,
+};
 use crate::lap::{FirstPass, LaneTimer, PassOutcome, Rejection};
 use crate::penalty::{
     Penalty, PenaltyBook, PenaltyError, PenaltyId, PenaltyRecord, StopAndGoDue, StopAndGoRules,
@@ -77,6 +80,10 @@ pub struct RaceRules {
     pub stop_and_go: StopAndGoRules,
     /// What places the drivers.
     pub ranking: Ranking,
+    /// `None` for a race to its goal; else a knock-out race, which ends
+    /// when one driver is left, whatever `mode`, `finish_rule` and
+    /// `ranking` say, placing the drivers in reverse order of going out.
+    pub knockout: Option<KnockoutRules>,
 }
 
 /// What places the drivers of a race.
@@ -191,6 +198,8 @@ pub enum RaceRejection {
     /// The lap was driven on worn tires and does not count. The pass
     /// still times the next lap.
     WornTires,
+    /// The driver on this lane was knocked out of a knock-out race.
+    KnockedOut,
 }
 
 /// A change of tires in a race.
@@ -254,6 +263,11 @@ pub struct Standing {
     /// In a consistency race, the spread of this driver's laps; `None` in
     /// any other.
     pub consistency: Option<LiveConsistency>,
+    /// In a knock-out race, when this driver went out, if they did.
+    pub knocked_out: Option<Knockout>,
+    /// In a knock-out race, whether this driver is the one warned to go
+    /// out at the end of the section.
+    pub in_danger: bool,
 }
 
 /// How evenly a driver laps in a consistency race.
@@ -295,6 +309,8 @@ struct Lane {
     /// The running lap had a pit stop or a pause, so it is not judged by
     /// driving style.
     lap_disturbed: bool,
+    /// Nobody drives on the lane, so it takes no part in knock-outs.
+    left_out: bool,
 }
 
 impl Lane {
@@ -322,6 +338,18 @@ pub struct Race {
     /// `None` in a race without rain.
     weather: Option<Weather>,
     weather_log: Vec<WeatherRecord>,
+    /// Boxed, as few races knock out.
+    knockout: Box<KnockoutBook>,
+}
+
+/// What happened in the knock-outs of a race.
+#[derive(Debug, Clone, Default)]
+struct KnockoutBook {
+    /// The drivers knocked out, in order.
+    knockouts: Vec<Knockout>,
+    log: Vec<KnockoutEvent>,
+    /// The last section whose warning came.
+    warned: usize,
 }
 
 impl Race {
@@ -377,6 +405,7 @@ impl Race {
                 refuel_barred: false,
                 style_best: None,
                 lap_disturbed: false,
+                left_out: false,
             })
             .collect();
         Self {
@@ -391,7 +420,16 @@ impl Race {
             corrections: CorrectionBook::new(),
             weather: rules.rain.clone().map(Weather::new),
             weather_log: Vec::new(),
+            knockout: Box::default(),
             rules,
+        }
+    }
+
+    /// Nobody drives on `lane`: it takes no part in the knock-outs of a
+    /// knock-out race. Call it before the first pass.
+    pub fn leave_out(&mut self, lane: usize) {
+        if let Some(state) = self.lanes.get_mut(lane) {
+            state.left_out = true;
         }
     }
 
@@ -471,6 +509,8 @@ impl Race {
                         lane.timer.restart_timing(at);
                     }
                 }
+                // A knock-out that fell due in the pause comes now.
+                self.knock_out(at);
                 Ok(())
             }
         }
@@ -496,6 +536,14 @@ impl Race {
     /// are changed.
     fn close(&mut self, at: Timestamp) {
         self.advance(at);
+        // The last knock-out may have ended it.
+        if !self.is_over() {
+            self.seal(at);
+        }
+    }
+
+    /// Ends the race at `at`, with everything worked out up to then.
+    fn seal(&mut self, at: Timestamp) {
         self.close_pause(at);
         self.ended_at = Some(at);
         self.close_penalties();
@@ -533,6 +581,7 @@ impl Race {
             self.weather_log.push(WeatherRecord { at, event });
         }
         self.settle_tires(now, wet);
+        self.knock_out(now);
     }
 
     /// Changes the tires of cars that have stood long enough by `until`,
@@ -698,6 +747,9 @@ impl Race {
         if self.penalties.disqualified(lane) {
             return RacePass::Rejected(RaceRejection::Disqualified);
         }
+        if self.knocked_out(lane).is_some() {
+            return RacePass::Rejected(RaceRejection::KnockedOut);
+        }
         let state = &mut self.lanes[lane];
         let outcome = state.timer.record(at);
         let lap = match outcome {
@@ -772,6 +824,7 @@ impl Race {
         self.penalties.lap_completed(lane, count);
         if !self.finishes(lane, at) {
             self.begin_stop(lane, at);
+            self.knock_out(at);
             return RacePass::Lap(lap);
         }
         self.finish(lane, at);
@@ -925,8 +978,14 @@ impl Race {
         penalty: Penalty,
         at: Timestamp,
     ) -> Result<PenaltyId, PenaltyError> {
-        let state = self.lanes.get(lane).ok_or(PenaltyError::UnknownLane)?;
-        let open = !state.finished() && !self.is_over();
+        if lane >= self.lanes.len() {
+            return Err(PenaltyError::UnknownLane);
+        }
+        if self.rules.knockout.is_some() {
+            self.advance(at);
+        }
+        let state = &self.lanes[lane];
+        let open = !state.finished() && !self.is_over() && self.knocked_out(lane).is_none();
         let id = self
             .penalties
             .give(lane, penalty, state.timer.lap_count(), open);
@@ -934,6 +993,8 @@ impl Race {
             self.lanes[lane].stand_since = None;
             self.end_if_everyone_is_done(at);
         }
+        // Laps taken off may change who is last.
+        self.knock_out(at);
         Ok(id)
     }
 
@@ -950,11 +1011,220 @@ impl Race {
     /// Ends the race at `at` once every driver has finished or is
     /// disqualified.
     fn end_if_everyone_is_done(&mut self, at: Timestamp) {
+        if self.rules.knockout.is_some() {
+            self.knock_out(at);
+            return;
+        }
         let done = (0..self.lanes.len())
             .all(|lane| self.lanes[lane].finished() || self.penalties.disqualified(lane));
         if done && !self.is_over() {
             self.close(at);
         }
+    }
+
+    /// The lanes still in a knock-out race: not knocked out, not
+    /// disqualified and not left out, in lane order.
+    fn remaining(&self) -> Vec<usize> {
+        (0..self.lanes.len())
+            .filter(|&lane| {
+                !self.lanes[lane].left_out
+                    && !self.penalties.disqualified(lane)
+                    && self.knocked_out(lane).is_none()
+            })
+            .collect()
+    }
+
+    /// Of the lanes still in, the one placed last now.
+    fn last_remaining(&self) -> Option<usize> {
+        let remaining = self.remaining();
+        self.distance_ranking()
+            .into_iter()
+            .rfind(|lane| remaining.contains(lane))
+    }
+
+    /// The racing time at `now`: from the start signal, without any
+    /// pause, whatever the race clock does during them.
+    fn racing_time(&self, now: Timestamp) -> Duration {
+        let until = self.ended_at.or(self.paused_since).unwrap_or(now);
+        until
+            .since(self.start)
+            .unwrap_or_default()
+            .saturating_sub(self.paused_total)
+    }
+
+    /// `ahead` before `now`.
+    fn before(now: Timestamp, ahead: Duration) -> Timestamp {
+        Timestamp::from_duration(now.since_origin().saturating_sub(ahead))
+    }
+
+    /// Works out the warnings and knock-outs of a knock-out race due by
+    /// `now`, each at its own moment; ends the race once one driver is
+    /// left. Nothing falls while the race is paused.
+    fn knock_out(&mut self, now: Timestamp) {
+        let Some(rules) = self.rules.knockout else {
+            return;
+        };
+        loop {
+            if self.is_over() {
+                return;
+            }
+            let taking_part = self.lanes.iter().filter(|lane| !lane.left_out).count();
+            let remaining = self.remaining();
+            if remaining.len() < 2 {
+                if taking_part >= 2 {
+                    self.seal(now);
+                }
+                return;
+            }
+            if self.state() != RaceState::Running {
+                return;
+            }
+            let section = self.knockout.knockouts.len() + 1;
+            let warned = self.knockout.warned >= section;
+            let (warn_at, out_at) = match rules.every {
+                KnockoutInterval::Laps(every) => {
+                    let leader = remaining
+                        .iter()
+                        .map(|&lane| self.net_laps(lane))
+                        .max()
+                        .unwrap_or(0);
+                    let end = every.max(1) * section;
+                    let warn = rules.warn_laps > 0 && leader + rules.warn_laps >= end;
+                    (warn.then_some(now), (leader >= end).then_some(now))
+                }
+                KnockoutInterval::Time(every) => {
+                    let clock = self.racing_time(now);
+                    let end = every * section as u32;
+                    let warn = end.saturating_sub(rules.warn_time);
+                    let warn_at = (!rules.warn_time.is_zero() && clock >= warn)
+                        .then(|| Self::before(now, clock - warn));
+                    let out_at = (clock >= end).then(|| Self::before(now, clock - end));
+                    (warn_at, out_at)
+                }
+            };
+            if let (Some(at), false) = (warn_at, warned) {
+                self.knockout.warned = section;
+                if let Some(lane) = self.last_remaining() {
+                    self.knockout
+                        .log
+                        .push(KnockoutEvent::Warning { lane, at, section });
+                }
+            }
+            let Some(at) = out_at else {
+                return;
+            };
+            let Some(lane) = self.last_remaining() else {
+                return;
+            };
+            let knockout = Knockout {
+                lane,
+                at,
+                clock: self.elapsed(at),
+                laps: self.net_laps(lane),
+                section,
+            };
+            self.knockout.knockouts.push(knockout);
+            self.knockout.log.push(KnockoutEvent::Out(knockout));
+            self.knockout.warned = self.knockout.warned.max(section);
+            let state = &mut self.lanes[lane];
+            state.stand_since = None;
+            if let Some(tank) = &mut state.tank {
+                tank.leave(at);
+            }
+            if let Some(tires) = &mut state.tires {
+                tires.leave();
+            }
+            self.penalties.close(lane);
+            if self.remaining().len() < 2 {
+                self.seal(at);
+                return;
+            }
+        }
+    }
+
+    /// When the driver on `lane` was knocked out, if they were.
+    pub fn knocked_out(&self, lane: usize) -> Option<Knockout> {
+        self.knockout
+            .knockouts
+            .iter()
+            .find(|k| k.lane == lane)
+            .copied()
+    }
+
+    /// The drivers knocked out so far, in order.
+    pub fn knockouts(&self) -> &[Knockout] {
+        &self.knockout.knockouts
+    }
+
+    /// The warnings and knock-outs so far, in order.
+    pub fn knockout_log(&self) -> &[KnockoutEvent] {
+        &self.knockout.log
+    }
+
+    /// The driver warned to go out at the end of the section, while the
+    /// race runs: whoever of those still in is last now.
+    fn danger(&self) -> Option<usize> {
+        let section = self.knockout.knockouts.len() + 1;
+        (self.rules.knockout.is_some() && !self.is_over() && self.knockout.warned >= section)
+            .then(|| self.last_remaining())
+            .flatten()
+    }
+
+    /// Where a knock-out race stands at `now`; `None` in any other race.
+    pub fn knockout_state(&self, now: Timestamp) -> Option<KnockoutState> {
+        let rules = self.rules.knockout?;
+        let section = self.knockout.knockouts.len() + 1;
+        let remaining = self.remaining();
+        let due = match rules.every {
+            KnockoutInterval::Laps(every) => {
+                let leader = remaining
+                    .iter()
+                    .map(|&lane| self.net_laps(lane))
+                    .max()
+                    .unwrap_or(0);
+                KnockoutDue::Laps((every.max(1) * section).saturating_sub(leader))
+            }
+            KnockoutInterval::Time(every) => {
+                KnockoutDue::Time((every * section as u32).saturating_sub(self.racing_time(now)))
+            }
+        };
+        Some(KnockoutState {
+            section,
+            due,
+            remaining: remaining.len(),
+            danger: self.danger(),
+        })
+    }
+
+    /// Lane indices, best first, in a knock-out race: those still in by
+    /// distance, then those knocked out, the last to go first, then lanes
+    /// left out and the disqualified.
+    fn knockout_ranking(&self) -> Vec<usize> {
+        let remaining = self.remaining();
+        let mut order: Vec<usize> = self
+            .distance_ranking()
+            .into_iter()
+            .filter(|lane| remaining.contains(lane))
+            .collect();
+        order.extend(
+            self.knockout
+                .knockouts
+                .iter()
+                .rev()
+                .map(|k| k.lane)
+                .filter(|&lane| !self.penalties.disqualified(lane)),
+        );
+        order.extend((0..self.lanes.len()).filter(|&lane| {
+            self.lanes[lane].left_out
+                && !self.penalties.disqualified(lane)
+                && self.knocked_out(lane).is_none()
+        }));
+        order.extend(
+            self.distance_ranking()
+                .into_iter()
+                .filter(|&lane| self.penalties.disqualified(lane)),
+        );
+        order
     }
 
     /// `lane`'s laps, corrected, with those set by hand and without those
@@ -1007,11 +1277,15 @@ impl Race {
         if lane >= self.lanes.len() {
             return Err(CorrectionError::UnknownLane);
         }
+        if self.rules.knockout.is_some() {
+            self.advance(at);
+        }
         let laps = self.timed_laps(lane);
         let count = self.counted_laps(lane) as i64;
         CorrectionBook::check(correction, &laps, count, at)?;
         let id = self.corrections.give(lane, correction);
         self.finish_if_corrected_to_goal(lane);
+        self.knock_out(at);
         Ok(id)
     }
 
@@ -1201,6 +1475,9 @@ impl Race {
     }
 
     fn reached_goal(&self, lane: usize, at: Timestamp) -> bool {
+        if self.rules.knockout.is_some() {
+            return false;
+        }
         match self.rules.mode {
             RaceMode::Laps(laps) => self.net_laps(lane) >= laps,
             RaceMode::Time(duration) => at >= self.start + duration + self.clock_stopped_for(),
@@ -1215,6 +1492,9 @@ impl Race {
 
     /// Lane indices, leader first, as the race's ranking places them.
     fn ranking(&self) -> Vec<usize> {
+        if self.rules.knockout.is_some() {
+            return self.knockout_ranking();
+        }
         match self.rules.ranking {
             Ranking::Distance => self.distance_ranking(),
             Ranking::Consistency => self.consistency_ranking(),
@@ -1282,6 +1562,7 @@ impl Race {
     /// Current standings, leader first.
     pub fn standings(&self) -> Vec<Standing> {
         let ranking = self.ranking();
+        let danger = self.danger();
         let Some(&leader) = ranking.first() else {
             return Vec::new();
         };
@@ -1297,17 +1578,22 @@ impl Race {
                 let laps = self.net_laps(lane);
                 let disqualified = self.penalties.disqualified(lane);
                 let consistency = self.live_consistency(lane);
-                let gap =
-                    if position == 0 || leader_laps == 0 || disqualified || consistency.is_some() {
-                        None
-                    } else if laps < leader_laps {
-                        Some(Gap::Laps(leader_laps - laps))
-                    } else {
-                        self.crossed(lane)
-                            .zip(leader_crossed)
-                            .and_then(|(own, leaders)| own.since(leaders))
-                            .map(Gap::Time)
-                    };
+                let knocked_out = self.knocked_out(lane);
+                let gap = if position == 0
+                    || leader_laps == 0
+                    || disqualified
+                    || consistency.is_some()
+                    || knocked_out.is_some()
+                {
+                    None
+                } else if laps < leader_laps {
+                    Some(Gap::Laps(leader_laps - laps))
+                } else {
+                    self.crossed(lane)
+                        .zip(leader_crossed)
+                        .and_then(|(own, leaders)| own.since(leaders))
+                        .map(Gap::Time)
+                };
                 Standing {
                     lane,
                     laps,
@@ -1320,6 +1606,8 @@ impl Race {
                     disqualified,
                     stop_and_go: self.penalties.due(lane, timer.lap_count()),
                     consistency,
+                    knocked_out,
+                    in_danger: danger == Some(lane),
                 }
             })
             .collect()
@@ -1372,6 +1660,7 @@ mod tests {
             driving_style: None,
             stop_and_go: Default::default(),
             ranking: Default::default(),
+            knockout: None,
             mode,
             finish_rule: FinishRule::EachDriver,
             pause,
@@ -1387,6 +1676,7 @@ mod tests {
             driving_style: None,
             stop_and_go: Default::default(),
             ranking: Default::default(),
+            knockout: None,
             mode,
             finish_rule,
             pause: CONTINUE,
@@ -2209,6 +2499,7 @@ mod tests {
             rain: None,
             stop_and_go: Default::default(),
             ranking: Default::default(),
+            knockout: None,
             mode: RaceMode::Laps(100),
             finish_rule: FinishRule::EachDriver,
             pause: CONTINUE,

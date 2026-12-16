@@ -9,7 +9,8 @@
 use std::time::Duration;
 
 use crate::fuel::{FuelNotice, FuelWatch};
-use crate::race::{FinishRule, Race, RaceMode, RaceRules, RaceState, Standing};
+use crate::knockout::KnockoutEvent;
+use crate::race::{FinishRule, Race, RaceMode, RaceState, Standing};
 use crate::time::Timestamp;
 use crate::tires::{TireNotice, TireType, TireWatch};
 use crate::weather::WeatherChange;
@@ -108,6 +109,17 @@ pub enum Announcement {
         rain: bool,
         at: Timestamp,
     },
+    /// In a knock-out race, the section ends soon and `lane` is last, at
+    /// `at`.
+    KnockoutWarning {
+        lane: usize,
+        at: Timestamp,
+    },
+    /// In a knock-out race, `lane` was knocked out at `at`.
+    KnockedOut {
+        lane: usize,
+        at: Timestamp,
+    },
 }
 
 impl Announcement {
@@ -133,7 +145,9 @@ impl Announcement {
             | Announcement::FuelEmpty { lane, .. }
             | Announcement::TiresLow { lane, .. }
             | Announcement::TiresWorn { lane }
-            | Announcement::TiresChanged { lane, .. } => Some(lane),
+            | Announcement::TiresChanged { lane, .. }
+            | Announcement::KnockoutWarning { lane, .. }
+            | Announcement::KnockedOut { lane, .. } => Some(lane),
         }
     }
 
@@ -144,7 +158,9 @@ impl Announcement {
         match *self {
             Announcement::TiresChanged { at, .. }
             | Announcement::WeatherWarning { at, .. }
-            | Announcement::WeatherChanged { at, .. } => Some(at),
+            | Announcement::WeatherChanged { at, .. }
+            | Announcement::KnockoutWarning { at, .. }
+            | Announcement::KnockedOut { at, .. } => Some(at),
             _ => None,
         }
     }
@@ -261,7 +277,10 @@ impl SimWatch {
 ///   they were noticed.
 #[derive(Debug, Clone)]
 pub struct Announcer {
-    rules: RaceRules,
+    mode: RaceMode,
+    finish_rule: FinishRule,
+    /// Whether it is a knock-out race.
+    knockout: bool,
     state: RaceState,
     /// What was last seen of each lane, in lane order.
     lanes: Vec<SeenLane>,
@@ -269,6 +288,8 @@ pub struct Announcer {
     fastest_lap: Option<Duration>,
     time_up: bool,
     sim: SimWatch,
+    /// How many knock-out events were seen.
+    knockouts: usize,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -295,13 +316,16 @@ impl Announcer {
     fn begin(race: &Race, first: Announcement) -> (Self, Vec<Announcement>) {
         let standings = race.standings();
         let mut announcer = Self {
-            rules: race.rules().clone(),
+            mode: race.rules().mode,
+            finish_rule: race.rules().finish_rule,
+            knockout: race.rules().knockout.is_some(),
             state: race.state(),
             lanes: vec![SeenLane::default(); standings.len()],
             leader: None,
             fastest_lap: None,
             time_up: false,
             sim: SimWatch::default(),
+            knockouts: 0,
         };
         let mut events = vec![first];
         announcer.final_laps(&by_lane(&standings), &mut events);
@@ -338,6 +362,7 @@ impl Announcer {
         let finished: Vec<bool> = self.lanes.iter().map(|lane| lane.finished).collect();
         let done = |lane: usize| finished.get(lane).copied().unwrap_or(false);
         self.sim.observe(race, now, done, &mut events);
+        self.knockouts(race, &mut events);
         if state != RaceState::Over {
             self.final_laps(&lanes, &mut events);
         }
@@ -352,8 +377,27 @@ impl Announcer {
         events
     }
 
+    fn knockouts(&mut self, race: &Race, events: &mut Vec<Announcement>) {
+        let log = race.knockout_log();
+        for event in log.get(self.knockouts..).unwrap_or_default() {
+            events.push(match *event {
+                KnockoutEvent::Warning { lane, at, .. } => {
+                    Announcement::KnockoutWarning { lane, at }
+                }
+                KnockoutEvent::Out(knockout) => Announcement::KnockedOut {
+                    lane: knockout.lane,
+                    at: knockout.at,
+                },
+            });
+        }
+        self.knockouts = log.len();
+    }
+
     fn time_is_up(&self, race: &Race, now: Timestamp) -> bool {
-        match self.rules.mode {
+        if self.knockout {
+            return false;
+        }
+        match self.mode {
             RaceMode::Laps(_) => false,
             RaceMode::Time(duration) => race.elapsed(now) >= duration,
         }
@@ -434,14 +478,18 @@ impl Announcer {
     }
 
     fn final_laps(&mut self, lanes: &[&Standing], events: &mut Vec<Announcement>) {
+        // A knock-out race has no final lap but the one that ends it.
+        if self.knockout {
+            return;
+        }
         let most_laps = lanes.iter().map(|s| s.laps).max().unwrap_or(0);
         let someone_finished = lanes.iter().any(|s| s.finished);
         for standing in lanes {
-            let goal_next_pass = match self.rules.mode {
+            let goal_next_pass = match self.mode {
                 RaceMode::Laps(laps) => standing.laps + 1 >= laps,
                 RaceMode::Time(_) => self.time_up,
             };
-            let on_final_lap = match self.rules.finish_rule {
+            let on_final_lap = match self.finish_rule {
                 FinishRule::EachDriver => goal_next_pass,
                 FinishRule::AfterLeader => {
                     someone_finished || (goal_next_pass && standing.laps == most_laps)
@@ -486,8 +534,8 @@ mod tests {
     use super::*;
     use crate::lap::FirstPass;
     use crate::race::{
-        FinishRule, LaneSettings, PauseRules, RaceClockOnPause, RaceMode, RunningLapOnPause,
-        TrackSettings,
+        FinishRule, LaneSettings, PauseRules, RaceClockOnPause, RaceMode, RaceRules,
+        RunningLapOnPause, TrackSettings,
     };
 
     const MIN_LAP: Duration = Duration::from_millis(1_500);
@@ -515,6 +563,7 @@ mod tests {
             rain: None,
             stop_and_go: Default::default(),
             ranking: Default::default(),
+            knockout: None,
             mode,
             finish_rule,
             pause,
@@ -1306,5 +1355,53 @@ mod tests {
         );
         assert_eq!(events[0].at(), Some(t(17_000)));
         assert_eq!(events[0].lane(), Some(0));
+    }
+
+    #[test]
+    fn knockouts_are_announced_without_final_laps_or_time_up() {
+        use crate::knockout::{KnockoutInterval, KnockoutRules};
+        let mut rules = rules(RaceMode::Time(ms(1_000)), FinishRule::EachDriver, CONTINUE);
+        rules.knockout = Some(KnockoutRules::new(KnockoutInterval::Laps(2)));
+        let (mut f, events) = Fixture::with_rules(3, rules);
+        assert_eq!(events, [RaceStarted]);
+        let events = f.pass(0, 3_000);
+        assert!(events.contains(&KnockoutWarning {
+            lane: 2,
+            at: t(3_000)
+        }));
+        assert!(!events.iter().any(|e| matches!(e, FinalLap { .. } | TimeUp)));
+        f.pass(1, 3_100);
+        f.pass(2, 3_200);
+        let events = f.pass(0, 6_000);
+        let out = KnockedOut {
+            lane: 2,
+            at: t(6_000),
+        };
+        assert!(events.contains(&out));
+        assert_eq!(out.lane(), Some(2));
+        assert_eq!(out.at(), Some(t(6_000)));
+        f.pass(1, 6_100);
+        let events = f.pass(0, 9_000);
+        assert!(events.contains(&KnockoutWarning {
+            lane: 1,
+            at: t(9_000)
+        }));
+        f.pass(1, 9_100);
+        let events = f.pass(0, 12_000);
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, FinalLap { .. } | TimeUp | Finished { .. }))
+        );
+        assert_eq!(
+            &events[events.len() - 2..],
+            [
+                KnockedOut {
+                    lane: 1,
+                    at: t(12_000)
+                },
+                RaceOver { winner: Some(0) }
+            ]
+        );
     }
 }

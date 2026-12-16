@@ -105,6 +105,7 @@ impl Practice {
             driving_style: rules.driving_style,
             stop_and_go: Default::default(),
             ranking: Default::default(),
+            knockout: None,
             mode,
             finish_rule: FinishRule::EachDriver,
             pause: rules.pause,

@@ -336,6 +336,7 @@ impl Qualifying {
             driving_style: None,
             stop_and_go: Default::default(),
             ranking: Default::default(),
+            knockout: None,
             mode,
             finish_rule: FinishRule::EachDriver,
             pause: self.rules.pause,
@@ -659,11 +660,12 @@ fn map_rejection(rejection: RaceRejection) -> QualifyingRejection {
         RaceRejection::Lane(why) => QualifyingRejection::Lane(why),
         RaceRejection::AlreadyFinished => QualifyingRejection::AlreadyFinished,
         RaceRejection::Paused => QualifyingRejection::Paused,
-        // Qualifying runs without fuel and tires, so no tank is ever empty
-        // and no tires are worn.
-        RaceRejection::Over | RaceRejection::EmptyTank | RaceRejection::WornTires => {
-            QualifyingRejection::Over
-        }
+        // Qualifying runs without fuel, tires and knock-outs, so no tank
+        // is ever empty, no tires are worn and nobody is knocked out.
+        RaceRejection::Over
+        | RaceRejection::EmptyTank
+        | RaceRejection::WornTires
+        | RaceRejection::KnockedOut => QualifyingRejection::Over,
         RaceRejection::UnknownLane => QualifyingRejection::LaneNotInRun,
         RaceRejection::Disqualified => QualifyingRejection::Disqualified,
     }

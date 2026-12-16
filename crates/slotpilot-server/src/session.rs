@@ -2499,7 +2499,9 @@ impl Session {
     fn announce(&mut self, events: Vec<Announcement>, seats: &[Seat], at: Timestamp) {
         let lane = |index: usize| seats.get(index).map_or(index, |seat| seat.lane);
         for event in events {
-            let dto = announcement_dto(event, &lane);
+            let Some(dto) = announcement_dto(event, &lane) else {
+                continue;
+            };
             // The log keeps when the tank ran empty; the passes after it
             // say themselves that they were on an empty tank.
             if matches!(event, Announcement::FuelEmpty { again: true, .. }) {
@@ -5186,6 +5188,7 @@ fn race_pass(pass: RacePass) -> Option<PassLog> {
                 RaceRejection::EmptyTank => PassStatus::EmptyTank,
                 RaceRejection::Disqualified => PassStatus::Disqualified,
                 RaceRejection::WornTires => PassStatus::WornTires,
+                RaceRejection::KnockedOut => PassStatus::AfterFinish,
             },
             None,
         ),
@@ -5230,6 +5233,7 @@ fn meeting_pass(pass: MeetingPass) -> Option<PassLog> {
                 MeetingRejection::EmptyTank => PassStatus::EmptyTank,
                 MeetingRejection::Disqualified => PassStatus::Disqualified,
                 MeetingRejection::WornTires => PassStatus::WornTires,
+                MeetingRejection::KnockedOut => PassStatus::AfterFinish,
             },
             None,
         ),
@@ -5692,8 +5696,9 @@ fn qualifying_announcement_dto(event: QualifyingAnnouncement) -> AnnouncementDto
     }
 }
 
-fn announcement_dto(event: Announcement, lane: &dyn Fn(usize) -> usize) -> AnnouncementDto {
-    match event {
+/// `None` for an event the browsers are not told of.
+fn announcement_dto(event: Announcement, lane: &dyn Fn(usize) -> usize) -> Option<AnnouncementDto> {
+    Some(match event {
         Announcement::RaceStarted => AnnouncementDto::RaceStarted,
         Announcement::RaceRestarted => AnnouncementDto::RaceRestarted,
         Announcement::RacePaused => AnnouncementDto::RacePaused,
@@ -5746,7 +5751,8 @@ fn announcement_dto(event: Announcement, lane: &dyn Fn(usize) -> usize) -> Annou
         }
         Announcement::WeatherChanged { rain: true, .. } => AnnouncementDto::RainStarted,
         Announcement::WeatherChanged { rain: false, .. } => AnnouncementDto::RainStopped,
-    }
+        Announcement::KnockoutWarning { .. } | Announcement::KnockedOut { .. } => return None,
+    })
 }
 
 fn status(state: RaceState) -> RaceStatus {
@@ -5843,6 +5849,7 @@ mod tests {
                 rain: None,
                 stop_and_go: Default::default(),
                 ranking: Default::default(),
+                knockout: None,
                 mode,
                 finish_rule: FinishRule::EachDriver,
                 pause: PauseRules {

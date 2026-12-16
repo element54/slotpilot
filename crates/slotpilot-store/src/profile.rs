@@ -1616,6 +1616,7 @@ impl RaceProfile {
             start_lights: file.start_lights.map(start_lights).transpose()?,
             rules: RaceRules {
                 stop_and_go,
+                knockout: None,
                 ranking: match file.ranking {
                     RaceRankingFile::Distance => Ranking::Distance,
                     RaceRankingFile::Consistency => Ranking::Consistency,
@@ -5514,6 +5515,7 @@ mod tests {
                 rain: None,
                 stop_and_go: Default::default(),
                 ranking: Default::default(),
+                knockout: None,
                 mode: RaceMode::Laps(10),
                 finish_rule: FinishRule::AfterLeader,
                 pause: PauseRules {

@@ -141,6 +141,8 @@ pub enum MeetingRejection {
     Disqualified,
     /// The lap was driven on worn tires and does not count.
     WornTires,
+    /// The driver on this lane was knocked out of a knock-out final.
+    KnockedOut,
 }
 
 /// What one participant drove in one heat.
@@ -381,6 +383,10 @@ impl Meeting {
         let fuel = self.fuel_left_for(self.next_heat);
         let tires = self.tires_left_for(self.next_heat);
         let mut rules = self.rules.race.clone();
+        // Only the final of heats and a final knocks out.
+        if self.heats[self.next_heat].round == Round::Heats {
+            rules.knockout = None;
+        }
         // Every heat has a weather of its own, beginning dry.
         if let Some(rain) = &mut rules.rain {
             *rain = rain.for_part(self.next_heat as u64);
@@ -475,7 +481,19 @@ impl Meeting {
 
     pub fn resume(&mut self, at: Timestamp) -> Result<(), MeetingControlError> {
         let race = self.race_mut(MeetingControlError::NotPaused)?;
-        race.resume(at).map_err(map_control_error)
+        race.resume(at).map_err(map_control_error)?;
+        // A knock-out due in the pause may end a knock-out final.
+        self.finish_heat_if_over();
+        Ok(())
+    }
+
+    /// Finishes the heat under way if its race is over, e.g. by the last
+    /// knock-out of a knock-out final.
+    fn finish_heat_if_over(&mut self) {
+        if self.current.as_ref().is_some_and(Race::is_over) {
+            self.sync(self.next_heat);
+            self.finish_heat();
+        }
     }
 
     /// Ends the heat under way at `at` with a result: its drivers keep the
@@ -575,6 +593,7 @@ impl Meeting {
         if let Some(race) = &mut self.current {
             race.advance(now);
         }
+        self.finish_heat_if_over();
     }
 
     /// Race control calls rain or dry weather in the heat under way, see
@@ -935,6 +954,9 @@ impl Meeting {
     /// `among` ranked by their figures in the heats of `round` before heat
     /// `until`.
     fn rank_until(&self, round: Round, among: &[usize], until: usize) -> Vec<usize> {
+        if let Some(order) = self.knockout_final_order(round, among, until) {
+            return order;
+        }
         let mut order: Vec<(usize, usize)> = among.iter().copied().enumerate().collect();
         order.sort_by_cached_key(|&(position, index)| {
             let total = self.totals_until(round, index, until);
@@ -944,6 +966,41 @@ impl Meeting {
             (unrated, score, Reverse(total.laps), total.time, position)
         });
         order.into_iter().map(|(_, index)| index).collect()
+    }
+
+    /// `among` in the order of a knock-out final before heat `until`, the
+    /// order its race places them in; `None` unless the final is a
+    /// knock-out race and under way or driven.
+    fn knockout_final_order(
+        &self,
+        round: Round,
+        among: &[usize],
+        until: usize,
+    ) -> Option<Vec<usize>> {
+        if round != Round::Final || self.rules.race.knockout.is_none() {
+            return None;
+        }
+        let heat = self
+            .heats
+            .iter()
+            .take(until)
+            .position(|heat| heat.round == Round::Final)?;
+        let race = self.heat_race_of(heat)?;
+        let seats = &self.heats[heat].seats;
+        let placed: Vec<ParticipantId> = race
+            .standings()
+            .iter()
+            .map(|standing| seats[standing.lane].participant)
+            .collect();
+        let mut order = among.to_vec();
+        order.sort_by_key(|&index| {
+            let participant = self.participants[index];
+            placed
+                .iter()
+                .position(|&p| p == participant)
+                .unwrap_or(usize::MAX)
+        });
+        Some(order)
     }
 
     /// The figures of `round` alone, best first: everyone for the heats,
@@ -1030,6 +1087,7 @@ fn map_rejection(rejection: RaceRejection) -> MeetingRejection {
         RaceRejection::EmptyTank => MeetingRejection::EmptyTank,
         RaceRejection::Disqualified => MeetingRejection::Disqualified,
         RaceRejection::WornTires => MeetingRejection::WornTires,
+        RaceRejection::KnockedOut => MeetingRejection::KnockedOut,
     }
 }
 
@@ -1074,6 +1132,7 @@ mod tests {
                 rain: None,
                 stop_and_go: Default::default(),
                 ranking: Default::default(),
+                knockout: None,
                 mode: RaceMode::Laps(laps),
                 finish_rule: FinishRule::EachDriver,
                 pause: PauseRules {
@@ -1984,5 +2043,35 @@ mod tests {
         meeting.start_heat(t(60_000)).unwrap();
         assert_eq!(meeting.tires(0, t(60_000)).unwrap().level, 100.0);
         assert_eq!(meeting.tires(1, t(60_000)).unwrap().level, 100.0);
+    }
+
+    #[test]
+    fn only_the_final_knocks_out_and_it_places_the_finalists() {
+        use crate::knockout::{KnockoutInterval, KnockoutRules};
+        let mut rules = rules(9, heats_and_final(None));
+        rules.race.knockout = Some(KnockoutRules::new(KnockoutInterval::Laps(1)));
+        let mut meeting = Meeting::new(track(3), rules, vec![0, 1, 2], vec![A, B, C, D]).unwrap();
+        // Heats knock nobody out: every lap counts.
+        drive_each(&mut meeting, 0, &[(A, &[3_000; 3]), (B, &[3_000; 2])]);
+        meeting.end_heat(t(10_000)).unwrap();
+        drive_each(&mut meeting, 0, &[(C, &[3_000]), (D, &[2_000; 4])]);
+        meeting.end_heat(t(10_000)).unwrap();
+        let last = &meeting.heats()[2];
+        assert_eq!(seats(last), [(0, D), (1, A), (2, B)]);
+
+        meeting.start_heat(t(0)).unwrap();
+        meeting.record(1, t(3_000));
+        // B is out at the end of the first section.
+        assert_eq!(
+            meeting.record(2, t(3_100)),
+            MeetingPass::Rejected(MeetingRejection::KnockedOut)
+        );
+        meeting.record(0, t(3_100));
+        meeting.record(0, t(6_000));
+        assert!(meeting.is_over());
+        assert_eq!(order(&meeting.round_standings(Round::Final)), [D, A, B]);
+        // Laps taken off later do not change who went out first.
+        meeting.penalize(2, 0, Penalty::Laps(2), t(7_000)).unwrap();
+        assert_eq!(order(&meeting.standings()), [D, A, B, C]);
     }
 }

@@ -8,6 +8,7 @@ pub mod device_id;
 pub mod driving_style;
 pub mod fuel;
 pub mod heats;
+pub mod knockout;
 pub mod lap;
 pub mod meeting;
 pub mod penalty;
@@ -40,6 +41,9 @@ pub use driving_style::{
 };
 pub use fuel::{EmptyTank, FULL_TANK, FuelGauge, FuelRules, Refuelling, Tank};
 pub use heats::{GroupSeeding, HEAT_PLAN_VERSION, LaneRotation, Seat, group_heats, rotation_heats};
+pub use knockout::{
+    Knockout, KnockoutDue, KnockoutEvent, KnockoutInterval, KnockoutRules, KnockoutState,
+};
 pub use lap::{FirstPass, LaneTimer, PassOutcome, Rejection};
 pub use meeting::{
     Heat, HeatResult, HeatStanding, Meeting, MeetingControlError, MeetingFormat, MeetingPass,

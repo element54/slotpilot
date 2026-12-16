@@ -461,6 +461,7 @@ fn default_races() -> Vec<RaceProfile> {
             rain: None,
             stop_and_go: Default::default(),
             ranking: Default::default(),
+            knockout: None,
             mode,
             finish_rule: FinishRule::EachDriver,
             pause: PauseRules {
