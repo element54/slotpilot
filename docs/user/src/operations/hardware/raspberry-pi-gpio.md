@@ -1,3 +1,9 @@
 # Raspberry Pi GPIO
 
-This page is not written yet.
+Choose "Raspberry Pi GPIO" for a device on the track profile's devices tab; it is offered only when the service runs on a Raspberry Pi (a track profile that has such a device can be edited anywhere, but only connected there). A track has at most one. Pins are named by their GPIO (BCM) number, not by their place on the header.
+
+- **Rights**: the user that runs the service must be in the group `gpio` (Raspberry Pi OS puts its first user there): `sudo usermod -aG gpio <user>`, then restart the service.
+- **Levels**: the pins take 3.3 V at most and can only drive a relay board or a transistor, never a relay coil or a lamp directly. An input active when low is pulled up, one active when high is pulled down, so a plain contact to ground or to 3.3 V needs no resistor.
+- **Pins with a second job**: GPIO 2 and 3 (I2C, with a fixed pull-up, so as inputs only for contacts active when low), 7 to 11 (SPI), 14 and 15 (serial console). Use them only with that function switched off (`raspi-config`); a pin that a driver or another program holds is reported with its number. GPIO 0 and 1 are not offered.
+- **No watchdog**: SlotPilot switches the outputs off when it connects, disconnects, stops, restarts or ends with an error it can still handle. If it is killed (`kill -9`, out of memory) or the system hangs, nothing does: on Raspberry Pi OS a pin keeps its last level, so **the track power may stay on**. No resistor helps against that; keep a switch within reach that cuts the track power by hand. An OSRP device keeps its outputs too when SlotPilot is gone, but a chaos button wired to it switches them off in the device itself.
+- **While the Pi starts**, until the service connects, the pins are inputs and only their pull resistors hold them. Use a relay board that stays off while its input is open, and for safety add a resistor (e.g. 10 kΩ) from each relay pin to the level that means off: to ground for relays that switch on at high, to 3.3 V for those that switch on at low.

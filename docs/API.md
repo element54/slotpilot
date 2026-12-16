@@ -1,0 +1,49 @@
+# API for other programs
+
+<!-- The handbook's API page includes this file from the anchor on; keep its links absolute. -->
+<!-- ANCHOR: body -->
+How other programs read and steer SlotPilot over its HTTP API and WebSocket.
+
+Everything the browser UI does goes through an HTTP API under `/api/` and a WebSocket at `/ws`, and other programs may use both: a scoreboard, a stream overlay, a timing tower of your own, a bot that starts races. The API is described as OpenAPI 3.1: every running service serves the specification at `/api/openapi.json` and a browsable Swagger UI at `/api/docs` (offline, built into the program), and a copy is checked in as [`schemas/openapi.json`](https://github.com/element54/slotpilot/blob/main/schemas/openapi.json), from which you can generate a client. The WebSocket's messages are components of the same specification (`ServerMessage`, `Command`), and its info text says what goes which way.
+
+**Logging in.** Reading what anyone may see without a login (the run under way, results and their exports, records, statistics, race series and race evenings and their exports, what the slide show of the race views shows (`GET /api/slideshow`) and its images, driver photos, car images, winner melodies and track profile logos, view presets, the address for displays (`GET /api/display-address`), about, the specification) needs nothing; so does a guest's sign-up (`GET`/`POST /api/signup?key=`, `GET /api/signup/status?token=`, `GET /api/signup/wifi-qr?key=`), which needs the key of the sign-up open instead. Everything else needs a login with a sufficient role, unless an administrator has opened race control to everyone (see Users and roles in [What SlotPilot does](https://github.com/element54/slotpilot#what-slotpilot-does)); then a request without a login has race control's rights (`GET /api/me` answers `open_race_control: true`), and so has a WebSocket without one, unless it was opened from a page of another site. Programs use an API token: an administrator makes one on the page Admin → API tokens (`/api-tokens`) with a name, a role (administrator or race control) and an expiry, and copies its secret, which is shown only once. Send it as `Authorization: Bearer sp_…`; the program then has the token's role. A token cannot change a password or manage tokens (`login_only`), and a revoked or expired one counts no more from the next request on. Pages from other sites may read the public endpoints in the browser (CORS, without cookies). Pages from web addresses an administrator allows on the API tokens page (e.g. `http://overlay.local:3000`) may call every endpoint in the browser, but only with an API token, never with the browser's login; everything else is only for programs and for the service's own pages.
+
+**Stability.** Each operation says in `x-stability` how far you may rely on it. `stable`: what other programs may build on; from version 1.0 on it changes in ways that break them only with a new major version, announced before. `experimental`: still taking shape; it may change or go in any release. Versions follow SemVer; before 1.0.0 a breaking change of a stable operation comes with a new minor version.
+
+**Errors.** Every error answer carries a JSON body `{"error": code}`, e.g. `{"error": "unauthorized"}`. Each code has exactly one HTTP status: 400 for a request the service cannot read or take, 401 without a valid login, 403 for a role too low or a request from a page of another site, 404 for something that does not exist, 409 when the race's state does not allow it (`not_allowed`), 413 for a body too large, 429 after too many failed logins (with `retry_after_s` and `Retry-After`). The component `ErrorCode` lists every code with its status and meaning, and each operation lists the codes it may answer.
+
+**Live data over the WebSocket.** Connect to `ws://<host>:8080/ws`. The service sends JSON text messages, told apart by `type`: first a `status` (what changes rarely: the track profile's devices, their connections and clocks, speech settings, profiles to choose from, the mini race, penalty rules, a run interrupted by a crash, whether guests may sign up and how many sign-ups wait), then a `snapshot` (the race as it stands: state, track and lanes, standings, start lights, track power, penalties, …). After that a `snapshot` follows every change and ten times a second while a run is live; `status` comes again only when it changes (and with a fresh snapshot if your client was too slow and missed messages), so keep the last one. `announcements` lists the race events (laps, best laps, lead changes, the finish, …) after the snapshot that shows them, as data: a program makes its own texts. `replay` comes while race control plays a saved run on every display (on connecting too, and ten times a second while it plays; `null` once it ends): its `snapshot` is what the race views show in place of the race, with where it stands, its length, speed and whether it is paused, and its `events` are the replay's race events since its last message (`announcements` stays about the race). A client that wants to replay a saved result for itself connects to `/ws?replay=<result id>` (optionally `&at_ms=…&speed=1|2|4|8&paused=true`): it then gets the status and its own `replay` messages but nothing of the race, and steers its replay with `{"type": "replay_control", "speed": 4, "paused": false, "at_ms": 60000}` without a login. `GET /api/results/{id}/replay?at_ms=…` gives a single moment of a replay. `probe` comes only while an administrator measures display latency and needs no answer. `heartbeat` comes every two seconds, whatever else is sent: if you hear nothing for several seconds, the connection is dead even if nobody told you, so connect anew. Ignore types you do not know; later versions may add some. The service drops a client that reads nothing, or does not answer its WebSocket pings (libraries do so by themselves), for 30 seconds. With `/ws?display=<name>` your client is named in the service's log; its commands are then refused with `too_late`, but for `chaos`, when the network held them up for seconds. Reading needs no login, and every client gets the same messages. Lanes count from 0, times are milliseconds. A client may send commands as JSON messages (`{"type": "pause"}`); `chaos` needs no login, every other command needs race control: send the token as `Authorization: Bearer` with the upgrade request. Browsers cannot set that header on a WebSocket, so a page of another site can read the stream and call chaos, but not command the race. A refused command is answered only to its sender with `{"type": "error", "code": …}`.
+
+**Commands over HTTP.** `POST /api/commands` takes the same JSON as the WebSocket (component `Command`) and answers 204, or an error with the code the WebSocket would send (`bad_message` is `bad_request` there). The new state reaches every display over the WebSocket.
+
+Read the run under way and the saved results, without a login (`no_run` with 404 while nothing runs):
+
+```sh
+curl http://localhost:8080/api/run
+curl http://localhost:8080/api/results
+curl http://localhost:8080/api/results/1/export.csv
+```
+
+Start the chosen race with a race control token, then call chaos, which needs none:
+
+```sh
+curl -X POST -H "Authorization: Bearer $SLOTPILOT_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"type": "start"}' http://localhost:8080/api/commands
+curl -X POST -H 'Content-Type: application/json' -d '{"type": "chaos"}' http://localhost:8080/api/commands
+```
+
+Follow the race live, in JavaScript (a browser, or Node.js 22 or later, which has `WebSocket` built in):
+
+```js
+const ws = new WebSocket('ws://localhost:8080/ws');
+ws.onmessage = ({ data }) => {
+  const msg = JSON.parse(data);
+  if (msg.type === 'snapshot') {
+    const rows = msg.standings.map((s) => `lane ${s.lane + 1}: ${s.laps} laps, best ${s.best_lap_ms ?? '-'} ms`);
+    console.log(msg.state, (msg.elapsed_ms / 1000).toFixed(1), 's |', rows.join(' | '));
+  } else if (msg.type === 'announcements') {
+    for (const event of msg.events) console.log('event:', event.kind);
+  }
+};
+```
+<!-- ANCHOR_END: body -->
