@@ -361,7 +361,6 @@ impl Lane {
 
 #[derive(Debug, Clone)]
 pub struct Race {
-    track: TrackSettings,
     rules: RaceRules,
     start: Timestamp,
     lanes: Vec<Lane>,
@@ -460,7 +459,6 @@ impl Race {
             })
             .collect();
         Self {
-            track,
             start,
             lanes,
             first_finish: None,
@@ -489,12 +487,6 @@ impl Race {
     /// Whether nobody drives on `lane` (see [`Race::leave_out`]).
     pub fn left_out(&self, lane: usize) -> bool {
         self.lanes.get(lane).is_some_and(|state| state.left_out)
-    }
-
-    /// The same race from the start again, with the start signal at `start`.
-    /// Nothing of this race is kept.
-    pub fn restart(&self, start: Timestamp) -> Race {
-        Race::start(self.track.clone(), self.rules.clone(), start)
     }
 
     /// The rules this race runs by.
@@ -2790,20 +2782,6 @@ mod tests {
         assert_eq!(race.elapsed(t(45_000)), ms(30_000));
     }
 
-    #[test]
-    fn restart_begins_the_same_race_from_scratch() {
-        let mut race = race(2, RaceMode::Laps(1), FinishRule::EachDriver);
-        race.record(0, t(4_000));
-        race.end(t(5_000)).unwrap();
-        let mut restarted = race.restart(t(60_000));
-        assert_eq!(restarted.state(), RaceState::Running);
-        assert!(restarted.standings().iter().all(|s| s.laps == 0));
-        assert_eq!(
-            restarted.record(0, t(64_000)),
-            RacePass::Finished(ms(4_000))
-        );
-    }
-
     fn fuel_race(lanes: usize, empty_tank: EmptyTank) -> Race {
         let rules = RaceRules {
             driving_style: None,
@@ -2965,8 +2943,6 @@ mod tests {
         race.enter_refuel_point(0, t(6_000));
         assert_eq!(race.fuel(0, t(10_000)).unwrap().level, 60.0);
         assert!(race.at_refuel_point(0));
-        // A restart lets it refuel again.
-        assert!(!race.restart(START).refuel_barred(0));
     }
 
     #[test]
@@ -3044,8 +3020,7 @@ mod tests {
     #[test]
     fn a_race_may_start_with_tanks_partly_empty() {
         let full = fuel_race(2, EmptyTank::LapsDoNotCount);
-        let mut race =
-            Race::start_with_fuel(full.track.clone(), full.rules.clone(), START, &[30.0, 0.0]);
+        let mut race = Race::start_with_fuel(track(2), full.rules.clone(), START, &[30.0, 0.0]);
         assert_eq!(race.fuel(0, t(0)).unwrap().level, 30.0);
         assert!(race.fuel(1, t(0)).unwrap().empty);
         assert_eq!(race.record(0, t(4_000)), RacePass::Lap(ms(4_000)));
@@ -3097,14 +3072,6 @@ mod tests {
     }
 
     #[test]
-    fn a_restart_fills_every_tank() {
-        let mut race = fuel_race(1, EmptyTank::LapsDoNotCount);
-        race.record(0, t(4_000));
-        let restarted = race.restart(t(60_000));
-        assert_eq!(restarted.fuel(0, t(60_000)).unwrap().level, 100.0);
-    }
-
-    #[test]
     fn keeps_every_lap_time_and_the_total() {
         let mut race = race(2, RaceMode::Laps(10), FinishRule::EachDriver);
         race.record(0, t(4_000));
@@ -3140,9 +3107,10 @@ mod tests {
     }
 
     fn fuel_race_refuelling_at(point: RefuelPoint) -> Race {
-        let mut race = fuel_race(1, EmptyTank::LapsDoNotCount);
-        race.track.lanes[0].refuel_point = point;
-        race.restart(START)
+        let race = fuel_race(1, EmptyTank::LapsDoNotCount);
+        let mut track = track(1);
+        track.lanes[0].refuel_point = point;
+        Race::start(track, race.rules.clone(), START)
     }
 
     #[test]

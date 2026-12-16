@@ -307,8 +307,8 @@ impl Announcer {
         Self::begin(race, Announcement::RaceStarted)
     }
 
-    /// An announcer for a race that has just been restarted with
-    /// [`Race::restart`].
+    /// An announcer for a race that race control has just restarted: a
+    /// new race in place of the one thrown away.
     pub fn restart(race: &Race) -> (Self, Vec<Announcement>) {
         Self::begin(race, Announcement::RaceRestarted)
     }
@@ -673,7 +673,8 @@ mod tests {
     fn restarting_announces_the_restart_instead_of_the_start() {
         let mut f = Fixture::new(2, RaceMode::Laps(10), FinishRule::EachDriver);
         f.pass(0, 4_000);
-        let race = f.race.restart(t(20_000));
+        let rules = rules(RaceMode::Laps(10), FinishRule::EachDriver, CONTINUE);
+        let race = Race::start(track(2), rules, t(20_000));
         let (mut announcer, events) = Announcer::restart(&race);
         assert_eq!(events, [RaceRestarted]);
         assert_eq!(announcer.observe(&race, t(20_100)), []);
