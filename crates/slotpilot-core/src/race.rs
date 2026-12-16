@@ -1570,12 +1570,14 @@ impl Race {
         Some(self.lanes.get(lane)?.tank.as_ref()?.level(ended))
     }
 
-    /// Whether the lap `lane` just completed at `at` ends its race.
+    /// Whether the lap `lane` completed at `at` ends its race. After the
+    /// leader, only a lap completed once the leader had finished does,
+    /// so a correction to a lap from before leaves the driver racing.
     fn finishes(&self, lane: usize, at: Timestamp) -> bool {
         match self.rules.finish_rule {
             FinishRule::EachDriver => self.reached_goal(lane, at),
             FinishRule::AfterLeader => {
-                self.first_finish.is_some()
+                self.first_finish.is_some_and(|first| at >= first)
                     || (self.reached_goal(lane, at) && self.leader() == Some(lane))
             }
         }
@@ -2055,6 +2057,111 @@ mod tests {
         assert!(race.is_over());
         let laps: Vec<_> = race.standings().iter().map(|s| (s.lane, s.laps)).collect();
         assert_eq!(laps, [(0, 2), (1, 1)]);
+    }
+
+    /// A race of 10 laps after the leader: lane 0 laps every 10 s and
+    /// finishes at 100 s; lane 1 has 9 laps, the last at 98 s.
+    fn leader_finished_at_100_s() -> Race {
+        let mut race = race(2, RaceMode::Laps(10), FinishRule::AfterLeader);
+        let mut passes: Vec<(u64, usize)> = (1..=10).map(|k| (k * 10_000, 0)).collect();
+        passes.extend((1..=8).map(|k| (k * 11_000, 1)));
+        passes.push((98_000, 1));
+        passes.sort_unstable();
+        for (at, lane) in passes {
+            race.record(lane, t(at));
+        }
+        assert_eq!(race.finished_at(0), Some(t(100_000)));
+        assert!(!standing(&race, 1).finished);
+        race
+    }
+
+    #[test]
+    fn after_the_leader_a_correction_leaves_a_driver_racing() {
+        let mut race = leader_finished_at_100_s();
+        // Lap 5 (44 s to 55 s) took 10.5 s: its pass moves to 54.5 s.
+        let set = Correction::SetLapTime {
+            lap: 5,
+            time: ms(10_500),
+        };
+        race.correct(1, set, t(101_000)).unwrap();
+        let driving = standing(&race, 1);
+        assert!(!driving.finished);
+        assert_eq!(driving.laps, 9);
+        // Their next pass, after the leader's finish, ends their race.
+        assert_eq!(race.record(1, t(108_000)), RacePass::Finished(ms(10_000)));
+        assert_eq!(standing(&race, 1).laps, 10);
+        assert_eq!(race.total_time(1), Some(ms(108_000)));
+        assert!(race.is_over());
+    }
+
+    #[test]
+    fn after_the_leader_laps_set_by_hand_do_not_finish_a_driver_still_racing() {
+        let mut race = leader_finished_at_100_s();
+        race.correct(1, Correction::AdjustLaps(-1), t(101_000))
+            .unwrap();
+        assert!(!standing(&race, 1).finished);
+        race.correct(1, Correction::AdjustLaps(1), t(102_000))
+            .unwrap();
+        assert!(!standing(&race, 1).finished);
+        assert_eq!(race.record(1, t(108_000)), RacePass::Finished(ms(10_000)));
+        assert_eq!(race.total_time(1), Some(ms(108_000)));
+    }
+
+    #[test]
+    fn time_race_after_the_leader_a_correction_does_not_finish_a_driver_still_racing() {
+        let mut race = race(2, RaceMode::Time(ms(60_000)), FinishRule::AfterLeader);
+        race.record(0, t(30_000));
+        race.record(1, t(31_000));
+        race.record(0, t(50_000));
+        race.record(1, t(59_000));
+        assert_eq!(race.record(0, t(61_000)), RacePass::Finished(ms(11_000)));
+        race.correct(1, Correction::SplitLap { lap: 2 }, t(62_000))
+            .unwrap();
+        let driving = standing(&race, 1);
+        assert!(!driving.finished);
+        assert_eq!(driving.laps, 3);
+        assert_eq!(race.record(1, t(70_000)), RacePass::Finished(ms(11_000)));
+        assert_eq!(standing(&race, 1).laps, 4);
+    }
+
+    #[test]
+    fn after_the_leader_a_correction_finishes_a_driver_past_the_leaders_finish() {
+        let mut race = race(2, RaceMode::Laps(4), FinishRule::AfterLeader);
+        race.record(0, t(10_000));
+        race.record(1, t(11_000));
+        race.record(0, t(20_000));
+        race.record(1, t(22_000));
+        race.record(0, t(30_000));
+        // Lane 1's third lap comes before anyone has finished.
+        assert_eq!(race.record(1, t(35_000)), RacePass::Lap(ms(13_000)));
+        // A missed pass of the leader at 15 s brings them to the goal at
+        // 30 s; lane 1's last lap, at 35 s, comes after it.
+        race.correct(0, Correction::SplitLap { lap: 2 }, t(36_000))
+            .unwrap();
+        assert_eq!(race.finished_at(0), Some(t(30_000)));
+        assert!(!standing(&race, 1).finished);
+        let set = Correction::SetLapTime {
+            lap: 2,
+            time: ms(10_500),
+        };
+        race.correct(1, set, t(37_000)).unwrap();
+        let finished = standing(&race, 1);
+        assert!(finished.finished);
+        assert_eq!(finished.laps, 3);
+        assert_eq!(race.total_time(1), Some(ms(35_000)));
+        assert!(race.is_over());
+    }
+
+    #[test]
+    fn after_the_leader_a_correction_bringing_a_driver_ahead_finishes_them_at_the_goal() {
+        let mut race = leader_finished_at_100_s();
+        // A missed pass: lane 1 reached 10 laps at 98 s, before the leader.
+        race.correct(1, Correction::SplitLap { lap: 9 }, t(101_000))
+            .unwrap();
+        let finished = standing(&race, 1);
+        assert!(finished.finished);
+        assert_eq!(finished.laps, 10);
+        assert_eq!(race.total_time(1), Some(ms(98_000)));
     }
 
     // Penalties.
