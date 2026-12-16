@@ -1,7 +1,6 @@
 <script lang="ts">
   import HelpTip from './HelpTip.svelte';
   import { untrack } from 'svelte';
-  import { changeThenReload } from './lib/change';
   import { confirmDialog } from './lib/confirm';
   import DataTable from './DataTable.svelte';
   import IconButton from './IconButton.svelte';
@@ -15,7 +14,8 @@
   import type { MessageKey, Params } from './lib/i18n';
   import { applyImageChange, keepImage, shownImage, type ImageChange } from './lib/imageChange';
   import { suggestShortName } from './lib/lanes';
-  import { sameEditor, type Editor } from './lib/menu';
+  import type { Editor } from './lib/menu';
+  import { EditorFill, ListPage } from './lib/listPage.svelte';
   import { idEntries } from './lib/pick';
   import type { Column } from './lib/table';
   import { driverName } from './lib/teams';
@@ -40,7 +40,6 @@
 
   let teams = $state<Team[]>([]);
   let drivers = $state<Driver[]>([]);
-  let error = $state<string | null>(null);
 
   const emptyTeam = (): TeamInput => ({
     name: '',
@@ -70,33 +69,26 @@
   /** The form as filled, to ask before its changes are lost. */
   const form = new EditorForm(() => [team, melody]);
 
-  let loaded = $state(false);
-  let filled: Editor | null = null;
-  let ready = $state(false);
-  const formOpen = $derived(editor !== null && ready);
+  const editors = new EditorFill({
+    form,
+    unknown: () => {
+      lists.error = t('table.not_found');
+      onclose();
+    },
+  });
+  const formOpen = $derived(editor !== null && editors.ready);
 
   $effect(() => {
-    const shown = editor;
-    if (shown === null) {
-      filled = null;
-      ready = false;
-      return;
-    }
-    if (!loaded || sameEditor(filled, shown)) return;
-    filled = shown;
-    if (shown.kind === 'new') {
-      fill(null);
-    } else {
-      const found = teams.find((row) => String(row.id) === shown.id);
-      if (found === undefined || shown.kind !== 'edit') {
-        error = t('table.not_found');
-        onclose();
-        return;
+    editors.follow(editor, lists.loaded, (shown) => {
+      if (shown.kind === 'new') {
+        fill(null);
+        return true;
       }
+      const found = teams.find((row) => String(row.id) === shown.id);
+      if (found === undefined || shown.kind !== 'edit') return false;
       fill(found);
-    }
-    void form.filled();
-    ready = true;
+      return true;
+    });
   });
 
   const columns = $derived<Column<Team>[]>([
@@ -112,22 +104,12 @@
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
-  /** Runs a change, then shows the lists as the service has them. */
-  async function change(work: () => Promise<unknown>): Promise<boolean> {
-    error = null;
-    const outcome = await changeThenReload(
-      work,
-      async () => {
-        [teams, drivers] = await Promise.all([api.teams(), api.drivers()]);
-        loaded = true;
-      },
-      failed,
-    );
-    error = outcome.error;
-    return outcome.ok;
-  }
+  /** The lists as the service has them, and what went wrong. */
+  const lists = new ListPage(async () => {
+    [teams, drivers] = await Promise.all([api.teams(), api.drivers()]);
+  }, failed);
 
-  void change(async () => {});
+  void lists.change();
 
   function fill(existing: Team | null) {
     editing = existing?.id ?? null;
@@ -161,7 +143,7 @@
     const id = editing;
     const sound = melody;
     const hadMelody = savedMelody !== null;
-    return change(async () => {
+    return lists.change(async () => {
       const stored = id === null ? await api.createTeam(input) : await api.updateTeam(id, input);
       // A new team keeps its id from here on, so saving again changes it.
       editing = stored.id;
@@ -180,12 +162,12 @@
       }))
     )
       return;
-    void change(() => api.deleteTeam(existing.id));
+    void lists.change(() => api.deleteTeam(existing.id));
   }
 </script>
 
-{#if error}
-  <p class="error" role="alert" class:over-editor={formOpen}>{error}</p>
+{#if lists.error}
+  <p class="error" role="alert" class:over-editor={formOpen}>{lists.error}</p>
 {/if}
 
 {#snippet tools()}
@@ -204,7 +186,7 @@
       {t}
       label={t('teams.title')}
       empty={t('teams.none')}
-      loading={!loaded && error === null}
+      loading={!lists.loaded && lists.error === null}
       toolbar={tools}
       initialSort={{ column: 'name', direction: 'asc' }}
     >
@@ -317,7 +299,7 @@
         fallback={t('melody.none')}
         chooseLabel={t('melody.choose')}
         removeLabel={t('melody.remove')}
-        onerror={(text) => (error = text)}
+        onerror={(text) => (lists.error = text)}
         onpick={(sound) =>
           changeMelody({ kind: 'new', image: sound, url: URL.createObjectURL(sound) })}
         onremove={() => changeMelody({ kind: 'remove' })}

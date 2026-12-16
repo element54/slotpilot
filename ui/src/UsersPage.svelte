@@ -1,7 +1,6 @@
 <script lang="ts">
   // The users of the service, for administrators: a table, and a form of its
   // own to create a user or set another user's password.
-  import { changeThenReload } from './lib/change';
   import { confirmDialog } from './lib/confirm';
   import DataTable from './DataTable.svelte';
   import {
@@ -13,7 +12,8 @@
     failureText,
   } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
-  import { sameEditor, type Editor } from './lib/menu';
+  import type { Editor } from './lib/menu';
+  import { EditorFill, ListPage } from './lib/listPage.svelte';
   import type { Column } from './lib/table';
   import IconButton from './IconButton.svelte';
   import EditorPanel from './EditorPanel.svelte';
@@ -41,16 +41,10 @@
   let { api, user, t, editor, onopen, onclose, onloginchange }: Props = $props();
 
   let users = $state<User[]>([]);
-  let error = $state<string | null>(null);
-  let message = $state<string | null>(null);
 
   /** The form shown instead of the table: a new user, or the password of
    * another one; filled once the address names it and the list is there. */
   let form = $state<{ kind: 'new' } | { kind: 'password'; user: User } | null>(null);
-  /** Whether the list came from the service, so a form can be filled. */
-  let loaded = $state(false);
-  /** The form the fields were last filled for; another one fills them anew. */
-  let filled: Editor | null = null;
   let name = $state('');
   let password = $state('');
   let role = $state<Role>('race_control');
@@ -69,52 +63,40 @@
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
-  /** Runs a change, then shows the list as the service has it. */
-  async function manage(change: () => Promise<unknown>): Promise<boolean> {
-    error = null;
-    message = null;
-    const outcome = await changeThenReload(
-      change,
-      async () => {
-        users = await api.users();
-        loaded = true;
-      },
-      failed,
-    );
-    error = outcome.error;
-    return outcome.ok;
-  }
+  /** The list as the service has it, what went wrong and what was done. */
+  const lists = new ListPage(async () => {
+    users = await api.users();
+  }, failed);
 
-  void manage(async () => {});
+  void lists.change();
+
+  const editors = new EditorFill({
+    form: editorForm,
+    unknown: () => {
+      lists.error = t('table.not_found');
+      form = null;
+      onclose();
+    },
+  });
 
   $effect(() => {
-    const shown = editor;
-    if (shown === null) {
-      filled = null;
-      form = null;
-      return;
-    }
-    if (!loaded || sameEditor(filled, shown)) return;
-    filled = shown;
-    let next: NonNullable<typeof form>;
-    if (shown.kind === 'new') {
-      next = { kind: 'new' };
-    } else {
-      const other = users.find((row) => String(row.id) === shown.id);
-      if (other === undefined || other.id === user.id || shown.kind !== 'password') {
-        error = t('table.not_found');
-        form = null;
-        onclose();
-        return;
+    if (editor === null) form = null;
+    editors.follow(editor, lists.loaded, (shown) => {
+      let next: NonNullable<typeof form>;
+      if (shown.kind === 'new') {
+        next = { kind: 'new' };
+      } else {
+        const other = users.find((row) => String(row.id) === shown.id);
+        if (other === undefined || other.id === user.id || shown.kind !== 'password') return false;
+        next = { kind: 'password', user: other };
       }
-      next = { kind: 'password', user: other };
-    }
-    error = null;
-    message = null;
-    name = password = '';
-    role = 'race_control';
-    form = next;
-    void editorForm.filled();
+      lists.error = null;
+      lists.notice = null;
+      name = password = '';
+      role = 'race_control';
+      form = next;
+      return true;
+    });
   });
 
   async function submit(): Promise<boolean> {
@@ -122,11 +104,11 @@
     if (current === null) return false;
     const done =
       current.kind === 'new'
-        ? await manage(() => api.createUser(name, password, role))
-        : await manage(() => api.setPassword(current.user.id, password));
+        ? await lists.change(() => api.createUser(name, password, role))
+        : await lists.change(() => api.setPassword(current.user.id, password));
     if (!done) return false;
     if (current.kind === 'password') {
-      message = t('users.password_set', { name: current.user.name });
+      lists.notice = t('users.password_set', { name: current.user.name });
     }
     password = '';
     return true;
@@ -140,21 +122,23 @@
       }))
     )
       return;
-    void manage(() => api.deleteUser(other.id));
+    void lists.change(() => api.deleteUser(other.id));
   }
 
   function setRole(other: User, next: Role) {
-    void manage(() => api.setRole(other.id, next)).then(() => {
-      if (other.id === user.id) onloginchange();
-    });
+    void lists
+      .change(() => api.setRole(other.id, next))
+      .then(() => {
+        if (other.id === user.id) onloginchange();
+      });
   }
 </script>
 
-{#if error}
-  <p class="error" role="alert" class:over-editor={form !== null}>{error}</p>
+{#if lists.error}
+  <p class="error" role="alert" class:over-editor={form !== null}>{lists.error}</p>
 {/if}
-{#if message}
-  <p class="success" role="status" class:over-editor={form !== null}>{message}</p>
+{#if lists.notice}
+  <p class="success" role="status" class:over-editor={form !== null}>{lists.notice}</p>
 {/if}
 
 {#snippet tools()}
@@ -173,7 +157,7 @@
       {t}
       label={t('users.title')}
       empty={t('users.none')}
-      loading={!loaded && error === null}
+      loading={!lists.loaded && lists.error === null}
       toolbar={tools}
       initialSort={{ column: 'name', direction: 'asc' }}
     >

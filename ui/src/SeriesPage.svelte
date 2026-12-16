@@ -22,10 +22,10 @@
     type SeriesRound,
     type SeriesRoundInput,
   } from './lib/api';
-  import { changeThenReload } from './lib/change';
   import { confirmDialog } from './lib/confirm';
   import type { Language, MessageKey, Params } from './lib/i18n';
-  import { pageUrl, sameEditor, type Editor } from './lib/menu';
+  import { pageUrl, type Editor } from './lib/menu';
+  import { EditorFill, ListPage } from './lib/listPage.svelte';
   import { can } from './lib/permissions';
   import type { Profile } from './lib/profiles';
   import type { TrackFile } from './lib/profiles';
@@ -79,8 +79,6 @@
   let list = $state<Series[]>([]);
   let schemes = $state<PointsSchemes>({ builtin: [], saved: [] });
   let tracks = $state<Profile<TrackFile>[]>([]);
-  let loaded = $state(false);
-  let error = $state<string | null>(null);
 
   /** The series shown (`view`, `certificates`) with its table. */
   let detail = $state<SeriesDetail | null>(null);
@@ -92,25 +90,19 @@
 
   async function reload() {
     [list, schemes] = await Promise.all([api.seriesList(), api.pointsSchemes()]);
-    loaded = true;
     if (shownId !== null && editor?.kind !== 'edit') {
       detail = await api.series(shownId);
     }
   }
 
-  /** Runs a change, then shows everything as the service has it. */
-  async function change(work: () => Promise<unknown>): Promise<boolean> {
-    error = null;
-    const outcome = await changeThenReload(work, reload, failed);
-    error = outcome.error;
-    return outcome.ok;
-  }
+  /** Everything as the service has it, and what went wrong. */
+  const lists = new ListPage(reload, failed);
 
   $effect(() => {
     void shownId;
     void editor?.kind;
     detail = null;
-    void change(async () => {});
+    void lists.change();
   });
 
   $effect(() => {
@@ -151,7 +143,7 @@
       }))
     )
       return;
-    if (await change(() => api.deleteSeries(series.id))) onclose();
+    if (await lists.change(() => api.deleteSeries(series.id))) onclose();
   }
 
   // ---- the form ----
@@ -171,29 +163,28 @@
   const form = new EditorForm(() => [input, pointsTyped]);
   /** The series just saved, opened after saving. */
   let savedId: number | null = null;
-  let filled: Editor | null = null;
   const formOpen = $derived(
     editor !== null && (editor.kind === 'new' || editor.kind === 'edit') && mayEdit,
   );
+  const editors = new EditorFill({
+    form,
+    unknown: () => {
+      lists.error = t('table.not_found');
+      onclose();
+    },
+  });
 
   $effect(() => {
-    const shown = editor;
-    if (!loaded || shown === null || sameEditor(filled, shown)) return;
-    if (shown.kind === 'new') {
-      filled = shown;
-      fill(null);
-    } else if (shown.kind === 'edit') {
-      const found = list.find((series) => String(series.id) === shown.id);
-      if (found === undefined) {
-        error = t('table.not_found');
-        onclose();
-        return;
+    editors.follow(editor, lists.loaded, (shown) => {
+      if (shown.kind === 'new') {
+        fill(null);
+      } else if (shown.kind === 'edit') {
+        const found = list.find((series) => String(series.id) === shown.id);
+        if (found === undefined) return false;
+        fill(found);
       }
-      filled = shown;
-      fill(found);
-    } else {
-      filled = shown;
-    }
+      return true;
+    });
   });
 
   function fill(existing: Series | null) {
@@ -208,7 +199,6 @@
             tie_break: existing.tie_break,
           };
     pointsTyped = pointsText(input.scheme.points ?? []);
-    void form.filled();
   }
 
   /** Copies a points scheme into the form, as a series takes its own copy. */
@@ -230,13 +220,13 @@
 
   async function save(): Promise<boolean> {
     if (typedPoints === null) {
-      error = t('series.points_invalid');
+      lists.error = t('series.points_invalid');
       return false;
     }
     const body: SeriesInput = { ...input, scheme: { ...input.scheme, points: typedPoints } };
     const id = editor?.kind === 'edit' ? Number(editor.id) : null;
     let saved: Series | null = null;
-    const ok = await change(async () => {
+    const ok = await lists.change(async () => {
       saved = id === null ? await api.createSeries(body) : await api.updateSeries(id, body);
     });
     if (!ok || saved === null) return false;
@@ -246,13 +236,13 @@
 
   async function saveTemplate() {
     if (typedPoints === null) {
-      error = t('series.points_invalid');
+      lists.error = t('series.points_invalid');
       return;
     }
     const name = templateName.trim();
     if (name === '') return;
     const scheme = { ...input.scheme, points: typedPoints };
-    if (await change(() => api.createPointsScheme(name, scheme))) templateName = '';
+    if (await lists.change(() => api.createPointsScheme(name, scheme))) templateName = '';
   }
 
   async function removeTemplate(id: number, name: string) {
@@ -263,7 +253,7 @@
       }))
     )
       return;
-    void change(() => api.deletePointsScheme(id));
+    void lists.change(() => api.deletePointsScheme(id));
   }
 
   // ---- a series' page ----
@@ -291,7 +281,7 @@
     if (!shown) return;
     const id = shown.id;
     const body = roundBody(newRound);
-    if (await change(() => api.addSeriesRound(id, body))) newRound = emptyRound();
+    if (await lists.change(() => api.addSeriesRound(id, body))) newRound = emptyRound();
   }
 
   function editRound(round: SeriesRound) {
@@ -303,7 +293,7 @@
     event.preventDefault();
     if (!shown || editingRound === null) return;
     const [id, round, body] = [shown.id, editingRound, roundBody(roundInput)];
-    if (await change(() => api.updateSeriesRound(id, round, body))) editingRound = null;
+    if (await lists.change(() => api.updateSeriesRound(id, round, body))) editingRound = null;
   }
 
   async function removeRound(round: SeriesRound, index: number) {
@@ -317,19 +307,19 @@
       ))
     )
       return;
-    void change(() => api.deleteSeriesRound(id, round.id));
+    void lists.change(() => api.deleteSeriesRound(id, round.id));
   }
 
   function unassign(result: number) {
     if (!shown) return;
     const id = shown.id;
-    void change(() => api.unassignFromSeries(id, result));
+    void lists.change(() => api.unassignFromSeries(id, result));
   }
 
   function setClosed(closed: boolean) {
     if (!shown) return;
     const id = shown.id;
-    void change(() => api.closeSeries(id, closed));
+    void lists.change(() => api.closeSeries(id, closed));
   }
 
   // ---- importing a result of another installation ----
@@ -348,7 +338,7 @@
     input.value = '';
     if (!file || !shown) return;
     const id = shown.id;
-    error = null;
+    lists.error = null;
     try {
       const parsed: unknown = JSON.parse(await file.text());
       const [found, drivers] = await Promise.all([
@@ -366,7 +356,8 @@
       );
       importRound = '';
     } catch (problem) {
-      error = problem instanceof SyntaxError ? t('api_error.invalid_result_file') : failed(problem);
+      lists.error =
+        problem instanceof SyntaxError ? t('api_error.invalid_result_file') : failed(problem);
     }
   }
 
@@ -384,7 +375,7 @@
       driver: importDrivers[driver.key] === '' ? null : Number(importDrivers[driver.key]),
     }));
     const round = importRound === '' ? null : Number(importRound);
-    if (await change(() => api.importIntoSeries(id, file, drivers, round))) cancelImport();
+    if (await lists.change(() => api.importIntoSeries(id, file, drivers, round))) cancelImport();
   }
 
   // ---- certificates ----
@@ -401,8 +392,8 @@
   const certificates = $derived(detail === null ? [] : seriesCertificatesOf(detail, language));
 </script>
 
-{#if error}
-  <p class="error" role="alert" class:over-editor={formOpen}>{error}</p>
+{#if lists.error}
+  <p class="error" role="alert" class:over-editor={formOpen}>{lists.error}</p>
 {/if}
 
 {#snippet seriesTable(rows: Series[], title: string, empty: string)}
@@ -413,7 +404,7 @@
     {t}
     label={title}
     {empty}
-    loading={!loaded && error === null}
+    loading={!lists.loaded && lists.error === null}
     toolbar={rows === groups.open && mayEdit ? tools : undefined}
     search={false}
   >
@@ -609,7 +600,7 @@
     resetDisabled={false}
     hint={t('certificates.not_saved')}
     onback={() => onopen({ kind: 'view', id: String(detail!.series.id) })}
-    onfailed={(problem) => (error = failed(problem))}
+    onfailed={(problem) => (lists.error = failed(problem))}
   />
 {:else if detail !== null && shown !== null}
   <section class="series">

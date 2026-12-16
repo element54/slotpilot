@@ -1,7 +1,6 @@
 <script lang="ts">
   import HelpTip from './HelpTip.svelte';
   import { untrack } from 'svelte';
-  import { changeThenReload } from './lib/change';
   import { confirmDialog } from './lib/confirm';
   import ClashList from './ClashList.svelte';
   import ComboBox from './ComboBox.svelte';
@@ -22,7 +21,8 @@
   } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import { suggestShortName } from './lib/lanes';
-  import { sameEditor, type Editor } from './lib/menu';
+  import type { Editor } from './lib/menu';
+  import { EditorFill, ListPage } from './lib/listPage.svelte';
   import {
     allChoices,
     replaceList,
@@ -67,7 +67,6 @@
 
   let drivers = $state<Driver[]>([]);
   let cars = $state<Car[]>([]);
-  let error = $state<string | null>(null);
 
   const emptyDriver = (): DriverInput => ({
     first_name: '',
@@ -133,42 +132,32 @@
   const usedOptions = (values: string[], query: string): ComboOption[] =>
     matchingValues(values, query).map((value) => ({ value, text: value }));
 
-  /** Whether the lists came from the service, so a form can be filled. */
-  let loaded = $state(false);
-  /** The form the fields were last filled for; another one fills them anew. */
-  let filled: Editor | null = null;
-  /** Whether the fields are filled for the form the address names. */
-  let ready = $state(false);
+  const editors = new EditorFill({
+    form,
+    unknown: () => {
+      lists.error = t('table.not_found');
+      onclose();
+    },
+  });
   /** Whether the form shows instead of the table. */
-  const formOpen = $derived(editor !== null && ready);
+  const formOpen = $derived(editor !== null && editors.ready);
 
   $effect(() => {
-    const shown = editor;
-    if (shown === null) {
-      filled = null;
-      ready = false;
-      return;
-    }
-    if (!loaded || sameEditor(filled, shown)) return;
-    filled = shown;
-    if (shown.kind === 'new') {
-      if (kind === 'drivers') fillDriver(null);
-      else fillCar(null);
-    } else {
+    editors.follow(editor, lists.loaded, (shown) => {
+      if (shown.kind === 'new') {
+        if (kind === 'drivers') fillDriver(null);
+        else fillCar(null);
+        return true;
+      }
       const found =
         kind === 'drivers'
           ? drivers.find((row) => String(row.id) === shown.id)
           : cars.find((row) => String(row.id) === shown.id);
-      if (found === undefined || shown.kind !== 'edit') {
-        error = t('table.not_found');
-        onclose();
-        return;
-      }
+      if (found === undefined || shown.kind !== 'edit') return false;
       if ('short_name' in found) fillDriver(found);
       else fillCar(found);
-    }
-    void form.filled();
-    ready = true;
+      return true;
+    });
   });
 
   const driverColumns = $derived<Column<Driver>[]>([
@@ -208,34 +197,24 @@
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
-  /** Runs a change, then shows the lists as the service has them. */
-  async function change(work: () => Promise<unknown>): Promise<boolean> {
-    error = null;
-    const outcome = await changeThenReload(
-      work,
-      async () => {
-        [drivers, cars] = await Promise.all([api.drivers(), api.cars()]);
-        loaded = true;
-      },
-      failed,
-    );
-    error = outcome.error;
-    return outcome.ok;
-  }
+  /** The lists as the service has them, what went wrong and what an
+   * import did. */
+  const lists = new ListPage(async () => {
+    [drivers, cars] = await Promise.all([api.drivers(), api.cars()]);
+  }, failed);
 
-  void change(async () => {});
+  void lists.change();
 
   /** A roster file waiting for the clash choices, and what was imported. */
   let pending = $state<{ file: unknown; clashes: Clash[] } | null>(null);
   let choices = $state<Record<string, ClashChoice>>({});
-  let notice = $state<string | null>(null);
 
   async function chooseImport(input: HTMLInputElement) {
     const chosen = input.files?.[0];
     input.value = '';
     if (!chosen) return;
-    error = null;
-    notice = null;
+    lists.error = null;
+    lists.notice = null;
     let file: unknown = null;
     try {
       file = JSON.parse(await chosen.text());
@@ -244,13 +223,13 @@
     }
     const names = rosterNames(kind, file);
     if (names === null) {
-      error = t(kind === 'drivers' ? 'roster.import_not_drivers' : 'roster.import_not_cars', {
+      lists.error = t(kind === 'drivers' ? 'roster.import_not_drivers' : 'roster.import_not_cars', {
         file: chosen.name,
       });
       return;
     }
     if (names.length === 0) {
-      error = t(kind === 'drivers' ? 'roster.import_no_drivers' : 'roster.import_no_cars', {
+      lists.error = t(kind === 'drivers' ? 'roster.import_no_drivers' : 'roster.import_no_cars', {
         file: chosen.name,
       });
       return;
@@ -267,10 +246,10 @@
   async function runImport(file: unknown, clashes: Clash[]) {
     pending = null;
     let counts: ImportCounts | null = null;
-    await change(async () => {
+    await lists.change(async () => {
       counts = await api.importRoster(kind, file, replaceList(clashes, choices));
     });
-    if (counts !== null) notice = importText(counts);
+    if (counts !== null) lists.notice = importText(counts);
   }
 
   function importText(counts: ImportCounts): string {
@@ -313,7 +292,7 @@
     const id = editingDriver;
     const sound = melody;
     const hadMelody = savedMelody !== null;
-    return change(async () => {
+    return lists.change(async () => {
       const stored =
         id === null ? await api.createDriver(input) : await api.updateDriver(id, input);
       // A new driver keeps their id from here on, so saving again changes them.
@@ -333,7 +312,7 @@
       }))
     )
       return;
-    void change(() => api.deleteDriver(existing.id));
+    void lists.change(() => api.deleteDriver(existing.id));
   }
 
   /** Whether a photo is being prepared, so no other may be chosen meanwhile. */
@@ -378,7 +357,7 @@
     const id = editingCar;
     const image = carImage;
     const hadImage = savedCarImage !== null;
-    return change(async () => {
+    return lists.change(async () => {
       const stored = id === null ? await api.createCar(input) : await api.updateCar(id, input);
       // A new car keeps its id from here on, so saving again changes it.
       editingCar = stored.id;
@@ -397,15 +376,15 @@
       }))
     )
       return;
-    void change(() => api.deleteCar(existing.id));
+    void lists.change(() => api.deleteCar(existing.id));
   }
 </script>
 
-{#if error}
-  <p class="error" role="alert" class:over-editor={formOpen}>{error}</p>
+{#if lists.error}
+  <p class="error" role="alert" class:over-editor={formOpen}>{lists.error}</p>
 {/if}
-{#if notice}
-  <p class="success" role="status" class:over-editor={formOpen}>{notice}</p>
+{#if lists.notice}
+  <p class="success" role="status" class:over-editor={formOpen}>{lists.notice}</p>
 {/if}
 
 {#if pending}
@@ -451,7 +430,7 @@
         {t}
         label={t('roster.drivers')}
         empty={t('roster.no_drivers')}
-        loading={!loaded && error === null}
+        loading={!lists.loaded && lists.error === null}
         toolbar={tools}
         initialSort={{ column: 'first_name', direction: 'asc' }}
       >
@@ -480,9 +459,9 @@
                 removeLabel={t('roster.photo_remove')}
                 disabled={preparingPhoto}
                 onbusy={(busy) => (preparingPhoto = busy)}
-                onerror={(text) => (error = text)}
-                onpick={(photo) => void change(() => api.uploadPhoto(existing.id, photo))}
-                onremove={() => change(() => api.deletePhoto(existing.id))}
+                onerror={(text) => (lists.error = text)}
+                onpick={(photo) => void lists.change(() => api.uploadPhoto(existing.id, photo))}
+                onremove={() => lists.change(() => api.deletePhoto(existing.id))}
               />
               <a
                 class="button icon-only"
@@ -514,7 +493,7 @@
         {t}
         label={t('roster.cars')}
         empty={t('roster.no_cars')}
-        loading={!loaded && error === null}
+        loading={!lists.loaded && lists.error === null}
         toolbar={tools}
         initialSort={{ column: 'name', direction: 'asc' }}
       >
@@ -612,7 +591,7 @@
         fallback={t('melody.none')}
         chooseLabel={t('melody.choose')}
         removeLabel={t('melody.remove')}
-        onerror={(text) => (error = text)}
+        onerror={(text) => (lists.error = text)}
         onpick={(sound) =>
           changeMelody({ kind: 'new', image: sound, url: URL.createObjectURL(sound) })}
         onremove={() => changeMelody({ kind: 'remove' })}
@@ -696,7 +675,7 @@
         chooseLabel={t('car.image_choose')}
         removeLabel={t('car.image_remove')}
         onbusy={(busy) => (preparingCarImage = busy)}
-        onerror={(text) => (error = text)}
+        onerror={(text) => (lists.error = text)}
         onpick={(image) => changeCarImage({ kind: 'new', image, url: URL.createObjectURL(image) })}
         onremove={() => changeCarImage({ kind: 'remove' })}
       />

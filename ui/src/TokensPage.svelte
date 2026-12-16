@@ -1,7 +1,6 @@
 <script lang="ts">
   // API tokens for programs, for administrators: a table, a form of its own
   // to make one, its secret shown once after making it, and revoking.
-  import { changeThenReload } from './lib/change';
   import { confirmDialog } from './lib/confirm';
   import DataTable from './DataTable.svelte';
   import {
@@ -15,6 +14,7 @@
   import { formatWhen } from './lib/format';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import type { Editor } from './lib/menu';
+  import { ListPage } from './lib/listPage.svelte';
   import type { Column } from './lib/table';
   import { authorizationHeader, curlExample, expiryChoices, tokenState } from './lib/tokens';
   import CorsOrigins from './CorsOrigins.svelte';
@@ -45,8 +45,6 @@
   let { api, t, language, editor, onopen, onclose, onloginchange }: Props = $props();
 
   let tokens = $state<ApiToken[]>([]);
-  let loaded = $state(false);
-  let error = $state<string | null>(null);
   /** The token just made, with its secret, until the page is left or the
    * secret dismissed: it is never shown again. */
   let made = $state<NewApiToken | null>(null);
@@ -92,31 +90,21 @@
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
-  /** Runs a change, then shows the list as the service has it. */
-  async function manage(change: () => Promise<unknown>): Promise<boolean> {
-    error = null;
-    const outcome = await changeThenReload(
-      change,
-      async () => {
-        tokens = await api.tokens();
-        loaded = true;
-      },
-      failed,
-    );
-    error = outcome.error;
-    return outcome.ok;
-  }
+  /** The list as the service has it, and what went wrong. */
+  const lists = new ListPage(async () => {
+    tokens = await api.tokens();
+  }, failed);
 
-  void manage(async () => {});
+  void lists.change();
 
   $effect(() => {
     if (editor === null) return;
     if (editor.kind !== 'new') {
-      error = t('table.not_found');
+      lists.error = t('table.not_found');
       onclose();
       return;
     }
-    error = null;
+    lists.error = null;
     name = '';
     role = 'race_control';
     expiry = '';
@@ -126,7 +114,7 @@
   async function submit(): Promise<boolean> {
     const days = expiry === '' ? null : Number(expiry);
     const answer: { made?: NewApiToken } = {};
-    const done = await manage(async () => {
+    const done = await lists.change(async () => {
       answer.made = await api.createToken(name, role, days);
     });
     if (!done || answer.made === undefined) return false;
@@ -151,12 +139,12 @@
     const question = t('tokens.confirm_revoke', { name: token.name });
     if (!(await confirmDialog(t, question, { confirm: t('tokens.revoke'), danger: true }))) return;
     if (made?.token.id === token.id) made = null;
-    void manage(() => api.revokeToken(token.id));
+    void lists.change(() => api.revokeToken(token.id));
   }
 </script>
 
-{#if error}
-  <p class="error" role="alert" class:over-editor={formShown}>{error}</p>
+{#if lists.error}
+  <p class="error" role="alert" class:over-editor={formShown}>{lists.error}</p>
 {/if}
 
 {#snippet tools()}
@@ -206,7 +194,7 @@
       {t}
       label={t('tokens.title')}
       empty={t('tokens.none')}
-      loading={!loaded && error === null}
+      loading={!lists.loaded && lists.error === null}
       toolbar={tools}
       initialSort={{ column: 'created', direction: 'desc' }}
     >

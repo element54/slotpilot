@@ -4,7 +4,6 @@
   import ImageUpload from './ImageUpload.svelte';
   import { applyImageChange, keepImage, shownImage, type ImageChange } from './lib/imageChange';
   import { logoPlan } from './lib/trackLogo';
-  import { changeThenReload } from './lib/change';
   import { confirmDialog } from './lib/confirm';
   import ClashList from './ClashList.svelte';
   import DataTable from './DataTable.svelte';
@@ -22,7 +21,8 @@
   import { deviceTestUrl } from './lib/connectorTest';
   import type { DeviceStatus } from './lib/protocol';
   import type { Language, MessageKey, Params } from './lib/i18n';
-  import { sameEditor, type Editor } from './lib/menu';
+  import type { Editor } from './lib/menu';
+  import { EditorFill, ListPage } from './lib/listPage.svelte';
   import type { Column } from './lib/table';
   import {
     allChoices,
@@ -137,7 +137,6 @@
 
   let tracks = $state<Profile<TrackFile>[]>([]);
   let races = $state<Profile<RaceFile>[]>([]);
-  let error = $state<string | null>(null);
 
   /** The track profile being edited (`null`: a new one) and the form. */
   let editingTrack = $state<string | null>(null);
@@ -242,43 +241,33 @@
   /** The form as filled, to ask before its changes are lost. */
   const form = new EditorForm(() => (kind === 'tracks' ? [track, trackLogo] : race));
 
-  /** Whether the lists came from the service, so a form can be filled. */
-  let loaded = $state(false);
-  /** The form the fields were last filled for; another one fills them anew. */
-  let filled: Editor | null = null;
-  /** Whether the fields are filled for the form the address names. */
-  let ready = $state(false);
+  const editors = new EditorFill({
+    form,
+    unknown: () => {
+      lists.error = t('table.not_found');
+      onclose();
+    },
+  });
   /** Whether the form shows instead of the table. */
-  const formOpen = $derived(editor !== null && ready);
+  const formOpen = $derived(editor !== null && editors.ready);
 
   $effect(() => {
-    const shown = editor;
-    if (shown === null) {
-      filled = null;
-      ready = false;
-      return;
-    }
-    if (!loaded || sameEditor(filled, shown)) return;
-    filled = shown;
-    if (shown.kind === 'new') {
-      if (kind === 'tracks') fillTrack(null);
-      else fillRace(null);
-    } else {
+    editors.follow(editor, lists.loaded, (shown) => {
+      if (shown.kind === 'new') {
+        if (kind === 'tracks') fillTrack(null);
+        else fillRace(null);
+        return true;
+      }
       const copy = shown.kind === 'copy';
       const found =
         kind === 'tracks'
           ? tracks.find((row) => row.id === shown.id)
           : races.find((row) => row.id === shown.id);
-      if (found === undefined || shown.kind === 'password') {
-        error = t('table.not_found');
-        onclose();
-        return;
-      }
+      if (found === undefined || shown.kind === 'password') return false;
       if (kind === 'tracks') fillTrack(found as Profile<TrackFile>, copy);
       else fillRace(found as Profile<RaceFile>, copy);
-    }
-    void form.filled();
-    ready = true;
+      return true;
+    });
   });
 
   const fileName = (row: Profile<TrackFile> | Profile<RaceFile>) => `${row.id}.json`;
@@ -336,22 +325,13 @@
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
-  /** Runs a change, then shows the lists as the service has them. */
-  async function change(work: () => Promise<unknown>): Promise<boolean> {
-    error = null;
-    const outcome = await changeThenReload(
-      work,
-      async () => {
-        [tracks, races] = await Promise.all([api.tracks(), api.races()]);
-        loaded = true;
-      },
-      failed,
-    );
-    error = outcome.error;
-    return outcome.ok;
-  }
+  /** The lists as the service has them, what went wrong and what an
+   * import did. */
+  const lists = new ListPage(async () => {
+    [tracks, races] = await Promise.all([api.tracks(), api.races()]);
+  }, failed);
 
-  void change(async () => {});
+  void lists.change();
 
   /** A number input's value; `null` while empty or not a number. */
   function numberOf(input: HTMLInputElement): number | null {
@@ -384,7 +364,7 @@
     const id = editingTrack;
     const logo = trackLogo;
     const plan = logoPlan({ editing: id, copyOf: trackCopyOf }, savedTrackLogo, logo);
-    return change(async () => {
+    return lists.change(async () => {
       const stored =
         id === null ? await api.createTrack(file, plan.logoFrom) : await api.updateTrack(id, file);
       // A new profile keeps its id from here on, so saving again changes it.
@@ -400,7 +380,7 @@
   async function deleteTrack(existing: Profile<TrackFile>) {
     const question = t('profiles.confirm_delete', { name: existing.profile.name });
     if (!(await confirmDialog(t, question, { confirm: t('action.delete'), danger: true }))) return;
-    void change(() => api.deleteTrack(existing.id));
+    void lists.change(() => api.deleteTrack(existing.id));
   }
 
   /** Fills the race form with `existing` or a copy of it (`null`: a new
@@ -420,25 +400,25 @@
     if (raceIssues.length > 0) return false;
     const file = raceFileFrom(race);
     const id = editingRace;
-    return change(() => (id === null ? api.createRace(file) : api.updateRace(id, file)));
+    return lists.change(() => (id === null ? api.createRace(file) : api.updateRace(id, file)));
   }
 
   async function deleteRace(existing: Profile<RaceFile>) {
     const question = t('profiles.confirm_delete', { name: existing.profile.name });
     if (!(await confirmDialog(t, question, { confirm: t('action.delete'), danger: true }))) return;
-    void change(() => api.deleteRace(existing.id));
+    void lists.change(() => api.deleteRace(existing.id));
   }
 
   /** Offers a profile as its file, `<id>.json`; a track profile's with
    * its logo embedded, as the service exports it. */
   async function download(existing: Profile<TrackFile> | Profile<RaceFile>) {
-    error = null;
+    lists.error = null;
     let file: unknown = existing.profile;
     if (kind === 'tracks') {
       try {
         file = await api.exportTrack(existing.id);
       } catch (problem) {
-        error = failed(problem);
+        lists.error = failed(problem);
         return;
       }
     }
@@ -448,14 +428,13 @@
   /** Profile files read for an import, some clashing with existing ones. */
   let pending = $state<{ plan: ProfileImport; profile: unknown }[] | null>(null);
   let choices = $state<Record<string, ClashChoice>>({});
-  let notice = $state<string | null>(null);
 
   async function chooseImport(input: HTMLInputElement) {
     const files = [...(input.files ?? [])];
     input.value = '';
     if (files.length === 0) return;
-    error = null;
-    notice = null;
+    lists.error = null;
+    lists.notice = null;
     const format = kind === 'tracks' ? 'slotpilot.track' : 'slotpilot.race';
     const existing = kind === 'tracks' ? tracks : races;
     const read: { plan: ProfileImport; profile: unknown }[] = [];
@@ -474,7 +453,7 @@
       read.push({ plan: planProfileImport(file.name, { name: profile.name }, existing), profile });
     }
     if (refused.length > 0) {
-      error = t('profiles.import_not_profile', { files: refused.join(', ') });
+      lists.error = t('profiles.import_not_profile', { files: refused.join(', ') });
     }
     const clashing = read.filter((entry) => entry.plan.clash !== null);
     if (clashing.length === 0) {
@@ -492,7 +471,7 @@
     pending = null;
     if (read.length === 0) return;
     let imported = 0;
-    await change(async () => {
+    await lists.change(async () => {
       for (const { plan, profile } of read) {
         if (plan.clash === null) {
           await api.importProfile(kind, plan.id, profile, false);
@@ -504,7 +483,7 @@
         imported += 1;
       }
     });
-    notice = t('profiles.imported', { count: imported });
+    lists.notice = t('profiles.imported', { count: imported });
   }
 
   function raceSummary(file: RaceFile): string {
@@ -1052,11 +1031,11 @@
   </td>
 {/snippet}
 
-{#if error}
-  <p class="error" role="alert" class:over-editor={formOpen}>{error}</p>
+{#if lists.error}
+  <p class="error" role="alert" class:over-editor={formOpen}>{lists.error}</p>
 {/if}
-{#if notice}
-  <p class="success" role="status" class:over-editor={formOpen}>{notice}</p>
+{#if lists.notice}
+  <p class="success" role="status" class:over-editor={formOpen}>{lists.notice}</p>
 {/if}
 
 {#if pending}
@@ -1125,7 +1104,7 @@
         {t}
         label={t('profiles.tracks')}
         empty={t('profiles.none')}
-        loading={!loaded && error === null}
+        loading={!lists.loaded && lists.error === null}
         toolbar={tools}
         initialSort={{ column: 'name', direction: 'asc' }}
       >
@@ -1161,7 +1140,7 @@
         {t}
         label={t('profiles.races')}
         empty={t('profiles.none')}
-        loading={!loaded && error === null}
+        loading={!lists.loaded && lists.error === null}
         toolbar={tools}
         initialSort={{ column: 'name', direction: 'asc' }}
       >
@@ -1246,7 +1225,7 @@
               chooseLabel={t('profiles.logo_choose')}
               removeLabel={t('profiles.logo_remove')}
               onbusy={(busy) => (preparingLogo = busy)}
-              onerror={(text) => (error = text)}
+              onerror={(text) => (lists.error = text)}
               onpick={(image) =>
                 changeTrackLogo({ kind: 'new', image, url: URL.createObjectURL(image) })}
               onremove={() => changeTrackLogo({ kind: 'remove' })}

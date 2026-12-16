@@ -21,7 +21,6 @@
     type Role,
     type SectionKind,
   } from './lib/api';
-  import { changeThenReload } from './lib/change';
   import { confirmDialog } from './lib/confirm';
   import {
     cellText,
@@ -35,7 +34,8 @@
   } from './lib/evening';
   import { formatWhen } from './lib/format';
   import type { Language, MessageKey, Params } from './lib/i18n';
-  import { pageUrl, sameEditor, type Editor } from './lib/menu';
+  import { pageUrl, type Editor } from './lib/menu';
+  import { EditorFill, ListPage } from './lib/listPage.svelte';
   import { can } from './lib/permissions';
   import type { Profile, RaceFile } from './lib/profiles';
   import { formatSeconds } from './lib/results';
@@ -75,8 +75,6 @@
   let evenings = $state<Evening[]>([]);
   let templates = $state<EveningTemplate[]>([]);
   let races = $state<Profile<RaceFile>[]>([]);
-  let loaded = $state(false);
-  let error = $state<string | null>(null);
 
   /** The evening shown (`view`, `certificates`) with its overview. */
   let detail = $state<EveningDetail | null>(null);
@@ -91,21 +89,16 @@
 
   async function reload() {
     [evenings, templates] = await Promise.all([api.evenings(), api.eveningTemplates()]);
-    loaded = true;
     if (shownId !== null) detail = await api.evening(shownId);
   }
 
-  async function change(work: () => Promise<unknown>): Promise<boolean> {
-    error = null;
-    const outcome = await changeThenReload(work, reload, failed);
-    error = outcome.error;
-    return outcome.ok;
-  }
+  /** Everything as the service has it, and what went wrong. */
+  const lists = new ListPage(reload, failed);
 
   $effect(() => {
     void shownId;
     detail = null;
-    void change(async () => {});
+    void lists.change();
   });
 
   $effect(() => {
@@ -160,7 +153,7 @@
       }))
     )
       return;
-    if (await change(() => api.deleteEvening(evening.id))) onclose();
+    if (await lists.change(() => api.deleteEvening(evening.id))) onclose();
   }
 
   async function removeTemplate(template: EveningTemplate) {
@@ -171,7 +164,7 @@
       }))
     )
       return;
-    void change(() => api.deleteEveningTemplate(template.id));
+    void lists.change(() => api.deleteEveningTemplate(template.id));
   }
 
   // ---- the template form ----
@@ -183,27 +176,28 @@
   let input = $state<EveningTemplateInput>({ name: '', sections: [] });
   /** The form as filled, to ask before its changes are lost. */
   const form = new EditorForm(() => input);
-  let filled: Editor | null = null;
+  const editors = new EditorFill({
+    form,
+    unknown: () => {
+      lists.error = t('table.not_found');
+      onclose();
+    },
+  });
 
   $effect(() => {
-    const shown = editor;
-    if (!loaded || shown === null || sameEditor(filled, shown)) return;
-    filled = shown;
-    if (shown.kind === 'new') {
-      input = { name: '', sections: [{ kind: 'race', race_profile: '' }] };
-    } else if (shown.kind === 'edit') {
-      const found = templates.find((template) => String(template.id) === shown.id);
-      if (found === undefined) {
-        error = t('table.not_found');
-        onclose();
-        return;
+    editors.follow(editor, lists.loaded, (shown) => {
+      if (shown.kind === 'new') {
+        input = { name: '', sections: [{ kind: 'race', race_profile: '' }] };
+      } else if (shown.kind === 'edit') {
+        const found = templates.find((template) => String(template.id) === shown.id);
+        if (found === undefined) return false;
+        input = {
+          name: found.name,
+          sections: found.sections.map((section) => ({ ...section })),
+        };
       }
-      input = {
-        name: found.name,
-        sections: found.sections.map((section) => ({ ...section })),
-      };
-    }
-    void form.filled();
+      return true;
+    });
   });
 
   const kinds: SectionKind[] = ['practice', 'qualifying', 'race'];
@@ -221,12 +215,12 @@
   async function saveTemplate(): Promise<boolean> {
     const problem = templateProblem(input);
     if (problem !== null) {
-      error = t(problem);
+      lists.error = t(problem);
       return false;
     }
     const body: EveningTemplateInput = { name: input.name.trim(), sections: input.sections };
     const id = editor?.kind === 'edit' ? Number(editor.id) : null;
-    return change(() =>
+    return lists.change(() =>
       id === null ? api.createEveningTemplate(body) : api.updateEveningTemplate(id, body),
     );
   }
@@ -262,8 +256,8 @@
   const certificates = $derived(detail === null ? [] : eveningCertificatesOf(detail, language));
 </script>
 
-{#if error}
-  <p class="error" role="alert" class:over-editor={formOpen}>{error}</p>
+{#if lists.error}
+  <p class="error" role="alert" class:over-editor={formOpen}>{lists.error}</p>
 {/if}
 
 {#snippet newTemplate()}
@@ -282,7 +276,7 @@
       {t}
       label={t('evening.title')}
       empty={t('evening.none')}
-      loading={!loaded && error === null}
+      loading={!lists.loaded && lists.error === null}
       search={false}
     >
       {#snippet cell(evening, column)}
@@ -329,7 +323,7 @@
       {t}
       label={t('evening.templates')}
       empty={t('evening.templates_none')}
-      loading={!loaded && error === null}
+      loading={!lists.loaded && lists.error === null}
       toolbar={mayEdit ? newTemplate : undefined}
       search={false}
     >
@@ -441,7 +435,7 @@
     resetDisabled={false}
     hint={t('certificates.not_saved')}
     onback={() => onopen({ kind: 'view', id: String(detail!.evening.id) })}
-    onfailed={(problem) => (error = failed(problem))}
+    onfailed={(problem) => (lists.error = failed(problem))}
   />
 {:else if shown !== null && overview !== null}
   <section class="evening">
