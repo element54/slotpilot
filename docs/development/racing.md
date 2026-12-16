@@ -560,7 +560,7 @@ A device's `start_lights` in the track profile (`StartLight::Outputs` in the sto
 
 They become the connector's `StartLightOutputs` in `WiringConfig.start_lights` of their device (several per device, all showing the same). `Controller::set_lights` takes `Lights` (red count, green, yellow lit right now; a no-op by default).
 
-`Session::lamps` gives what they show: as the snapshot, but green from the moment the lights go out, and yellow flashing 500 ms on, 500 ms off on the race clock unless steady. `App::switch_lights` sends it when it changes, after every publish and every 10 ms from a task in `main.rs`, so the start shows at once (the USB box still only applies outputs with its next poll). The simulator keeps the last `lights()` for tests.
+`Session::lamps` gives what they show: as the snapshot, but green from the moment the lights go out, and yellow flashing 500 ms on, 500 ms off on the race clock unless steady. `App::switch_lights` sends it when it changes, after every publish and every 10 ms from a task in `main.rs`, so the start shows at once (the USB box shows output changes with a short delay). The simulator keeps the last `lights()` for tests.
 
 ## Track power and chaos buttons
 

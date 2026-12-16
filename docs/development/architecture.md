@@ -23,7 +23,7 @@ Planned Rust workspace crates:
 | `slotpilot-core` | Race logic: modes, laps, times, fuel, qualifying, scoring. No hardware or network code | – |
 | `slotpilot-cc` | Circuit Connector: common trait for all track controllers (read events, switch outputs) | core |
 | `slotpilot-cc-sim` | Simulator connector: passes triggered by keyboard or at random | cc |
-| `slotpilot-cc-legacy` | Connectors for legacy controllers with their original firmware: `due` (Arduino Due over USB serial) and `usbbox` (a USB box with interrupt endpoints, through `nusb`) | cc, cc-wiring |
+| `slotpilot-cc-legacy` | Connectors for legacy controllers with their original firmware: `due` (Arduino Due over USB serial) and `usbbox` (the USB box over USB, through `nusb`) | cc, cc-wiring |
 | `slotpilot-cc-wiring` | What the wired connectors share: the wiring config (`WiringConfig`: which inputs and outputs belong to which lane), the tracker that turns input changes into passes and other `InputEvent`s and those into track events, the controller clock, the byte tap (`Tap`), why a connection ended (`Ended`) and serial ports (`serial`: one `open` for both serial connectors, the ports listed with USB ones told apart) | cc |
 | `slotpilot-cc-osrp` | Connector for devices that speak OSRP (Open Slot Racing Protocol, spec in the `osrp/` submodule, as of its commit `94d7838`) on a serial port, over TCP or over Bluetooth LE; described in [The OSRP connector](#the-osrp-connector) below | cc, cc-wiring |
 | `slotpilot-cc-rpigpio` | Connector for the GPIO pins of the Raspberry Pi the service runs on, through the Linux GPIO character device (uAPI v2, crate `gpiocdev`), the header's chip found by its label (`pinctrl-bcm2835`, `pinctrl-bcm2711`, `pinctrl-rp1`), edges with the kernel's time (CLOCK_MONOTONIC, also its `now()`), lost ones noticed by their sequence numbers and the inputs read again; part of every build, but opening says `NotAvailable` on other machines and systems. The hardware is behind the trait `Header`, faked by `fake::FakePi` (feature `fake`) | cc, cc-wiring |
@@ -225,8 +225,8 @@ A connector hands the server a `Connection`: a blocking `Receiver<TrackEvent>` (
 A controller may give `ClockSample`s (`Controller::clock_sample`, default `None`): host `Instant` before a request, the device time, host `Instant` after. The narrowest since the last call is kept in a `BestSample`. Where they come from:
 
 - the simulator: exact;
-- the Due: from every next-event poll (`polled_at`) but the first after a timeout;
-- the USB box: only from polls whose answer ends with the time record (some 32–64 ms wide);
+- the Due: from the answers the connector can time (`polled_at`);
+- the USB box: only from some of its answers, so its clock is matched more coarsely;
 - OSRP: from a `PING` sent at least every second (the spec: the time of a `PING` answer is when the device read the command).
 
 ### Third-party connectors
