@@ -12,3 +12,7 @@ node_modules/
 /dist/
 /packaging/arch/*/
 /packaging/arch/*.pkg.tar.*
+
+# Worktrees of agents and by hand
+/.claude/worktrees/
+/.wt/
