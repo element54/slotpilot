@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ConnectorLogEntry } from './api';
 import {
   appendLog,
+  startedAnew,
   defaultPull,
   logLine,
   logText,
@@ -214,15 +215,34 @@ describe('appendLog', () => {
     expect(next.at(-1)!.seq).toBe(LOG_LIMIT);
   });
 
-  it('starts again when a new test begins', () => {
+  const connecting = {
+    kind: 'connecting',
+    controller: 'simulator',
+    port: null,
+    box_number: null,
+  } as const;
+
+  it('starts again when the service started anew', () => {
     const old = [entry(5, { kind: 'lost', detail: null })];
-    const connecting = {
-      kind: 'connecting',
-      controller: 'simulator',
-      port: null,
-      box_number: null,
-    } as const;
-    expect(appendLog(old, [entry(0, connecting)])).toEqual([entry(0, connecting)]);
+    expect(appendLog(old, [entry(0, connecting)], true)).toEqual([entry(0, connecting)]);
+  });
+
+  it('drops entries it already has instead of starting again', () => {
+    const old = [entry(4, connecting), entry(5, { kind: 'lost', detail: null })];
+    const again = [
+      entry(5, { kind: 'lost', detail: null }),
+      entry(6, { kind: 'stopped', idle: false }),
+    ];
+    expect(appendLog(old, again).map((each) => each.seq)).toEqual([4, 5, 6]);
+    expect(appendLog(old, [entry(4, connecting)])).toBe(old);
+  });
+});
+
+describe('startedAnew', () => {
+  it('tells by the cursor falling back that the service numbers from scratch', () => {
+    expect(startedAnew(40, 3)).toBe(true);
+    expect(startedAnew(40, 40)).toBe(false);
+    expect(startedAnew(40, 52)).toBe(false);
   });
 });
 

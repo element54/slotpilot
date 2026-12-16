@@ -61,3 +61,33 @@ export function poll(
     if (!whileHidden) page.removeEventListener('visibilitychange', onVisibility);
   };
 }
+
+/** `work` made to run one call at a time: a call while it runs makes it
+ * run once more afterwards, however many calls came meanwhile, so that
+ * answers asked for from the same point never overlap. Each call's promise
+ * settles with the first run that began after it. */
+export function inTurn(work: () => Promise<void>): () => Promise<void> {
+  let running: Promise<void> | null = null;
+  let waiting: Promise<void> | null = null;
+
+  function run(): Promise<void> {
+    const done = work().finally(() => {
+      if (running === done) running = null;
+    });
+    running = done;
+    return done;
+  }
+
+  return () => {
+    if (running === null) return run();
+    waiting ??= running
+      .catch(() => {
+        // The run before shows its own error.
+      })
+      .then(() => {
+        waiting = null;
+        return run();
+      });
+    return waiting;
+  };
+}

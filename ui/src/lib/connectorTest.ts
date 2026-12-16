@@ -190,18 +190,27 @@ export function pinsChanged(rows: PinRow[], draft: PinDraft): boolean {
   });
 }
 
-/** The log with `entries` added, keeping the newest `LOG_LIMIT`. A new
- * test numbers on from where the last one stopped, but the service may
- * have started again: entries older than the log's end start it anew. */
+/** The log with `entries` added, keeping the newest `LOG_LIMIT`. Entries
+ * it already has are dropped; only when the service started anew
+ * (`startedAnew`), numbering from scratch, does the log start again. A new
+ * test numbers on from where the last one stopped. */
 export function appendLog(
   log: ConnectorLogEntry[],
   entries: ConnectorLogEntry[],
+  anew = false,
 ): ConnectorLogEntry[] {
-  if (entries.length === 0) return log;
-  const last = log.at(-1);
-  const base = last !== undefined && entries[0].seq <= last.seq ? [] : log;
-  const next = [...base, ...entries];
+  const last = anew ? undefined : log.at(-1);
+  const fresh = last === undefined ? entries : entries.filter((entry) => entry.seq > last.seq);
+  if (!anew && fresh.length === 0) return log;
+  const next = anew ? fresh : [...log, ...fresh];
   return next.length > LOG_LIMIT ? next.slice(next.length - LOG_LIMIT) : next;
+}
+
+/** Whether the service started anew since the page asked for entries from
+ * `asked` on: it then answers with a cursor `next` before that, as it
+ * numbers from scratch. */
+export function startedAnew(asked: number, next: number): boolean {
+  return next < asked;
 }
 
 type LogTone = 'event' | 'input' | 'raw' | 'info' | 'alert';

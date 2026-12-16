@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { poll, type Page } from './poll';
+import { inTurn, poll, type Page } from './poll';
 
 class FakePage extends EventTarget implements Page {
   hidden = false;
@@ -65,5 +65,44 @@ describe('poll', () => {
     expect(work).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1000);
     expect(work).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('inTurn', () => {
+  it('runs one call at a time and folds calls made meanwhile into one more run', async () => {
+    const finishes: (() => void)[] = [];
+    let running = 0;
+    let most = 0;
+    const work = vi.fn(async () => {
+      running += 1;
+      most = Math.max(most, running);
+      await new Promise<void>((resolve) => finishes.push(resolve));
+      running -= 1;
+    });
+    const ask = inTurn(work);
+    const first = ask();
+    const second = ask();
+    const third = ask();
+    await Promise.resolve();
+    expect(work).toHaveBeenCalledTimes(1);
+    finishes.shift()!();
+    await first;
+    await vi.waitFor(() => expect(work).toHaveBeenCalledTimes(2));
+    finishes.shift()!();
+    await Promise.all([second, third]);
+    expect(work).toHaveBeenCalledTimes(2);
+    expect(most).toBe(1);
+  });
+
+  it('goes on after a run that failed', async () => {
+    let fail = true;
+    const work = vi.fn(async () => {
+      if (fail) throw new Error('down');
+    });
+    const ask = inTurn(work);
+    await expect(ask()).rejects.toThrow('down');
+    fail = false;
+    await ask();
+    expect(work).toHaveBeenCalledTimes(2);
   });
 });

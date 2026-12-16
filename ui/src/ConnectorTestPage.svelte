@@ -14,6 +14,7 @@
   } from './lib/api';
   import {
     appendLog,
+    startedAnew,
     defaultPull,
     logLine,
     logText,
@@ -40,7 +41,7 @@
   import type { MessageKey, Params } from './lib/i18n';
   import { laneNumber } from './lib/lanes';
   import { SIMULATOR_LANES, connectionFormFrom } from './lib/profiles';
-  import { poll } from './lib/poll';
+  import { inTurn, poll } from './lib/poll';
   import Download from '@lucide/svelte/icons/download';
   import Eraser from '@lucide/svelte/icons/eraser';
   import Plug from '@lucide/svelte/icons/plug';
@@ -132,22 +133,36 @@
     error = failureText(problem, t, onloginchange);
   }
 
-  async function ask() {
+  /** Counts the logs cleared on the page: an answer asked for before the
+   * last was cleared brings entries of the test before. */
+  let cleared = 0;
+
+  function clearLog() {
+    log = [];
+    cleared += 1;
+  }
+
+  /** Fetches the news, one request at a time, each from where the last
+   * answer left off. */
+  const ask = inTurn(async () => {
+    const asked = next;
+    const clearedBefore = cleared;
     try {
-      const fresh = await api.connectorTest(next);
+      const fresh = await api.connectorTest(asked);
       status = fresh;
       next = fresh.next;
-      if (fresh.entries.length > 0) {
-        log = appendLog(log, fresh.entries);
-        if (follow) {
-          await tick();
-          logBox?.scrollTo({ top: logBox.scrollHeight });
-        }
+      const anew = startedAnew(asked, fresh.next);
+      if (clearedBefore !== cleared && !anew) return;
+      const before = log;
+      log = appendLog(log, fresh.entries, anew);
+      if (log !== before && follow) {
+        await tick();
+        logBox?.scrollTo({ top: logBox.scrollHeight });
       }
     } catch (reason) {
       failed(reason);
     }
-  }
+  });
 
   // Goes on in a hidden tab: the service ends a test no page asks about.
   $effect(() => poll(ask, POLL_MS, { immediately: false, whileHidden: true }));
@@ -185,7 +200,7 @@
       raw,
       handed,
     );
-    log = [];
+    clearLog();
     draft = {};
     void act(() => api.startConnectorTest(spec));
   }
@@ -450,7 +465,7 @@
       <input type="checkbox" bind:checked={follow} />
       {t('connector_test.follow')}
     </label>
-    <button onclick={() => (log = [])} disabled={log.length === 0}>
+    <button onclick={clearLog} disabled={log.length === 0}>
       <Eraser />{t('connector_test.clear')}
     </button>
     <button onclick={download} disabled={log.length === 0}>
