@@ -181,7 +181,14 @@ mod tests {
         let first = Instance::claim(data.path()).unwrap().expect("free");
         assert!(Instance::claim(data.path()).unwrap().is_none());
         drop(first);
-        assert!(Instance::claim(data.path()).unwrap().is_some());
+        // The lock belongs to the open file, not to this handle: a program
+        // another test starts in this moment holds a copy of it until it
+        // runs, so it may outlast the drop for a moment.
+        let until = Instant::now() + Duration::from_secs(5);
+        while Instance::claim(data.path()).unwrap().is_none() {
+            assert!(Instant::now() < until, "still taken");
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     #[test]
