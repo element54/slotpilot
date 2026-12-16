@@ -44,6 +44,8 @@ pub(crate) struct Link<P> {
     timeout: Duration,
     /// The decoder's count of skipped bytes last logged.
     skipped: usize,
+    /// A request timed out since [`Link::take_timed_out`] was last asked.
+    timed_out: bool,
 }
 
 impl<P: Read + Write> Link<P> {
@@ -53,18 +55,24 @@ impl<P: Read + Write> Link<P> {
             decoder: Decoder::new(),
             timeout,
             skipped: 0,
+            timed_out: false,
         }
     }
 
     /// Sends `command` and waits for its answer. Fails with
     /// [`ErrorKind::TimedOut`] if none arrives in time.
+    ///
+    /// Commands go one at a time, so whatever was received before
+    /// `command` is sent answers an earlier one and is dropped. After a
+    /// timeout the answer may still come: what arrives until the port has
+    /// been quiet for the length of a timeout is dropped too, so it is not
+    /// taken for the answer to the next command.
     pub(crate) fn request(&mut self, command: Command) -> io::Result<Response> {
+        self.decoder.clear();
+        self.log_skipped();
         self.port.write_all(&command.encode())?;
         self.port.flush()?;
         self.decoder.expect(command.response());
-        if let Some(response) = self.decoder.push(&[]) {
-            return Ok(response);
-        }
         let deadline = Instant::now() + self.timeout;
         let mut buffer = [0u8; 64];
         while Instant::now() < deadline {
@@ -80,7 +88,41 @@ impl<P: Read + Write> Link<P> {
                 Err(e) => return Err(e),
             }
         }
+        self.timed_out = true;
+        self.decoder.clear();
+        self.drop_late_answers();
         Err(ErrorKind::TimedOut.into())
+    }
+
+    /// Whether a request timed out since the last call. An answer right
+    /// after one may be out of step with its request, so its timing is
+    /// not to be trusted.
+    pub(crate) fn take_timed_out(&mut self) -> bool {
+        std::mem::take(&mut self.timed_out)
+    }
+
+    /// Reads and drops what arrives until the port has been quiet for the
+    /// length of a timeout, at most four timeouts long.
+    fn drop_late_answers(&mut self) {
+        let start = Instant::now();
+        let mut heard = start;
+        let mut dropped = 0;
+        let mut buffer = [0u8; 64];
+        while heard.elapsed() < self.timeout && start.elapsed() < 4 * self.timeout {
+            match self.port.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(n) => {
+                    dropped += n;
+                    heard = Instant::now();
+                }
+                Err(e) if is_timeout(&e) => {}
+                // The next request will meet it.
+                Err(_) => break,
+            }
+        }
+        if dropped > 0 {
+            tracing::debug!("Legacy Arduino Due: dropped {dropped} bytes that came too late");
+        }
     }
 
     /// Logs bytes that fit no answer, e.g. noise after the board starts.

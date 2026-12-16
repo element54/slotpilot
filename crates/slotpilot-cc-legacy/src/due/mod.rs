@@ -164,6 +164,34 @@ fn start_with_id<P>(
 where
     P: Read + Write + Send + 'static,
 {
+    let (worker, controller, switched_on) = set_up(device_id, port, config, timing)?;
+    let (passes, passes_rx) = mpsc::channel();
+    let (inputs, inputs_rx) = mpsc::channel();
+    thread::Builder::new()
+        .name("legacy-controller".into())
+        .spawn(move || worker.run(switched_on, &passes, &inputs))
+        .map_err(OpenError::Io)?;
+    Ok(LegacyDue {
+        connection: Connection {
+            controller: controller.clone(),
+            events: passes_rx,
+        },
+        controller,
+        inputs: inputs_rx,
+    })
+}
+
+/// The reader thread's state, the controller and the events of the first
+/// input state.
+type SetUp<P> = (Worker<P>, Arc<LegacyDueController>, Vec<InputEvent>);
+
+/// Sets up the controller as [`start`] says.
+fn set_up<P: Read + Write>(
+    device_id: Option<String>,
+    port: P,
+    config: WiringConfig,
+    timing: Timing,
+) -> Result<SetUp<P>, OpenError> {
     let mut link = Link::new(port, timing.response_timeout);
     let board = wait_for_board(&mut link, timing.startup_timeout)?;
     if let Board::Unknown(bytes) = board {
@@ -191,7 +219,8 @@ where
     }
     let mut tracker =
         Tracker::new(&config, ControllerClock::new(config.tick)).settle_chaos(CHAOS_SETTLE);
-    let switched_on = tracker.sample(&current_state(&mut link)?.sample());
+    let (state, last_event) = current_state(&mut link)?;
+    let switched_on = tracker.sample(&state.sample());
 
     let shared = Arc::new(Shared::new(
         config.lanes.len(),
@@ -212,23 +241,10 @@ where
         timing,
         shared,
         last_outputs: None,
+        last_event,
     };
     worker.send_outputs()?;
-
-    let (passes, passes_rx) = mpsc::channel();
-    let (inputs, inputs_rx) = mpsc::channel();
-    thread::Builder::new()
-        .name("legacy-controller".into())
-        .spawn(move || worker.run(switched_on, &passes, &inputs))
-        .map_err(OpenError::Io)?;
-    Ok(LegacyDue {
-        connection: Connection {
-            controller: controller.clone(),
-            events: passes_rx,
-        },
-        controller,
-        inputs: inputs_rx,
-    })
+    Ok((worker, controller, switched_on))
 }
 
 /// Asks for the board until it answers or `timeout` passes.
@@ -248,16 +264,19 @@ fn wait_for_board<P: Read + Write>(
 }
 
 /// Fetches and drops buffered events until the controller reports none,
-/// and returns that last record with the current input state.
-fn current_state<P: Read + Write>(link: &mut Link<P>) -> io::Result<protocol::EventRecord> {
+/// and returns that last record with the current input state, and the
+/// number of the last event dropped (0 for none).
+fn current_state<P: Read + Write>(link: &mut Link<P>) -> io::Result<(protocol::EventRecord, u8)> {
+    let mut last_event = 0;
     let mut record = link.next_event()?;
     for _ in 0..MAX_STALE_RECORDS {
         if !record.is_event() {
             break;
         }
+        last_event = record.sequence;
         record = link.next_event()?;
     }
-    Ok(record)
+    Ok((record, last_event))
 }
 
 /// What the controller says about itself.
@@ -313,6 +332,8 @@ struct Worker<P> {
     shared: Arc<Shared>,
     /// The output mask last sent, and when.
     last_outputs: Option<(u16, Instant)>,
+    /// The number of the last event fetched, 0 before the first.
+    last_event: u8,
 }
 
 impl<P: Read + Write> Worker<P> {
@@ -364,26 +385,38 @@ impl<P: Read + Write> Worker<P> {
     }
 
     /// Sends the outputs if due and fetches one record, which is also a
-    /// clock sample: the controller's time when it was polled.
+    /// clock sample: the controller's time when it was polled. Not so the
+    /// first after a timeout, whose answer may have been sent for an
+    /// earlier request. Events whose records were dropped, as a late
+    /// answer is, show as a gap in the events' numbers and are reported
+    /// lost.
     fn poll(
         &mut self,
         passes: &Sender<TrackEvent>,
         inputs: &Sender<InputEvent>,
     ) -> io::Result<Poll> {
+        let in_step = !self.link.take_timed_out();
         self.send_outputs()?;
         let sent = Instant::now();
-        let record = self.link.next_event()?;
+        let mut record = self.link.next_event()?;
         let received = Instant::now();
+        let skipped = record.skipped_since(self.last_event);
+        if record.is_event() {
+            self.last_event = record.sequence;
+        }
+        record.lost = record.lost.saturating_add(skipped);
         let events = self.tracker.sample(&record.sample());
         if let Some(now) = self.tracker.now() {
             self.shared.set_now(now);
         }
-        let polled = self.tracker.timestamp(record.polled_at);
-        self.shared.sampled(ClockSample {
-            sent,
-            device: Timestamp::from_duration(polled.since_origin() + HALF_TICK),
-            received,
-        });
+        if in_step {
+            let polled = self.tracker.timestamp(record.polled_at);
+            self.shared.sampled(ClockSample {
+                sent,
+                device: Timestamp::from_duration(polled.since_origin() + HALF_TICK),
+                received,
+            });
+        }
         self.shared.set_inputs(record.inputs);
         if !forward(events, &self.config, passes, inputs) {
             return Ok(Poll::Closed);
@@ -863,6 +896,61 @@ mod tests {
         wait_for(&state, |s| s.polls.len() > taken + 2);
         let next = legacy.connection.controller.clock_sample().unwrap();
         assert!(next.device > sample.device);
+    }
+
+    #[test]
+    fn a_late_answer_is_dropped_and_its_event_reported_lost() {
+        let (board, state) = fake();
+        let legacy = start(board, config(), timing()).unwrap();
+        // A first event, whose number the next ones follow.
+        lock(&state).event(IDLE & !0b01);
+        assert!(matches!(
+            legacy.connection.events.recv_timeout(WAIT),
+            Ok(TrackEvent::Pass { lane: 0, .. })
+        ));
+        let at = {
+            let mut state = lock(&state);
+            // Comes after the poll gave up, and after the outputs are due
+            // again: taken for their answer, it would vanish unnoticed.
+            state.late_event = Some(Duration::from_millis(45));
+            state.event(IDLE);
+            state.event(IDLE & !0b10);
+            state.now
+        };
+        let passes: Vec<TrackEvent> =
+            std::iter::from_fn(|| legacy.connection.events.recv_timeout(WAIT).ok())
+                .take_while(|event| !matches!(event, TrackEvent::Pass { lane: 1, .. }))
+                .collect();
+        assert!(passes.len() <= 1, "{passes:?}");
+        let reported: Vec<InputEvent> =
+            std::iter::from_fn(|| legacy.inputs.recv_timeout(Duration::from_millis(100)).ok())
+                .collect();
+        assert!(
+            reported.contains(&InputEvent::EventsLost { count: 1 }),
+            "{reported:?}"
+        );
+        assert!(reported.contains(&InputEvent::SensorFree {
+            lane: 0,
+            at: Timestamp::from_millis(u64::from(at))
+        }));
+    }
+
+    #[test]
+    fn the_answer_after_a_timeout_is_no_clock_sample() {
+        let (board, state) = fake();
+        let (mut worker, controller, _) = set_up(None, board, config(), timing()).unwrap();
+        let (passes, _passes) = mpsc::channel();
+        let (inputs, _inputs) = mpsc::channel();
+        {
+            let mut state = lock(&state);
+            state.late_event = Some(Duration::from_millis(45));
+            state.event(IDLE & !0b01);
+        }
+        assert!(worker.poll(&passes, &inputs).is_err_and(|e| is_timeout(&e)));
+        assert!(worker.poll(&passes, &inputs).is_ok());
+        assert_eq!(controller.clock_sample(), None);
+        assert!(worker.poll(&passes, &inputs).is_ok());
+        assert!(controller.clock_sample().is_some());
     }
 
     #[test]

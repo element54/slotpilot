@@ -153,6 +153,19 @@ impl EventRecord {
         self.sequence != 0
     }
 
+    /// How many events were numbered between the event numbered
+    /// `previous` and this one: events whose records never arrived, e.g.
+    /// an answer dropped after a timeout. Numbers run from 1 to 255 and
+    /// then from 1 again; 0 for a record without an event.
+    pub fn skipped_since(&self, previous: u8) -> u8 {
+        if !self.is_event() || previous == 0 {
+            return 0;
+        }
+        let next = if previous == u8::MAX { 1 } else { previous + 1 };
+        let skipped = (u16::from(self.sequence) + 255 - u16::from(next)) % 255;
+        skipped as u8
+    }
+
     fn parse(bytes: &[u8; RECORD_LEN]) -> EventRecord {
         let u32_at = |i: usize| u32::from_le_bytes(bytes[i..i + 4].try_into().unwrap());
         EventRecord {
@@ -233,6 +246,13 @@ impl Decoder {
     /// Waits for `kind` next, e.g. right after sending a command.
     pub fn expect(&mut self, kind: ResponseKind) {
         self.expected = Some(kind);
+    }
+
+    /// Waits for nothing and drops the bytes buffered, which belong to
+    /// earlier commands, e.g. before sending a command or after a timeout.
+    pub fn clear(&mut self) {
+        self.expected = None;
+        self.skip(self.buffer.len());
     }
 
     /// Adds received bytes and returns the expected answer once it is
@@ -320,6 +340,36 @@ pub(crate) mod tests {
             happened_at: 0x0807_0605,
             inputs: 0xFFFF_FFFF_FFFF_FFFE,
         }
+    }
+
+    #[test]
+    fn counts_the_events_numbered_in_between() {
+        let numbered = |sequence| EventRecord {
+            sequence,
+            ..sample()
+        };
+        assert_eq!(numbered(7).skipped_since(6), 0);
+        assert_eq!(numbered(9).skipped_since(6), 2);
+        // 0 is left out when the numbers wrap.
+        assert_eq!(numbered(1).skipped_since(255), 0);
+        assert_eq!(numbered(2).skipped_since(254), 2);
+        // Nothing to compare: no event, or none before.
+        assert_eq!(numbered(0).skipped_since(6), 0);
+        assert_eq!(numbered(9).skipped_since(0), 0);
+    }
+
+    #[test]
+    fn clearing_drops_what_is_buffered() {
+        let mut decoder = Decoder::new();
+        decoder.expect(ResponseKind::Echo(b'a'));
+        // The second echo stays buffered for the next answer ...
+        assert_eq!(decoder.push(b"aa"), Some(Response::Echo(b'a')));
+        // ... unless cleared.
+        decoder.clear();
+        decoder.expect(ResponseKind::Echo(b'a'));
+        assert_eq!(decoder.push(&[]), None);
+        assert_eq!(decoder.skipped(), 1);
+        assert_eq!(decoder.push(b"a"), Some(Response::Echo(b'a')));
     }
 
     #[test]

@@ -46,6 +46,11 @@ pub struct FakeState {
     pub chaos_logic: Option<u8>,
     /// Every poll answered: when, and the controller time it answered.
     pub polls: Vec<(Instant, u32)>,
+    /// The answer to the next poll that fetches an event comes this late,
+    /// and everything sent after it with it, like a stalled USB link.
+    pub late_event: Option<Duration>,
+    /// Nothing can be read before this.
+    held_until: Option<Instant>,
     sequence: u8,
     received: Vec<u8>,
     sending: VecDeque<u8>,
@@ -103,6 +108,9 @@ impl FakeState {
                 self.polls.push((Instant::now(), self.now));
                 let record = match self.buffer.pop_front() {
                     Some((at, inputs)) => {
+                        if let Some(late) = self.late_event.take() {
+                            self.held_until = Some(Instant::now() + late);
+                        }
                         self.sequence = self.sequence.checked_add(1).unwrap_or(1);
                         self.inputs = inputs;
                         EventRecord {
@@ -149,6 +157,8 @@ impl FakeBoard {
             outputs: Vec::new(),
             chaos_logic: None,
             polls: Vec::new(),
+            late_event: None,
+            held_until: None,
             sequence: 0,
             received: Vec::new(),
             sending: VecDeque::new(),
@@ -185,7 +195,8 @@ impl Write for FakeBoard {
 impl Read for FakeBoard {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         let mut state = self.0.lock().unwrap();
-        if state.sending.is_empty() {
+        let held = state.held_until.is_some_and(|until| Instant::now() < until);
+        if held || state.sending.is_empty() {
             drop(state);
             thread::sleep(Duration::from_millis(1));
             return Err(ErrorKind::TimedOut.into());
