@@ -336,7 +336,6 @@ where
         shared: shared.clone(),
         tracker: (!manage)
             .then(|| Tracker::new(&config, ControllerClock::new(Duration::from_micros(1)))),
-        tracking: false,
         mask: inactive_mask(&config),
         latest: None,
         levels_waiting: false,
@@ -1078,8 +1077,6 @@ struct Runner<P> {
     shared: Arc<Shared>,
     /// For a race.
     tracker: Option<Tracker>,
-    /// The tracker had its first sample.
-    tracking: bool,
     mask: Inputs,
     /// The latest device time seen, in µs; `None` until a tick, event or
     /// answer brought one.
@@ -1311,6 +1308,9 @@ impl<P: Read + Write> Runner<P> {
                     if !self.manage {
                         return Err(Stop::Ended(Ended::Failed("the device restarted".into())));
                     }
+                    // A new boot: the device's clock began again, so the
+                    // time seen before it says nothing about now.
+                    self.latest = None;
                 }
                 Note::Configured => {
                     if let Some(hello) = self.host.hello() {
@@ -1451,7 +1451,6 @@ impl<P: Read + Write> Runner<P> {
         let Some(tracker) = &mut self.tracker else {
             return Ok(());
         };
-        self.tracking = true;
         self.levels_waiting = false;
         let events = tracker.sample(&Sample {
             polled_at: polled_at as u32,
@@ -1852,6 +1851,28 @@ mod tests {
         assert_eq!(state(&fake).name, "Basement");
         osrp.controller.close();
         assert_eq!(state(&fake).received_starting("BYE").len(), 1);
+    }
+
+    #[test]
+    fn the_clock_of_a_managed_device_follows_it_through_a_restart() {
+        let (device, fake) = FakeDevice::new();
+        state(&fake).now = LONG_RUNNING_US;
+        let again = fake.clone();
+        let options = Options::default().reopening(Box::new(move || {
+            FakeDevice::connect(&again).map_err(OpenError::Io)
+        }));
+        let osrp = manage(device, options).unwrap();
+        let long_running = Timestamp::from_duration(Duration::from_micros(LONG_RUNNING_US));
+        wait_until("the device time", || osrp.controller.now() >= long_running);
+        // A new boot: the device's clock begins again near 0.
+        state(&fake).crash();
+        wait_until("the restart", || osrp.controller.restarts() == 1);
+        wait_until("the new device time", || {
+            osrp.controller.now() < long_running
+        });
+        let after = osrp.controller.now();
+        wait_until("time going on", || osrp.controller.now() > after);
+        osrp.controller.close();
     }
 
     #[test]
