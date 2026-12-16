@@ -1,6 +1,7 @@
 <script lang="ts">
   // The designs of the view chooser as tiles in groups, each with a small
-  // sketch, its name and a short note. The tiles are one group of radio
+  // sketch, its name (without what its group already says) and a short
+  // note. The tiles are one group of radio
   // buttons, so the arrow keys move the choice; the chosen tile has the
   // accent's border.
   import type { Translate } from '../lib/i18n';
@@ -38,7 +39,7 @@
               bind:group={design}
             />
             <DesignPreview design={option} />
-            <span class="name">{t(`view.design.${option}`)}</span>
+            <span class="name">{t(`view.design_tile.${option}`)}</span>
             <span class="note">{t(`view.design_note.${option}`)}</span>
           </label>
         {/each}
@@ -99,8 +100,7 @@
   .name {
     font-weight: 600;
     line-height: 1.25;
-    hyphens: auto;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 
   .note {

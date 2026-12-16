@@ -114,6 +114,21 @@
     slideshow,
     rain,
   });
+  /** The sections of the setup, numbered as shown: lanes and sound only
+   * for designs with lanes. */
+  const sections = $derived(
+    showsLanes(design)
+      ? (['design', 'lanes', 'display', 'sound'] as const)
+      : (['design', 'display'] as const),
+  );
+  const sectionLabels = {
+    design: 'view.design',
+    lanes: 'view.lanes',
+    display: 'view.display',
+    sound: 'view.sound',
+  } as const;
+  const legendOf = (section: keyof typeof sectionLabels) =>
+    `${(sections as readonly string[]).indexOf(section) + 1} · ${t(sectionLabels[section])}`;
   const chosen = (lane: number) => lanes === null || lanes.includes(lane);
   const address = $derived(viewUrl(settings));
 
@@ -299,9 +314,16 @@
             <p class="error">{presetError}</p>
           {/if}
         {:else}
+          <DesignTiles {t} legend={legendOf('design')} bind:design />
+          {#if !showsLanes(design)}
+            <p class="hint">
+              {t(design === 'bracket' ? 'view.bracket_hint' : 'view.chaos_hint')}
+            </p>
+          {/if}
+
           {#if showsLanes(design)}
             <fieldset>
-              <legend>{t('view.lanes')}</legend>
+              <legend>{legendOf('lanes')}</legend>
               <label class="check">
                 <input
                   type="checkbox"
@@ -329,75 +351,74 @@
             </fieldset>
           {/if}
 
-          <DesignTiles {t} legend={t('view.design')} bind:design />
-          {#if !showsLanes(design)}
-            <p class="hint">
-              {t(design === 'bracket' ? 'view.bracket_hint' : 'view.chaos_hint')}
-            </p>
-          {/if}
-
-          <div class="selects">
-            <label>
-              <span>{t('view.theme')}</span>
-              <select bind:value={theme}>
-                <option value={null}>{t('view.theme.auto')}</option>
-                <option value="light">{t('settings.theme.light')}</option>
-                <option value="dark">{t('settings.theme.dark')}</option>
-              </select>
-            </label>
-            <label>
-              <span>{t('view.language')}</span>
-              <select bind:value={language}>
-                <option value={null}>{t('view.language.auto')}</option>
-                {#each languages as code (code)}
-                  <option value={code}>{t(`language.${code}`)}</option>
-                {/each}
-              </select>
-            </label>
-            {#if showsLanes(design)}
+          <fieldset>
+            <legend>{legendOf('display')}</legend>
+            <div class="selects">
               <label>
-                <span>{t('view.speed')}</span>
-                <select bind:value={speed}>
-                  {#each speedModes as mode (mode)}
-                    <option value={mode}>{t(`view.speed.${mode}`)}</option>
+                <span>{t('view.theme')}</span>
+                <select bind:value={theme}>
+                  <option value={null}>{t('view.theme.auto')}</option>
+                  <option value="light">{t('settings.theme.light')}</option>
+                  <option value="dark">{t('settings.theme.dark')}</option>
+                </select>
+              </label>
+              <label>
+                <span>{t('view.language')}</span>
+                <select bind:value={language}>
+                  <option value={null}>{t('view.language.auto')}</option>
+                  {#each languages as code (code)}
+                    <option value={code}>{t(`language.${code}`)}</option>
                   {/each}
                 </select>
               </label>
-            {/if}
-          </div>
+              {#if showsLanes(design)}
+                <label>
+                  <span>{t('view.speed')}</span>
+                  <select bind:value={speed}>
+                    {#each speedModes as mode (mode)}
+                      <option value={mode}>{t(`view.speed.${mode}`)}</option>
+                    {/each}
+                  </select>
+                </label>
+              {/if}
+            </div>
 
-          {#if showsLanes(design)}
-            <label class="check">
-              <input type="checkbox" bind:checked={winner} />
-              {t('view.winner_screen')}
-            </label>
-            <label class="check">
-              <input type="checkbox" bind:checked={startLights} />
-              {t('view.start_lights')}
-            </label>
-          {/if}
-          {#if hasSlideshow(design)}
-            <label class="check">
-              <input type="checkbox" bind:checked={slideshow} />
-              {t('view.slideshow')}
-            </label>
-          {/if}
-          {#if hasRainEffect(design)}
-            <label class="check">
-              <input type="checkbox" bind:checked={rain} />
-              {t('view.rain')}
-            </label>
-          {/if}
-          {#if showsTrackLogo(design, winner && showsLanes(design))}
-            <label class="check">
-              <input type="checkbox" bind:checked={trackLogo} />
-              {t('view.track_logo')}
-            </label>
-          {/if}
+            <div class="checks">
+              {#if showsLanes(design)}
+                <label class="check">
+                  <input type="checkbox" bind:checked={winner} />
+                  {t('view.winner_screen')}
+                </label>
+                <label class="check">
+                  <input type="checkbox" bind:checked={startLights} />
+                  {t('view.start_lights')}
+                </label>
+              {/if}
+              {#if hasSlideshow(design)}
+                <label class="check">
+                  <input type="checkbox" bind:checked={slideshow} />
+                  {t('view.slideshow')}
+                </label>
+              {/if}
+              {#if hasRainEffect(design)}
+                <label class="check">
+                  <input type="checkbox" bind:checked={rain} />
+                  {t('view.rain')}
+                </label>
+              {/if}
+              {#if showsTrackLogo(design, winner && showsLanes(design))}
+                <label class="check">
+                  <input type="checkbox" bind:checked={trackLogo} />
+                  {t('view.track_logo')}
+                </label>
+              {/if}
+            </div>
+          </fieldset>
+
           {#if showsLanes(design)}
             <SoundSettings
               {t}
-              legend={t('view.sound')}
+              legend={legendOf('sound')}
               bind:sound
               bind:ownSounds
               bind:say
@@ -543,23 +564,6 @@
     margin: 0;
   }
 
-  fieldset {
-    margin: 0;
-    padding: 16px 20px;
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    background: var(--surface);
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  legend {
-    padding: 0 6px;
-    color: var(--muted);
-    font-weight: 600;
-  }
-
   .lanes {
     display: flex;
     flex-wrap: wrap;
@@ -581,12 +585,24 @@
 
   .selects {
     display: flex;
-    gap: 16px;
+    gap: 12px 20px;
     flex-wrap: wrap;
   }
 
+  .selects label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
   .selects select {
-    min-width: 220px;
+    min-width: 200px;
+  }
+
+  .checks {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 10px 20px;
   }
 
   .link {
