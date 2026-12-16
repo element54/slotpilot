@@ -16,6 +16,8 @@ Everything the browser UI does goes through an HTTP API under `/api/` and a WebS
 
 **Commands over HTTP.** `POST /api/commands` takes the same JSON as the WebSocket (component `Command`) and answers 204, or an error with the code the WebSocket would send (`bad_message` is `bad_request` there). The new state reaches every display over the WebSocket.
 
+**Trying requests out.** The Swagger UI at `/api/docs` of your running service (e.g. http://localhost:8080/api/docs) sends the requests you try to that service, with your browser's login or a token entered under Authorize; the copy on GitHub Pages ([development version](https://element54.github.io/slotpilot/dev/api/); each release has its own beside its handbook) only shows the reference.
+
 Read the run under way and the saved results, without a login (`no_run` with 404 while nothing runs):
 
 ```sh
@@ -45,5 +47,67 @@ ws.onmessage = ({ data }) => {
     for (const event of msg.events) console.log('event:', event.kind);
   }
 };
+```
+
+A stream overlay is a page of another site, e.g. a browser source in the streaming program. It reads the WebSocket and the public endpoints without a login; the browser sends no cookies. Its pause button works only if an administrator has allowed the page's address (e.g. `http://overlay.local:3000`) on the API tokens page, and only with an API token of race control in `Authorization: Bearer`, which anyone who opens the page can read. Since a browser cannot send that header on a WebSocket, the page sends commands with `fetch` to `POST /api/commands`:
+
+```html
+<!doctype html>
+<meta charset="utf-8">
+<title>Race overlay</title>
+<p id="record"></p>
+<pre id="standings"></pre>
+<button id="pause">Pause</button>
+<script>
+  const service = 'http://192.168.1.20:8080'; // where SlotPilot runs
+  const token = 'sp_…'; // an API token with the role race control, for the button only
+  const show = (id, text) => (document.getElementById(id).textContent = text);
+
+  // Public: no login, no token.
+  fetch(`${service}/api/records`)
+    .then((answer) => answer.json())
+    .then((tracks) => show('record', tracks.map((t) => `${t.track.name}: ${t.fastest.time_s} s`).join(', ')));
+  const ws = new WebSocket(`${service.replace('http', 'ws')}/ws`);
+  ws.onmessage = ({ data }) => {
+    const msg = JSON.parse(data);
+    if (msg.type === 'snapshot') {
+      show('standings', msg.standings.map((s) => `lane ${s.lane + 1}: ${s.laps} laps`).join('\n'));
+    }
+  };
+
+  // Race control: only from an address allowed on the API tokens page, with the token.
+  document.getElementById('pause').onclick = async () => {
+    const answer = await fetch(`${service}/api/commands`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'pause' }),
+    });
+    if (!answer.ok) console.warn('refused:', (await answer.json()).error);
+  };
+</script>
+```
+
+Replay saved result 1 for your own client at twice the speed, then steer it without a login; it stops at its end, paused (a jump beyond the end goes there):
+
+```js
+const ws = new WebSocket('ws://localhost:8080/ws?replay=1&speed=2');
+ws.onmessage = ({ data }) => {
+  const msg = JSON.parse(data);
+  if (msg.type === 'replay' && msg.replay) {
+    const { at_ms, length_ms, snapshot, events } = msg.replay;
+    console.log(`${at_ms} of ${length_ms} ms`, snapshot.state, ...events.map((e) => e.kind));
+  } else if (msg.type === 'error') {
+    console.log('refused:', msg.code);
+  }
+};
+// After 5 s on at 4 times the speed from the second minute, after 10 s paused.
+setTimeout(() => ws.send(JSON.stringify({ type: 'replay_control', at_ms: 60000, speed: 4 })), 5000);
+setTimeout(() => ws.send(JSON.stringify({ type: 'replay_control', paused: true })), 10000);
+```
+
+Or look at a single moment of it, one minute in (`length_ms`, `parts` and the `snapshot` then):
+
+```sh
+curl 'http://localhost:8080/api/results/1/replay?at_ms=60000'
 ```
 <!-- ANCHOR_END: body -->
