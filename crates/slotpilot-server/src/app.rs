@@ -1088,6 +1088,7 @@ impl App {
         self.store_journal(journal, clock);
         let series_choice = choices.series;
         self.store_choices(choices);
+        let results = self.missing_results(results);
         let followed = self.follow_evening(run.as_deref(), snapshot.kind, &results);
         let mut next_choice = self.store_results(results, series_choice, &followed.runs);
         if followed.done
@@ -1425,6 +1426,42 @@ impl App {
         self.session().run_result()
     }
 
+    /// The results to save or delete, with those a replay of the journal
+    /// rebuilt to be saved only where missing: saved if their run has none
+    /// of their kind and heat, else left out.
+    fn missing_results(&self, changes: Vec<ResultChange>) -> Vec<ResultChange> {
+        if !changes
+            .iter()
+            .any(|change| matches!(change, ResultChange::SaveIfMissing { .. }))
+        {
+            return changes;
+        }
+        let db = self.roster.db();
+        changes
+            .into_iter()
+            .filter_map(|change| {
+                let ResultChange::SaveIfMissing { run, result } = change else {
+                    return Some(change);
+                };
+                match db.run_results(&run) {
+                    Ok(saved) => {
+                        let missing = !saved.iter().any(|saved| {
+                            saved.result.kind == result.kind && saved.result.heat == result.heat
+                        });
+                        if missing {
+                            tracing::warn!("saving a result of run {run} that was lost");
+                        }
+                        missing.then_some(ResultChange::Save { run, result })
+                    }
+                    Err(error) => {
+                        tracing::error!("cannot read the results of run {run}: {error}");
+                        None
+                    }
+                }
+            })
+            .collect()
+    }
+
     /// Saves finished results and deletes those of runs thrown away. A
     /// result that counts for a series goes to the series and round race
     /// control chose (`series`); the choice that follows, if it changed,
@@ -1440,6 +1477,7 @@ impl App {
         }
         let before = series;
         let db = self.roster.db();
+        let mut failed = Vec::new();
         for change in changes {
             let outcome = match &change {
                 ResultChange::Save { run, result } => {
@@ -1457,9 +1495,23 @@ impl App {
                     })
                 }
                 ResultChange::Forget { run } => db.delete_run(run).map(drop),
+                // Resolved before by `missing_results`.
+                ResultChange::SaveIfMissing { .. } => Ok(()),
             };
             if let Err(error) = outcome {
                 tracing::error!("cannot save a result: {error}");
+                if let ResultChange::Save { run, result } = change {
+                    let heat = result.heat.as_ref().map(|heat| heat.number - 1);
+                    failed.push((run, heat));
+                }
+            }
+        }
+        drop(db);
+        if !failed.is_empty() {
+            // Tried again at the next publish while the run is here.
+            let mut session = self.session();
+            for (run, heat) in failed {
+                session.result_not_saved(&run, heat);
             }
         }
         (series != before).then_some(series)
@@ -3492,6 +3544,58 @@ pub(crate) mod tests {
         // Nothing to continue: no question.
         let (app, _events) = app_on(&folder, db);
         assert_eq!(status(&app)["recovery"], Value::Null);
+    }
+
+    #[test]
+    fn a_result_lost_after_the_journal_was_written_is_saved_on_the_next_start() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let (app, events) = app_on(&folder, db.clone());
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"sim_pass","lane":1}"#, STAFF)
+            .unwrap();
+        app.main_event(events.try_recv().unwrap());
+        app.handle(r#"{"type":"pause"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
+        let saved = db.lock().unwrap().results().unwrap();
+        assert_eq!(saved.len(), 1);
+        drop(app);
+
+        // Saved before the service stopped: kept as it is.
+        let (app, _events) = app_on(&folder, db.clone());
+        assert_eq!(status(&app)["recovery"], Value::Null);
+        let results = db.lock().unwrap().results().unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].id, saved[0].id);
+        drop(app);
+
+        // As if the service had stopped between the journal and the result.
+        let (app, events) = app_on(&folder, db.clone());
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"sim_pass","lane":0}"#, STAFF)
+            .unwrap();
+        app.main_event(events.try_recv().unwrap());
+        app.handle(r#"{"type":"pause"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
+        let run = app.run_id().unwrap();
+        let lost = db
+            .lock()
+            .unwrap()
+            .run_results(&run)
+            .unwrap()
+            .remove(0)
+            .result;
+        db.lock().unwrap().delete_run(&run).unwrap();
+        drop(app);
+
+        let (app, _events) = app_on(&folder, db.clone());
+        assert_eq!(status(&app)["recovery"], Value::Null);
+        let results = db.lock().unwrap().run_results(&run).unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].result.entries, lost.entries);
+        assert!(db.lock().unwrap().journal().unwrap().is_empty());
+        assert_eq!(db.lock().unwrap().results().unwrap().len(), 2);
+        drop(app);
     }
 
     /// An app whose database is a file in `folder`, as in the service.

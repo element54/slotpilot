@@ -93,6 +93,13 @@ pub enum ResultChange {
     },
     /// Race control threw the run away: delete everything saved of it.
     Forget { run: String },
+    /// A replay of the journal rebuilt this result of `run`: save it only
+    /// if the run has none of its kind and heat, since the service may
+    /// have stopped after writing the journal and before saving it.
+    SaveIfMissing {
+        run: String,
+        result: Box<RaceResult>,
+    },
 }
 
 /// What the session remembers of the run under way to save its results.
@@ -668,6 +675,7 @@ impl Session {
         });
         let mut last = Timestamp::from_millis(clock_ms.unwrap_or(0));
         let mut outcome = Ok(());
+        let earlier = std::mem::take(&mut self.result_changes);
         for entry in entries {
             match entry {
                 JournalEntry::Begin { .. } => {
@@ -848,10 +856,12 @@ impl Session {
             }
         }
         self.replay = None;
-        // Results and race events of the replay were saved and announced
-        // before the crash.
+        // Race events of the replay were announced before the crash, and
+        // its results saved, unless the crash came between writing the
+        // journal and saving them: they go to be saved where missing.
         self.collect_results();
-        self.result_changes.clear();
+        let rebuilt = rebuilt_results(std::mem::replace(&mut self.result_changes, earlier));
+        self.result_changes.extend(rebuilt);
         self.announcements.clear();
         self.new_runs.clear();
         outcome.map(|()| last)
@@ -864,6 +874,7 @@ impl Session {
         if entries.is_empty() || !self.in_setup() {
             return;
         }
+        let mut rebuilt = Vec::new();
         let interrupted = Session::new(
             self.devices.clone(),
             self.tracks.clone(),
@@ -872,7 +883,12 @@ impl Session {
         .ok()
         .and_then(|mut scratch| {
             let last = scratch.replay(&entries, clock_ms).ok()?;
-            if scratch.heat.is_none() || scratch.is_over() || scratch.planned_otherwise(&entries) {
+            if scratch.heat.is_none() || scratch.planned_otherwise(&entries) {
+                return None;
+            }
+            if scratch.is_over() {
+                // Nothing to continue, but its results may be missing.
+                rebuilt = scratch.take_result_changes();
                 return None;
             }
             scratch.clock = Some(ClockShift {
@@ -898,7 +914,10 @@ impl Session {
         });
         match interrupted {
             Some(recovery) => self.recovery = Some(recovery),
-            None => self.journal_changes.push(JournalChange::Clear),
+            None => {
+                self.result_changes.extend(rebuilt);
+                self.journal_changes.push(JournalChange::Clear);
+            }
         }
     }
 
@@ -2556,6 +2575,15 @@ impl Session {
             .map_or(0, |view| view.lane);
         let moment = self.moment_in(heat, at);
         self.log.correction(kind, lane, id.0, heat, &moment);
+    }
+
+    /// The service could not save the result of `run`, of heat `heat` (in
+    /// a race in heats, counting from 0) or of the whole run: if the run is
+    /// still here, it is handed over again at the next look.
+    pub fn result_not_saved(&mut self, run: &str, heat: Option<usize>) {
+        if self.run.as_ref().is_some_and(|record| record.id == run) {
+            self.save_again(heat);
+        }
     }
 
     /// A penalty changed what was saved of the run, of heat `heat` in a
@@ -5473,6 +5501,28 @@ fn lane_rejection(why: Rejection) -> PassStatus {
     }
 }
 
+/// The results a replay of the journal saved, as results to save where
+/// missing: the last of each run, kind and heat (a penalty or correction
+/// saves one again), in the order they came. Deletions were done before.
+fn rebuilt_results(changes: Vec<ResultChange>) -> Vec<ResultChange> {
+    let mut rebuilt: Vec<(String, Box<RaceResult>)> = Vec::new();
+    for change in changes {
+        let (ResultChange::Save { run, result } | ResultChange::SaveIfMissing { run, result }) =
+            change
+        else {
+            continue;
+        };
+        rebuilt.retain(|(earlier, saved)| {
+            !(*earlier == run && saved.kind == result.kind && saved.heat == result.heat)
+        });
+        rebuilt.push((run, result));
+    }
+    rebuilt
+        .into_iter()
+        .map(|(run, result)| ResultChange::SaveIfMissing { run, result })
+        .collect()
+}
+
 /// A new random id for a run.
 fn run_id() -> String {
     hex(&random_bytes::<8>())
@@ -8134,9 +8184,24 @@ mod tests {
             match change {
                 ResultChange::Save { result, .. } => saved.push(*result),
                 ResultChange::Forget { run } => forgotten.push(run),
+                ResultChange::SaveIfMissing { .. } => {}
             }
         }
         (saved, forgotten)
+    }
+
+    /// The results a replay of the journal rebuilt, to be saved where they
+    /// are missing, by run.
+    fn rebuilt(setup: &mut Setup) -> Vec<(String, RaceResult)> {
+        setup
+            .session
+            .take_result_changes()
+            .into_iter()
+            .filter_map(|change| match change {
+                ResultChange::SaveIfMissing { run, result } => Some((run, *result)),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Drives `laps` (each lane's lap times in ms) from a start at
@@ -9727,6 +9792,78 @@ mod tests {
             }
         }
         assert_eq!(saved, [2]);
+    }
+
+    #[test]
+    fn a_race_over_in_the_journal_hands_its_result_over_in_case_it_was_lost() {
+        let mut before = Setup::new(RaceMode::Laps(2));
+        let mut journal = Vec::new();
+        before.session.set_lane_entries(vec![driver(0)]);
+        before.command_at(0, Command::Start).unwrap();
+        before.pass(0, 4_000);
+        before.pass(0, 7_900);
+        before.command_at(9_000, Command::End).unwrap();
+        // The service stopped after writing the journal, before the result.
+        let (saved, _) = results(&mut before);
+        assert_eq!(saved.len(), 1);
+        let run = before.session.run_id().unwrap();
+        journal_of(&mut before, &mut journal);
+
+        let mut after = Setup::new(RaceMode::Laps(2));
+        after.session.offer_recovery(journal, Some(9_000));
+        assert_eq!(after.session.status_now().recovery, None);
+        assert_eq!(after.session.take_journal_changes(), [JournalChange::Clear]);
+        let rebuilt = rebuilt(&mut after);
+        assert_eq!(rebuilt.len(), 1);
+        assert_eq!(rebuilt[0].0, run);
+        assert_eq!(rebuilt[0].1.kind, ResultKind::Race);
+        assert_eq!(rebuilt[0].1.entries, saved[0].entries);
+    }
+
+    #[test]
+    fn a_race_in_heats_continued_hands_over_the_heats_driven_once_each() {
+        let mut before = meeting(2, 1, rotation(), &[1, 2, 3]);
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        before.pass(0, 4_000);
+        before.pass(1, 5_000);
+        before.command_at(10_000, Command::Start).unwrap();
+        // A penalty for the first heat saves it again.
+        before.at(12_000);
+        let penalty = PenaltyDto::Time { time_ms: 1_000 };
+        before
+            .session
+            .give_penalty(0, Some(0), penalty, None)
+            .unwrap();
+        before.pass(0, 14_000);
+        let (saved, _) = results(&mut before);
+        assert_eq!(saved.len(), 2);
+        assert_eq!(saved[0].heat, saved[1].heat);
+        journal_of(&mut before, &mut journal);
+
+        let mut after = meeting(2, 1, rotation(), &[1, 2, 3]);
+        after.session.offer_recovery(journal, Some(14_500));
+        assert!(rebuilt(&mut after).is_empty());
+        after.session.recover().unwrap();
+        let rebuilt = rebuilt(&mut after);
+        assert_eq!(rebuilt.len(), 1);
+        assert_eq!(rebuilt[0].1, saved[1]);
+    }
+
+    #[test]
+    fn a_result_not_saved_is_handed_over_again() {
+        let mut setup = Setup::new(RaceMode::Laps(1));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.command_at(5_000, Command::End).unwrap();
+        let run = setup.session.run_id().unwrap();
+        let (saved, _) = results(&mut setup);
+        assert_eq!(saved.len(), 1);
+        assert_eq!(results(&mut setup), (vec![], vec![]));
+        setup.session.result_not_saved("another run", None);
+        assert_eq!(results(&mut setup), (vec![], vec![]));
+        setup.session.result_not_saved(&run, None);
+        assert_eq!(results(&mut setup).0, saved);
     }
 
     #[test]
