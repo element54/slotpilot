@@ -101,8 +101,4 @@
     width: 7em;
     font-size: var(--text-xl);
   }
-
-  input[aria-invalid='true'] {
-    border-color: var(--button-danger);
-  }
 </style>

@@ -2811,10 +2811,6 @@
     background: var(--bg);
   }
 
-  .reminders[aria-invalid='true'] {
-    border-color: var(--button-danger);
-  }
-
   .amount-cell {
     display: inline-flex;
     align-items: center;

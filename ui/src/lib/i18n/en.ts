@@ -295,6 +295,7 @@ const en: Record<keyof typeof de, Message> = {
   'corrections.lap': 'Lap',
   'corrections.seconds': 'Time (s)',
   'corrections.laps': 'Laps (+/−)',
+  'corrections.too_many_laps': 'At most 10,000 laps at once.',
   'corrections.recent': 'Last laps: {laps}',
   'corrections.correct': 'Correct',
   'corrections.revoke': 'Take back',

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_LAP_ADJUSTMENT,
   correctionFromInput,
+  lapAdjustmentProblem,
   correctionsOfHeat,
   correctionText,
   revocableCorrections,
@@ -8,6 +10,7 @@ import {
   resultCorrectable,
 } from './corrections';
 import type { ResultCorrectionKind } from './api';
+import { formatNumber } from './format';
 import { translate } from './i18n';
 import type { CorrectionEntry } from './protocol';
 
@@ -48,6 +51,26 @@ describe('correctionFromInput', () => {
     expect(correctionFromInput('adjust_laps', 0, -2)).toEqual({ kind: 'adjust_laps', laps: -2 });
     expect(correctionFromInput('adjust_laps', 0, 0)).toBeNull();
     expect(correctionFromInput('adjust_laps', 0, 1.5)).toBeNull();
+  });
+
+  it('adds or takes off at most as many laps as the service takes', () => {
+    expect(MAX_LAP_ADJUSTMENT).toBe(10_000);
+    for (const laps of [10_000, -10_000]) {
+      expect(correctionFromInput('adjust_laps', 0, laps)).toEqual({ kind: 'adjust_laps', laps });
+      expect(lapAdjustmentProblem(laps)).toBeNull();
+    }
+    for (const laps of [10_001, -10_001]) {
+      expect(correctionFromInput('adjust_laps', 0, laps)).toBeNull();
+      expect(lapAdjustmentProblem(laps)).toBe('corrections.too_many_laps');
+    }
+    // Nothing typed yet, or nothing to add, is no mistake to point out.
+    expect(lapAdjustmentProblem(0)).toBeNull();
+    expect(lapAdjustmentProblem(Number.NaN)).toBeNull();
+  });
+
+  it('names the most laps in the words of each language', () => {
+    expect(en('corrections.too_many_laps')).toContain(formatNumber(MAX_LAP_ADJUSTMENT, 'en'));
+    expect(de('corrections.too_many_laps')).toContain(formatNumber(MAX_LAP_ADJUSTMENT, 'de'));
   });
 });
 

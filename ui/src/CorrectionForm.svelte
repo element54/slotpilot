@@ -2,7 +2,13 @@
   // Correcting laps: split a lap the sensor missed a pass in, strike one,
   // change a lap time or add and take off laps. Race control
   // (CorrectionPanel) and saved results use it alike.
-  import { CORRECTION_KINDS, correctionFromInput, type CorrectionKind } from './lib/corrections';
+  import {
+    CORRECTION_KINDS,
+    MAX_LAP_ADJUSTMENT,
+    correctionFromInput,
+    lapAdjustmentProblem,
+    type CorrectionKind,
+  } from './lib/corrections';
   import type { MessageKey, Params } from './lib/i18n';
   import type { Correction } from './lib/protocol';
   import { idEntries } from './lib/pick';
@@ -41,6 +47,8 @@
   });
 
   const correction = $derived(correctionFromInput(kind, lap, value));
+  /** Why the laps to add or take off are refused, while they are chosen. */
+  const lapsProblem = $derived(kind === 'adjust_laps' ? lapAdjustmentProblem(value) : null);
   const laps = $derived(target === null ? null : recent(target));
 
   function correct(event: SubmitEvent) {
@@ -84,13 +92,26 @@
   {:else if kind === 'adjust_laps'}
     <label>
       <span>{t('corrections.laps')}</span>
-      <input class="number" type="number" step="1" bind:value />
+      <input
+        id="{id}-laps"
+        class="number"
+        type="number"
+        min={-MAX_LAP_ADJUSTMENT}
+        max={MAX_LAP_ADJUSTMENT}
+        step="1"
+        aria-invalid={lapsProblem !== null || undefined}
+        aria-describedby={lapsProblem === null ? undefined : `${id}-laps-problem`}
+        bind:value
+      />
     </label>
   {/if}
   <button class="primary" disabled={target === null || correction === null}>
     <PencilLine />{t('corrections.correct')}
   </button>
 </form>
+{#if lapsProblem !== null}
+  <p id="{id}-laps-problem" class="error no-print" role="alert">{t(lapsProblem)}</p>
+{/if}
 {#if laps !== null}
   <p class="hint no-print">{t('corrections.recent', { laps })}</p>
 {/if}

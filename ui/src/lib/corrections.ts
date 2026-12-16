@@ -37,6 +37,15 @@ export function correctionText(correction: Correction, t: T): string {
   }
 }
 
+/** The most laps added or taken off at once, as the service takes. */
+export const MAX_LAP_ADJUSTMENT = 10_000;
+
+/** What is wrong with adding `laps` (taking off, if negative); `null` if
+ * nothing to point out. */
+export function lapAdjustmentProblem(laps: number): MessageKey | null {
+  return Math.abs(laps) > MAX_LAP_ADJUSTMENT ? 'corrections.too_many_laps' : null;
+}
+
 /** The correction of `kind` for lap `lap` (from 1) with `value` (seconds
  * of the lap, or laps to add or, if negative, take off); `null` if it is
  * not one. */
@@ -55,7 +64,9 @@ export function correctionFromInput(
         ? { kind, lap, time_ms: Math.round(value * 1000) }
         : null;
     case 'adjust_laps':
-      return Number.isInteger(value) && value !== 0 ? { kind, laps: value } : null;
+      return Number.isInteger(value) && value !== 0 && lapAdjustmentProblem(value) === null
+        ? { kind, laps: value }
+        : null;
   }
 }
 

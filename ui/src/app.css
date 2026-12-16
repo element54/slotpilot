@@ -180,6 +180,11 @@ input {
   padding: 8px 12px;
 }
 
+/* A field whose value is refused; its reason stands near it as `.error`. */
+input[aria-invalid='true'] {
+  border-color: var(--button-danger);
+}
+
 a.button {
   display: inline-block;
   text-decoration: none;
@@ -481,10 +486,6 @@ button.help-tip-button[aria-expanded='true'] {
   flex: 1;
   min-width: 0;
   font-family: var(--font-mono);
-}
-
-.combo-field input[aria-invalid='true'] {
-  border-color: var(--button-danger);
 }
 
 .combo-list {

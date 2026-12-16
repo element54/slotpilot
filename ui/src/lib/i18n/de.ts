@@ -302,6 +302,7 @@ const de = {
   'corrections.lap': 'Runde',
   'corrections.seconds': 'Zeit (s)',
   'corrections.laps': 'Runden (+/−)',
+  'corrections.too_many_laps': 'Höchstens 10.000 Runden auf einmal.',
   'corrections.recent': 'Letzte Runden: {laps}',
   'corrections.correct': 'Korrigieren',
   'corrections.revoke': 'Zurücknehmen',
