@@ -540,14 +540,23 @@ mod tests {
         }
     }
 
-    /// The log of what this test does, as the file gets it at `info`.
-    fn log() -> (LogBuffer, tracing::subscriber::DefaultGuard) {
+    /// The log of what this test does, as the file gets it at `info`, while
+    /// the guard is kept.
+    async fn log() -> (LogBuffer, LogGuard) {
+        let turn = logging::TRACING_TURN.lock().await;
         let log = LogBuffer::default();
         let targets = logging::file_filter(Some("info")).unwrap();
         let subscriber = tracing_subscriber::registry().with(log.layer(targets));
         let guard = tracing::subscriber::set_default(subscriber);
-        (log, guard)
+        (log, (guard, turn))
     }
+
+    /// The subscriber of [`log`] and the turn it holds; the subscriber goes
+    /// first.
+    type LogGuard = (
+        tracing::subscriber::DefaultGuard,
+        tokio::sync::MutexGuard<'static, ()>,
+    );
 
     /// The first line of `log` with `part`, once it is there.
     async fn line(log: &LogBuffer, part: &str) -> String {
@@ -613,7 +622,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_client_that_answers_pings_stays_and_its_close_is_logged() {
-        let (log, _guard) = log();
+        let (log, _guard) = log().await;
         let f = fixture_with(quick()).await;
         let mut client = f.connect(&[]).await;
         let reads = async { while let Some(Ok(_)) = client.next().await {} };
@@ -639,7 +648,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_client_that_answers_nothing_is_dropped() {
-        let (log, _guard) = log();
+        let (log, _guard) = log().await;
         let f = fixture_with(quick()).await;
         let _mute = mute(&f, "?display=sport%201,2").await;
         let connected = line(&log, "connected").await;
@@ -650,7 +659,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_client_that_takes_nothing_is_dropped() {
-        let (log, _guard) = log();
+        let (log, _guard) = log().await;
         // Only the send may end it.
         let f = fixture_with(Timing {
             heartbeat: Duration::from_secs(60),
@@ -681,7 +690,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_command_held_up_on_the_way_is_refused() {
-        let (log, _guard) = log();
+        let (log, _guard) = log().await;
         let f = fixture_with(Timing {
             patience: Duration::from_secs(20),
             ..quick()
