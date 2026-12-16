@@ -376,6 +376,12 @@ export type RecordLap = Schemas['RecordLap'];
 /** The records of one track profile, each list fastest first. */
 export type TrackRecords = Schemas['TrackRecords'];
 
+/** The laps the race views' ghost drives against on a track: the track
+ * record and each driver's best lap, with their sector times; from
+ * `GET /api/records/ghosts`. */
+export type GhostLaps = Schemas['GhostLaps'];
+export type GhostLap = Schemas['GhostLap'];
+
 /** What the slide show of idle race views shows, with its settings and own
  * images; from `GET /api/slideshow`. */
 export type Slideshow = Schemas['Slideshow'];
@@ -953,6 +959,12 @@ export class Api {
   /** The lap records of every track profile, by its name; needs no login. */
   records(): Promise<TrackRecords[]> {
     return this.#request('GET', '/api/records');
+  }
+
+  /** The laps to drive against on the track profile `track`; needs no
+   * login. */
+  ghostLaps(track: string): Promise<GhostLaps> {
+    return this.#request('GET', `/api/records/ghosts?track=${encodeURIComponent(track)}`);
   }
 
   /** What the slide show shows, with the records of the track `track`
