@@ -1269,6 +1269,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
         ResultProfile, ResultRound,
     };
     let mut result = RaceResult {
+        bracket: None,
         rain: Vec::new(),
         format: RESULT_FORMAT.to_owned(),
         version: RESULT_VERSION,
@@ -1291,6 +1292,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
         length: Some(ResultLength::Time { duration_s: 300.0 }),
         entries: vec![
             ResultEntry {
+                shared_place: None,
                 knocked_out: None,
                 tires: None,
                 position: 1,
@@ -1323,6 +1325,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 lap_drivers: Vec::new(),
             },
             ResultEntry {
+                shared_place: None,
                 knocked_out: None,
                 tires: None,
                 position: 2,
@@ -1503,6 +1506,44 @@ fn written_results_match_the_schema() {
     });
     check(&result);
     result.entries[0].knocked_out = None;
+    result.ranking = slotpilot_store::ResultRanking::Bracket;
+    result.entries[1].shared_place = Some(slotpilot_store::ResultSharedPlace { from: 2, to: 3 });
+    let entrant = |driver, seed| slotpilot_store::ResultDuelSide::Entrant {
+        driver,
+        seed,
+        laps: 8,
+        time_s: Some(41.5),
+        disqualified: seed == 3,
+    };
+    result.bracket = Some(slotpilot_store::ResultBracket {
+        rounds: 2,
+        duels: vec![
+            slotpilot_store::ResultDuel {
+                round: 1,
+                third_place: false,
+                sides: vec![entrant(7, 1), slotpilot_store::ResultDuelSide::Bye],
+                heats: Vec::new(),
+                winner: Some(0),
+            },
+            slotpilot_store::ResultDuel {
+                round: 2,
+                third_place: true,
+                sides: vec![entrant(8, 2), entrant(9, 3)],
+                heats: vec![3, 4],
+                winner: None,
+            },
+            slotpilot_store::ResultDuel {
+                round: 2,
+                third_place: false,
+                sides: vec![entrant(7, 1), slotpilot_store::ResultDuelSide::Open],
+                heats: Vec::new(),
+                winner: None,
+            },
+        ],
+    });
+    check(&result);
+    result.bracket = None;
+    result.entries[1].shared_place = None;
     result.ranking = slotpilot_store::ResultRanking::Distance;
     result.kind = slotpilot_store::ResultKind::Practice;
     result.heat = None;
@@ -1723,6 +1764,13 @@ fn the_result_schema_refuses_what_the_reader_refuses() {
         set(&base, "mini", json!("yes")),
         set(&base, "ranking", json!("spread")),
         set(&base, "entries/0/knocked_out", json!({"lap": 1, "at_s": 2})),
+        set(&base, "entries/0/shared_place", json!({"from": 5})),
+        set(&base, "bracket", json!({"rounds": 1})),
+        set(
+            &base,
+            "bracket",
+            json!({"rounds": 1, "duels": [{"round": 1, "sides": [{"kind": "nobody"}, {"kind": "bye"}]}]}),
+        ),
         set(&base, "ranking", Value::Null),
         without(&base, "entries"),
         set(&base, "entries/0/extra", json!(1)),

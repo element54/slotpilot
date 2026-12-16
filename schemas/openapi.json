@@ -1296,6 +1296,161 @@
         ],
         "type": "object"
       },
+      "Bracket": {
+        "description": "A tournament bracket as it stands.",
+        "properties": {
+          "duels": {
+            "description": "Every duel, round by round from the top of the bracket, the match\nfor third place last.",
+            "items": {
+              "$ref": "#/components/schemas/BracketDuel"
+            },
+            "type": "array"
+          },
+          "rounds": {
+            "description": "How many rounds it has, the final's included.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unused_lane": {
+            "description": "The track lane (counting from 0) the bracket leaves unused, with an\nodd number of lanes: the last. Without power while the bracket is\nunder way, if it has a relay of its own.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "rounds",
+          "duels",
+          "unused_lane"
+        ],
+        "type": "object"
+      },
+      "BracketDuel": {
+        "description": "A duel of a tournament bracket.",
+        "properties": {
+          "heats": {
+            "description": "The heats (indices into `heats`) of its two runs, once planned;\nempty for a duel won without a race.",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "round": {
+            "description": "Counting from 0; the last round is the final's.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sides": {
+            "description": "Both sides; the first begins its first run on the first lane of\nthe duel's pair.",
+            "items": {
+              "$ref": "#/components/schemas/BracketDuelSide"
+            },
+            "type": "array"
+          },
+          "third_place": {
+            "description": "The match for third place.",
+            "type": "boolean"
+          },
+          "winner": {
+            "description": "Which of `sides` won, once decided.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "round",
+          "third_place",
+          "sides",
+          "heats",
+          "winner"
+        ],
+        "type": "object"
+      },
+      "BracketDuelSide": {
+        "description": "Who is on one side of a duel.",
+        "oneOf": [
+          {
+            "description": "A driver (or team), by the driver's id as in `entrants`, with the\nfigures of the duel's runs so far.",
+            "properties": {
+              "disqualified": {
+                "description": "Disqualified in a run, which loses the duel.",
+                "type": "boolean"
+              },
+              "driver": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "entrant"
+                ],
+                "type": "string"
+              },
+              "laps": {
+                "description": "Laps of both runs added up, but a run disqualified in.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "seed": {
+                "description": "Counting from 1.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "time_ms": {
+                "description": "The race clocks of the last laps of both runs added up, in ms.",
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "driver",
+              "seed",
+              "laps",
+              "time_ms",
+              "disqualified",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Nobody: a bye.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "bye"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Not known until a duel before it is decided.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "open"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "BrowserOpen": {
         "description": "What opens after the start, as the browsers see and send it.",
         "enum": [
@@ -5981,6 +6136,10 @@
       "Meeting": {
         "description": "A race with more drivers than lanes, driven in heats.",
         "properties": {
+          "bracket": {
+            "$ref": "#/components/schemas/Bracket",
+            "description": "In a tournament bracket, the bracket as it stands (in setup as it\nwould begin); missing in any other format."
+          },
           "current_heat": {
             "description": "The heat under way, or the next to start; `None` in setup and once\nthe race is over.",
             "minimum": 0,
@@ -6151,6 +6310,10 @@
             "description": "Completed laps, added up over the heats.",
             "minimum": 0,
             "type": "integer"
+          },
+          "place": {
+            "$ref": "#/components/schemas/SharedPlace",
+            "description": "In a tournament bracket, the place, shared by everyone out in the\nsame round; missing in any other format."
           },
           "time_ms": {
             "description": "When the last lap of each heat was completed, added up, in ms.",
@@ -8186,6 +8349,121 @@
         "additionalProperties": false,
         "description": "The result of one finished run: practice, qualifying, a race, one heat of a race in heats, or the overall result of a race in heats. Entries are best first. Times are in seconds, measured by the track controller to the millisecond.",
         "properties": {
+          "bracket": {
+            "additionalProperties": false,
+            "description": "The overall result of a tournament bracket: its duels. Missing for anything else.",
+            "properties": {
+              "duels": {
+                "description": "Every duel, round by round from the top of the bracket, the match for third place last.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "heats": {
+                      "description": "The numbers of the heats of its two runs (heat.number of their results). Missing for a duel won without a race or never planned.",
+                      "items": {
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    "round": {
+                      "description": "Counting from 1; the last round is the final's.",
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "sides": {
+                      "description": "Both sides; the first began its first run on the first lane of the duel's pair. entrant: a driver (or team) by the id of the entry's driver, its seed (counting from 1) and the laps and the sum of the race clocks of the last laps of both runs, but a run it was disqualified in; disqualified loses the duel. bye: nobody. open: never known, the bracket ended before.",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "disqualified": {
+                                "type": "boolean"
+                              },
+                              "driver": {
+                                "type": "integer"
+                              },
+                              "kind": {
+                                "const": "entrant"
+                              },
+                              "laps": {
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "seed": {
+                                "minimum": 1,
+                                "type": "integer"
+                              },
+                              "time_s": {
+                                "minimum": 0,
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "driver",
+                              "seed",
+                              "laps",
+                              "time_s"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": {
+                                "enum": [
+                                  "bye",
+                                  "open"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "kind"
+                            ],
+                            "type": "object"
+                          }
+                        ]
+                      },
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "type": "array"
+                    },
+                    "third_place": {
+                      "description": "The match for third place. Missing: false.",
+                      "type": "boolean"
+                    },
+                    "winner": {
+                      "description": "Which of sides won, counting from 0. Missing while undecided.",
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "round",
+                    "sides"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "rounds": {
+                "description": "How many rounds it has, the final's included.",
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "rounds",
+              "duels"
+            ],
+            "type": "object"
+          },
           "corrections": {
             "description": "Every correction of a lane's laps race control made, in order, also those taken back; the entries show the laps as corrected. Missing when there were none.",
             "items": {
@@ -8336,11 +8614,12 @@
             "type": "array"
           },
           "ranking": {
-            "description": "What placed the entries of a race, a heat or the overall result of a race in heats. distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first of each heat, with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted after the others, by laps. knockout: a knock-out race or the knock-out final of a race in heats (its overall result keeps distance), placed by going out: whoever is still in first, then the entries with knocked_out, the last to go out first; the disqualified last. Missing: distance.",
+            "description": "What placed the entries of a race, a heat or the overall result of a race in heats. distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first of each heat, with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted after the others, by laps. knockout: a knock-out race or the knock-out final of a race in heats (its overall result keeps distance), placed by going out: whoever is still in first, then the entries with knocked_out, the last to go out first; the disqualified last. bracket: the overall result of a tournament bracket, placed by the round each entry went out in (see bracket): the winner and loser of the final 1st and 2nd, of the match for third place 3rd and 4th, everyone out earlier sharing the places of their round (shared_place); the disqualified last. Missing: distance.",
             "enum": [
               "distance",
               "consistency",
-              "knockout"
+              "knockout",
+              "bracket"
             ]
           },
           "standings_after": {
@@ -8760,6 +9039,25 @@
             "maximum": 1000,
             "minimum": 1,
             "type": "integer"
+          },
+          "shared_place": {
+            "additionalProperties": false,
+            "description": "In the overall result of a tournament bracket: the places the entry shares with others out in the same round, from and to both included (e.g. 5 to 8); position still counts on one by one. Missing for a place of one.",
+            "properties": {
+              "from": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "to": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "type": "object"
           },
           "team": {
             "additionalProperties": false,
@@ -10410,6 +10708,24 @@
         },
         "required": [
           "restart"
+        ],
+        "type": "object"
+      },
+      "SharedPlace": {
+        "description": "A place from `from` to `to` (both counting from 1 and included), shared\nwhen they differ.",
+        "properties": {
+          "from": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "to": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from",
+          "to"
         ],
         "type": "object"
       },

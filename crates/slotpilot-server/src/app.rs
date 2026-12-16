@@ -2808,6 +2808,7 @@ pub(crate) mod tests {
         app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
         let mut saved = app.roster().db().results().unwrap().remove(0);
         saved.result.entries.push(slotpilot_store::ResultEntry {
+            shared_place: None,
             knocked_out: None,
             tires: None,
             position: 1,

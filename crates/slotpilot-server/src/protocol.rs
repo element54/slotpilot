@@ -857,6 +857,70 @@ pub struct MeetingDto {
     /// The figures of each round alone, best first: the heats, and the
     /// final once it is planned.
     pub rounds: Vec<RoundStandingsDto>,
+    /// In a tournament bracket, the bracket as it stands (in setup as it
+    /// would begin); missing in any other format.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub bracket: Option<BracketDto>,
+}
+
+/// A tournament bracket as it stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = Bracket)]
+pub struct BracketDto {
+    /// How many rounds it has, the final's included.
+    pub rounds: usize,
+    /// Every duel, round by round from the top of the bracket, the match
+    /// for third place last.
+    pub duels: Vec<DuelDto>,
+    /// The track lane (counting from 0) the bracket leaves unused, with an
+    /// odd number of lanes: the last. Without power while the bracket is
+    /// under way, if it has a relay of its own.
+    #[schema(required = true)]
+    pub unused_lane: Option<usize>,
+}
+
+/// A duel of a tournament bracket.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = BracketDuel)]
+pub struct DuelDto {
+    /// Counting from 0; the last round is the final's.
+    pub round: usize,
+    /// The match for third place.
+    pub third_place: bool,
+    /// Both sides; the first begins its first run on the first lane of
+    /// the duel's pair.
+    pub sides: Vec<DuelSideDto>,
+    /// The heats (indices into `heats`) of its two runs, once planned;
+    /// empty for a duel won without a race.
+    pub heats: Vec<usize>,
+    /// Which of `sides` won, once decided.
+    #[schema(required = true)]
+    pub winner: Option<usize>,
+}
+
+/// Who is on one side of a duel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[schema(as = BracketDuelSide)]
+pub enum DuelSideDto {
+    /// A driver (or team), by the driver's id as in `entrants`, with the
+    /// figures of the duel's runs so far.
+    Entrant {
+        driver: i64,
+        /// Counting from 1.
+        seed: usize,
+        /// Laps of both runs added up, but a run disqualified in.
+        laps: usize,
+        /// The race clocks of the last laps of both runs added up, in ms.
+        time_ms: u64,
+        /// Disqualified in a run, which loses the duel.
+        disqualified: bool,
+    },
+    /// Nobody: a bye.
+    Bye,
+    /// Not known until a duel before it is decided.
+    Open,
 }
 
 /// A driver with their car.
@@ -932,6 +996,20 @@ pub struct MeetingStandingDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub consistency: Option<ConsistencyDto>,
+    /// In a tournament bracket, the place, shared by everyone out in the
+    /// same round; missing in any other format.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub place: Option<PlaceDto>,
+}
+
+/// A place from `from` to `to` (both counting from 1 and included), shared
+/// when they differ.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = SharedPlace)]
+pub struct PlaceDto {
+    pub from: usize,
+    pub to: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -2383,11 +2461,13 @@ mod tests {
                 finalist: false,
                 heats: 1,
                 consistency: None,
+                place: None,
             }],
             rounds: vec![RoundStandingsDto {
                 round: RoundDto::Final,
                 standings: vec![],
             }],
+            bracket: None,
         };
         let value = serde_json::to_value(&meeting).unwrap();
         crate::openapi::assert_matches(json!({"$ref": "#/components/schemas/Meeting"}), &value);

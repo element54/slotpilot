@@ -3242,6 +3242,68 @@ export interface components {
       /** @description A search runs; the devices are those of the one before. */
       searching: boolean;
     };
+    /** @description A tournament bracket as it stands. */
+    Bracket: {
+      /**
+       * @description Every duel, round by round from the top of the bracket, the match
+       *     for third place last.
+       */
+      duels: components['schemas']['BracketDuel'][];
+      /** @description How many rounds it has, the final's included. */
+      rounds: number;
+      /**
+       * @description The track lane (counting from 0) the bracket leaves unused, with an
+       *     odd number of lanes: the last. Without power while the bracket is
+       *     under way, if it has a relay of its own.
+       */
+      unused_lane: number | null;
+    };
+    /** @description A duel of a tournament bracket. */
+    BracketDuel: {
+      /**
+       * @description The heats (indices into `heats`) of its two runs, once planned;
+       *     empty for a duel won without a race.
+       */
+      heats: number[];
+      /** @description Counting from 0; the last round is the final's. */
+      round: number;
+      /**
+       * @description Both sides; the first begins its first run on the first lane of
+       *     the duel's pair.
+       */
+      sides: components['schemas']['BracketDuelSide'][];
+      /** @description The match for third place. */
+      third_place: boolean;
+      /** @description Which of `sides` won, once decided. */
+      winner: number | null;
+    };
+    /** @description Who is on one side of a duel. */
+    BracketDuelSide:
+      | {
+          /** @description Disqualified in a run, which loses the duel. */
+          disqualified: boolean;
+          /** Format: int64 */
+          driver: number;
+          /** @enum {string} */
+          kind: 'entrant';
+          /** @description Laps of both runs added up, but a run disqualified in. */
+          laps: number;
+          /** @description Counting from 1. */
+          seed: number;
+          /**
+           * Format: int64
+           * @description The race clocks of the last laps of both runs added up, in ms.
+           */
+          time_ms: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'bye';
+        }
+      | {
+          /** @enum {string} */
+          kind: 'open';
+        };
     /**
      * @description What opens after the start, as the browsers see and send it.
      * @enum {string}
@@ -5193,6 +5255,11 @@ export interface components {
     /** @description A race with more drivers than lanes, driven in heats. */
     Meeting: {
       /**
+       * @description In a tournament bracket, the bracket as it stands (in setup as it
+       *     would begin); missing in any other format.
+       */
+      bracket?: components['schemas']['Bracket'];
+      /**
        * @description The heat under way, or the next to start; `None` in setup and once
        *     the race is over.
        */
@@ -5271,6 +5338,11 @@ export interface components {
       heats: number;
       /** @description Completed laps, added up over the heats. */
       laps: number;
+      /**
+       * @description In a tournament bracket, the place, shared by everyone out in the
+       *     same round; missing in any other format.
+       */
+      place?: components['schemas']['SharedPlace'];
       /**
        * Format: int64
        * @description When the last lap of each heat was completed, added up, in ms.
@@ -5944,6 +6016,38 @@ export interface components {
      * @description The result of one finished run: practice, qualifying, a race, one heat of a race in heats, or the overall result of a race in heats. Entries are best first. Times are in seconds, measured by the track controller to the millisecond.
      */
     RaceResult: {
+      /** @description The overall result of a tournament bracket: its duels. Missing for anything else. */
+      bracket?: {
+        /** @description Every duel, round by round from the top of the bracket, the match for third place last. */
+        duels: {
+          /** @description The numbers of the heats of its two runs (heat.number of their results). Missing for a duel won without a race or never planned. */
+          heats?: number[];
+          /** @description Counting from 1; the last round is the final's. */
+          round: number;
+          /** @description Both sides; the first began its first run on the first lane of the duel's pair. entrant: a driver (or team) by the id of the entry's driver, its seed (counting from 1) and the laps and the sum of the race clocks of the last laps of both runs, but a run it was disqualified in; disqualified loses the duel. bye: nobody. open: never known, the bracket ended before. */
+          sides: (
+            | {
+                disqualified?: boolean;
+                driver: number;
+                /** @constant */
+                kind: 'entrant';
+                laps: number;
+                seed: number;
+                time_s: number | null;
+              }
+            | {
+                /** @enum {unknown} */
+                kind: 'bye' | 'open';
+              }
+          )[];
+          /** @description The match for third place. Missing: false. */
+          third_place?: boolean;
+          /** @description Which of sides won, counting from 0. Missing while undecided. */
+          winner?: number;
+        }[];
+        /** @description How many rounds it has, the final's included. */
+        rounds: number;
+      };
       /** @description Every correction of a lane's laps race control made, in order, also those taken back; the entries show the laps as corrected. Missing when there were none. */
       corrections?: components['schemas']['RaceResultCorrection'][];
       ended_at: components['schemas']['RaceResultUtc'];
@@ -5992,10 +6096,10 @@ export interface components {
         to_s: number | null;
       }[];
       /**
-       * @description What placed the entries of a race, a heat or the overall result of a race in heats. distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first of each heat, with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted after the others, by laps. knockout: a knock-out race or the knock-out final of a race in heats (its overall result keeps distance), placed by going out: whoever is still in first, then the entries with knocked_out, the last to go out first; the disqualified last. Missing: distance.
+       * @description What placed the entries of a race, a heat or the overall result of a race in heats. distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first of each heat, with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted after the others, by laps. knockout: a knock-out race or the knock-out final of a race in heats (its overall result keeps distance), placed by going out: whoever is still in first, then the entries with knocked_out, the last to go out first; the disqualified last. bracket: the overall result of a tournament bracket, placed by the round each entry went out in (see bracket): the winner and loser of the final 1st and 2nd, of the match for third place 3rd and 4th, everyone out earlier sharing the places of their round (shared_place); the disqualified last. Missing: distance.
        * @enum {unknown}
        */
-      ranking?: 'distance' | 'consistency' | 'knockout';
+      ranking?: 'distance' | 'consistency' | 'knockout' | 'bracket';
       /** @description For a heat of a race in heats: the standings of its round right after it, the heats until it added up, as the overall result shows them (lane null, no lap times). Missing for anything else. */
       standings_after?: components['schemas']['RaceResultEntry'][];
       started_at: components['schemas']['RaceResultUtc'];
@@ -6108,6 +6212,11 @@ export interface components {
       position: number;
       /** @description The scale of the car as the denominator of 1:n (the race profile's, else the car's), to scale speeds up. Missing: unknown. */
       scale?: number;
+      /** @description In the overall result of a tournament bracket: the places the entry shares with others out in the same round, from and to both included (e.g. 5 to 8); position still counts on one by one. Missing for a place of one. */
+      shared_place?: {
+        from: number;
+        to: number;
+      };
       /** @description The team of the entry, as named when the run was driven; driver is then the driver who started. Missing for a single driver. */
       team?: {
         /** @description The saved team; missing for drivers put together for the run only. */
@@ -6735,6 +6844,14 @@ export interface components {
     SettingsChanged: {
       /** @description Some settings wait for a restart of the device. */
       restart: boolean;
+    };
+    /**
+     * @description A place from `from` to `to` (both counting from 1 and included), shared
+     *     when they differ.
+     */
+    SharedPlace: {
+      from: number;
+      to: number;
     };
     /**
      * @description What can be pressed on the simulator under test.

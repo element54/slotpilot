@@ -1088,6 +1088,7 @@ mod tests {
 
     fn sample() -> RaceResult {
         RaceResult {
+            bracket: None,
             rain: Vec::new(),
             format: RESULT_FORMAT.to_owned(),
             version: RESULT_VERSION,
@@ -1106,6 +1107,7 @@ mod tests {
             mini: false,
             length: Some(ResultLength::Laps { laps: 2 }),
             entries: vec![ResultEntry {
+                shared_place: None,
                 knocked_out: None,
                 tires: None,
                 position: 1,

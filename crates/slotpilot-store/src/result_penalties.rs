@@ -291,6 +291,10 @@ impl RaceResult {
         // A knock-out race places those still in first, then the last to
         // go out.
         let knockout = self.ranking == ResultRanking::Knockout;
+        // A tournament bracket places by its duels.
+        let bracket = (kind == ResultKind::Meeting && self.ranking == ResultRanking::Bracket)
+            .then(|| self.bracket_standings())
+            .flatten();
         let scores: Vec<Option<std::time::Duration>> = (0..self.entries.len())
             .map(|index| consistency.then(|| self.consistency_score(index)).flatten())
             .collect();
@@ -315,6 +319,13 @@ impl RaceResult {
                             .zip(out(b))
                             .map_or(std::cmp::Ordering::Equal, |(a, b)| b.0.total_cmp(&a.0))
                     })
+            } else if let Some(bracket) = &bracket {
+                let key = |position: usize| {
+                    bracket[position].map_or((usize::MAX, usize::MAX), |standing| {
+                        (standing.place.from, standing.seed)
+                    })
+                };
+                key(*a_position).cmp(&key(*b_position))
             } else {
                 std::cmp::Ordering::Equal
             };
@@ -345,8 +356,14 @@ impl RaceResult {
         self.entries = order
             .into_iter()
             .enumerate()
-            .map(|(position, (_, mut entry))| {
+            .map(|(position, (before, mut entry))| {
                 entry.position = position + 1;
+                if let Some(bracket) = &bracket {
+                    entry.shared_place = bracket[before]
+                        .map(|standing| standing.place)
+                        .filter(|place| place.to > place.from)
+                        .map(Into::into);
+                }
                 entry
             })
             .collect();

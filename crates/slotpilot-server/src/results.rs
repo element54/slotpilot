@@ -5,14 +5,15 @@ use std::cmp::Reverse;
 use std::time::{Duration, SystemTime};
 
 use slotpilot_core::{
-    Knockout, Meeting, MeetingStanding, ParticipantId, Practice, Qualifying, Race, RaceMode,
-    Ranking, Round, TimedLap, TireType, WeatherChange,
+    BracketView, DuelSide, Knockout, Meeting, MeetingStanding, ParticipantId, Practice, Qualifying,
+    Race, RaceMode, Ranking, Round, TimedLap, TireType, WeatherChange,
 };
 use slotpilot_store::{
-    RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultDriver, ResultDriverChange,
-    ResultEntry, ResultHeat, ResultKind, ResultKnockout, ResultLapTiming, ResultLength,
-    ResultPitStop, ResultProfile, ResultRain, ResultRanking, ResultRound, ResultTeam,
-    ResultTimedLap, ResultTireChange, ResultTires, TireKind, utc_timestamp,
+    RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultBracket, ResultCar, ResultDriver,
+    ResultDriverChange, ResultDuel, ResultDuelSide, ResultEntry, ResultHeat, ResultKind,
+    ResultKnockout, ResultLapTiming, ResultLength, ResultPitStop, ResultProfile, ResultRain,
+    ResultRanking, ResultRound, ResultTeam, ResultTimedLap, ResultTireChange, ResultTires,
+    TireKind, utc_timestamp,
 };
 
 use crate::crews::{Crews, DriverChange};
@@ -136,6 +137,7 @@ fn result(
     rows: Vec<Row>,
 ) -> RaceResult {
     RaceResult {
+        bracket: None,
         format: RESULT_FORMAT.to_owned(),
         version: RESULT_VERSION,
         kind,
@@ -160,6 +162,7 @@ fn result(
                 let entry = row.entry.unwrap_or_default();
                 let scale = info.scale.or(entry.car.as_ref().and_then(|car| car.scale));
                 ResultEntry {
+                    shared_place: None,
                     knocked_out: row.knocked_out.map(|out| ResultKnockout {
                         lap: out.laps,
                         at_s: seconds(out.clock),
@@ -599,19 +602,59 @@ pub fn running_heat_result(
 
 /// The overall result of `meeting`.
 pub fn meeting_result(info: &RunInfo, meeting: &Meeting, entrants: &[EntrantDto]) -> RaceResult {
-    let rows = standing_rows(
-        meeting,
-        entrants,
-        &meeting.standings(),
-        meeting.heats().len(),
-    );
+    let standings = meeting.standings();
+    let rows = standing_rows(meeting, entrants, &standings, meeting.heats().len());
     let length = Some(length_of(meeting.rules().race.mode));
     // Its order comes from heats and final, even a knock-out final.
-    ranked(
+    let mut result = ranked(
         result(info, ResultKind::Meeting, None, length, rows),
         meeting.rules().race.ranking,
         false,
-    )
+    );
+    if let Some(bracket) = meeting.bracket() {
+        result.ranking = ResultRanking::Bracket;
+        for (entry, standing) in result.entries.iter_mut().zip(&standings) {
+            entry.shared_place = standing
+                .place
+                .filter(|place| place.to > place.from)
+                .map(Into::into);
+        }
+        result.bracket = Some(result_bracket(&bracket, entrants));
+    }
+    result
+}
+
+/// The tournament bracket as its overall result keeps it.
+fn result_bracket(bracket: &BracketView, entrants: &[EntrantDto]) -> ResultBracket {
+    let side = |side: &DuelSide| match side {
+        DuelSide::Entrant(entrant) => ResultDuelSide::Entrant {
+            driver: entrants
+                .get(entrant.participant.0 as usize)
+                .map_or(0, |e| e.driver.id),
+            seed: entrant.seed + 1,
+            laps: entrant.laps,
+            time_s: (entrant.laps > 0).then(|| seconds(entrant.time)),
+            disqualified: entrant.disqualified,
+        },
+        DuelSide::Bye => ResultDuelSide::Bye,
+        DuelSide::Open => ResultDuelSide::Open,
+    };
+    ResultBracket {
+        rounds: bracket.rounds,
+        duels: bracket
+            .duels
+            .iter()
+            .map(|duel| ResultDuel {
+                round: duel.round + 1,
+                third_place: duel.third_place,
+                sides: duel.sides.iter().map(side).collect(),
+                heats: duel
+                    .runs
+                    .map_or_else(Vec::new, |runs| runs.iter().map(|heat| heat + 1).collect()),
+                winner: duel.winner,
+            })
+            .collect(),
+    }
 }
 
 /// The standings of a race in heats as result rows, figures from the heats
@@ -629,6 +672,8 @@ fn standing_rows(
             // else's those of the heats.
             let counted = if s.finalist {
                 Round::Final
+            } else if s.place.is_some() {
+                Round::Bracket
             } else {
                 Round::Heats
             };

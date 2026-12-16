@@ -202,6 +202,78 @@ pub struct ResultEntry {
     /// when the entry was knocked out; missing for anyone not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub knocked_out: Option<ResultKnockout>,
+    /// In the overall result of a tournament bracket, the places the entry
+    /// shares with others out in the same round (e.g. 5th to 8th);
+    /// `position` still counts on one by one. Missing for a place of one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared_place: Option<ResultSharedPlace>,
+}
+
+/// Places shared by the entries out in the same round of a tournament
+/// bracket: from `from` to `to`, both included, counting from 1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(deny_unknown_fields)]
+pub struct ResultSharedPlace {
+    pub from: usize,
+    pub to: usize,
+}
+
+/// The tournament bracket of a race in heats driven as one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultBracket {
+    /// How many rounds it has, the final's included.
+    pub rounds: usize,
+    /// Every duel, round by round from the top of the bracket, the match
+    /// for third place last.
+    pub duels: Vec<ResultDuel>,
+}
+
+/// A duel of a tournament bracket.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultDuel {
+    /// Counting from 1; the last round is the final's.
+    pub round: usize,
+    /// The match for third place.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub third_place: bool,
+    /// Both sides; the first began its first run on the first lane of
+    /// the duel's pair.
+    pub sides: Vec<ResultDuelSide>,
+    /// The numbers of the heats of its two runs (see
+    /// [`ResultHeat::number`]); missing for a duel won without a race or
+    /// not planned.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub heats: Vec<usize>,
+    /// Which of `sides` won, counting from 0; missing while undecided.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub winner: Option<usize>,
+}
+
+/// Who was on one side of a duel.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ResultDuelSide {
+    /// A driver (or team), by the id of the entry's driver, with the
+    /// figures of both runs.
+    Entrant {
+        driver: i64,
+        /// The seed, counting from 1.
+        seed: usize,
+        /// Laps of both runs added up, but a run disqualified in.
+        laps: usize,
+        /// The race clocks of the last laps of both runs added up, but a
+        /// run disqualified in; `None` without a lap.
+        time_s: Option<f64>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        disqualified: bool,
+    },
+    /// Nobody: a bye.
+    Bye,
+    /// Never known: the bracket ended before.
+    Open,
 }
 
 /// When an entry was knocked out of a knock-out race.
@@ -667,6 +739,10 @@ pub struct RaceResult {
     /// The phases of rain, in order; missing without rain.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rain: Vec<ResultRain>,
+    /// The overall result of a tournament bracket: its duels; missing for
+    /// anything else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bracket: Option<ResultBracket>,
 }
 
 /// What placed the entries of a result.
@@ -684,6 +760,10 @@ pub enum ResultRanking {
     /// A knock-out race: whoever is still in first, then the knocked out,
     /// the last to go first ([`ResultEntry::knocked_out`]).
     Knockout,
+    /// The overall result of a tournament bracket: by the round each entry
+    /// went out in, sharing places ([`ResultEntry::shared_place`]), as
+    /// [`RaceResult::bracket`] shows.
+    Bracket,
 }
 
 impl ResultRanking {
@@ -906,6 +986,10 @@ impl RaceResult {
         if knockout {
             header.extend(["knocked_out_lap", "knocked_out_s"].map(str::to_owned));
         }
+        let bracket = self.ranking == ResultRanking::Bracket;
+        if bracket {
+            header.extend(["place_from", "place_to"].map(str::to_owned));
+        }
         header.extend((1..=laps).map(|lap| format!("lap_{lap}")));
         let mut csv = csv_row(&header);
         for (index, entry) in self.entries.iter().enumerate() {
@@ -966,6 +1050,14 @@ impl RaceResult {
                     optional(entry.knocked_out.map(|out| out.lap)),
                     optional(entry.knocked_out.map(|out| seconds(out.at_s))),
                 ]);
+            }
+            if bracket {
+                let (from, to) = entry
+                    .shared_place
+                    .map_or((entry.position, entry.position), |place| {
+                        (place.from, place.to)
+                    });
+                row.extend([from.to_string(), to.to_string()]);
             }
             row.extend(entry.lap_times_s.iter().map(|&lap| seconds(lap)));
             row.resize(header.len(), String::new());
@@ -1158,6 +1250,7 @@ pub(crate) mod tests {
 
     pub(crate) fn sample() -> RaceResult {
         RaceResult {
+            bracket: None,
             rain: Vec::new(),
             format: RESULT_FORMAT.to_owned(),
             version: RESULT_VERSION,
@@ -1177,6 +1270,7 @@ pub(crate) mod tests {
             length: Some(ResultLength::Laps { laps: 2 }),
             entries: vec![
                 ResultEntry {
+                    shared_place: None,
                     knocked_out: None,
                     tires: None,
                     position: 1,
@@ -1209,6 +1303,7 @@ pub(crate) mod tests {
                     lap_drivers: Vec::new(),
                 },
                 ResultEntry {
+                    shared_place: None,
                     knocked_out: None,
                     tires: None,
                     position: 2,
@@ -1688,6 +1783,23 @@ pub(crate) mod tests {
         let back: RaceResult = serde_json::from_str(&json).unwrap();
         assert_eq!(back, result);
         assert!(json.contains("\"tires\": \"rain\""));
+    }
+
+    #[test]
+    fn shared_places_of_a_bracket_go_into_the_csv() {
+        let mut result = sample();
+        assert!(!result.to_csv(&[]).contains("place_from"));
+        result.ranking = ResultRanking::Bracket;
+        result.entries[1].shared_place = Some(ResultSharedPlace { from: 1, to: 2 });
+        let csv = result.to_csv(&[]);
+        let lines: Vec<&str> = csv.split("\r\n").collect();
+        assert!(
+            lines[0].contains(",consistency_left_out,place_from,place_to,lap_1,"),
+            "{}",
+            lines[0]
+        );
+        assert!(lines[1].contains(",,,1,1,4.100,"), "{}", lines[1]);
+        assert!(lines[2].contains(",,,1,2,4.500"), "{}", lines[2]);
     }
 
     #[test]

@@ -46,6 +46,7 @@ pub mod profile;
 pub mod profile_dir;
 pub mod record;
 pub mod records;
+pub mod result_bracket;
 pub mod result_corrections;
 pub mod result_penalties;
 pub mod results;
@@ -108,12 +109,12 @@ pub use records::{RecordLap, TrackRecords, track_record, track_records};
 pub use result_corrections::{ResultCorrection, ResultCorrectionError, ResultCorrectionKind};
 pub use results::{
     PassStatus, PenaltySource, PenaltyTarget, RESULT_FORMAT, RESULT_VERSION, RaceResult,
-    RefuelPlace, ResultCar, ResultDevice, ResultDriver, ResultDriverChange, ResultEntry,
-    ResultEvent, ResultEventKind, ResultHeat, ResultId, ResultKind, ResultKnockout,
-    ResultLapTiming, ResultLength, ResultPenalty, ResultPenaltyError, ResultPenaltyKind,
-    ResultPenaltyStatus, ResultPitStop, ResultProfile, ResultRain, ResultRanking, ResultRound,
-    ResultTeam, ResultTimedLap, ResultTireChange, ResultTires, SavedResult, TireKind,
-    utc_timestamp,
+    RefuelPlace, ResultBracket, ResultCar, ResultDevice, ResultDriver, ResultDriverChange,
+    ResultDuel, ResultDuelSide, ResultEntry, ResultEvent, ResultEventKind, ResultHeat, ResultId,
+    ResultKind, ResultKnockout, ResultLapTiming, ResultLength, ResultPenalty, ResultPenaltyError,
+    ResultPenaltyKind, ResultPenaltyStatus, ResultPitStop, ResultProfile, ResultRain,
+    ResultRanking, ResultRound, ResultSharedPlace, ResultTeam, ResultTimedLap, ResultTireChange,
+    ResultTires, SavedResult, TireKind, utc_timestamp,
 };
 pub use roster_file::{
     CARS_FORMAT, CARS_VERSION, CarsFile, DRIVERS_FORMAT, DRIVERS_VERSION, DriversFile,
