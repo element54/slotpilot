@@ -25,7 +25,9 @@ use crate::session::Command;
 /// - 1: the race profile says whether fuel is carried between heats.
 /// - 2: a race or mini race ends once every lane with a driver has
 ///   finished; before, it waited for every lane.
-pub const RULES_VERSION: u32 = 2;
+/// - 3: in a qualifying with everyone at once, only the lanes with a driver
+///   qualify (every lane if none has one); before, every lane did.
+pub const RULES_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]

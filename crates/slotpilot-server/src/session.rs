@@ -4077,34 +4077,35 @@ impl Session {
     }
 
     /// Who drives in qualifying. Participants are named by the lane whose
-    /// driver they are: everyone at once on their own lane, or one after
-    /// another the lanes that have a driver (every lane if none has).
+    /// driver they are, the lanes that have a driver (every lane if none
+    /// has): everyone at once on their own lane, or one after another.
+    /// A run begun by a version that qualified every lane at once keeps
+    /// doing so.
     fn qualifying_format(&self) -> Result<QualifyingFormat, SessionError> {
         let lanes = self.track.lanes.len();
         let participant = |lane: usize| ParticipantId(lane as u32);
+        let with_driver: Vec<usize> = (0..lanes)
+            .filter(|&lane| {
+                self.lane_entries
+                    .get(lane)
+                    .is_some_and(|entry| entry.driver.is_some())
+            })
+            .collect();
+        let driven = |lane: usize| with_driver.is_empty() || with_driver.contains(&lane);
         Ok(match self.profile().qualifying.style {
             QualifyingStyle::Simultaneous => QualifyingFormat::Simultaneous {
-                lanes: (0..lanes).map(|lane| Some(participant(lane))).collect(),
+                lanes: (0..lanes)
+                    .map(|lane| (self.rules_version < 3 || driven(lane)).then(|| participant(lane)))
+                    .collect(),
             },
             QualifyingStyle::OneAtATime { lane } => {
                 if lane >= lanes {
                     return Err(SessionError::UnknownLane);
                 }
-                let with_driver: Vec<usize> = (0..lanes)
-                    .filter(|&lane| {
-                        self.lane_entries
-                            .get(lane)
-                            .is_some_and(|entry| entry.driver.is_some())
-                    })
-                    .collect();
-                let order = if with_driver.is_empty() {
-                    (0..lanes).collect()
-                } else {
-                    with_driver
-                };
+                let order = (0..lanes).filter(|&lane| driven(lane));
                 QualifyingFormat::OneAtATime {
                     lane,
-                    order: order.into_iter().map(participant).collect(),
+                    order: order.map(participant).collect(),
                 }
             }
         })
@@ -10145,6 +10146,87 @@ mod tests {
         then.session.offer_recovery(old, Some(9_000));
         then.session.recover().unwrap();
         assert_eq!(then.session.snapshot().state, RaceStatus::Paused);
+    }
+
+    /// A simultaneous qualifying of 2 laps on four lanes, drivers on lanes
+    /// 0 and 1 only, both done.
+    fn two_of_four_qualify() -> Setup {
+        let mut profile = race_profile("r", RaceMode::Laps(10));
+        profile.qualifying = QualifyingSettings {
+            length: QualifyingLength::Laps(2),
+            style: QualifyingStyle::Simultaneous,
+        };
+        let mut setup = Setup::with(vec![track_profile("a", 4)], vec![profile]);
+        let empty = LaneEntry::default();
+        setup
+            .session
+            .set_lane_entries(vec![driver(0), driver(1), empty.clone(), empty]);
+        setup.session.select_kind(SessionKind::Qualifying).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        // A car without a driver drives along on lane 2.
+        for (lane, at) in [(0, 4_000), (1, 4_500), (2, 4_700), (0, 8_000), (1, 8_500)] {
+            setup.pass(lane, at);
+        }
+        setup
+    }
+
+    /// `journal` as a version wrote it whose rules were those of
+    /// `version`.
+    fn raced_by(journal: &[JournalEntry], version: u32) -> Vec<JournalEntry> {
+        journal
+            .iter()
+            .map(|entry| {
+                let mut json = serde_json::to_value(entry).unwrap();
+                if json["type"] == "begin" {
+                    json["rules_version"] = version.into();
+                }
+                serde_json::from_value(json).unwrap()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_simultaneous_qualifying_ends_once_every_lane_with_a_driver_has_finished() {
+        let mut setup = two_of_four_qualify();
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Over);
+        let lanes: Vec<usize> = snapshot.standings.iter().map(|s| s.lane).collect();
+        assert_eq!(lanes, [0, 1]);
+        let (saved, _) = results(&mut setup);
+        assert_eq!(saved[0].entries.len(), 2);
+        // With no driver on any lane, every lane qualifies.
+        let mut profile = race_profile("r", RaceMode::Laps(10));
+        profile.qualifying = QualifyingSettings {
+            length: QualifyingLength::Laps(1),
+            style: QualifyingStyle::Simultaneous,
+        };
+        let mut nobody = with_profile(profile);
+        nobody.session.select_kind(SessionKind::Qualifying).unwrap();
+        nobody.command_at(0, Command::Start).unwrap();
+        nobody.pass(0, 4_000);
+        assert_eq!(nobody.session.snapshot().state, RaceStatus::Running);
+        nobody.pass(1, 4_500);
+        assert_eq!(nobody.session.snapshot().state, RaceStatus::Over);
+    }
+
+    #[test]
+    fn a_qualifying_begun_before_waits_for_every_lane_when_recovered() {
+        let mut before = two_of_four_qualify();
+        let mut journal = Vec::new();
+        journal_of(&mut before, &mut journal);
+        let old = raced_by(&journal, 2);
+        let mut now = Setup::new(RaceMode::Laps(10));
+        now.session.offer_recovery(journal, Some(9_000));
+        assert!(
+            now.session.recover().is_err(),
+            "over, nothing to go on with"
+        );
+        let mut then = Setup::new(RaceMode::Laps(10));
+        then.session.offer_recovery(old, Some(9_000));
+        then.session.recover().unwrap();
+        let snapshot = then.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Paused);
+        assert_eq!(snapshot.standings.len(), 4);
     }
 
     /// `journal` as a version wrote it that filled every tank for each
