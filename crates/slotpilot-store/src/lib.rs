@@ -31,7 +31,7 @@
 //! - the log of race control's commands, apart from the results
 //!   ([`LoggedCommand`]);
 //! - the journal of the run under way, to rebuild it after a crash
-//!   ([`Database::append_journal`]);
+//!   ([`Database::write_journal`]);
 //! - a backup of all of it in one ZIP file, and restoring one ([`backup`]),
 //!   also made by the service itself on a schedule ([`auto_backup`]).
 
@@ -107,6 +107,7 @@ pub use evening_overview::{
     EVENING_FORMAT, EVENING_VERSION, EveningFile, EveningOverview, OverviewCell,
     OverviewCompetitor, OverviewRow, OverviewSection, evening_csv, evening_overview,
 };
+pub use journal::JournalWrite;
 pub use lanes::LaneAssignment;
 pub use melodies::{
     AudioType, MAX_MELODY_BYTES, MELODIES_FOLDER, Melodies, Melody, MelodyError, MelodyFile,

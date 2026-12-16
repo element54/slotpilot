@@ -8,7 +8,36 @@ use rusqlite::{OptionalExtension, params};
 
 use crate::db::{Database, DbError};
 
+/// A change to the journal, as [`Database::write_journal`] writes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JournalWrite<'a> {
+    /// Adds an entry after those there are.
+    Append(&'a str),
+    /// Empties the journal and forgets the clock.
+    Clear,
+    /// Remembers how far the race clock got, in milliseconds.
+    Clock(u64),
+}
+
 impl Database {
+    /// Writes `changes` in order, in one transaction: all of them or, if
+    /// one fails, none.
+    pub fn write_journal(&self, changes: &[JournalWrite<'_>]) -> Result<(), DbError> {
+        if changes.is_empty() {
+            return Ok(());
+        }
+        let tx = self.conn().unchecked_transaction()?;
+        for change in changes {
+            match *change {
+                JournalWrite::Append(entry) => self.append_journal(entry)?,
+                JournalWrite::Clear => self.clear_journal()?,
+                JournalWrite::Clock(at_ms) => self.set_journal_clock(at_ms)?,
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Appends `entry` to the journal.
     pub fn append_journal(&self, entry: &str) -> Result<(), DbError> {
         self.conn()
@@ -75,6 +104,46 @@ mod tests {
         db.clear_journal().unwrap();
         assert!(db.journal().unwrap().is_empty());
         assert_eq!(db.journal_clock().unwrap(), None);
+    }
+
+    #[test]
+    fn changes_are_written_together() {
+        let db = Database::open_in_memory().unwrap();
+        db.append_journal("old").unwrap();
+        db.set_journal_clock(9_000).unwrap();
+        db.write_journal(&[
+            JournalWrite::Clear,
+            JournalWrite::Append("a"),
+            JournalWrite::Append("b"),
+            JournalWrite::Clock(1_500),
+        ])
+        .unwrap();
+        assert_eq!(db.journal().unwrap(), ["a", "b"]);
+        assert_eq!(db.journal_clock().unwrap(), Some(1_500));
+        db.write_journal(&[]).unwrap();
+        assert_eq!(db.journal().unwrap(), ["a", "b"]);
+    }
+
+    #[test]
+    fn changes_that_fail_part_way_write_nothing() {
+        let db = Database::open_in_memory().unwrap();
+        db.append_journal("old").unwrap();
+        db.conn()
+            .execute_batch(
+                "CREATE TEMP TRIGGER refuse BEFORE INSERT ON journal
+                 WHEN NEW.entry = 'bad' BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+            )
+            .unwrap();
+        let outcome = db.write_journal(&[
+            JournalWrite::Clear,
+            JournalWrite::Append("a"),
+            JournalWrite::Append("bad"),
+        ]);
+        assert!(outcome.is_err());
+        assert_eq!(db.journal().unwrap(), ["old"]);
+        // The database takes further changes.
+        db.write_journal(&[JournalWrite::Append("c")]).unwrap();
+        assert_eq!(db.journal().unwrap(), ["old", "c"]);
     }
 
     #[test]

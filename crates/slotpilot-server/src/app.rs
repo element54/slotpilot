@@ -16,9 +16,9 @@ use slotpilot_cc_sim::{SIMULATOR_LANES, SimError, Simulator};
 use slotpilot_core::LockExt;
 use slotpilot_store::{
     AtomicFile, BACKUPS_FOLDER, BackupError, BackupNotice, CarId, CommandAction, CommandGiver,
-    Content, Database, DatabaseCopy, DevicePin, DriverId, Invalid, LaneAssignment, LoggedCommand,
-    OnFailure, ProfileDir, Profiles, RecordError, ResultKind, Role, SpeechSettings, StagedRestore,
-    TeamId, db, utc_timestamp,
+    Content, Database, DatabaseCopy, DevicePin, DriverId, Invalid, JournalWrite, LaneAssignment,
+    LoggedCommand, OnFailure, ProfileDir, Profiles, RecordError, ResultKind, Role, SpeechSettings,
+    StagedRestore, TeamId, db, utc_timestamp,
 };
 use tokio::sync::broadcast::{self, error::RecvError};
 
@@ -559,43 +559,44 @@ impl App {
             Ok(entries) => self.session().offer_recovery(entries, clock),
             Err(error) => {
                 tracing::error!("the journal of the last run is broken, ignored: {error}");
-                self.store_journal(vec![JournalChange::Clear]);
+                self.store_journal(vec![JournalChange::Clear], None);
             }
         }
         self.publish();
     }
 
-    /// Writes the journal of the run under way.
-    fn store_journal(&self, changes: Vec<JournalChange>) {
-        if changes.is_empty() {
-            return;
-        }
-        let db = self.roster.db();
-        for change in changes {
-            let outcome = match change {
-                JournalChange::Append(entry) => {
-                    db.append_journal(&serde_json::to_string(&entry).expect("entries serialize"))
-                }
-                JournalChange::Clear => db.clear_journal(),
-            };
-            if let Err(error) = outcome {
-                tracing::error!("cannot write the journal: {error}");
+    /// Writes the journal of the run under way: the session's `changes`
+    /// and, at most once a second, the race clock (`clock_ms`), so a run
+    /// continues from there after a crash; all in one transaction. The
+    /// clock is taken with the changes and written after them, so the
+    /// clock of a run left never outlives the journal's clearing.
+    fn store_journal(&self, changes: Vec<JournalChange>, clock_ms: Option<u64>) {
+        let clock_ms = clock_ms.filter(|_| {
+            let mut written = self.clock_written.lock_or_recover();
+            let due = written.is_none_or(|at| at.elapsed() >= JOURNAL_CLOCK_EVERY);
+            if due {
+                *written = Some(Instant::now());
             }
-        }
-    }
-
-    /// Writes the race clock to the journal, at most once a second, so a
-    /// run continues from there after a crash. Taken with the journal's
-    /// changes and written after them in the same publish, so the clock of
-    /// a run left never outlives the journal's clearing.
-    fn store_journal_clock(&self, clock_ms: Option<u64>) {
-        let Some(clock_ms) = clock_ms else { return };
-        let mut written = self.clock_written.lock_or_recover();
-        if written.is_some_and(|at| at.elapsed() < JOURNAL_CLOCK_EVERY) {
-            return;
-        }
-        *written = Some(Instant::now());
-        if let Err(error) = self.roster.db().set_journal_clock(clock_ms) {
+            due
+        });
+        let entries: Vec<Option<String>> = changes
+            .iter()
+            .map(|change| match change {
+                JournalChange::Append(entry) => {
+                    Some(serde_json::to_string(entry).expect("entries serialize"))
+                }
+                JournalChange::Clear => None,
+            })
+            .collect();
+        let writes: Vec<JournalWrite<'_>> = entries
+            .iter()
+            .map(|entry| match entry {
+                Some(entry) => JournalWrite::Append(entry),
+                None => JournalWrite::Clear,
+            })
+            .chain(clock_ms.map(JournalWrite::Clock))
+            .collect();
+        if let Err(error) = self.roster.db().write_journal(&writes) {
             tracing::error!("cannot write the journal: {error}");
         }
     }
@@ -1084,8 +1085,7 @@ impl App {
         self.switch_power(&devices, power);
         self.switch_drive(&devices, wanted_drive(&snapshot, counting_down));
         self.switch_lights();
-        self.store_journal(journal);
-        self.store_journal_clock(clock);
+        self.store_journal(journal, clock);
         let series_choice = choices.series;
         self.store_choices(choices);
         let followed = self.follow_evening(run.as_deref(), snapshot.kind, &results);
