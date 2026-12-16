@@ -7,7 +7,9 @@
 //! without a crate of their own, with the notices of the libraries bundled in
 //! it, checked in under `third-party/swagger-ui/` for the version embedded.
 //! Swagger UI's licence and notices also go to `OUT_DIR/third-party/` for the
-//! release archives.
+//! release archives. A list that cannot be made is only a warning, unless
+//! `SLOTPILOT_REQUIRE_LICENSES=1` is set (as `packaging/build.sh` does), so
+//! no package goes out without the licences.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -31,7 +33,12 @@ fn main() {
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
     fs::write(out.join("commit.txt"), commit().unwrap_or_default()).expect("write commit");
     println!("cargo::rerun-if-changed=../../Cargo.lock");
+    println!("cargo::rerun-if-env-changed=SLOTPILOT_REQUIRE_LICENSES");
+    let required = std::env::var("SLOTPILOT_REQUIRE_LICENSES").is_ok_and(|value| value == "1");
     let licenses = licenses(&out).unwrap_or_else(|error| {
+        if required {
+            panic!("no third-party licences for the about page: {error}");
+        }
         println!("cargo::warning=no third-party licences for the about page: {error}");
         json!({ "packages": [], "texts": [] })
     });

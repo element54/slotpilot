@@ -32,6 +32,9 @@ esac
 # tray with `cargo metadata --offline`, which needs every crate of the
 # workspace, not only those built here.
 cargo fetch --locked
+# A package must not go out without them: the build fails instead of
+# warning when the list cannot be made.
+export SLOTPILOT_REQUIRE_LICENSES=1
 mkdir -p dist
 cargo build --release --locked -p slotpilot-server -p slotpilot-tray --target "$target" \
   --message-format=json-render-diagnostics > "dist/build-$target.json"
