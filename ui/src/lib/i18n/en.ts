@@ -981,6 +981,8 @@ const en: Record<keyof typeof de, Message> = {
   'pronunciation.empty': 'No words yet.',
   'pronunciation.word': 'Word',
   'pronunciation.spoken': 'Written for Piper',
+  'pronunciation.word_example': 'Chaos',
+  'pronunciation.spoken_example': 'Kaos',
   'pronunciation.actions': 'Actions',
   'pronunciation.add': 'Add a word',
   'pronunciation.incomplete': 'Fill in the word and how to write it.',

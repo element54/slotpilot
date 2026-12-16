@@ -994,6 +994,8 @@ const de = {
   'pronunciation.empty': 'Noch keine Wörter.',
   'pronunciation.word': 'Wort',
   'pronunciation.spoken': 'Für Piper geschrieben',
+  'pronunciation.word_example': 'Chaos',
+  'pronunciation.spoken_example': 'Kaos',
   'pronunciation.actions': 'Aktionen',
   'pronunciation.add': 'Wort hinzufügen',
   'pronunciation.incomplete': 'Wort und Schreibweise ausfüllen.',

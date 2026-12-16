@@ -83,7 +83,7 @@
                 type="text"
                 bind:value={row.word}
                 maxlength={MAX_WORD_CHARS}
-                placeholder="Chaos"
+                placeholder={t('pronunciation.word_example')}
                 aria-label={t('pronunciation.word')}
                 aria-invalid={problem !== null}
               />
@@ -96,7 +96,7 @@
                 type="text"
                 bind:value={row.spoken}
                 maxlength={MAX_WORD_CHARS}
-                placeholder="Kaos"
+                placeholder={t('pronunciation.spoken_example')}
                 aria-label={t('pronunciation.spoken')}
               />
             </td>
