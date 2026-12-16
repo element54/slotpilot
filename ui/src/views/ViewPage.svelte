@@ -33,18 +33,21 @@
     audioClip,
     browserClip,
     browserSynth,
-    speaker,
     SpeechQueue,
     type QueuedClip,
-    speechUrl,
-    spokenText,
     unlockBrowserSpeech,
   } from '../lib/speech';
   import { isCountingDown, lightsSize, lightsTone } from '../lib/startLights';
   import { lightsBeep, toneClip } from '../lib/tones';
-  import { melodyClip, winnerMelody } from '../lib/melody';
+  import { melodyClip } from '../lib/melody';
   import type { Theme } from '../lib/theme';
-  import { appendLog, isForLanes, startsAnew, type LogEntry } from '../lib/views/events';
+  import { appendLog, type LogEntry } from '../lib/views/events';
+  import {
+    eventSound,
+    heardEvents,
+    type QueuedEvent,
+    type ViewSoundMakers,
+  } from '../lib/views/announce';
   import {
     PHONE_LANES_KEY,
     lanesChangeable,
@@ -69,10 +72,7 @@
   import { ghostRuns, hasGhost, type GhostSetup } from '../lib/views/ghost';
   import type { DisplayAddress, GhostLaps } from '../lib/api';
   import { linkBase } from '../lib/displayAddress';
-  import { eventClip } from '../lib/views/signals';
-  import { spokenKinds } from '../lib/views/say';
   import { supersedes } from '../lib/views/supersede';
-  import { saidOnce } from '../lib/prepare';
   import { shownLanes } from '../lib/views/standings';
   import { arrowStep, stepDesign, swipeStep, swipesFrom } from '../lib/views/switch';
   import { usesKey } from '../lib/shortcuts';
@@ -441,10 +441,7 @@
       !askingSound &&
       showsRaceCommands(settings.design, snapshot, role),
   );
-  /** A queued race event; `spoken`: its clip speaks, not only beeps. Only
-   * what is spoken makes waiting events needless. */
-  type Queued = { event: Announcement; spoken: boolean };
-  const speech = new SpeechQueue<Queued>(
+  const speech = new SpeechQueue<QueuedEvent>(
     audioClip,
     undefined,
     (newer, older) => newer.spoken && supersedes(newer.event, older.event),
@@ -510,36 +507,34 @@
     );
   });
 
+  /** How the display makes its sounds. */
+  const soundMakers: ViewSoundMakers = {
+    tone: toneClip,
+    melody: melodyClip,
+    audio: audioClip,
+    browser: synth === null ? null : (text, language) => browserClip(text, language, synth),
+  };
+
   /** The chosen tone of `event`, then its speech if chosen, to be queued;
    * `null` for nothing. */
-  function sound(event: Announcement): QueuedClip<Queued> | null {
-    if (soundOn !== true || !replaySounds(replay)) return null;
-    // The service decides what is spoken at all and in which voice.
-    const speechSettings = connection.status?.speech ?? null;
-    const say = spokenKinds(settings.say, speechSettings);
-    const voice = speechSettings?.voices[language] ?? null;
-    const who = speaker(speechSettings?.output ?? 'auto', serverSpeaks, synth !== null);
-    let spoken = false;
-    const clip = eventClip(
+  function sound(event: Announcement): QueuedClip<QueuedEvent> | null {
+    return eventSound(
       event,
-      { say, tones: settings.tones },
       {
-        tone: (tone, event) => {
-          const melody = winnerMelody(event, snapshot?.podium, settings.ownSounds);
-          return melody === null ? toneClip(tone) : melodyClip(melody);
-        },
-        speech: (event) => {
-          const short = speechSettings?.short.includes(event.kind) ?? false;
-          const text = spokenText(event, spokenName, t, language, snapshot?.kind, short);
-          if (text === null || who === null) return null;
-          spoken = true;
-          return who === 'browser' && synth !== null
-            ? browserClip(text, language, synth)
-            : audioClip(speechUrl(language, voice, text, saidOnce(event, short)));
-        },
+        on: soundOn === true && replaySounds(replay),
+        speech: connection.status?.speech ?? null,
+        say: settings.say,
+        tones: settings.tones,
+        ownSounds: settings.ownSounds,
+        language,
+        serverSpeaks,
+        podium: snapshot?.podium,
+        session: snapshot?.kind,
+        spokenName,
+        t,
       },
+      soundMakers,
     );
-    return clip === null ? null : { clip, tag: { event, spoken } };
   }
 
   // A beep for each red light and for the start, if this display plays the
@@ -572,24 +567,19 @@
 
   function announce(events: Announcement[]) {
     if (!withLanes) return;
-    const at_ms = snapshot?.elapsed_ms ?? 0;
-    const entries: LogEntry[] = [];
-    let clips: QueuedClip<Queued>[] = [];
-    for (const event of events) {
-      if (!isForLanes(event, chosenLanes)) continue;
-      if (startsAnew(event)) {
-        log = [];
-        entries.length = 0;
-        clips = [];
-        speech.clear();
-      }
-      const clip = sound(event);
-      if (clip !== null) clips.push(clip);
-      const text = announcementText(event, name, t, undefined, snapshot?.kind);
-      if (text !== null) entries.push({ id: nextEntry++, at_ms, text });
+    const heard = heardEvents(events, {
+      lanes: chosenLanes,
+      atMs: snapshot?.elapsed_ms ?? 0,
+      nextId: () => nextEntry++,
+      text: (event) => announcementText(event, name, t, undefined, snapshot?.kind),
+      sound,
+    });
+    if (heard.anew) {
+      log = [];
+      speech.clear();
     }
-    if (entries.length > 0) log = appendLog(log, entries, LOG_LENGTH);
-    speech.pushAll(clips);
+    if (heard.entries.length > 0) log = appendLog(log, heard.entries, LOG_LENGTH);
+    speech.pushAll(heard.clips);
   }
 </script>
 

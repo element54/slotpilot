@@ -96,7 +96,7 @@
   import { can, roleOf } from './lib/permissions';
   import { backupNoticeKey } from './lib/backup';
   import { PrepareSender, prepareItems } from './lib/prepare';
-  import { chaosKey, sectorKey, SimKeys } from './lib/simkeys';
+  import { SimKeys } from './lib/simkeys';
   import { connected, controllerNotice, mainDevice, simulated } from './lib/controller';
   import {
     blocksStart,
@@ -483,29 +483,11 @@
   function onkeydown(event: KeyboardEvent) {
     if (!snapshot || page !== 'race' || event.ctrlKey || event.metaKey) return;
     if (helpOpen || usesKey(event.target as HTMLElement | null, event.key)) return;
-    if (event.altKey) {
-      const points = snapshot.track.lanes.map((lane) => lane.refuel);
-      const refuel = canSimulate ? simKeys.refuelDown(event.code, points) : null;
-      if (refuel) {
-        event.preventDefault();
-        connection.send(refuel);
-      }
-      return;
-    }
-    const chaos = canSimulate ? chaosKey(event.code, event.shiftKey, laneCount) : null;
-    if (chaos) {
-      if (!event.repeat) connection.send(chaos);
-      return;
-    }
-    const sector = canSimulate && !event.shiftKey ? sectorKey(event.code, laneCount) : null;
-    if (sector) {
-      if (!event.repeat) connection.send(sector);
-      return;
-    }
-    const digit = Number(event.key);
-    if (Number.isInteger(digit) && digit >= 1 && digit <= laneCount) {
-      const message = canSimulate ? simKeys.down(event.key, laneCount) : null;
-      if (message) connection.send(message);
+    const points = snapshot.track.lanes.map((lane) => lane.refuel);
+    const simulated = simKeys.keyDown(event, points, canSimulate);
+    if (simulated) {
+      if (simulated.prevent) event.preventDefault();
+      if (simulated.message) connection.send(simulated.message);
       return;
     }
     if (!can(role, 'control_race')) return;
@@ -526,7 +508,7 @@
   onpopstate={arrived}
   onbeforeunload={warnBeforeUnload}
   onkeyup={(event) => {
-    const message = simKeys.refuelUp(event.code) ?? simKeys.up(event.key, laneCount);
+    const message = simKeys.keyUp(event, laneCount);
     if (message) connection.send(message);
   }}
   onblur={() => simKeys.releaseAll().forEach((message) => connection.send(message))}

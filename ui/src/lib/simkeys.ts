@@ -9,6 +9,23 @@
 
 import type { ClientMessage, Refuel } from './protocol';
 
+/** A key as race control's page hands it over: the character, the key's
+ * position and whether Alt or Shift are down or it repeats. */
+export interface SimKey {
+  key: string;
+  code: string;
+  altKey: boolean;
+  shiftKey: boolean;
+  repeat: boolean;
+}
+
+/** What a key of the simulator does: the message to send (`null`:
+ * none), and whether its default is to be prevented. */
+export interface SimKeyAction {
+  message: ClientMessage | null;
+  prevent: boolean;
+}
+
 export class SimKeys {
   /** Lanes whose key is held, counting from 0. */
   private held = new Set<number>();
@@ -52,6 +69,34 @@ export class SimKeys {
     if (lane === undefined) return null;
     this.refuelling.delete(code);
     return { type: 'sim_refuel_exit', lane };
+  }
+
+  /** What a key going down on race control's page does in the simulator,
+   * with the track's refuel points (`refuel`, one per lane) and only if
+   * the login may simulate (`simulate`). `null` when the key is not the
+   * simulator's, so a shortcut may take it. Keys with Alt and the digits
+   * of the lanes are always the simulator's; Shift with a digit and the
+   * letters of the timing points only while it may simulate. */
+  keyDown(key: SimKey, refuel: readonly Refuel[], simulate: boolean): SimKeyAction | null {
+    const lanes = refuel.length;
+    if (key.altKey) {
+      const message = simulate ? this.refuelDown(key.code, refuel) : null;
+      return { message, prevent: message !== null };
+    }
+    const once = (message: ClientMessage | null): SimKeyAction | null =>
+      message === null ? null : { message: key.repeat ? null : message, prevent: false };
+    const chaos = simulate ? once(chaosKey(key.code, key.shiftKey, lanes)) : null;
+    if (chaos) return chaos;
+    const sector = simulate && !key.shiftKey ? once(sectorKey(key.code, lanes)) : null;
+    if (sector) return sector;
+    if (laneOf(key.key, lanes) === null) return null;
+    return { message: simulate ? this.down(key.key, lanes) : null, prevent: false };
+  }
+
+  /** The message for a key coming up on race control's page: a car leaves
+   * its refuel point or the sensor (`lanes` lanes), if the key held it. */
+  keyUp(key: Pick<SimKey, 'key' | 'code'>, lanes: number): ClientMessage | null {
+    return this.refuelUp(key.code) ?? this.up(key.key, lanes);
   }
 
   /** Every held car leaves, e.g. when the window loses focus and would
