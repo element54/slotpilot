@@ -43,16 +43,20 @@ pub enum SlideKind {
     Statistics,
     /// The own images, one slide each.
     Images,
+    /// The QR codes of the guests' sign-up (the Wi-Fi and the sign-up
+    /// page), only while it is open.
+    Signup,
 }
 
 impl SlideKind {
     /// Every kind, in the order a new installation shows them.
-    pub const ALL: [SlideKind; 5] = [
+    pub const ALL: [SlideKind; 6] = [
         SlideKind::Records,
         SlideKind::Results,
         SlideKind::Series,
         SlideKind::Statistics,
         SlideKind::Images,
+        SlideKind::Signup,
     ];
 }
 
@@ -580,6 +584,7 @@ mod tests {
                 (SlideKind::Results, false),
                 (SlideKind::Series, false),
                 (SlideKind::Statistics, false),
+                (SlideKind::Signup, false),
             ]
         );
         db.set_slideshow_settings(&settings).unwrap();

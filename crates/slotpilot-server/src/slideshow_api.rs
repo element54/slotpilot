@@ -114,6 +114,19 @@ struct SlideImage {
     url: String,
 }
 
+/// The guests' sign-up while it is open, for its slide: the key its QR
+/// codes carry and the Wi-Fi's name.
+#[derive(Debug, Serialize, ToSchema)]
+struct SignupSlide {
+    /// The key of the opening, for the link (`/signup?key=`) and the
+    /// Wi-Fi's QR code (`/api/signup/wifi-qr?key=`).
+    key: String,
+    /// The Wi-Fi's name; `null` without one, when only the link's code
+    /// shows.
+    #[schema(required = true)]
+    wifi_name: Option<String>,
+}
+
 /// What the slide show shows, and how.
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = Slideshow)]
@@ -133,6 +146,10 @@ struct SlideshowDto {
     /// The own images in the order they were added, also with their slide
     /// off, so race control can manage them.
     images: Vec<SlideImage>,
+    /// The guests' sign-up while it is open; `null` while closed or with
+    /// its slide off.
+    #[schema(required = true)]
+    signup: Option<SignupSlide>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -163,9 +180,19 @@ fn images_of(app: &App) -> Result<Vec<SlideImage>, ApiError> {
 
 /// What the slides show now, for `track`.
 fn slideshow_now(state: &SlideshowState, track: Option<&str>) -> Result<SlideshowDto, ApiError> {
-    let (settings, results, open_series) = {
+    let (settings, results, open_series, signup) = {
         let db = state.app.roster().db();
         let settings = db.slideshow_settings().map_err(internal)?;
+        let signup = if settings.shows(SlideKind::Signup) {
+            let desk = db.signup_desk().map_err(internal)?;
+            let now = unix_seconds(std::time::SystemTime::now());
+            desk.open_key(now).map(|key| SignupSlide {
+                key: key.to_owned(),
+                wifi_name: desk.wifi.as_ref().map(|wifi| wifi.name.clone()),
+            })
+        } else {
+            None
+        };
         let wants_results =
             settings.shows(SlideKind::Records) || settings.shows(SlideKind::Results);
         let results = if wants_results {
@@ -178,7 +205,7 @@ fn slideshow_now(state: &SlideshowState, track: Option<&str>) -> Result<Slidesho
         } else {
             Vec::new()
         };
-        (settings, results, open_series)
+        (settings, results, open_series, signup)
     };
     let records = match track.filter(|_| settings.shows(SlideKind::Records)) {
         Some(track) => track_records(&results)
@@ -227,6 +254,7 @@ fn slideshow_now(state: &SlideshowState, track: Option<&str>) -> Result<Slidesho
         series,
         highlights,
         images: images_of(&state.app)?,
+        signup,
     })
 }
 
@@ -236,9 +264,9 @@ fn slideshow_now(state: &SlideshowState, track: Option<&str>) -> Result<Slidesho
 /// the best lap of each lane), the latest races with their podium and best
 /// lap, the table of every open series, highlights of the statistics (most
 /// wins and podiums this year, most laps and the most consistent driver
-/// this month, by the service's clock) and the own images. Results
-/// imported from another installation count for no records and are no
-/// latest races. What a slide turned off would show is left out.
+/// this month, by the service's clock), the own images and, while it is
+/// open, the key and Wi-Fi of the guests' sign-up. Results imported from
+/// another installation count for no records and are no latest races. What a slide turned off would show is left out.
 ///
 /// Role: none.
 #[utoipa::path(
@@ -647,6 +675,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_sign_up_shows_while_it_is_open() {
+        let f = fixture();
+        let (_, body) = f.get("/api/slideshow").await;
+        assert_eq!(body["signup"], Value::Null);
+        {
+            let db = f.db.lock_or_recover();
+            db.set_signup_wifi(Some(&slotpilot_store::Wifi {
+                name: "Club".to_owned(),
+                password: None,
+            }))
+            .unwrap();
+            let now = unix_seconds(std::time::SystemTime::now());
+            db.open_signup("key1", now, 2).unwrap();
+        }
+        let (_, body) = f.get("/api/slideshow").await;
+        assert_matches(schema("Slideshow"), &body);
+        assert_eq!(body["signup"], json!({"key": "key1", "wifi_name": "Club"}));
+        f.db.lock_or_recover().close_signup().unwrap();
+        let (_, body) = f.get("/api/slideshow").await;
+        assert_eq!(body["signup"], Value::Null);
+    }
+
+    #[tokio::test]
     async fn race_control_sets_the_slides_and_their_times() {
         let f = fixture();
         let settings = json!({
@@ -660,7 +711,7 @@ mod tests {
         let (status, body) = f.put_settings(true, settings).await;
         assert_eq!(status, StatusCode::OK);
         assert_matches(schema("SlideshowSettings"), &body);
-        assert_eq!(body["slides"].as_array().unwrap().len(), 5);
+        assert_eq!(body["slides"].as_array().unwrap().len(), 6);
         assert_eq!(body["slides"][0], json!({"kind": "images", "on": true}));
         assert_eq!(body["slides"][2], json!({"kind": "records", "on": false}));
 

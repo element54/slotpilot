@@ -22,6 +22,7 @@ const settings = (more: Partial<SlideshowSettings> = {}): SlideshowSettings => (
     { kind: 'series', on: true },
     { kind: 'statistics', on: true },
     { kind: 'images', on: true },
+    { kind: 'signup', on: true },
   ],
   slide_s: 10,
   wait_s: 60,
@@ -73,6 +74,7 @@ const full = (more: Partial<Slideshow> = {}): Slideshow => ({
     { id: 1, url: '/api/slideshow/images/1?v=1' },
     { id: 4, url: '/api/slideshow/images/4?v=2' },
   ],
+  signup: null,
   ...more,
 });
 
@@ -106,6 +108,16 @@ describe('slidesOf', () => {
       ],
     });
     expect(kinds(slidesOf(full({ settings: order })))).toEqual(['image 1', 'image 4', 'records']);
+  });
+
+  it('shows the sign-up only while it is open', () => {
+    const open = full({ signup: { key: 'k1', wifi_name: 'Club' } });
+    expect(kinds(slidesOf(open)).at(-1)).toBe('signup');
+    expect(slidesOf(open).at(-1)).toEqual({
+      kind: 'signup',
+      signup: { key: 'k1', wifi_name: 'Club' },
+    });
+    expect(kinds(slidesOf(full()))).not.toContain('signup');
   });
 
   it('skips slides without content', () => {
@@ -288,6 +300,7 @@ describe('slideshow settings', () => {
       'series',
       'statistics',
       'images',
+      'signup',
     ]);
     expect(kinds(moveChoice(slides, 3, 1))).toEqual([
       'records',
@@ -295,8 +308,9 @@ describe('slideshow settings', () => {
       'series',
       'images',
       'statistics',
+      'signup',
     ]);
     expect(moveChoice(slides, 0, -1)).toBe(slides);
-    expect(moveChoice(slides, 4, 1)).toBe(slides);
+    expect(moveChoice(slides, 5, 1)).toBe(slides);
   });
 });

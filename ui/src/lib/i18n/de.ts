@@ -3038,6 +3038,9 @@ const de = {
   'signup.print.until': 'Anmeldung offen bis {when}',
   'signup.print.back': 'Zurück',
   'signup.print.print': 'Drucken',
+  'slideshow.signup': 'Jetzt anmelden',
+  'slideshow.signup_lead': 'Mit dem Handy scannen und selbst als Fahrer anmelden.',
+  'slideshow_settings.kind.signup': 'QR-Codes der Anmeldung (nur solange sie offen ist)',
 } as const satisfies Record<string, Message>;
 
 export default de;

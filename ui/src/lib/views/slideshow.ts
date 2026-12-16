@@ -26,7 +26,8 @@ export type Slide =
   | { kind: 'results'; results: RecentResult[] }
   | { kind: 'series'; series: SlideSeries }
   | { kind: 'statistics'; highlights: Highlight[] }
-  | { kind: 'image'; image: SlideImage };
+  | { kind: 'image'; image: SlideImage }
+  | { kind: 'signup'; signup: NonNullable<Slideshow['signup']> };
 
 /** How long a display waits before it asks again after a failure, or
  * when there was nothing to show. */
@@ -70,6 +71,7 @@ export function slidesOf(show: Slideshow): Slide[] {
     if (kind === 'statistics' && show.highlights.length > 0) {
       slides.push({ kind, highlights: show.highlights });
     }
+    if (kind === 'signup' && show.signup) slides.push({ kind, signup: show.signup });
     if (kind === 'images') {
       slides.push(...show.images.map((image) => ({ kind: 'image' as const, image })));
     }

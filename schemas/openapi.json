@@ -13147,6 +13147,27 @@
         ],
         "type": "object"
       },
+      "SignupSlide": {
+        "description": "The guests' sign-up while it is open, for its slide: the key its QR\ncodes carry and the Wi-Fi's name.",
+        "properties": {
+          "key": {
+            "description": "The key of the opening, for the link (`/signup?key=`) and the\nWi-Fi's QR code (`/api/signup/wifi-qr?key=`).",
+            "type": "string"
+          },
+          "wifi_name": {
+            "description": "The Wi-Fi's name; `null` without one, when only the link's code\nshows.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "wifi_name"
+        ],
+        "type": "object"
+      },
       "SignupState": {
         "description": "What became of a sign-up.",
         "enum": [
@@ -13255,7 +13276,8 @@
           "results",
           "series",
           "statistics",
-          "images"
+          "images",
+          "signup"
         ],
         "type": "string"
       },
@@ -13365,6 +13387,17 @@
           },
           "settings": {
             "$ref": "#/components/schemas/SlideshowSettings"
+          },
+          "signup": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SignupSlide",
+                "description": "The guests' sign-up while it is open; `null` while closed or with\nits slide off."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -13373,7 +13406,8 @@
           "results",
           "series",
           "highlights",
-          "images"
+          "images",
+          "signup"
         ],
         "type": "object"
       },
@@ -35200,7 +35234,7 @@
     },
     "/api/slideshow": {
       "get": {
-        "description": "The settings, the records of the track asked for (the track record and\nthe best lap of each lane), the latest races with their podium and best\nlap, the table of every open series, highlights of the statistics (most\nwins and podiums this year, most laps and the most consistent driver\nthis month, by the service's clock) and the own images. Results\nimported from another installation count for no records and are no\nlatest races. What a slide turned off would show is left out.\n\nRole: none.",
+        "description": "The settings, the records of the track asked for (the track record and\nthe best lap of each lane), the latest races with their podium and best\nlap, the table of every open series, highlights of the statistics (most\nwins and podiums this year, most laps and the most consistent driver\nthis month, by the service's clock), the own images and, while it is\nopen, the key and Wi-Fi of the guests' sign-up. Results imported from\nanother installation count for no records and are no latest races. What a slide turned off would show is left out.\n\nRole: none.",
         "operationId": "getSlideshow",
         "parameters": [
           {

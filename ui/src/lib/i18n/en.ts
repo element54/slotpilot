@@ -2997,6 +2997,9 @@ const en: Record<keyof typeof de, Message> = {
   'signup.print.until': 'Sign-up open until {when}',
   'signup.print.back': 'Back',
   'signup.print.print': 'Print',
+  'slideshow.signup': 'Sign up now',
+  'slideshow.signup_lead': 'Scan with your phone and sign yourself up as a driver.',
+  'slideshow_settings.kind.signup': 'QR codes of the sign-up (only while it is open)',
 };
 
 export default en;

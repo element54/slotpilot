@@ -59,7 +59,8 @@
   import { hasSlideshow, isIdle, runSlideshow, sleep, type Slide } from '../lib/views/slideshow';
   import { hasRainEffect } from '../lib/views/rain';
   import { ghostRuns, hasGhost, type GhostSetup } from '../lib/views/ghost';
-  import type { GhostLaps } from '../lib/api';
+  import type { DisplayAddress, GhostLaps } from '../lib/api';
+  import { linkBase } from '../lib/displayAddress';
   import { eventClip } from '../lib/views/signals';
   import { spokenKinds } from '../lib/views/say';
   import { supersedes } from '../lib/views/supersede';
@@ -296,6 +297,17 @@
             ghostLaps !== null && ghostLaps.track === snapshot?.track.id ? ghostLaps.laps : null,
         },
   );
+
+  /** Where phones reach the service, for the sign-up slide's link
+   * (lib/displayAddress.ts). */
+  let display = $state<DisplayAddress | null>(null);
+  $effect(() => {
+    api.displayAddress().then(
+      (answer) => (display = answer),
+      () => (display = null),
+    );
+  });
+  const linkOrigin = $derived(linkBase(window.location, display).origin);
 
   /** The slide on show; `null`: the design. */
   let slide = $state<Slide | null>(null);
@@ -660,6 +672,7 @@
     {language}
     vintage={settings.design === 'vintage'}
     {trackLogo}
+    {linkOrigin}
     footer={commands ? raceCommands : undefined}
     {t}
   />

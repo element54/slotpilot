@@ -2,7 +2,8 @@
   // A slide of the slide show over a whole display while race control is
   // in setup and nothing is under way (`ui/src/lib/views/slideshow.ts`):
   // the records of the track, the latest races, a series' table, the
-  // highlights of the statistics or an image of race control's own. In
+  // highlights of the statistics, an image of race control's own or the QR
+  // codes of the guests' sign-up while it is open (`SignupPoster.svelte`). In
   // the look of the winner screen (`ResultFrame.svelte`).
   import type { Snippet } from 'svelte';
   import type { RecentResult } from '../lib/api';
@@ -13,6 +14,7 @@
   import { resultTitle } from '../lib/results';
   import { highlightPeriod, SERIES_ROWS, type Slide } from '../lib/views/slideshow';
   import ResultFrame from './ResultFrame.svelte';
+  import SignupPoster from '../SignupPoster.svelte';
 
   interface Props {
     slide: Slide;
@@ -21,12 +23,23 @@
     vintage?: boolean;
     /** Where the track's logo is served; `null`: none is shown. */
     trackLogo?: string | null;
+    /** Where phones reach the service, for the sign-up's link. */
+    linkOrigin?: string;
     /** What stands at the bottom: race control's buttons. */
     footer?: Snippet;
     t: (key: MessageKey, params?: Params) => string;
   }
 
-  let { slide, snapshot, language, vintage = false, trackLogo = null, footer, t }: Props = $props();
+  let {
+    slide,
+    snapshot,
+    language,
+    vintage = false,
+    trackLogo = null,
+    linkOrigin = window.location.origin,
+    footer,
+    t,
+  }: Props = $props();
 
   /** The colour of a lane counted from 1, as the track has it now. */
   const laneColor = (lane: number | null) =>
@@ -42,6 +55,8 @@
         return slide.series.name;
       case 'statistics':
         return t('slideshow.statistics');
+      case 'signup':
+        return t('slideshow.signup');
       case 'image':
         return null;
     }
@@ -145,6 +160,16 @@
           </section>
         {/each}
       </div>
+    {:else if slide.kind === 'signup'}
+      <div class="signup">
+        <p class="lead">{t('slideshow.signup_lead')}</p>
+        <SignupPoster
+          {t}
+          key={slide.signup.key}
+          base={linkOrigin}
+          wifiName={slide.signup.wifi_name}
+        />
+      </div>
     {:else}
       <img src={slide.image.url} alt="" />
     {/if}
@@ -160,6 +185,27 @@
     padding: calc(24 * var(--v)) calc(48 * var(--v));
     overflow: hidden;
     --k: 1;
+  }
+
+  .signup {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: calc(16 * var(--v));
+    font-size: calc(30 * var(--v));
+    min-height: 0;
+  }
+
+  .signup .lead {
+    margin: 0;
+    color: var(--fg);
+  }
+
+  .signup :global(.signup-poster) {
+    --poster-code: calc(380 * var(--v));
+    --poster-gap: calc(80 * var(--v));
   }
 
   .slide.picture {

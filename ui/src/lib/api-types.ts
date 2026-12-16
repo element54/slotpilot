@@ -3147,9 +3147,9 @@ export interface paths {
      *     the best lap of each lane), the latest races with their podium and best
      *     lap, the table of every open series, highlights of the statistics (most
      *     wins and podiums this year, most laps and the most consistent driver
-     *     this month, by the service's clock) and the own images. Results
-     *     imported from another installation count for no records and are no
-     *     latest races. What a slide turned off would show is left out.
+     *     this month, by the service's clock), the own images and, while it is
+     *     open, the key and Wi-Fi of the guests' sign-up. Results imported from
+     *     another installation count for no records and are no latest races. What a slide turned off would show is left out.
      *
      *     Role: none.
      */
@@ -8859,6 +8859,22 @@ export interface components {
       signups: components['schemas']['Signup'][];
     };
     /**
+     * @description The guests' sign-up while it is open, for its slide: the key its QR
+     *     codes carry and the Wi-Fi's name.
+     */
+    SignupSlide: {
+      /**
+       * @description The key of the opening, for the link (`/signup?key=`) and the
+       *     Wi-Fi's QR code (`/api/signup/wifi-qr?key=`).
+       */
+      key: string;
+      /**
+       * @description The Wi-Fi's name; `null` without one, when only the link's code
+       *     shows.
+       */
+      wifi_name: string | null;
+    };
+    /**
      * @description What became of a sign-up.
      * @enum {string}
      */
@@ -8903,7 +8919,7 @@ export interface components {
      * @description What a slide shows.
      * @enum {string}
      */
-    SlideKind: 'records' | 'results' | 'series' | 'statistics' | 'images';
+    SlideKind: 'records' | 'results' | 'series' | 'statistics' | 'images' | 'signup';
     /** @description The records of one track for the slide show. */
     SlideRecords: {
       /** @description The track record. */
@@ -8942,6 +8958,7 @@ export interface components {
       /** @description Every open series with a table, by name; empty with their slide off. */
       series: components['schemas']['SlideSeries'][];
       settings: components['schemas']['SlideshowSettings'];
+      signup: components['schemas']['SignupSlide'] | null;
     };
     /** @description The slide show of every display, as race control sets it. */
     SlideshowSettings: {
