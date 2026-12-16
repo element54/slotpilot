@@ -171,7 +171,7 @@ impl Machine {
         let mut effects = match input {
             Input::Probed(found) => self.probed(found, now),
             Input::SpawnFailed(problem) => self.fail(problem, now),
-            Input::Service(event) => self.service(event),
+            Input::Service(event) => self.service(event, now),
             Input::Exited(code) => self.exited(code, now),
             Input::Asked(request) => self.asked(request, now),
             Input::Answered { request, yes } => {
@@ -270,7 +270,7 @@ impl Machine {
         vec![Effect::Notify(Notice::Problem(problem))]
     }
 
-    fn service(&mut self, event: Event) -> Vec<Effect> {
+    fn service(&mut self, event: Event, now: Instant) -> Vec<Effect> {
         match (event, &mut self.state) {
             (Event::Listening { address, .. }, State::Starting) => {
                 self.state = State::Running {
@@ -284,9 +284,10 @@ impl Machine {
                 Vec::new()
             }
             (Event::Stopping, State::Starting | State::Running { .. }) => {
+                // Also a service that stops by itself may hang on its way.
                 self.state = State::Stopping {
                     then: Then::AsItSays,
-                    kill_at: None,
+                    kill_at: Some(now + KILL_AFTER),
                 };
                 Vec::new()
             }
@@ -574,6 +575,21 @@ mod tests {
         assert_eq!(f.after(1), [Effect::Kill]);
         assert_eq!(f.after(1), []);
         assert_eq!(f.give(Input::Exited(None)), [Effect::Exit]);
+    }
+
+    #[test]
+    fn a_service_that_says_it_stops_and_hangs_is_killed() {
+        let mut f = Fixture::running();
+        f.give(Input::Service(Event::Stopping));
+        assert_eq!(f.machine.wake_at(), Some(f.now + KILL_AFTER));
+        assert_eq!(f.after(19), []);
+        assert_eq!(f.after(1), [Effect::Kill]);
+        assert_eq!(f.machine.wake_at(), None);
+        // Killed, it ended without saying how: as a crash, started again.
+        assert_eq!(
+            f.give(Input::Exited(None)),
+            [Effect::Notify(Notice::Restarted), Effect::Spawn]
+        );
     }
 
     #[test]
