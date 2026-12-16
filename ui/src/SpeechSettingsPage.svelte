@@ -40,10 +40,10 @@
   import type { Column } from './lib/table';
   import { sayKinds, type SayKind } from './lib/views/say';
   import { poll } from './lib/poll';
-  import Check from '@lucide/svelte/icons/check';
   import Eraser from '@lucide/svelte/icons/eraser';
-  import Notice from './Notice.svelte';
   import { fail, ok, type Outcome } from './lib/notice';
+  import { EditorForm } from './lib/editorForm.svelte';
+  import SettingsForm from './SettingsForm.svelte';
 
   interface Props {
     api: Api;
@@ -63,6 +63,7 @@
   let engines = $state<SpeechSettingsReply['engines'] | null>(null);
   let voices = $state<Voice[]>([]);
   let message = $state<Outcome | null>(null);
+  const form = new EditorForm(() => ({ choice, words }));
 
   const languages = $derived(voiceLanguages(voices));
 
@@ -84,15 +85,10 @@
   }
 
   async function load() {
-    try {
-      const [settings, list] = await Promise.all([api.speechSettings(), api.voices()]);
-      voices = list;
-      take(settings);
-    } catch (error) {
-      message = fail(failed(error));
-    }
+    const [settings, list] = await Promise.all([api.speechSettings(), api.voices()]);
+    voices = list;
+    take(settings);
   }
-  void load();
 
   /** How much the speech cache holds; `null` until read. */
   let cache = $state<SpeechCache | null>(null);
@@ -127,29 +123,24 @@
     try {
       const [settings, list] = await Promise.all([api.speechSettings(), api.voices()]);
       voices = list;
-      // Keeps unsaved changes; a removed voice is no longer chosen.
+      // Keeps unsaved changes; a removed voice is no longer chosen, which
+      // is no change of the page's own.
+      const clean = !form.dirty;
       if (choice !== null) choice.voices = settings.voices;
       engines = settings.engines;
+      if (clean) form.clean();
     } catch (error) {
       message = fail(failed(error));
     }
   }
 
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
-    if (choice === null) return;
-    message = null;
+  async function save() {
+    if (choice === null) return null;
     if (words.some((row) => wordProblem(words, row) !== null)) {
       tab = 'pronunciation';
-      message = fail(t('pronunciation.problem'));
-      return;
+      return fail(t('pronunciation.problem'));
     }
-    try {
-      take(await api.setSpeechSettings({ ...choice, pronunciations: pronunciationsOf(words) }));
-      message = ok(t('settings.saved'));
-    } catch (error) {
-      message = fail(failed(error));
-    }
+    take(await api.setSpeechSettings({ ...choice, pronunciations: pronunciationsOf(words) }));
   }
 
   /** The default choice of `language`, naming the voice that speaks then. */
@@ -220,8 +211,17 @@
   ]);
 </script>
 
-<form class="panel" onsubmit={save}>
-  <h2>{t('speech_settings.title')}</h2>
+<SettingsForm
+  {t}
+  title={t('speech_settings.title')}
+  {load}
+  onsave={save}
+  {failed}
+  {form}
+  wide
+  saves={tab !== 'install' && tab !== 'test'}
+  bind:notice={message}
+>
   <Tabs
     tabs={speechTabs.map((id) => ({ id, label: t(`speech_settings.tab.${id}`) }))}
     bind:selected={tab}
@@ -230,7 +230,7 @@
   >
     <div class="tab-body">
       {#if choice === null}
-        <p class="muted" role="status">{t('state.loading')}</p>
+        <!-- Still loading, as the frame says. -->
       {:else if tab === 'general'}
         <fieldset class="outputs">
           <legend>{t('speech_settings.output')}</legend>
@@ -244,13 +244,13 @@
             </label>
           {/each}
         </fieldset>
-        <p class="muted">{t('speech_settings.output_hint')}</p>
+        <p class="hint">{t('speech_settings.output_hint')}</p>
         <h3 class="subhead">{t('speech_settings.cache')}</h3>
         <label class="check">
           <input type="checkbox" bind:checked={choice.prepare} />
           {t('speech_settings.prepare')}
         </label>
-        <p class="muted">{t('speech_settings.prepare_hint')}</p>
+        <p class="hint">{t('speech_settings.prepare_hint')}</p>
         {#if cache !== null}
           <ul class="engines">
             <li>
@@ -291,7 +291,7 @@
           {/if}
         {/if}
       {:else if tab === 'events'}
-        <p class="muted">{t('speech_settings.events_hint')}</p>
+        <p class="hint">{t('speech_settings.events_hint')}</p>
         {#if choice.output === 'off'}
           <p class="warning">{t('speech_settings.events_off')}</p>
         {/if}
@@ -365,9 +365,9 @@
       {:else if tab === 'install'}
         <VoiceInstallPanel {api} {t} {language} {onloginchange} onchange={reloadVoices} />
       {:else}
-        <p class="muted">{t('speech_settings.voices_hint')}</p>
+        <p class="hint">{t('speech_settings.voices_hint')}</p>
         {#if choice.output !== 'server'}
-          <p class="muted">{t('speech_settings.voices_browser')}</p>
+          <p class="hint">{t('speech_settings.voices_browser')}</p>
         {/if}
         {#if engines !== null && !engines.piper}
           <p class="warning">{t('speech_settings.no_piper')}</p>
@@ -422,25 +422,9 @@
       {/if}
     </div>
   </Tabs>
-
-  {#if tab !== 'install' && tab !== 'test'}
-    <Notice notice={message} />
-    <div>
-      <button class="primary" type="submit" disabled={choice === null}>
-        <Check />{t('action.save')}
-      </button>
-    </div>
-  {/if}
-</form>
+</SettingsForm>
 
 <style>
-  form {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    max-width: none;
-  }
-
   .tab-body {
     display: flex;
     flex-direction: column;
@@ -474,9 +458,5 @@
   .missing {
     align-items: center;
     flex-wrap: wrap;
-  }
-
-  .muted {
-    margin: 0;
   }
 </style>

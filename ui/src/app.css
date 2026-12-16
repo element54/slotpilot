@@ -267,6 +267,12 @@ button.danger {
   background: var(--surface);
 }
 
+/* A settings page (SettingsForm.svelte) and the panels beside it, all of
+   one width. */
+.panel.settings {
+  max-width: 640px;
+}
+
 /* A panel as wide as the page's content, for pages with tables and
    long values (the controller page, the connector test). */
 .panel.wide {

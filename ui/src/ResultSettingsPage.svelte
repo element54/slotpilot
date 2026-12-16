@@ -3,12 +3,11 @@
   // the consistency rating leaves a lap out as an outlier. It applies to
   // every result, also those saved before. Administrators only.
   import { MAX_OUTLIER_PERCENT, MIN_OUTLIER_PERCENT, type Api, failureText } from './lib/api';
+  import { EditorForm } from './lib/editorForm.svelte';
   import { formatLapTime } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
   import { outlierPercentValid, slowestCounted } from './lib/resultSettings';
-  import Check from '@lucide/svelte/icons/check';
-  import Notice from './Notice.svelte';
-  import { fail, ok, type Outcome } from './lib/notice';
+  import SettingsForm from './SettingsForm.svelte';
 
   interface Props {
     api: Api;
@@ -21,37 +20,30 @@
 
   /** The threshold in percent; `null` until read or while emptied. */
   let percent = $state<number | null>(null);
-  let loaded = $state(false);
-  let message = $state<Outcome | null>(null);
+  const form = new EditorForm(() => percent);
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
   const valid = $derived(outlierPercentValid(percent));
 
   async function load() {
-    try {
-      percent = (await api.resultSettings()).outlier_percent;
-      loaded = true;
-    } catch (error) {
-      message = fail(failed(error));
-    }
+    percent = (await api.resultSettings()).outlier_percent;
   }
-  void load();
 
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
-    if (!outlierPercentValid(percent)) return;
-    message = null;
-    try {
-      percent = (await api.setResultSettings({ outlier_percent: percent })).outlier_percent;
-      message = ok(t('settings.saved'));
-    } catch (error) {
-      message = fail(failed(error));
-    }
+  async function save() {
+    if (!outlierPercentValid(percent)) return null;
+    percent = (await api.setResultSettings({ outlier_percent: percent })).outlier_percent;
   }
 </script>
 
-<form class="panel" onsubmit={save}>
-  <h2>{t('result_settings.title')}</h2>
+<SettingsForm
+  {t}
+  title={t('result_settings.title')}
+  {load}
+  onsave={save}
+  {failed}
+  {form}
+  saveDisabled={!valid}
+>
   <label>
     <span>{t('result_settings.outlier_percent')}</span>
     <input
@@ -61,10 +53,9 @@
       max={MAX_OUTLIER_PERCENT}
       step="1"
       required
-      disabled={!loaded}
     />
   </label>
-  <p class="muted">
+  <p class="hint">
     {t('result_settings.outlier_hint')}
     {#if valid && percent !== null}
       {t('result_settings.outlier_example', {
@@ -73,20 +64,4 @@
       })}
     {/if}
   </p>
-  <Notice notice={message} />
-  <div>
-    <button class="primary" type="submit" disabled={!loaded || !valid}>
-      <Check />{t('action.save')}
-    </button>
-  </div>
-</form>
-
-<style>
-  form {
-    max-width: 640px;
-  }
-
-  .muted {
-    font-size: var(--text-base);
-  }
-</style>
+</SettingsForm>

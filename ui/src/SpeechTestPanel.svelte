@@ -106,7 +106,7 @@
   }
 </script>
 
-<p class="muted">{t('speech_test.hint')}</p>
+<p class="hint">{t('speech_test.hint')}</p>
 
 <div class="settings">
   <label>
@@ -240,9 +240,5 @@
   .row {
     display: flex;
     gap: 8px;
-  }
-
-  .muted {
-    margin: 0;
   }
 </style>

@@ -4,11 +4,10 @@
   // Worked out by the service (shown here to compare) or fixed by
   // administrators. Administrators only.
   import { type Api, type DisplayAddressSettings, failureText } from './lib/api';
+  import { EditorForm } from './lib/editorForm.svelte';
   import { displayAddressToSave, modeOf, type AddressMode } from './lib/networkSettings';
   import type { MessageKey, Params } from './lib/i18n';
-  import Check from '@lucide/svelte/icons/check';
-  import Notice from './Notice.svelte';
-  import { fail, ok, type Outcome } from './lib/notice';
+  import SettingsForm from './SettingsForm.svelte';
 
   interface Props {
     api: Api;
@@ -23,7 +22,7 @@
   let settings = $state<DisplayAddressSettings | null>(null);
   let mode = $state<AddressMode>('automatic');
   let fixed = $state('');
-  let message = $state<Outcome | null>(null);
+  const form = new EditorForm(() => ({ mode, fixed }));
 
   const toSave = $derived(settings === null ? null : displayAddressToSave(mode, fixed));
   const automatic = $derived(settings?.automatic ?? null);
@@ -37,37 +36,32 @@
   }
 
   async function load() {
-    try {
-      show(await api.displayAddressSettings());
-    } catch (error) {
-      message = fail(failed(error));
-    }
+    show(await api.displayAddressSettings());
   }
-  void load();
 
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
-    if (toSave === null) return;
-    message = null;
-    try {
-      show(await api.setDisplayAddressSettings(toSave));
-      message = ok(t('settings.saved'));
-    } catch (error) {
-      message = fail(failed(error));
-    }
+  async function save() {
+    if (toSave === null) return null;
+    show(await api.setDisplayAddressSettings(toSave));
   }
 </script>
 
-<form class="panel" onsubmit={save}>
-  <h2>{t('network_settings.title')}</h2>
-  <fieldset class="plain" disabled={settings === null}>
+<SettingsForm
+  {t}
+  title={t('network_settings.title')}
+  {load}
+  onsave={save}
+  {failed}
+  {form}
+  saveDisabled={toSave === null}
+>
+  <fieldset class="plain">
     <legend>{t('network_settings.display_address')}</legend>
     <label class="check">
       <input type="radio" value="automatic" bind:group={mode} />
       {t('network_settings.automatic')}
     </label>
     {#if automatic}
-      <p class="muted indent">
+      <p class="hint indent">
         {#if automatic.address !== null}
           {t('network_settings.automatic_now', { address: automatic.address })}
         {:else}
@@ -92,27 +86,14 @@
         />
       </label>
       {#if toSave === null && settings !== null}
-        <p class="muted indent">{t('network_settings.fixed_missing')}</p>
+        <p class="hint indent">{t('network_settings.fixed_missing')}</p>
       {/if}
     {/if}
   </fieldset>
-  <p class="muted">{t('network_settings.hint')}</p>
-  <Notice notice={message} />
-  <div>
-    <button class="primary" type="submit" disabled={toSave === null}>
-      <Check />{t('action.save')}
-    </button>
-  </div>
-</form>
+  <p class="hint">{t('network_settings.hint')}</p>
+</SettingsForm>
 
 <style>
-  form {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    max-width: 640px;
-  }
-
   .indent {
     margin: 0 0 0 28px;
   }

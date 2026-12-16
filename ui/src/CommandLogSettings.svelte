@@ -4,10 +4,9 @@
   import { MAX_KEEP_DAYS, type Api, failureText } from './lib/api';
   import { deletesMore } from './lib/commandLog';
   import { confirmDialog } from './lib/confirm';
+  import { EditorForm } from './lib/editorForm.svelte';
   import type { MessageKey, Params } from './lib/i18n';
-  import Check from '@lucide/svelte/icons/check';
-  import Notice from './Notice.svelte';
-  import { fail, ok, type Outcome } from './lib/notice';
+  import SettingsForm from './SettingsForm.svelte';
 
   interface Props {
     api: Api;
@@ -22,10 +21,9 @@
 
   /** As saved; `null`: for good. */
   let saved = $state<number | null>(null);
-  let loaded = $state(false);
   let limited = $state(false);
   let days = $state<number | null>(365);
-  let message = $state<Outcome | null>(null);
+  const form = new EditorForm(() => (limited ? days : null));
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
@@ -33,42 +31,39 @@
     saved = next;
     limited = next !== null;
     if (next !== null) days = next;
-    loaded = true;
   }
 
   async function load() {
-    try {
-      show(await api.commandLogKeepDays());
-    } catch (error) {
-      message = fail(failed(error));
-    }
+    show(await api.commandLogKeepDays());
   }
-  void load();
 
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
+  async function save() {
     const next = limited ? days : null;
-    if (limited && next === null) return;
+    if (limited && next === null) return null;
     if (next !== null && deletesMore(saved, next)) {
       const question = t('command_log.confirm_keep', { count: next });
-      if (!(await confirmDialog(t, question, { confirm: t('action.save'), danger: true }))) return;
+      if (!(await confirmDialog(t, question, { confirm: t('action.save'), danger: true }))) {
+        return null;
+      }
     }
-    message = null;
-    try {
-      show(await api.setCommandLogKeepDays(next));
-      message = ok(t('settings.saved'));
-      onsaved();
-    } catch (error) {
-      message = fail(failed(error));
-    }
+    show(await api.setCommandLogKeepDays(next));
+    onsaved();
   }
 </script>
 
-<form class="panel" onsubmit={save}>
-  <h3>{t('command_log.keep_title')}</h3>
+<SettingsForm
+  {t}
+  title={t('command_log.keep_title')}
+  sub
+  {load}
+  onsave={save}
+  {failed}
+  {form}
+  saveDisabled={limited && days === null}
+>
   <p class="hint">{t('command_log.keep_hint')}</p>
   <label class="check">
-    <input type="checkbox" bind:checked={limited} disabled={!loaded} />
+    <input type="checkbox" bind:checked={limited} />
     {t('command_log.keep_limited')}
   </label>
   {#if limited}
@@ -77,19 +72,4 @@
       <input type="number" bind:value={days} min="1" max={MAX_KEEP_DAYS} step="1" required />
     </label>
   {/if}
-  <Notice notice={message} />
-  <div>
-    <button type="submit" disabled={!loaded}><Check />{t('action.save')}</button>
-  </div>
-</form>
-
-<style>
-  form {
-    max-width: 720px;
-    margin-top: 16px;
-  }
-
-  h3 {
-    margin: 0;
-  }
-</style>
+</SettingsForm>

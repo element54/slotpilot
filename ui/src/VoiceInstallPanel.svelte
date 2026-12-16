@@ -219,7 +219,7 @@
 </DataTable>
 
 <h3 class="subhead">{t('voice_install.catalog')}</h3>
-<p class="muted">{t('voice_install.catalog_hint')}</p>
+<p class="hint">{t('voice_install.catalog_hint')}</p>
 {#if catalog === null}
   <div>
     <button type="button" onclick={loadCatalog} disabled={loadingCatalog}>
@@ -260,7 +260,7 @@
 <h3 class="subhead">{t('voice_install.upload')}</h3>
 <!-- Not a form of its own: the page around it is one. -->
 <div class="upload">
-  <p class="muted">{t('voice_install.upload_hint')}</p>
+  <p class="hint">{t('voice_install.upload_hint')}</p>
   <input
     type="file"
     accept=".onnx,.json"
@@ -300,9 +300,5 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-  }
-
-  .muted {
-    margin: 0;
   }
 </style>

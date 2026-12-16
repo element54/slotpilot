@@ -4,10 +4,9 @@
   // Administrators only; `--no-browser` on the command line overrides it.
   import { type Api, type BrowserSettings, type Preset, failureText } from './lib/api';
   import { browserSettingsToSave, chosenPreset } from './lib/browserSettings';
+  import { EditorForm } from './lib/editorForm.svelte';
   import type { MessageKey, Params } from './lib/i18n';
-  import Check from '@lucide/svelte/icons/check';
-  import Notice from './Notice.svelte';
-  import { fail, ok, type Outcome } from './lib/notice';
+  import SettingsForm from './SettingsForm.svelte';
 
   interface Props {
     api: Api;
@@ -22,42 +21,37 @@
   let open = $state<BrowserSettings['open'] | null>(null);
   let preset = $state<string | null>(null);
   let presets = $state<Preset[]>([]);
-  let message = $state<Outcome | null>(null);
+  const form = new EditorForm(() => ({ open, preset: open === 'preset' ? preset : null }));
 
   const toSave = $derived(open === null ? null : browserSettingsToSave(open, preset));
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
   async function load() {
-    try {
-      const [settings, list] = await Promise.all([api.browserSettings(), api.presets()]);
-      presets = list;
-      open = settings.open;
-      preset = chosenPreset(settings.preset, list) ?? list[0]?.slug ?? null;
-    } catch (error) {
-      message = fail(failed(error));
-    }
+    const [settings, list] = await Promise.all([api.browserSettings(), api.presets()]);
+    presets = list;
+    open = settings.open;
+    preset = chosenPreset(settings.preset, list) ?? list[0]?.slug ?? null;
   }
-  void load();
 
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
-    if (toSave === null) return;
-    message = null;
-    try {
-      const saved = await api.setBrowserSettings(toSave);
-      open = saved.open;
-      if (saved.preset !== null) preset = saved.preset;
-      message = ok(t('settings.saved'));
-    } catch (error) {
-      message = fail(failed(error));
-    }
+  async function save() {
+    if (toSave === null) return null;
+    const saved = await api.setBrowserSettings(toSave);
+    open = saved.open;
+    if (saved.preset !== null) preset = saved.preset;
   }
 </script>
 
-<form class="panel" onsubmit={save}>
-  <h2>{t('browser_settings.title')}</h2>
-  <fieldset class="plain" disabled={open === null}>
+<SettingsForm
+  {t}
+  title={t('browser_settings.title')}
+  {load}
+  onsave={save}
+  {failed}
+  {form}
+  saveDisabled={toSave === null}
+>
+  <fieldset class="plain">
     <legend>{t('browser_settings.on_start')}</legend>
     <label class="check">
       <input type="radio" value="off" bind:group={open} />
@@ -82,26 +76,13 @@
       </label>
     {/if}
     {#if presets.length === 0 && open !== null}
-      <p class="muted">{t('browser_settings.no_presets')}</p>
+      <p class="hint">{t('browser_settings.no_presets')}</p>
     {/if}
   </fieldset>
-  <p class="muted">{t('browser_settings.hint')}</p>
-  <Notice notice={message} />
-  <div>
-    <button class="primary" type="submit" disabled={toSave === null}>
-      <Check />{t('action.save')}
-    </button>
-  </div>
-</form>
+  <p class="hint">{t('browser_settings.hint')}</p>
+</SettingsForm>
 
 <style>
-  form {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    max-width: 640px;
-  }
-
   .preset {
     display: flex;
     flex-direction: column;

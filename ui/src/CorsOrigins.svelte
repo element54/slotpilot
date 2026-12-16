@@ -50,7 +50,7 @@
   }
 </script>
 
-<section class="panel cors">
+<section class="panel settings">
   <h3>{t('cors.title')}<HelpTip {t} text={t('cors.hint')} /></h3>
   {#if error}
     <p class="error" role="alert">{error}</p>
@@ -99,12 +99,7 @@
 </section>
 
 <style>
-  .cors {
-    max-width: 720px;
-    margin-top: 16px;
-  }
-
-  .cors h3 {
+  h3 {
     margin: 0;
   }
 

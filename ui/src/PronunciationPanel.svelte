@@ -53,7 +53,7 @@
   }
 </script>
 
-<p class="muted">{t('pronunciation.hint')}</p>
+<p class="hint">{t('pronunciation.hint')}</p>
 {#if rows.length === 0}
   <p class="muted">{t('pronunciation.empty')}</p>
 {:else}
@@ -143,9 +143,5 @@
   .actions {
     display: flex;
     gap: 6px;
-  }
-
-  .muted {
-    margin: 0;
   }
 </style>

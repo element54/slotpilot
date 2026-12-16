@@ -14,9 +14,8 @@
   import ImageUpload from './ImageUpload.svelte';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
-  import Check from '@lucide/svelte/icons/check';
-  import Notice from './Notice.svelte';
-  import { fail, ok, type Outcome } from './lib/notice';
+  import { EditorForm } from './lib/editorForm.svelte';
+  import SettingsForm from './SettingsForm.svelte';
 
   interface Props {
     api: Api;
@@ -33,40 +32,28 @@
   let images = $state<SlideImage[]>([]);
   let loaded = $state(false);
   let busy = $state(false);
-  let message = $state<Outcome | null>(null);
+  const form = new EditorForm(() => ({ slides, slideSeconds, waitSeconds }));
   let imageError = $state<string | null>(null);
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
   const valid = $derived(slideshowValid({ slide_s: slideSeconds, wait_s: waitSeconds }));
 
   async function load() {
-    try {
-      const show = await api.slideshow();
-      slides = show.settings.slides;
-      slideSeconds = show.settings.slide_s;
-      waitSeconds = show.settings.wait_s;
-      images = show.images;
-      loaded = true;
-    } catch (error) {
-      message = fail(failed(error));
-    }
+    const show = await api.slideshow();
+    slides = show.settings.slides;
+    slideSeconds = show.settings.slide_s;
+    waitSeconds = show.settings.wait_s;
+    images = show.images;
+    loaded = true;
   }
-  void load();
 
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
+  async function save() {
     const times = { slide_s: slideSeconds, wait_s: waitSeconds };
-    if (!slideshowValid(times)) return;
-    message = null;
-    try {
-      const saved = await api.setSlideshowSettings({ slides, ...times });
-      slides = saved.slides;
-      slideSeconds = saved.slide_s;
-      waitSeconds = saved.wait_s;
-      message = ok(t('settings.saved'));
-    } catch (error) {
-      message = fail(failed(error));
-    }
+    if (!slideshowValid(times)) return null;
+    const saved = await api.setSlideshowSettings({ slides, ...times });
+    slides = saved.slides;
+    slideSeconds = saved.slide_s;
+    waitSeconds = saved.wait_s;
   }
 
   async function removeImage(image: SlideImage) {
@@ -89,14 +76,21 @@
   }
 </script>
 
-<form class="panel" onsubmit={save}>
-  <h2>{t('slideshow_settings.title')}</h2>
-  <p class="muted">{t('slideshow_settings.hint')}</p>
+<SettingsForm
+  {t}
+  title={t('slideshow_settings.title')}
+  {load}
+  onsave={save}
+  {failed}
+  {form}
+  saveDisabled={!valid}
+>
+  <p class="hint">{t('slideshow_settings.hint')}</p>
   <ol class="slides">
     {#each slides as choice, index (choice.kind)}
       <li>
         <label class="check">
-          <input type="checkbox" bind:checked={choice.on} disabled={!loaded} />
+          <input type="checkbox" bind:checked={choice.on} />
           {t(`slideshow_settings.kind.${choice.kind}`)}
         </label>
         <IconButton
@@ -123,7 +117,6 @@
       max={SLIDE_SECONDS.max}
       step="1"
       required
-      disabled={!loaded}
     />
   </label>
   <label>
@@ -135,21 +128,14 @@
       max={WAIT_SECONDS.max}
       step="1"
       required
-      disabled={!loaded}
     />
   </label>
-  <p class="muted">{t('slideshow_settings.display_hint')}</p>
-  <Notice notice={message} />
-  <div>
-    <button class="primary" type="submit" disabled={!loaded || !valid}>
-      <Check />{t('action.save')}
-    </button>
-  </div>
-</form>
+  <p class="hint">{t('slideshow_settings.display_hint')}</p>
+</SettingsForm>
 
-<section class="panel">
+<section class="panel settings">
   <h2>{t('slideshow_settings.images')}</h2>
-  <p class="muted">{t('slideshow_settings.images_hint')}</p>
+  <p class="hint">{t('slideshow_settings.images_hint')}</p>
   <ul class="images">
     {#each images as image (image.id)}
       <li>
@@ -181,17 +167,8 @@
 </section>
 
 <style>
-  form,
-  section {
-    max-width: 640px;
-  }
-
   section {
     margin-top: 24px;
-  }
-
-  .muted {
-    font-size: var(--text-base);
   }
 
   .slides {
