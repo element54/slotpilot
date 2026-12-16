@@ -1,3 +1,115 @@
 # Penalties and corrections
 
-This page is not written yet.
+This page helps you give penalties and take them back, and correct laps the sensor counted wrong, during a run and afterwards.
+
+Both are for race control. Each penalty and correction is logged in the run's event log and in the race control log (see [Logs](../operations/logs.md)).
+
+## Kinds of penalty
+
+| Kind | What it does |
+|---|---|
+| **Time penalty** | Adds seconds to the driver's total time, which places drivers with equal laps. In a consistency race it adds to the spread. |
+| **Laps deducted** | Takes laps off. In a lap race the goal must be reached with the laps left after the deduction. In a qualifying it strikes the driver's best laps. |
+| **Stop and go** | The driver must stop and stand for a while within a few laps; see [Stop and go](#stop-and-go). |
+| **Disqualification** | The driver's passes no longer count and the lane counts as done. The driver is placed last and marked **DSQ**. |
+
+Races and mini races take every kind. A qualifying takes only laps deducted and disqualification. Practice has no penalties.
+
+## Giving a penalty during a run
+
+Once a run has started, the **Race** page shows **Penalties** below the standings (**Penalties · heat …** in a race in heats).
+
+1. Choose the **Driver**.
+2. Either click a penalty of the race profile's **Penalty catalog**, which gives it at once, or give one freely:
+   1. Choose the **Kind of penalty**.
+   2. Enter the seconds or laps. For a stop and go you can change the time penalty given instead (**Stop and go afterwards: time instead**).
+   3. Enter a **Reason (optional)**.
+   4. Click **Give penalty**.
+
+A disqualification asks first. The penalty is announced with the driver's name.
+
+The standings show what a driver has: added time ("+… penalty"), laps deducted ("−1 lap"), a stop and go to serve, or **DSQ**. The list below the form shows every penalty of the run with the lap it was given in, where it came from if automatic, and its status: **in force**, **to serve**, **served**, **not served, time added** or **taken back**.
+
+<!-- screenshot: Race page penalties panel with the catalog buttons, the free form and the list of penalties given -->
+
+## Stop and go
+
+A stop and go must be served within a number of laps by standing at the penalty point for a set time. The penalty point is the lane's refuel point if it is apart from start/finish, else start/finish.
+
+- Every new arrival at the penalty point starts the stand again. Refuelling goes on meanwhile.
+- The standings count down: "Stop & Go · 2 laps left", "Stop & Go · this lap", then "Stop & Go · standing 3 s" while the car stands.
+- Served, it is announced: "… has served the stop and go".
+- Not served in time (a lap too many, the driver's finish or the end of the race), it turns into a time penalty.
+
+The form shows the rules of the race profile, e.g. "Stop and go: stand 5 s at the refuel point or on start/finish within 3 laps; else a 20 s time penalty."
+
+## Automatic penalties
+
+Some penalties are given by SlotPilot itself, marked in the list with where they came from:
+
+- **automatic: false start**: for a pass on red, if the race profile gives a penalty for it. It is given when the lights go out.
+- **automatic: chaos button**: for pressing the lane's own chaos button, if the race profile gives one. It is given at once.
+- **automatic: pit stops**: for pit stops beyond the most allowed, or for each required stop missing (see [Fuel and pit stops](fuel-and-pit-stops.md)).
+- **automatic: driver changes**: for a rule of team driver changes broken (see [Drivers, cars and teams](drivers-cars-teams.md)).
+
+Laps on an empty tank, worn tires or the wrong tires for the weather may also cost time, as the race profile says (see [Fuel and pit stops](fuel-and-pit-stops.md)). That time adds to the driver's penalty time in the standings but is not a penalty in the list.
+
+## Taking a penalty back
+
+Click **Take back** beside the penalty in the list and confirm. It stays in the list, struck through, as **taken back**. You can take back any penalty, also automatic ones.
+
+## Penalties in races in heats
+
+A penalty goes to the heat on show: the heat under way, or between heats the heat just driven. It changes that heat's result and the overall standings, but never seeds the final again. In a tournament bracket it changes no pairing (see [Tournament brackets](heats-and-series.md#tournament-brackets)).
+
+## Penalty settings
+
+The race profile's **Penalties** tab sets (see [Race profiles](race-profiles.md)):
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Stop and go: stand (s)** | How long the car must stand. | 5 |
+| **to serve within (laps)** | How many laps the driver has to serve it. | 3 |
+| **else time penalty (s)** | The time penalty if it is not served. | 20 |
+| **Penalty catalog** | Penalties with a **Name**, a kind and an **Amount**, offered to race control as buttons. Add one with **Add a penalty to the catalog**. | empty |
+| **For a false start** | An automatic penalty for a false start. | **no penalty** |
+| **For pressing the lane's own chaos button** | An automatic penalty for the lane's own chaos button. | **no penalty** |
+
+## Lap corrections
+
+A lap correction fixes laps the sensor counted wrong, e.g. after a missed pass. You can correct laps in races, mini races, heats and qualifying, during the run and afterwards. Practice has none.
+
+| Correction | What it does |
+|---|---|
+| **Add a lap: split a lap in two** | For a missed pass: the lap is split into two laps of half its time each. |
+| **Strike a lap** | The lap no longer counts; its time goes into the next lap. Striking the last lap makes the lap under way count from the pass before. |
+| **Change a lap time** | Sets a lap's time. Its pass moves, and the next lap gets the difference, so only a change of the last lap changes the total time. |
+| **Add or take off laps** | Adds or takes off laps without times, at most 10,000 at once. |
+
+To correct laps during a run:
+
+1. Under **Lap corrections** on the **Race** page (**Lap corrections · heat …** in a race in heats), choose the **Driver**.
+2. Choose the **Correction**.
+3. Enter the **Lap**, and the **Time (s)** for a changed lap time or the **Laps (+/−)** to add or take off. "Last laps: …" shows the driver's last laps, to find the lap.
+4. Click **Correct**.
+
+Laps count from 1 as they stand now, with the corrections made before.
+
+<!-- screenshot: Race page lap corrections panel with a split lap in the list -->
+
+What else to know:
+
+- **Only the latest** correction of a driver can be taken back: click **Take back** beside it and confirm.
+- **Fuel and stop and go** go by the laps really driven, not by the corrected ones.
+- **Finishing**: a correction that reaches the goal finishes the driver at their last pass. A finished driver stays finished. With **After the leader: finish at the next pass**, a correction finishes a driver only as a pass would, so correcting a lap of a driver still racing never ends their race early.
+- **Laps set by hand**: on the same laps, a driver whose laps were all set by hand comes after the drivers who completed theirs.
+- **Qualifying**: corrections change the laps and the best lap. A lap struck must be driven again; a lap split off counts.
+
+## After the run: saved results
+
+While the run is still on the **Race** page, also once it is over, give and take back penalties and corrections there. After **Set up next** or a new run, do it on the result's page under **Results**: penalties and corrections there change the saved result, its places and everything worked out from it. See [Results and analysis](results-and-analysis.md).
+
+In a saved result:
+
+- a stop and go is turned into its time penalty at once;
+- the overall result of a race in heats takes only a disqualification; give time and laps on its heats.

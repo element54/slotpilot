@@ -1,3 +1,126 @@
 # Fuel and pit stops
 
-This page is not written yet.
+This page explains fuel, refuelling, pit stops, tire wear and rain: what you set in the race profile, what drivers must do at the track and what race control and the race views show.
+
+Fuel, tires and rain are for races and practice; a qualifying has none of them. A mini race can have fuel, but no tires, rain, driving style or pit stop limits (see [Mini races](practice-qualifying-race.md#mini-races)). Pit stops count in every run.
+
+## Where cars refuel
+
+Each lane's refuel point is set in the track profile under **Refuelling** (see [Track profiles](track-profiles.md)):
+
+- **Over the start/finish sensor**: the car stands on the start/finish sensor.
+- **Over a refuel sensor of its own**: the car stands on a sensor in the pit lane.
+- **In a refuel zone (entry and exit sensor)**: the car drives into a zone between two sensors and stands there.
+- **Not at all**: the lane cannot refuel. The race views do not ask its driver to.
+
+Cars refuel and change tires at their lane's refuel point. Pit stops count there too, and a stop and go is served there, or on start/finish where the lane has no refuel point apart from it. On a track without any refuel point, SlotPilot leaves tires and rain out.
+
+## Fuel
+
+Fuel is on in new race profiles. Each lap uses a share of a full tank. When the tank runs low, the driver must stop at the refuel point and stand there while fuel flows in.
+
+### Settings
+
+The race profile's **Fuel, tires & pits** tab has a column **Fuel**; its heading switches fuel on and off (see [Race profiles](race-profiles.md)):
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Use per lap (%)** | The fuel a lap uses, in percent of a full tank. | 2.5 |
+| **Reminders at (%)** | Tank levels at which the driver is reminded to refuel, once each; again after refuelling. Without levels there are no reminders. | 20, 10, 5 |
+| **Warning level** | From this level (**“low” from**) the displays show the tank as low. | 20 |
+| **At the pit** | How the car refuels: **Fill while standing** (this many percent a second while the car stands), **Fixed amount** (this amount once per stop) or **Fill up** (a full tank once per stop). Fuel flows only once the car has stood as long as set at **after**. | **Fill while standing**, 15 % a second, after 2 s |
+| **When empty / worn** | What laps on an empty tank do: **Laps do not count**, or **Penalty per lap** in seconds. | **Laps do not count** |
+| **Take to the next heat** | In a race in heats, each driver takes what is left in the tank to their next heat. | on |
+| **By driving style** | Fast laps cost more fuel, slow ones less; see [Consumption by driving style](#consumption-by-driving-style). | off |
+
+### During a run
+
+- **Fuel column**: the **Race** page shows each car's tank as a bar, with **refuelling** while fuel flows in and **empty** when the tank is dry. The race views show it too.
+- **Reminders**: at each reminder level the driver is told, e.g. "Anna: fuel at 10 %".
+- **Empty tank**: "Anna: out of fuel" is announced at every lap until the car has refuelled. Those laps do not count or cost the penalty, as the race profile says.
+- **No more fuel**: a tank takes no more fuel once its driver has finished, is disqualified or knocked out, has made the most pit stops allowed, or the race is over.
+
+With the simulator, hold the keys that keep a car at its refuel point (see [Drive the simulator](../getting-started/first-race.md#drive-the-simulator)).
+
+### Fuel between heats
+
+In a race in heats, each driver starts a heat with what was left in their tank at the end of their last heat. Nobody refuels between heats. The final always starts with full tanks; a discarded heat starts again with the same fuel. A tank low or empty at the start is announced after the first lap. Switch **Take to the next heat** off, and every heat starts with full tanks. Tires go to the next heat in the same way (see [Tires](#tires)).
+
+## Pit stops
+
+Every stop at the refuel point that lasts long enough is a pit stop, in every run. Driving through never counts. A pause ends a stand.
+
+A pit stop is announced with how long the car stood, e.g. "Pit stop Anna: … s", and the standings of the **Race** page and the race views count them, e.g. "2× pit".
+
+In races, the race profile can also limit them, per heat in a race in heats:
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Counts from a stand of** | The shortest stand in seconds that counts as a pit stop. | 1 |
+| **Most pit stops** | **At most** this many stops. **After that**: **no more fuel** once the last stop allowed is over, or a penalty for each stop beyond. | off; 3 stops, then **no more fuel** |
+| **Required pit stops** | **At least** this many stops. A driver who is done (finished, or the race or heat over) with stops missing gets the **Penalty per missing stop** once for each. | off; 1 stop, 10 s time penalty |
+
+While stops are required, the standings show what is still open, e.g. "1× pit, 1 required open", and a tick once they are made ("2× pit ✓"). Penalties for pit stops show as **automatic: pit stops** (see [Penalties and corrections](penalties-and-corrections.md)).
+
+## Tires
+
+Tire wear is off unless the race profile switches it on: the heading of the **Tires** column in the **Fuel, tires & pits** tab. Tires wear lap by lap. A car that stands at its refuel point for the change time gets new tires of the type for the weather.
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Use per lap (%)** | How much of new tires a lap wears off. | 2 |
+| **Reminders at (%)** | Tire levels at which the driver is reminded to change tires, once each; again after a change. | 30, 20, 10 |
+| **Warning level** | Below this level (**“worn” below**) the tires are worn. | 20 |
+| **At the pit** | How long the car must stand for a change (**Change takes**). | 5 s |
+| **When empty / worn** | What laps on worn tires do: **Rising penalty per lap** (from the penalty at the worn level up to the penalty at 0 %), **Laps do not count**, or **Fixed penalty per lap**. | **Rising penalty per lap**, 0.2 s up to 1 s |
+| **Take to the next heat** | In a race in heats, each driver takes their tires to their next heat. Every heat starts dry, so rain tires become slicks, worn as they were. The final always starts on new tires. | on |
+| **By driving style** | Fast laps wear more, slow ones less. | off |
+
+- **Changing**: the tires are changed once per stop, while refuelling goes on, and the stop counts as a pit stop. A pause starts the stand again. A stop beyond the most pit stops allowed gets no change.
+- **Shown**: the **Race** page and most race views show the tires as a bar with their type, **Slicks** or **Rain tires**, and **worn** or **changing**.
+- **Announced**: "Tires Anna: 20 %" at each reminder, "Anna: tires worn", and "Anna: tires changed, slicks" or "…, rain tires".
+
+## Rain
+
+Rain is off unless the race profile switches it on in its **Rain** tab (**Races and practice with rain**). It falls on the whole track. Every run and every heat starts dry.
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Warning before rain begins or ends (s)** | How long before a change of weather it is announced. | 30 |
+| **Rain also at random** | Rain also comes by itself, not only when race control calls it. | on |
+| **Draw every (min)** | How often SlotPilot draws whether rain comes. | 5 |
+| **Chance of rain (%)** | The chance of rain at each draw. | 20 |
+| **Shortest rain (min)**, **Longest rain (min)** | How long rain lasts. | 2, 5 |
+| **Penalty per lap on the wrong tires (s)** | With tire wear: laps on slicks in the rain or rain tires on a dry track. | 1 |
+| **Rain tires on a dry track wear (times faster)** | With tire wear. | 3 |
+
+The last two are under **Tires in the rain**, shown when tire wear is on too.
+
+To call the weather yourself while a race or practice runs or is paused, click **Rain** in the command bar. While it rains or rain is coming, the button is **Dry**. The change comes after the warning time and lasts until you call it off. Clicking **Dry** while rain is still coming calls the rain off.
+
+The **Race** page and the race views show the weather on top: **Rain**, "Rain in 30 s" or "Dry in 30 s". Rain is announced as it comes ("Rain in 30 seconds", "Rain: the track is wet") and goes ("Rain ends in 30 seconds", "Rain over: the track is dry"), and many race view designs show rain falling. See [Race views, presets and announcements](race-views.md).
+
+<!-- screenshot: Race page during rain, with the weather banner, the Dry button and the tire column -->
+
+## Consumption by driving style
+
+With driving style on, fast laps use more fuel and tires and slow ones less. Switch it on for fuel and tires apart in the **By driving style** row (**fast laps cost more**), and set it under **Driving style**:
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Reference** | What a lap is judged against: **Own best lap in the run** or **Fastest lap of all drivers in the run**. | **Own best lap in the run** |
+| **Factor at the reference or faster** | The normal amount is multiplied by this for a lap as fast as the reference or faster. | 1.5 |
+| **Factor for slow laps** | The factor for slow laps. | 0.7 |
+| **Slow from (% over the reference)** | From how much slower than the reference a lap is slow. Between the reference and this, the factor goes down evenly. | 20 |
+
+The first lap without a reference, laps with a pit stop, a pause or chaos, and laps that do not count use the normal amount.
+
+The TV, phone and cockpit views show below the tank and the tires what the last lap used, as economical, normal or thirsty, and about how many laps are left at the pace of the last three laps, e.g. "lasts about 8 more laps".
+
+## Driver changes at a pit stop
+
+For teams, the race profile can make a planned driver change wait for the car's next pit stop: see **At a change** in [Driver changes in a run](drivers-cars-teams.md#driver-changes-in-a-run).
+
+## In the results
+
+Results keep every pit stop, every tire change, the rain and the fuel and tire levels lap by lap, so a replay shows the tanks and tires as they were. See [Results and analysis](results-and-analysis.md).

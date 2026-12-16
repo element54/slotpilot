@@ -1,3 +1,89 @@
 # Race nights and tournaments
 
-This page is not written yet.
+This page helps you run a whole race evening or a tournament as a plan of sections, one after the other, and see an overview of the evening per driver.
+
+A race evening runs sections from a template: practice, qualifying and races of any format, each under a race profile of its own. SlotPilot sets up each section for you. Race control still starts each one and may skip, repeat or finish early. Race evenings are on the **Race evenings** page (**Public** → **Race evenings**). Everyone can see them; race control makes templates and runs evenings.
+
+## Making a template
+
+A template is the plan of an evening. Make it once and use it for every evening of that kind.
+
+1. Open **Public** → **Race evenings** and click **New template**.
+2. Enter the **Name**.
+3. For each section, choose the **Kind** (**Practice**, **Qualifying** or **Race**) and the **Race profile**. Click **Add section** for the next one.
+4. Put the sections in order with **Move up** and **Move down**; **Remove section** takes one out.
+5. Click **Save**.
+
+An evening has 1 to 40 sections. They are driven in the order of the template, each under its race profile. A race right after a qualifying of the evening starts in the order of that qualifying.
+
+A race section may use any race format of its race profile: laps, time, heats and final, everyone on every lane, a knock-out race, a tournament bracket or a consistency race. An evening may have several races.
+
+**Change template** and **Delete template** change or delete a template later. Evenings begun from it stay as they were begun.
+
+<!-- screenshot: Race evenings page, template editor with three sections -->
+
+## Tournaments
+
+A tournament is an evening whose plan leads to one deciding race. For example:
+
+1. **Practice** under a practice profile;
+2. **Qualifying**, which sets the start order;
+3. **Race** under a profile with a **Tournament bracket**, **Heats and final** or a knock-out race.
+
+See [Heats and series](heats-and-series.md) for races with more drivers than lanes and [Practice, qualifying and race](practice-qualifying-race.md#knock-out-races) for knock-out races.
+
+## Beginning an evening
+
+1. Open **Public** → **Race** and make sure nothing runs.
+2. Choose the drivers in setup (see [Practice, qualifying and race](practice-qualifying-race.md)). They drive every section.
+3. Under **Begin race evening**, choose the **Template**, and enter a name under **Name (else the template’s)** if you like.
+4. Click **Begin race evening**.
+
+Only one evening is open at a time. If there is no template yet, the **Race** page links to the **Race evenings** page to make one.
+
+## During the evening
+
+The evening's plan stands above the setup on the **Race** page, with each section as **to drive**, **under way**, **driven** or **skipped**.
+
+1. SlotPilot sets up the next section in setup: what runs and the race profile, and the start order **by qualifying** for a race after a qualifying of the evening.
+2. Check the drivers. You can add or remove drivers before each section.
+3. Click **Start**. Run the section as any run.
+4. When the section is over and its result is saved, it is **driven**. Click **Set up next**, and the next section is set up.
+
+Race control may still choose something else in setup. A run counts for the section if it is of the section's kind; a mini race never counts.
+
+While an evening is open, the race views show its plan and what comes next while race control is in setup, in place of the slide show. Each display can switch this off with its winner screen. See [Race views, presets and announcements](race-views.md).
+
+<!-- screenshot: Race page with the evening plan above the setup -->
+
+### Skipping, repeating and finishing
+
+Beside each section:
+
+- **Skip**: leaves out a section still to drive, or a driven section you began to repeat.
+- **Repeat**: drives a driven or skipped section again. The old result counts until the new one is saved.
+
+Click **Finish evening** when the evening is over. SlotPilot asks first and names the sections still missing. You can finish early, with sections left, but not while a run of the evening is under way. When every section is driven, the evening does not finish by itself: race control finishes it.
+
+## After a crash or on another day
+
+An evening is kept in the database. After a crash of the service, the run recovered still counts for its section (see [After a crash](practice-qualifying-race.md#after-a-crash)), and the next section is set up again. An evening also goes on another day, until you finish it.
+
+## The overview
+
+Open **Public** → **Race evenings** and click **Show evening** beside an evening. Its **Overview** has a row per driver or team:
+
+- **Place**: the place in the final race, the last race of the evening not skipped. Until it is driven, the places are those of the last race driven so far.
+- **A column per section**: the place and best time of a qualifying, the best lap of a practice, the place of a race. "–" means not driven in that section, "DSQ" disqualified.
+- **Pole**: the first of the qualifying before the final race who was not disqualified.
+- **Best lap**: the fastest lap of the evening over every section, practice included, marked as the fastest lap of the evening.
+
+The rows go by place, then best lap, then name. The **Plan** shows the sections with their status. **Print / PDF**, **JSON**, **CSV** and **Certificates** print and export the overview; certificates can name the pole and the fastest lap (see [Records, statistics and certificates](records-statistics-certificates.md)).
+
+**Delete evening** deletes the evening; the results of its runs stay.
+
+<!-- screenshot: evening overview with place, section columns, pole and best lap -->
+
+## Evenings and series
+
+Choose the series and round in setup before the evening's races (see [Heats and series](heats-and-series.md#assigning-results)). The evening's runs do not go to the series one by one. Once the final race is decided (its result saved, or the evening finished early), the final race and the qualifying before it go to the chosen round together. After a repeat, the new results replace the earlier ones in that round.

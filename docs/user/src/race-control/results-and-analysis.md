@@ -1,3 +1,174 @@
 # Results and analysis
 
-This page is not written yet.
+This page helps you find the results of past runs, print and export them, read a run's event log and lap time analysis, and play a saved run again on the displays.
+
+## Saved results
+
+SlotPilot saves every run that ends with a result: practice, qualifying, races and mini races, and in a race in heats each heat and the overall result. A run that race control discards leaves no result. When race control clicks **End with result**, the run is saved as it stands.
+
+A saved result keeps all lap times, the penalties and lap corrections, pit stops, tires and rain where the race profile used them, sector times and top speeds where the track measures them, and the event log of the run. Results are public: everyone can read, print and export them without a login.
+
+Records, statistics, race series and race evenings are all worked out from the saved results (see [Records, statistics and certificates](records-statistics-certificates.md)). So a penalty given afterwards or a result deleted counts there at once.
+
+## The results page
+
+Open **Public** → **Results**. The list shows every saved result, newest first, with the columns **Driven**, **Run**, **Track**, **Race profile**, **Winner** and **Entries**. The results of one run stay together, e.g. the heats of a race in heats and its overall result. Type into the search field to find a driver, a track or a race profile, and click a column heading to sort by it.
+
+<!-- screenshot: Public → Results, the list with a race in heats and its overall result -->
+
+Click the name of a run to open its result. Each row also has an icon to open the [certificates](records-statistics-certificates.md) and, for race control, one to delete the result.
+
+### A result
+
+The top of a result shows when it was **Driven**, the **Track**, the **Race profile** with the race's length, and the **Series** it is assigned to. Below is the classification:
+
+- **Pos.**, **Lane**, **Driver** and **Car**: a disqualified driver is marked "(DSQ)", a driver who did not reach the finish of a race "(not finished)". For a team, the laps of each driver show below its name.
+- **Laps**, **Time** and **Best**: laps taken off by a penalty show in brackets beside the laps.
+- **Penalty**: the time penalties added.
+- **Pit stops**: only when a driver made one; the tooltip lists how long each took.
+- **Spread (ranking)** in a consistency race, and **Knocked out** in a knock-out race.
+- **Consistency**: each driver's consistency rating (see [Consistency rating](#consistency-rating)).
+
+Further down, as far as the run has them:
+
+- the **Tournament bracket** of a race with one, and the **Standings after this heat** of a heat;
+- **Penalties** and **Lap corrections**, with the forms race control uses to give or take back one after the run (see [Penalties and corrections](penalties-and-corrections.md));
+- **Lap times**: every lap of each driver, the best one highlighted;
+- **Sector times and top speed** (see [Sector times and top speeds](#sector-times-and-top-speeds));
+- **Pit stops**: each stop with its race clock, lap and length;
+- **Tires and rain**: when it rained, and per driver the tire changes, tire penalties and the laps on worn or wrong tires (see [Fuel and pit stops](fuel-and-pit-stops.md));
+- **Events (without passes)**: the event log of the run without the single passes.
+
+<!-- screenshot: a saved race result with the buttons at the top, the classification and the lap times -->
+
+### Buttons of a result
+
+The buttons at the top of a result:
+
+- **Back to the list**.
+- **Print / PDF**: prints the result without the buttons. Save it as PDF in the browser's print dialog.
+- **Certificates**: opens the [certificates](records-statistics-certificates.md) of this result.
+- **JSON**, **CSV** and **Sectors as CSV**: download the result (see [Exports](#exports)).
+- **Analysis**: opens the [lap time analysis](#lap-time-analysis).
+- **Event log**: opens the [event log](#event-log-of-a-run) of the run.
+- **Play on all displays** and **Play in a race view**: replay the run (see [Replays](#replays)).
+- **Delete** (race control): deletes the result after a question. It is gone from the records, statistics and series at once.
+
+The overall result of a race in heats has no **Analysis** and **Event log** of its own; open them from its heats.
+
+### Assigning a result to a series
+
+Race control assigns a race, the overall result of a race in heats or a qualifying to a race series right on its result: choose the series in **Assign to series**, the **Round** (or **Next open round**) and click **Assign**. The cross beside a series under **Series** at the top (**Take out of the series**) takes it out again. Results go there by themselves when a series was chosen in setup. See [Heats and series](heats-and-series.md).
+
+## Consistency rating
+
+Every result rates how evenly each driver lapped: the standard deviation of the lap times, in seconds. Smaller is more even. The rating leaves out:
+
+- the first lap;
+- laps with a pit stop, a pause, chaos or a lost connection;
+- outliers: laps more than 50 % slower than the driver's median lap (the threshold is a setting, see below).
+
+A driver is rated from 5 laps counted. The column says how many laps were left out. The lap time analysis names the most consistent driver of the run, and the statistics show each driver's consistency over time.
+
+In a consistency race the drivers are placed by a spread of their own, shown in **Spread (ranking)**. It leaves out only each run's first lap and adds time penalties. Set it up in the [race profile](race-profiles.md).
+
+### Result settings
+
+Administrators set the outlier threshold under **Admin** → **Settings** → **Results**:
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Outliers in the consistency rating from (% slower than the median)** | Laps more than this much slower than the driver's median are left out of the consistency rating, 1 to 1000. The page shows an example. | 50 |
+
+Click **Save** to keep it. It applies to every result at once, also to results saved before. The consistency race itself leaves no outliers out.
+
+## Exports
+
+A result downloads in three files:
+
+- **JSON**: the whole result, as SlotPilot keeps it. Another SlotPilot can import it into a race series (see [Heats and series](heats-and-series.md)).
+- **CSV**: one row per driver, best first, with the place, lane, driver, car, laps, time, best lap, penalties, pit stops, team and its drivers, the consistency rating and one column per lap. Knock-out races, brackets and races with tires add their own columns.
+- **Sectors as CSV**: only when the run measured sector times or top speeds. One row per lap with a column per sector, the top speed in metres per second as the model drove it, and in km/h scaled up by the car's scale.
+
+The event log of a run downloads as CSV on its own page (see [Event log of a run](#event-log-of-a-run)). Every CSV uses times in seconds with a decimal point, for spreadsheets.
+
+> **Note:** Names come from guests too. A field that a spreadsheet would read as a formula (beginning with `=`, `+`, `-` or `@`) gets a `'` in front, so it stays text.
+
+## Event log of a run
+
+The event log lists everything that happened in a run, with the race clock, the lap and the lane:
+
+- every pass at start/finish and what became of it: counted, or not counted and why (under the minimum lap time, paused, already finished, tank empty, …);
+- race control's commands: start, pause, resume, end, discard, restart, and who gave them;
+- the start lights, the track power, chaos buttons and switches, lost and restored connections to the track's devices;
+- penalties and lap corrections given and taken back, and who did it;
+- refuelling, the refuel points, timing points, speed traps and the race events (best laps, lead changes, the final lap, the finish, fuel warnings, …).
+
+What happened before the start, such as the countdown of the start lights or a false start, shows with a negative race clock.
+
+To open it:
+
+- for the run under way: **Public** → **Event log**. It follows the run live. Outside a run it says so; open saved runs from the results.
+- for a saved run: **Event log** on its result, or **Full event log** in its analysis.
+
+<!-- screenshot: Public → Event log of a saved race, filtered to "Passes" with "Only passes not counted" -->
+
+Narrow the list down with the filters:
+
+- **Kinds**: **Passes**, **Race control**, **Penalties**, **Corrections**, **Chaos and connection**, **Start lights**, **Track power**, **Fuel**, **Sectors and speed** and **Race events**.
+- **Only passes not counted**: finds missed or bouncing laps quickly.
+- **Lane**, and **Device** when the run used several devices. Events from a device name it after the text, e.g. "connection lost · Relay board".
+
+The columns are **Race clock**, **Lap**, **Lane**, **Event**, **Details** and **By**. **By** names who gave a command, a penalty or a correction; these names are public like the result itself. A saved run's log has the buttons **Analysis** and **Event log as CSV**.
+
+Race control's commands of every run, also of runs thrown away and results deleted, are kept in a separate log for race control and administrators (see [Race control log](../operations/logs.md#race-control-log)).
+
+## Lap time analysis
+
+The analysis shows a saved run as charts and figures. It is a page of its own, not a race view. Open it with **Analysis** on a result or in a saved run's event log, or with **View run** on the **Records** page.
+
+<!-- screenshot: the analysis of a race with four lanes: chart, most consistent driver, driver cards with sectors -->
+
+It shows:
+
+- **Lap times per lap**: a chart with one line per lane in its colour, each lane's best lap marked. Laps with a pause or chaos are shaded.
+- **Most consistent driver**: the driver with the smallest consistency rating, among those rated and not disqualified.
+- A card per driver:
+  - **Best lap**, **Average** (without disturbed laps: a pause, an off, a refuelling stop), **Consistency (±)** with the laps left out, and **Laps**;
+  - **Pit stops** with their total length, where there were any;
+  - **Ideal lap**, the best time of each sector (**Best S1**, **Best S2**, …) and the **Top speed** with its lap, where the track measures them;
+  - **Sector times per lap**, which opens and closes.
+- **Events**: the race events with their lap, such as best laps, lead changes, pit stops, fuel and tire warnings, rain, penalties and corrections. **Full event log** opens the whole log.
+
+## Sector times and top speeds
+
+Where the track profile has timing points or a speed trap for a lane (see [Track profiles](track-profiles.md)), SlotPilot times each sector of every lap and the top speed per lap:
+
+- **Sector times**: from start/finish to the first timing point, from timing point to timing point, and from the last one back to start/finish. A sector across a pause does not count.
+- **Top speed**: from a speed trap of two sensors, or a sector of known length.
+- **Ideal lap**: the sum of a driver's best sectors, once every sector was timed.
+
+Speeds show in km/h, scaled up by the race profile's scale, else the car's; without a scale they are the model's own.
+
+You find them:
+
+- in the result under **Sector times and top speed**, a table per driver with the best time of each sector highlighted, and its ideal lap; download them with **Sectors as CSV**;
+- in the [analysis](#lap-time-analysis);
+- on the **Records** page, as the best sector times per lane and the top speeds per driver (see [Records](records-statistics-certificates.md));
+- in the event log, kinds **Sectors and speed**;
+- live in race control, and as the event "Top speed" when a driver beats the top speed of the run.
+
+## Replays
+
+A saved run plays again in the race views as it was driven: its laps, pauses, start lights, fuel and tires, announcements and the winner screen at the end. The overall result of a race in heats plays its heats one after the other with the finish screen of each heat between them.
+
+<!-- screenshot: a race view during a replay, with "Replay · 2×" at the top and the replay bar at the bottom -->
+
+On a result:
+
+- **Play on all displays** (race control): every open race view plays the run. It works only while no run is under way ("A replay on all displays is only possible while no run is under way."). A start, or the start lights, ends it at once.
+- **Play in a race view**: choose the design in the list beside it and click the button. The replay opens in a new tab on this display only, also while a run is under way. Copy its link to play it on another display; the link remembers where the replay stands, so a reload goes on there.
+
+While a replay plays, the race views say "Replay · 1×" (or the speed) at the top. The replay bar at the bottom has **Play** or **Pause**, a slider to jump, the speeds 1×, 2×, 4× and 8×, and **End replay**. A replay on all displays is steered from the bar in race control, on the **Race** page and on the **Results** page; on the displays, the bar shows for race control while the mouse moves or the replay is paused.
+
+During a replay the views show no race control buttons and no slide show, and the chaos and pause buttons call nothing. Announcements and tones play only at 1×.

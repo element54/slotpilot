@@ -137,6 +137,7 @@ It prints the address it listens on; open it in a browser. Ctrl-C stops it.
 | `SLOTPILOT_DATA_DIR` | The [data folder](installation.md#where-the-data-is). | per system |
 | `SLOTPILOT_PIPER` | The Piper program for spoken announcements. | `piper` on the path |
 | `SLOTPILOT_ESPEAK` | The eSpeak NG program, used without Piper. | `espeak-ng` on the path |
+| `SLOTPILOT_VOICES_URL` | Where the voice list and the Piper voices are downloaded from. See [Installing voices](../race-control/race-views.md#installing-voices). | the official Piper voice collection |
 | `SLOTPILOT_SUPERVISED` | `1`: a supervisor restarts the service, see [your own system unit](#your-own-system-unit). | not set |
 
 `slotpilot-server reset-password <user>` gives a user a new password; see [Forgotten password](users-and-tokens.md#forgotten-password).

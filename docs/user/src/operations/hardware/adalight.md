@@ -2,7 +2,7 @@
 
 An LED strip or an LED matrix can show the start lights at the track: five reds, green, and yellow during a pause, in step with the start lights on screen. This page shows which LED controllers work, how you set the light up, and how you test it.
 
-The start lights themselves (when they are used, whether the track power is on during the countdown, false starts) are set in the race profile: see [Race profiles](../../race-control/race-profiles.md).
+The start lights themselves (when they are used, whether the track power is on during the countdown, false starts) are set in the race profile: see [Start lights and false starts](../../race-control/practice-qualifying-race.md#start-lights-and-false-starts).
 
 ## Which controllers work
 

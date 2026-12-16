@@ -8,7 +8,7 @@ A track profile lists the devices your track is wired to. Each device has a kind
 
 | Kind | What it is | More |
 | --- | --- | --- |
-| **Simulator (no hardware)** | Passes from the keyboard or at random. Lets you try everything without a track. | [Your first race with the simulator](../getting-started/first-race.md) |
+| **Simulator (no hardware)** | Passes from keys on the **Race** page in race control. Lets you try everything without a track. | [Your first race with the simulator](../getting-started/first-race.md) |
 | **Legacy Arduino Due** | A legacy controller on an Arduino Due with its original firmware, over USB serial. | [Legacy control units](hardware/legacy.md) |
 | **Legacy USB-Box** | A legacy controller over USB, with its original firmware. | [Legacy control units](hardware/legacy.md) |
 | **OSRP (serial)** | A device that speaks the open OSRP protocol, on a USB serial port. | [OSRP devices](hardware/osrp.md) |

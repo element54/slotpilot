@@ -1,3 +1,142 @@
 # Track profiles
 
-This page is not written yet.
+This page helps you describe your track to SlotPilot: its lanes, the devices it is wired to, where its sensors are, where cars refuel, and its logo.
+
+## What a track profile is
+
+A track profile holds everything about the track itself, and nothing about the rules of a race (those are in the [race profile](race-profiles.md)):
+
+- the lanes, with name, colour, minimum lap time and lap length;
+- the devices the track is wired to, e.g. a controller with the lap sensors and a relay board for the track power;
+- for each lane its start/finish sensor, track power relay and chaos button, and where it refuels; if you have them, its timing points and speed trap;
+- chaos buttons that belong to no lane, and start lights at the devices;
+- the track's logo.
+
+A fresh installation has the track profile **2 lanes** on the simulator (see [Your first race with the simulator](../getting-started/first-race.md#the-default-profiles)). With the simulator, keys in race control stand in for the sensors, refuel points, timing points and chaos buttons: see [Drive the simulator](../getting-started/first-race.md#drive-the-simulator). Race control chooses the track profile on the **Race** page under **Track profile**, in setup.
+
+Track profiles are JSON files in the folder `tracks` of the [data folder](../operations/installation.md#where-the-data-is), one file per profile. You can edit them by hand too; click **Reload profiles** on the **Race** page afterwards.
+
+## Managing track profiles
+
+Only administrators edit track profiles, under **Admin** → **Track profiles**. The list shows each profile's logo, lane colours, **Name**, **File**, **Lanes** and **Devices**.
+
+- **New track profile** opens the editor with two lanes and the simulator.
+- **Edit** opens a profile in the editor.
+- **Copy** opens a copy named "… (copy)", with the logo, which you save as a new profile.
+- **Delete** removes a profile, with its logo.
+- **Download** and **Import files…**: see [Export and import](#export-and-import).
+
+Changes apply at once before the start; during a run, once race control is back in setup.
+
+The editor has the tabs **General**, **Devices**, **Lanes**, **Chaos** and **Start lights**. **Chaos** shows only when a device has pins to wire (any but the simulator and an LED start light), and **Start lights** only with such a device or an LED start light. Click **Save** when you are done. Below the tabs the editor lists what is wrong, which you fix before saving, and warnings, which you may save anyway.
+
+<!-- screenshot: track profile editor, General tab with name, grid, bouncing sensors and logo -->
+
+## General
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Name** | The name in lists and in race control. | – |
+| **Grid** | Where the cars stand at the start. **Past the line (the first pass completes lap 1)**, or **Before the line (the first pass starts timing)**. | **Past the line** |
+| **Bouncing sensors** | Race control is told when more passes of a lane than **Notice after more than … rejected passes** are rejected as too fast **within … laps**. A pass is too fast when it comes sooner than the lane's minimum lap time. Race profiles can turn the notice off. | 2 passes within 5 laps |
+| **Logo** | The track's logo, see [Track logo](#track-logo). | none |
+
+## Devices
+
+The **Devices** tab lists the devices the track is wired to, from 1 to 16. One of them is the **Main device**, whose clock times the race. For every other device you choose what happens **On failure** during a run: **Pause the run** or **Only warn**.
+
+- **Add device**: choose the **Kind of the new device**, type a **Name of the new device** and click **Add device**.
+- The settings button of a row shows that device's connection below the table: port, box number, network address or uid, as its kind asks.
+- The test button (**Test …**) opens **Test connector** with that device's settings, for administrators.
+- **Pin use** below each device lists every pin the profile uses on it and what for, and flags pins used twice.
+
+The simulator has two settings of its own: **Halt all cars at once, as a digital system** (it then stops and releases every car at once instead of switching a relay per lane) and **Start lights of its own, as a digital system** (it then times the start lights itself).
+
+How to choose and connect each kind of device is in the Operations chapter:
+
+- [Hardware](../operations/hardware.md): the kinds, choosing one, access rights, testing the wiring;
+- [Legacy control units](../operations/hardware/legacy.md), [OSRP devices](../operations/hardware/osrp.md), [Raspberry Pi GPIO](../operations/hardware/raspberry-pi-gpio.md), [Adalight start lights](../operations/hardware/adalight.md);
+- [Several devices per track profile](../operations/hardware/several-devices.md): the main device, **On failure**, pins on several devices and clock matching.
+
+## Lanes
+
+A track has 1 to 16 lanes, the simulator at most 8. The **Lanes** tab has a row per lane; **Add lane** adds one after the last, the remove button of a row removes that lane.
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Name** | The lane's name in race control and the race views. | empty: "Lane 1", "Lane 2", … |
+| **Colour** | The lane's colour everywhere in SlotPilot. | a colour no other lane has |
+| **Minimum lap time (s)** | Passes sooner than this after the last one are thrown away as a bouncing sensor. | 1.5 s (a new lane takes the one before it) |
+| **Lap length (cm)** | How long a lap on this lane is, in whole centimetres. The race views show the speed of the last and best lap from it, as the model's own or scaled up to the real car's (see [Race profiles](race-profiles.md#general) for the scale). | unknown |
+| **Refuelling** | Where cars of this lane refuel, see [Refuel point](#refuel-point). | **Over the start/finish sensor** |
+| **Timing points** | How many timing points the lane has, see [Timing points and speed trap](#timing-points-and-speed-trap). | none |
+| **Top speed** | How the lane's top speed is measured. | **not measured** |
+
+### Wiring
+
+With a device that has pins (any but the simulator and an LED start light), the **Lanes** tab also has the table **Wiring**, with a row per lane:
+
+- **Start/finish sensor**: the input that counts the laps. Every lane needs one unless the simulator is the main device.
+- **Track power relay**: the output that switches the lane's power.
+- **Chaos button or switch**: the input of the lane's chaos button, and its **Kind**: **Button** (race control resumes after it) or **Switch** (the race goes on once every switch is off again; race control cannot start or resume while one is on).
+
+Each pin field takes the pin's number, or picks it from a list of the device's pins; with several devices it names the device too, e.g. `Due · 4`. Beside it you choose the level: **active when** **Low** or **High** for inputs, **on when** **Low** or **High** for outputs. Refuel sensors, timing points and speed trap sensors have their pins in the table **More sensors** below, once a lane uses them.
+
+See [Several devices per track profile](../operations/hardware/several-devices.md#wiring-across-devices) for pins on more than one device.
+
+### Refuel point
+
+**Refuelling** says where cars of the lane refuel and change tires:
+
+- **Over the start/finish sensor**: the car stands on the start/finish sensor.
+- **Over a refuel sensor of its own**: the car stands on its **Refuel sensor**.
+- **In a refuel zone (entry and exit sensor)**: the car is between its **Refuel zone entry** and **Refuel zone exit**. Both must be on the same device.
+- **Not at all**: the lane has no refuel point.
+
+Tires and rain are off on a track without a refuel point. How fuel, pit stops and tires work in a race: [Fuel and pit stops](fuel-and-pit-stops.md).
+
+### Timing points and speed trap
+
+Timing points split a lap into sectors, for sector times in the results and the analysis. Add them per lane with **Add timing point** and **Remove last timing point**, up to 8 per lane, in the direction of travel: timing point 1 ends sector 1, and the last sector ends at start/finish. Lanes may have different numbers of points.
+
+**Top speed** measures the fastest speed on a lane:
+
+- **not measured**;
+- **speed trap (two sensors)**: a **Speed trap entry** and **Speed trap exit** on the same device, and their **Distance (cm)**;
+- **over a sector**: the **Sector** whose time gives the speed, and its **Sector length (cm)**. The lane needs timing points for this.
+
+## Chaos
+
+The **Chaos** tab holds chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the run like the lanes' buttons. Click **Add chaos button**, then set its pin, **active when** and **Kind** (**Button** or **Switch**). **Remove** takes one out.
+
+A penalty for pressing a lane's own chaos button can be set in the race profile: see [Penalties and corrections](penalties-and-corrections.md).
+
+## Start lights
+
+On screen, the start lights work without any setup. The **Start lights** tab adds lamps at the devices that light up in step with them, up to 16 start lights over all devices.
+
+1. Choose the **Device of the new start light**, where several devices can carry lamps.
+2. Click **Add start light**.
+3. Give its lamps (**Red 1** to **Red 5**, **Green**, **Yellow**) an output each and choose **on when** **Low** or **High**. Leave a lamp empty if you don't have it. With fewer than five reds, the last stays on until the start.
+4. Tick **Yellow flashes (otherwise steady)** if the yellow lamp should flash during a pause.
+
+An LED start light is added on the **Devices** tab as a device of its own; its LEDs are given to the lamps on this tab. See [Adalight start lights](../operations/hardware/adalight.md#lamps). When the start lights are used is set in the race profile.
+
+## Track logo
+
+A track profile may have a logo. It shows on certificates and on the race views: in the header of several designs, on the winner screen and on the finish screen of a heat. Each display can hide it (see **Track logo** under [Display settings](race-views.md#display-settings)).
+
+1. Open the profile and the **General** tab.
+2. Under **Logo**, click **Choose logo** and choose an image file (JPEG, PNG, WebP, HEIC or SVG).
+3. Click **Save**.
+
+**Remove logo** takes it off again. The logo is kept as an image file beside the profile, is part of backups, and goes with the profile when you download it.
+
+## Export and import
+
+Track profiles move between installations, e.g. to share them with another club:
+
+- **Download** in a profile's row saves it as a JSON file, with its logo inside.
+- **Import files…** above the list takes one or more such files. A profile with the same file name or the same name as one already there is listed under **Already there**: choose **Skip** or **Replace** for each, or **Skip all** or **Replace all**, then click **Import**. A replaced profile keeps its file name; replacing it with a file without a logo removes its logo.
+
+> **Note:** Track profiles of the first format, with one controller instead of a list of devices, are no longer read. Create them anew.

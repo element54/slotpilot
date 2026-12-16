@@ -1,3 +1,112 @@
 # Your first race with the simulator
 
-This page is not written yet.
+This page walks you through a first practice and a first race without any track hardware. The built-in simulator stands in for the track: keys on your keyboard play the cars passing the start/finish line.
+
+## What you need
+
+- SlotPilot installed and started (see [Installation overview](installation.md)).
+- A browser on the same computer, or on another device in the network.
+- A keyboard. The simulator's keys work on the **Race** page only.
+
+## Create the administrator
+
+On the very first visit, SlotPilot shows only the page **Create administrator**. Open SlotPilot in the browser, e.g. `http://localhost:8080`, and create the first administrator as [The first administrator](../operations/users-and-tokens.md#the-first-administrator) describes.
+
+You are now logged in as administrator and see the **Race** page, where race control sets up and runs every run.
+
+<!-- screenshot: Race page right after creating the administrator, in setup with the default profiles chosen -->
+
+## The default profiles
+
+A fresh installation comes with one track profile and three race profiles, so you can start at once:
+
+| Profile | What it is |
+|---|---|
+| Track profile **2 lanes** | Two lanes (blue and red) on the simulator, a minimum lap time of 1.5 s per lane, cars on the grid past the line. |
+| Race profile **10 laps** | A lap race over 10 laps. |
+| Race profile **50 laps** | A lap race over 50 laps. |
+| Race profile **5 minutes** | A time race over 5 minutes. |
+
+All three race profiles use fuel (2.5 % of the tank per lap) and start lights before races and qualifying. SlotPilot creates these profiles only when it finds no profiles of that kind, so they do not come back once you have deleted them and made your own.
+
+What profiles are and how you change them: [Track profiles](../race-control/track-profiles.md) and [Race profiles](../race-control/race-profiles.md).
+
+## Add two drivers
+
+1. In the menu, open **Race control** → **Drivers**.
+2. Click **New driver**.
+3. Enter a **First name**. The **Short name (3 characters)** is filled in for you; change it if you like.
+4. Click **Save**.
+5. Do the same for a second driver.
+
+Cars are optional. To add one, open **Race control** → **Cars**, click **New car**, enter a **Name** and click **Save**. More on drivers, cars and teams: [Drivers, cars and teams](../race-control/drivers-cars-teams.md).
+
+## Put the drivers on the lanes
+
+1. In the menu, open **Public** → **Race**.
+2. Choose **2 lanes** under **Track profile**.
+3. Under **Drivers and cars**, choose a **Driver** for each lane, and a **Car** if you added one.
+
+A lane without a driver is not waited for (see [Setting up a run](../race-control/practice-qualifying-race.md#setting-up-a-run)).
+
+## Drive the simulator
+
+While the simulator is the track, these keys work on the **Race** page for race control and administrators:
+
+| Key | What it does |
+|---|---|
+| **1**, **2** | A car of lane 1 or 2 passes the start/finish line. Hold the key to keep the car standing on the sensor, e.g. to refuel. |
+| **Alt** + **1**, **2** | The car of lane 1 or 2 stands at its refuel sensor or in its refuel zone while you hold the keys, on lanes that have one (see [Refuel point](../race-control/track-profiles.md#refuel-point)). |
+| **Q**, **W** | Lane 1 or 2 passes its next timing point, on lanes that have timing points (see [Timing points and speed trap](../race-control/track-profiles.md#timing-points-and-speed-trap)). One key per lane along the top letter row. |
+| **Shift** + **1**, **2** | Presses the chaos button of lane 1 or 2, which pauses the run. |
+| **Shift** + **0** | Presses a chaos button that belongs to no lane. |
+
+The race control shortcuts work too: **Enter** starts, **Space** pauses and resumes, **Esc** pauses, and **?** shows all keyboard shortcuts (see [Keyboard shortcuts](../race-control/practice-qualifying-race.md#keyboard-shortcuts)).
+
+The page reminds you with "Simulator: keys 1–2 for passes, ? for all keyboard shortcuts".
+
+> **Note:** Each lane has a minimum lap time, 1.5 s in the default track profile. A pass sooner than that after the last one counts as a bouncing sensor and is thrown away, so don't press a key faster than that.
+
+## Run a practice
+
+1. On the **Race** page, choose **Practice** under **Kind** and **10 laps** under **Race profile**. Practice uses the practice settings of the race profile; in the default profiles it has no time limit and is ranked by the best lap.
+2. Click **Start**. Practice starts at once, without start lights.
+3. Press **1** and **2** now and then. The standings show the laps, the last and the best lap time of each driver, and the fuel left in each tank.
+4. Hold a key down for a few seconds: that car stands on the start/finish sensor and refuels.
+5. Click **End with result** and confirm with **End with result**.
+
+The practice is over and saved as a result. Click **Set up next** to go back to setup.
+
+## Run a race
+
+1. Choose **Race** under **Kind** and **10 laps** under **Race profile**.
+2. Click **Start**. The start lights count down: five red lights come on one by one and go out after a short random wait. That is the start.
+3. Wait for the lights to go out before you press a key. A pass while the lights are red is a false start, and the default race profiles call the start off.
+4. Press **1** and **2** until both cars have driven 10 laps. With the grid past the line, the first pass after the start completes lap 1.
+5. Try a pause: press **Space** (or click **Pause**), then **Space** again (or **Resume**).
+
+Once both drivers have finished, the race is over. The other buttons while a race runs: **End with result** ends it early with the standings so far, **Restart** throws the standings away and goes back to setup, so the race starts again from scratch when you click **Start**, **Discard** throws it away without a result. Details: [Practice, qualifying and race](../race-control/practice-qualifying-race.md).
+
+<!-- screenshot: Race page during a race with the simulator, both lanes driving, the hint line with the simulator keys -->
+
+## Watch it on a race view
+
+Race views are the screens for the audience and the drivers. To see one next to race control:
+
+1. Open a second browser window.
+2. In the menu, open **Displays** and choose e.g. **TV big screen**.
+
+Keep pressing the keys in the window with the **Race** page. When the race is over, the race view shows the winner screen with the podium until you click **Set up next** on the **Race** page. More views and how to set up a display: [Race views, presets and announcements](../race-control/race-views.md).
+
+## Look at the results
+
+1. In the menu, open **Results**. Every finished run is saved there, your practice too.
+2. Open the race. You see the places, laps, times and every lap time of each driver.
+
+From a result you can open its **Analysis** and **Event log**, print it (**Print / PDF**), export it as **JSON** or **CSV**, and print **Certificates**. See [Results and analysis](../race-control/results-and-analysis.md).
+
+## Next steps
+
+- Connect your track: [Hardware](../operations/hardware.md), then create a track profile for it in [Track profiles](../race-control/track-profiles.md).
+- Set the rules of your races: [Race profiles](../race-control/race-profiles.md).
+- Let guests sign themselves up with their phones: [Guest sign-up by QR code](../race-control/guest-sign-up.md).

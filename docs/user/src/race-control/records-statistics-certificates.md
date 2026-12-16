@@ -1,3 +1,124 @@
 # Records, statistics and certificates
 
-This page is not written yet.
+This page helps you look up the lap records of your track, follow how drivers, cars and teams do over time, and print certificates for a result.
+
+Records and statistics come from the saved results (see [Results and analysis](results-and-analysis.md)). There is nothing to keep up by hand: a new result, a penalty given afterwards, a lap correction or a result deleted counts at once. Both pages are public, so drivers can look themselves up without a login.
+
+## Records
+
+### The records page
+
+Open **Public** → **Records**. It shows the records of one track profile, at first the one chosen in race control. With results on several tracks, choose another under **Track**.
+
+<!-- screenshot: Public → Records, the track record at the top and the Drivers tab -->
+
+At the top stands the track record with its driver, car and lap time. **View run** opens the [analysis](results-and-analysis.md) of the run it was driven in. Below it, the **Best laps** in tabs:
+
+- **Drivers**, **Cars** and **Lanes**: the best lap of each driver, each car and each lane, with how far it is off the track record.
+- **Sectors**: the best time of each sector per lane, where the track has timing points.
+- **Top speed**: the highest top speed of each driver, where the track measures it.
+
+Each row names the run, its date and the lap, and links to the run's analysis.
+
+What counts for the records:
+
+- every counted lap of practice, qualifying, races, mini races and heats, as corrected by race control;
+- not the laps of disqualified drivers;
+- not results imported from another SlotPilot, which count for their series and the statistics only;
+- of two equal times, the older one keeps the record.
+
+A team's laps count for the driver who drove them.
+
+### A new track record during a run
+
+When a lap beats the track record, the race views announce it ("Track record") and the run's event log keeps it. The [winner screen](race-views.md) shows "New track record" with the time it beat. On a track without saved laps there is no record to beat yet, so the first run announces none.
+
+### Ghost laps
+
+The driver cockpits and the phone view can show a ghost lap in practice and qualifying: a bar fills in the time of a reference lap, which may be the track record or the driver's own best lap on the track from the records. You switch it on per display; see [Ghost lap](race-views.md#ghost-lap).
+
+## Statistics
+
+Open **Public** → **Statistics**. It counts what drivers, cars and saved teams achieved in the saved results.
+
+<!-- screenshot: Public → Statistics, Drivers tab with the filter above and the teams below -->
+
+### Filter
+
+The filter above the tabs applies to everything on the page:
+
+- **Period**: **All**, **This year**, **Last 12 months**, or **From – to** with two days (both days count whole).
+- **Track**: **All tracks** or one track profile. Tracks of results imported from another SlotPilot show as "(another installation)".
+- **Series**: **All results** or only the results of one race series. Shown when there is a series.
+
+### Drivers, cars and teams
+
+The tabs **Drivers** (with the saved teams below, under **Teams**), **Cars** and **Compare** list everyone with results:
+
+| Column | What it counts |
+|---|---|
+| **Races** | Races, mini races and races in heats as a whole; not single heats, practice or qualifying. |
+| **Wins**, **Podiums** | Places 1, and 1 to 3, in races of more than one driver. A disqualified driver has no place, and those behind move up. |
+| **DSQ** | Races in which the driver was disqualified. |
+| **Laps** | Every lap driven, in every kind of run, practice and qualifying too. |
+| **Best lap** | The best lap on the chosen track; only when a **Track** is chosen. |
+
+A team's place counts for each of its drivers. For drivers, the tooltip on a figure says how much of it they drove in a team ("in a team: …"). A saved team has figures of its own.
+
+Click a name to open its page:
+
+- **Best lap per track**, with its lane, car (or driver) and the run.
+- **Development of the best lap**: choose a track and a lane; the chart shows the best lap of each race day and the best so far.
+- **Consistency** (drivers only): the spread of the lap times per race day, the mean of the runs the driver drove alone and that were rated, with the number of rated runs. Smaller is more even (see [Consistency rating](results-and-analysis.md)).
+- **Cars driven** and **Teams** of a driver, **Driven by** for a car, **Drivers of the team** for a team.
+
+**Back to the overview** goes back to the list. The **Drivers**, **Teams** and **Cars** pages of race control also link each row to its statistics.
+
+### Comparing two drivers
+
+On the **Compare** tab, choose **Driver 1** and **Driver 2**:
+
+- **Duel record**: who placed ahead how often, from the races both drove, on their own or in a team, but not in the same team. A disqualified driver comes after anyone placed; two disqualified drivers or equal places decide nothing.
+- Their figures side by side, also the best lap on each track.
+- Both developments of the best lap in one chart.
+
+## Certificates
+
+Certificates print one A4 page per driver or team of a saved result, ready for the printer or as PDF.
+
+### Printing certificates
+
+1. Open the result on **Public** → **Results** and click **Certificates**, or click the certificate icon in the result's row of the list.
+2. Choose a **Design**.
+3. Check the **Texts** (see below).
+4. Under **For whom**, tick the drivers or teams that get one. **All**, **Places 1–3** and **None** tick or untick them all at once.
+5. Click **Print / PDF**. Print them, or save them as PDF in the browser's print dialog.
+
+At first places 1 to 3 are ticked (1 to 4 in a tournament bracket), without disqualified entries. The page shows how many certificates it prints; **Back to the result** leaves it.
+
+<!-- screenshot: the certificates of a race, the design previews, the texts and For whom -->
+
+### Designs
+
+There are five designs: **Classic**, **Motorsport**, **Minimal**, **Retro** and **Kids**. Each design shows a small preview. SlotPilot remembers the design race control chose last and offers it first next time.
+
+Every design shows the track's logo, if the track profile has one. **Motorsport** also shows the driver's photo and the car's image. They are printed as they are now, also for an older result. What is missing leaves no gap.
+
+What a certificate lists depends on the run: for a race, the laps, the total time, the best lap and the lane (or the heats in the overall result of a race in heats); for practice and qualifying the best lap, the laps and the lane.
+
+### Texts
+
+The **Texts** are filled in from the result:
+
+| Field | Filled in with |
+|---|---|
+| **Event** | The name of the race profile. |
+| **Place** | The name of the track. |
+| **Date** | The day the run was driven. |
+| **Under the signature** | "Race control". |
+
+Race control can change them, e.g. to the name of a club evening. The changes are kept with the result as soon as you leave a field, so a reprint later shows the same texts ("The texts are kept with the result."). **Fill in from the result** puts the texts from the result back. Without a login you can change them for your own print only.
+
+### Certificates of series and race evenings
+
+A race series prints certificates of its table, with place, points, wins and rounds, and a race evening prints certificates with the place, pole and fastest lap. See [Heats and series](heats-and-series.md) and [Race nights and tournaments](race-nights.md).

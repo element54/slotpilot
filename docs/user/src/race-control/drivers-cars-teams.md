@@ -1,3 +1,122 @@
 # Drivers, cars and teams
 
-This page is not written yet.
+This page helps you keep your drivers and cars, put them on the lanes before a run, and race in teams that share a car.
+
+Drivers, cars and teams each have a page under **Race control** in the menu: **Drivers**, **Cars** and **Teams**. Race control and administrators manage them. Guests can also sign themselves up from their phones: see [Guest sign-up by QR code](guest-sign-up.md).
+
+## Drivers
+
+Open **Race control** → **Drivers**. The list shows each driver's photo (or short name), **First name**, **Last name**, **Short name** and **Spoken name**.
+
+To add a driver:
+
+1. Click **New driver**.
+2. Fill in the fields (see the table).
+3. Click **Save**.
+
+| Field | What it is for |
+|---|---|
+| **First name** | Required. Race views show it large, and announcements call the driver by it. |
+| **Last name** | Optional. Race views show it smaller below the first name. It is only shown, never announced. |
+| **Short name (3 characters)** | Required, exactly 3 characters without spaces. Filled in from the name as you type; change it if you like. Shown where there is little room, e.g. in place of a missing photo. |
+| **Spoken name** | Optional. Only if announcements should not say the first name, e.g. a nickname or a spelling that sounds right. |
+| **Winner melody** | Optional. See [Winner melodies](#winner-melodies). |
+
+In a driver's row:
+
+- the photo button (**Choose photo**) adds or changes the driver's photo, and **Remove photo** takes it off;
+- **Statistics** opens the driver's statistics (see [Records, statistics and certificates](records-statistics-certificates.md));
+- **Edit** and **Delete**.
+
+### Photos
+
+Photos can be JPEG, PNG, WebP, HEIC or SVG, up to 25 MB. Take them straight from a phone: HEIC is converted in the browser, and large photos are scaled down. SlotPilot keeps raster photos upright and without their hidden camera data, and makes SVG drawings safe before keeping them. The race views show the driver's photo, e.g. on the TV big screen and the winner screen.
+
+## Cars
+
+Open **Race control** → **Cars** and click **New car**.
+
+| Field | What it is for |
+|---|---|
+| **Name** | Required. How the car shows in race control, race views and results. |
+| **Maker**, **Model** | Optional. The fields suggest the makers and models your cars already use, the models of the maker typed. Any other value can be typed. |
+| **Scale** | Optional. The scale of the car, typed as `32` or `1:32` (1:1 to 1:1000) or picked from the list. Race views use it to scale speeds up to the real car's, unless the race profile sets a scale for every car. |
+| **Class** | Optional, e.g. a racing class of your club. Suggested from the classes used. |
+| **Image** | Optional. **Choose image** adds a picture of the car, as for driver photos; **Remove image** takes it off. The TV big screen shows it beside the driver's photo, and the winner screen with the drivers. |
+
+Click **Save**. In a car's row, **Statistics** opens the car's statistics, **Edit** and **Delete** do what they say.
+
+## Winner melodies
+
+A driver and a saved team may each have a melody of their own. When they win, the race views play it on the winner screen instead of the fanfare, for at most 15 seconds.
+
+1. Open the driver or team with **Edit**.
+2. Under **Winner melody**, click **Choose melody** and choose an MP3, OGG or WAV file of at most 2 MB. You can play it in the form.
+3. Click **Save**.
+
+**Remove melody** takes it off again. A team without a melody gets the fanfare, not its starting driver's melody. Each display can switch own sounds off (see [Race views, presets and announcements](race-views.md)).
+
+## Export and import
+
+Drivers and cars move between installations, each in a file of their own. Above the list:
+
+- **Export (JSON with photos and melodies)** (drivers) or **Export (JSON)** (cars) saves all of them in one file, photos, images and melodies inside.
+- **Export (CSV)** saves them as a table without photos, e.g. for a spreadsheet.
+- **Import…** reads a JSON file exported by SlotPilot. Names that are there already (case and extra spaces do not count) are listed under **Already there**: choose **Skip** or **Replace** for each, or **Skip all** or **Replace all**, then click **Import**. The page then says how many were new, replaced and skipped.
+
+Drivers files of older SlotPilot versions, with one name per driver, are taken over: the last word becomes the last name.
+
+## Putting drivers on the lanes
+
+Before a run, race control puts drivers and cars on the lanes on the **Race** page, in setup, under **Drivers and cars**. Each lane has two boxes:
+
+- **Driver**: a driver, or a saved team (the list has both, under **Teams** and **Drivers**). **– no driver –** leaves the lane empty.
+- **Car**: the car on the lane, or **– no car –**.
+
+A driver who chose a car when signing up by QR code brings it along: choosing them for a lane that has no car yet puts their car on it.
+
+A lane may stay empty; how runs treat it is in [Setting up a run](practice-qualifying-race.md#setting-up-a-run).
+
+For a race with more drivers than lanes you choose the drivers and their start order instead: see [Heats and series](heats-and-series.md).
+
+<!-- screenshot: Race page in setup, Drivers and cars with a driver and a car on lane 1 and a team of two on lane 2 -->
+
+## Teams
+
+A team drives one car on one lane, with several drivers taking turns. Every lap counts for the driver who completed it, in the results, the records and the statistics, while the team takes the place in the result.
+
+### Saved teams
+
+Saved teams have statistics of their own and can race in a team series.
+
+1. Open **Race control** → **Teams** and click **New team**.
+2. Enter a **Name** and the **Short name (3 characters)** (filled in from the name as you type) and, if announcements should say the name differently, a **Spoken name**.
+3. Under **Drivers**, add the drivers with **Add a driver …**, in the order they usually drive: the first starts. **Move up** and **Move down** change the order, **Take out of the team** removes one.
+4. Add a **Winner melody** if you like.
+5. Click **Save**.
+
+To race, choose the team in the **Driver** box of a lane.
+
+### A team put together on a lane
+
+For a team just for tonight, put several drivers on one lane:
+
+1. Choose the first driver in the lane's **Driver** box.
+2. Add more with **Add a driver …** below it.
+
+The lane then lists its drivers in order, the first marked **starts**. **Let start** makes another driver the starting one, **Take off the lane** removes one. Such a team is named after its drivers, with their initials as the short name.
+
+### Driver changes in a run
+
+While practice, a race or a mini race runs or is paused, a team lane in race control's standings has the box **At the controller**. Choose the driver who takes over; the change counts from that moment, is announced ("Driver change: … takes over") and is kept in the result. In a race in heats it works the same in every heat. Qualifying has no driver changes.
+
+The race profile's **Driver changes** tab can do more in races:
+
+- **Planned changes**: the service hands each team car to the next driver every so many minutes (**Change every (min)**), round again after the last. A **Warning (s)** before each change is announced, and race control and the race views count down to it. A change by hand starts the interval again. In a race in heats the interval counts in every heat from its start, and each heat begins with the team's starting driver.
+- **At a change**: what happens when a driver takes over.
+  - **Drive on, hand the controller over** (the default).
+  - **At the pit (a planned change at the next pit stop)**: a planned change that is due is announced and made when the car's next pit stop ends.
+  - **Lane briefly without power**: after every change the lane stays without power for **Without power (s)**.
+- Rules: **Fewest changes**, **Longest at a stretch (min)** and **Least share per driver (%)**, each switched on with its **Limit**. **When broken** says what happens: **Only warn**, or a penalty (**Time penalty**, **Laps deducted**, **Stop and go** or **Disqualification**). A stint that is too long is flagged while the race runs; too few changes and too small a share once the team's car has finished or the race is over.
+
+More on the race profile: [Race profiles](race-profiles.md). On penalties: [Penalties and corrections](penalties-and-corrections.md).
