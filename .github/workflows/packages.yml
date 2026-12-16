@@ -39,7 +39,6 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  PNPM_VERSION: "12.24.0"
   # Exact versions, so a release is built with what was tried before; raise
   # them by hand (Dependabot only raises the actions).
   NODE_VERSION: "24.24.0"
@@ -106,7 +105,8 @@ jobs:
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: ${{ env.PNPM_VERSION }}
+          # The version in its packageManager field.
+          package_json_file: ui/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}

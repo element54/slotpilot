@@ -30,10 +30,9 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # Same as the versions the packages workflow builds releases with. Rust
+  # Same as the version the packages workflow builds releases with. Rust
   # is the latest stable here (and the minimum version below), so new
   # lints and breakage show up early; releases use a fixed version.
-  PNPM_VERSION: "12.24.0"
   NODE_VERSION: "24.24.0"
 
 jobs:
@@ -61,7 +60,8 @@ jobs:
       # so the Rust tests below see the real build too.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: ${{ env.PNPM_VERSION }}
+          # The version in its packageManager field.
+          package_json_file: ui/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
