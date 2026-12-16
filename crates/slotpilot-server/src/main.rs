@@ -379,6 +379,13 @@ async fn serve(
     let speech = Speech::detect(&data_dir);
     tracing::info!("speech: {}", speech.describe());
     let profile_dir = ProfileDir::new(data_dir);
+    let removed = profile_dir.remove_left_behind();
+    if !removed.is_empty() {
+        tracing::info!(
+            "removed what making the default profiles left behind: {}",
+            removed.join(", ")
+        );
+    }
     if let Err(error) = profile_dir.create_defaults() {
         fail(format!(
             "cannot create profiles in {}: {error}",

@@ -678,20 +678,39 @@ fn recover_restore_with(data_dir: &Path, stale_after: Duration) -> io::Result<Re
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(error),
     }
-    // What cannot be removed only takes room: said in the log, not fatal.
-    let entries = match fs::read_dir(data_dir) {
+    recovered.removed = remove_left_behind(
+        data_dir,
+        stale_after,
+        |name| name.starts_with(RESTORE_PREFIX) || name.starts_with(BACKUP_PREFIX),
+        |name| own.iter().any(|own| own == name),
+    );
+    Ok(recovered)
+}
+
+/// Removes the folders in `dir` that `left_behind` names and that are at
+/// least `stale_after` old (younger ones may still be in use), or that
+/// `now` names whatever their age; returns their names, sorted. What
+/// cannot be removed only takes room: said in the log, not fatal.
+pub(crate) fn remove_left_behind(
+    dir: &Path,
+    stale_after: Duration,
+    left_behind: impl Fn(&str) -> bool,
+    now: impl Fn(&str) -> bool,
+) -> Vec<String> {
+    let mut removed = Vec::new();
+    let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(error) => {
             if error.kind() != io::ErrorKind::NotFound {
-                tracing::warn!("cannot look into {}: {error}", data_dir.display());
+                tracing::warn!("cannot look into {}: {error}", dir.display());
             }
-            return Ok(recovered);
+            return removed;
         }
     };
-    let now = SystemTime::now();
+    let time = SystemTime::now();
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if !(name.starts_with(RESTORE_PREFIX) || name.starts_with(BACKUP_PREFIX)) {
+        if !left_behind(&name) {
             continue;
         }
         let Ok(metadata) = entry.metadata() else {
@@ -703,17 +722,17 @@ fn recover_restore_with(data_dir: &Path, stale_after: Duration) -> io::Result<Re
         let stale = metadata
             .modified()
             .ok()
-            .and_then(|modified| now.duration_since(modified).ok())
+            .and_then(|modified| time.duration_since(modified).ok())
             .is_some_and(|age| age >= stale_after);
-        if stale || own.contains(&name) {
+        if stale || now(&name) {
             match fs::remove_dir_all(entry.path()) {
-                Ok(()) => recovered.removed.push(name),
+                Ok(()) => removed.push(name),
                 Err(error) => tracing::warn!("cannot remove {}: {error}", entry.path().display()),
             }
         }
     }
-    recovered.removed.sort();
-    Ok(recovered)
+    removed.sort();
+    removed
 }
 
 /// Does the swaps of `applying` that a crash left undone, in order. Each

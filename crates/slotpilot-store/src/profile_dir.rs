@@ -13,6 +13,7 @@ use slotpilot_core::{
 };
 
 use crate::atomic_file::{write_atomic, write_atomic_new};
+use crate::backup::{STALE_AFTER, remove_left_behind};
 use crate::photos::{Photos, TrackLogo, TrackLogos};
 use crate::profile::{
     ControllerChoice, DeviceId, DeviceProfile, FalseStart, Grid, LaneProfile, PracticeSettings,
@@ -188,6 +189,25 @@ impl ProfileDir {
             .into_iter()
             .map(|p| (p.id.clone(), p.to_json()));
         write_defaults(&self.root, RACES, races)
+    }
+
+    /// At the start, before [`ProfileDir::create_defaults`]: removes the
+    /// hidden folders in which a start cut off by a crash was making the
+    /// default profiles (`.tracks-*`, `.races-*`), once they are
+    /// [`STALE_AFTER`] old; returns their names.
+    pub fn remove_left_behind(&self) -> Vec<String> {
+        self.remove_left_behind_with(STALE_AFTER)
+    }
+
+    fn remove_left_behind_with(&self, stale_after: Duration) -> Vec<String> {
+        let ours = |name: &str| {
+            [TRACKS, RACES].iter().any(|folder| {
+                name.strip_prefix('.')
+                    .and_then(|rest| rest.strip_prefix(folder))
+                    .is_some_and(|rest| rest.starts_with('-'))
+            })
+        };
+        remove_left_behind(&self.root, stale_after, ours, |_| false)
     }
 
     /// Reads every `.json` file in `tracks/` and `races/`. A missing folder
@@ -533,6 +553,45 @@ mod tests {
         let path = root.join(relative);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, content).unwrap();
+    }
+
+    fn hidden_in(root: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(root)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name.starts_with('.'))
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn folders_of_defaults_cut_off_by_a_crash_are_removed_once_old() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        write(root, ".tracks-a1b2/simulator.json", "{}");
+        write(root, ".races-c3d4/standard.json", "{}");
+        fs::create_dir(root.join(".races-empty")).unwrap();
+        fs::write(root.join(".tracks-file"), "not a folder").unwrap();
+        write(root, ".restore-x/slotpilot.db", "");
+        write(root, ".other/x", "");
+        write(root, "tracks/simulator.json", "{}");
+        let dir = ProfileDir::new(root);
+        // Still new: defaults may be under way.
+        assert!(dir.remove_left_behind_with(STALE_AFTER).is_empty());
+        assert_eq!(hidden_in(root).len(), 6);
+        assert_eq!(
+            dir.remove_left_behind_with(Duration::ZERO),
+            [".races-c3d4", ".races-empty", ".tracks-a1b2"]
+        );
+        assert_eq!(hidden_in(root), [".other", ".restore-x", ".tracks-file"]);
+        assert!(root.join("tracks/simulator.json").is_file());
+        // A data folder that is not there yet has nothing to remove.
+        assert!(
+            ProfileDir::new(root.join("gone"))
+                .remove_left_behind_with(Duration::ZERO)
+                .is_empty()
+        );
     }
 
     fn race_file(name: &str) -> String {
