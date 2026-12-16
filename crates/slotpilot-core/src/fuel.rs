@@ -9,6 +9,7 @@
 
 use std::time::Duration;
 
+use crate::driving_style::{Consumption, Pace, UseLog};
 use crate::time::Timestamp;
 
 /// A full tank, in percent.
@@ -55,11 +56,12 @@ pub struct FuelRules {
 }
 
 impl FuelRules {
-    /// Percent of a full tank one lap uses. The one place the fuel of a
-    /// lap is worked out, beside the wear of the tires
+    /// Percent of a full tank one lap uses at `factor` times the normal
+    /// amount (1 without driving style). The one place the fuel of a lap is
+    /// worked out, beside the wear of the tires
     /// ([`TireRules::lap_wear`](crate::tires::TireRules::lap_wear)).
-    pub fn lap_consumption(&self) -> f64 {
-        self.consumption_per_lap
+    pub fn lap_consumption(&self, factor: f64) -> f64 {
+        self.consumption_per_lap * factor
     }
 }
 
@@ -88,8 +90,11 @@ pub struct FuelGauge {
     pub low: bool,
     pub empty: bool,
     /// How many more laps count with this fuel, the lap that empties the
-    /// tank included.
+    /// tank included; by driving style an estimate from the last laps.
     pub laps_left: u32,
+    /// By driving style, once a lap was driven: what the last lap used and
+    /// the estimate of the laps left; `None` otherwise.
+    pub consumption: Option<Consumption>,
     /// The race profile's low level, in percent, for gauges that mark it.
     pub low_level: f64,
     /// The lowest level of [`FuelRules::reminders`] the tank has reached;
@@ -166,6 +171,8 @@ pub struct Tank {
     /// Whether a lap was completed.
     driven: bool,
     empty_laps: EmptyLaps,
+    /// What the laps used, once a lap was driven by driving style.
+    log: Option<UseLog>,
 }
 
 /// A car standing at its refuel point.
@@ -207,6 +214,7 @@ impl Tank {
             stop: None,
             driven: false,
             empty_laps: EmptyLaps::default(),
+            log: None,
         }
     }
 
@@ -247,16 +255,29 @@ impl Tank {
                 && level < FULL_TANK
                 && matches!(self.rules.refuelling, Refuelling::Rate { .. })
         });
+        let per_lap = self
+            .log
+            .as_ref()
+            .map_or(self.rules.consumption_per_lap, |log| {
+                log.per_lap(self.rules.consumption_per_lap)
+            });
+        // A hair below, so that 30.000000000000004 % at 10 % a lap does not
+        // count as a fourth lap.
+        let laps_left = (level / per_lap - 1e-9).ceil().max(0.0) as u32;
         FuelGauge {
             level,
             refuelling,
             low: level > 0.0 && level <= self.rules.low_level,
             empty: level <= 0.0,
-            // A hair below, so that 30.000000000000004 % at 10 % a lap
-            // does not count as a fourth lap.
-            laps_left: (level / self.rules.consumption_per_lap - 1e-9)
-                .ceil()
-                .max(0.0) as u32,
+            laps_left,
+            consumption: self
+                .log
+                .as_ref()
+                .and_then(UseLog::last)
+                .map(|last_lap| Consumption {
+                    last_lap,
+                    laps_left,
+                }),
             low_level: self.rules.low_level,
             reminder: self
                 .rules
@@ -270,12 +291,20 @@ impl Tank {
         }
     }
 
-    /// Uses the fuel of a lap completed with `level` left in the tank.
-    /// Returns whether there was any.
-    fn use_lap(&mut self, level: f64) -> bool {
+    /// Uses the fuel of a lap completed with `level` left in the tank, at
+    /// `pace` by driving style (`None` without). Returns whether there was
+    /// any.
+    fn use_lap(&mut self, level: f64, pace: Option<Pace>) -> bool {
         let had_fuel = level > 0.0;
         self.driven = true;
-        self.level = (level - self.rules.lap_consumption()).max(0.0);
+        let factor = pace.map_or(1.0, |pace| pace.factor);
+        let used = self.rules.lap_consumption(factor);
+        self.level = (level - used).max(0.0);
+        if let Some(pace) = pace {
+            self.log
+                .get_or_insert_with(UseLog::default)
+                .push(used, pace);
+        }
         if !had_fuel {
             self.empty_laps.driven += 1;
         } else if self.level <= 0.0 {
@@ -289,8 +318,23 @@ impl Tank {
     /// after it are not. A stop under way ends without fuel, since the car
     /// must have left the sensor unnoticed to complete a lap.
     pub fn complete_lap(&mut self) -> bool {
+        self.complete_paced_lap(None)
+    }
+
+    /// [`Tank::complete_lap`] at `pace` by driving style (`None` without).
+    pub fn complete_paced_lap(&mut self, pace: Option<Pace>) -> bool {
         self.stop = None;
-        self.use_lap(self.level)
+        self.use_lap(self.level, pace)
+    }
+
+    /// The level a lap completed at `at` is driven on, as
+    /// [`Tank::complete_lap_during_stop`] (`during_stop`) or
+    /// [`Tank::complete_lap`] would take it.
+    pub(crate) fn lap_level(&self, at: Timestamp, during_stop: bool) -> f64 {
+        match self.stop {
+            Some(stop) if during_stop && !stop.lapped => self.level(at),
+            _ => self.level,
+        }
     }
 
     /// Uses the fuel of a lap completed at `at` while the car may still
@@ -298,10 +342,11 @@ impl Tank {
     /// that spans it. Returns whether the lap was driven with fuel, as
     /// [`Tank::complete_lap`] does. A stop under way goes on with the fuel
     /// taken so far; one that already went on across a lap ends without
-    /// more fuel, since the car must have left unnoticed.
-    pub fn complete_lap_during_stop(&mut self, at: Timestamp) -> bool {
+    /// more fuel, since the car must have left unnoticed. `pace` as for
+    /// [`Tank::complete_paced_lap`].
+    pub fn complete_lap_during_stop(&mut self, at: Timestamp, pace: Option<Pace>) -> bool {
         let Some(stop) = self.stop.filter(|stop| !stop.lapped) else {
-            return self.complete_lap();
+            return self.complete_paced_lap(pace);
         };
         let level = self.level(at);
         let flowing = self.flows_from().is_some_and(|from| at >= from);
@@ -311,7 +356,7 @@ impl Tank {
             given: stop.given || flowing,
             lapped: true,
         });
-        self.use_lap(level)
+        self.use_lap(level, pace)
     }
 
     /// The car reached its refuel point at `at`; a stop begins unless one
@@ -352,6 +397,7 @@ impl Tank {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::driving_style::Pace;
 
     fn at(millis: u64) -> Timestamp {
         Timestamp::from_millis(millis)
@@ -553,7 +599,7 @@ mod tests {
         let mut tank = tank_at(5, RATE);
         tank.arrive(at(0));
         // Start/finish lies in the zone: 1 s of filling (55 %), then the lap.
-        assert!(tank.complete_lap_during_stop(at(2_000)));
+        assert!(tank.complete_lap_during_stop(at(2_000), None));
         assert_eq!(tank.level(at(2_000)), 45.0);
         assert!(tank.gauge(at(2_000)).refuelling);
         // The delay is not served again.
@@ -566,7 +612,7 @@ mod tests {
     fn a_lap_through_a_refuel_zone_before_the_delay_keeps_waiting() {
         let mut tank = tank_at(8, Refuelling::Amount(30.0));
         tank.arrive(at(0));
-        tank.complete_lap_during_stop(at(500));
+        tank.complete_lap_during_stop(at(500), None);
         assert_eq!(tank.level(at(900)), 10.0);
         assert_eq!(tank.level(at(1_000)), 40.0);
     }
@@ -575,11 +621,11 @@ mod tests {
     fn an_amount_given_before_a_lap_through_a_refuel_zone_is_not_given_again() {
         let mut tank = tank_at(8, Refuelling::Amount(30.0));
         tank.arrive(at(0));
-        tank.complete_lap_during_stop(at(2_000));
+        tank.complete_lap_during_stop(at(2_000), None);
         assert_eq!(tank.level(at(5_000)), 40.0);
         let mut tank = tank_at(1, Refuelling::Full);
         tank.arrive(at(0));
-        tank.complete_lap_during_stop(at(2_000));
+        tank.complete_lap_during_stop(at(2_000), None);
         assert_eq!(tank.level(at(5_000)), 90.0);
     }
 
@@ -587,8 +633,8 @@ mod tests {
     fn a_second_lap_during_a_stop_away_from_start_finish_ends_it() {
         let mut tank = tank_at(5, RATE);
         tank.arrive(at(0));
-        tank.complete_lap_during_stop(at(2_000)); // 55 - 10
-        tank.complete_lap_during_stop(at(6_000)); // the exit went unnoticed
+        tank.complete_lap_during_stop(at(2_000), None); // 55 - 10
+        tank.complete_lap_during_stop(at(6_000), None); // the exit went unnoticed
         assert_eq!(tank.level(at(6_000)), 35.0);
         assert!(!tank.gauge(at(9_000)).refuelling);
         assert_eq!(tank.level(at(9_000)), 35.0);
@@ -598,7 +644,7 @@ mod tests {
     fn a_lap_during_a_stop_away_from_start_finish_tells_whether_it_had_fuel() {
         let mut tank = tank_at(10, RATE);
         tank.arrive(at(0));
-        assert!(!tank.complete_lap_during_stop(at(500)));
+        assert!(!tank.complete_lap_during_stop(at(500), None));
         assert_eq!(tank.level(at(500)), 0.0);
     }
 
@@ -675,7 +721,7 @@ mod tests {
         watch.see(&tank.gauge(at(0)));
         // Filled to 5 % in a refuel zone that spans start/finish.
         tank.arrive(at(10_000));
-        assert!(tank.complete_lap_during_stop(at(12_000)));
+        assert!(tank.complete_lap_during_stop(at(12_000), None));
         assert_eq!(
             watch.see(&tank.gauge(at(12_000))),
             Some(FuelNotice::Empty { again: false })
@@ -711,6 +757,60 @@ mod tests {
         assert_eq!(
             watch.see(&tank.gauge(at(0))),
             Some(FuelNotice::Empty { again: false })
+        );
+    }
+
+    fn judged(factor: f64) -> Pace {
+        Pace {
+            factor,
+            judged: true,
+        }
+    }
+
+    #[test]
+    fn a_lap_by_driving_style_uses_the_normal_amount_times_its_factor() {
+        let mut tank = Tank::full(rules(RATE));
+        assert!(tank.complete_paced_lap(Some(judged(1.5))));
+        assert_eq!(tank.level(at(0)), 85.0);
+        assert!(tank.complete_paced_lap(Some(judged(0.5))));
+        assert_eq!(tank.level(at(0)), 80.0);
+    }
+
+    #[test]
+    fn without_driving_style_the_gauge_shows_no_consumption() {
+        let mut tank = Tank::full(rules(RATE));
+        assert_eq!(tank.gauge(at(0)).consumption, None);
+        tank.complete_lap();
+        assert_eq!(tank.gauge(at(0)).consumption, None);
+        assert_eq!(tank.gauge(at(0)).laps_left, 9);
+    }
+
+    #[test]
+    fn the_gauge_shows_the_last_lap_and_estimates_the_laps_from_the_judged_ones() {
+        let mut tank = Tank::full(rules(RATE));
+        tank.complete_paced_lap(Some(judged(1.0)));
+        tank.complete_paced_lap(Some(judged(2.0)));
+        // A pit stop lap: the normal amount, not part of the estimate.
+        tank.complete_paced_lap(Some(Pace::NORMAL));
+        let gauge = tank.gauge(at(0));
+        assert_eq!(gauge.level, 60.0);
+        let consumption = gauge.consumption.unwrap();
+        assert_eq!(consumption.last_lap.amount, 10.0);
+        assert_eq!(consumption.last_lap.factor, 1.0);
+        // 60 % at 15 % a lap.
+        assert_eq!(consumption.laps_left, 4);
+        assert_eq!(gauge.laps_left, 4);
+    }
+
+    #[test]
+    fn a_stop_across_start_finish_keeps_the_pace_of_its_lap() {
+        let mut tank = tank_at(5, RATE);
+        tank.arrive(at(0));
+        assert!(tank.complete_lap_during_stop(at(500), Some(judged(0.5))));
+        assert_eq!(tank.level(at(500)), 45.0);
+        assert_eq!(
+            tank.gauge(at(500)).consumption.unwrap().last_lap.amount,
+            5.0
         );
     }
 }

@@ -13,6 +13,7 @@
 
 use std::time::Duration;
 
+use crate::driving_style::{Consumption, Pace, UseLog};
 use crate::time::Timestamp;
 
 /// New tires, in percent.
@@ -92,15 +93,28 @@ impl Default for TireRules {
 
 impl TireRules {
     /// Percent of new tires one lap wears off tires of `tire_type` on a
-    /// track that is `wet` or not. The one place the wear of a lap is
-    /// worked out, beside the fuel a lap uses
+    /// track that is `wet` or not, at `pace` times the normal wear (1
+    /// without driving style). The one place the wear of a lap is worked
+    /// out, beside the fuel a lap uses
     /// ([`FuelRules::lap_consumption`](crate::fuel::FuelRules::lap_consumption)).
-    pub fn lap_wear(&self, tire_type: TireType, wet: bool) -> f64 {
+    pub fn lap_wear(&self, tire_type: TireType, wet: bool, pace: f64) -> f64 {
         let factor = match (tire_type, wet) {
             (TireType::Rain, false) => self.rain_tires_dry_factor,
             _ => 1.0,
         };
-        self.wear_per_lap * factor
+        self.wear_per_lap * factor * pace
+    }
+
+    /// About how many more laps tires at `level` are driven on before they
+    /// are worn, at `per_lap` percent a lap.
+    fn laps_until_worn(&self, level: f64, per_lap: f64) -> u32 {
+        if self.is_worn(level) || per_lap <= 0.0 {
+            return 0;
+        }
+        ((level - self.worn_level) / per_lap + 1e-9)
+            .floor()
+            .max(0.0) as u32
+            + 1
     }
 
     /// Whether tires at `level` are worn.
@@ -156,6 +170,10 @@ pub struct TireGauge {
     pub reminder: Option<u8>,
     /// How often the tires were changed.
     pub changes: u32,
+    /// By driving style, once a lap was driven: what the last lap wore and
+    /// about how many more laps they are driven on before they are worn;
+    /// `None` otherwise.
+    pub consumption: Option<Consumption>,
     /// Whether a lap has worn them since the start.
     driven: bool,
 }
@@ -241,6 +259,8 @@ pub struct Tires {
     stop: Option<Stop>,
     driven: bool,
     changes: u32,
+    /// What the laps wore, once a lap was driven by driving style.
+    log: Option<UseLog>,
 }
 
 /// A car standing at its refuel point.
@@ -269,6 +289,7 @@ impl Tires {
             stop: None,
             driven: false,
             changes: 0,
+            log: None,
         }
     }
 
@@ -309,6 +330,13 @@ impl Tires {
                 .filter(|reminder| self.level <= f64::from(*reminder))
                 .min(),
             changes: self.changes,
+            consumption: self.log.as_ref().and_then(|log| {
+                let per_lap = log.per_lap(self.rules.wear_per_lap);
+                log.last().map(|last_lap| Consumption {
+                    last_lap,
+                    laps_left: self.rules.laps_until_worn(self.level, per_lap),
+                })
+            }),
             driven: self.driven,
         }
     }
@@ -332,8 +360,8 @@ impl Tires {
     /// Wears the tires by a lap completed on a track `wet` or not. A stop
     /// under way at start/finish ends (`during_stop` false); one apart
     /// from start/finish, e.g. in a refuel zone that spans it, goes on
-    /// across one lap.
-    pub fn complete_lap(&mut self, wet: bool, during_stop: bool) -> TireLap {
+    /// across one lap. `pace` by driving style, `None` without.
+    pub fn complete_lap(&mut self, wet: bool, during_stop: bool, pace: Option<Pace>) -> TireLap {
         let lap = TireLap {
             level: self.level,
             worn: self.rules.is_worn(self.level),
@@ -347,7 +375,14 @@ impl Tires {
             _ => None,
         };
         self.driven = true;
-        self.level = (self.level - self.rules.lap_wear(self.tire_type, wet)).max(0.0);
+        let factor = pace.map_or(1.0, |pace| pace.factor);
+        let worn = self.rules.lap_wear(self.tire_type, wet, factor);
+        self.level = (self.level - worn).max(0.0);
+        if let Some(pace) = pace {
+            self.log
+                .get_or_insert_with(UseLog::default)
+                .push(worn, pace);
+        }
         lap
     }
 
@@ -392,6 +427,7 @@ impl Tires {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::driving_style::Pace;
 
     fn at(millis: u64) -> Timestamp {
         Timestamp::from_millis(millis)
@@ -423,10 +459,10 @@ mod tests {
     #[test]
     fn each_lap_wears_the_tires() {
         let mut tires = Tires::new(rules());
-        let lap = tires.complete_lap(false, false);
+        let lap = tires.complete_lap(false, false, None);
         assert_eq!(lap.level, 100.0);
         assert!(!lap.worn && !lap.wrong_type);
-        tires.complete_lap(false, false);
+        tires.complete_lap(false, false, None);
         assert_eq!(tires.level(), 80.0);
     }
 
@@ -434,13 +470,13 @@ mod tests {
     fn tires_below_the_level_are_worn_the_lap_after() {
         let mut tires = Tires::worn_to(rules(), 20.0);
         // Driven on 20 %: not worn yet.
-        assert!(!tires.complete_lap(false, false).worn);
+        assert!(!tires.complete_lap(false, false, None).worn);
         assert!(tires.gauge(at(0)).worn);
-        let lap = tires.complete_lap(false, false);
+        let lap = tires.complete_lap(false, false, None);
         assert!(lap.worn);
         assert_eq!(lap.level, 10.0);
-        tires.complete_lap(false, false);
-        tires.complete_lap(false, false);
+        tires.complete_lap(false, false, None);
+        tires.complete_lap(false, false, None);
         assert_eq!(tires.level(), 0.0);
     }
 
@@ -451,7 +487,7 @@ mod tests {
             ..rules()
         });
         for _ in 0..40 {
-            tires.complete_lap(false, false);
+            tires.complete_lap(false, false, None);
         }
         assert!(!tires.gauge(at(0)).worn);
     }
@@ -459,12 +495,12 @@ mod tests {
     #[test]
     fn rain_tires_wear_faster_on_a_dry_track_and_slicks_count_as_wrong_in_the_rain() {
         let rules = rules();
-        assert_eq!(rules.lap_wear(TireType::Slick, false), 10.0);
-        assert_eq!(rules.lap_wear(TireType::Slick, true), 10.0);
-        assert_eq!(rules.lap_wear(TireType::Rain, true), 10.0);
-        assert_eq!(rules.lap_wear(TireType::Rain, false), 30.0);
+        assert_eq!(rules.lap_wear(TireType::Slick, false, 1.0), 10.0);
+        assert_eq!(rules.lap_wear(TireType::Slick, true, 1.0), 10.0);
+        assert_eq!(rules.lap_wear(TireType::Rain, true, 1.0), 10.0);
+        assert_eq!(rules.lap_wear(TireType::Rain, false, 1.0), 30.0);
         let mut tires = Tires::new(rules);
-        assert!(tires.complete_lap(true, false).wrong_type);
+        assert!(tires.complete_lap(true, false, None).wrong_type);
     }
 
     #[test]
@@ -514,17 +550,17 @@ mod tests {
     fn a_lap_ends_a_stand_at_start_finish_but_not_one_apart() {
         let mut tires = Tires::worn_to(rules(), 30.0);
         tires.arrive(at(0));
-        tires.complete_lap(false, false);
+        tires.complete_lap(false, false, None);
         assert_eq!(tires.settle(at(9_000), false), None);
         let mut tires = Tires::worn_to(rules(), 30.0);
         tires.arrive(at(0));
-        tires.complete_lap(false, true);
+        tires.complete_lap(false, true, None);
         assert!(tires.settle(at(9_000), false).is_some());
         // A second lap in the same stand: the exit went unnoticed.
         let mut tires = Tires::worn_to(rules(), 30.0);
         tires.arrive(at(0));
-        tires.complete_lap(false, true);
-        tires.complete_lap(false, true);
+        tires.complete_lap(false, true, None);
+        tires.complete_lap(false, true, None);
         assert_eq!(tires.settle(at(9_000), false), None);
     }
 
@@ -555,7 +591,7 @@ mod tests {
         let mut tires = Tires::worn_to(rules(), 50.0);
         tires.arrive(at(0));
         tires.settle(at(5_000), true);
-        tires.complete_lap(true, false);
+        tires.complete_lap(true, false, None);
         tires.to_slicks();
         assert_eq!(tires.tire_type(), TireType::Slick);
         assert_eq!(tires.level(), 90.0);
@@ -566,7 +602,7 @@ mod tests {
         let mut tires = Tires::new(rules());
         let mut watch = TireWatch::default();
         let mut lap = |tires: &mut Tires| {
-            tires.complete_lap(false, false);
+            tires.complete_lap(false, false, None);
             watch.see(&tires.gauge(at(0)))
         };
         for _ in 0..6 {
@@ -583,7 +619,7 @@ mod tests {
         tires.settle(at(5_000), false);
         assert_eq!(watch.see(&tires.gauge(at(5_000))), []);
         for _ in 0..7 {
-            tires.complete_lap(false, false);
+            tires.complete_lap(false, false, None);
         }
         assert_eq!(
             watch.see(&tires.gauge(at(5_000))),
@@ -597,10 +633,40 @@ mod tests {
         let mut watch = TireWatch::default();
         assert_eq!(watch.see(&tires.gauge(at(0))), []);
         let mut tires = tires;
-        tires.complete_lap(false, false);
+        tires.complete_lap(false, false, None);
         assert_eq!(
             watch.see(&tires.gauge(at(0))),
             [TireNotice::Reminder(10), TireNotice::Worn]
         );
+    }
+
+    #[test]
+    fn wear_by_driving_style_is_the_normal_wear_times_the_factor() {
+        let rules = rules();
+        assert_eq!(rules.lap_wear(TireType::Slick, false, 1.5), 15.0);
+        assert_eq!(rules.lap_wear(TireType::Rain, false, 0.5), 15.0);
+    }
+
+    #[test]
+    fn the_gauge_shows_the_last_lap_and_estimates_the_laps_until_worn() {
+        let mut tires = Tires::new(rules());
+        assert_eq!(tires.gauge(at(0)).consumption, None);
+        tires.complete_lap(false, false, None);
+        assert_eq!(tires.gauge(at(0)).consumption, None);
+        let judged = Pace {
+            factor: 2.0,
+            judged: true,
+        };
+        tires.complete_lap(false, false, Some(judged));
+        tires.complete_lap(false, false, Some(Pace::NORMAL));
+        let gauge = tires.gauge(at(0));
+        assert_eq!(gauge.level, 60.0);
+        let consumption = gauge.consumption.unwrap();
+        assert_eq!(consumption.last_lap.amount, 10.0);
+        // 60 % at 20 % a lap: laps on 60, 40 and 20 %, worn below 20 %.
+        assert_eq!(consumption.laps_left, 3);
+        let mut tires = Tires::worn_to(rules(), 15.0);
+        tires.complete_lap(false, false, Some(judged));
+        assert_eq!(tires.gauge(at(0)).consumption.unwrap().laps_left, 0);
     }
 }

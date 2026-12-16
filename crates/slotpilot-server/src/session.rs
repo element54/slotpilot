@@ -5821,6 +5821,7 @@ mod tests {
             id: id.into(),
             name: format!("Race {id}"),
             rules: RaceRules {
+                driving_style: None,
                 tires: None,
                 rain: None,
                 stop_and_go: Default::default(),

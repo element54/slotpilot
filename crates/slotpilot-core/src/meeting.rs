@@ -1069,6 +1069,7 @@ mod tests {
     fn rules(laps: usize, format: MeetingFormat) -> MeetingRules {
         MeetingRules {
             race: RaceRules {
+                driving_style: None,
                 tires: None,
                 rain: None,
                 stop_and_go: Default::default(),

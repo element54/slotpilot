@@ -172,6 +172,7 @@ mod tests {
             lanes: vec![LaneSettings::new(ms(1_500)); lanes],
         };
         let rules = PracticeRules {
+            driving_style: None,
             tires: None,
             rain: None,
             ranking,

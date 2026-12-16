@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use crate::driving_style::DrivingStyle;
 use crate::fuel::{FuelGauge, FuelRules};
 use crate::race::{
     ControlError, FinishRule, PauseRules, Race, RaceMode, RacePass, RaceRules, RaceState,
@@ -47,6 +48,8 @@ pub struct PracticeRules {
     pub tires: Option<TireRules>,
     /// `None` for a practice without rain.
     pub rain: Option<RainRules>,
+    /// `None` for fuel and tire wear the same on every lap.
+    pub driving_style: Option<DrivingStyle>,
 }
 
 /// One row of the practice standings.
@@ -99,6 +102,7 @@ impl Practice {
             PracticeEnd::TimeLimit(limit) => (RaceMode::Time(limit), Some(limit)),
         };
         let race_rules = RaceRules {
+            driving_style: rules.driving_style,
             stop_and_go: Default::default(),
             ranking: Default::default(),
             mode,
@@ -301,6 +305,7 @@ mod tests {
 
     fn practice_with(lanes: usize, ranking: PracticeRanking, end: PracticeEnd) -> Practice {
         let rules = PracticeRules {
+            driving_style: None,
             tires: None,
             rain: None,
             ranking,
@@ -348,6 +353,7 @@ mod tests {
     #[test]
     fn first_pass_follows_the_grid_setting() {
         let rules = PracticeRules {
+            driving_style: None,
             tires: None,
             rain: None,
             ranking: PracticeRanking::BestLap,
@@ -376,6 +382,7 @@ mod tests {
         let mut track = track(2, FirstPass::CompletesLap);
         track.lanes[1].min_lap = ms(5_000);
         let rules = PracticeRules {
+            driving_style: None,
             tires: None,
             rain: None,
             ranking: PracticeRanking::BestLap,
@@ -544,6 +551,7 @@ mod tests {
     #[test]
     fn time_limit_a_lane_that_started_timing_is_waited_for() {
         let rules = PracticeRules {
+            driving_style: None,
             tires: None,
             rain: None,
             ranking: PracticeRanking::BestLap,
@@ -592,6 +600,7 @@ mod tests {
     #[test]
     fn running_lap_can_restart_after_a_pause() {
         let rules = PracticeRules {
+            driving_style: None,
             tires: None,
             rain: None,
             ranking: PracticeRanking::BestLap,
@@ -613,6 +622,7 @@ mod tests {
     #[test]
     fn practice_clock_can_stop_during_a_pause() {
         let rules = PracticeRules {
+            driving_style: None,
             tires: None,
             rain: None,
             ranking: PracticeRanking::BestLap,
@@ -649,6 +659,7 @@ mod tests {
     #[test]
     fn fuel_runs_out_lap_by_lap_and_is_refilled_at_a_stop() {
         let rules = PracticeRules {
+            driving_style: None,
             tires: None,
             rain: None,
             ranking: PracticeRanking::BestLap,
@@ -680,5 +691,27 @@ mod tests {
     #[test]
     fn practice_without_fuel_rules_has_no_tanks() {
         assert_eq!(open(1).fuel(0, t(0)), None);
+    }
+
+    #[test]
+    fn fuel_by_driving_style_follows_the_pace_as_in_a_race() {
+        let rules = PracticeRules {
+            driving_style: Some(DrivingStyle::default()),
+            tires: None,
+            rain: None,
+            ranking: PracticeRanking::BestLap,
+            end: PracticeEnd::Open,
+            pause: CONTINUE,
+            fuel: Some(FuelRules {
+                consumption_per_lap: 10.0,
+                ..FuelRules::default()
+            }),
+        };
+        let mut practice = Practice::start(track(1, FirstPass::CompletesLap), rules, START);
+        for at in [4_000, 8_000] {
+            practice.record(0, t(at));
+            practice.leave(0, t(at + 10));
+        }
+        assert_eq!(practice.fuel(0, t(8_000)).map(|g| g.level), Some(75.0));
     }
 }

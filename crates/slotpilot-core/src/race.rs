@@ -7,6 +7,7 @@ use crate::consistency::{RaceSpread, last_off_mean_ms, race_spread};
 use crate::correction::{
     Correction, CorrectionBook, CorrectionError, CorrectionId, CorrectionRecord, TimedLap,
 };
+use crate::driving_style::{DrivingStyle, Pace, StyleReference};
 use crate::fuel::{EmptyTank, FULL_TANK, FuelGauge, FuelRules, Tank};
 use crate::lap::{FirstPass, LaneTimer, PassOutcome, Rejection};
 use crate::penalty::{
@@ -70,6 +71,9 @@ pub struct RaceRules {
     pub tires: Option<TireRules>,
     /// `None` for a race without rain.
     pub rain: Option<RainRules>,
+    /// `None` for fuel and tire wear the same on every lap; else they
+    /// follow the pace of each lap.
+    pub driving_style: Option<DrivingStyle>,
     pub stop_and_go: StopAndGoRules,
     /// What places the drivers.
     pub ranking: Ranking,
@@ -286,6 +290,11 @@ struct Lane {
     stand_since: Option<Timestamp>,
     /// The car gets no more fuel, e.g. after its last pit stop allowed.
     refuel_barred: bool,
+    /// The best of the laps judged by driving style.
+    style_best: Option<Duration>,
+    /// The running lap had a pit stop or a pause, so it is not judged by
+    /// driving style.
+    lap_disturbed: bool,
 }
 
 impl Lane {
@@ -366,6 +375,8 @@ impl Race {
                 at_penalty_point: false,
                 stand_since: None,
                 refuel_barred: false,
+                style_best: None,
+                lap_disturbed: false,
             })
             .collect();
         Self {
@@ -416,6 +427,7 @@ impl Race {
                 self.paused_since = Some(at);
                 for lane in &mut self.lanes {
                     lane.stand_since = None;
+                    lane.lap_disturbed = true;
                 }
                 for tank in self.lanes.iter_mut().filter_map(|lane| lane.tank.as_mut()) {
                     tank.pause(at);
@@ -691,6 +703,9 @@ impl Race {
         let lap = match outcome {
             PassOutcome::Lap(lap) => lap,
             _ => {
+                if outcome == PassOutcome::Started {
+                    state.lap_disturbed = false;
+                }
                 self.begin_stop(lane, at);
                 return match outcome {
                     PassOutcome::Rejected(why) => RacePass::Rejected(RaceRejection::Lane(why)),
@@ -698,19 +713,28 @@ impl Race {
                 };
             }
         };
+        let pace = self.pace(lane, lap, at);
+        let style = self.rules.driving_style.as_ref();
+        let fuel_pace = pace.filter(|_| style.is_some_and(|style| style.fuel));
+        let tire_pace = pace.filter(|_| style.is_some_and(|style| style.tires));
+        let state = &mut self.lanes[lane];
         let apart = state.refuel_point == RefuelPoint::Apart;
         let had_fuel = state.tank.as_mut().is_none_or(|tank| {
             if apart {
-                tank.complete_lap_during_stop(at)
+                tank.complete_lap_during_stop(at, fuel_pace)
             } else {
-                tank.complete_lap()
+                tank.complete_paced_lap(fuel_pace)
             }
         });
         let wet = self.weather.as_ref().is_some_and(Weather::wet);
         let tire_lap = state
             .tires
             .as_mut()
-            .map(|tires| tires.complete_lap(wet, apart));
+            .map(|tires| tires.complete_lap(wet, apart, tire_pace));
+        if pace.is_some_and(|pace| pace.judged) {
+            state.style_best = Some(state.style_best.map_or(lap, |best| best.min(lap)));
+        }
+        state.lap_disturbed = false;
         let tire_rules = self.rules.tires.as_ref();
         if let Some(lap) = tire_lap {
             state.tire_tally.worn_laps += usize::from(lap.worn);
@@ -752,6 +776,49 @@ impl Race {
         }
         self.finish(lane, at);
         RacePass::Finished(lap)
+    }
+
+    /// How the lap of `lap` that `lane` completed at `at` is driven by
+    /// driving style; `None` without. A lap that will not count, one with
+    /// a pit stop or a pause, and a lap without a reference use the normal
+    /// amount; only the last is judged, setting the reference.
+    fn pace(&self, lane: usize, lap: Duration, at: Timestamp) -> Option<Pace> {
+        let style = self.rules.driving_style.as_ref()?;
+        let state = &self.lanes[lane];
+        let apart = state.refuel_point == RefuelPoint::Apart;
+        let penalised_when_empty = matches!(
+            self.rules.fuel.as_ref().map(|fuel| fuel.empty_tank),
+            Some(EmptyTank::Penalty(_))
+        );
+        let fuel_counts = penalised_when_empty
+            || state
+                .tank
+                .as_ref()
+                .is_none_or(|tank| tank.lap_level(at, apart) > 0.0);
+        let tires_count = match (&state.tires, &self.rules.tires) {
+            (Some(tires), Some(rules)) => {
+                rules.worn != WornTires::LapsDoNotCount || !rules.is_worn(tires.level())
+            }
+            _ => true,
+        };
+        // A stand under way at a refuel point apart that spans start/finish.
+        let standing = state
+            .stand_since
+            .and_then(|since| at.since(since))
+            .is_some_and(|stood| stood >= style.pit_stand);
+        if !fuel_counts || !tires_count || state.lap_disturbed || standing {
+            return Some(Pace::NORMAL);
+        }
+        let reference = match style.reference {
+            StyleReference::OwnBest => state.style_best,
+            StyleReference::FastestOfAll => {
+                self.lanes.iter().filter_map(|lane| lane.style_best).min()
+            }
+        };
+        Some(Pace {
+            factor: reference.map_or(1.0, |reference| style.factor(lap, reference)),
+            judged: true,
+        })
     }
 
     /// The car on `lane` is over start/finish at `at`: a refuelling stop
@@ -826,6 +893,14 @@ impl Race {
             .take()
             .and_then(|since| at.since(since))
             .unwrap_or_default();
+        if self
+            .rules
+            .driving_style
+            .as_ref()
+            .is_some_and(|style| stood >= style.pit_stand)
+        {
+            state.lap_disturbed = true;
+        }
         if stood >= self.rules.stop_and_go.stand {
             self.penalties.serve(lane);
         }
@@ -1294,6 +1369,7 @@ mod tests {
 
     fn race_with(lanes: usize, mode: RaceMode, pause: PauseRules) -> Race {
         let rules = RaceRules {
+            driving_style: None,
             stop_and_go: Default::default(),
             ranking: Default::default(),
             mode,
@@ -1308,6 +1384,7 @@ mod tests {
 
     fn race(lanes: usize, mode: RaceMode, finish_rule: FinishRule) -> Race {
         let rules = RaceRules {
+            driving_style: None,
             stop_and_go: Default::default(),
             ranking: Default::default(),
             mode,
@@ -2127,6 +2204,7 @@ mod tests {
 
     fn fuel_race(lanes: usize, empty_tank: EmptyTank) -> Race {
         let rules = RaceRules {
+            driving_style: None,
             tires: None,
             rain: None,
             stop_and_go: Default::default(),
@@ -2660,5 +2738,179 @@ mod tests {
         assert_eq!(race.tires_left(0), None);
         race.end(t(1_000)).unwrap();
         assert_eq!(race.tires_left(0), Some(40.0));
+    }
+
+    /// A race of `lanes` lanes with 10 % of fuel and 10 % of tread a lap,
+    /// by driving style as `style` says.
+    fn style_race(lanes: usize, style: DrivingStyle) -> Race {
+        let mut rules = race(lanes, RaceMode::Laps(100), FinishRule::EachDriver).rules;
+        rules.fuel = Some(FuelRules {
+            consumption_per_lap: 10.0,
+            reminders: Vec::new(),
+            ..FuelRules::default()
+        });
+        rules.tires = Some(TireRules {
+            wear_per_lap: 10.0,
+            reminders: Vec::new(),
+            ..TireRules::default()
+        });
+        rules.driving_style = Some(style);
+        Race::start(track(lanes), rules, START)
+    }
+
+    fn fuel_level(race: &Race, lane: usize) -> f64 {
+        race.fuel(lane, t(0)).unwrap().level
+    }
+
+    fn tire_level(race: &Race, lane: usize) -> f64 {
+        race.tires(lane, t(0)).unwrap().level
+    }
+
+    fn assert_close(a: f64, b: f64) {
+        assert!((a - b).abs() < 1e-9, "{a} is not {b}");
+    }
+
+    /// Passes of `lane` after laps of the given times, from 0 on, each
+    /// leaving the sensor at once.
+    fn lap_times(race: &mut Race, lane: usize, from: u64, times: &[u64]) -> u64 {
+        let mut at = from;
+        for time in times {
+            at += time;
+            race.record(lane, t(at));
+            race.leave(lane, t(at + 10));
+        }
+        at
+    }
+
+    #[test]
+    fn without_driving_style_every_lap_uses_the_same() {
+        let mut rules = style_race(1, DrivingStyle::default()).rules;
+        rules.driving_style = None;
+        let mut race = Race::start(track(1), rules, START);
+        lap_times(&mut race, 0, 0, &[4_000, 4_000, 8_000]);
+        assert_close(fuel_level(&race, 0), 70.0);
+        assert_eq!(race.fuel(0, t(0)).unwrap().consumption, None);
+    }
+
+    #[test]
+    fn by_driving_style_the_pace_against_the_own_best_sets_the_consumption() {
+        let mut race = style_race(1, DrivingStyle::default());
+        // The first lap has no reference: the normal amount.
+        lap_times(&mut race, 0, 0, &[4_000]);
+        assert_close(fuel_level(&race, 0), 90.0);
+        // As fast as the best: 1.5 times.
+        let at = lap_times(&mut race, 0, 4_000, &[4_000]);
+        assert_close(fuel_level(&race, 0), 75.0);
+        // 20 % slower: 0.7 times.
+        let at = lap_times(&mut race, 0, at, &[4_800]);
+        assert_close(fuel_level(&race, 0), 68.0);
+        // 10 % slower: half way, 1.1 times.
+        lap_times(&mut race, 0, at, &[4_400]);
+        assert_close(fuel_level(&race, 0), 57.0);
+        // The tires alike.
+        assert_close(tire_level(&race, 0), 57.0);
+        let gauge = race.fuel(0, t(0)).unwrap();
+        let consumption = gauge.consumption.unwrap();
+        assert_close(consumption.last_lap.amount, 11.0);
+        assert_close(consumption.last_lap.factor, 1.1);
+        // 57 % at (15 + 7 + 11) / 3 = 11 % a lap: 6 laps, the last on 2 %.
+        assert_eq!(consumption.laps_left, 6);
+    }
+
+    #[test]
+    fn fuel_and_tires_follow_the_driving_style_apart() {
+        let style = DrivingStyle {
+            fuel: false,
+            ..DrivingStyle::default()
+        };
+        let mut race = style_race(1, style);
+        lap_times(&mut race, 0, 0, &[4_000, 4_000]);
+        assert_close(fuel_level(&race, 0), 80.0);
+        assert_eq!(race.fuel(0, t(0)).unwrap().consumption, None);
+        assert_close(tire_level(&race, 0), 75.0);
+        assert!(race.tires(0, t(0)).unwrap().consumption.is_some());
+    }
+
+    #[test]
+    fn the_fastest_lap_of_all_can_be_the_reference() {
+        let style = DrivingStyle {
+            reference: StyleReference::FastestOfAll,
+            ..DrivingStyle::default()
+        };
+        let mut race = style_race(2, style);
+        // Nobody has a lap yet: the normal amount.
+        lap_times(&mut race, 0, 0, &[4_000]);
+        assert_close(fuel_level(&race, 0), 90.0);
+        // The first lap of lane 2 is measured against lane 1's.
+        lap_times(&mut race, 1, 0, &[4_800]);
+        assert_close(fuel_level(&race, 1), 93.0);
+    }
+
+    #[test]
+    fn a_lap_with_a_pause_uses_the_normal_amount_and_sets_no_reference() {
+        let mut race = style_race(1, DrivingStyle::default());
+        let at = lap_times(&mut race, 0, 0, &[4_000]);
+        race.pause(t(at + 1_000)).unwrap();
+        race.resume(t(at + 3_000)).unwrap();
+        // 6 s with the pause: neither 0.7 times nor a new reference.
+        let at = lap_times(&mut race, 0, at, &[6_000]);
+        assert_close(fuel_level(&race, 0), 80.0);
+        let consumption = race.fuel(0, t(0)).unwrap().consumption.unwrap();
+        assert_close(consumption.last_lap.factor, 1.0);
+        lap_times(&mut race, 0, at, &[4_000]);
+        assert_close(fuel_level(&race, 0), 65.0);
+    }
+
+    #[test]
+    fn a_lap_with_a_pit_stop_uses_the_normal_amount() {
+        let mut race = style_race(1, DrivingStyle::default());
+        let at = lap_times(&mut race, 0, 0, &[4_000]);
+        // The car stands at start/finish for half a second: no pit stop.
+        let at = at + 4_000;
+        race.record(0, t(at));
+        race.leave(0, t(at + 500));
+        assert_close(fuel_level(&race, 0), 75.0);
+        let at = lap_times(&mut race, 0, at, &[4_800]);
+        assert_close(fuel_level(&race, 0), 68.0);
+        // Now it stands for a pit stop (1 s), shorter than the delay of 2 s.
+        let at = at + 4_000;
+        race.record(0, t(at));
+        race.leave(0, t(at + 1_500));
+        assert_close(fuel_level(&race, 0), 53.0);
+        // The lap after it, slow from the stop, uses the normal amount.
+        lap_times(&mut race, 0, at, &[6_000]);
+        assert_close(fuel_level(&race, 0), 43.0);
+    }
+
+    #[test]
+    fn a_lap_that_does_not_count_uses_the_normal_amount() {
+        let mut rules = style_race(1, DrivingStyle::default()).rules;
+        rules.tires = Some(TireRules {
+            wear_per_lap: 10.0,
+            reminders: Vec::new(),
+            worn: WornTires::LapsDoNotCount,
+            ..TireRules::default()
+        });
+        let mut race = Race::start_with(track(1), rules, START, &[], &[30.0]);
+        lap_times(&mut race, 0, 0, &[4_000, 4_000]);
+        // The laps on 30 % and 20 % count, leaving 5 % after the second
+        // (1.5 times); the next ones do not count and use the normal
+        // amount.
+        let passes = (0..2)
+            .map(|lap| {
+                let at = 12_000 + lap * 5_000;
+                let pass = race.record(0, t(at));
+                race.leave(0, t(at + 10));
+                pass
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            passes,
+            [
+                RacePass::Rejected(RaceRejection::WornTires),
+                RacePass::Rejected(RaceRejection::WornTires)
+            ]
+        );
+        assert_close(fuel_level(&race, 0), 55.0);
     }
 }

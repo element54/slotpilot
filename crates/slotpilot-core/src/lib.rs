@@ -5,6 +5,7 @@ pub mod bounce;
 pub mod consistency;
 pub mod correction;
 pub mod device_id;
+pub mod driving_style;
 pub mod fuel;
 pub mod heats;
 pub mod lap;
@@ -33,6 +34,9 @@ pub use consistency::{
 };
 pub use correction::{
     Correction, CorrectionBook, CorrectionError, CorrectionId, CorrectionRecord, TimedLap,
+};
+pub use driving_style::{
+    Consumption, DrivingStyle, ESTIMATED_FROM_LAPS, LapUse, Pace, StyleReference, Thirst,
 };
 pub use fuel::{EmptyTank, FULL_TANK, FuelGauge, FuelRules, Refuelling, Tank};
 pub use heats::{GroupSeeding, HEAT_PLAN_VERSION, LaneRotation, Seat, group_heats, rotation_heats};

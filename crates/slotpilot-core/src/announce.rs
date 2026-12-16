@@ -510,6 +510,7 @@ mod tests {
 
     fn rules(mode: RaceMode, finish_rule: FinishRule, pause: PauseRules) -> RaceRules {
         RaceRules {
+            driving_style: None,
             tires: None,
             rain: None,
             stop_and_go: Default::default(),

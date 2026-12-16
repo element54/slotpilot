@@ -333,6 +333,7 @@ impl Qualifying {
             QualifyingLength::Laps(laps) => RaceMode::Laps(laps),
         };
         let rules = RaceRules {
+            driving_style: None,
             stop_and_go: Default::default(),
             ranking: Default::default(),
             mode,

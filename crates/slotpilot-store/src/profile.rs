@@ -1610,6 +1610,7 @@ impl RaceProfile {
             meeting,
             start_lights: file.start_lights.map(start_lights).transpose()?,
             rules: RaceRules {
+                driving_style: None,
                 stop_and_go,
                 ranking: match file.ranking {
                     RaceRankingFile::Distance => Ranking::Distance,
@@ -1640,6 +1641,7 @@ impl RaceProfile {
     /// The rules for practice under this profile.
     pub fn practice_rules(&self) -> PracticeRules {
         PracticeRules {
+            driving_style: self.rules.driving_style.clone(),
             ranking: self.practice.ranking,
             end: self.practice.end,
             pause: self.rules.pause,
@@ -5413,6 +5415,7 @@ mod tests {
         assert_eq!(
             profile.rules,
             RaceRules {
+                driving_style: None,
                 tires: None,
                 rain: None,
                 stop_and_go: Default::default(),
