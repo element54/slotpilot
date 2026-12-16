@@ -23,7 +23,7 @@ use serde::Deserialize;
 use tokio::time::{Instant, MissedTickBehavior};
 
 use crate::api::{websocket_credential, websocket_open_counts};
-use crate::app::{App, Sender, error_json, heartbeat_json, to_json};
+use crate::app::{App, Feed, Sender, error_json, heartbeat_json, to_json};
 use crate::auth::Auth;
 use crate::protocol::{AnnouncementDto, ClientMessage, ErrorCode, ReplayScope, ServerMessage};
 use crate::replay::{ReplayChange, ReplayPlayer};
@@ -247,7 +247,7 @@ impl Client {
         if let Some(own) = self.own_replay {
             return self.serve_replay(own).await;
         }
-        let mut feed = self.service.app.feed();
+        let mut feed = feed_of(&self.service.app).await;
         let heartbeat = self.service.timing.heartbeat;
         let mut beat = tokio::time::interval_at(Instant::now() + heartbeat, heartbeat);
         beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -273,7 +273,7 @@ impl Client {
     /// steers it. Nothing of the race; no other command is taken.
     async fn serve_replay(&mut self, own: OwnReplay) -> Result<std::convert::Infallible, End> {
         let app = self.service.app.clone();
-        let mut feed = app.feed();
+        let mut feed = feed_of(&app).await;
         self.send(Message::Text(app.status_json().into())).await?;
         let built = tokio::task::spawn_blocking(move || app.replay_of(own.result))
             .await
@@ -379,7 +379,7 @@ impl Client {
     async fn receive(&mut self, message: Message) -> Result<(), End> {
         match message {
             Message::Text(text) => {
-                if let Err(code) = self.command(&text) {
+                if let Err(code) = self.command(text.to_string()).await {
                     self.send(Message::Text(error_json(code).into())).await?;
                 }
                 Ok(())
@@ -399,8 +399,11 @@ impl Client {
         }
     }
 
-    fn command(&self, text: &str) -> Result<(), ErrorCode> {
-        if self.is_late() && !may_be_late(text) {
+    /// Checks the login and hands the command to the app, which locks the
+    /// session and writes the database: on a thread for blocking work, so
+    /// that a long wait for the database holds up no other client.
+    async fn command(&mut self, text: String) -> Result<(), ErrorCode> {
+        if self.is_late() && !may_be_late(&text) {
             tracing::info!(
                 "live data: refused a command of {} that came too late",
                 self.address
@@ -408,20 +411,32 @@ impl Client {
             return Err(ErrorCode::TooLate);
         }
         let Service { app, auth, .. } = &self.service;
-        let token = self.token.as_deref();
-        let caller = if self.open_counts {
-            auth.caller_or_anyone(token)
-        } else {
-            auth.caller(token)
-        };
-        let caller = match caller {
-            Ok(caller) => caller,
-            Err(error) => {
-                tracing::error!("cannot check the login: {error:?}");
-                None
-            }
-        };
-        app.handle(text, Sender::of(caller.as_ref()))
+        let (app, auth) = (app.clone(), auth.clone());
+        let token = self.token.clone();
+        let open_counts = self.open_counts;
+        let handled = tokio::task::spawn_blocking(move || {
+            let token = token.as_deref();
+            let caller = if open_counts {
+                auth.caller_or_anyone(token)
+            } else {
+                auth.caller(token)
+            };
+            let caller = match caller {
+                Ok(caller) => caller,
+                Err(error) => {
+                    tracing::error!("cannot check the login: {error:?}");
+                    None
+                }
+            };
+            app.handle(&text, Sender::of(caller.as_ref()))
+        })
+        .await;
+        match handled {
+            Ok(outcome) => outcome,
+            Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+            // Only at the shutdown.
+            Err(_) => Err(ErrorCode::NotAllowed),
+        }
     }
 
     /// Whether what comes from this display now was held up on the way: a
@@ -434,6 +449,15 @@ impl Client {
                 .front()
                 .is_some_and(|(_, sent)| sent.elapsed() > self.service.timing.late)
     }
+}
+
+/// What a new client gets, made on a thread for blocking work, since it
+/// waits for a publish under way.
+async fn feed_of(app: &App) -> Feed {
+    let app = app.clone();
+    tokio::task::spawn_blocking(move || app.feed())
+        .await
+        .expect("making the feed does not panic")
 }
 
 /// A display's own replay as the message `replay`.
@@ -884,6 +908,43 @@ mod tests {
             .await
             .unwrap();
         wait_for_state(&f, "paused").await;
+    }
+
+    #[tokio::test]
+    async fn displays_are_served_while_a_command_waits_for_the_database() {
+        let f = fixture_with(Timing {
+            patience: Duration::from_secs(20),
+            late: Duration::from_secs(5),
+            ..quick()
+        })
+        .await;
+        let mut program = f.connect(&[bearer(&f.bot)]).await;
+        let mut display = f.connect(&[]).await;
+        wait_for(&mut display, "heartbeat").await;
+        // Something else, a backup say, holds the database a while.
+        let (held, holding) = tokio::sync::oneshot::channel();
+        let app = f.app.clone();
+        let holder = std::thread::spawn(move || {
+            let _db = app.roster().db();
+            held.send(()).unwrap();
+            std::thread::sleep(Duration::from_millis(1_000));
+        });
+        holding.await.unwrap();
+        program
+            .send(WsMessage::Text(r#"{"type":"start"}"#.into()))
+            .await
+            .unwrap();
+        let waiting = std::time::Instant::now();
+        let mut beats = 0;
+        while waiting.elapsed() < Duration::from_millis(600) {
+            wait_for(&mut display, "heartbeat").await;
+            if waiting.elapsed() < Duration::from_millis(600) {
+                beats += 1;
+            }
+        }
+        assert!(beats >= 3, "{beats} heartbeats while the command waited");
+        holder.join().unwrap();
+        wait_for_state(&f, "running").await;
     }
 
     async fn wait_for_state(f: &Fixture, state: &str) {

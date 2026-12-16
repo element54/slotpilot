@@ -431,15 +431,22 @@ async fn serve(
         }
     });
 
+    // The clocks below lock the session and write the database, so each
+    // step runs on a thread for blocking work: a long wait for the
+    // database (a backup, statistics) then holds up no WebSocket or answer.
     let live_app = app.clone();
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(LIVE_INTERVAL);
         loop {
             interval.tick().await;
-            if live_app.is_live() {
-                live_app.tick();
-            }
-            live_app.tick_replay();
+            let app = live_app.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                if app.is_live() {
+                    app.tick();
+                }
+                app.tick_replay();
+            })
+            .await;
         }
     });
 
@@ -449,7 +456,8 @@ async fn serve(
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             interval.tick().await;
-            lights_app.switch_lights();
+            let app = lights_app.clone();
+            let _ = tokio::task::spawn_blocking(move || app.switch_lights()).await;
         }
     });
 
@@ -459,7 +467,8 @@ async fn serve(
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             interval.tick().await;
-            sync_app.sync_clocks();
+            let app = sync_app.clone();
+            let _ = tokio::task::spawn_blocking(move || app.sync_clocks()).await;
         }
     });
 
