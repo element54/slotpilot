@@ -804,10 +804,6 @@ impl Meeting {
             RacePass::Finished(lap) => (lap, true),
         };
         let over = race.is_over();
-        let result = &mut self.results[self.next_heat][seat];
-        result.lap_times.push(lap);
-        result.last_lap = Some(lap);
-        result.best_lap = Some(result.best_lap.map_or(lap, |best| best.min(lap)));
         self.sync(self.next_heat);
         if over {
             self.finish_heat();
@@ -836,8 +832,8 @@ impl Meeting {
         self.races.get(heat)?.as_ref()
     }
 
-    /// Brings the figures of heat `heat` in line with its race: laps,
-    /// time and penalties.
+    /// Brings the figures of heat `heat` in line with its race: laps as
+    /// corrected, time and penalties.
     fn sync(&mut self, heat: usize) {
         let Some(race) = self.heat_race_of(heat) else {
             return;
@@ -846,8 +842,14 @@ impl Meeting {
         let totals: Vec<Option<Duration>> = (0..self.results[heat].len())
             .map(|seat| race.total_time(seat))
             .collect();
+        let mut laps: Vec<Vec<Duration>> = (0..self.results[heat].len())
+            .map(|seat| race.laps(seat))
+            .collect();
         for standing in standings {
             let result = &mut self.results[heat][standing.lane];
+            result.lap_times = std::mem::take(&mut laps[standing.lane]);
+            result.last_lap = standing.last_lap;
+            result.best_lap = standing.best_lap;
             result.laps = standing.laps;
             result.last_lap_completed = totals[standing.lane];
             result.penalty = standing.penalty;
@@ -1687,6 +1689,31 @@ mod tests {
             meeting.correct(0, 3, Correction::AdjustLaps(1), t(0)),
             Err(CorrectionError::UnknownLane)
         );
+    }
+
+    #[test]
+    fn a_heat_result_keeps_the_laps_as_corrected() {
+        let mut meeting =
+            Meeting::new(track(2), rules(3, ROTATION), vec![0, 1], vec![A, B]).unwrap();
+        // A false pulse on lane 0 makes a lap of 1.6 s.
+        drive(
+            &mut meeting,
+            0,
+            &[(0, &[4_000, 1_600, 2_400]), (1, &[4_500, 4_500, 4_500])],
+        );
+        meeting
+            .correct(0, 0, Correction::RemoveLap { lap: 2 }, t(20_000))
+            .unwrap();
+        let result = &meeting.heat_results(0).unwrap()[0];
+        assert_eq!(result.lap_times, [ms(4_000), ms(4_000)]);
+        assert_eq!(result.last_lap, Some(ms(4_000)));
+        assert_eq!(result.best_lap, Some(ms(4_000)));
+        let a = meeting
+            .standings()
+            .into_iter()
+            .find(|s| s.participant == A)
+            .unwrap();
+        assert_eq!(a.best_lap, Some(ms(4_000)));
     }
 
     #[test]
