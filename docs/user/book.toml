@@ -1,0 +1,24 @@
+# The user handbook. Build with `mdbook build docs/user`; the output goes to
+# docs/user/book/ (git-ignored). The book is served offline by the service, so
+# it must not load anything from elsewhere: fonts and search are local,
+# MathJax and the Rust playground are off. Other targets set their own base
+# address with MDBOOK_OUTPUT__HTML__SITE_URL.
+
+[book]
+title = "SlotPilot Handbook"
+authors = ["The SlotPilot contributors"]
+language = "en"
+src = "src"
+
+[build]
+create-missing = false
+
+[output.html]
+site-url = "/docs/"
+mathjax-support = false
+
+[output.html.playground]
+runnable = false
+
+[output.html.search]
+enable = true

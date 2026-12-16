@@ -16,3 +16,6 @@ node_modules/
 # Worktrees of agents and by hand
 /.claude/worktrees/
 /.wt/
+
+# User handbook (mdBook output)
+/docs/user/book/
