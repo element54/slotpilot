@@ -46,6 +46,10 @@
     addLane,
     blocking,
     chooseMeeting,
+    chooseRaceFormat,
+    knockoutRace,
+    knocksOut,
+    raceFormat,
     chooseRaceClock,
     newRaceForm,
     pausesCostLaps,
@@ -497,6 +501,14 @@
   }
 
   function raceSummary(file: RaceFile): string {
+    const every = file.meeting ? null : file.knockout?.every;
+    if (every) {
+      return every.kind === 'laps'
+        ? t('mode.knockout_laps', { count: every.laps })
+        : t('mode.knockout_time', {
+            minutes: Math.round((every.duration_s / 60) * 100) / 100,
+          });
+    }
     return file.mode.kind === 'laps'
       ? t('mode.laps', { count: file.mode.laps })
       : t('mode.time', { minutes: Math.round((file.mode.duration_s / 60) * 100) / 100 });
@@ -507,6 +519,62 @@
 
 <!-- One input or output of a lane: its number (empty: not wired) and the
      level at which it is active or on. -->
+{#snippet knockoutFields(form: RaceForm)}
+  <p class="hint">{t('profiles.knockout_hint')}</p>
+  <div class="pair">
+    <label>
+      <span>{t('profiles.knockout_every')}</span>
+      <select bind:value={form.knockoutEvery}>
+        <option value="laps">{t('profiles.knockout_every.laps')}</option>
+        <option value="time">{t('profiles.knockout_every.time')}</option>
+      </select>
+    </label>
+    {#if form.knockoutEvery === 'laps'}
+      <label>
+        <span>{t('profiles.knockout_laps')}</span>
+        <input
+          type="number"
+          min="1"
+          step="1"
+          value={form.knockoutLaps ?? ''}
+          oninput={(e) => (form.knockoutLaps = numberOf(e.currentTarget))}
+        />
+      </label>
+      <label>
+        <span>{t('profiles.knockout_warn_laps')}</span>
+        <input
+          type="number"
+          min="0"
+          step="1"
+          value={form.knockoutWarnLaps ?? ''}
+          oninput={(e) => (form.knockoutWarnLaps = numberOf(e.currentTarget))}
+        />
+      </label>
+    {:else}
+      <label>
+        <span>{t('profiles.knockout_min')}</span>
+        <input
+          type="number"
+          min="0"
+          step="any"
+          value={form.knockoutMin ?? ''}
+          oninput={(e) => (form.knockoutMin = numberOf(e.currentTarget))}
+        />
+      </label>
+      <label>
+        <span>{t('profiles.knockout_warn_s')}</span>
+        <input
+          type="number"
+          min="0"
+          step="1"
+          value={form.knockoutWarnS ?? ''}
+          oninput={(e) => (form.knockoutWarnS = numberOf(e.currentTarget))}
+        />
+      </label>
+    {/if}
+  </div>
+{/snippet}
+
 {#snippet pinCell(form: PinForm, label: string, level: MessageKey)}
   <!-- A pin of a lane in one cell: number and level side by side. -->
   {@const use = level === 'profiles.level.on' ? 'output' : 'input'}
@@ -1296,12 +1364,19 @@
             <div class="pair">
               <label>
                 <span>{t('profiles.mode')}</span>
-                <select bind:value={race.mode}>
+                <select
+                  bind:value={() => raceFormat(race), (format) => chooseRaceFormat(race, format)}
+                >
                   <option value="laps">{t('profiles.mode.laps')}</option>
                   <option value="time">{t('profiles.mode.time')}</option>
+                  {#if race.meeting === 'none'}
+                    <option value="knockout">{t('profiles.mode.knockout')}</option>
+                  {/if}
                 </select>
               </label>
-              {#if race.mode === 'laps'}
+              {#if knockoutRace(race)}
+                <!-- No length: it ends when one driver is left. -->
+              {:else if race.mode === 'laps'}
                 <label>
                   <span>{t('profiles.laps')}</span>
                   <input
@@ -1325,23 +1400,31 @@
                 </label>
               {/if}
             </div>
-            <label>
-              <span>{t('profiles.ranking')}</span>
-              <select bind:value={race.ranking}>
-                <option value="distance">{t('profiles.ranking.distance')}</option>
-                <option value="consistency">{t('profiles.ranking.consistency')}</option>
-              </select>
-            </label>
-            {#if race.ranking === 'consistency'}
-              <p class="hint">{t('profiles.ranking.consistency_hint')}</p>
+            {#if knocksOut(race)}
+              <!-- A knock-out race places by going out; a knock-out final's
+                   fields are with the heats. -->
+              {#if knockoutRace(race)}{@render knockoutFields(race)}{/if}
+            {:else}
+              <label>
+                <span>{t('profiles.ranking')}</span>
+                <select bind:value={race.ranking}>
+                  <option value="distance">{t('profiles.ranking.distance')}</option>
+                  <option value="consistency">{t('profiles.ranking.consistency')}</option>
+                </select>
+              </label>
+              {#if race.ranking === 'consistency'}
+                <p class="hint">{t('profiles.ranking.consistency_hint')}</p>
+              {/if}
             {/if}
-            <label>
-              <span>{t('profiles.finish')}</span>
-              <select bind:value={race.finish}>
-                <option value="each_driver">{t('profiles.finish.each_driver')}</option>
-                <option value="after_leader">{t('profiles.finish.after_leader')}</option>
-              </select>
-            </label>
+            {#if !knockoutRace(race)}
+              <label>
+                <span>{t('profiles.finish')}</span>
+                <select bind:value={race.finish}>
+                  <option value="each_driver">{t('profiles.finish.each_driver')}</option>
+                  <option value="after_leader">{t('profiles.finish.after_leader')}</option>
+                </select>
+              </label>
+            {/if}
             <label class="check">
               <input type="checkbox" bind:checked={race.laneOffOn} />
               <span>{t('profiles.lane_off')}</span>
@@ -1532,6 +1615,14 @@
                   </select>
                 </label>
               </div>
+              <label class="check">
+                <input type="checkbox" bind:checked={race.knockout} />
+                <span>{t('profiles.knockout_final')}</span>
+              </label>
+              <p class="hint">{t('profiles.knockout_final_hint')}</p>
+              {#if race.knockout}
+                {@render knockoutFields(race)}
+              {/if}
             {/if}
           </fieldset>
         {:else if raceTab === 'fuel'}

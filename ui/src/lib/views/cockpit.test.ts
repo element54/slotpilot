@@ -102,6 +102,19 @@ describe('carAhead', () => {
 });
 
 describe('lapTarget', () => {
+  it('is none in a knock-out race, which lasts until one is left', () => {
+    const knockout = {
+      every: { kind: 'laps', laps: 5 },
+      section: 1,
+      remaining: 4,
+      laps_left: 5,
+      in_ms: null,
+    } as const;
+    expect(
+      lapTarget('race', { kind: 'laps', laps: 40 }, { kind: 'laps', laps: 3 }, knockout),
+    ).toBeNull();
+  });
+
   it('is the lap count of a lap race', () => {
     expect(lapTarget('race', { kind: 'laps', laps: 40 }, { kind: 'laps', laps: 3 })).toBe(40);
     expect(

@@ -63,6 +63,23 @@ describe('raceClock', () => {
     expect(clock).toEqual({ counts: 'remaining', ms: 450_000, progress: 0.25, laps: null });
   });
 
+  it('counts up a knock-out race, which lasts until one is left', () => {
+    const clock = raceClock(
+      snapshot({
+        mode: { kind: 'time', duration_ms: 600_000 },
+        elapsed_ms: 150_000,
+        knockout: {
+          every: { kind: 'time', duration_ms: 120_000 },
+          section: 2,
+          remaining: 3,
+          laps_left: null,
+          in_ms: 90_000,
+        },
+      }),
+    );
+    expect(clock).toEqual({ counts: 'elapsed', ms: 150_000, progress: null, laps: null });
+  });
+
   it('counts a mini race as a race', () => {
     const mini = raceClock(snapshot({ kind: 'mini', mode: { kind: 'time', duration_ms: 60_000 } }));
     expect(mini.counts).toBe('remaining');

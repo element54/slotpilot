@@ -31,12 +31,15 @@
   import { fastestLap, viewRows } from '../lib/views/standings';
   import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
+  import { raceMark } from '../lib/knockout';
 
   let { snapshot, lanes, speed, trackLogo = null, t }: ViewProps = $props();
 
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
-  const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length));
+  const target = $derived(
+    lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length, snapshot.knockout),
+  );
   const columns = $derived(gridColumns(lanes.length));
   const hold = $derived(anyLastName(snapshot, lanes));
   const ranked = $derived(isRace(snapshot.kind) && snapshot.state !== 'setup');
@@ -194,10 +197,14 @@
           <circle class="hub" cx={C} cy={C} r="14" />
           <circle class="pin" cx={C} cy={C} r="5" />
 
-          {#if entry?.finished}
+          {#if entry && raceMark(entry)}
             <!-- Over the middle of the hands, whose tips stay in view. -->
             <foreignObject class="finish" x={C - 185} y="164" width="370" height="60">
-              <FinishMark position={ranked ? entry.position : null} {t} />
+              <FinishMark
+                mark={raceMark(entry) ?? undefined}
+                position={ranked ? entry.position : null}
+                {t}
+              />
             </foreignObject>
           {/if}
         </svg>

@@ -8,6 +8,7 @@ import {
   isRace,
   type Fuel,
   type Gap,
+  type KnockoutState,
   type Mode,
   type Refuel,
   type SessionKind,
@@ -74,8 +75,14 @@ export function carAhead(
 }
 
 /** The laps a driver has to drive, if there is a number: a lap race, or a
- * qualifying run over laps. */
-export function lapTarget(kind: SessionKind, mode: Mode, qualifying: Mode): number | null {
+ * qualifying run over laps; never a knock-out race (`knockout`). */
+export function lapTarget(
+  kind: SessionKind,
+  mode: Mode,
+  qualifying: Mode,
+  knockout?: KnockoutState,
+): number | null {
+  if (knockout !== undefined) return null;
   const target = isRace(kind) ? mode : kind === 'qualifying' ? qualifying : null;
   return target?.kind === 'laps' ? target.laps : null;
 }

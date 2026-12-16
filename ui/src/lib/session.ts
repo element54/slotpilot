@@ -17,6 +17,12 @@ function modeLabel(mode: Mode, t: Translate): string {
 export function sessionLabel(current: Snapshot, t: Translate): string {
   switch (current.kind) {
     case 'race':
+      if (current.knockout) {
+        const every = current.knockout.every;
+        return every.kind === 'laps'
+          ? t('mode.knockout_laps', { count: every.laps })
+          : t('mode.knockout_time', { minutes: minutes(every.duration_ms) });
+      }
       return modeLabel(current.mode, t);
     case 'mini':
       return current.mode.kind === 'laps'

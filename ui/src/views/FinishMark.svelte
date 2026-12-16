@@ -5,17 +5,32 @@
   // whatever width the view gives it. The view places it where it covers no
   // value and sets its text size (--finish-size); the field is 1.5 times as
   // high. The colours are the theme's, the vintage board sets its own
-  // (--finish-bg, --finish-fg).
+  // (--finish-bg, --finish-fg). In a knock-out race the same field, without
+  // flags, marks the driver in danger of going out next, or out.
+  import type { RaceMark } from '../lib/knockout';
   import type { ViewProps } from '../lib/views/props';
 
-  let { position = null, t }: Pick<ViewProps, 't'> & { position?: number | null } = $props();
+  let {
+    position = null,
+    mark = 'finished',
+    t,
+  }: Pick<ViewProps, 't'> & { position?: number | null; mark?: RaceMark } = $props();
 </script>
 
-<div class="finish-mark">
-  <span class="flag" aria-hidden="true"></span>
-  <span class="text">{t('standing.finished')}</span>
-  {#if position !== null}<span class="place mono">P{position}</span>{/if}
-  <span class="flag" aria-hidden="true"></span>
+<div
+  class="finish-mark"
+  class:danger={mark === 'danger'}
+  class:out={mark === 'out'}
+  role={mark === 'danger' ? 'status' : undefined}
+>
+  {#if mark === 'finished'}<span class="flag" aria-hidden="true"></span>{/if}
+  <span class="text">
+    {t(
+      mark === 'danger' ? 'knockout.danger' : mark === 'out' ? 'knockout.out' : 'standing.finished',
+    )}
+  </span>
+  {#if position !== null && mark !== 'danger'}<span class="place mono">P{position}</span>{/if}
+  {#if mark === 'finished'}<span class="flag" aria-hidden="true"></span>{/if}
 </div>
 
 <style>
@@ -46,6 +61,21 @@
 
   .text {
     text-transform: uppercase;
+  }
+
+  .danger,
+  .out {
+    justify-content: center;
+  }
+
+  .danger {
+    background: var(--knockout-danger-bg, var(--button-danger));
+    color: var(--knockout-danger-fg, var(--button-danger-fg));
+  }
+
+  .out {
+    background: var(--knockout-out-bg, var(--muted));
+    color: var(--knockout-out-fg, var(--bg));
   }
 
   /* Three rows of squares. */

@@ -7,6 +7,11 @@ const de = {
   'status.over': 'Beendet',
   'mode.laps': { one: 'Rundenrennen · {count} Runde', other: 'Rundenrennen · {count} Runden' },
   'mode.time': 'Zeitrennen · {minutes} min',
+  'mode.knockout_laps': {
+    one: 'K.-o.-Rennen · K.-o. jede Runde',
+    other: 'K.-o.-Rennen · K.-o. alle {count} Runden',
+  },
+  'mode.knockout_time': 'K.-o.-Rennen · K.-o. alle {minutes} min',
   'mini.laps': { one: 'Mini-Rennen · {count} Runde', other: 'Mini-Rennen · {count} Runden' },
   'mini.time': 'Mini-Rennen · {minutes} min',
   'column.position': 'Pos.',
@@ -538,6 +543,19 @@ const de = {
   'profiles.mode': 'Rennart',
   'profiles.mode.laps': 'Rundenrennen',
   'profiles.mode.time': 'Zeitrennen',
+  'profiles.mode.knockout': 'K.-o.-Rennen',
+  'profiles.knockout_hint':
+    'Am Ende jedes Abschnitts scheidet aus, wer die wenigsten Runden hat (Rundenabzüge zählen mit; bei gleich vielen, wer seine letzte Runde später beendet hat). Seine Spur wird stromlos, wo sie ein eigenes Relais hat. Ist nur noch einer übrig, hat er gewonnen.',
+  'profiles.knockout_every': 'Ein K.-o.',
+  'profiles.knockout_every.laps': 'alle x Runden des Führenden',
+  'profiles.knockout_every.time': 'alle x Minuten',
+  'profiles.knockout_laps': 'Runden je Abschnitt',
+  'profiles.knockout_min': 'Minuten je Abschnitt',
+  'profiles.knockout_warn_laps': 'Vorwarnung (Runden vorher, 0: keine)',
+  'profiles.knockout_warn_s': 'Vorwarnung (Sekunden vorher, 0: keine)',
+  'profiles.knockout_final': 'Finale als K.-o.-Rennen',
+  'profiles.knockout_final_hint':
+    'Die Vorläufe gehen über Runden oder Zeit wie eingestellt; im Finale scheidet am Ende jedes Abschnitts der Letzte aus. Das Finale ist dann ein Lauf.',
   'profiles.laps': 'Runden',
   'profiles.duration_min': 'Dauer (min)',
   'profiles.ranking': 'Wertung',
@@ -2415,6 +2433,16 @@ const de = {
   'analysis.event.knocked_out': 'Ausgeschieden: {name}',
   'announce.knockout_warning': 'Gefahr: {name}',
   'announce.knocked_out': 'Ausgeschieden: {name}',
+  'knockout.danger': 'Gefahr',
+  'knockout.out': 'Ausgeschieden',
+  'knockout.status_laps': {
+    one: 'Abschnitt {section} · K.-o. in {count} Runde',
+    other: 'Abschnitt {section} · K.-o. in {count} Runden',
+  },
+  'knockout.status_time': 'Abschnitt {section} · K.-o. in {time}',
+  'knockout.out_at': 'Runde {lap} · {time}',
+  'results.knocked_out': 'Ausgeschieden',
+  'results.knockout': 'K.-o.-Rennen',
   'view.say.knockout_warning': 'Gefahr im K.-o.-Rennen',
   'view.say.knocked_out': 'Ausgeschieden im K.-o.-Rennen',
   'log.group.tires': 'Reifen und Regen',
@@ -2519,6 +2547,13 @@ const de = {
   'profiles.problem.rain_length':
     'Regen dauert über 0, der längste mindestens so lang wie der kürzeste.',
   'profiles.problem.rain_warning': 'Die Vorwarnung darf nicht negativ sein.',
+  'profiles.problem.knockout_laps':
+    'Ein Abschnitt des K.-o.-Rennens braucht mindestens eine Runde.',
+  'profiles.problem.knockout_time': 'Ein Abschnitt des K.-o.-Rennens muss länger als 0 dauern.',
+  'profiles.problem.knockout_warning':
+    'Die Vorwarnung im K.-o.-Rennen darf nicht negativ sein, in Runden nur ganze.',
+  'profiles.problem.knockout_final_rotation':
+    'Ein K.-o.-Finale ist ein Lauf: Spurwechsel im Finale gehen damit nicht.',
 } as const satisfies Record<string, Message>;
 
 export default de;

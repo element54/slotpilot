@@ -31,6 +31,8 @@ export function raceClock(snapshot: Snapshot): RaceClock {
   switch (snapshot.kind) {
     case 'race':
     case 'mini': {
+      // A knock-out race lasts until one is left.
+      if (snapshot.knockout) return open;
       const mode = snapshot.mode;
       if (mode.kind === 'time') return countdown(elapsed, mode.duration_ms);
       const lap = Math.max(0, ...snapshot.standings.map((standing) => standing.laps));

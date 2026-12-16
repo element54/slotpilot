@@ -8,6 +8,11 @@ const en: Record<keyof typeof de, Message> = {
   'status.over': 'Over',
   'mode.laps': { one: 'Lap race · {count} lap', other: 'Lap race · {count} laps' },
   'mode.time': 'Time race · {minutes} min',
+  'mode.knockout_laps': {
+    one: 'Knock-out race · knock-out every lap',
+    other: 'Knock-out race · knock-out every {count} laps',
+  },
+  'mode.knockout_time': 'Knock-out race · knock-out every {minutes} min',
   'mini.laps': { one: 'Mini race · {count} lap', other: 'Mini race · {count} laps' },
   'mini.time': 'Mini race · {minutes} min',
   'column.position': 'Pos.',
@@ -528,6 +533,19 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.mode': 'Race type',
   'profiles.mode.laps': 'Lap race',
   'profiles.mode.time': 'Time race',
+  'profiles.mode.knockout': 'Knock-out race',
+  'profiles.knockout_hint':
+    'At the end of each section the driver with the fewest laps goes out (laps taken off count; on equal laps, whoever completed their last lap later). Their lane loses its power where it has a relay of its own. The last one left wins.',
+  'profiles.knockout_every': 'One knock-out',
+  'profiles.knockout_every.laps': 'every x laps of the leader',
+  'profiles.knockout_every.time': 'every x minutes',
+  'profiles.knockout_laps': 'Laps per section',
+  'profiles.knockout_min': 'Minutes per section',
+  'profiles.knockout_warn_laps': 'Warning (laps before, 0: none)',
+  'profiles.knockout_warn_s': 'Warning (seconds before, 0: none)',
+  'profiles.knockout_final': 'Final as a knock-out race',
+  'profiles.knockout_final_hint':
+    'The heats go by laps or time as set; in the final the last goes out at the end of each section. The final is then one heat.',
   'profiles.laps': 'Laps',
   'profiles.duration_min': 'Duration (min)',
   'profiles.ranking': 'Ranking',
@@ -2383,6 +2401,16 @@ const en: Record<keyof typeof de, Message> = {
   'analysis.event.knocked_out': 'Knocked out: {name}',
   'announce.knockout_warning': 'Danger: {name}',
   'announce.knocked_out': 'Knocked out: {name}',
+  'knockout.danger': 'Danger',
+  'knockout.out': 'Out',
+  'knockout.status_laps': {
+    one: 'Section {section} · knock-out in {count} lap',
+    other: 'Section {section} · knock-out in {count} laps',
+  },
+  'knockout.status_time': 'Section {section} · knock-out in {time}',
+  'knockout.out_at': 'lap {lap} · {time}',
+  'results.knocked_out': 'Knocked out',
+  'results.knockout': 'Knock-out race',
   'view.say.knockout_warning': 'Danger in a knock-out race',
   'view.say.knocked_out': 'Knocked out of a knock-out race',
   'log.group.tires': 'Tires and rain',
@@ -2485,6 +2513,12 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.problem.rain_length':
     'Rain lasts above 0, the longest at least as long as the shortest.',
   'profiles.problem.rain_warning': 'The warning must not be negative.',
+  'profiles.problem.knockout_laps': 'A section of a knock-out race needs at least one lap.',
+  'profiles.problem.knockout_time': 'A section of a knock-out race must last longer than 0.',
+  'profiles.problem.knockout_warning':
+    'The warning of a knock-out race must not be negative, and in laps only whole ones.',
+  'profiles.problem.knockout_final_rotation':
+    'A knock-out final is one heat: it cannot change lanes.',
 };
 
 export default en;

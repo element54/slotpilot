@@ -14,6 +14,7 @@
   import DriverCards from './DriverCards.svelte';
   import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
+  import { raceMark } from '../lib/knockout';
   import LapCompare from './LapCompare.svelte';
 
   let { snapshot, lanes, speed, t }: ViewProps = $props();
@@ -22,7 +23,9 @@
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const standing = (lane: number) => snapshot.standings.find((entry) => entry.lane === lane);
   const fastest = $derived(fastestLap(snapshot.standings));
-  const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length));
+  const target = $derived(
+    lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length, snapshot.knockout),
+  );
   const ranked = $derived(snapshot.state !== 'setup');
   const track = $derived(trackState(snapshot));
 </script>
@@ -79,8 +82,14 @@
             {/each}
           </div>
 
-          {#if entry?.finished}
-            <div class="finish"><FinishMark position={ranked ? entry.position : null} {t} /></div>
+          {#if entry && raceMark(entry)}
+            <div class="finish">
+              <FinishMark
+                mark={raceMark(entry) ?? undefined}
+                position={ranked ? entry.position : null}
+                {t}
+              />
+            </div>
           {/if}
 
           <DriverCards {snapshot} {lane} {entry} {speed} {t} pair />

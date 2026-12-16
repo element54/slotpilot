@@ -19,6 +19,7 @@
   import { fastestLap, raceGapText, viewRows } from '../lib/views/standings';
   import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
+  import { raceMark } from '../lib/knockout';
   import { laneViewName } from '../lib/views/names';
   import {
     METER_END,
@@ -34,7 +35,9 @@
 
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
-  const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length));
+  const target = $derived(
+    lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length, snapshot.knockout),
+  );
   const ranked = $derived(snapshot.state !== 'setup');
   const columns = $derived(panelColumns(lanes.length));
   const clock = $derived(raceClock(snapshot));
@@ -103,8 +106,14 @@
         {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
         <div class="slot">
           <section class="lane-panel" style:--lane-color={info?.color}>
-            {#if entry?.finished}
-              <div class="finish"><FinishMark position={ranked ? entry.position : null} {t} /></div>
+            {#if entry && raceMark(entry)}
+              <div class="finish">
+                <FinishMark
+                  mark={raceMark(entry) ?? undefined}
+                  position={ranked ? entry.position : null}
+                  {t}
+                />
+              </div>
             {/if}
             <div class="who">
               <div class="lane">{laneNumber(t, lane + 1)}</div>

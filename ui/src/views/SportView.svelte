@@ -34,13 +34,16 @@
   import { fastestLap, raceGapText, viewRows } from '../lib/views/standings';
   import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
+  import { raceMark } from '../lib/knockout';
 
   let { snapshot, lanes, speed, trackLogo = null, t }: ViewProps = $props();
 
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
   const clock = $derived(raceClock(snapshot));
-  const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length));
+  const target = $derived(
+    lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length, snapshot.knockout),
+  );
   const columns = $derived(gridColumns(lanes.length));
   const ranked = $derived(snapshot.state !== 'setup');
 
@@ -100,7 +103,9 @@
       {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
       <div class="slot">
         <section class="card" style:--lane-color={info.color}>
-          {#if entry?.finished}<div class="finish"><FinishMark {t} /></div>{/if}
+          {#if entry && raceMark(entry)}<div class="finish">
+              <FinishMark mark={raceMark(entry) ?? undefined} {t} />
+            </div>{/if}
           <div class="top">
             <div class="who">
               <span class="swatch"></span>

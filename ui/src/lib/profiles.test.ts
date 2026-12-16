@@ -15,6 +15,8 @@ import {
   addTimingPoint,
   chooseMeeting,
   chooseRaceClock,
+  chooseRaceFormat,
+  raceFormat,
   defaultDevice,
   hasClock,
   laneRows,
@@ -1699,6 +1701,85 @@ describe('the ranking of a race', () => {
     form.ranking = 'consistency';
     expect(raceFileFrom(form).ranking).toBe('consistency');
     expect(raceFormFrom({ ...raceFile, ranking: 'consistency' }).ranking).toBe('consistency');
+  });
+});
+
+describe('a knock-out race', () => {
+  it('is a race format of its own without heats', () => {
+    const form = raceFormFrom(raceFile);
+    expect(raceFormat(form)).toBe(raceFile.mode.kind);
+    expect(raceFileFrom(form)).not.toHaveProperty('knockout');
+    form.ranking = 'consistency';
+    chooseRaceFormat(form, 'knockout');
+    expect(raceFormat(form)).toBe('knockout');
+    const file = raceFileFrom(form);
+    expect(file.knockout).toEqual({ every: { kind: 'laps', laps: 5 }, warn_laps: 1, warn_s: 30 });
+    // It places by going out.
+    expect(file).not.toHaveProperty('ranking');
+    const again = raceFormFrom(file);
+    expect(raceFormat(again)).toBe('knockout');
+    chooseRaceFormat(again, 'time');
+    expect(again.mode).toBe('time');
+    expect(raceFileFrom(again)).not.toHaveProperty('knockout');
+  });
+
+  it('knocks out by time with its warning', () => {
+    const form = raceFormFrom(raceFile);
+    chooseRaceFormat(form, 'knockout');
+    form.knockoutEvery = 'time';
+    form.knockoutMin = 1.5;
+    form.knockoutWarnS = 10;
+    const file = raceFileFrom(form);
+    expect(file.knockout).toEqual({
+      every: { kind: 'time', duration_s: 90 },
+      warn_laps: 1,
+      warn_s: 10,
+    });
+    const again = raceFormFrom(file);
+    expect([again.knockoutEvery, again.knockoutMin, again.knockoutWarnS]).toEqual([
+      'time',
+      1.5,
+      10,
+    ]);
+  });
+
+  it('needs no length of its own but sections and warnings that make sense', () => {
+    const form = raceFormFrom(raceFile);
+    chooseRaceFormat(form, 'knockout');
+    form.laps = null;
+    expect(raceProblems(form)).toEqual([]);
+    form.knockoutLaps = 0;
+    form.knockoutWarnLaps = 1.5;
+    expect(raceProblems(form).map((p) => p.key)).toEqual([
+      'profiles.problem.knockout_laps',
+      'profiles.problem.knockout_warning',
+    ]);
+    form.knockoutEvery = 'time';
+    form.knockoutMin = 0;
+    form.knockoutWarnS = -1;
+    expect(raceProblems(form).map((p) => p.key)).toEqual([
+      'profiles.problem.knockout_time',
+      'profiles.problem.knockout_warning',
+    ]);
+  });
+
+  it('may be the final of a race in heats, which is then one heat', () => {
+    const form = raceFormFrom(raceFile);
+    chooseMeeting(form, 'heats_and_final');
+    form.knockout = true;
+    // The heats keep their length.
+    expect(raceFormat(form)).toBe(raceFile.mode.kind);
+    const file = raceFileFrom(form);
+    expect(file.knockout?.every).toEqual({ kind: 'laps', laps: 5 });
+    expect(file.mode).toEqual(raceFileFrom(raceFormFrom(raceFile)).mode);
+    form.meetingFinalRotation = 'sequential';
+    expect(raceProblems(form).map((p) => p.key)).toEqual([
+      'profiles.problem.knockout_final_rotation',
+    ]);
+    // A rotation never knocks out.
+    chooseMeeting(form, 'rotation');
+    expect(raceFileFrom(form)).not.toHaveProperty('knockout');
+    expect(raceProblems(form)).toEqual([]);
   });
 });
 

@@ -24,6 +24,7 @@
   import { fastestLap, offMeanText, raceGapText, viewRows } from '../lib/views/standings';
   import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
+  import { raceMark } from '../lib/knockout';
 
   let { snapshot, lanes, speed, log, trackLogo = null, t }: LogViewProps = $props();
 
@@ -32,7 +33,9 @@
   const clock = $derived(raceClock(snapshot));
   const fastest = $derived(fastestLap(snapshot.standings));
   const totalLaps = $derived(
-    isRace(snapshot.kind) && snapshot.mode.kind === 'laps' ? snapshot.mode.laps : null,
+    isRace(snapshot.kind) && snapshot.mode.kind === 'laps' && !snapshot.knockout
+      ? snapshot.mode.laps
+      : null,
   );
   const columns = $derived(gridColumns(lanes.length));
   const pictured = $derived(hasBothPictures(snapshot.track.lanes, lanes));
@@ -82,7 +85,9 @@
       {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
       <div class="slot">
         <section class="card" class:pictured style:--lane-color={info.color}>
-          {#if entry?.finished}<div class="finish"><FinishMark {t} /></div>{/if}
+          {#if entry && raceMark(entry)}<div class="finish">
+              <FinishMark mark={raceMark(entry) ?? undefined} {t} />
+            </div>{/if}
           <div class="top">
             <div class="who">
               {#if info.driver?.photo || info.car?.photo}

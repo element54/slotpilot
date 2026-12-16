@@ -68,6 +68,7 @@
   import { penaltyBadges } from './lib/penalties';
   import { idEntries } from './lib/pick';
   import { pitBadge } from './lib/pits';
+  import { knockoutStatus, raceMark } from './lib/knockout';
   import {
     initialMenuOpen,
     isWidePage,
@@ -862,8 +863,12 @@
         {@const run = runLabel(snapshot)}
         {@const planPlace = heatPlanPlace(snapshot.state, countingDown)}
         {#if planPlace === 'above'}{@render heatPlan(snapshot)}{/if}
+        {@const knockout = snapshot.state === 'over' ? null : knockoutStatus(snapshot.knockout, t)}
         {#if run}
           <p class="run">{run}</p>
+        {/if}
+        {#if knockout}
+          <p class="knockout">{knockout}</p>
         {/if}
         <table>
           <thead>
@@ -887,7 +892,14 @@
           <tbody>
             {#each snapshot.standings as standing, index (standing.lane)}
               {@const entry = snapshot.track.lanes[standing.lane]}
-              <tr style:--lane-color={entry?.color} class:disqualified={standing.disqualified}>
+              {@const mark = raceMark({
+                ...standing,
+                finished: standing.finished && !standing.disqualified,
+              })}
+              <tr
+                style:--lane-color={entry?.color}
+                class:disqualified={standing.disqualified || mark === 'out'}
+              >
                 <td class="position">{index + 1}</td>
                 <td class="lane">
                   <div class="who">
@@ -898,8 +910,18 @@
                     {/if}
                     <div>
                       {lane(standing.lane)}
-                      {#if standing.finished && !standing.disqualified}<span class="finished">
-                          {t('standing.finished')}
+                      {#if mark}<span
+                          class="finished"
+                          class:danger={mark === 'danger'}
+                          class:out={mark === 'out'}
+                        >
+                          {t(
+                            mark === 'danger'
+                              ? 'knockout.danger'
+                              : mark === 'out'
+                                ? 'knockout.out'
+                                : 'standing.finished',
+                          )}
                         </span>{/if}
                       {#if entry?.team}<div class="team">{entry.team.name}</div>{/if}
                       {#if entry?.car}<div class="car">{entry.car.name}</div>{/if}
@@ -1324,6 +1346,25 @@
     background: var(--running-bg);
     padding: 4px 10px;
     border-radius: 999px;
+  }
+
+  /* In a knock-out race: in danger of going out next, or out; the colours
+     of the race views' marks. */
+  .finished.danger {
+    color: var(--button-danger-fg);
+    background: var(--button-danger);
+  }
+
+  .finished.out {
+    color: var(--bg);
+    background: var(--muted);
+  }
+
+  .knockout {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 600;
+    color: var(--highlight);
   }
 
   /* Always in reach at the top of the window, however long the page. */

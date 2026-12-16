@@ -38,6 +38,21 @@ describe('sessionLabel', () => {
     );
   });
 
+  it('names a knock-out race with its sections', () => {
+    const knockout = {
+      every: { kind: 'laps', laps: 5 },
+      section: 1,
+      remaining: 4,
+      laps_left: 5,
+      in_ms: null,
+    } as const;
+    expect(sessionLabel({ ...base, knockout }, t)).toBe('Knock-out race · knock-out every 5 laps');
+    const every = { kind: 'time', duration_ms: 120_000 } as const;
+    expect(sessionLabel({ ...base, knockout: { ...knockout, every } }, t)).toBe(
+      'Knock-out race · knock-out every 2 min',
+    );
+  });
+
   it('names a mini race with its length', () => {
     expect(sessionLabel({ ...base, kind: 'mini', mode: { kind: 'laps', laps: 1 } }, t)).toBe(
       'Mini race · 1 lap',

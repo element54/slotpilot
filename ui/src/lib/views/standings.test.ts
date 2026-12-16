@@ -96,6 +96,23 @@ describe('viewRows', () => {
     ]);
   });
 
+  it('carries who is in danger and who is out of a knock-out race', () => {
+    const rows = viewRows(
+      [
+        standing(0, 4),
+        standing(1, 3, { in_danger: true }),
+        standing(2, 1, { knocked_out: { lap: 1, at_ms: 9_000 } }),
+      ],
+      null,
+      'race',
+    );
+    expect(rows.map((row) => [row.knocked_out, row.in_danger])).toEqual([
+      [null, false],
+      [null, true],
+      [{ lap: 1, at_ms: 9_000 }, false],
+    ]);
+  });
+
   it('shows every lane without a choice', () => {
     expect(viewRows(standings, null, 'race').map((row) => row.lane)).toEqual([0, 2, 1, 3]);
   });

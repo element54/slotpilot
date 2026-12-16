@@ -31,6 +31,7 @@
     resultTitle,
     raceProfileName,
   } from './lib/results';
+  import { knockedOutText } from './lib/knockout';
   import { formatWhen } from './lib/format';
   import { formatLogClock, logUrl, printedEvents } from './lib/eventLog';
   import { giverText } from './lib/commandLog';
@@ -336,6 +337,7 @@
     {@const rain = result.rain ?? []}
     {@const consistency = open.consistency}
     {@const raceSpread = consistency.some((c) => c.race_spread_s !== null)}
+    {@const knockout = result.ranking === 'knockout'}
     <div class="actions no-print">
       <button onclick={onclose}><ArrowLeft />{t('results.back')}</button>
       <button onclick={() => window.print()}><Printer />{t('results.print')}</button>
@@ -382,6 +384,7 @@
         <dd>
           {raceProfileName(result, t)}
           {#if result.length}· {resultLength(result.length, t)}{/if}
+          {#if knockout}· {t('results.knockout')}{/if}
         </dd>
       </dl>
 
@@ -400,6 +403,7 @@
               <th class="num">{t('results.column.penalty')}</th>
               {#if withPits}<th class="num">{t('results.column.pit_stops')}</th>{/if}
               {#if raceSpread}<th class="num">{t('results.column.race_spread')}</th>{/if}
+              {#if knockout}<th class="num">{t('results.knocked_out')}</th>{/if}
               <th class="num" title={t('results.consistency_hint')}>
                 {t('results.column.consistency')}
               </th>
@@ -415,7 +419,7 @@
                   {entryName(entry) ?? ''}
                   {#if entry.disqualified}
                     <span class="muted">({t('penalty.badge.disqualified')})</span>
-                  {:else if !entry.finished && (result.kind === 'race' || result.kind === 'heat')}
+                  {:else if !knockout && !entry.finished && (result.kind === 'race' || result.kind === 'heat')}
                     <span class="muted">({t('results.not_finished')})</span>
                   {/if}
                   {#if entry.team}
@@ -445,6 +449,7 @@
                   <td class="num" title={pitTitle(entry)}>{(entry.pit_stops ?? []).length}</td>
                 {/if}
                 {#if raceSpread}<td class="num">{formatSpread(rating?.race_spread_s)}</td>{/if}
+                {#if knockout}<td class="num">{knockedOutText(entry.knocked_out, t)}</td>{/if}
                 <td class="num">
                   {formatSpread(rating?.spread_s)}
                   {#if rating && rating.left_out > 0}

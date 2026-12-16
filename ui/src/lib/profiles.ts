@@ -191,6 +191,8 @@ type TiresFile = NonNullable<RaceFile['tires']>;
 type WornFile = NonNullable<TiresFile['worn']>;
 /** Fuel and tire wear by driving style. */
 type DrivingStyleFile = NonNullable<RaceFile['driving_style']>;
+
+type KnockoutFile = NonNullable<RaceFile['knockout']>;
 export type StyleReference = NonNullable<DrivingStyleFile['reference']>;
 /** The service's defaults of a driving style section's numbers. */
 const STYLE_DEFAULTS = { fast_factor: 1.5, slow_factor: 0.7, slow_percent: 20 } as const;
@@ -337,6 +339,18 @@ export interface RaceForm {
   durationMin: NumberField;
   finish: Finish;
   ranking: RaceRanking;
+  /** A knock-out race; with heats and a final, a knock-out final. Kept,
+   * but not written, under a race format that cannot knock out. */
+  knockout: boolean;
+  /** Whether a section of a knock-out race lasts laps of the leader or a
+   * time. */
+  knockoutEvery: 'laps' | 'time';
+  knockoutLaps: NumberField;
+  knockoutMin: NumberField;
+  /** Laps of the section the leader still has when the last is warned. */
+  knockoutWarnLaps: NumberField;
+  /** Seconds before the end of a section the last is warned. */
+  knockoutWarnS: NumberField;
   /** Whether a lane loses its power once its driver has finished. */
   laneOffOn: boolean;
   /** Whether race control is told of a bouncing sensor. */
@@ -1567,6 +1581,88 @@ function rangeProblem(purpose: PinPurpose, device: string, max: number): Problem
 const LANE_OFF_DELAY_S = 2;
 export const LANE_OFF_DELAY_MAX_S = 60;
 
+/** A knock-out race's defaults: one out every 5 laps of the leader, or
+ * every 2 minutes, warned a lap or 30 seconds before. */
+const KNOCKOUT_LAPS = 5;
+const KNOCKOUT_MIN = 2;
+const KNOCKOUT_WARN_LAPS = 1;
+const KNOCKOUT_WARN_S = 30;
+
+/** Whether the form makes a knock-out race of one driver per lane. */
+export function knockoutRace(form: Pick<RaceForm, 'knockout' | 'meeting'>): boolean {
+  return form.knockout && form.meeting === 'none';
+}
+
+/** Whether the form knocks drivers out: a knock-out race, or a knock-out
+ * final of a race in heats. A rotation never does. */
+export function knocksOut(form: Pick<RaceForm, 'knockout' | 'meeting'>): boolean {
+  return form.knockout && form.meeting !== 'rotation';
+}
+
+/** The race format the form's first choice shows: laps, time, or a
+ * knock-out race (only without heats, whose final has a choice of its own). */
+export function raceFormat(form: RaceForm): 'laps' | 'time' | 'knockout' {
+  return knockoutRace(form) ? 'knockout' : form.mode;
+}
+
+/** Sets the race format chosen in the first choice. */
+export function chooseRaceFormat(form: RaceForm, format: 'laps' | 'time' | 'knockout') {
+  if (format === 'knockout') {
+    form.knockout = true;
+    return;
+  }
+  form.knockout = false;
+  form.mode = format;
+}
+
+function knockoutForm(file: KnockoutFile | null | undefined, form: RaceForm): Partial<RaceForm> {
+  if (!file) return {};
+  return {
+    knockout: true,
+    knockoutEvery: file.every.kind,
+    knockoutLaps: file.every.kind === 'laps' ? file.every.laps : form.knockoutLaps,
+    knockoutMin: file.every.kind === 'time' ? minutes(file.every.duration_s) : form.knockoutMin,
+    knockoutWarnLaps: file.warn_laps ?? KNOCKOUT_WARN_LAPS,
+    knockoutWarnS: file.warn_s ?? KNOCKOUT_WARN_S,
+  };
+}
+
+function knockoutFile(form: RaceForm): KnockoutFile | null {
+  if (!knocksOut(form)) return null;
+  return {
+    every: length(form.knockoutEvery, form.knockoutLaps, form.knockoutMin),
+    warn_laps: form.knockoutWarnLaps ?? 0,
+    warn_s: roundSeconds(form.knockoutWarnS ?? 0),
+  };
+}
+
+function knockoutProblems(form: RaceForm): Problem[] {
+  if (!knocksOut(form)) return [];
+  const problems: Problem[] = [];
+  if (lengthProblem(form.knockoutEvery, form.knockoutLaps, form.knockoutMin)) {
+    problems.push({
+      key:
+        form.knockoutEvery === 'laps'
+          ? 'profiles.problem.knockout_laps'
+          : 'profiles.problem.knockout_time',
+    });
+  }
+  const warnLaps = form.knockoutWarnLaps;
+  if (
+    form.knockoutEvery === 'laps' &&
+    !(warnLaps !== null && Number.isInteger(warnLaps) && warnLaps >= 0)
+  ) {
+    problems.push({ key: 'profiles.problem.knockout_warning' });
+  }
+  if (form.knockoutEvery === 'time' && !zeroOrMoreSeconds(form.knockoutWarnS)) {
+    problems.push({ key: 'profiles.problem.knockout_warning' });
+  }
+  if (form.meeting === 'heats_and_final' && form.meetingFinalRotation !== 'none') {
+    problems.push({ key: 'profiles.problem.knockout_final_rotation' });
+  }
+  return problems;
+}
+
 export function newRaceForm(): RaceForm {
   return {
     name: '',
@@ -1576,6 +1672,12 @@ export function newRaceForm(): RaceForm {
     durationMin: 5,
     finish: 'each_driver',
     ranking: 'distance',
+    knockout: false,
+    knockoutEvery: 'laps',
+    knockoutLaps: KNOCKOUT_LAPS,
+    knockoutMin: KNOCKOUT_MIN,
+    knockoutWarnLaps: KNOCKOUT_WARN_LAPS,
+    knockoutWarnS: KNOCKOUT_WARN_S,
     laneOffOn: false,
     laneOffDelayS: LANE_OFF_DELAY_S,
     bounceNotice: true,
@@ -2349,6 +2451,7 @@ export function raceFormFrom(file: RaceFile): RaceForm {
     ...tiresForm(file.tires, form),
     ...drivingStyleForm(file.driving_style, form),
     ...rainForm(file.rain, form),
+    ...knockoutForm(file.knockout, form),
     ...startLightsForm(file.start_lights),
     ...penaltiesForm(file.penalties, form),
     ...pitStopsForm(file.pit_stops, form),
@@ -2375,13 +2478,16 @@ export function raceFileFrom(form: RaceForm): RaceFile {
   const penalties = penaltiesFile(form);
   const pit_stops = pitStopsFile(form);
   const driver_changes = driverChangesFile(form);
+  const knockout = knockoutFile(form);
   return {
     format: 'slotpilot.race',
     version: 1,
     name: form.name.trim(),
     mode: length(form.mode, form.laps, form.durationMin),
     finish: form.finish,
-    ...(form.ranking === 'consistency' ? { ranking: form.ranking } : {}),
+    // A knock-out race places by going out, so by distance in its file.
+    ...(form.ranking === 'consistency' && !knockout ? { ranking: form.ranking } : {}),
+    ...(knockout ? { knockout } : {}),
     ...(form.laneOffOn
       ? { lane_off_at_finish: { delay_s: roundSeconds(form.laneOffDelayS ?? 0) } }
       : {}),
@@ -2420,7 +2526,8 @@ export function raceProblems(form: RaceForm): Problem[] {
   if (!form.name.trim()) problems.push({ key: 'profiles.problem.name' });
   const scale = scaleProblem(form.scale);
   if (scale) problems.push(scale);
-  if (lengthProblem(form.mode, form.laps, form.durationMin)) {
+  // A knock-out race has no length of its own.
+  if (!knockoutRace(form) && lengthProblem(form.mode, form.laps, form.durationMin)) {
     problems.push({
       key: form.mode === 'laps' ? 'profiles.problem.laps' : 'profiles.problem.duration',
     });
@@ -2457,6 +2564,7 @@ export function raceProblems(form: RaceForm): Problem[] {
     ...tireProblems(form),
     ...drivingStyleProblems(form),
     ...rainProblems(form),
+    ...knockoutProblems(form),
     ...startLightsProblems(form),
     ...penaltyProblems(form),
     ...pitStopProblems(form),

@@ -23,6 +23,7 @@
   import { draftWidth, nameLines, towerColumns } from '../lib/views/tower';
   import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
+  import { raceMark } from '../lib/knockout';
 
   let { snapshot, lanes, speed, log, trackLogo = null, t }: LogViewProps = $props();
 
@@ -110,8 +111,8 @@
             <span class="label">
               <DriverName name={laneViewName(snapshot, entry.lane, t)} {lines} />
             </span>
-            {#if entry.finished && dense && !withFuel}
-              <span class="mark"><FinishMark {t} /></span>
+            {#if raceMark(entry) && dense && !withFuel}
+              <span class="mark"><FinishMark mark={raceMark(entry) ?? undefined} {t} /></span>
             {/if}
           </span>
           <span class="mono">{entry.laps}</span>
@@ -160,16 +161,16 @@
           {/if}
           {#if withFuel}
             <span class="tank">
-              {#if entry.finished && dense}
-                <FinishMark {t} />
+              {#if raceMark(entry) && dense}
+                <FinishMark mark={raceMark(entry) ?? undefined} {t} />
               {:else}
                 {#if entry.fuel}<FuelBar fuel={entry.fuel} {t} />{/if}
                 {#if entry.tires}<TireBar tires={entry.tires} rules={snapshot.tires} {t} />{/if}
               {/if}
             </span>
           {/if}
-          {#if entry.finished && !dense}
-            <div class="finish"><FinishMark {t} /></div>
+          {#if raceMark(entry) && !dense}
+            <div class="finish"><FinishMark mark={raceMark(entry) ?? undefined} {t} /></div>
           {/if}
         </div>
       {/each}

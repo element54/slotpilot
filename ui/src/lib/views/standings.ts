@@ -5,6 +5,7 @@ import {
   isRace,
   usesFuel,
   type Fuel,
+  type KnockedOut,
   type Tires,
   type Gap,
   type LiveConsistency,
@@ -56,6 +57,10 @@ export interface ViewRow {
   /** How evenly the driver laps, in a consistency race only, which shows
    * it in place of the gap. */
   consistency: LiveConsistency | null;
+  /** In a knock-out race, when the driver went out; `null` while in. */
+  knocked_out: KnockedOut | null;
+  /** In a knock-out race, the driver is warned to go out next. */
+  in_danger: boolean;
 }
 
 /** The lanes a view shows: the chosen ones the track has, else all. */
@@ -119,6 +124,8 @@ export function viewRows(
       pit_stops_open: race ? standing.pit_stops_open : null,
       next_change: standing.next_change ?? null,
       consistency: race ? (standing.consistency ?? null) : null,
+      knocked_out: standing.knocked_out ?? null,
+      in_danger: standing.in_danger ?? false,
     });
     above = standing;
   });
