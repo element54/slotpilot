@@ -1586,6 +1586,18 @@ describe('fuel', () => {
 });
 
 describe('start lights', () => {
+  it('are on in a new profile, but not before resuming', () => {
+    const form = newRaceForm();
+    expect(raceFileFrom(form).start_lights).toEqual({
+      race: true,
+      qualifying: true,
+      resume: false,
+      power: true,
+      roll_out_s: 2,
+      false_start: 'abort',
+    });
+  });
+
   it('are off without a start_lights section', () => {
     const form = raceFormFrom(raceFile);
     expect(form.startLights).toBe(false);

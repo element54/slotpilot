@@ -15,8 +15,8 @@ use slotpilot_core::{
 use crate::atomic_file::{write_atomic, write_atomic_new};
 use crate::photos::{Photos, TrackLogo, TrackLogos};
 use crate::profile::{
-    ControllerChoice, DeviceId, DeviceProfile, Grid, LaneProfile, PracticeSettings, ProfileError,
-    QualifyingSettings, RaceProfile, TrackProfile,
+    ControllerChoice, DeviceId, DeviceProfile, FalseStart, Grid, LaneProfile, PracticeSettings,
+    ProfileError, QualifyingSettings, RaceProfile, StartLightSettings, TrackProfile,
 };
 
 /// All profiles found in the folder, each list sorted by name.
@@ -473,7 +473,14 @@ fn default_races() -> Vec<RaceProfile> {
         practice: PracticeSettings::default(),
         qualifying: QualifyingSettings::default(),
         meeting: None,
-        start_lights: None,
+        start_lights: Some(StartLightSettings {
+            race: true,
+            qualifying: true,
+            resume: false,
+            power: true,
+            false_start: FalseStart::Abort,
+            roll_out: Duration::from_secs(2),
+        }),
         penalties: Default::default(),
         pit_stops: Default::default(),
         driver_changes: Default::default(),
@@ -587,6 +594,25 @@ mod tests {
         assert_eq!(profiles.tracks, default_tracks());
         let names: Vec<_> = profiles.races.iter().map(|r| r.name.as_str()).collect();
         assert_eq!(names, ["10 laps", "5 minutes", "50 laps"]);
+    }
+
+    #[test]
+    fn default_races_have_start_lights_but_not_before_resuming() {
+        for race in default_races() {
+            assert_eq!(
+                race.start_lights,
+                Some(StartLightSettings {
+                    race: true,
+                    qualifying: true,
+                    resume: false,
+                    power: true,
+                    false_start: FalseStart::Abort,
+                    roll_out: Duration::from_secs(2),
+                }),
+                "{}",
+                race.id
+            );
+        }
     }
 
     fn dir_with_defaults() -> (tempfile::TempDir, ProfileDir) {

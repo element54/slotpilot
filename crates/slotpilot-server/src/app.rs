@@ -2060,13 +2060,23 @@ pub(crate) mod tests {
         (app, events, folder)
     }
 
-    /// An app on `folder` and `db`, as the service starts on them.
+    /// An app on `folder` and `db`, as the service starts on them, but with
+    /// the start lights of the default race profiles it creates switched
+    /// off, so that a start starts at once; race profiles the folder has
+    /// already stay as they are.
     pub(crate) fn app_on(
         folder: &TempDir,
         db: Arc<Mutex<Database>>,
     ) -> (App, std::sync::mpsc::Receiver<TrackEvent>) {
         let profile_dir = ProfileDir::new(folder.path());
+        let new_races = !folder.path().join("races").exists();
         profile_dir.create_defaults().unwrap();
+        if new_races {
+            for mut race in profile_dir.load().races {
+                race.start_lights = None;
+                profile_dir.update_race(&race).unwrap();
+            }
+        }
         let profiles = profile_dir.load();
         let (sim, connection) = Simulator::new(SIMULATOR_LANES);
         let devices = DeviceGroup::single(crate::devices::stand_in(), connection.controller);

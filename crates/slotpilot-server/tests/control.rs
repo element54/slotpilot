@@ -324,6 +324,16 @@ fn the_logs_are_switched_during_a_race_without_touching_the_connection() {
         device.port()
     );
     std::fs::write(data.path().join("tracks/fake.json"), track).unwrap();
+    // Without start lights, so the race runs at the start and no pass is
+    // a false start.
+    std::fs::create_dir(data.path().join("races")).unwrap();
+    std::fs::write(
+        data.path().join("races/plain.json"),
+        r#"{"format": "slotpilot.race", "version": 1, "name": "Plain",
+            "mode": {"kind": "laps", "laps": 10}, "finish": "each_driver",
+            "pause": {"running_lap": "continue", "race_clock": "runs"}}"#,
+    )
+    .unwrap();
     let logs = data.path().join("logs");
     let mut service = Service::start_with("127.0.0.1:0", data, &[]);
     let admin = Admin::new(format!("http://{}", service.listening()));

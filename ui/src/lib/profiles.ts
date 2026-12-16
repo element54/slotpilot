@@ -1741,10 +1741,10 @@ export function newRaceForm(): RaceForm {
     rainShortestMin: 2,
     rainLongestMin: 5,
     rainWarningS: 30,
-    startLights: false,
+    startLights: true,
     lightsRace: true,
     lightsQualifying: true,
-    lightsResume: true,
+    lightsResume: false,
     lightsPower: true,
     lightsRollOutS: 2,
     lightsFalseStart: 'abort',
@@ -2088,8 +2088,10 @@ function startLightsProblems(form: RaceForm): Problem[] {
     : [];
 }
 
+/** A file without the section has no start lights, though new profiles
+ * have them. */
 function startLightsForm(file: StartLightsFile | null | undefined): Partial<RaceForm> {
-  if (!file) return {};
+  if (!file) return { startLights: false };
   return {
     startLights: true,
     lightsRace: file.race ?? true,
