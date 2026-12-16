@@ -14,7 +14,8 @@ options for starting the service:
                  -vvv everything; warnings and errors are always shown.
                  RUST_LOG (e.g. slotpilot_server=debug) overrides it
   --log-dir <folder>
-                 also log to a file per day in <folder>, kept for 30 days
+                 also log to a file per day in <folder>; the newest 30
+                 files are kept
   --log-level <level>
                  what the file gets: error, warn, info, debug, trace, or
                  targets such as info,slotpilot=debug; without it,
@@ -302,6 +303,13 @@ mod tests {
         ] {
             assert!(USAGE.contains(name), "{name} is missing from the help");
         }
+    }
+
+    #[test]
+    fn help_says_how_many_log_files_are_kept() {
+        let kept = format!("the newest {} files are kept", crate::logging::KEEP_FILES);
+        let help = USAGE.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(help.contains(&kept), "the help must say: {kept}");
     }
 
     #[test]
