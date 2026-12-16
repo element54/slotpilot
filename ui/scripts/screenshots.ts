@@ -4,9 +4,12 @@
 // "Screenshots" in `docs/development/building.md`), never in CI.
 //
 // The handbook marks a wanted screenshot with an HTML comment such as
-// `<!-- screenshot: Admin → Users, the list … -->`. Each shot below names
-// the marker it answers by its exact text; at the end the script lists the
-// markers it covered and those still without a shot.
+// `<!-- screenshot: Admin → Users, the list … -->`, which is replaced by the
+// picture (`![…](../images/<file>)`) once it is good. Each shot below names
+// the marker it answers by its exact text and the file it writes; a shot
+// whose marker is gone is fine as long as a page shows its file. At the end
+// the script counts the shots taken, those already in the pages, and lists
+// the markers still open.
 //
 // It starts its own service (the workspace's debug build) on a free port
 // with a fresh data folder in the system's temporary folder, seeds it over
@@ -345,6 +348,24 @@ function findMarkers(dir = handbookDir): Marker[] {
   return markers;
 }
 
+/** The files under `images/` that the handbook's pages show
+ * (`![…](../images/<file>)`), as `<file>`. */
+function findPictures(dir = handbookDir): Set<string> {
+  const pictures = new Set<string>();
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      for (const file of findPictures(path)) pictures.add(file);
+    } else if (entry.name.endsWith('.md')) {
+      const content = readFileSync(path, 'utf8');
+      for (const match of content.matchAll(/!\[[^\]]*\]\((?:\.\.?\/)*images\/([^)\s]+)/g)) {
+        pictures.add(match[1]);
+      }
+    }
+  }
+  return pictures;
+}
+
 // ---------------------------------------------------------------------------
 // Shots
 
@@ -360,17 +381,25 @@ interface ShotOptions {
 }
 
 class Camera {
+  /** The handbook's shots taken, by marker text: the file written. */
   readonly taken = new Map<string, string>();
   readonly #markers: Marker[];
+  readonly #pictures: Set<string>;
 
-  constructor(markers: Marker[]) {
+  constructor(markers: Marker[], pictures: Set<string>) {
     this.#markers = markers;
+    this.#pictures = pictures;
+  }
+
+  /** Whether a page shows `images/<file>`. */
+  pictured(file: string): boolean {
+    return this.#pictures.has(file);
   }
 
   /** Takes a shot of `page` for the marker `text` into `images/<file>`. */
   async shot(page: Page, file: string, text: string, options: ShotOptions = {}) {
-    if (!this.#markers.some((marker) => marker.text === text)) {
-      console.warn(`! ${file}: no marker "${text}" in the handbook (any more); taken anyway`);
+    if (!this.pictured(file) && !this.#markers.some((marker) => marker.text === text)) {
+      console.warn(`! ${file}: no page shows it and no marker "${text}" asks for it; taken anyway`);
     }
     if (!file.includes(filter)) return;
     await this.#take(page, join(imagesDir, ...file.split('/')), options);
@@ -445,14 +474,16 @@ const fourLanes = {
 };
 
 /** A browser context in English at the fixed size, logged in as `user`
- * if given. */
-async function openContext(browser: Browser, base: string, user?: string) {
+ * if given; set to reduce motion if `still` (no confetti on the winner
+ * screen). */
+async function openContext(browser: Browser, base: string, user?: string, still = false) {
   const context = await browser.newContext({
     baseURL: base,
     viewport,
     locale: 'en-US',
     colorScheme: 'light',
     timezoneId: 'Europe/Berlin',
+    reducedMotion: still ? 'reduce' : 'no-preference',
   });
   if (user !== undefined) {
     await call(context.request, 'POST', '/api/login', { name: user, password });
@@ -462,13 +493,14 @@ async function openContext(browser: Browser, base: string, user?: string) {
 }
 
 /** A display for the README's pictures, without a login: `path` in a
- * window of `size`, as a phone if `phone` (touch, twice the pixels). */
+ * window of `size`, as a phone if `phone` (touch, twice the pixels), set to
+ * reduce motion if `still` (no confetti on the winner screen). */
 async function openDisplay(
   browser: Browser,
   base: string,
   path: string,
   size: { width: number; height: number },
-  phone = false,
+  { phone = false, still = false } = {},
 ) {
   const context = await browser.newContext({
     baseURL: base,
@@ -479,6 +511,7 @@ async function openDisplay(
     locale: 'en-US',
     colorScheme: 'dark',
     timezoneId: 'Europe/Berlin',
+    reducedMotion: still ? 'reduce' : 'no-preference',
   });
   const page = await context.newPage();
   await open(page, path);
@@ -507,11 +540,6 @@ async function tour(browser: Browser, base: string, camera: Camera) {
     page,
     'operations/create-administrator.png',
     'the page Create administrator on a fresh installation',
-  );
-  await camera.shot(
-    page,
-    'operations/installation/linux-create-administrator.png',
-    'setup page, creating the first administrator on a fresh system service',
   );
   await call(api, 'POST', '/api/setup', { name: adminName, password });
   // Links and QR codes as a club's network would have them; the service
@@ -661,7 +689,9 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
   await watch.until('setup', (s) => s.state === 'setup');
 
   // The race, watched on the TV big screen; for the README also in the
-  // dark, on a phone and on the vintage board.
+  // dark, on a phone and on the vintage board, and its winner screen (the
+  // winner's card beside the list of four) on a display that reduces
+  // motion, so no confetti covers it.
   await command(api, { type: 'select_kind', kind: 'race' });
   const tv = await openContext(browser, base);
   await open(tv.page, '/view/tv');
@@ -673,9 +703,10 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
       base,
       '/view/phone?lanes=1,2&theme=dark',
       { width: 390, height: 780 },
-      true,
+      { phone: true },
     ),
     vintage: await openDisplay(browser, base, '/view/vintage?lanes=1,2', wide),
+    winner: await openDisplay(browser, base, '/view/tv?theme=dark', wide, { still: true }),
   };
   await open(page, '/');
   await command(api, { type: 'start' });
@@ -731,16 +762,9 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     },
   });
   await watch.until('the race to end', (s) => s.state === 'over');
-  // Past the first burst of confetti.
-  await sleep(4000);
-  await camera.shot(
-    tv.page,
-    'race-control/race-views-winner.png',
-    'the winner screen of a race with three drivers on the podium and a new track record',
-  );
-  // Once the burst of confetti has thinned out.
-  if ('readme-winner.png'.includes(filter)) await sleep(6500);
-  await camera.readme(readmeViews.tv.page, 'winner');
+  // Until the winner screen is in place.
+  await sleep(1500);
+  await camera.readme(readmeViews.winner.page, 'winner');
   for (const view of Object.values(readmeViews)) await view.context.close();
   await command(api, { type: 'back_to_setup' });
   await watch.until('setup', (s) => s.state === 'setup');
@@ -808,7 +832,78 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     'a race view during a replay, with "Replay · 2×" at the top and the replay bar at the bottom',
   );
   await command(api, { type: 'replay_stop' });
+  await watch.until('setup', (s) => s.state === 'setup');
   await display.close();
+
+  await podium(browser, base, camera, seeded);
+}
+
+/** The winner screen with three drivers on the podium and a new track
+ * record: a short race on a track of three lanes after a slower practice
+ * on it. Last of the runs, so the pages above show only the four lanes. */
+async function podium(browser: Browser, base: string, camera: Camera, seeded: Seeded) {
+  const { api, watch, driverIds, carIds } = seeded;
+  const track = await call<{ id: string }>(api, 'POST', '/api/tracks', {
+    ...fourLanes,
+    name: 'Short track',
+    lanes: fourLanes.lanes.slice(0, 3),
+  });
+  const races = await call<{ id: string; profile: Record<string, unknown> }[]>(
+    api,
+    'GET',
+    '/api/races',
+  );
+  const laps10 = races.find((race) => race.id === 'laps-10');
+  if (laps10 === undefined) fail('The default race profile "laps-10" is missing.');
+  const sprint = await call<{ id: string }>(api, 'POST', '/api/races', {
+    ...laps10.profile,
+    name: 'Sprint',
+    mode: { kind: 'laps', laps: 5 },
+  });
+  await command(api, { type: 'select_track', id: track.id });
+  await command(api, { type: 'select_race', id: sprint.id });
+  for (const lane of [0, 1, 2]) {
+    await command(api, {
+      type: 'assign_lane',
+      lane,
+      driver: driverIds[lane],
+      car: carIds[lane],
+    });
+  }
+  const three = [
+    { lane: 0, lapMs: 3000 },
+    { lane: 1, lapMs: 3150 },
+    { lane: 2, lapMs: 3300 },
+  ];
+  await command(api, { type: 'select_kind', kind: 'practice' });
+  await command(api, { type: 'start' });
+  await drive(
+    api,
+    watch,
+    three.map((car) => ({ ...car, lapMs: car.lapMs + 700 })),
+    3,
+  );
+  await command(api, { type: 'end' });
+  await watch.until('the practice to end', (s) => s.state === 'over');
+  await command(api, { type: 'back_to_setup' });
+  await watch.until('setup', (s) => s.state === 'setup');
+
+  await command(api, { type: 'select_kind', kind: 'race' });
+  const tv = await openContext(browser, base, undefined, true);
+  await open(tv.page, '/view/tv');
+  await command(api, { type: 'start' });
+  await drive(api, watch, three, 5);
+  await watch.until('the race to end', (s) => s.state === 'over');
+  // Until the winner screen is in place.
+  await sleep(1500);
+  await camera.shot(
+    tv.page,
+    'race-control/race-views-winner.png',
+    'the winner screen of a race with three drivers on the podium and a new track record',
+  );
+  await tv.context.close();
+  await command(api, { type: 'back_to_setup' });
+  await watch.until('setup', (s) => s.state === 'setup');
 }
 
 /** Pages of administrators and race control that need no run. */
@@ -937,7 +1032,7 @@ async function main() {
   let server: ChildProcess | null = null;
   let browser: Browser | null = null;
   const markers = findMarkers();
-  const camera = new Camera(markers);
+  const camera = new Camera(markers, findPictures());
   /** Deletes the data folder, and only ever the one made above. */
   const removeData = () => {
     if (dataDir.startsWith(tmpdir() + sep) && dataDir.includes('slotpilot-screenshots-')) {
@@ -964,13 +1059,19 @@ async function main() {
     removeData();
   }
 
-  const missing = markers.filter((marker) => !camera.taken.has(marker.text));
-  console.log(`\nCovered ${markers.length - missing.length} of ${markers.length} markers.`);
+  const files = [...camera.taken.values()];
+  const shown = files.filter((file) => camera.pictured(file)).length;
+  console.log(
+    `\nTook ${files.length} shot(s) for the handbook, ${shown} of them already in its pages.`,
+  );
   if (filter !== '') console.log(`(Only shots whose file name contains "${filter}".)`);
-  if (missing.length > 0) {
-    console.log('Without a shot yet:');
-    for (const marker of missing) console.log(`  ${marker.file}:${marker.line}  ${marker.text}`);
-  }
+  console.log(`${markers.length} marker(s) still open:`);
+  const open = (marker: Marker) => {
+    const file = camera.taken.get(marker.text);
+    const taken = file === undefined ? '' : `  (taken: ${file})`;
+    console.log(`  ${marker.file}:${marker.line}  ${marker.text}${taken}`);
+  };
+  markers.forEach(open);
 }
 
 main().catch((error: unknown) => {
