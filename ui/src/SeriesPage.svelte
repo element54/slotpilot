@@ -93,7 +93,8 @@
 
   async function reload() {
     [list, schemes] = await Promise.all([api.seriesList(), api.pointsSchemes()]);
-    if (shownId !== null && editor?.kind !== 'edit') {
+    // A series not in the list is unknown: its editor closes (EditorFill).
+    if (shownId !== null && editor?.kind !== 'edit' && list.some((one) => one.id === shownId)) {
       detail = await api.series(shownId);
     }
   }
@@ -101,11 +102,14 @@
   /** Everything as the service has it, and what went wrong. */
   const lists = new ListPage(reload, failed);
 
+  // The lists, and the series shown, whenever another part of the page
+  // shows; what the page said stays (an unknown series closes its editor
+  // with an error).
   $effect(() => {
     void shownId;
     void editor?.kind;
     detail = null;
-    void lists.change();
+    void lists.refresh();
   });
 
   $effect(() => {
@@ -179,6 +183,8 @@
         const found = list.find((series) => String(series.id) === shown.id);
         if (found === undefined) return false;
         fill(found);
+      } else {
+        return list.some((series) => String(series.id) === shown.id);
       }
       return true;
     });

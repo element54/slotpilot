@@ -45,6 +45,18 @@ export class ListPage {
     if (reloaded) this.loaded = true;
     return outcome.ok;
   }
+
+  /** Loads the lists again without a change, as when the page shows
+   * another part of itself: what is shown stays (e.g. that the editor the
+   * address named is unknown), unless loading fails. */
+  async refresh(): Promise<void> {
+    try {
+      await this.#reload();
+      this.loaded = true;
+    } catch (reason) {
+      this.error = this.#failed(reason);
+    }
+  }
 }
 
 /** Fills an editor's form once per editor the address names (another one

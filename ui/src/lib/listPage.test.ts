@@ -27,6 +27,26 @@ describe('list page', () => {
     expect(page.notice).toBeNull();
   });
 
+  it('loads again without a change and keeps what is shown', async () => {
+    const reload = vi.fn(async () => {});
+    const page = new ListPage(reload, String);
+    page.error = 'not found';
+    await page.refresh();
+    expect(reload).toHaveBeenCalledOnce();
+    expect(page.loaded).toBe(true);
+    expect(page.error).toBe('not found');
+  });
+
+  it('says why loading again failed', async () => {
+    const page = new ListPage(async () => {
+      throw 'down';
+    }, String);
+    page.notice = 'imported';
+    await page.refresh();
+    expect(page.error).toBe('down');
+    expect(page.loaded).toBe(false);
+  });
+
   it('says why loading failed and is not loaded', async () => {
     const page = new ListPage(async () => {
       throw 'down';

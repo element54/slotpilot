@@ -90,16 +90,22 @@
 
   async function reload() {
     [evenings, templates] = await Promise.all([api.evenings(), api.eveningTemplates()]);
-    if (shownId !== null) detail = await api.evening(shownId);
+    // An evening not in the list is unknown: its view closes (EditorFill).
+    if (shownId !== null && evenings.some((evening) => evening.id === shownId)) {
+      detail = await api.evening(shownId);
+    }
   }
 
   /** Everything as the service has it, and what went wrong. */
   const lists = new ListPage(reload, failed);
 
+  // The lists, and the evening shown, whenever another one shows; what
+  // the page said stays (an unknown template closes its editor with an
+  // error).
   $effect(() => {
     void shownId;
     detail = null;
-    void lists.change();
+    void lists.refresh();
   });
 
   $effect(() => {
@@ -185,6 +191,8 @@
           name: found.name,
           sections: found.sections.map((section) => ({ ...section })),
         };
+      } else {
+        return evenings.some((evening) => String(evening.id) === shown.id);
       }
       return true;
     });
