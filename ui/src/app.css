@@ -77,6 +77,10 @@
      the bottom) and a veil over the whole view. */
   --rain-streak: rgb(51 65 85 / 45%);
   --rain-veil: rgb(71 85 105 / 10%);
+  /* Lightning in the rain: the colour the view brightens to, and the glow
+     around a bolt's white core. */
+  --lightning-flash: #ffffff;
+  --lightning-glow: rgb(59 130 246 / 55%);
 }
 
 :root[data-theme='dark'] {
@@ -138,6 +142,8 @@
   --vintage-done: #5a4a33;
   --rain-streak: rgb(186 206 235 / 60%);
   --rain-veil: rgb(148 163 184 / 10%);
+  --lightning-flash: rgb(226 236 255);
+  --lightning-glow: rgb(165 196 255 / 45%);
 }
 
 :root {
