@@ -89,15 +89,14 @@
   import IconButton from './IconButton.svelte';
   import Tabs from './Tabs.svelte';
   import Minus from '@lucide/svelte/icons/minus';
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
-  import Check from '@lucide/svelte/icons/check';
+  import EditorPanel from './EditorPanel.svelte';
+  import { EditorForm } from './lib/editorForm.svelte';
   import Copy from '@lucide/svelte/icons/copy';
   import Download from '@lucide/svelte/icons/download';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
   import Trash from '@lucide/svelte/icons/trash';
   import Upload from '@lucide/svelte/icons/upload';
-  import X from '@lucide/svelte/icons/x';
 
   interface Props {
     api: Api;
@@ -240,6 +239,9 @@
   let typingReminders = $state<string | null>(null);
   const raceIssues = $derived(raceProblems(race));
 
+  /** The form as filled, to ask before its changes are lost. */
+  const form = new EditorForm(() => (kind === 'tracks' ? [track, trackLogo] : race));
+
   /** Whether the lists came from the service, so a form can be filled. */
   let loaded = $state(false);
   /** The form the fields were last filled for; another one fills them anew. */
@@ -275,6 +277,7 @@
       if (kind === 'tracks') fillTrack(found as Profile<TrackFile>, copy);
       else fillRace(found as Profile<RaceFile>, copy);
     }
+    void form.filled();
     ready = true;
   });
 
@@ -374,15 +377,14 @@
     trackTab = 'general';
   }
 
-  async function saveTrack(event: SubmitEvent) {
-    event.preventDefault();
+  async function saveTrack(): Promise<boolean> {
     trackTried = true;
-    if (trackErrors.length > 0 || preparingLogo) return;
+    if (trackErrors.length > 0 || preparingLogo) return false;
     const file = trackFileFrom(track);
     const id = editingTrack;
     const logo = trackLogo;
     const plan = logoPlan({ editing: id, copyOf: trackCopyOf }, savedTrackLogo, logo);
-    const saved = await change(async () => {
+    return change(async () => {
       const stored =
         id === null ? await api.createTrack(file, plan.logoFrom) : await api.updateTrack(id, file);
       // A new profile keeps its id from here on, so saving again changes it.
@@ -393,7 +395,6 @@
         remove: () => api.deleteTrackLogo(stored.id),
       });
     });
-    if (saved) onclose();
   }
 
   async function deleteTrack(existing: Profile<TrackFile>) {
@@ -414,16 +415,12 @@
     raceTab = 'general';
   }
 
-  async function saveRace(event: SubmitEvent) {
-    event.preventDefault();
+  async function saveRace(): Promise<boolean> {
     raceTried = true;
-    if (raceIssues.length > 0) return;
+    if (raceIssues.length > 0) return false;
     const file = raceFileFrom(race);
     const id = editingRace;
-    const saved = await change(() =>
-      id === null ? api.createRace(file) : api.updateRace(id, file),
-    );
-    if (saved) onclose();
+    return change(() => (id === null ? api.createRace(file) : api.updateRace(id, file)));
   }
 
   async function deleteRace(existing: Profile<RaceFile>) {
@@ -1183,11 +1180,16 @@
     {/if}
   </section>
 {:else if kind === 'tracks'}
-  <form class="panel editor form full" onsubmit={saveTrack} novalidate>
-    <div class="editor-head">
-      <button type="button" onclick={onclose}><ArrowLeft />{t('table.back')}</button>
-      <h2>{editingTrack === null ? t('profiles.new_track') : t('profiles.edit_track')}</h2>
-    </div>
+  <EditorPanel
+    {t}
+    title={editingTrack === null ? t('profiles.new_track') : t('profiles.edit_track')}
+    {form}
+    onsave={saveTrack}
+    onback={onclose}
+    saveDisabled={preparingLogo}
+    wide
+    novalidate
+  >
     <p class="hint">{t('profiles.applies_later')}</p>
     <Tabs
       tabs={trackTabList.map((id) => ({ id, label: t(`profiles.tab.${id}`) }))}
@@ -1356,19 +1358,17 @@
         {/each}
       </ul>
     {/if}
-    <div class="buttons">
-      <button class="primary" type="submit" disabled={preparingLogo}>
-        <Check />{t('action.save')}
-      </button>
-      <button type="button" onclick={onclose}><X />{t('action.cancel')}</button>
-    </div>
-  </form>
+  </EditorPanel>
 {:else}
-  <form class="panel editor form full" onsubmit={saveRace} novalidate>
-    <div class="editor-head">
-      <button type="button" onclick={onclose}><ArrowLeft />{t('table.back')}</button>
-      <h2>{editingRace === null ? t('profiles.new_race') : t('profiles.edit_race')}</h2>
-    </div>
+  <EditorPanel
+    {t}
+    title={editingRace === null ? t('profiles.new_race') : t('profiles.edit_race')}
+    {form}
+    onsave={saveRace}
+    onback={onclose}
+    wide
+    novalidate
+  >
     <p class="hint">{t('profiles.applies_later')}</p>
     <Tabs
       tabs={RACE_TABS.map((id) => ({ id, label: t(`profiles.race_tab.${id}`) }))}
@@ -2574,11 +2574,7 @@
         {/each}
       </ul>
     {/if}
-    <div class="buttons">
-      <button class="primary" type="submit"><Check />{t('action.save')}</button>
-      <button type="button" onclick={onclose}><X />{t('action.cancel')}</button>
-    </div>
-  </form>
+  </EditorPanel>
 {/if}
 
 <style>
@@ -2859,8 +2855,8 @@
     gap: 6px;
   }
 
-  /* Profile forms use the whole width of the page. */
-  .panel.editor.full,
+  /* Profile forms use the whole width of the page, and so do the notices
+     above them. */
   p.over-editor {
     max-width: none;
   }

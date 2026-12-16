@@ -45,9 +45,10 @@
   import IconButton from './IconButton.svelte';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import EditorPanel from './EditorPanel.svelte';
+  import { EditorForm } from './lib/editorForm.svelte';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Award from '@lucide/svelte/icons/award';
-  import Check from '@lucide/svelte/icons/check';
   import Eye from '@lucide/svelte/icons/eye';
   import FileBraces from '@lucide/svelte/icons/file-braces';
   import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
@@ -55,7 +56,6 @@
   import Plus from '@lucide/svelte/icons/plus';
   import Printer from '@lucide/svelte/icons/printer';
   import Trash from '@lucide/svelte/icons/trash';
-  import X from '@lucide/svelte/icons/x';
 
   interface Props {
     api: Api;
@@ -181,6 +181,8 @@
   );
 
   let input = $state<EveningTemplateInput>({ name: '', sections: [] });
+  /** The form as filled, to ask before its changes are lost. */
+  const form = new EditorForm(() => input);
   let filled: Editor | null = null;
 
   $effect(() => {
@@ -201,6 +203,7 @@
         sections: found.sections.map((section) => ({ ...section })),
       };
     }
+    void form.filled();
   });
 
   const kinds: SectionKind[] = ['practice', 'qualifying', 'race'];
@@ -215,19 +218,17 @@
     input.sections.splice(index + by, 0, section);
   }
 
-  async function saveTemplate(event: SubmitEvent) {
-    event.preventDefault();
+  async function saveTemplate(): Promise<boolean> {
     const problem = templateProblem(input);
     if (problem !== null) {
       error = t(problem);
-      return;
+      return false;
     }
     const body: EveningTemplateInput = { name: input.name.trim(), sections: input.sections };
     const id = editor?.kind === 'edit' ? Number(editor.id) : null;
-    const ok = await change(() =>
+    return change(() =>
       id === null ? api.createEveningTemplate(body) : api.updateEveningTemplate(id, body),
     );
-    if (ok) onclose();
   }
 
   // ---- an evening's page ----
@@ -355,11 +356,13 @@
     </DataTable>
   </section>
 {:else if formOpen}
-  <form class="panel editor form" onsubmit={saveTemplate}>
-    <div class="editor-head">
-      <button type="button" onclick={onclose}><ArrowLeft />{t('table.back')}</button>
-      <h2>{editor?.kind === 'new' ? t('evening.template_new') : t('evening.template_edit')}</h2>
-    </div>
+  <EditorPanel
+    {t}
+    title={editor?.kind === 'new' ? t('evening.template_new') : t('evening.template_edit')}
+    {form}
+    onsave={saveTemplate}
+    onback={onclose}
+  >
     <label>
       <span>{t('evening.name')}</span>
       <input bind:value={input.name} required maxlength="80" autocomplete="off" />
@@ -416,11 +419,7 @@
         </button>
       </div>
     </fieldset>
-    <div class="buttons">
-      <button class="primary" type="submit"><Check />{t('action.save')}</button>
-      <button type="button" onclick={onclose}><X />{t('action.cancel')}</button>
-    </div>
-  </form>
+  </EditorPanel>
 {:else if editor?.kind === 'certificates' && detail !== null}
   <CertificatePrint
     {api}

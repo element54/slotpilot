@@ -45,6 +45,8 @@
   import DataTable from './DataTable.svelte';
   import IconButton from './IconButton.svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import EditorPanel from './EditorPanel.svelte';
+  import { EditorForm } from './lib/editorForm.svelte';
   import Award from '@lucide/svelte/icons/award';
   import Check from '@lucide/svelte/icons/check';
   import Eye from '@lucide/svelte/icons/eye';
@@ -165,6 +167,10 @@
   let input = $state<SeriesInput>(emptyInput());
   let pointsTyped = $state('');
   let templateName = $state('');
+  /** The form as filled, to ask before its changes are lost. */
+  const form = new EditorForm(() => [input, pointsTyped]);
+  /** The series just saved, opened after saving. */
+  let savedId: number | null = null;
   let filled: Editor | null = null;
   const formOpen = $derived(
     editor !== null && (editor.kind === 'new' || editor.kind === 'edit') && mayEdit,
@@ -202,6 +208,7 @@
             tie_break: existing.tie_break,
           };
     pointsTyped = pointsText(input.scheme.points ?? []);
+    void form.filled();
   }
 
   /** Copies a points scheme into the form, as a series takes its own copy. */
@@ -221,11 +228,10 @@
 
   const typedPoints = $derived(pointsFromText(pointsTyped));
 
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
+  async function save(): Promise<boolean> {
     if (typedPoints === null) {
       error = t('series.points_invalid');
-      return;
+      return false;
     }
     const body: SeriesInput = { ...input, scheme: { ...input.scheme, points: typedPoints } };
     const id = editor?.kind === 'edit' ? Number(editor.id) : null;
@@ -233,7 +239,9 @@
     const ok = await change(async () => {
       saved = id === null ? await api.createSeries(body) : await api.updateSeries(id, body);
     });
-    if (ok && saved !== null) onopen({ kind: 'view', id: String((saved as Series).id) });
+    if (!ok || saved === null) return false;
+    savedId = (saved as Series).id;
+    return true;
   }
 
   async function saveTemplate() {
@@ -462,11 +470,14 @@
     {/if}
   </section>
 {:else if formOpen}
-  <form class="panel editor form" onsubmit={save}>
-    <div class="editor-head">
-      <button type="button" onclick={onclose}><ArrowLeft />{t('table.back')}</button>
-      <h2>{editor?.kind === 'new' ? t('series.new') : t('series.edit')}</h2>
-    </div>
+  <EditorPanel
+    {t}
+    title={editor?.kind === 'new' ? t('series.new') : t('series.edit')}
+    {form}
+    onsave={save}
+    onsaved={() => onopen({ kind: 'view', id: String(savedId) })}
+    onback={onclose}
+  >
     <label>
       <span>{t('series.name')}</span>
       <input bind:value={input.name} required maxlength="80" autocomplete="off" />
@@ -576,11 +587,7 @@
         </select>
       </label>
     </div>
-    <div class="buttons">
-      <button class="primary" type="submit"><Check />{t('action.save')}</button>
-      <button type="button" onclick={onclose}><X />{t('action.cancel')}</button>
-    </div>
-  </form>
+  </EditorPanel>
 {:else if editor?.kind === 'certificates' && detail !== null}
   <CertificatePrint
     {api}

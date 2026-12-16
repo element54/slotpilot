@@ -19,13 +19,13 @@
   import { authorizationHeader, curlExample, expiryChoices, tokenState } from './lib/tokens';
   import CorsOrigins from './CorsOrigins.svelte';
   import IconButton from './IconButton.svelte';
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import EditorPanel from './EditorPanel.svelte';
+  import { EditorForm } from './lib/editorForm.svelte';
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
   import CopyCheck from '@lucide/svelte/icons/copy-check';
   import KeyRound from '@lucide/svelte/icons/key-round';
   import Trash from '@lucide/svelte/icons/trash';
-  import X from '@lucide/svelte/icons/x';
 
   interface Props {
     api: Api;
@@ -57,6 +57,8 @@
   let role = $state<Role>('race_control');
   /** Days until it expires, as the select's value; `''`: never. */
   let expiry = $state('');
+  /** The form as filled, to ask before its changes are lost. */
+  const form = new EditorForm(() => [name, role, expiry]);
 
   const formShown = $derived(editor?.kind === 'new');
 
@@ -118,19 +120,19 @@
     name = '';
     role = 'race_control';
     expiry = '';
+    void form.filled();
   });
 
-  async function submit(event: SubmitEvent) {
-    event.preventDefault();
+  async function submit(): Promise<boolean> {
     const days = expiry === '' ? null : Number(expiry);
     const answer: { made?: NewApiToken } = {};
     const done = await manage(async () => {
       answer.made = await api.createToken(name, role, days);
     });
-    if (!done || answer.made === undefined) return;
+    if (!done || answer.made === undefined) return false;
     made = answer.made;
     copied = false;
-    onclose();
+    return true;
   }
 
   async function copySecret() {
@@ -234,11 +236,7 @@
     <CorsOrigins {api} {t} {onloginchange} />
   </section>
 {:else}
-  <form class="panel editor" onsubmit={submit}>
-    <div class="editor-head">
-      <button type="button" onclick={onclose}><ArrowLeft />{t('table.back')}</button>
-      <h2>{t('tokens.create')}</h2>
-    </div>
+  <EditorPanel {t} title={t('tokens.create')} {form} onsave={submit} onback={onclose}>
     <label>
       <span>{t('tokens.name')}</span>
       <input bind:value={name} autocomplete="off" required maxlength="40" />
@@ -262,11 +260,7 @@
       </select>
     </label>
     <p class="hint">{t('tokens.form_hint')}</p>
-    <div class="buttons">
-      <button class="primary" type="submit"><KeyRound />{t('tokens.create')}</button>
-      <button type="button" onclick={onclose}><X />{t('action.cancel')}</button>
-    </div>
-  </form>
+  </EditorPanel>
 {/if}
 
 <style>

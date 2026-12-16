@@ -38,15 +38,14 @@
   import { statisticsUrl } from './lib/statistics';
   import ChartColumn from '@lucide/svelte/icons/chart-column';
   import ImageUpload from './ImageUpload.svelte';
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
-  import Check from '@lucide/svelte/icons/check';
+  import EditorPanel from './EditorPanel.svelte';
+  import { EditorForm } from './lib/editorForm.svelte';
   import FileBraces from '@lucide/svelte/icons/file-braces';
   import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
   import Trash from '@lucide/svelte/icons/trash';
   import Upload from '@lucide/svelte/icons/upload';
-  import X from '@lucide/svelte/icons/x';
 
   interface Props {
     /** Whether the page shows the drivers or the cars. */
@@ -121,6 +120,9 @@
   }
 
   $effect(() => () => changeCarImage(keepImage));
+  /** The form as filled, to ask before its changes are lost. */
+  const form = new EditorForm(() => (kind === 'drivers' ? [driver, melody] : [car, carImage]));
+
   /** Whether saving the car was tried, so its scale's problem shows. */
   let carTried = $state(false);
 
@@ -165,6 +167,7 @@
       if ('short_name' in found) fillDriver(found);
       else fillCar(found);
     }
+    void form.filled();
     ready = true;
   });
 
@@ -301,8 +304,7 @@
     shortNameSuggested = existing === null;
   }
 
-  async function saveDriver(event: SubmitEvent) {
-    event.preventDefault();
+  async function saveDriver(): Promise<boolean> {
     const input = {
       ...driver,
       last_name: driver.last_name?.trim() || null,
@@ -311,7 +313,7 @@
     const id = editingDriver;
     const sound = melody;
     const hadMelody = savedMelody !== null;
-    const saved = await change(async () => {
+    return change(async () => {
       const stored =
         id === null ? await api.createDriver(input) : await api.updateDriver(id, input);
       // A new driver keeps their id from here on, so saving again changes them.
@@ -321,7 +323,6 @@
         remove: () => api.deleteMelody(stored.id),
       });
     });
-    if (saved) onclose();
   }
 
   async function deleteDriver(existing: Driver) {
@@ -368,17 +369,16 @@
     };
   }
 
-  async function saveCar(event: SubmitEvent) {
-    event.preventDefault();
+  async function saveCar(): Promise<boolean> {
     carTried = true;
     // A scale that is not valid would go as `null` (NaN in JSON) and be lost.
-    if (scaleProblem(car.scale)) return;
-    if (preparingCarImage) return;
+    if (scaleProblem(car.scale)) return false;
+    if (preparingCarImage) return false;
     const input = cleanCar(car);
     const id = editingCar;
     const image = carImage;
     const hadImage = savedCarImage !== null;
-    const saved = await change(async () => {
+    return change(async () => {
       const stored = id === null ? await api.createCar(input) : await api.updateCar(id, input);
       // A new car keeps its id from here on, so saving again changes it.
       editingCar = stored.id;
@@ -387,7 +387,6 @@
         remove: () => api.deleteCarPhoto(stored.id),
       });
     });
-    if (saved) onclose();
   }
 
   async function deleteCar(existing: Car) {
@@ -561,11 +560,13 @@
     {/if}
   </section>
 {:else if kind === 'drivers'}
-  <form class="panel editor form" onsubmit={saveDriver}>
-    <div class="editor-head">
-      <button type="button" onclick={onclose}><ArrowLeft />{t('table.back')}</button>
-      <h2>{editingDriver === null ? t('roster.new_driver') : t('roster.edit_driver')}</h2>
-    </div>
+  <EditorPanel
+    {t}
+    title={editingDriver === null ? t('roster.new_driver') : t('roster.edit_driver')}
+    {form}
+    onsave={saveDriver}
+    onback={onclose}
+  >
     <label>
       <span>{t('driver.first_name')}</span>
       <input bind:value={driver.first_name} oninput={nameTyped} required autocomplete="off" />
@@ -617,17 +618,16 @@
         onremove={() => changeMelody({ kind: 'remove' })}
       />
     </fieldset>
-    <div class="buttons">
-      <button class="primary" type="submit"><Check />{t('action.save')}</button>
-      <button type="button" onclick={onclose}><X />{t('action.cancel')}</button>
-    </div>
-  </form>
+  </EditorPanel>
 {:else}
-  <form class="panel editor form" onsubmit={saveCar}>
-    <div class="editor-head">
-      <button type="button" onclick={onclose}><ArrowLeft />{t('table.back')}</button>
-      <h2>{editingCar === null ? t('roster.new_car') : t('roster.edit_car')}</h2>
-    </div>
+  <EditorPanel
+    {t}
+    title={editingCar === null ? t('roster.new_car') : t('roster.edit_car')}
+    {form}
+    onsave={saveCar}
+    onback={onclose}
+    saveDisabled={preparingCarImage}
+  >
     <label>
       <span>{t('car.name')}</span>
       <input bind:value={car.name} required autocomplete="off" />
@@ -701,13 +701,7 @@
         onremove={() => changeCarImage({ kind: 'remove' })}
       />
     </fieldset>
-    <div class="buttons">
-      <button class="primary" type="submit" disabled={preparingCarImage}>
-        <Check />{t('action.save')}
-      </button>
-      <button type="button" onclick={onclose}><X />{t('action.cancel')}</button>
-    </div>
-  </form>
+  </EditorPanel>
 {/if}
 
 <style>

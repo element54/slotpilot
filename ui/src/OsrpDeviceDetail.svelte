@@ -29,8 +29,10 @@
   import { poll } from './lib/poll';
   import { showsFirmware } from './lib/controllerPage';
   import ControllerFirmware from './ControllerFirmware.svelte';
+  import EditorPanel from './EditorPanel.svelte';
+  import { EditorForm } from './lib/editorForm.svelte';
+  import type { LeaveQuestion } from './lib/leaveGuard';
   import Tabs from './Tabs.svelte';
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Check from '@lucide/svelte/icons/check';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 
@@ -138,23 +140,26 @@
 
   $effect(() => poll(ask, POLL_MS));
 
-  /** Back to the list; while an update waits for the device to keep the
-   * new firmware, only once confirmed, since the device should stay
-   * connected and powered until then. */
-  async function close() {
-    if (updating && !(await confirmDialog(t, t('controller_page.firmware.leave_confirm')))) {
-      return;
-    }
-    onclose();
-  }
+  /** The settings changed and the name typed but not saved yet, to ask
+   * before they are lost. */
+  const editorForm = new EditorForm(() => [
+    changes,
+    naming && nameDraft.trim() !== (device?.name ?? '') ? nameDraft : null,
+  ]);
 
-  // Closing the browser tab meanwhile asks too.
-  $effect(() => {
-    if (!updating) return;
-    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', ask);
-    return () => window.removeEventListener('beforeunload', ask);
-  });
+  /** While an update waits for the device to keep the new firmware, leaving
+   * only once confirmed, since the device should stay connected and
+   * powered until then. */
+  function updateQuestion(): LeaveQuestion | null {
+    return updating
+      ? {
+          text: t('controller_page.firmware.leave_confirm'),
+          confirm: t('action.ok'),
+          cancel: t('action.cancel'),
+          danger: false,
+        }
+      : null;
+  }
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
@@ -245,11 +250,7 @@
   {#if help}<HelpTip {t} topic={settingLabel(setting, t)} text={help} />{/if}
 {/snippet}
 
-<section class="panel editor">
-  <div class="editor-head">
-    <button type="button" onclick={close}><ArrowLeft />{t('table.back')}</button>
-    <h2>{title}</h2>
-  </div>
+<EditorPanel {t} {title} form={editorForm} guard={updateQuestion} onback={onclose}>
   <p class="hint">
     {#if ofProfile}
       {page?.profile_name
@@ -550,7 +551,7 @@
       </div>
     </Tabs>
   {/if}
-</section>
+</EditorPanel>
 
 <style>
   .name-field {

@@ -28,7 +28,7 @@
     type StatisticsSubject,
     trackName,
   } from './lib/statistics';
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import EditorPanel from './EditorPanel.svelte';
 
   let {
     api,
@@ -110,12 +110,10 @@
   const drivers = $derived(shown === null || shown.kind === 'driver' ? [] : shown.stats.drivers);
 </script>
 
-<section class="detail">
-  <div class="editor-head">
-    <button type="button" onclick={onback}><ArrowLeft />{t('statistics.back')}</button>
-    <h2>{name}</h2>
+<EditorPanel {t} title={name} backLabel={t('statistics.back')} {onback} panel={false}>
+  {#snippet head()}
     <span class="muted">{t(`statistics.kind.${kind}`)}</span>
-  </div>
+  {/snippet}
 
   {#if error !== null}
     <p class="error" role="alert">{error}</p>
@@ -286,15 +284,9 @@
       </div>
     {/if}
   {/if}
-</section>
+</EditorPanel>
 
 <style>
-  .detail {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
   .best {
     color: var(--fastest);
     font-weight: 600;

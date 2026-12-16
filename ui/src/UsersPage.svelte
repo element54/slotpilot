@@ -16,12 +16,11 @@
   import { sameEditor, type Editor } from './lib/menu';
   import type { Column } from './lib/table';
   import IconButton from './IconButton.svelte';
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
-  import Check from '@lucide/svelte/icons/check';
+  import EditorPanel from './EditorPanel.svelte';
+  import { EditorForm } from './lib/editorForm.svelte';
   import KeyRound from '@lucide/svelte/icons/key-round';
   import Trash from '@lucide/svelte/icons/trash';
   import UserPlus from '@lucide/svelte/icons/user-plus';
-  import X from '@lucide/svelte/icons/x';
 
   interface Props {
     api: Api;
@@ -55,6 +54,8 @@
   let name = $state('');
   let password = $state('');
   let role = $state<Role>('race_control');
+  /** The form's fields as filled, to ask before their changes are lost. */
+  const editorForm = new EditorForm(() => [form, name, password, role]);
 
   const columns = $derived<Column<User>[]>([
     { id: 'name', label: t('auth.name'), sort: (row) => row.name },
@@ -113,22 +114,22 @@
     name = password = '';
     role = 'race_control';
     form = next;
+    void editorForm.filled();
   });
 
-  async function submit(event: SubmitEvent) {
-    event.preventDefault();
+  async function submit(): Promise<boolean> {
     const current = form;
-    if (current === null) return;
+    if (current === null) return false;
     const done =
       current.kind === 'new'
         ? await manage(() => api.createUser(name, password, role))
         : await manage(() => api.setPassword(current.user.id, password));
-    if (!done) return;
+    if (!done) return false;
     if (current.kind === 'password') {
       message = t('users.password_set', { name: current.user.name });
     }
     password = '';
-    onclose();
+    return true;
   }
 
   async function deleteUser(other: User) {
@@ -204,15 +205,15 @@
     </DataTable>
   </section>
 {:else}
-  <form class="panel editor" onsubmit={submit}>
-    <div class="editor-head">
-      <button type="button" onclick={onclose}><ArrowLeft />{t('table.back')}</button>
-      <h2>
-        {form.kind === 'new'
-          ? t('users.create')
-          : t('users.new_password_for', { name: form.user.name })}
-      </h2>
-    </div>
+  <EditorPanel
+    {t}
+    title={form.kind === 'new'
+      ? t('users.create')
+      : t('users.new_password_for', { name: form.user.name })}
+    form={editorForm}
+    onsave={submit}
+    onback={onclose}
+  >
     {#if form.kind === 'new'}
       <label>
         <span>{t('auth.name')}</span>
@@ -241,14 +242,7 @@
         </select>
       </label>
     {/if}
-    <div class="buttons">
-      <button class="primary" type="submit">
-        {#if form.kind === 'new'}<UserPlus />{:else}<Check />{/if}
-        {form.kind === 'new' ? t('users.create') : t('action.save')}
-      </button>
-      <button type="button" onclick={onclose}><X />{t('action.cancel')}</button>
-    </div>
-  </form>
+  </EditorPanel>
 {/if}
 
 <style>
