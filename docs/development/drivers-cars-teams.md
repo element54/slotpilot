@@ -109,7 +109,7 @@ A team drives one car on one lane with several drivers taking turns. It is eithe
 
 ### Driver changes by hand
 
-During practice, a race or a mini race (not qualifying or a race in heats) race control sends `change_driver` (`lane`, `driver`). The session keeps the changes per lane on the race clock in `crews.rs` (`Crews`, reset per run) and:
+During practice, a race, a heat of a race in heats or a mini race (not qualifying) race control sends `change_driver` (`lane`, `driver`). The session keeps the changes per lane on the race clock in `crews.rs` (`Crews`, reset per run) and:
 
 - shows the driver at the controller in the track lanes (`Crews::applied`),
 - journals it (`DriverChange`),
@@ -122,7 +122,7 @@ Results keep `team`, `drivers`, `driver_changes` (race clock, first lap as drive
 
 ### Change plan
 
-The race profile's `driver_changes.plan` (`ChangePlan` in the store: `every_s`, `warn_s`, default 60, 0 for no warning) applies in races (not in heats, not mini races). The race profile editor sets the plan.
+The race profile's `driver_changes.plan` (`ChangePlan` in the store: `every_s`, `warn_s`, default 60, 0 for no warning) applies in races and in each heat of a race in heats (not in mini races, whose profile has none). The race profile editor sets the plan.
 
 - `Crews::planned` gives each team lane its next change: `every` on the race clock after its last change or the start, to the next of its `drivers`, round again. So a change by hand starts the interval again.
 - `Session::follow_change_plan` (from `observe`, only while the race runs, never in a replay, which takes the changes from the journal) announces `driver_change_soon` (lane, team, driver, `in_s`) once `warn` before (`Crews::warn`) and makes the change when due as race control would.

@@ -2515,7 +2515,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.driver_changes': 'Driver changes (teams)',
   'profiles.change_plan': 'Planned changes',
   'profiles.change_plan_hint':
-    'The service hands each team car to the next driver at this interval; a change by hand starts the interval again. Only in races without heats.',
+    'The service hands each team car to the next driver at this interval; a change by hand starts the interval again. In a race in heats it counts in every heat from its start.',
   'profiles.change_every': 'Change every (min)',
   'profiles.change_warn': 'Warning (s)',
   'profiles.problem.change_plan':

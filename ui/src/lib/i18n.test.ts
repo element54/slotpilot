@@ -60,6 +60,15 @@ describe('translate', () => {
     );
   });
 
+  it('says that planned driver changes count in every heat from its start', () => {
+    expect(translate('en', 'profiles.change_plan_hint')).toBe(
+      'The service hands each team car to the next driver at this interval; a change by hand starts the interval again. In a race in heats it counts in every heat from its start.',
+    );
+    expect(translate('de', 'profiles.change_plan_hint')).toBe(
+      'Der Dienst übergibt jedes Teamauto in diesem Abstand an den nächsten Fahrer; ein Wechsel von Hand beginnt den Abstand neu. In Rennen in Läufen zählt er in jedem Lauf ab dessen Start.',
+    );
+  });
+
   it('states the rule of a uid as validUid checks it', () => {
     expect(translate('en', 'profiles.devices.problem.uid', { device: 'A' })).toBe(
       'A: the uid is 2 to 16 hex digits, an even number of them.',

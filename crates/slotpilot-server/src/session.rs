@@ -1676,16 +1676,17 @@ impl Session {
         self.check_change_rules(now);
     }
 
-    /// How the race profile has team drivers change, in a race (not in
-    /// heats); `None` otherwise, where race control changes them by hand
-    /// and no rule applies.
+    /// How the race profile has team drivers change, in a race or the heat
+    /// of a race in heats under way (`team_race`); `None` otherwise, where
+    /// race control changes them by hand and no rule applies.
     fn change_settings(&self) -> Option<DriverChangeSettings> {
         self.team_race().map(|_| self.profile().driver_changes)
     }
 
-    /// The race profile's plan of driver changes, in a race (not in heats)
-    /// under way: `every` on the race clock after its last change, each
-    /// team car not done goes to the next driver.
+    /// The race profile's plan of driver changes, in a race or the heat of
+    /// a race in heats under way: `every` on the race clock after its last
+    /// change (in a heat, counted from the heat's start), each team car not
+    /// done goes to the next driver.
     fn change_plan(&self) -> Option<ChangePlan> {
         self.change_settings().and_then(|settings| settings.plan)
     }
@@ -9545,6 +9546,45 @@ mod tests {
             .unwrap();
         assert!(overall.entries.iter().all(|e| e.team.is_some()));
         assert!(overall.standings_after.is_empty());
+    }
+
+    #[test]
+    fn the_plan_changes_drivers_in_every_heat_counting_from_its_start() {
+        let mut profile = race_profile("r", RaceMode::Laps(2));
+        profile.meeting = Some(rotation());
+        profile.driver_changes.plan = Some(ChangePlan {
+            every: Duration::from_secs(10),
+            warn: Duration::from_secs(3),
+        });
+        let mut setup = Setup::with(vec![track_profile("a", 2)], vec![profile]);
+        setup
+            .session
+            .set_entrants(vec![team_entrant(0), team_entrant(1)])
+            .unwrap();
+        setup.session.set_start_order(StartOrder::Manual).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(next_change(&setup, 0), Some((11, 10_000)));
+        setup.pass(0, 3_000);
+        setup.pass(1, 3_500);
+        tick_at(&mut setup, 10_000);
+        assert_eq!(
+            lane_drivers(&setup.session.snapshot()),
+            [Some(11), Some(12)]
+        );
+        setup.pass(0, 12_000);
+        setup.pass(1, 12_500);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::BetweenRuns);
+        // The next heat begins with the starters and its own interval.
+        setup.command_at(20_000, Command::Start).unwrap();
+        assert_eq!(lane_drivers(&setup.session.snapshot()), [Some(2), Some(1)]);
+        assert_eq!(next_change(&setup, 1), Some((11, 10_000)));
+        tick_at(&mut setup, 29_000);
+        assert_eq!(lane_drivers(&setup.session.snapshot()), [Some(2), Some(1)]);
+        tick_at(&mut setup, 30_000);
+        assert_eq!(
+            lane_drivers(&setup.session.snapshot()),
+            [Some(12), Some(11)]
+        );
     }
 
     #[test]

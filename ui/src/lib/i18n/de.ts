@@ -2547,7 +2547,7 @@ const de = {
   'profiles.driver_changes': 'Fahrerwechsel (Teams)',
   'profiles.change_plan': 'Geplante Wechsel',
   'profiles.change_plan_hint':
-    'Der Dienst übergibt jedes Teamauto in diesem Abstand an den nächsten Fahrer; ein Wechsel von Hand beginnt den Abstand neu. Nur in Rennen ohne Vorläufe.',
+    'Der Dienst übergibt jedes Teamauto in diesem Abstand an den nächsten Fahrer; ein Wechsel von Hand beginnt den Abstand neu. In Rennen in Läufen zählt er in jedem Lauf ab dessen Start.',
   'profiles.change_every': 'Wechsel alle (min)',
   'profiles.change_warn': 'Vorwarnung (s)',
   'profiles.problem.change_plan':
