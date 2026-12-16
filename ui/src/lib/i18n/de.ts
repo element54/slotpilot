@@ -519,6 +519,7 @@ const de = {
   'profiles.race_tab.practice': 'Training & Qualifying',
   'profiles.race_tab.meeting': 'Läufe',
   'profiles.race_tab.fuel': 'Tanken & Boxenstopps',
+  'profiles.race_tab.rain': 'Regen',
   'profiles.race_tab.lights': 'Startampel',
   'profiles.race_tab.penalties': 'Strafen',
   'profiles.race_tab.changes': 'Fahrerwechsel',

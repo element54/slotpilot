@@ -2292,13 +2292,14 @@ describe('laneRows', () => {
 });
 
 describe('RACE_TABS', () => {
-  it('has eight tabs in order', () => {
+  it('has nine tabs in order', () => {
     expect(RACE_TABS).toEqual([
       'general',
       'race',
       'practice',
       'meeting',
       'fuel',
+      'rain',
       'lights',
       'penalties',
       'changes',

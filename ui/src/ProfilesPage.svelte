@@ -1337,6 +1337,25 @@
       id="race"
     >
       <div class="tab-body">
+        {#snippet simField(
+          label: string,
+          value: number | null,
+          set: (v: number | null) => void,
+          min = 0,
+          max?: number,
+        )}
+          <label>
+            <span>{label}</span>
+            <input
+              type="number"
+              {min}
+              {max}
+              step="any"
+              value={value ?? ''}
+              oninput={(e) => set(numberOf(e.currentTarget))}
+            />
+          </label>
+        {/snippet}
         {#if raceTab === 'general'}
           <label>
             <span>{t('profiles.name')}</span>
@@ -1905,25 +1924,6 @@
               </table>
             </div>
           </fieldset>
-          {#snippet simField(
-            label: string,
-            value: number | null,
-            set: (v: number | null) => void,
-            min = 0,
-            max?: number,
-          )}
-            <label>
-              <span>{label}</span>
-              <input
-                type="number"
-                {min}
-                {max}
-                step="any"
-                value={value ?? ''}
-                oninput={(e) => set(numberOf(e.currentTarget))}
-              />
-            </label>
-          {/snippet}
           <fieldset>
             <legend>{t('profiles.tires')}</legend>
             <label class="check">
@@ -2113,6 +2113,7 @@
               </div>
             {/if}
           </fieldset>
+        {:else if raceTab === 'rain'}
           <fieldset>
             <legend>{t('profiles.rain')}</legend>
             <label class="check">

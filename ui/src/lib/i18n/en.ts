@@ -509,6 +509,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.race_tab.practice': 'Practice & qualifying',
   'profiles.race_tab.meeting': 'Heats',
   'profiles.race_tab.fuel': 'Fuel & pit stops',
+  'profiles.race_tab.rain': 'Rain',
   'profiles.race_tab.lights': 'Start lights',
   'profiles.race_tab.penalties': 'Penalties',
   'profiles.race_tab.changes': 'Driver changes',

@@ -2632,13 +2632,15 @@ export function laneRows(lanes: readonly LaneForm[]): LaneRows {
 
 /** The tabs of the race profile form: general (name, scale), the race
  * with its pause, practice and qualifying, races in heats, fuel with pit
- * stops, start lights, penalties and driver changes. */
+ * stops, tires and driving style, rain, start lights, penalties and driver
+ * changes. */
 export const RACE_TABS = [
   'general',
   'race',
   'practice',
   'meeting',
   'fuel',
+  'rain',
   'lights',
   'penalties',
   'changes',
