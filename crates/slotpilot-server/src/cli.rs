@@ -41,6 +41,14 @@ environment variables:
                       on the PATH); voices in <data dir>/voices/<lang>/
   SLOTPILOT_ESPEAK    the eSpeak NG program, used without Piper (default:
                       espeak-ng on the PATH)
+  SLOTPILOT_VOICES_URL
+                      where the voice list (voices.json) and the Piper
+                      voices are downloaded from (default: the official
+                      collection,
+                      https://huggingface.co/rhasspy/piper-voices/resolve/main/)
+  SLOTPILOT_SUPERVISED
+                      1: a supervisor restarts the service, so a restart
+                      ends it with exit code 75 (default: not set)
   RUST_LOG            what the console logs, overriding -v";
 
 /// What the command line asks for.
@@ -290,19 +298,46 @@ mod tests {
         assert!(!USAGE.contains("--control-stdin"));
     }
 
+    /// The `"SLOTPILOT_…"` string literals in the `.rs` files below `dir`.
+    fn variables_named_in(dir: &std::path::Path, found: &mut std::collections::BTreeSet<String>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                variables_named_in(&path, found);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                for (start, _) in text.match_indices("\"SLOTPILOT_") {
+                    let rest = &text[start + 1..];
+                    let end = rest
+                        .find(|c: char| !(c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'))
+                        .unwrap_or(rest.len());
+                    if rest[end..].starts_with('"') {
+                        found.insert(rest[..end].to_owned());
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn help_names_every_environment_variable() {
-        for name in [
-            "SLOTPILOT_ADDR",
-            "SLOTPILOT_DATA_DIR",
-            "SLOTPILOT_UI_DIR",
-            "SLOTPILOT_DOCS_DIR",
-            "SLOTPILOT_PIPER",
-            "SLOTPILOT_ESPEAK",
-            "RUST_LOG",
-        ] {
-            assert!(USAGE.contains(name), "{name} is missing from the help");
-        }
+        // What the service reads: its own sources and those of
+        // slotpilot-control, whose constants it reads the address, the
+        // data folder and the supervisor with.
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut names = std::collections::BTreeSet::new();
+        variables_named_in(&crates.join("slotpilot-server/src"), &mut names);
+        variables_named_in(&crates.join("slotpilot-control/src"), &mut names);
+        assert!(names.contains("SLOTPILOT_ADDR"), "found only {names:?}");
+        // Not for people: set by the tray, or read by a test only.
+        let unlisted = ["SLOTPILOT_CONTROL_LOG_DIR", "SLOTPILOT_TEST_PIPER_VOICES"];
+        let missing: Vec<_> = names
+            .iter()
+            .map(String::as_str)
+            .chain(["RUST_LOG"])
+            .filter(|name| !unlisted.contains(name) && !USAGE.contains(name))
+            .collect();
+        assert!(missing.is_empty(), "missing from the help: {missing:?}");
     }
 
     #[test]
