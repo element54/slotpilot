@@ -1,18 +1,24 @@
 <script lang="ts">
-  // Two tabs: the saved views (presets), listed for everyone to open or
-  // show as a QR code, and setting up a view, which builds its link: lanes
-  // first, then the design, theme, language, speech output and signal
-  // tones. The link, or a preset saved in the service, opens the view on
-  // any display without a login; both come with a QR code, shown large in
-  // an overlay when clicked. Links and QR codes carry the address displays
+  // The page that sets up race views, a page of the app (`/view`). Two
+  // tabs: the saved views (presets), listed for everyone to open or show
+  // as a QR code (race control also edits, renames and deletes them), and
+  // setting up a view in numbered sections: the design from tiles, the
+  // lanes, the display options and the sound (DesignTiles.svelte,
+  // SoundSettings.svelte). Beside them, in view while they scroll, the
+  // actions (ChooserActions.svelte): open the view, its link and QR code,
+  // save it as a preset. The link, or a preset saved in the service, opens
+  // the view on any display without a login; QR codes show large in an
+  // overlay when clicked. Links and QR codes carry the address displays
   // reach the service at where the page's own would not do (`linkBase`).
   import HelpTip from '../HelpTip.svelte';
   import { confirmDialog } from '../lib/confirm';
   import QrDialog from '../QrDialog.svelte';
+  import ChooserActions from './ChooserActions.svelte';
   import DesignTiles from './DesignTiles.svelte';
+  import PresetNameDialog from './PresetNameDialog.svelte';
   import SoundSettings from './SoundSettings.svelte';
   import Tabs from '../Tabs.svelte';
-  import { chooserTabs, initialTab, type ChooserTab } from '../lib/views/chooser';
+  import { chooserTabs, initialTab, viewSummary, type ChooserTab } from '../lib/views/chooser';
   import { linkBase } from '../lib/displayAddress';
   import { pageUrl, type Page } from '../lib/menu';
   import { can, roleOf } from '../lib/permissions';
@@ -20,7 +26,6 @@
   import {
     type Api,
     apiErrorText,
-    qrUrl,
     type DisplayAddress,
     type Me,
     type Preset,
@@ -171,11 +176,14 @@
   let tab = $state<ChooserTab | null>(null);
   /** What the QR overlay shows, if it is open. */
   let enlarged = $state<{ link: string; name: string | null } | null>(null);
-  /** The preset loaded or saved last; its link and QR code are shown. */
+  /** The preset loaded or saved last: the action bar updates it. */
   let current = $state<Preset | null>(null);
-  let presetName = $state('');
   let presetError = $state<string | null>(null);
-  let presetSaved = $state(false);
+  /** The name of the preset just saved, while the bar says so. */
+  let presetSaved = $state<string | null>(null);
+  let savedTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The preset being renamed, if any. */
+  let renaming = $state<Preset | null>(null);
   const mayManage = $derived(can(roleOf(me), 'manage_presets'));
   const presetLink = $derived(current ? `${origin}${presetUrl(current.slug)}` : null);
   const linkOf = (preset: Preset) => `${origin}${presetUrl(preset.slug)}`;
@@ -210,8 +218,8 @@
     slideshow = loaded.slideshow;
     rain = loaded.rain;
     current = preset;
-    presetName = preset.name;
     presetError = null;
+    presetSaved = null;
   }
 
   /** Loads `preset` into the setup tab, to change and save it again. */
@@ -220,21 +228,48 @@
     tab = 'setup';
   }
 
-  async function savePreset(update: boolean) {
+  /** Saved `preset`: it becomes the one the bar updates, said briefly. */
+  async function presetStored(preset: Preset) {
+    current = preset;
     presetError = null;
+    presetSaved = preset.name;
+    clearTimeout(savedTimer);
+    savedTimer = setTimeout(() => (presetSaved = null), 3_000);
+    await refreshPresets();
+  }
+
+  /** Saves the settings as a new preset named `name`; the error's text if
+   * that failed, for the dialog that asked the name. */
+  async function createPreset(name: string): Promise<string | null> {
     try {
-      const values = presetSettings(settings);
-      const saved =
-        update && current
-          ? await api.updatePreset(current.slug, presetName, values)
-          : await api.createPreset(presetName, values);
-      current = saved;
-      presetName = saved.name;
-      presetSaved = true;
-      setTimeout(() => (presetSaved = false), 2_000);
-      await refreshPresets();
+      await presetStored(await api.createPreset(name, presetSettings(settings)));
+      return null;
+    } catch (error) {
+      return apiErrorText(error, t);
+    }
+  }
+
+  /** Saves the settings into the preset loaded or saved last. */
+  async function updatePreset() {
+    if (current === null) return;
+    try {
+      await presetStored(
+        await api.updatePreset(current.slug, current.name, presetSettings(settings)),
+      );
     } catch (error) {
       presetError = apiErrorText(error, t);
+    }
+  }
+
+  /** Gives `preset` the name `name`, its settings as they are. */
+  async function renamePreset(preset: Preset, name: string): Promise<string | null> {
+    try {
+      const renamed = await api.updatePreset(preset.slug, name, preset.settings);
+      if (current?.slug === renamed.slug) current = renamed;
+      await refreshPresets();
+      return null;
+    } catch (error) {
+      return apiErrorText(error, t);
     }
   }
 
@@ -251,20 +286,11 @@
     }
   }
 
-  let copied = $state(false);
-  let linkField: HTMLInputElement | undefined = $state();
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(link);
-      copied = true;
-      setTimeout(() => (copied = false), 2_000);
-    } catch {
-      // No clipboard outside secure contexts (plain http on the LAN):
-      // select the link so that it can be copied by hand.
-      linkField?.select();
-    }
-  }
+  const summary = $derived(
+    viewSummary(settings)
+      .map((part) => t(part.key, part.params))
+      .join(' · '),
+  );
 </script>
 
 {#snippet addressNote()}
@@ -304,6 +330,7 @@
                   </button>
                   {#if mayManage}
                     <button onclick={() => editPreset(preset)}>{t('view.preset_edit')}</button>
+                    <button onclick={() => (renaming = preset)}>{t('view.preset_rename')}</button>
                     <button onclick={() => deletePreset(preset)}>{t('view.preset_delete')}</button>
                   {/if}
                 </li>
@@ -311,235 +338,160 @@
             </ul>
           {/if}
           {#if presetError}
-            <p class="error">{presetError}</p>
+            <p class="error" role="alert">{presetError}</p>
           {/if}
         {:else}
-          <DesignTiles {t} legend={legendOf('design')} bind:design />
-          {#if !showsLanes(design)}
-            <p class="hint">
-              {t(design === 'bracket' ? 'view.bracket_hint' : 'view.chaos_hint')}
-            </p>
-          {/if}
+          <div class="setup-frame">
+            <div class="setup">
+              <div class="sections">
+                <DesignTiles {t} legend={legendOf('design')} bind:design />
+                {#if !showsLanes(design)}
+                  <p class="hint">
+                    {t(design === 'bracket' ? 'view.bracket_hint' : 'view.chaos_hint')}
+                  </p>
+                {/if}
 
-          {#if showsLanes(design)}
-            <fieldset>
-              <legend>{legendOf('lanes')}</legend>
-              <label class="check">
-                <input
-                  type="checkbox"
-                  checked={lanes === null}
-                  onchange={() => (lanes = lanes === null ? [] : null)}
-                />
-                {t('view.all_lanes')}
-              </label>
-              <div class="lanes">
-                {#each Array.from({ length: laneCount }, (_, index) => index) as lane (lane)}
-                  <label
-                    class="check lane"
-                    style:--lane-color={trackLanes[lane]?.color ?? 'transparent'}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={chosen(lane)}
-                      onchange={() => (lanes = toggleLane(lanes, lane, laneCount))}
-                    />
-                    <span class="swatch">{lane + 1}</span>
-                    {laneLabel(trackLanes, lane, t)}
-                  </label>
-                {/each}
-              </div>
-            </fieldset>
-          {/if}
+                {#if showsLanes(design)}
+                  <fieldset>
+                    <legend>{legendOf('lanes')}</legend>
+                    <label class="check">
+                      <input
+                        type="checkbox"
+                        checked={lanes === null}
+                        onchange={() => (lanes = lanes === null ? [] : null)}
+                      />
+                      {t('view.all_lanes')}
+                    </label>
+                    <div class="lanes">
+                      {#each Array.from({ length: laneCount }, (_, index) => index) as lane (lane)}
+                        <label
+                          class="check lane"
+                          style:--lane-color={trackLanes[lane]?.color ?? 'transparent'}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={chosen(lane)}
+                            onchange={() => (lanes = toggleLane(lanes, lane, laneCount))}
+                          />
+                          <span class="swatch">{lane + 1}</span>
+                          {laneLabel(trackLanes, lane, t)}
+                        </label>
+                      {/each}
+                    </div>
+                  </fieldset>
+                {/if}
 
-          <fieldset>
-            <legend>{legendOf('display')}</legend>
-            <div class="selects">
-              <label>
-                <span>{t('view.theme')}</span>
-                <select bind:value={theme}>
-                  <option value={null}>{t('view.theme.auto')}</option>
-                  <option value="light">{t('settings.theme.light')}</option>
-                  <option value="dark">{t('settings.theme.dark')}</option>
-                </select>
-              </label>
-              <label>
-                <span>{t('view.language')}</span>
-                <select bind:value={language}>
-                  <option value={null}>{t('view.language.auto')}</option>
-                  {#each languages as code (code)}
-                    <option value={code}>{t(`language.${code}`)}</option>
-                  {/each}
-                </select>
-              </label>
-              {#if showsLanes(design)}
-                <label>
-                  <span>{t('view.speed')}</span>
-                  <select bind:value={speed}>
-                    {#each speedModes as mode (mode)}
-                      <option value={mode}>{t(`view.speed.${mode}`)}</option>
-                    {/each}
-                  </select>
-                </label>
-              {/if}
-            </div>
+                <fieldset>
+                  <legend>{legendOf('display')}</legend>
+                  <div class="selects">
+                    <label>
+                      <span>{t('view.theme')}</span>
+                      <select bind:value={theme}>
+                        <option value={null}>{t('view.theme.auto')}</option>
+                        <option value="light">{t('settings.theme.light')}</option>
+                        <option value="dark">{t('settings.theme.dark')}</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>{t('view.language')}</span>
+                      <select bind:value={language}>
+                        <option value={null}>{t('view.language.auto')}</option>
+                        {#each languages as code (code)}
+                          <option value={code}>{t(`language.${code}`)}</option>
+                        {/each}
+                      </select>
+                    </label>
+                    {#if showsLanes(design)}
+                      <label>
+                        <span>{t('view.speed')}</span>
+                        <select bind:value={speed}>
+                          {#each speedModes as mode (mode)}
+                            <option value={mode}>{t(`view.speed.${mode}`)}</option>
+                          {/each}
+                        </select>
+                      </label>
+                    {/if}
+                  </div>
 
-            <div class="checks">
-              {#if showsLanes(design)}
-                <label class="check">
-                  <input type="checkbox" bind:checked={winner} />
-                  {t('view.winner_screen')}
-                </label>
-                <label class="check">
-                  <input type="checkbox" bind:checked={startLights} />
-                  {t('view.start_lights')}
-                </label>
-              {/if}
-              {#if hasSlideshow(design)}
-                <label class="check">
-                  <input type="checkbox" bind:checked={slideshow} />
-                  {t('view.slideshow')}
-                </label>
-              {/if}
-              {#if hasRainEffect(design)}
-                <label class="check">
-                  <input type="checkbox" bind:checked={rain} />
-                  {t('view.rain')}
-                </label>
-              {/if}
-              {#if showsTrackLogo(design, winner && showsLanes(design))}
-                <label class="check">
-                  <input type="checkbox" bind:checked={trackLogo} />
-                  {t('view.track_logo')}
-                </label>
-              {/if}
-            </div>
-          </fieldset>
+                  <div class="checks">
+                    {#if showsLanes(design)}
+                      <label class="check">
+                        <input type="checkbox" bind:checked={winner} />
+                        {t('view.winner_screen')}
+                      </label>
+                      <label class="check">
+                        <input type="checkbox" bind:checked={startLights} />
+                        {t('view.start_lights')}
+                      </label>
+                    {/if}
+                    {#if hasSlideshow(design)}
+                      <label class="check">
+                        <input type="checkbox" bind:checked={slideshow} />
+                        {t('view.slideshow')}
+                      </label>
+                    {/if}
+                    {#if hasRainEffect(design)}
+                      <label class="check">
+                        <input type="checkbox" bind:checked={rain} />
+                        {t('view.rain')}
+                      </label>
+                    {/if}
+                    {#if showsTrackLogo(design, winner && showsLanes(design))}
+                      <label class="check">
+                        <input type="checkbox" bind:checked={trackLogo} />
+                        {t('view.track_logo')}
+                      </label>
+                    {/if}
+                  </div>
+                </fieldset>
 
-          {#if showsLanes(design)}
-            <SoundSettings
-              {t}
-              legend={legendOf('sound')}
-              bind:sound
-              bind:ownSounds
-              bind:say
-              bind:tones
-              voiceHint={voiceHint === null ? null : t(`view.voice.${voiceHint}`)}
-            />
-          {/if}
-
-          <div class="link">
-            <label>
-              <span>{t('view.link')}</span>
-              <input
-                readonly
-                value={link}
-                bind:this={linkField}
-                onfocus={(event) => event.currentTarget.select()}
-              />
-            </label>
-            {@render addressNote()}
-            <div class="actions">
-              <button onclick={copy} disabled={empty}>
-                {copied ? t('view.copied') : t('view.copy')}
-              </button>
-              {#if empty}
-                <button class="primary" disabled>{t('view.open')}</button>
-              {:else}
-                <a class="button primary" href={address}>{t('view.open')}</a>
-              {/if}
-            </div>
-            {#if !empty}
-              <button
-                type="button"
-                class="qr-button"
-                title={t('view.qr_enlarge')}
-                onclick={() => (enlarged = { link, name: null })}
-              >
-                <img
-                  class="qr"
-                  src={qrUrl(link)}
-                  alt={t('view.qr_alt', { link })}
-                  width="280"
-                  height="280"
-                />
-              </button>
-            {/if}
-          </div>
-
-          <fieldset>
-            <legend>{t('view.presets')}<HelpTip {t} text={t('view.presets_hint')} /></legend>
-            {#if !mayManage}
-              <p class="hint">
-                {t('view.presets_login')}
-                <a
-                  href={pageUrl('login')}
-                  onclick={(event) => {
-                    event.preventDefault();
-                    onpage('login');
-                  }}
-                >
-                  {t('auth.login')}
-                </a>
-              </p>
-            {:else}
-              <div class="save">
-                <label>
-                  <span>{t('view.preset_name')}</span>
-                  <input bind:value={presetName} maxlength="60" />
-                </label>
-                <div class="actions">
-                  <button
-                    class="primary"
-                    onclick={() => savePreset(false)}
-                    disabled={empty || presetName.trim() === ''}
-                  >
-                    {t('view.preset_save')}
-                  </button>
-                  {#if current}
-                    <button
-                      onclick={() => savePreset(true)}
-                      disabled={empty || presetName.trim() === ''}
-                    >
-                      {t('view.preset_update', { name: current.name })}
-                    </button>
-                  {/if}
-                  {#if presetSaved}
-                    <span class="saved">{t('view.preset_saved')}</span>
-                  {/if}
-                </div>
-              </div>
-              {#if presetError}
-                <p class="error">{presetError}</p>
-              {/if}
-            {/if}
-            {#if current && presetLink}
-              {@const shown = presetLink}
-              {@const name = current.name}
-              <div class="link">
-                <label>
-                  <span>{t('view.preset_link', { name })}</span>
-                  <input readonly value={shown} onfocus={(event) => event.currentTarget.select()} />
-                </label>
-                <button
-                  type="button"
-                  class="qr-button"
-                  title={t('view.qr_enlarge')}
-                  onclick={() => (enlarged = { link: shown, name })}
-                >
-                  <img
-                    class="qr"
-                    src={qrUrl(shown)}
-                    alt={t('view.qr_alt', { link: shown })}
-                    width="280"
-                    height="280"
+                {#if showsLanes(design)}
+                  <SoundSettings
+                    {t}
+                    legend={legendOf('sound')}
+                    bind:sound
+                    bind:ownSounds
+                    bind:say
+                    bind:tones
+                    voiceHint={voiceHint === null ? null : t(`view.voice.${voiceHint}`)}
                   />
-                </button>
+                {/if}
+                <div class="address-below">{@render addressNote()}</div>
               </div>
-            {/if}
-          </fieldset>
+              <ChooserActions
+                {t}
+                title={t(`view.design.${design}`)}
+                {summary}
+                {address}
+                {link}
+                {empty}
+                {addressNote}
+                onenlarge={(shown, name) => (enlarged = { link: shown, name })}
+                {mayManage}
+                {current}
+                {presetLink}
+                saved={presetSaved}
+                error={presetError}
+                oncreate={createPreset}
+                onupdate={updatePreset}
+                onlogin={() => onpage('login')}
+              />
+            </div>
+          </div>
         {/if}
       </div>
     </Tabs>
+  {/if}
+
+  {#if renaming}
+    {@const preset = renaming}
+    <PresetNameDialog
+      {t}
+      title={t('view.preset_rename_title')}
+      name={preset.name}
+      onsave={(name) => renamePreset(preset, name)}
+      onclose={() => (renaming = null)}
+    />
   {/if}
 
   {#if enlarged}
@@ -558,6 +510,46 @@
     display: flex;
     flex-direction: column;
     gap: 20px;
+  }
+
+  /* The settings and, in view beside them or below them on narrow screens,
+     the actions (ChooserActions.svelte). Flex, not grid: a sticky item
+     stays within its containing block, a grid item's being its own area. */
+  .setup-frame {
+    container: chooser / inline-size;
+  }
+
+  .setup {
+    display: flex;
+    align-items: flex-start;
+    gap: 20px;
+  }
+
+  .sections {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .address-below {
+    display: none;
+  }
+
+  .address-below :global(p) {
+    margin: 0;
+  }
+
+  @container chooser (max-width: 720px) {
+    .setup {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .address-below {
+      display: block;
+    }
   }
 
   h2 {
@@ -605,53 +597,11 @@
     gap: 10px 20px;
   }
 
-  .link {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .link label {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .link input {
-    width: 100%;
-    box-sizing: border-box;
-    font-family: var(--font-mono);
-    font-size: var(--text-base);
-  }
-
-  .actions {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-
   .tab-body {
     display: flex;
     flex-direction: column;
     gap: 20px;
     padding-top: 16px;
-  }
-
-  .qr-button {
-    align-self: flex-start;
-    padding: 0;
-    border: none;
-    background: none;
-    cursor: zoom-in;
-    line-height: 0;
-  }
-
-  .qr {
-    max-width: 100%;
-    height: auto;
-    border-radius: 8px;
-    border: 1px solid var(--border);
   }
 
   .presets {
@@ -680,15 +630,5 @@
   .presets .name {
     flex: 1;
     font-weight: 600;
-  }
-
-  .save {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .saved {
-    color: var(--running-fg);
   }
 </style>

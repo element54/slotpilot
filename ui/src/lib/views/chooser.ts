@@ -2,7 +2,8 @@
 // open or show as a QR code, and setting up a view; and the groups its
 // designs are offered in as tiles.
 
-import type { Design } from './route';
+import type { MessageKey, Params } from '../i18n';
+import { showsLanes, type Design, type ViewSettings } from './route';
 
 export type ChooserTab = 'saved' | 'setup';
 
@@ -33,3 +34,30 @@ void allGrouped;
 
 /** Every design of the groups, in the order the chooser shows them. */
 export const groupedDesigns: readonly Design[] = designGroups.flatMap((group) => group.designs);
+
+/** A part of the short line that sums up a view, as a text to translate. */
+export interface SummaryPart {
+  key: MessageKey;
+  params?: Params;
+}
+
+/** What the action bar says about the view being set up, besides its
+ * design: its lanes, the winner screen and whether it plays sound, for
+ * designs with lanes. */
+export function viewSummary(settings: ViewSettings): SummaryPart[] {
+  if (!showsLanes(settings.design)) return [];
+  const { lanes } = settings;
+  const parts: SummaryPart[] = [
+    lanes === null
+      ? { key: 'view.summary.all_lanes' }
+      : lanes.length === 0
+        ? { key: 'view.summary.no_lanes' }
+        : {
+            key: 'view.summary.lanes',
+            params: { count: lanes.length, lanes: lanes.map((lane) => lane + 1).join(', ') },
+          },
+  ];
+  if (settings.winner) parts.push({ key: 'view.summary.winner' });
+  parts.push({ key: settings.sound ? 'view.summary.sound_on' : 'view.summary.sound_off' });
+  return parts;
+}

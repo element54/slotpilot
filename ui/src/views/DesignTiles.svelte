@@ -98,6 +98,7 @@
   }
 
   .name {
+    font-size: var(--text-md);
     font-weight: 600;
     line-height: 1.25;
     overflow-wrap: break-word;
