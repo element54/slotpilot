@@ -4073,7 +4073,13 @@ impl Session {
         (rules.race.tires, rules.race.rain) = self.simulation(rules.race.tires, rules.race.rain);
         let lanes = (0..self.track.lanes.len()).collect();
         let participants = (0..count).map(|i| ParticipantId(i as u32)).collect();
-        Meeting::new(self.track.settings(), rules, lanes, participants).map_err(refused)
+        let mut meeting =
+            Meeting::new(self.track.settings(), rules, lanes, participants).map_err(refused)?;
+        if self.rules_version < 4 {
+            // Begun when laps all set by hand won a tie.
+            meeting.rank_untimed_heats_first();
+        }
+        Ok(meeting)
     }
 
     /// Who drives in qualifying. Participants are named by the lane whose
@@ -11897,6 +11903,33 @@ mod tests {
         let podium = snapshot.podium.unwrap();
         assert_eq!(podium.entries.len(), 3);
         assert!(podium.entries.iter().all(|e| e.lane.is_none()));
+    }
+
+    fn overall_order(setup: &Setup) -> Vec<i64> {
+        let snapshot = setup.session.snapshot();
+        let meeting = snapshot.meeting.unwrap();
+        meeting.standings.iter().map(|s| s.driver).collect()
+    }
+
+    #[test]
+    fn laps_set_by_hand_alone_come_after_as_many_laps_driven_overall() {
+        let mut setup = meeting(2, 2, rotation(), &[1, 2]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 4_000);
+        setup.pass(1, 8_000);
+        // Driver 1 on lane 0 completed no lap at any time.
+        correct(&mut setup, 9_000, 0, CorrectionDto::AdjustLaps { laps: 2 });
+        assert_eq!(overall_order(&setup), [2, 1]);
+        // Begun by a version that took them as driven at no time, it is
+        // replayed so.
+        let mut journal = Vec::new();
+        journal_of(&mut setup, &mut journal);
+        let mut after = meeting(2, 2, rotation(), &[1, 2]);
+        after
+            .session
+            .offer_recovery(raced_by(&journal, 3), Some(9_000));
+        after.session.recover().unwrap();
+        assert_eq!(overall_order(&after), [1, 2]);
     }
 
     #[test]

@@ -287,6 +287,28 @@ mod tests {
     }
 
     #[test]
+    fn laps_set_by_hand_alone_come_after_as_many_laps_driven() {
+        for kind in [ResultKind::Race, ResultKind::Heat] {
+            let mut result = sample();
+            result.kind = kind;
+            // Lane 1 first, so that only the time puts it behind on a tie.
+            result.entries.swap(0, 1);
+            // Lane 1's only lap struck, two laps set by hand instead: as
+            // many laps as the winner's, none completed at any time.
+            result
+                .correct(SECOND, ResultCorrectionKind::RemoveLap { lap: 1 })
+                .unwrap();
+            result
+                .correct(SECOND, ResultCorrectionKind::AdjustLaps { laps: 2 })
+                .unwrap();
+            let second = entry(&result, 1);
+            assert_eq!((second.laps, second.time_s), (2, None), "{kind:?}");
+            assert_eq!(result.entries[0].lane, Some(2), "{kind:?}");
+            assert_eq!(result.entries[1].position, 2, "{kind:?}");
+        }
+    }
+
+    #[test]
     fn a_split_lap_after_the_run_reorders_the_result() {
         let mut result = sample();
         let id = result

@@ -27,7 +27,10 @@ use crate::session::Command;
 ///   finished; before, it waited for every lane.
 /// - 3: in a qualifying with everyone at once, only the lanes with a driver
 ///   qualify (every lane if none has one); before, every lane did.
-pub const RULES_VERSION: u32 = 3;
+/// - 4: in a race in heats, laps of a heat that were all set by hand come
+///   after as many laps driven, in the standings, the seeding of the final
+///   and a duel; before, they counted as completed at no time and won.
+pub const RULES_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]

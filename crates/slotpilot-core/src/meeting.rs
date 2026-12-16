@@ -216,6 +216,10 @@ pub struct MeetingStanding {
     /// In a tournament bracket, the place, shared by everyone out in the
     /// same round; `None` in any other race.
     pub place: Option<Place>,
+    /// In a heat counted, the participant's laps were all set by hand, so
+    /// `time` lacks when they were completed: on the same laps, those
+    /// whose laps were all driven come first.
+    pub untimed: bool,
 }
 
 /// A duel of a tournament bracket as it stands.
@@ -256,6 +260,9 @@ pub struct DuelEntrant {
     pub time: Duration,
     /// Disqualified in either run, which loses the duel.
     pub disqualified: bool,
+    /// In either run, the laps were all set by hand, so `time` lacks when
+    /// they were completed: on the same laps, that loses the duel.
+    pub untimed: bool,
 }
 
 /// A tournament bracket as it stands.
@@ -325,6 +332,9 @@ pub struct Meeting {
     ended: bool,
     /// The tournament bracket, in that format.
     bracket: Option<BracketPlan>,
+    /// Laps of a heat that were all set by hand count as completed at no
+    /// time, and so win ties (see [`Meeting::rank_untimed_heats_first`]).
+    untimed_first: bool,
 }
 
 impl Meeting {
@@ -395,6 +405,7 @@ impl Meeting {
             finalists: None,
             ended: false,
             bracket,
+            untimed_first: false,
         };
         meeting.plan(Round::Heats, seats);
         meeting.plan_bracket();
@@ -408,6 +419,21 @@ impl Meeting {
             self.races.push(None);
             self.heats.push(Heat { round, seats });
         }
+    }
+
+    /// Takes the laps of a heat that were all set by hand as completed at
+    /// no time, as SlotPilot did before, so that they win a tie on laps in
+    /// the standings, the seeding of the final and a duel. Only for a run
+    /// begun so, whose journal must replay as it was raced: anything else
+    /// places them after the laps driven.
+    pub fn rank_untimed_heats_first(&mut self) {
+        self.untimed_first = true;
+    }
+
+    /// Whether `result` holds laps none of which was completed at a known
+    /// time, as when they were all set by hand.
+    fn untimed(&self, result: &HeatResult) -> bool {
+        !self.untimed_first && result.laps > 0 && result.last_lap_completed.is_none()
     }
 
     /// The rules this meeting runs by.
@@ -1032,6 +1058,7 @@ impl Meeting {
             spread: None,
             penalty: Duration::ZERO,
             place: None,
+            untimed: false,
         };
         let heats = self
             .heats
@@ -1051,6 +1078,7 @@ impl Meeting {
             if !result.disqualified {
                 total.laps += result.laps;
                 total.time += result.last_lap_completed.unwrap_or_default();
+                total.untimed |= self.untimed(result);
                 total.penalty += result.penalty;
                 if let Some(race) = self.heat_race_of(index) {
                     laps.push(race.laps(seat));
@@ -1086,7 +1114,14 @@ impl Meeting {
             // By distance there is no score: the same for all.
             let score = total.spread.map(|spread| spread.score(total.penalty));
             let unrated = score.is_some_and(|score| score.is_none());
-            (unrated, score, Reverse(total.laps), total.time, position)
+            (
+                unrated,
+                score,
+                Reverse(total.laps),
+                total.untimed,
+                total.time,
+                position,
+            )
         });
         order.into_iter().map(|(_, index)| index).collect()
     }
@@ -1293,7 +1328,7 @@ impl Meeting {
             return None;
         }
         let [a, b] = self.duel_entrants(duel)?;
-        let key = |e: &DuelEntrant| (e.disqualified, Reverse(e.laps), e.time, e.seed);
+        let key = |e: &DuelEntrant| (e.disqualified, Reverse(e.laps), e.untimed, e.time, e.seed);
         Some(usize::from(key(&b) < key(&a)))
     }
 
@@ -1319,6 +1354,7 @@ impl Meeting {
             laps: 0,
             time: Duration::ZERO,
             disqualified: false,
+            untimed: false,
         };
         let runs = self.bracket.as_ref().and_then(|plan| plan.runs[duel]);
         for heat in runs.into_iter().flatten() {
@@ -1334,6 +1370,7 @@ impl Meeting {
             }
             entrant.laps += result.laps;
             entrant.time += result.last_lap_completed.unwrap_or_default();
+            entrant.untimed |= self.untimed(result);
         }
         entrant
     }
@@ -1692,6 +1729,43 @@ mod tests {
     }
 
     #[test]
+    fn laps_set_by_hand_alone_come_after_as_many_laps_driven() {
+        let mut meeting = two_heats();
+        meeting.start_heat(START).unwrap();
+        meeting.record(1, t(4_000));
+        meeting.record(1, t(8_000));
+        // A's laps are all set by hand: none completed at any time.
+        meeting
+            .correct(0, 0, Correction::AdjustLaps(2), t(9_000))
+            .unwrap();
+        if meeting.state() != MeetingState::BetweenHeats {
+            meeting.end_heat(t(10_000)).unwrap();
+        }
+        assert_eq!(meeting.heat_results(0).unwrap()[0].laps, 2);
+        assert_eq!(order(&meeting.standings()), [B, A]);
+        assert_eq!(order(&meeting.standings_after(0)), [B, A]);
+        // A run begun by a version that took them as driven at no time.
+        meeting.rank_untimed_heats_first();
+        assert_eq!(order(&meeting.standings()), [A, B]);
+    }
+
+    #[test]
+    fn laps_set_by_hand_alone_lose_a_duel_on_the_same_laps() {
+        let mut meeting = bracket(2, &[A, B]);
+        meeting.start_heat(START).unwrap();
+        meeting.record(1, t(4_000));
+        meeting
+            .correct(0, 0, Correction::AdjustLaps(1), t(5_000))
+            .unwrap();
+        if meeting.state() != MeetingState::BetweenHeats {
+            meeting.end_heat(t(6_000)).unwrap();
+        }
+        duel_run(&mut meeting, &[(A, 1, 3_000), (B, 1, 3_000)]);
+        assert!(meeting.is_over());
+        assert_eq!(meeting.bracket().unwrap().duels[0].winner, Some(1));
+    }
+
+    #[test]
     fn a_heat_result_keeps_the_laps_as_corrected() {
         let mut meeting =
             Meeting::new(track(2), rules(3, ROTATION), vec![0, 1], vec![A, B]).unwrap();
@@ -1884,6 +1958,7 @@ mod tests {
                 spread: None,
                 penalty: Duration::ZERO,
                 place: None,
+                untimed: false,
             }
         );
         assert_eq!(standings[2].time, ms(14_000));
