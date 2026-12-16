@@ -2,6 +2,233 @@
 
 How users, logins and roles work, how the HTTP API is described (OpenAPI) and how programs log in with API tokens.
 
-- Users and logins: `slotpilot-store` keeps the SQLite database (`db.rs`: `Database`, one initial `SCHEMA` and migrations after it by `PRAGMA user_version`, only ever append; a database of a version this SlotPilot does not know is refused, `TooNew`; code per module, e.g. `users.rs`, `settings.rs`; `tests/installed.rs` reads what the installed version, commit `a9736f8`, wrote (`tests/data/a9736f8/`: its default profiles and the full example track profile as its writer saved them, an exported result with a penalty and a correction, and a database with users, drivers, a car, a team, a lane, a preset, results and the command log, made by that version's own code): the profiles load and stay as they are, the result reads and matches its schema, the database migrates and reads; that version had no race evenings, series or sign-ups). The server's `auth.rs` hashes passwords (Argon2id), makes session tokens (stored as SHA-256 hashes) and checks roles; a refused login is logged with the user's stored name only when that user exists, else as "an unknown user" (`Auth::refused_login`), so a password typed into the name field or a forged log line never reaches the log; the login throttle (`LoginThrottle`: a few free attempts per client, then waits doubling up to a minute) counts an IPv6 client by its /64 network and an IPv4 address in IPv6 form as that address, and keeps at most `MAX_CLIENTS` (4096), forgetting the one longest quiet first; `api.rs` is the JSON HTTP API under `/api/` (`me`, `setup`, `login`, `logout`, `me/password`, `users`, and `settings` for administrators: how long a new login lasts, 1 hour to 30 days, set on the login settings page `/login-settings`, `ui/src/LoginSettingsPage.svelte`), used by `ui/src/lib/api.ts`. The login is the `slotpilot_session` cookie (`HttpOnly; SameSite=Strict`). Programs log in with API tokens instead: `api_tokens.rs` in the store (id, name, role, the SHA-256 hash of the secret, never the secret, created at and by whom (the user's name), last used, optional expiry; times as Unix seconds), made by `Auth::create_token` as `sp_` and 64 hex digits (256 random bits) and answered once. A request's credential (`credential` in `api.rs`, through which every endpoint reads a login; `session_token` only reads the cookie for it) is the token of an `Authorization: Bearer` header if there is one, else the session cookie; a bearer header wins even when its token fails (then there is no login), only API tokens go as bearer and only session tokens in the cookie. `Auth::caller` tells them apart by form and gives a `Caller` (a `User`, or the `ApiToken` with its role), so every endpoint takes both through the same `require`/`require_role`; a token not revoked and not expired has its role exactly as a session would, and its use is written at most once a minute (`last_used_at`). Race control open to everyone: the login settings (`/api/settings`, `open_race_control`, kept as the `open_race_control` setting, `on` or else off; a checkbox with a warning on the login settings page) make `Auth::require`/`require_role` give a request without a valid login `Caller::Anyone` (race control's role, no name: `giver` is `None`, so the command log and the event log keep `by: null`, shown as without a login, as chaos without one), through `Auth::caller_or_anyone`; `caller` itself and `status` stay about real logins (`/api/me` answers `logged_out` with `open_race_control`, which `roleOf` in `permissions.ts` turns into race control, and `pageAllowed`/`menuFor` take `loggedIn` so login stays offered and the account page does not); what needs more than race control answers `unauthorized` to `Anyone`, not `forbidden`, and so do `login_only` cases; `POST /api/commands` and the WebSocket use `caller_or_anyone` too, the WebSocket only if the upgrade came from a page of the service or a program (`websocket_open_counts`), never from a page of another site. What only a person may do answers `login_only` (403) to a token: changing one's own password and managing tokens (so a token cannot make others); `logout` ends only a cookie's session; `GET /api/me` answers `{state: token, token: {id, name, role}}`. `token_api.rs` serves `GET`/`POST /api/tokens` (`{name, role, expires_in_days}`: 1–3650 days or never, `invalid_expiry`; answers `{token, secret}`) and `DELETE /api/tokens/{id}` (`unknown_token`), tag `tokens`, experimental; a revoked token counts no more from the next request or WebSocket command on. Expired tokens stay listed (`expired`) until revoked. A backup carries the tokens in the database: after a restore the backup's tokens count, ones made since do not and ones revoked since come back. Same-origin rule: `same_origin_only` refuses changing requests whose `Origin` is another site unless they carry a bearer header (a foreign page cannot send a token without knowing it, while its browser would add the cookie). Every browser gets the WebSocket's snapshots and status; a message that changes something is accepted only if the upgrade request brought a valid login with a sufficient role (`websocket_credential`: an API token as `Authorization: Bearer` from anywhere, which browsers cannot send, or the session cookie only from pages of the service), checked again for each message (`app.rs` gets the caller's role; refused messages get the error `unauthorized`). After login or logout the UI opens a new WebSocket. What each role may do is in `required_role` in `app.rs` and the `Auth` methods (each variant of `ClientMessage` ends its doc comment, which becomes its description in the component `Command`, with the role `required_role` gives, `Role: none.` or `Role: race control.`; `every_command_says_the_role_it_needs` checks one message of each kind against both, so a new command needs a sample there), and `ui/src/lib/permissions.ts` mirrors it for showing and hiding controls. The race control app's pages sit in a collapsible side menu (`ui/src/SideMenu.svelte`, `ui/src/lib/menu.ts`) in four foldable sections, in this order: public, views (the view chooser and each design), race control, admin (track profiles, users, API tokens; with the groups settings: login, browser settings, network and speech output; and tools: track test, connector test, OSRP devices, backup, service); views, admin, settings and tools start folded, the browser keeps what was opened or closed (`menu-folds` in `localStorage`), and whatever holds the page shown opens on load; each role sees only the pages it may open. The analysis (`/analysis?result=<id>`, `ui/src/AnalysisPage.svelte`, `analysisUrl` and the shaping of the result in `ui/src/lib/analysis.ts`) is a page of the app, not a race view, and has no menu entry: it opens from the results and the log; without a result the results open, and old `/view/analysis` links open the chooser. Pages are links with paths of their own (`/results`, `/track-test`, …, `/` for the race; `pageUrl` and `placeFromPath` in `menu.ts`), so the same menu works in the race views; the service answers every path whose last part has no dot, outside `/api` and `/ws`, with the app's `index.html` (`ui.rs`). Race views and presets have paths too (`/view/<design>`, `/preset/<slug>`; see the race views below); old `?page=`, `?view=` and `?preset=` links are not read any more.
-- HTTP API description: `openapi.rs` makes an OpenAPI 3.1 specification from the code with `utoipa` and `utoipa-axum` and serves it public at `GET /api/openapi.json` (title SlotPilot, the workspace version), with Swagger UI at `/api/docs` (`utoipa-swagger-ui` with `vendored`: its files come from a crate on crates.io and are built into the binary, no download while building; the online validator is off, `validator_url("none")`, so the page loads nothing from the internet). A described module hands out an `OpenApiRouter` built with `routes!`, its handlers carry `#[utoipa::path]` (path, tag, responses) and the types they take and give `ToSchema` (doc comments become descriptions); `main.rs` merges those routers (with their states) into the one passed to `openapi::serve`, so the specification is made from exactly the routes served. Every HTTP module is described: each has `routes()` (the described `OpenApiRouter` without its state, which `openapi::specification()` merges for tests) and `router(state)` (with `same_origin_only` and the state, merged in `main.rs`); per-route layers such as body limits go on the `routes!` result (`UtoipaMethodRouterExt::layer`). Conventions, checked by `the_specification_is_valid`: one tag per area (`about`, `auth`, `users`, `tokens`, `results`, `records`, `statistics`, `series`, `evenings`, `slideshow`, `signups`, `run`, `race`, `drivers`, `cars`, `teams`, `profiles`, `presets`, `speech`, `settings`, `diagnostics`, `controller`, `backup`, `service`; each listed with a description in `ApiDoc`), an `operation_id` in camelCase that reads well in generated clients (`listDrivers`, `getResult`), a doc comment whose first line is the summary and whose description ends with the role needed (`Role: none.`, `Role: any login.`, `Role: race control.`, `Role: administrator.`), and every status code that can occur with its error codes in the description (`NeedsLogin` and `OtherSite` in `openapi.rs` are the shared 401/403 sets); binary bodies are content types without a schema (photos, melodies, WAV, ZIP), CSV and SVG are strings, voice uploads `multipart/form-data`. In answers an `Option` field is either always sent (serde writes `null`: `#[schema(required = true)]`) or left out when empty (`skip_serializing_if`: `#[schema(nullable = false)]`), never described as optional and nullable, which utoipa does by default; `answer_fields_are_either_required_or_never_null` checks every component only answers use, with its enum variants and array items (request bodies may take a field missing or `null`). A JSON object of any members is `schema_with` a function giving `additionalProperties: true` (as a preset's settings), not `value_type = Object`, which generators read as an object that holds nothing. Renamed DTOs keep their wire shape and get a clear component name with `#[schema(as = …)]`; avoid `#[serde(flatten)]` of a `deny_unknown_fields` type in an answer (it becomes an `allOf` no answer matches) and write the fields out. The file formats of `schemas/` (track and race profile, result, drivers and cars files) are not described again: `file_schema!` marker types (`TrackProfileFormat`, `RaceProfileFormat`, `ResultFormat`, `DriversFormat`, `CarsFormat`) stand for them in `body =` and `value_type =`, and `finish` puts the hand-written schemas in as components (`TrackProfile`, `RaceProfile`, `RaceResult`, `DriversFile`, `CarsFile`) without `$schema`, each `$defs` entry a component of its own in camel case (`TrackProfileLane`, `RaceProfileChangeBreach`, …) with the references rewritten. Write those schemas so generators read them: next to `properties`, put a rule of required fields (`anyOf`/`oneOf` of `required` only) inside `allOf`, or split the variant, since TypeScript generators otherwise widen the type to anything. Types of `slotpilot-store` in requests and answers derive `ToSchema` behind the store's feature `openapi` (`#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]`, `utoipa` an optional dependency), which the server enables, as it does for `slotpilot-cc-osrp` (`Transport`); the API uses such types directly rather than a DTO copy of the same shape; `slotpilot-core` stays without `utoipa`. Errors: every error answer of the API is the JSON body `{"error": code}` (`ErrorBody` in `api.rs`, the component `Error`; `retry_after_s` and the `Retry-After` header with `too_many_attempts`). The codes are defined once with their HTTP status and meaning in the `error_codes!` list in `api.rs` (`ErrorCode`, the component `ErrorCode` lists each with both; `ui/src/lib/api.ts` takes the list from the generated types and keeps every code in a record the compiler checks, with a text per code in the i18n catalogues); a code has exactly one status. Name every code an answer may carry in backticks in its description: `finish` (`error_bodies`) gives every answer of status 400 and up the error body narrowed to the codes named, and `every_error_answer_has_the_error_body` fails for an error answer that names none or a code of another status. Handlers answer errors with `ApiError`, take JSON bodies as `Result<Json<T>, JsonRejection>` and turn the rejection into `ApiError` with `?` (`bad_request`, or `too_large` over the body limit), and map other rejections they take themselves by status (`Result<Bytes, BytesRejection>` for a photo, `MultipartError` for a voice) to their own codes; never take a bare `Json<T>`, whose rejection is plain text with 415 or 422. What axum still answers on its own under `/api/` (a path or query parameter that does not parse, a form that is none, a body over a limit, no such endpoint, a method not taken) `json_errors.rs` turns into the error body with the code for its status (`bad_request`, `too_large`, `not_found`, `method_not_allowed`; `ui.rs` answers any path under `/api/` 404); it wraps the HTTP side in `main.rs` inside CORS. Stability: every operation carries `extensions(("x-stability" = json!("stable")))` or `"experimental"` in its `#[utoipa::path]` (shown in Swagger UI, `show_extensions`), and `every_operation_says_how_stable_it_is` fails without one. `stable` promises that from 1.0 on a change that breaks programs comes only with a new major version, announced before (before 1.0, with a new minor version); `experimental` may change or go in any release. The info description and `docs/API.md` say the same in the same words. Choose `stable` for what other programs are likely to build on and what is unlikely to change soon (reading the run, results and their exports, records, about, the specification, login, users, drivers, cars, profiles, presets), `experimental` for what is still moving or serves the service's own pages (diagnostics, the connector test, latency, OSRP devices, backup, API tokens, teams, settings and voices, speech and its preparation, penalties and corrections of saved results, which follow race control's commands); when unsure, `experimental`, since a promise is easier to give later than to take back. Tests: `the_specification_is_valid` (what utoipa made reads back as `utoipa::openapi::OpenApi`, every schema is valid JSON Schema 2020-12 and its references resolve, unique operationIds, tags, summaries and roles), `profiles_and_results_match_their_components` (the default profiles against the embedded schemas), and per module `answers_match…` tests that check real answers with `openapi::assert_matches` (`jsonschema`, a dev-dependency). The WebSocket's messages are components too (`ServerMessage`, `Snapshot`, `Status`, `Announcement`, `WsErrorCode`, …, listed in `ApiDoc`); `answer_fields_are_either_required_or_never_null` treats them as answers, and tests check hand-built and real messages against `ServerMessage` with `openapi::assert_matches`. `every_route_is_described` finds every route the code adds by a path literal of its own (`.route("/api/…", …)`, `.nest`, `…_service`; outside comments and tests), which bypasses the specification, and fails for any but the WebSocket (`/ws`, no part of the HTTP API) and the handbook (`/docs`). Security schemes: `finish` (`security` in `openapi.rs`) adds `cookieAuth` (apiKey in the cookie `slotpilot_session`) and `bearerAuth` (http bearer) and gives every operation whose description does not say `Role: none.` both as alternatives (`security: [{cookieAuth: []}, {bearerAuth: []}]`), public ones none; `LOGIN_OPTIONAL` (`getMe`, `runCommand`) also gets `{}`, a login taken but not needed; `operations_that_need_a_login_take_the_cookie_or_a_token` holds it to the role lines, so Swagger UI's Authorize sends a token with its calls. CORS (`cors.rs`, `tower-http`): `GET` and `HEAD` on the endpoints anyone may read without a login (`PUBLIC_READS`: the specification, about, results with their exports, records, statistics, the race series with their tables and exports and the points schemes, the race evenings with their templates, overviews and exports, the slide show with its images, the run under way, driver photos, car images, winner melodies of drivers and teams and track profile logos, speech and voices, QR codes, the address for displays, the presets and a preset by slug, and a guest's sign-up form, status and Wi-Fi QR code) answer with `Access-Control-Allow-Origin: *` and never `Access-Control-Allow-Credentials`; preflight requests there allow only `GET` and `HEAD`. Besides, administrators allow web addresses (origins) whose pages may call every endpoint under `/api/` with any method: `GET`/`PUT /api/settings/cors` (`{origins}`, kept as the `cors_origins` setting in the store's `settings.rs`, at most `MAX_ORIGINS` 32, each normalised by `normalize_origin` to what browsers send in `Origin`, else `invalid_origin`; by a user's login only, `login_only` for a token, so a token cannot widen where it is used; the list is on the API tokens page, `ui/src/CorsOrigins.svelte`, each change saved at once). A request from such an origin gets that exact origin back (`AllowOrigin::exact`), preflight allows every method and header (the headers asked for named back, `AllowHeaders::mirror_request`, since browsers never take `*` to cover `Authorization`), still never credentials: such pages must use an API token, since `same_origin_only` keeps refusing the cookie from another site. The middleware (`cross_origins`, with the `Auth`) reads the list from the database for each cross-origin request, so a restored backup's list applies at once. Every other endpoint and method from other origins gets no CORS headers; a new public endpoint goes into `PUBLIC_READS`, one needing a login never; a test in `cors.rs` holds every `GET` of the specification whose description ends with `Role: none.` to the list (exceptions, with their reason, in `NOT_PUBLIC_READS`: `/api/me`) and every listed one to such a `GET`. Commands over HTTP: `command_api.rs` serves `POST /api/commands` (tag `race`, `runCommand`, experimental, since the commands move with the WebSocket): it takes the WebSocket's message (`ClientMessage`, `ToSchema` as the component `Command`, a `oneOf` with a fixed `type` and no discriminator; what it holds derives `ToSchema` too, e.g. `Penalty`, `Correction`, `MiniRace` from the store), runs it through `App::command` (which `App::handle` calls after parsing) with the role of the caller's login (`caller_role`: the session cookie or an API token) and answers 204. `probe_ack` is refused (`websocket_only`, 400); chaos needs no login; `same_origin_only` applies. A refusal keeps the WebSocket's `ErrorCode` (`protocol.rs`, the component `WsErrorCode`; an enum apart from the HTTP `ErrorCode`, since `bad_message` is named otherwise on the wire) under the HTTP code of the same name, mapped explicitly in `refusal`: `bad_message` becomes `bad_request` (400), `unauthorized` becomes `unauthorized` (401) without a login and `forbidden` (403) with a role too low, `unknown_lane`, `unknown_profile`, `unknown_driver`, `unknown_car`, `unknown_team` are 404, `driver_twice` and `invalid` 400, `not_allowed`, `not_connected`, `not_simulated`, `chaos_switch_on`, `no_entrants`, `no_profiles`, `update_running` 409. A new WebSocket code needs a mapping there and its HTTP code named in the operation's answers (`every_refusal_keeps_its_code_and_is_described`). The UI keeps sending its commands over the WebSocket.
-- API tokens page (`/api-tokens`, admins; `ui/src/TokensPage.svelte`, logic in `ui/src/lib/tokens.ts`): the tokens in a `DataTable`, a form at `/api-tokens/new` (name, role, expiry from `expiryChoices`), the new secret shown once above the table with a copy button (selected for copying by hand where the clipboard is unavailable, plain HTTP on the LAN), a warning and an example call; revoking through `confirmDialog` (danger); a hint how programs send a token, linking to `/api/docs`.
+## Overview
+
+People log in with a local user name and password and get a session cookie; programs log in with API tokens that administrators make. `slotpilot-store` keeps users, sessions, tokens and settings in the SQLite database; the server's `auth.rs` checks passwords and roles, and every endpoint reads the caller's login the same way, whether cookie or token. The HTTP API under `/api/` is described by an OpenAPI specification made from the code (`openapi.rs`), from which the UI's types are generated; tests hold the code to the conventions below. The UI mirrors the roles in `ui/src/lib/permissions.ts` to show and hide controls and menu entries.
+
+## Users and logins
+
+Users log in with a password; what they may do depends on their role. Programs use API tokens with a role instead, and administrators may open race control to everyone.
+
+### The database
+
+`slotpilot-store` keeps the SQLite database (`db.rs`: `Database`):
+
+- One initial `SCHEMA` and migrations after it by `PRAGMA user_version`, only ever append.
+- A database of a version this SlotPilot does not know is refused (`TooNew`).
+- Code per module, e.g. `users.rs`, `settings.rs`.
+- `tests/installed.rs` reads what the installed version, commit `a9736f8`, wrote (`tests/data/a9736f8/`: its default profiles and the full example track profile as its writer saved them, an exported result with a penalty and a correction, and a database with users, drivers, a car, a team, a lane, a preset, results and the command log, made by that version's own code). The profiles load and stay as they are, the result reads and matches its schema, the database migrates and reads. That version had no race evenings, series or sign-ups.
+
+### Passwords, sessions and refused logins
+
+The server's `auth.rs` hashes passwords (Argon2id), makes session tokens (stored as SHA-256 hashes) and checks roles.
+
+- A refused login is logged with the user's stored name only when that user exists, else as "an unknown user" (`Auth::refused_login`), so a password typed into the name field or a forged log line never reaches the log.
+- The login throttle (`LoginThrottle`: a few free attempts per client, then waits doubling up to a minute) counts an IPv6 client by its /64 network and an IPv4 address in IPv6 form as that address. It keeps at most `MAX_CLIENTS` (4096), forgetting the one longest quiet first.
+
+`api.rs` is the JSON HTTP API under `/api/`, used by `ui/src/lib/api.ts`: `me`, `setup`, `login`, `logout`, `me/password`, `users`, and `settings` for administrators (how long a new login lasts, 1 hour to 30 days, set on the login settings page `/login-settings`, `ui/src/LoginSettingsPage.svelte`).
+
+The login is the `slotpilot_session` cookie (`HttpOnly; SameSite=Strict`).
+
+### API tokens
+
+Programs log in with API tokens instead. `api_tokens.rs` in the store keeps per token: id, name, role, the SHA-256 hash of the secret (never the secret), created at and by whom (the user's name), last used, optional expiry; times as Unix seconds. `Auth::create_token` makes a token as `sp_` and 64 hex digits (256 random bits), answered once.
+
+### Credentials
+
+A request's credential (`credential` in `api.rs`, through which every endpoint reads a login; `session_token` only reads the cookie for it) is the token of an `Authorization: Bearer` header if there is one, else the session cookie.
+
+- A bearer header wins even when its token fails (then there is no login).
+- Only API tokens go as bearer and only session tokens in the cookie.
+- `Auth::caller` tells them apart by form and gives a `Caller` (a `User`, or the `ApiToken` with its role), so every endpoint takes both through the same `require`/`require_role`.
+- A token not revoked and not expired has its role exactly as a session would, and its use is written at most once a minute (`last_used_at`).
+
+### Race control open to everyone
+
+The login settings (`/api/settings`, `open_race_control`, kept as the `open_race_control` setting, `on` or else off; a checkbox with a warning on the login settings page) can open race control to everyone.
+
+- Then `Auth::require`/`require_role` give a request without a valid login `Caller::Anyone`, through `Auth::caller_or_anyone`: race control's role, no name. `giver` is `None`, so the command log and the event log keep `by: null`, shown as without a login, as chaos without one.
+- `caller` itself and `status` stay about real logins. `/api/me` answers `logged_out` with `open_race_control`, which `roleOf` in `permissions.ts` turns into race control, and `pageAllowed`/`menuFor` take `loggedIn` so login stays offered and the account page does not.
+- What needs more than race control answers `unauthorized` to `Anyone`, not `forbidden`, and so do `login_only` cases.
+- `POST /api/commands` and the WebSocket use `caller_or_anyone` too, the WebSocket only if the upgrade came from a page of the service or a program (`websocket_open_counts`), never from a page of another site.
+
+### What only a person may do
+
+- What only a person may do answers `login_only` (403) to a token: changing one's own password and managing tokens (so a token cannot make others).
+- `logout` ends only a cookie's session.
+- `GET /api/me` answers `{state: token, token: {id, name, role}}` for a token.
+
+### Token API
+
+`token_api.rs` serves (tag `tokens`, experimental):
+
+- `GET`/`POST /api/tokens`: `POST` takes `{name, role, expires_in_days}` (1–3650 days or never, `invalid_expiry`) and answers `{token, secret}`.
+- `DELETE /api/tokens/{id}` (`unknown_token`).
+
+A revoked token counts no more from the next request or WebSocket command on. Expired tokens stay listed (`expired`) until revoked. A backup carries the tokens in the database: after a restore the backup's tokens count, ones made since do not and ones revoked since come back.
+
+### Same-origin rule and the WebSocket
+
+- `same_origin_only` refuses changing requests whose `Origin` is another site unless they carry a bearer header (a foreign page cannot send a token without knowing it, while its browser would add the cookie).
+- Every browser gets the WebSocket's snapshots and status. A message that changes something is accepted only if the upgrade request brought a valid login with a sufficient role (`websocket_credential`: an API token as `Authorization: Bearer` from anywhere, which browsers cannot send, or the session cookie only from pages of the service). It is checked again for each message (`app.rs` gets the caller's role; refused messages get the error `unauthorized`).
+- After login or logout the UI opens a new WebSocket.
+
+### Roles
+
+What each role may do is in `required_role` in `app.rs` and the `Auth` methods. Each variant of `ClientMessage` ends its doc comment, which becomes its description in the component `Command`, with the role `required_role` gives (`Role: none.` or `Role: race control.`); `every_command_says_the_role_it_needs` checks one message of each kind against both, so a new command needs a sample there. `ui/src/lib/permissions.ts` mirrors it for showing and hiding controls.
+
+### Side menu
+
+The race control app's pages sit in a collapsible side menu (`ui/src/SideMenu.svelte`, `ui/src/lib/menu.ts`) in four foldable sections, in this order:
+
+1. public;
+2. views (the view chooser and each design);
+3. race control;
+4. admin (track profiles, users, API tokens; with the groups settings: login, browser settings, network and speech output; and tools: track test, connector test, OSRP devices, backup, service).
+
+Views, admin, settings and tools start folded. The browser keeps what was opened or closed (`menu-folds` in `localStorage`), and whatever holds the page shown opens on load. Each role sees only the pages it may open.
+
+### The analysis page
+
+The analysis (`/analysis?result=<id>`, `ui/src/AnalysisPage.svelte`, `analysisUrl` and the shaping of the result in `ui/src/lib/analysis.ts`) is a page of the app, not a race view, and has no menu entry: it opens from the results and the log. Without a result the results open, and old `/view/analysis` links open the chooser.
+
+### Paths
+
+Pages are links with paths of their own (`/results`, `/track-test`, …, `/` for the race; `pageUrl` and `placeFromPath` in `menu.ts`), so the same menu works in the race views. The service answers every path whose last part has no dot, outside `/api` and `/ws`, with the app's `index.html` (`ui.rs`). Race views and presets have paths too (`/view/<design>`, `/preset/<slug>`; see [race views](ui.md#race-views)); old `?page=`, `?view=` and `?preset=` links are not read any more.
+
+## HTTP API description
+
+The HTTP API is described in an OpenAPI specification made from the code, so the description cannot drift from the routes served; tests hold every endpoint to a set of conventions.
+
+### Making the specification
+
+`openapi.rs` makes an OpenAPI 3.1 specification from the code with `utoipa` and `utoipa-axum` and serves it public at `GET /api/openapi.json` (title SlotPilot, the workspace version). Swagger UI is at `/api/docs` (`utoipa-swagger-ui` with `vendored`: its files come from a crate on crates.io and are built into the binary, no download while building; the online validator is off, `validator_url("none")`, so the page loads nothing from the internet).
+
+- A described module hands out an `OpenApiRouter` built with `routes!`. Its handlers carry `#[utoipa::path]` (path, tag, responses) and the types they take and give `ToSchema` (doc comments become descriptions).
+- `main.rs` merges those routers (with their states) into the one passed to `openapi::serve`, so the specification is made from exactly the routes served.
+- Every HTTP module is described. Each has `routes()` (the described `OpenApiRouter` without its state, which `openapi::specification()` merges for tests) and `router(state)` (with `same_origin_only` and the state, merged in `main.rs`).
+- Per-route layers such as body limits go on the `routes!` result (`UtoipaMethodRouterExt::layer`).
+
+### Conventions
+
+Checked by `the_specification_is_valid`:
+
+- One tag per area (`about`, `auth`, `users`, `tokens`, `results`, `records`, `statistics`, `series`, `evenings`, `slideshow`, `signups`, `run`, `race`, `drivers`, `cars`, `teams`, `profiles`, `presets`, `speech`, `settings`, `diagnostics`, `controller`, `backup`, `service`), each listed with a description in `ApiDoc`.
+- An `operation_id` in camelCase that reads well in generated clients (`listDrivers`, `getResult`).
+- A doc comment whose first line is the summary and whose description ends with the role needed (`Role: none.`, `Role: any login.`, `Role: race control.`, `Role: administrator.`).
+- Every status code that can occur, with its error codes in the description (`NeedsLogin` and `OtherSite` in `openapi.rs` are the shared 401/403 sets).
+- Binary bodies are content types without a schema (photos, melodies, WAV, ZIP); CSV and SVG are strings; voice uploads `multipart/form-data`.
+
+### Optional fields and objects
+
+- In answers an `Option` field is either always sent (serde writes `null`: `#[schema(required = true)]`) or left out when empty (`skip_serializing_if`: `#[schema(nullable = false)]`), never described as optional and nullable, which utoipa does by default. `answer_fields_are_either_required_or_never_null` checks every component only answers use, with its enum variants and array items (request bodies may take a field missing or `null`).
+- A JSON object of any members is `schema_with` a function giving `additionalProperties: true` (as a preset's settings), not `value_type = Object`, which generators read as an object that holds nothing.
+- Renamed DTOs keep their wire shape and get a clear component name with `#[schema(as = …)]`.
+- Avoid `#[serde(flatten)]` of a `deny_unknown_fields` type in an answer (it becomes an `allOf` no answer matches) and write the fields out.
+
+### File formats
+
+The file formats of `schemas/` (track and race profile, result, drivers and cars files) are not described again. `file_schema!` marker types (`TrackProfileFormat`, `RaceProfileFormat`, `ResultFormat`, `DriversFormat`, `CarsFormat`) stand for them in `body =` and `value_type =`, and `finish` puts the hand-written schemas in as components (`TrackProfile`, `RaceProfile`, `RaceResult`, `DriversFile`, `CarsFile`) without `$schema`, each `$defs` entry a component of its own in camel case (`TrackProfileLane`, `RaceProfileChangeBreach`, …) with the references rewritten.
+
+Write those schemas so generators read them: next to `properties`, put a rule of required fields (`anyOf`/`oneOf` of `required` only) inside `allOf`, or split the variant, since TypeScript generators otherwise widen the type to anything.
+
+### Store types
+
+Types of `slotpilot-store` in requests and answers derive `ToSchema` behind the store's feature `openapi` (`#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]`, `utoipa` an optional dependency), which the server enables, as it does for `slotpilot-cc-osrp` (`Transport`). The API uses such types directly rather than a DTO copy of the same shape. `slotpilot-core` stays without `utoipa`.
+
+### Errors
+
+Every error answer of the API is the JSON body `{"error": code}` (`ErrorBody` in `api.rs`, the component `Error`; `retry_after_s` and the `Retry-After` header with `too_many_attempts`).
+
+- The codes are defined once with their HTTP status and meaning in the `error_codes!` list in `api.rs` (`ErrorCode`; the component `ErrorCode` lists each with both). `ui/src/lib/api.ts` takes the list from the generated types and keeps every code in a record the compiler checks, with a text per code in the i18n catalogues. A code has exactly one status.
+- Name every code an answer may carry in backticks in its description: `finish` (`error_bodies`) gives every answer of status 400 and up the error body narrowed to the codes named, and `every_error_answer_has_the_error_body` fails for an error answer that names none or a code of another status.
+- Handlers answer errors with `ApiError`, take JSON bodies as `Result<Json<T>, JsonRejection>` and turn the rejection into `ApiError` with `?` (`bad_request`, or `too_large` over the body limit). They map other rejections they take themselves by status (`Result<Bytes, BytesRejection>` for a photo, `MultipartError` for a voice) to their own codes. Never take a bare `Json<T>`, whose rejection is plain text with 415 or 422.
+- What axum still answers on its own under `/api/` (a path or query parameter that does not parse, a form that is none, a body over a limit, no such endpoint, a method not taken) `json_errors.rs` turns into the error body with the code for its status (`bad_request`, `too_large`, `not_found`, `method_not_allowed`; `ui.rs` answers any path under `/api/` 404). It wraps the HTTP side in `main.rs` inside CORS.
+
+### Stability
+
+Every operation carries `extensions(("x-stability" = json!("stable")))` or `"experimental"` in its `#[utoipa::path]` (shown in Swagger UI, `show_extensions`), and `every_operation_says_how_stable_it_is` fails without one.
+
+- `stable` promises that from 1.0 on a change that breaks programs comes only with a new major version, announced before (before 1.0, with a new minor version).
+- `experimental` may change or go in any release.
+
+The info description and `docs/API.md` say the same in the same words.
+
+Choose `stable` for what other programs are likely to build on and what is unlikely to change soon (reading the run, results and their exports, records, about, the specification, login, users, drivers, cars, profiles, presets). Choose `experimental` for what is still moving or serves the service's own pages (diagnostics, the connector test, latency, OSRP devices, backup, API tokens, teams, settings and voices, speech and its preparation, penalties and corrections of saved results, which follow race control's commands). When unsure, `experimental`, since a promise is easier to give later than to take back.
+
+### Tests
+
+- `the_specification_is_valid`: what utoipa made reads back as `utoipa::openapi::OpenApi`, every schema is valid JSON Schema 2020-12 and its references resolve, unique operationIds, tags, summaries and roles.
+- `profiles_and_results_match_their_components`: the default profiles against the embedded schemas.
+- Per module `answers_match…` tests check real answers with `openapi::assert_matches` (`jsonschema`, a dev-dependency).
+- `every_route_is_described` finds every route the code adds by a path literal of its own (`.route("/api/…", …)`, `.nest`, `…_service`; outside comments and tests), which bypasses the specification, and fails for any but the WebSocket (`/ws`, no part of the HTTP API) and the handbook (`/docs`).
+
+### WebSocket messages
+
+The WebSocket's messages are components too (`ServerMessage`, `Snapshot`, `Status`, `Announcement`, `WsErrorCode`, …, listed in `ApiDoc`). `answer_fields_are_either_required_or_never_null` treats them as answers, and tests check hand-built and real messages against `ServerMessage` with `openapi::assert_matches`.
+
+### Security schemes
+
+`finish` (`security` in `openapi.rs`) adds `cookieAuth` (apiKey in the cookie `slotpilot_session`) and `bearerAuth` (http bearer).
+
+- Every operation whose description does not say `Role: none.` gets both as alternatives (`security: [{cookieAuth: []}, {bearerAuth: []}]`); public ones none.
+- `LOGIN_OPTIONAL` (`getMe`, `runCommand`) also gets `{}`, a login taken but not needed.
+- `operations_that_need_a_login_take_the_cookie_or_a_token` holds it to the role lines, so Swagger UI's Authorize sends a token with its calls.
+
+### CORS
+
+`cors.rs` (`tower-http`) handles requests from pages of other origins in two ways.
+
+**Public reads.** `GET` and `HEAD` on the endpoints anyone may read without a login answer with `Access-Control-Allow-Origin: *` and never `Access-Control-Allow-Credentials`; preflight requests there allow only `GET` and `HEAD`. These endpoints are `PUBLIC_READS`:
+
+- the specification, about;
+- results with their exports, records, statistics;
+- the race series with their tables and exports and the points schemes;
+- the race evenings with their templates, overviews and exports;
+- the slide show with its images;
+- the run under way;
+- driver photos, car images, winner melodies of drivers and teams and track profile logos;
+- speech and voices, QR codes, the address for displays;
+- the presets and a preset by slug;
+- a guest's sign-up form, status and Wi-Fi QR code.
+
+**Allowed origins.** Besides, administrators allow web addresses (origins) whose pages may call every endpoint under `/api/` with any method.
+
+- `GET`/`PUT /api/settings/cors` (`{origins}`, kept as the `cors_origins` setting in the store's `settings.rs`, at most `MAX_ORIGINS` 32, each normalised by `normalize_origin` to what browsers send in `Origin`, else `invalid_origin`). By a user's login only, `login_only` for a token, so a token cannot widen where it is used.
+- The list is on the API tokens page (`ui/src/CorsOrigins.svelte`), each change saved at once.
+- A request from such an origin gets that exact origin back (`AllowOrigin::exact`), and preflight allows every method and header (the headers asked for named back, `AllowHeaders::mirror_request`, since browsers never take `*` to cover `Authorization`). Still never credentials: such pages must use an API token, since `same_origin_only` keeps refusing the cookie from another site.
+- The middleware (`cross_origins`, with the `Auth`) reads the list from the database for each cross-origin request, so a restored backup's list applies at once.
+
+Every other endpoint and method from other origins gets no CORS headers. A new public endpoint goes into `PUBLIC_READS`, one needing a login never. A test in `cors.rs` holds every `GET` of the specification whose description ends with `Role: none.` to the list (exceptions, with their reason, in `NOT_PUBLIC_READS`: `/api/me`) and every listed one to such a `GET`.
+
+### Commands over HTTP
+
+`command_api.rs` serves `POST /api/commands` (tag `race`, `runCommand`, experimental, since the commands move with the WebSocket). It takes the WebSocket's message (`ClientMessage`, `ToSchema` as the component `Command`, a `oneOf` with a fixed `type` and no discriminator; what it holds derives `ToSchema` too, e.g. `Penalty`, `Correction`, `MiniRace` from the store), runs it through `App::command` (which `App::handle` calls after parsing) with the role of the caller's login (`caller_role`: the session cookie or an API token) and answers 204.
+
+- `probe_ack` is refused (`websocket_only`, 400).
+- Chaos needs no login.
+- `same_origin_only` applies.
+
+A refusal keeps the WebSocket's `ErrorCode` (`protocol.rs`, the component `WsErrorCode`; an enum apart from the HTTP `ErrorCode`, since `bad_message` is named otherwise on the wire) under the HTTP code of the same name, mapped explicitly in `refusal`:
+
+| WebSocket code | HTTP answer |
+| --- | --- |
+| `bad_message` | `bad_request` (400) |
+| `unauthorized` | `unauthorized` (401) without a login, `forbidden` (403) with a role too low |
+| `unknown_lane`, `unknown_profile`, `unknown_driver`, `unknown_car`, `unknown_team` | 404 |
+| `driver_twice`, `invalid` | 400 |
+| `not_allowed`, `not_connected`, `not_simulated`, `chaos_switch_on`, `no_entrants`, `no_profiles`, `update_running` | 409 |
+
+A new WebSocket code needs a mapping there and its HTTP code named in the operation's answers (`every_refusal_keeps_its_code_and_is_described`). The UI keeps sending its commands over the WebSocket.
+
+## API tokens page
+
+Administrators make and revoke API tokens on a page of their own.
+
+The page is `/api-tokens` (admins; `ui/src/TokensPage.svelte`, logic in `ui/src/lib/tokens.ts`):
+
+- the tokens in a `DataTable`;
+- a form at `/api-tokens/new` (name, role, expiry from `expiryChoices`);
+- the new secret shown once above the table with a copy button (selected for copying by hand where the clipboard is unavailable, plain HTTP on the LAN), a warning and an example call;
+- revoking through `confirmDialog` (danger);
+- a hint how programs send a token, linking to `/api/docs`.

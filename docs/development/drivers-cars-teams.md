@@ -2,6 +2,232 @@
 
 How drivers, cars and teams are stored and put on lanes, and how guests sign themselves up by QR code.
 
-- Teams: `teams.rs` in the store (`teams`, `team_members` in order; `lane_assignments` has a `team_id` and `lane_drivers` holds the further drivers of a lane). A `LaneAssignment` has the starting `driver`, the `car`, an optional saved `team` and `co_drivers`; a lane with a team or co-drivers is a team lane (`is_team`). `roster.rs` gives such a lane a `TeamRef` (a saved team's, or `spontaneous_team`: full names joined, initials as short name, spoken by the drivers' spoken or first names) and `drivers` (the starter first) in the `LaneEntry`, which the snapshot's track lanes carry as `team` and `drivers`. `/api/teams` (in `roster_api.rs`, race control and admins) creates, lists, changes and deletes teams; `ui/src/TeamsPage.svelte` (`/teams`) edits them and `ui/src/LaneAssign.svelte` (logic in `ui/src/lib/teams.ts`) puts a team or several drivers on a lane in setup. During practice, a race or a mini race (not qualifying or a race in heats) race control sends `change_driver` (`lane`, `driver`): the session keeps the changes per lane on the race clock in `crews.rs` (`Crews`, reset per run), shows the driver at the controller in the track lanes (`Crews::applied`), journals (`DriverChange`), logs (`driver_change`) and announces it (`driver_change` with the driver). Results keep `team`, `drivers`, `driver_changes` (race clock, first lap as driven, driver) and `lap_drivers` (the driver at the controller when each counted lap was completed, from `Race::lap_clocks`; corrections after the run work it out again), so records count each lap, sector and top speed for the driver who drove it (`ResultEntry::lap_driver`, `driver_of_driven_lap`); the winner screen names the team (`PodiumEntryDto::team`). The race profile's `driver_changes.plan` (`ChangePlan` in the store: `every_s`, `warn_s`, default 60, 0 for no warning) applies in races (not in heats, not mini races): `Crews::planned` gives each team lane its next change (`every` on the race clock after its last change or the start, to the next of its `drivers`, round again), so a change by hand starts the interval again; `Session::follow_change_plan` (from `observe`, only while the race runs, never in a replay, which takes the changes from the journal) announces `driver_change_soon` (lane, team, driver, `in_s`) once `warn` before (`Crews::warn`) and makes the change when due as race control would. The snapshot's standings carry `next_change` (driver, `in_ms`; while running or paused, not for a driver done), shown as a badge in race control, the TV, tower and phone views (`changeBadge` in `ui/src/lib/teams.ts`) and as a countdown card in the cockpit views; the race profile editor sets the plan. The section also holds `procedure` (`ChangeProcedure`: `on_track` by default; `pit`, where a planned change due is announced as `driver_change_due` once (`Notice::Due`) and made when the car's next pit stop ends (`Session::change_at_pit` from `pit_leave`, never in a replay), `next_change.in_ms` 0 meanwhile; `power_off` with `off_s`, after each change in a race `Crews::cut` keeps the lane without power, which the snapshot's `power_cut` lists while the race runs and `App::wanted_power` switches off) and the rules `min_changes`, `max_stint`, `min_share` (`ChangeRule` with a limit and `then`: `RuleBreach::Warn` or a penalty). `Session::check_change_rules` (from `observe`, also in a replay, which rebuilds the log) flags a stint too long once per stint while the race runs (`Notice::LongStint`) and, once a team's car is done (finished, or the race over; `Notice::Done`), too few changes and each driver whose driving time (`Crews::driving_times`, until the finish or the end) is below the share; each breach is logged (`stint_too_long`, `too_few_changes`, `driving_share_short`, with the result event's `driver` where it is about one; `driver_change` events carry who took over) and announced as `driver_change_rule` (`ChangeRuleDto`) or punished with the penalty source `driver_changes` (not again in a replay; the penalty is journaled). The analysis, the log and the results name the driver of an event from the entries' `drivers` (`teamDrivers` in `ui/src/lib/teams.ts`). Teams in a race in heats: an entrant (`EntrantDto`, `EntrantInput`) may carry a `team` and `drivers`/`co_drivers` (a saved team, or drivers put together; `Roster::entrants` builds them as `lane_entries` does) and goes by its starting driver's id everywhere (seats, standings, setup choices); no driver may be on two entrants. `heat_lane_entries` gives each heat's lanes the team, so changes, the plan, the procedure and the rules work in every heat as in a race (`Session::team_race` is the race or the heat under way, `race_lane` maps a track lane to the heat's lane, `team_entry` gives who began on a lane); each heat begins with the starting driver and its own `Crews` (`heat_begins` keeps those of the heats before in `past_crews`, `crews_of`), so the plan's interval and the rules count per heat. Heat results carry each team's changes and lap drivers and `standings_after` (the standings of the heat's round right after it, `Meeting::standings_after` in core, rows built like the overall result by `standing_rows`), shown on the results page. `MeetingSetup.svelte` offers saved teams beside drivers (`teamEntrant`, `availableTeams`, `entrantName` in `ui/src/lib/meeting.ts`).
-- Drivers, cars and lane assignments are in the same database (`drivers.rs`, `cars.rs`, `lanes.rs`). A driver has a first name and an optional last name (`DriverName` in the store); the API takes `first_name` and `last_name` and gives `name`, both on one line, with them, for lists, race control, results (which keep only `name`), certificates and logs. Names from before there were last names are split by one rule, `DriverName::split` (the last of several words is the last name): by the database's migration, on importing a version 1 drivers file and on reading an older journal (`JournaledDriver` in `protocol.rs`). Driver photos are files in `<data dir>/photos/` and car images in `<data dir>/photos/cars/` (`photos.rs`: `Photos`, `CarPhotos` from `Photos::cars`, so backups hold both), up to 25 MiB as uploaded; `photo_image.rs` (pure Rust `image` crate) stores raster images upright, without EXIF data and scaled to at most 1024 px (decoding one at a time, and refusing as unreadable, `unsupported_photo`, a picture over `MAX_DECODED_EDGE` 12000 px an edge or `MAX_DECODED_BYTES` 192 MiB decoded, before its pixels are decoded, since guests upload without a login), and SVG images as SVG made safe by `svg.rs` (parsed with `roxmltree`, written again with an allow-list of drawing elements and attributes: no scripts, `on…` attributes, `foreignObject`, animations or other namespaces, links only to `#id` or, on `<image>`, embedded JPEG, PNG or WebP; no style that imports or loads anything; a document type with declarations of its own refused, `invalid_svg`); photos are served with `nosniff`, SVG ones also with a strict `Content-Security-Policy` (`SVG_POLICY` in `roster_api.rs`). The browser (`ui/src/lib/photo.ts`) converts HEIC to JPEG with libheif (`libheif-js`, LGPL-3.0, its WebAssembly inlined in a chunk loaded only for HEIC files) and scales large photos down before sending them, and sends SVG as it is. One UI component picks, prepares, shows and removes an image (`ui/src/ImageUpload.svelte`, look `.image-upload` in `app.css`; `compact` for the icon buttons of a table row, as on the drivers page); the car form uses it in full and sends the change when the car is saved (`ui/src/lib/imageChange.ts`), the cars table shows a `.thumb`. The snapshot carries a car's image address as `photo` on its `CarRef` (lanes, and the `car` of the podium's entries) and the chosen track's logo address as `track.logo`, both versioned as a driver's photo; the session has no files, so `App::read_track_logos` gives it the logo addresses whenever profiles or logos change (a logo shows at once, also during a run). The designs tv, tower, sport, chrono and vintage in their header, and the winner screen over every design, show it with `ui/src/TrackLogo.svelte` beside SlotPilot's own, unless the link says `track_logo=off` (preset field `track_logo`, `ViewSettings.trackLogo`, a checkbox in the view chooser, offered where the design or its winner screen shows it, `showsTrackLogo` in `route.ts`); without a logo nothing shows and no room is kept. The server's `roster.rs` shares the database with `auth.rs` (one `Arc<Mutex<Database>>`) and builds each lane's driver and car for the snapshot; `roster_api.rs` is the HTTP API under `/api/drivers` and `/api/cars` for race control and admins, while `GET /api/drivers/{id}/photo` and `GET /api/cars/{id}/photo` are public because race views show photos without a login (`PUT`/`DELETE` of both for race control). Winner melodies: one sound file per driver and per saved team (`melodies.rs` in the store: `Melodies`, `TeamMelodies` from `Melodies::teams`, files `<data dir>/melodies/<id>.<ext>` and `melodies/teams/<id>.<ext>`, so backups hold them and no database change was needed), MP3, Ogg or WAV told by their first bytes (`AudioType::detect`: an ID3 tag or an MPEG layer III frame, `OggS`, `RIFF…WAVE`), at most `MAX_MELODY_BYTES` 2 MiB, kept as uploaded, never converted; `GET /api/drivers/{id}/melody` and `/api/teams/{id}/melody` are public (in `PUBLIC_READS`), served with the type detected, `nosniff` and a sandboxing `Content-Security-Policy`; `PUT`/`DELETE` for race control (`unsupported_melody` 415, `melody_too_large` 413), experimental; deleting a driver or team deletes its melody. Drivers and teams in answers, the snapshot's `DriverRef` and `TeamRef` (a spontaneous team never has one) and each podium entry (`PodiumEntryDto::melody`: a team's own if a team drove, never its starting driver's, else the driver's; `podium::Known` hands the session's teams in) carry its address, versioned as a photo. In the UI the driver and team forms pick, play and remove it with `ImageUpload.svelte` with `kind="audio"` (checked by `melodyProblem` in `ui/src/lib/melody.ts`, sent when saved through `imageChange.ts`). Photo addresses (a driver's and a car's `photo`) carry `?v=<mtime>` so browsers reload a new photo. A car's scale is a number, the denominator of 1:n (1–1000; `scale.rs` in the store). In the UI a scale (a car's, and a race profile's for every car) is entered with `ui/src/ScaleInput.svelte` on `ComboBox.svelte`: typed as `32` or `1:32` (`scaleFromText`; `NaN` for text that is no number), or picked from a list of the common scales and those of the cars entered (`offeredScales`, both in `ui/src/lib/scale.ts`), shown as `1:32`; the cars page passes its cars, the race profile editor has them loaded the first time the list opens. A scale that is not valid (text that is no number, or not whole from 1 to 1000; empty means none; `scaleProblem`, message `scale.invalid`) is marked at the field with its problem below it (the `.error` look; once the field is left, or while typing after saving was tried, `checked`), and neither the car nor the race profile (which also lists it among its problems) is saved until it is fixed; so it sits in a `.combo-labelled` with a `<label for>`, not inside a label. In the car form, maker, model and class are combo boxes (`ComboBox.svelte`, `prose`) suggesting the values the cars already use, any other value may be typed (`ui/src/lib/carChoice.ts`: `distinctValues` trims, drops empty ones and keeps one spelling per value in any case, the most common, on a tie the first seen, sorted alphabetically; `matchingValues` narrows by what was typed, in any case; the models offered are those of the maker typed, any case, or all while none is). Lanes are assigned over the WebSocket (`assign_lane`, only in setup); any change to drivers or cars calls `App::refresh_lanes`, which publishes a new snapshot. Drivers and cars have a page each (`/drivers`, `/cars`, both `RosterPage.svelte` with its `kind`) and move between services apart, each in a format of its own: a `slotpilot.drivers` file (`DriversFile`, photos and winner melodies embedded as Base64) or a `slotpilot.cars` file (`CarsFile`, `RosterCar`, images embedded the same way), both in `roster_file.rs` in the store with `schemas/slotpilot.drivers.v3.schema.json` (versions 1, with one `name`, and 2, without melodies, are still imported, each kept with its schema; a melody in a file before version 3 is refused, and replacing a driver from such a file keeps their melody, while a version 3 file without one removes it) and `slotpilot.cars.v1.schema.json` kept in step by `tests/schema.rs`, or a CSV of their own columns without photos: `/api/drivers/export.json|csv`, `/api/cars/export.json|csv`, and `POST /api/drivers/import` or `/api/cars/import` (`{file, replace: [names]}`, answers `{created, replaced, skipped}`; a file of the other kind is refused; names, a driver's on one line, clash ignoring case and extra spaces, clashes not listed are skipped; the UI asks per item or for all, `ui/src/lib/transfer.ts`, `ClashList.svelte`).
-- Guest sign-up by QR code: the store's `signups.rs` (migration: the one-row table `signup_desk` with `open_until`, the opening's `key` (kept in plain text, since displays show it anyway), `hours` (default `DEFAULT_SIGNUP_HOURS` 4, at most 72) and the Wi-Fi; the table `signups`, each with the SHA-256 hash of the guest's token, names, `car_id` or a new car's maker and model, `state` pending, accepted or rejected, and the `driver` it became; `drivers.preferred_car_id`, `ON DELETE SET NULL`). Guest input is checked in `SignupInput::checked` (whitespace collapsed, no control characters, `MAX_SIGNUP_NAME_CHARS` 40, spoken name 60, a saved car must exist); `Wifi::checked` (name 1–32 bytes, password 8–63 characters or none for an open network) and `Wifi::qr_text` (the `WIFI:T:WPA;S:…;P:…;;` text, `\ ; , : "` escaped). Photos of a sign-up are `photos/signups/<id>` and `<id>.car` (`SignupPhotos`, so in backups), deleted once it is decided. `Database::decide_signup`: `Accept` makes a driver (short name from the last name, `short_name_for`) and the new car with their photos, `Merge(driver)` fills only what the driver lacks (spoken name, photo), both set the preferred car; `Reject` keeps nothing; the photos are written only after the decision is committed (a new driver or car gets any file left at its id removed), since an id rolled back may be given again; decided sign-ups go after `KEEP_DECIDED_S` (a week). Names match as the drivers import does (`drivers_named`, `roster_file::same_name`). The server's `signup_api.rs` (tag `signups`, experimental): race control `GET /api/signups` (the desk with its key, hours and the Wi-Fi with its password, the sign-ups with `same_name` drivers), `POST /api/signups/open` (`{hours}`, a new random key each time, so old links stop) and `…/close`, `POST /api/signups/{id}/decide` (`{action: accept|merge|reject, driver}`), `GET …/{id}/photo` and `…/car-photo`; administrators `PUT /api/signups/wifi`; public (in `PUBLIC_READS`) `GET /api/signup?key=` (the form: closing time, cars to choose), `POST /api/signup?key=` (multipart `data` JSON, `photo`, `car_photo`; raster images only, at most 10 MiB each, through `photo_image`; answers the guest's token once), `GET /api/signup/status?token=` and `GET /api/signup/wifi-qr?key=` (SVG; the password never goes out as text to the public). Keys are compared in constant time; `signup_closed` (410) for a key not open. Limits: `MAX_PER_HOUR` 30 sign-ups in all (counted in the database, so a restart keeps them) and `MAX_PER_CLIENT_PER_HOUR` 5 per client address (in memory), `too_many_signups` (429). The status carries `signups` (`SignupNotice`: `open`, `pending`), refreshed after each change and every 15 s by `App::refresh_signups` (which also closes by time and forgets old decided ones). UI: the guest page `ui/src/SignupGuestPage.svelte` (`/signup?key=`, mounted by `main.ts` without the app; logic in `ui/src/lib/signup.ts`: the form's problems, the tokens kept in `localStorage` (`signups`), polled while one waits; confirmed ones link to `/view/phone`), race control's page `ui/src/SignupsPage.svelte` (`/signups`, `manage_signups`; open and close, link and QR codes, the printable A4 notice, the list with accept, merge and reject, the Wi-Fi for administrators), the two numbered codes in `ui/src/SignupPoster.svelte` (also on the slide), race control's notice of sign-ups waiting in `App.svelte`, and `withPreferredCar` in `ui/src/lib/teams.ts`, which puts a driver's preferred car on a lane without one when race control chooses them in setup.
+## Overview
+
+Drivers, cars, lane assignments, teams and guest sign-ups live in the database of the store (`drivers.rs`, `cars.rs`, `lanes.rs`, `teams.rs`, `signups.rs`); photos, car images and winner melodies are files in the data directory beside it. The server's `roster.rs` builds each lane's driver, car and team for the snapshot, and `roster_api.rs` and `signup_api.rs` are the HTTP API for them. In setup, race control assigns drivers, cars and teams to lanes over the WebSocket; during a run the session keeps the driver changes of team lanes in `crews.rs`, and results keep who drove each lap. The UI has a page each for drivers, cars, teams and sign-ups, and the guests' own sign-up page.
+
+## Drivers, cars and lane assignments
+
+Drivers, cars and lane assignments are in the same database (`drivers.rs`, `cars.rs`, `lanes.rs`).
+
+### Driver names
+
+A driver has a first name and an optional last name (`DriverName` in the store). The API takes `first_name` and `last_name` and gives `name`, both on one line, with them, for lists, race control, results (which keep only `name`), certificates and logs.
+
+Names from before there were last names are split by one rule, `DriverName::split` (the last of several words is the last name). It is applied:
+
+- by the database's migration,
+- on importing a version 1 drivers file,
+- on reading an older journal (`JournaledDriver` in `protocol.rs`).
+
+### Photos and car images
+
+Driver photos are files in `<data dir>/photos/` and car images in `<data dir>/photos/cars/` (`photos.rs`: `Photos`, `CarPhotos` from `Photos::cars`, so backups hold both), up to 25 MiB as uploaded.
+
+`photo_image.rs` (pure Rust `image` crate) stores raster images upright, without EXIF data and scaled to at most 1024 px. It decodes one at a time, and refuses as unreadable (`unsupported_photo`) a picture over `MAX_DECODED_EDGE` 12000 px an edge or `MAX_DECODED_BYTES` 192 MiB decoded, before its pixels are decoded, since guests upload without a login.
+
+SVG images are stored as SVG made safe by `svg.rs`: parsed with `roxmltree` and written again with an allow-list of drawing elements and attributes.
+
+- No scripts, `on…` attributes, `foreignObject`, animations or other namespaces.
+- Links only to `#id` or, on `<image>`, embedded JPEG, PNG or WebP.
+- No style that imports or loads anything.
+- A document type with declarations of its own is refused (`invalid_svg`).
+
+Photos are served with `nosniff`, SVG ones also with a strict `Content-Security-Policy` (`SVG_POLICY` in `roster_api.rs`). Photo addresses (a driver's and a car's `photo`) carry `?v=<mtime>` so browsers reload a new photo.
+
+In the browser, `ui/src/lib/photo.ts` converts HEIC to JPEG with libheif (`libheif-js`, LGPL-3.0, its WebAssembly inlined in a chunk loaded only for HEIC files) and scales large photos down before sending them, and sends SVG as it is. One UI component picks, prepares, shows and removes an image (`ui/src/ImageUpload.svelte`, look `.image-upload` in `app.css`; `compact` for the icon buttons of a table row, as on the drivers page). The car form uses it in full and sends the change when the car is saved (`ui/src/lib/imageChange.ts`); the cars table shows a `.thumb`.
+
+### Car images and track logos in the snapshot
+
+The snapshot carries a car's image address as `photo` on its `CarRef` (lanes, and the `car` of the podium's entries) and the chosen track's logo address as `track.logo`, both versioned as a driver's photo. The session has no files, so `App::read_track_logos` gives it the logo addresses whenever profiles or logos change (a logo shows at once, also during a run).
+
+The designs tv, tower, sport, chrono and vintage in their header, and the winner screen over every design, show the logo with `ui/src/TrackLogo.svelte` beside SlotPilot's own. The link turns it off with `track_logo=off` (preset field `track_logo`, `ViewSettings.trackLogo`, a checkbox in the view chooser, offered where the design or its winner screen shows it, `showsTrackLogo` in `route.ts`). Without a logo nothing shows and no room is kept.
+
+### Server side
+
+The server's `roster.rs` shares the database with `auth.rs` (one `Arc<Mutex<Database>>`) and builds each lane's driver and car for the snapshot. `roster_api.rs` is the HTTP API under `/api/drivers` and `/api/cars` for race control and admins. `GET /api/drivers/{id}/photo` and `GET /api/cars/{id}/photo` are public because race views show photos without a login (`PUT`/`DELETE` of both for race control).
+
+### Winner melodies
+
+Each driver and each saved team may have one sound file, played on the winner screen.
+
+- Storage: `melodies.rs` in the store (`Melodies`, `TeamMelodies` from `Melodies::teams`), files `<data dir>/melodies/<id>.<ext>` and `melodies/teams/<id>.<ext>`, so backups hold them and no database change was needed.
+- Formats: MP3, Ogg or WAV, told by their first bytes (`AudioType::detect`: an ID3 tag or an MPEG layer III frame, `OggS`, `RIFF…WAVE`), at most `MAX_MELODY_BYTES` 2 MiB, kept as uploaded, never converted.
+- Reading: `GET /api/drivers/{id}/melody` and `/api/teams/{id}/melody` are public (in `PUBLIC_READS`), served with the type detected, `nosniff` and a sandboxing `Content-Security-Policy`.
+- Writing: `PUT`/`DELETE` for race control (`unsupported_melody` 415, `melody_too_large` 413), experimental. Deleting a driver or team deletes its melody.
+- Addresses: drivers and teams in answers, the snapshot's `DriverRef` and `TeamRef` (a spontaneous team never has one) and each podium entry carry the melody's address, versioned as a photo. `PodiumEntryDto::melody` is a team's own if a team drove, never its starting driver's, else the driver's; `podium::Known` hands the session's teams in.
+- UI: the driver and team forms pick, play and remove it with `ImageUpload.svelte` with `kind="audio"` (checked by `melodyProblem` in `ui/src/lib/melody.ts`, sent when saved through `imageChange.ts`).
+
+### Car scale
+
+A car's scale is a number, the denominator of 1:n (1–1000; `scale.rs` in the store). In the UI a scale (a car's, and a race profile's for every car) is entered with `ui/src/ScaleInput.svelte` on `ComboBox.svelte`. It is typed as `32` or `1:32` (`scaleFromText`; `NaN` for text that is no number), or picked from a list of the common scales and those of the cars entered (`offeredScales`, both in `ui/src/lib/scale.ts`), and shown as `1:32`. The cars page passes its cars; the race profile editor has them loaded the first time the list opens.
+
+A scale that is not valid (text that is no number, or not whole from 1 to 1000; empty means none; `scaleProblem`, message `scale.invalid`) is marked at the field with its problem below it. It uses the `.error` look, shown once the field is left, or while typing after saving was tried (`checked`). Neither the car nor the race profile (which also lists it among its problems) is saved until it is fixed. So the input sits in a `.combo-labelled` with a `<label for>`, not inside a label.
+
+### Car form
+
+In the car form, maker, model and class are combo boxes (`ComboBox.svelte`, `prose`) suggesting the values the cars already use; any other value may be typed. `ui/src/lib/carChoice.ts`:
+
+- `distinctValues` trims, drops empty ones and keeps one spelling per value in any case (the most common, on a tie the first seen), sorted alphabetically.
+- `matchingValues` narrows by what was typed, in any case.
+- The models offered are those of the maker typed, any case, or all while none is.
+
+### Lane assignments
+
+Lanes are assigned over the WebSocket (`assign_lane`, only in setup). Any change to drivers or cars calls `App::refresh_lanes`, which publishes a new snapshot.
+
+### Pages, export and import
+
+Drivers and cars have a page each (`/drivers`, `/cars`, both `RosterPage.svelte` with its `kind`) and move between services apart, each in a format of its own:
+
+- a `slotpilot.drivers` file (`DriversFile`, photos and winner melodies embedded as Base64),
+- a `slotpilot.cars` file (`CarsFile`, `RosterCar`, images embedded the same way),
+- or a CSV of their own columns without photos.
+
+Both file formats are in `roster_file.rs` in the store, with `schemas/slotpilot.drivers.v3.schema.json` and `slotpilot.cars.v1.schema.json`, kept in step by `tests/schema.rs`. Drivers files of versions 1 (with one `name`) and 2 (without melodies) are still imported, each kept with its schema. A melody in a file before version 3 is refused, and replacing a driver from such a file keeps their melody, while a version 3 file without one removes it.
+
+Routes:
+
+- `/api/drivers/export.json|csv`, `/api/cars/export.json|csv`
+- `POST /api/drivers/import` or `/api/cars/import` (`{file, replace: [names]}`, answers `{created, replaced, skipped}`; a file of the other kind is refused)
+
+Names (a driver's on one line) clash ignoring case and extra spaces; clashes not listed in `replace` are skipped. The UI asks per item or for all (`ui/src/lib/transfer.ts`, `ClashList.svelte`).
+
+## Teams
+
+A team drives one car on one lane with several drivers taking turns. It is either saved on a page of its own or put together from several drivers on a lane in setup.
+
+### Storage and roster
+
+`teams.rs` in the store holds the tables `teams` and `team_members` (in order); `lane_assignments` has a `team_id` and `lane_drivers` holds the further drivers of a lane. A `LaneAssignment` has the starting `driver`, the `car`, an optional saved `team` and `co_drivers`; a lane with a team or co-drivers is a team lane (`is_team`).
+
+`roster.rs` gives such a lane a `TeamRef` and `drivers` (the starter first) in the `LaneEntry`, which the snapshot's track lanes carry as `team` and `drivers`. The `TeamRef` is a saved team's, or `spontaneous_team`: full names joined, initials as short name, spoken by the drivers' spoken or first names.
+
+### API and UI
+
+`/api/teams` (in `roster_api.rs`, race control and admins) creates, lists, changes and deletes teams. `ui/src/TeamsPage.svelte` (`/teams`) edits them and `ui/src/LaneAssign.svelte` (logic in `ui/src/lib/teams.ts`) puts a team or several drivers on a lane in setup.
+
+### Driver changes by hand
+
+During practice, a race or a mini race (not qualifying or a race in heats) race control sends `change_driver` (`lane`, `driver`). The session keeps the changes per lane on the race clock in `crews.rs` (`Crews`, reset per run) and:
+
+- shows the driver at the controller in the track lanes (`Crews::applied`),
+- journals it (`DriverChange`),
+- logs it (`driver_change`),
+- announces it (`driver_change` with the driver).
+
+### Who drove which lap
+
+Results keep `team`, `drivers`, `driver_changes` (race clock, first lap as driven, driver) and `lap_drivers` (the driver at the controller when each counted lap was completed, from `Race::lap_clocks`; corrections after the run work it out again). So records count each lap, sector and top speed for the driver who drove it (`ResultEntry::lap_driver`, `driver_of_driven_lap`). The winner screen names the team (`PodiumEntryDto::team`).
+
+### Change plan
+
+The race profile's `driver_changes.plan` (`ChangePlan` in the store: `every_s`, `warn_s`, default 60, 0 for no warning) applies in races (not in heats, not mini races). The race profile editor sets the plan.
+
+- `Crews::planned` gives each team lane its next change: `every` on the race clock after its last change or the start, to the next of its `drivers`, round again. So a change by hand starts the interval again.
+- `Session::follow_change_plan` (from `observe`, only while the race runs, never in a replay, which takes the changes from the journal) announces `driver_change_soon` (lane, team, driver, `in_s`) once `warn` before (`Crews::warn`) and makes the change when due as race control would.
+- The snapshot's standings carry `next_change` (driver, `in_ms`; while running or paused, not for a driver done). It is shown as a badge in race control, the TV, tower and phone views (`changeBadge` in `ui/src/lib/teams.ts`) and as a countdown card in the cockpit views.
+
+### Change procedure
+
+The section also holds `procedure` (`ChangeProcedure`):
+
+- `on_track` by default.
+- `pit`: a planned change due is announced as `driver_change_due` once (`Notice::Due`) and made when the car's next pit stop ends (`Session::change_at_pit` from `pit_leave`, never in a replay); `next_change.in_ms` is 0 meanwhile.
+- `power_off` with `off_s`: after each change in a race `Crews::cut` keeps the lane without power, which the snapshot's `power_cut` lists while the race runs and `App::wanted_power` switches off.
+
+### Change rules
+
+The section also holds the rules `min_changes`, `max_stint`, `min_share` (`ChangeRule` with a limit and `then`: `RuleBreach::Warn` or a penalty).
+
+`Session::check_change_rules` (from `observe`, also in a replay, which rebuilds the log):
+
+- flags a stint too long once per stint while the race runs (`Notice::LongStint`);
+- once a team's car is done (finished, or the race over; `Notice::Done`), flags too few changes and each driver whose driving time (`Crews::driving_times`, until the finish or the end) is below the share.
+
+Each breach is logged (`stint_too_long`, `too_few_changes`, `driving_share_short`, with the result event's `driver` where it is about one; `driver_change` events carry who took over). It is announced as `driver_change_rule` (`ChangeRuleDto`) or punished with the penalty source `driver_changes` (not again in a replay; the penalty is journaled).
+
+The analysis, the log and the results name the driver of an event from the entries' `drivers` (`teamDrivers` in `ui/src/lib/teams.ts`).
+
+### Teams in a race in heats
+
+An entrant (`EntrantDto`, `EntrantInput`) may carry a `team` and `drivers`/`co_drivers` (a saved team, or drivers put together; `Roster::entrants` builds them as `lane_entries` does). It goes by its starting driver's id everywhere (seats, standings, setup choices); no driver may be on two entrants.
+
+`heat_lane_entries` gives each heat's lanes the team, so changes, the plan, the procedure and the rules work in every heat as in a race:
+
+- `Session::team_race` is the race or the heat under way,
+- `race_lane` maps a track lane to the heat's lane,
+- `team_entry` gives who began on a lane.
+
+Each heat begins with the starting driver and its own `Crews` (`heat_begins` keeps those of the heats before in `past_crews`, `crews_of`), so the plan's interval and the rules count per heat.
+
+Heat results carry each team's changes and lap drivers and `standings_after` (the standings of the heat's round right after it, `Meeting::standings_after` in core, rows built like the overall result by `standing_rows`), shown on the results page. `MeetingSetup.svelte` offers saved teams beside drivers (`teamEntrant`, `availableTeams`, `entrantName` in `ui/src/lib/meeting.ts`).
+
+## Guest sign-up by QR code
+
+While race control has the sign-up open, guests scan a QR code, fill in a form on their phone and wait; race control accepts, merges or rejects each sign-up.
+
+### Storage
+
+The store's `signups.rs` and its migration:
+
+- the one-row table `signup_desk` with `open_until`, the opening's `key` (kept in plain text, since displays show it anyway), `hours` (default `DEFAULT_SIGNUP_HOURS` 4, at most 72) and the Wi-Fi;
+- the table `signups`, each with the SHA-256 hash of the guest's token, names, `car_id` or a new car's maker and model, `state` pending, accepted or rejected, and the `driver` it became;
+- `drivers.preferred_car_id`, `ON DELETE SET NULL`.
+
+### Checks
+
+- Guest input is checked in `SignupInput::checked`: whitespace collapsed, no control characters, `MAX_SIGNUP_NAME_CHARS` 40, spoken name 60, a saved car must exist.
+- `Wifi::checked`: name 1–32 bytes, password 8–63 characters or none for an open network.
+- `Wifi::qr_text`: the `WIFI:T:WPA;S:…;P:…;;` text, `\ ; , : "` escaped.
+
+### Photos
+
+Photos of a sign-up are `photos/signups/<id>` and `<id>.car` (`SignupPhotos`, so in backups), deleted once it is decided.
+
+### Deciding
+
+`Database::decide_signup`:
+
+- `Accept` makes a driver (short name from the last name, `short_name_for`) and the new car with their photos.
+- `Merge(driver)` fills only what the driver lacks (spoken name, photo).
+- Both set the preferred car.
+- `Reject` keeps nothing.
+
+The photos are written only after the decision is committed (a new driver or car gets any file left at its id removed), since an id rolled back may be given again. Decided sign-ups go after `KEEP_DECIDED_S` (a week). Names match as the drivers import does (`drivers_named`, `roster_file::same_name`).
+
+### API
+
+The server's `signup_api.rs` (tag `signups`, experimental):
+
+Race control:
+
+- `GET /api/signups`: the desk with its key, hours and the Wi-Fi with its password, the sign-ups with `same_name` drivers.
+- `POST /api/signups/open` (`{hours}`; a new random key each time, so old links stop) and `…/close`.
+- `POST /api/signups/{id}/decide` (`{action: accept|merge|reject, driver}`).
+- `GET …/{id}/photo` and `…/car-photo`.
+
+Administrators:
+
+- `PUT /api/signups/wifi`.
+
+Public (in `PUBLIC_READS`):
+
+- `GET /api/signup?key=`: the form (closing time, cars to choose).
+- `POST /api/signup?key=`: multipart `data` JSON, `photo`, `car_photo`; raster images only, at most 10 MiB each, through `photo_image`; answers the guest's token once.
+- `GET /api/signup/status?token=`.
+- `GET /api/signup/wifi-qr?key=` (SVG; the password never goes out as text to the public).
+
+Keys are compared in constant time; `signup_closed` (410) for a key not open.
+
+Limits: `MAX_PER_HOUR` 30 sign-ups in all (counted in the database, so a restart keeps them) and `MAX_PER_CLIENT_PER_HOUR` 5 per client address (in memory), `too_many_signups` (429).
+
+The status carries `signups` (`SignupNotice`: `open`, `pending`), refreshed after each change and every 15 s by `App::refresh_signups` (which also closes by time and forgets old decided ones).
+
+### UI
+
+- The guest page `ui/src/SignupGuestPage.svelte` (`/signup?key=`, mounted by `main.ts` without the app; logic in `ui/src/lib/signup.ts`): the form's problems, the tokens kept in `localStorage` (`signups`), polled while one waits; confirmed ones link to `/view/phone`.
+- Race control's page `ui/src/SignupsPage.svelte` (`/signups`, `manage_signups`): open and close, link and QR codes, the printable A4 notice, the list with accept, merge and reject, the Wi-Fi for administrators.
+- The two numbered codes in `ui/src/SignupPoster.svelte` (also on the slide).
+- Race control's notice of sign-ups waiting in `App.svelte`.
+- `withPreferredCar` in `ui/src/lib/teams.ts`, which puts a driver's preferred car on a lane without one when race control chooses them in setup.

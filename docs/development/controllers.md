@@ -2,8 +2,425 @@
 
 How the service connects to the devices of the track and what a controller can do, the LED start light, and the administrators' pages that test the wiring and manage OSRP devices.
 
-- LED start light: a device of the kind `adalight` (`ControllerChoice::Adalight`: `port`, `baud` default 115200, `switch_wled`) with exactly one start light, of the kind `leds` (`StartLight::Leds` in the store: `LedShape` strip or matrix, at most `MAX_LEDS` (1024) LEDs, the lamps' LEDs, `brightness`, `yellow_blinks`), which no other device may have. It has no pins and no clock, so it is never the main device, its clock is `DeviceClock::None` in the status (nothing waits for one; `clock_ms` is null in the diagnostics) and the connector test does not take it. The profile numbers LEDs as they are seen from the front, row by row from the top left; `LedShape::wired_cells` gives the order they are wired in, which `led_light` in the server's `connector.rs` puts into the wiring (`WiringConfig::led_light`). A lamp is lit alone with `POST /api/diagnostics/track/lights` (`App::test_lamp`, only in setup, `can_test_lamps`; a start ends it), offered by the track test page. UI: `ui/src/LedLightFields.svelte` in the start lights tab, logic in `ui/src/lib/ledLight.ts` (its limits held to the track schema by its test); port, speed and `switch_wled` in `DevicesPanel.svelte`; a device added proposes `warn` on failure. The controller log leaves out pictures sent again unchanged (`without_repeats`).
-- Controller connection: `connector.rs` turns every device of the chosen track profile into what is wanted (`wanted_devices`, handed by `Links::want` to each device's `Link` with its id: simulator, or hardware (`Wanted::Hardware`) with a `Device`, the serial port or the USB box number, or the OSRP device's port or network target, and `WiringConfig`; `hardware_opener` opens each; `osrp_net.rs` (`OsrpNetwork`) connects over TCP and looks for devices by mDNS, started the first time a device by uid or the list of devices found is wanted, and checks that the device found has the uid asked for; `osrp_ble.rs` (`OsrpBluetooth`) connects over Bluetooth LE through the crate's `Bluetooth`, opening the radio only once a device is wanted, with `Search::Everywhere` on connecting and `Search::Remembered` (no scan) to go on after a break, scans gated by `App::in_setup` so none runs during a run (`set_scan_allowed` in `main.rs`), and runs the search for devices nearby that pages start; a device refusing the subscription is `not_paired`, one not reached `not_in_range`, no adapter `bluetooth_unavailable`; a device answering `HELLO` with `session=` runs a firmware of an older OSRP (`OpenError::OldFirmware`, the error `old_firmware`, `Link::old_firmware`) and is never configured; the OSRP connection (`osrp::start` with `Options`: the uid expected, `Reopen` to reach the device again, `Timing`, the transport) bridges breaks itself: it greets the device again without `BYE`, the device keeping its configuration and outputs, so the race notices nothing, and configures it anew only when the device's `cfg` id differs (SlotPilot's ids are `sp-` and 16 hex digits, `osrp::cfg::is_ours`), also after a crash of the service (an orderly stop or restart says `BYE`, which switches the outputs off and ends the configuration, so the device is configured anew); a configuration found that is not the track profile's is replaced and reported in the status's `found_config` (`foreign` for another program's, `other_wiring` for SlotPilot's of other wiring; `LinkStatus::found_config`, `OsrpController::found_cfg`), shown in race control and the track test (`configNotice` in `ui/src/lib/deviceStatus.ts`); `App::publish` hands it to its device's `Link`, which also keeps the connected OSRP device's `OsrpController` (`Opened::osrp`, `Link::osrp`, only while connected, held weakly and forgotten as soon as something else is wanted or a connector test runs; the connection thread then closes it, `OsrpController::close`, which says `BYE` only while this host's configuration is in force, never over another program's) for the OSRP devices page, and `Link::suspend` lets that page take the device apart from the race for a restart or a firmware update (the race's connection says `BYE` and comes back afterwards); each opener tells the controller its transport (`set_transport`), as a firmware update goes over `serial` only. `Links` holds a `Link` per device of the chosen track profile (before one is wanted the simulator stands in as the main device, `devices::stand_in`), each kept by a thread of its own started in `main.rs` (`connector::run`, thread `controller-<id>`, its own opener, the controller log shared with each line marked `[<id>]`), which opens it, reads its events, and opens it again when another one is wanted (a track changed in setup) or every few seconds after a failure or a lost connection; `match_devices` (`devices.rs`) decides how the devices of one track go on for the next: the same id and connection stay, the same connection under another id is only renamed (no new session), the same id with another connection connects anew, the rest are new or stopped (an OSRP device left with `BYE`), and a main device left over goes on as the new main device; the simulator is always there and is used whenever wanted. Each new controller is attached as the device it was opened for (`Session::attach_device` into the session's `DeviceGroup`, `devices.rs`: the track's devices by their profile ids, the main one's clock the race clock (`DeviceGroup::now`), the others' events put on it by a `ClockMap`: `Own` for the main device, `Synced` through both clock fits (the device's to host time, the main device's back), `Arrival` (as of their arrival on the main clock) until synced, or for good (`unsynced`) when it or the main device gave no sample within 5 s; every member, the main device too, has a `ClockSync` (`clock_sync.rs`: the narrowest sample per second over 32 s, the narrowest of all the anchor, drift by weighted least squares, accuracy half the anchor's round trip plus the largest residual plus 100 ppm × the age of the newest sample, published as the worst of 10 s; synced after 3 s with samples, round trips over 250 ms ignored, reset when the device clock goes back and on every attach), fed every 250 ms by a task in `main.rs` (`App::sync_clocks`, also in setup; the status sent when what it shows changes); a timing point earlier than the lane's last start/finish mark (reported late by another device) is not counted and logged `out_of_order`, there is no reorder buffer; power, drive and lights go to every device, each switching what is wired to it; `features` the union of all devices', start lights of its own only from the main device; `set_track` when another track is chosen, following `match_devices` as the links do; `detach` while a connector test has a device other than the main one; a device the chosen track lacks is not taken; for the main device a `ClockShift` so the race clock goes on) and gets the track power again. Events and losses go to the session by device (`Session::device_event`, `Session::device_lost`; `track_event` and `connection_lost` for the main device): a lost main device or one whose `on_failure` is `pause` pauses what runs (`connection_lost` announcement), at the controller time last seen, a `warn` device's loss is only logged (run log and journal naming the device); a lost device's chaos switches stay on, holding the start, until it is back; no device switches off on its own when its connection is lost: a legacy relay board keeps its relays as they were (a known limit), and so does an OSRP device until a chaos input wired to it fires; nor have the Raspberry Pi's own pins, which keep their levels past the process (the kernel of Raspberry Pi OS): their connector switches its outputs off whenever it ends, also on a panic, and `slotpilot_cc_rpigpio::make_safe` does so before the process exits or replaces itself (`shutdown::perform`, `SafePins` in `main.rs`), but after a kill or a hang the track power may stay on; an OSRP device's short break that the connector bridges is not a lost connection. The status's `devices` (a `DeviceDto` per device: kind, port or box number, network `address` and `uid`, the one found once connected if the profile names none, `state`, error code (`wiring` for a wiring refused), the system's own words; `access` when the service may not open the device, e.g. a USB box on Linux without the udev rule in the handbook's hardware page, `docs/user/src/operations/hardware.md`) are shown in race control as a dot each (the global `.status-dot` with `data-level` ok, warn, error or off, `deviceLevel`/`deviceLabel` in `ui/src/lib/deviceStatus.ts`; clicking one shows its state; race control and the track test show each device's clock state and accuracy and warn above ±5 ms, or of a clock being matched or not matched, `clockIssue`, `clockNotices`, `ACCURACY_WARN_MS`; a device still matching its clock is named among those the start waits for) and a notice per device not connected (`controllerNotice` in `ui/src/lib/controller.ts`, with the device's name when there are several, its place left out when the status has none); race control names the devices a run cannot start without and warns of `warn` devices it goes on without (`missingDevices`, `missingDevicesNotices`, also the start button's tooltip; the state badge then says not connected); start and resume are refused (`not_connected`, `App::devices_ready`) unless the main device, every `pause` device and every device refused for its wiring is connected and not under a connector test, and while a connected device with timing inputs (`has_timing_inputs`) is `syncing` (`unsynced` never holds a start), and simulated passes and chaos buttons (`not_simulated`) unless the simulator is the main device. Tests use the fake legacy controller from `slotpilot-cc-legacy` (`due::fake`, feature `fake`; the USB box has `usbbox::fake`; `connector::tests::fake_opener` and `fake_box_opener`).
-- What a controller is and can do: `Controller::info` gives `ControllerInfo` (firmware, inputs, outputs, the device's own id and the pins it names, `PinName`: number, label such as `DI1`, input, output) and its `Features` (lane power, start light lamps, timing points, refuel points, chaos); the legacy connectors take the features from their wiring (`WiringConfig::features`) and list their pins numbered from 1 without names (empty labels; input up to the inputs and output up to the outputs their variant reports: USB box 8/8, 16/0, 12/4 or 0/16, Due 32/15 or 47/0) with an id that tells them apart where they are connected (`legacy-usb-box:<box number>`, 1 for a box that knows none; `legacy-due:<port>`, given when opened by port, `due::open`/`due::start_at`, none from `due::start`), the simulator has every feature; an OSRP device gives its uid and the pins of `PINS`; the Raspberry Pi's own pins are `rpi-gpio`, labelled `GPIO4`. The snapshot's `track.power_relays` and `track.chaos_buttons` follow them, and the track test page lists them (`info` in the diagnostics). Track profiles keep pin numbers; names are only shown: the track test and the connector test show the pins a controller names (only those, with their names; `pinCells`, `pinText` in `ui/src/lib/wiring.ts`), and the service keeps each device's pins by its id when it connects, for the chosen track or in the connector test (`App::remember_pins`, `device_pins.rs` in the store, with the track profile and its device that last used it, `track_device_pins`), so the track profile editor names the pins typed and flags numbers the device lacks even while it is away (`GET /api/diagnostics/pins?device=<id>|track=<id>[&device=<profile device id>]`, admins; asked per device of the form, `pinQueries`/`pinsQuery`: an OSRP device's uid, `legacy-due:<port>` or `legacy-usb-box:<number>` from the device's fields, else, for the main device only, the saved track; `pinHint`, nothing beside a pin without a name); a wired pin in range the device lacked for its use is a warning (`Problem.warning`, `profiles.occupancy.warning.input_missing`/`output_missing` with the device's name and when it was last seen; `trackProblems(form, seen)`, `SeenDevicePins` by device id), listed at once below the form in `ul.warning` and not keeping the profile from being saved (only `blocking` problems do), the field marked red as well, since the device may have changed since; connecting still checks the wiring strictly; a device's settings on the devices tab say how many inputs and outputs a legacy controller had when last seen. Every pin field of the editor is a device · pin combo box (`ui/src/DevicePinInput.svelte`: typed as `Due · 4` or `Due · DI1`, a pin alone staying on the field's device, the list holding every device's pins, `devicePinOptions`, `devicePinFromText`, `devicePinFieldText`; with a single device the plain pin field) on `ui/src/PinInput.svelte` and `ComboBox.svelte` (logic in `ui/src/lib/pinChoice.ts`): its list offers an OSRP device's known pins of the field's direction as number and name (`4 · DI1`), a legacy controller's numbers as last seen (else 1 to the limit), the Raspberry Pi's pins always (`ui/src/lib/rpiGpio.ts`, also their second jobs, each a warning `profiles.devices.warning.gpio_*`), and no list for an OSRP device whose pins are unknown (`pinOptions`); typing narrows it by number prefix or name (`matchingPins`), and a number or a pin name (any case) may be typed (`pinFromText`); the form keeps the number, `NaN` for text that names no pin (flagged beside the field and reported as `profiles.problem.pin_name`).
-- Testing the wiring (administrators): `Controller::io` gives the levels of a controller's inputs and outputs (`None` for the simulator). `App::diagnostics` (`Diagnostics.devices`: per device of the track profile its `DeviceDto`, clock, levels and controller info, each connected device having the last three) and `App::set_lane_power` (relays switched by hand, only in setup and while the relay's device is connected, `can_switch`; the race takes the power back when it leaves setup) are served by `diag_api.rs` under `/api/diagnostics`; `ui/src/TrackTestPage.svelte` polls it and shows a section per device (with its dot; the main device's open at first, each opened or closed by hand and kept so while polling; pins with their device's name when there are several; each lane's sensors, refuel and timing points and relays read from their own device's levels) and `ui/src/lib/wiring.ts` says what each pin means. The connector test (`connector_test.rs`, also under `/api/diagnostics`, in setup only) connects a legacy controller, the Arduino Due on a port or the USB box (the only one, or by its number; settings typed in freely; `hardware_test_opener`), an OSRP device on a port or on the network, or a simulator of its own (`POST` takes `connection` as a track profile's device names it, with an optional `device`, the profile's device id, only echoed in the test's status, read as the store's `ControllerChoice` and so checked the same way, the simulator's options played; `lanes` with the simulator only) and keeps a log (input changes with the controller's time, raw bytes through `Tap` if wanted, outputs set directly; no lanes, so no passes or chaos: those are tested on the track test page with a profile); the pins of an OSRP device and of the Raspberry Pi itself are set up by the test's wiring (`WiringConfig::pin_setup`): at first `PinSetup::Every` (an input if it can be one, pulled up where it can be, else an output, low), each of the Raspberry Pi's pins a pulled-up input, but those in use or with a possible second job off; then `PinSetup::Chosen` from the page's pin table (`PUT /api/diagnostics/connector/pins`, `ConnectorTest::set_pins`, checked against what each pin can do; the connection then opens again with them, logged as `pins_changed`); the status's `pin_setup` lists each pin with what it can be and is (empty for the legacy controllers, whose pins are fixed); a race's connection sets up only the wiring's pins, `PinSetup::Wiring`; the table's logic is `pinRows`, `pinChoices` in `ui/src/lib/connectorTest.ts`; a hardware test suspends only the service's connections that may be to the device tested (`Links::suspend_matching`: the same port by `same_port`, the same USB box number or either without one, an OSRP device's same uid or address, as named or found; state `testing` for those devices only, start refused while the main device or a pausing one is tested; a simulator test suspends none) and resumes them once the port is closed again; stopping a test (`ConnectorTest::stop`) waits until that is done, so another may start at once; a test no page asks about for 30 s ends. `GET /api/diagnostics/host` (`ServiceHost`) says whether the service runs on a Raspberry Pi (`rpi_gpio`); only then, or where it is chosen already, the UI offers that kind (`offeredKinds`). `GET /api/diagnostics/osrp` lists the OSRP devices found on the network, offered by the combo boxes of the uid and address fields in `ui/src/OsrpTcpFields.svelte` (in the track profile editor and the connector test; fetched every 2 s and when a list opens; uid entries as `name · uid · board` with address and firmware below, address entries each host name and address with the device below, picking one also taking its port; logic in `ui/src/lib/osrp.ts` and `ui/src/lib/osrpChoice.ts`). `POST /api/diagnostics/ble` starts a search for OSRP devices over Bluetooth LE (a scan of a few seconds that connects to no device; each device's uid from its scan response, else as the peripheral answered when this process last reached it, e.g. for a race; `not_in_setup` while a run is under way) and `GET` gives the last one (`BleSearch`: name, uid, board, firmware where known, `reached`: advertised, remembered, in use, unidentified); `ui/src/OsrpBleFields.svelte` offers it in the combo box of its uid field (in the track profile editor and the connector test; entries with a uid as `name · uid · board`, how it is known and firmware below; the list's first entry starts a search and shows it running; failures such as `not_in_setup` show in the list and below the field, devices without a uid in a hint below it, `ui/src/BleUnidentified.svelte`, which the OSRP devices page shows below its list too). A serial port is entered with `ui/src/SerialPortInput.svelte` in the track profile editor and the connector test: typed in freely, or chosen from the ports the service finds (`GET /api/diagnostics/ports`, `SerialPort`: name, `usb`, and `device`, what the USB descriptors say, `UsbDevice`; USB ports first, on Linux each followed by its links in `/dev/serial/by-id` with the same USB details, `serial::by_id_links`/`with_links` in `slotpilot-cc-wiring`, `listed_ports` in the server's `diag_api.rs`; listed, never opened), listed afresh each time its list opens, each with its USB device below (`serialPortOptions`/`usbDetail` in `ui/src/lib/serialPorts.ts`, e.g. `Raspberry Pi · Pico 2 · serial E6614103E7`, else the vendor and product id); it is built on `ui/src/ComboBox.svelte`, the one combo box of the UI (a field typed in freely with a chevron that opens a list floating over the page, so table frames do not clip it; keys ArrowDown/ArrowUp, Enter, Escape; logic in `ui/src/lib/combo.ts`, look in the global `.combo*` classes of `app.css`; an entry may carry a second line, `detail`, and the list may be headed by an `action` entry that runs something and stays open; `onpick` reports the entry picked; `.combo-labelled` puts a label above it; entries may carry a `group` heading and be `disabled`, which the arrow keys pass over; its text is monospace for codes such as pins, ports, uids, addresses and scales, `prose` gives names and free text the page's own font, as its known-values mode always has). Its known-values mode (`pick`, `chosen`, `onsettle`) is wrapped by `ui/src/PickBox.svelte`, which stands in for a `<select>` whose list may grow long (drivers, teams, cars); while open, the list keeps its order even if the entries change (live standings), and Enter never submits a form: typing narrows the entries by any part of their text in any case (`pickOptions` in `ui/src/lib/pick.ts`), the first match is active so Enter picks it, the field shows the entry's text and keeps its value (an id), and text naming no entry is never taken: leaving the field takes only an entry named in full, else goes back to the current choice (`pickFromText`), Escape too; an entry with the value `''` is the empty choice (its text the placeholder, an emptied field picks it); `resets` makes it an action list ("add a driver …") that only reports the entry picked; it is used for the driver or team and car of a lane (`LaneAssign.svelte`), the entrants and cars of a race in heats (`MeetingSetup.svelte`), a team's new member (`TeamsPage.svelte`) and the driver at the controller in race control (`App.svelte`). These fields come together in `ui/src/ControllerConnectionFields.svelte` (the kind of controller, then the fields of that kind; `kinds` limits the choice; logic in `ui/src/lib/controllerConnection.ts`: `connectionValid`, `controllerFile` for a device's `connection` in the track profile, `deviceLink` for an OSRP device's link), used wherever a controller is chosen. `ui/src/ConnectorTestPage.svelte` shows it, `ui/src/lib/connectorTest.ts` writes the log; the track profile editor's Test button of a device row opens it in a new tab as `?device=&name=&connection=&lanes=` (`deviceTestUrl`, read by `deviceTestFrom`; the form starts with that connection and the test names the device while its fields still do, `namesDevice`).
-- OSRP devices page (`/osrp-devices`, the page `osrp_devices`; a list, `ui/src/OsrpDevicesPage.svelte` with `ui/src/lib/osrpDevices.ts`: every OSRP device of the chosen track profile first, in its order and with the name it gives it (link `profile:<device id>`; the older `profile` opens the main device), then the devices found (a serial port not opened yet marked as not known to be an OSRP device, `unopened`, with its USB device), then those entered by hand (`ControllerConnectionFields` limited to the OSRP kinds, `deviceLink`; a device found or entered that is one of the profile's not listed twice) that this browser keeps (`osrp-devices` in `localStorage`, removable); the list connects to no device; each opens at `/osrp-devices/<id>/manage` (editor action `manage`, the id being the device's link) in `ui/src/OsrpDeviceDetail.svelte` with the tabs overview, settings and firmware, each tab only for what the device reports; logic in `ui/src/lib/controllerPage.ts`; in the admin section's tools, administrators only: `manage_controller` in `permissions.ts`; race control neither sees nor changes anything there, and the whole `/api/controller` API answers it `forbidden`): an OSRP device of the chosen track profile while it is connected, through its own link. `controller_api.rs` (tag `controller`, experimental) serves `GET /api/controller` (the kind of controller, `may_change` = `App::waits_in_setup`, `old_firmware` while the device runs a firmware of an older OSRP, and the device: what `HELLO` said (uid, name, board, firmware, proto, boot, `trial`, `cfg`; `foreign_cfg` when the configuration in force is not SlotPilot's, `found_cfg` for one found and replaced), transport, port or address, capabilities, `update_max`, and its settings read afresh with `SETTINGS`, as `ControllerSetting` (none with `brief`, which the devices list uses, so it asks the track profile's devices nothing); while a run is under way or the start lights count down nothing is asked of the device and the settings read last are shown, `known_settings`), `PUT /api/controller/settings` (`{changes: {key: value}}`, in setup only: `OsrpController::change_settings` checks each value, then sends one `SET` per setting over any transport, each guarded by "in setup" right before it goes out (`Guard`, `request_guarded`; a run begun meanwhile gives `not_in_setup`); after a refused line it sets those it changed before back to the values read (not secrets, whose values are never read); `unknown_setting`, `invalid_setting_value`, `device_refused`, `not_in_setup`, `not_connected`, `unsupported`), `POST /api/controller/restart` (in setup only; a device refuses `RESTART` while a configuration is in force, so a track profile's device is first let go by the race's connection (`apart`: `Link::suspend`, which says `BYE`), restarted on a connection of its own, which ends with the answer (`OsrpController::restart_and_close`: no `BYE` and no new connection after the restart), and handed back; a device found with another program's configuration gives `foreign_configuration`) and `PUT /api/controller/name` (`{name}`, outer spaces dropped, in setup only: `OsrpController::set_name` sends `NAME`, `unsupported` when the device answers that it cannot store one, `invalid_device_name` for more than 32 bytes or a quote, backslash or control character, checked before sending and in the page by `deviceNameProblem`). Firmware (in setup and while no update runs, `update_running`): `POST /api/controller/firmware/check` says what an image is (`firmware.rs`: size against `CAP update max=`, an ESP-IDF image's chip, version and project, the OSC firmware's image mark (ESP32, Pico 2 and Arduino Due: 48 bytes anywhere in the image, once: the magic `\x7fOSC image mark\x03`, then the board as `HELLO` names it and the firmware version, 16 bytes each, zero-padded, so the version shown comes from the image; the marks `\x01` and `\x02` of older OSRP images make `old_osrp`, refused with `old_osrp_image`; an ESP-IDF image's version from its application description first), held against the board, `fits_board`: the mark exactly, else the ESP32 variant exactly; an Arduino Due image (`arduino-due`) whose reset vector, the little-endian word at offset 4, is not below 0x80000 is linked for the cable, not the update: `update_image` false, refused with `not_update_image`) and `POST /api/controller/firmware` (raw body up to 16 MiB, read only after the login is checked, one upload at a time (`uploads`) and within five minutes (`bad_request` for one broken off or stalled); `?version=`; over a serial link only, `serial_only` otherwise; `wrong_board`, `firmware_on_trial` while the device still runs the last update's firmware on trial (`trial` in `HELLO`), `foreign_configuration` for a device found with another program's configuration) runs the update as a job in memory (`FirmwareUpdates`, `UpdateJob` with an `open` for a connection of its own, a `finish` and a `Guard`: a track profile's device is let go by the race's connection first and handed back by `finish`; `OsrpController::update` sends the image, a broken connection begins again from `UPDATE BEGIN`, up to three times; after `APPLY`, also one whose answer is lost, it waits for the device to greet with another `boot`, then (state `confirming`, `keep_in_s`) for its `KEPT`, which a device sends for the first valid line at least 60 s after `HELLO`: a restart meanwhile or the firmware before is `rolled_back`, no `KEPT` within `TRIAL_LIMIT` `not_kept`; then the image's own version (else the one `?version=` gives, which only ever warns) is done, else done with a `warning`; while it runs `App::firmware_updating` refuses start and resume with `update_running`), followed with `GET /api/controller/firmware` (`FirmwareUpdate`). The update is not kept over a restart of the service (a job kept by an older SlotPilot is dropped by a migration). Devices found (`osrp_devices.rs`; `GET /api/controller/devices`, `FoundDevice`): SlotPilot never opens a connection just to list or choose devices (serial, TCP or BLE); the list holds only what devices give away without one (`find_devices`; `Reach::ports`/`announced`/`nearby` never connect, only `info` and `manage` do, when a page opens a device): the USB serial ports with their USB descriptors (`usb`: vendor and product id, manufacturer, product, serial number; they name the chip the port is on, never which OSRP device answers there, so `uid` stays `null` until the port is opened; `slotpilot_cc_wiring::serial::ports`, as for the ports offered in `GET /api/diagnostics/ports` (USB first): by the port type the serial crate gives, `UsbPort`, else for an unknown type by the names `ttyUSB*`, `ttyACM*`, macOS's `cu.usb*`; never built-in, PCI or Bluetooth ports; listed in any state of the service, since listing touches no port), the devices announced on the network (their mDNS TXT record: uid, name, board, firmware, proto) and those in the last Bluetooth LE search (`POST /api/diagnostics/ble`, on demand) that have a uid; the track profile's devices (`profile:<device id>`, `?device=` left out the main device; each described through its own link with `profile_device`, its id, and `profile_name`, also on `GET /api/controller`; `is_profile_device`) and the one this page manages (`managed`) are described from their connections; opening a device (`GET /api/controller?device=`, `found_to_change`) connects to it with `osrp::manage` (never to one of the race's devices named so) and a serial port where no OSRP device answers gives `no_osrp_device`, one with a firmware of an older OSRP `old_firmware`; each has a `link` (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`, `DeviceTarget`) that every other request of the page takes as `?device=`, which also takes a device named by hand that is not in the list, on a serial port or at a network address (`tcp:<host>:<port>`, an IPv6 address in brackets; `is_profile_device` holds it against the track profile's address) (`Chosen`, `choose`: a link naming one of the track profile's devices, by port (`same_port`: COM ports in any case and with `\\.\` or without, never opened to tell; macOS's `/dev/tty.X` as `/dev/cu.X`; links such as `/dev/serial/by-id/…` resolved), by uid as the profile names it or as the connected device says (`has_uid`), means that device, managed through its link; a device found that turns out by its `HELLO` answer to be one of the track profile's is let go at once, without `BYE`, and refused with `profile_device`; its newest `HELLO` took it over from the race's connection, which greets it again and goes on without a break). A device found is managed through one connection at a time (`FoundDevices`, over the `Reach` trait: `HardwareReach`, `FakeReach` in tests; `osrp::manage`: no configuration, no `START`, no `OUT`, so a spare keeps what its own track needs; closed with `BYE` only when no configuration is in force, so another program's configuration stays, `controller_page.foreign_cfg`), opened only in setup and while no update runs, closed by a thread when a run begins, after a minute unused or when its connection ended, and closed before an update of it, which opens a connection of its own; `FoundDevices` connects and says goodbye outside the lock of the session (one opening at a time apart), so listing the devices never waits for a connection; settings, name, restart and firmware work as for the track profile's devices. The list page (`sortFoundDevices`; `withDevice` in `api.ts`) shows them in its `DataTable`. The firmware tab (`ui/src/ControllerFirmware.svelte`, `showsFirmware`, `updatesHere`, `versionFromFileName`) shows only for a device that can be updated and says to connect it over USB while it is reached otherwise; it stays mounted while another tab is shown, so an update is followed until the device kept the new firmware, and leaving the page meanwhile (back, the side menu, the browser's buttons, or closing the tab) asks first, through the editor frame's `guard`; settings changed or a name typed and not saved ask as in any editor. The page shows the facts (global `dl.facts`), the settings grouped as the device asks (`groupSettings`) with one input per type, secrets write-only (a stored one can be cleared), unknown types read-only with a note (`lockedBecause`), and the restart button (not while another program's configuration is in force); parts only for the capabilities reported. The device's own texts (English) are shown as they are, except for the settings the OSC firmware offers (`radios` with its choices `wifi` and `ble`, `wifi_ssid`, `wifi_password`, `eth_address`, `eth_netmask`, `eth_gateway`, the groups `Radio` and `Ethernet`; `radio_settings` and `ethernet_settings` in its core), whose label, help, group and choices `ui/src/lib/oscSettings.ts` shows in the UI's language; unknown keys keep the device's words.
+## Overview
+
+A track profile lists the devices the track is wired to; the server's `connector.rs` turns each into a `Link`, kept by a thread of its own that opens the device (simulator, legacy controller, OSRP device over serial, TCP or Bluetooth LE, the Raspberry Pi's own pins, or an LED start light) and reads its events. Each connected controller is attached to the session's `DeviceGroup`, which makes the main device's clock the race clock and matches every other device's clock to it. A controller describes itself (`ControllerInfo`, `Features`), and the service remembers each device's pins for the track profile editor. Administrators test the wiring of the chosen track profile and single connectors on two diagnostics pages (`diag_api.rs`, `connector_test.rs`), and manage OSRP devices (settings, name, restart, firmware) on the OSRP devices page (`controller_api.rs`, `osrp_devices.rs`).
+
+## Controller connection
+
+The service keeps one connection per device of the chosen track profile, opens it again after failures, and pauses a run when a device it cannot do without is lost.
+
+### Links and their threads
+
+`connector.rs` turns every device of the chosen track profile into what is wanted (`wanted_devices`, handed by `Links::want` to each device's `Link` with its id): simulator, or hardware (`Wanted::Hardware`) with a `Device` (the serial port or the USB box number, or the OSRP device's port or network target) and `WiringConfig`. `hardware_opener` opens each. Each opener tells the controller its transport (`set_transport`), as a firmware update goes over `serial` only.
+
+`Links` holds a `Link` per device of the chosen track profile (before one is wanted the simulator stands in as the main device, `devices::stand_in`). Each is kept by a thread of its own started in `main.rs` (`connector::run`, thread `controller-<id>`, its own opener, the controller log shared with each line marked `[<id>]`). The thread opens it, reads its events, and opens it again when another one is wanted (a track changed in setup) or every few seconds after a failure or a lost connection.
+
+`match_devices` (`devices.rs`) decides how the devices of one track go on for the next:
+
+- the same id and connection stay;
+- the same connection under another id is only renamed (no new session);
+- the same id with another connection connects anew;
+- the rest are new or stopped (an OSRP device left with `BYE`);
+- a main device left over goes on as the new main device.
+
+The simulator is always there and is used whenever wanted.
+
+### OSRP over the network
+
+`osrp_net.rs` (`OsrpNetwork`) connects over TCP and looks for devices by mDNS, started the first time a device by uid or the list of devices found is wanted, and checks that the device found has the uid asked for.
+
+### OSRP over Bluetooth LE
+
+`osrp_ble.rs` (`OsrpBluetooth`) connects over Bluetooth LE through the crate's `Bluetooth`, opening the radio only once a device is wanted. It uses `Search::Everywhere` on connecting and `Search::Remembered` (no scan) to go on after a break. Scans are gated by `App::in_setup` so none runs during a run (`set_scan_allowed` in `main.rs`). It also runs the search for devices nearby that pages start.
+
+Errors:
+
+- a device refusing the subscription is `not_paired`;
+- one not reached `not_in_range`;
+- no adapter `bluetooth_unavailable`.
+
+### OSRP connection
+
+A device answering `HELLO` with `session=` runs a firmware of an older OSRP (`OpenError::OldFirmware`, the error `old_firmware`, `Link::old_firmware`) and is never configured.
+
+The OSRP connection (`osrp::start` with `Options`: the uid expected, `Reopen` to reach the device again, `Timing`, the transport) bridges breaks itself. It greets the device again without `BYE`, the device keeping its configuration and outputs, so the race notices nothing. It configures the device anew only when the device's `cfg` id differs (SlotPilot's ids are `sp-` and 16 hex digits, `osrp::cfg::is_ours`), also after a crash of the service. An orderly stop or restart says `BYE`, which switches the outputs off and ends the configuration, so the device is configured anew.
+
+A configuration found that is not the track profile's is replaced and reported in the status's `found_config` (`foreign` for another program's, `other_wiring` for SlotPilot's of other wiring; `LinkStatus::found_config`, `OsrpController::found_cfg`). It is shown in race control and the track test (`configNotice` in `ui/src/lib/deviceStatus.ts`). `App::publish` hands it to its device's `Link`.
+
+The `Link` also keeps the connected OSRP device's `OsrpController` for the OSRP devices page (`Opened::osrp`, `Link::osrp`). It is kept only while connected, held weakly and forgotten as soon as something else is wanted or a connector test runs; the connection thread then closes it (`OsrpController::close`, which says `BYE` only while this host's configuration is in force, never over another program's). `Link::suspend` lets that page take the device apart from the race for a restart or a firmware update (the race's connection says `BYE` and comes back afterwards).
+
+### The session's devices
+
+Each new controller is attached as the device it was opened for (`Session::attach_device` into the session's `DeviceGroup`, `devices.rs`) and gets the track power again. The `DeviceGroup` in short:
+
+- the track's devices by their profile ids;
+- the main one's clock is the race clock (`DeviceGroup::now`);
+- the others' events are put on it by a `ClockMap`: `Own` for the main device, `Synced` through both clock fits (the device's to host time, the main device's back), `Arrival` (as of their arrival on the main clock) until synced, or for good (`unsynced`) when it or the main device gave no sample within 5 s;
+- power, drive and lights go to every device, each switching what is wired to it;
+- `features` is the union of all devices', start lights of its own only from the main device;
+- `set_track` when another track is chosen, following `match_devices` as the links do;
+- `detach` while a connector test has a device other than the main one;
+- a device the chosen track lacks is not taken;
+- for the main device a `ClockShift` so the race clock goes on.
+
+A timing point earlier than the lane's last start/finish mark (reported late by another device) is not counted and logged `out_of_order`; there is no reorder buffer.
+
+### Clock matching
+
+Every member, the main device too, has a `ClockSync` (`clock_sync.rs`):
+
+- the narrowest sample per second over 32 s, the narrowest of all the anchor;
+- drift by weighted least squares;
+- accuracy: half the anchor's round trip plus the largest residual plus 100 ppm × the age of the newest sample, published as the worst of 10 s;
+- synced after 3 s with samples;
+- round trips over 250 ms ignored;
+- reset when the device clock goes back and on every attach.
+
+It is fed every 250 ms by a task in `main.rs` (`App::sync_clocks`, also in setup; the status sent when what it shows changes).
+
+### Lost devices
+
+Events and losses go to the session by device (`Session::device_event`, `Session::device_lost`; `track_event` and `connection_lost` for the main device). A lost main device or one whose `on_failure` is `pause` pauses what runs (`connection_lost` announcement), at the controller time last seen. A `warn` device's loss is only logged (run log and journal naming the device). A lost device's chaos switches stay on, holding the start, until it is back. An OSRP device's short break that the connector bridges is not a lost connection.
+
+No device switches off on its own when its connection is lost:
+
+- a legacy relay board keeps its relays as they were (a known limit);
+- so does an OSRP device until a chaos input wired to it fires;
+- nor have the Raspberry Pi's own pins, which keep their levels past the process (the kernel of Raspberry Pi OS). Their connector switches its outputs off whenever it ends, also on a panic, and `slotpilot_cc_rpigpio::make_safe` does so before the process exits or replaces itself (`shutdown::perform`, `SafePins` in `main.rs`), but after a kill or a hang the track power may stay on.
+
+### Device status in the UI
+
+The status's `devices` has a `DeviceDto` per device:
+
+- kind, port or box number, network `address` and `uid` (the one found once connected if the profile names none);
+- `state`, error code (`wiring` for a wiring refused), the system's own words;
+- `access` when the service may not open the device, e.g. a USB box on Linux without the udev rule in the handbook's hardware page, `docs/user/src/operations/hardware.md`.
+
+Race control shows them as a dot each (the global `.status-dot` with `data-level` ok, warn, error or off, `deviceLevel`/`deviceLabel` in `ui/src/lib/deviceStatus.ts`; clicking one shows its state) and a notice per device not connected (`controllerNotice` in `ui/src/lib/controller.ts`, with the device's name when there are several, its place left out when the status has none).
+
+Race control and the track test show each device's clock state and accuracy and warn above ±5 ms, or of a clock being matched or not matched (`clockIssue`, `clockNotices`, `ACCURACY_WARN_MS`); a device still matching its clock is named among those the start waits for. Race control names the devices a run cannot start without and warns of `warn` devices it goes on without (`missingDevices`, `missingDevicesNotices`, also the start button's tooltip; the state badge then says not connected).
+
+### When a run may start
+
+Start and resume are refused (`not_connected`, `App::devices_ready`):
+
+- unless the main device, every `pause` device and every device refused for its wiring is connected and not under a connector test;
+- while a connected device with timing inputs (`has_timing_inputs`) is `syncing` (`unsynced` never holds a start).
+
+Simulated passes and chaos buttons are refused (`not_simulated`) unless the simulator is the main device.
+
+### Tests
+
+Tests use the fake legacy controller from `slotpilot-cc-legacy` (`due::fake`, feature `fake`; the USB box has `usbbox::fake`; `connector::tests::fake_opener` and `fake_box_opener`).
+
+## What a controller can do
+
+A controller describes itself so the service knows which pins it has and what it can switch, and so the UI can name the pins.
+
+### Controller info and features
+
+`Controller::info` gives `ControllerInfo` (firmware, inputs, outputs, the device's own id and the pins it names, `PinName`: number, label such as `DI1`, input, output) and its `Features` (lane power, start light lamps, timing points, refuel points, chaos).
+
+- The legacy connectors take the features from their wiring (`WiringConfig::features`) and list their pins numbered from 1 without names (empty labels; input up to the inputs and output up to the outputs their variant reports: USB box 8/8, 16/0, 12/4 or 0/16, Due 32/15 or 47/0). Their id tells them apart where they are connected: `legacy-usb-box:<box number>`, 1 for a box that knows none; `legacy-due:<port>`, given when opened by port (`due::open`/`due::start_at`), none from `due::start`.
+- The simulator has every feature.
+- An OSRP device gives its uid and the pins of `PINS`.
+- The Raspberry Pi's own pins are `rpi-gpio`, labelled `GPIO4`.
+
+The snapshot's `track.power_relays` and `track.chaos_buttons` follow them, and the track test page lists them (`info` in the diagnostics).
+
+### Pin names
+
+Track profiles keep pin numbers; names are only shown. The track test and the connector test show the pins a controller names (only those, with their names; `pinCells`, `pinText` in `ui/src/lib/wiring.ts`).
+
+### Pins remembered per device
+
+The service keeps each device's pins by its id when it connects, for the chosen track or in the connector test (`App::remember_pins`, `device_pins.rs` in the store, with the track profile and its device that last used it, `track_device_pins`). So the track profile editor names the pins typed and flags numbers the device lacks even while it is away.
+
+The editor asks `GET /api/diagnostics/pins?device=<id>|track=<id>[&device=<profile device id>]` (admins) per device of the form (`pinQueries`/`pinsQuery`): an OSRP device's uid, `legacy-due:<port>` or `legacy-usb-box:<number>` from the device's fields, else, for the main device only, the saved track. (`pinHint`: nothing beside a pin without a name.)
+
+A wired pin in range the device lacked for its use is a warning (`Problem.warning`, `profiles.occupancy.warning.input_missing`/`output_missing` with the device's name and when it was last seen; `trackProblems(form, seen)`, `SeenDevicePins` by device id). It is listed at once below the form in `ul.warning` and does not keep the profile from being saved (only `blocking` problems do); the field is marked red as well, since the device may have changed since. Connecting still checks the wiring strictly. A device's settings on the devices tab say how many inputs and outputs a legacy controller had when last seen.
+
+### Pin fields in the editor
+
+Every pin field of the editor is a device · pin combo box (`ui/src/DevicePinInput.svelte`): typed as `Due · 4` or `Due · DI1`, a pin alone staying on the field's device, the list holding every device's pins (`devicePinOptions`, `devicePinFromText`, `devicePinFieldText`); with a single device it is the plain pin field. It is built on `ui/src/PinInput.svelte` and `ComboBox.svelte` (logic in `ui/src/lib/pinChoice.ts`).
+
+Its list (`pinOptions`) offers:
+
+- an OSRP device's known pins of the field's direction as number and name (`4 · DI1`);
+- a legacy controller's numbers as last seen (else 1 to the limit);
+- the Raspberry Pi's pins always (`ui/src/lib/rpiGpio.ts`, also their second jobs, each a warning `profiles.devices.warning.gpio_*`);
+- no list for an OSRP device whose pins are unknown.
+
+Typing narrows it by number prefix or name (`matchingPins`), and a number or a pin name (any case) may be typed (`pinFromText`). The form keeps the number, `NaN` for text that names no pin (flagged beside the field and reported as `profiles.problem.pin_name`).
+
+## LED start light
+
+An LED strip or matrix can show the start lights, driven as a device of its own.
+
+### Device and profile
+
+It is a device of the kind `adalight` (`ControllerChoice::Adalight`: `port`, `baud` default 115200, `switch_wled`) with exactly one start light, of the kind `leds` (`StartLight::Leds` in the store: `LedShape` strip or matrix, at most `MAX_LEDS` (1024) LEDs, the lamps' LEDs, `brightness`, `yellow_blinks`), which no other device may have.
+
+It has no pins and no clock, so:
+
+- it is never the main device;
+- its clock is `DeviceClock::None` in the status (nothing waits for one; `clock_ms` is null in the diagnostics);
+- the connector test does not take it.
+
+### LED order
+
+The profile numbers LEDs as they are seen from the front, row by row from the top left. `LedShape::wired_cells` gives the order they are wired in, which `led_light` in the server's `connector.rs` puts into the wiring (`WiringConfig::led_light`).
+
+### Testing a lamp
+
+A lamp is lit alone with `POST /api/diagnostics/track/lights` (`App::test_lamp`, only in setup, `can_test_lamps`; a start ends it), offered by the track test page.
+
+### UI and log
+
+- `ui/src/LedLightFields.svelte` in the start lights tab, logic in `ui/src/lib/ledLight.ts` (its limits held to the track schema by its test).
+- Port, speed and `switch_wled` in `DevicesPanel.svelte`; a device added proposes `warn` on failure.
+- The controller log leaves out pictures sent again unchanged (`without_repeats`).
+
+## Testing the wiring
+
+Two pages for administrators test the hardware: the track test shows the chosen track profile's wiring live, and the connector test connects a single controller by hand.
+
+### Track test
+
+`Controller::io` gives the levels of a controller's inputs and outputs (`None` for the simulator). `diag_api.rs` serves under `/api/diagnostics`:
+
+- `App::diagnostics` (`Diagnostics.devices`: per device of the track profile its `DeviceDto`, clock, levels and controller info, each connected device having the last three);
+- `App::set_lane_power` (relays switched by hand, only in setup and while the relay's device is connected, `can_switch`; the race takes the power back when it leaves setup).
+
+`ui/src/TrackTestPage.svelte` polls it and shows a section per device:
+
+- with its dot; the main device's open at first, each opened or closed by hand and kept so while polling;
+- pins with their device's name when there are several;
+- each lane's sensors, refuel and timing points and relays read from their own device's levels.
+
+`ui/src/lib/wiring.ts` says what each pin means.
+
+### Connector test
+
+The connector test (`connector_test.rs`, also under `/api/diagnostics`, in setup only) connects:
+
+- a legacy controller, the Arduino Due on a port or the USB box (the only one, or by its number; settings typed in freely; `hardware_test_opener`);
+- an OSRP device on a port or on the network;
+- or a simulator of its own.
+
+`POST` takes `connection` as a track profile's device names it, with an optional `device` (the profile's device id, only echoed in the test's status). It is read as the store's `ControllerChoice` and so checked the same way, the simulator's options played; `lanes` with the simulator only.
+
+The test keeps a log: input changes with the controller's time, raw bytes through `Tap` if wanted, outputs set directly. It has no lanes, so no passes or chaos: those are tested on the track test page with a profile.
+
+### Pin setup in the connector test
+
+The pins of an OSRP device and of the Raspberry Pi itself are set up by the test's wiring (`WiringConfig::pin_setup`):
+
+- At first `PinSetup::Every`: an input if it can be one, pulled up where it can be, else an output, low. Each of the Raspberry Pi's pins is a pulled-up input, but those in use or with a possible second job off.
+- Then `PinSetup::Chosen` from the page's pin table (`PUT /api/diagnostics/connector/pins`, `ConnectorTest::set_pins`, checked against what each pin can do; the connection then opens again with them, logged as `pins_changed`).
+- A race's connection sets up only the wiring's pins, `PinSetup::Wiring`.
+
+The status's `pin_setup` lists each pin with what it can be and is (empty for the legacy controllers, whose pins are fixed). The table's logic is `pinRows`, `pinChoices` in `ui/src/lib/connectorTest.ts`.
+
+### Suspending the race's connections
+
+A hardware test suspends only the service's connections that may be to the device tested (`Links::suspend_matching`):
+
+- the same port by `same_port`;
+- the same USB box number or either without one;
+- an OSRP device's same uid or address, as named or found.
+
+The state `testing` is set for those devices only; start is refused while the main device or a pausing one is tested. A simulator test suspends none. The connections resume once the port is closed again; stopping a test (`ConnectorTest::stop`) waits until that is done, so another may start at once. A test no page asks about for 30 s ends.
+
+### Host
+
+`GET /api/diagnostics/host` (`ServiceHost`) says whether the service runs on a Raspberry Pi (`rpi_gpio`); only then, or where it is chosen already, the UI offers that kind (`offeredKinds`).
+
+### OSRP devices on the network
+
+`GET /api/diagnostics/osrp` lists the OSRP devices found on the network. The combo boxes of the uid and address fields in `ui/src/OsrpTcpFields.svelte` offer them (in the track profile editor and the connector test):
+
+- fetched every 2 s and when a list opens;
+- uid entries as `name · uid · board` with address and firmware below;
+- address entries each host name and address with the device below, picking one also taking its port;
+- logic in `ui/src/lib/osrp.ts` and `ui/src/lib/osrpChoice.ts`.
+
+### Bluetooth LE search
+
+`POST /api/diagnostics/ble` starts a search for OSRP devices over Bluetooth LE: a scan of a few seconds that connects to no device. Each device's uid comes from its scan response, else as the peripheral answered when this process last reached it, e.g. for a race. It answers `not_in_setup` while a run is under way. `GET` gives the last one (`BleSearch`: name, uid, board, firmware where known, `reached`: advertised, remembered, in use, unidentified).
+
+`ui/src/OsrpBleFields.svelte` offers it in the combo box of its uid field (in the track profile editor and the connector test):
+
+- entries with a uid as `name · uid · board`, how it is known and firmware below;
+- the list's first entry starts a search and shows it running;
+- failures such as `not_in_setup` show in the list and below the field;
+- devices without a uid in a hint below it, `ui/src/BleUnidentified.svelte`, which the OSRP devices page shows below its list too.
+
+### Serial ports
+
+A serial port is entered with `ui/src/SerialPortInput.svelte` in the track profile editor and the connector test: typed in freely, or chosen from the ports the service finds. `GET /api/diagnostics/ports` (`SerialPort`: name, `usb`, and `device`, what the USB descriptors say, `UsbDevice`) lists USB ports first, on Linux each followed by its links in `/dev/serial/by-id` with the same USB details (`serial::by_id_links`/`with_links` in `slotpilot-cc-wiring`, `listed_ports` in the server's `diag_api.rs`). Ports are listed, never opened.
+
+The list is fetched afresh each time it opens, each port with its USB device below (`serialPortOptions`/`usbDetail` in `ui/src/lib/serialPorts.ts`, e.g. `Raspberry Pi · Pico 2 · serial E6614103E7`, else the vendor and product id).
+
+### Combo box
+
+`SerialPortInput.svelte` is built on `ui/src/ComboBox.svelte`, the one combo box of the UI: a field typed in freely with a chevron that opens a list floating over the page, so table frames do not clip it.
+
+- Keys ArrowDown/ArrowUp, Enter, Escape; logic in `ui/src/lib/combo.ts`, look in the global `.combo*` classes of `app.css`.
+- An entry may carry a second line, `detail`, and the list may be headed by an `action` entry that runs something and stays open.
+- `onpick` reports the entry picked; `.combo-labelled` puts a label above it.
+- Entries may carry a `group` heading and be `disabled`, which the arrow keys pass over.
+- Its text is monospace for codes such as pins, ports, uids, addresses and scales; `prose` gives names and free text the page's own font, as its known-values mode always has.
+
+### Pick box
+
+The combo box's known-values mode (`pick`, `chosen`, `onsettle`) is wrapped by `ui/src/PickBox.svelte`, which stands in for a `<select>` whose list may grow long (drivers, teams, cars).
+
+- While open, the list keeps its order even if the entries change (live standings), and Enter never submits a form.
+- Typing narrows the entries by any part of their text in any case (`pickOptions` in `ui/src/lib/pick.ts`); the first match is active so Enter picks it.
+- The field shows the entry's text and keeps its value (an id).
+- Text naming no entry is never taken: leaving the field takes only an entry named in full, else goes back to the current choice (`pickFromText`), Escape too.
+- An entry with the value `''` is the empty choice (its text the placeholder, an emptied field picks it).
+- `resets` makes it an action list ("add a driver …") that only reports the entry picked.
+
+It is used for the driver or team and car of a lane (`LaneAssign.svelte`), the entrants and cars of a race in heats (`MeetingSetup.svelte`), a team's new member (`TeamsPage.svelte`) and the driver at the controller in race control (`App.svelte`).
+
+### Controller connection fields
+
+These fields come together in `ui/src/ControllerConnectionFields.svelte`: the kind of controller, then the fields of that kind; `kinds` limits the choice. Logic is in `ui/src/lib/controllerConnection.ts`: `connectionValid`, `controllerFile` for a device's `connection` in the track profile, `deviceLink` for an OSRP device's link. It is used wherever a controller is chosen.
+
+### Connector test page
+
+`ui/src/ConnectorTestPage.svelte` shows it, `ui/src/lib/connectorTest.ts` writes the log. The track profile editor's Test button of a device row opens it in a new tab as `?device=&name=&connection=&lanes=` (`deviceTestUrl`, read by `deviceTestFrom`); the form starts with that connection and the test names the device while its fields still do (`namesDevice`).
+
+## OSRP devices page
+
+Administrators list OSRP devices and, outside a run, change their settings, name them, restart them and update their firmware.
+
+### List page
+
+`/osrp-devices` (the page `osrp_devices`) is a list, `ui/src/OsrpDevicesPage.svelte` with `ui/src/lib/osrpDevices.ts`:
+
+1. every OSRP device of the chosen track profile first, in its order and with the name it gives it (link `profile:<device id>`; the older `profile` opens the main device);
+2. then the devices found (a serial port not opened yet marked as not known to be an OSRP device, `unopened`, with its USB device);
+3. then those entered by hand (`ControllerConnectionFields` limited to the OSRP kinds, `deviceLink`) that this browser keeps (`osrp-devices` in `localStorage`, removable).
+
+A device found or entered that is one of the profile's is not listed twice. The list connects to no device. The list page (`sortFoundDevices`; `withDevice` in `api.ts`) shows them in its `DataTable`.
+
+### Device page and access
+
+Each device opens at `/osrp-devices/<id>/manage` (editor action `manage`, the id being the device's link) in `ui/src/OsrpDeviceDetail.svelte` with the tabs overview, settings and firmware, each tab only for what the device reports; logic in `ui/src/lib/controllerPage.ts`.
+
+The page is in the admin section's tools, administrators only: `manage_controller` in `permissions.ts`. Race control neither sees nor changes anything there, and the whole `/api/controller` API answers it `forbidden`. An OSRP device of the chosen track profile is managed while it is connected, through its own link.
+
+### API
+
+`controller_api.rs` (tag `controller`, experimental) serves:
+
+- `GET /api/controller`: the kind of controller, `may_change` = `App::waits_in_setup`, `old_firmware` while the device runs a firmware of an older OSRP, and the device:
+  - what `HELLO` said (uid, name, board, firmware, proto, boot, `trial`, `cfg`; `foreign_cfg` when the configuration in force is not SlotPilot's, `found_cfg` for one found and replaced),
+  - transport, port or address, capabilities, `update_max`,
+  - its settings read afresh with `SETTINGS`, as `ControllerSetting` (none with `brief`, which the devices list uses, so it asks the track profile's devices nothing). While a run is under way or the start lights count down nothing is asked of the device and the settings read last are shown, `known_settings`.
+- `PUT /api/controller/settings`, `POST /api/controller/restart`, `PUT /api/controller/name` (below).
+- The firmware routes (below).
+
+### Settings
+
+`PUT /api/controller/settings` (`{changes: {key: value}}`, in setup only): `OsrpController::change_settings` checks each value, then sends one `SET` per setting over any transport. Each is guarded by "in setup" right before it goes out (`Guard`, `request_guarded`; a run begun meanwhile gives `not_in_setup`). After a refused line it sets those it changed before back to the values read (not secrets, whose values are never read).
+
+Errors: `unknown_setting`, `invalid_setting_value`, `device_refused`, `not_in_setup`, `not_connected`, `unsupported`.
+
+### Restart
+
+`POST /api/controller/restart` (in setup only). A device refuses `RESTART` while a configuration is in force, so a track profile's device is:
+
+1. first let go by the race's connection (`apart`: `Link::suspend`, which says `BYE`),
+2. restarted on a connection of its own, which ends with the answer (`OsrpController::restart_and_close`: no `BYE` and no new connection after the restart),
+3. and handed back.
+
+A device found with another program's configuration gives `foreign_configuration`.
+
+### Name
+
+`PUT /api/controller/name` (`{name}`, outer spaces dropped, in setup only): `OsrpController::set_name` sends `NAME`. `unsupported` when the device answers that it cannot store one; `invalid_device_name` for more than 32 bytes or a quote, backslash or control character, checked before sending and in the page by `deviceNameProblem`.
+
+### Firmware check
+
+Firmware routes work in setup and while no update runs (`update_running`).
+
+`POST /api/controller/firmware/check` says what an image is (`firmware.rs`):
+
+- size against `CAP update max=`;
+- an ESP-IDF image's chip, version and project;
+- the OSC firmware's image mark (ESP32, Pico 2 and Arduino Due): 48 bytes anywhere in the image, once: the magic `\x7fOSC image mark\x03`, then the board as `HELLO` names it and the firmware version, 16 bytes each, zero-padded, so the version shown comes from the image. The marks `\x01` and `\x02` of older OSRP images make `old_osrp`, refused with `old_osrp_image`. An ESP-IDF image's version comes from its application description first.
+
+The image is held against the board (`fits_board`): the mark exactly, else the ESP32 variant exactly. An Arduino Due image (`arduino-due`) whose reset vector, the little-endian word at offset 4, is not below 0x80000 is linked for the cable, not the update: `update_image` false, refused with `not_update_image`.
+
+### Firmware update
+
+`POST /api/controller/firmware` takes the raw body up to 16 MiB, read only after the login is checked, one upload at a time (`uploads`) and within five minutes (`bad_request` for one broken off or stalled); `?version=`. It works over a serial link only (`serial_only` otherwise). Further refusals:
+
+- `wrong_board`;
+- `firmware_on_trial` while the device still runs the last update's firmware on trial (`trial` in `HELLO`);
+- `foreign_configuration` for a device found with another program's configuration.
+
+It runs the update as a job in memory (`FirmwareUpdates`, `UpdateJob` with an `open` for a connection of its own, a `finish` and a `Guard`): a track profile's device is let go by the race's connection first and handed back by `finish`.
+
+1. `OsrpController::update` sends the image; a broken connection begins again from `UPDATE BEGIN`, up to three times.
+2. After `APPLY`, also one whose answer is lost, it waits for the device to greet with another `boot`.
+3. Then (state `confirming`, `keep_in_s`) it waits for its `KEPT`, which a device sends for the first valid line at least 60 s after `HELLO`. A restart meanwhile or the firmware before is `rolled_back`; no `KEPT` within `TRIAL_LIMIT` is `not_kept`.
+4. Then the image's own version (else the one `?version=` gives, which only ever warns) is done, else done with a `warning`.
+
+While it runs `App::firmware_updating` refuses start and resume with `update_running`. It is followed with `GET /api/controller/firmware` (`FirmwareUpdate`). The update is not kept over a restart of the service (a job kept by an older SlotPilot is dropped by a migration).
+
+### Devices found
+
+Devices found are in `osrp_devices.rs` (`GET /api/controller/devices`, `FoundDevice`). SlotPilot never opens a connection just to list or choose devices (serial, TCP or BLE). The list holds only what devices give away without one (`find_devices`; `Reach::ports`/`announced`/`nearby` never connect, only `info` and `manage` do, when a page opens a device):
+
+- The USB serial ports with their USB descriptors (`usb`: vendor and product id, manufacturer, product, serial number). They name the chip the port is on, never which OSRP device answers there, so `uid` stays `null` until the port is opened. They come from `slotpilot_cc_wiring::serial::ports`, as for the ports offered in `GET /api/diagnostics/ports` (USB first): by the port type the serial crate gives, `UsbPort`, else for an unknown type by the names `ttyUSB*`, `ttyACM*`, macOS's `cu.usb*`; never built-in, PCI or Bluetooth ports. They are listed in any state of the service, since listing touches no port.
+- The devices announced on the network (their mDNS TXT record: uid, name, board, firmware, proto).
+- Those in the last Bluetooth LE search (`POST /api/diagnostics/ble`, on demand) that have a uid.
+
+The track profile's devices (`profile:<device id>`, `?device=` left out the main device; each described through its own link with `profile_device`, its id, and `profile_name`, also on `GET /api/controller`; `is_profile_device`) and the one this page manages (`managed`) are described from their connections.
+
+### Opening a device
+
+Opening a device (`GET /api/controller?device=`, `found_to_change`) connects to it with `osrp::manage` (never to one of the race's devices named so). A serial port where no OSRP device answers gives `no_osrp_device`, one with a firmware of an older OSRP `old_firmware`.
+
+Each device has a `link` (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`, `DeviceTarget`) that every other request of the page takes as `?device=`. It also takes a device named by hand that is not in the list, on a serial port or at a network address (`tcp:<host>:<port>`, an IPv6 address in brackets; `is_profile_device` holds it against the track profile's address).
+
+`Chosen`, `choose`: a link naming one of the track profile's devices means that device, managed through its link. It names one:
+
+- by port (`same_port`: COM ports in any case and with `\\.\` or without, never opened to tell; macOS's `/dev/tty.X` as `/dev/cu.X`; links such as `/dev/serial/by-id/…` resolved);
+- by uid as the profile names it or as the connected device says (`has_uid`).
+
+A device found that turns out by its `HELLO` answer to be one of the track profile's is let go at once, without `BYE`, and refused with `profile_device`. Its newest `HELLO` took it over from the race's connection, which greets it again and goes on without a break.
+
+### Managing a found device
+
+A device found is managed through one connection at a time (`FoundDevices`, over the `Reach` trait: `HardwareReach`, `FakeReach` in tests). `osrp::manage` sends no configuration, no `START`, no `OUT`, so a spare keeps what its own track needs. It closes with `BYE` only when no configuration is in force, so another program's configuration stays (`controller_page.foreign_cfg`).
+
+The connection is opened only in setup and while no update runs. A thread closes it when a run begins, after a minute unused or when its connection ended; it is closed before an update of it, which opens a connection of its own. `FoundDevices` connects and says goodbye outside the lock of the session (one opening at a time apart), so listing the devices never waits for a connection. Settings, name, restart and firmware work as for the track profile's devices.
+
+### Firmware tab
+
+The firmware tab (`ui/src/ControllerFirmware.svelte`, `showsFirmware`, `updatesHere`, `versionFromFileName`) shows only for a device that can be updated and says to connect it over USB while it is reached otherwise. It stays mounted while another tab is shown, so an update is followed until the device kept the new firmware. Leaving the page meanwhile (back, the side menu, the browser's buttons, or closing the tab) asks first, through the editor frame's `guard`. Settings changed or a name typed and not saved ask as in any editor.
+
+### Overview and settings tabs
+
+The page shows:
+
+- the facts (global `dl.facts`);
+- the settings grouped as the device asks (`groupSettings`) with one input per type, secrets write-only (a stored one can be cleared), unknown types read-only with a note (`lockedBecause`);
+- the restart button (not while another program's configuration is in force);
+- parts only for the capabilities reported.
+
+The device's own texts (English) are shown as they are, except for the settings the OSC firmware offers, whose label, help, group and choices `ui/src/lib/oscSettings.ts` shows in the UI's language:
+
+- `radios` with its choices `wifi` and `ble`;
+- `wifi_ssid`, `wifi_password`;
+- `eth_address`, `eth_netmask`, `eth_gateway`;
+- the groups `Radio` and `Ethernet` (`radio_settings` and `ethernet_settings` in its core).
+
+Unknown keys keep the device's words.

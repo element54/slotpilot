@@ -2,5 +2,177 @@
 
 How track and race profiles are kept as JSON files and edited in the browser.
 
-- Profiles are files in `<data dir>/tracks/` and `<data dir>/races/`, one per profile; the file name without `.json` is the id. A race profile may set `scale` (the denominator of 1:n) for every car; the snapshot's track lanes carry the scale that applies (`scale`: the race profile's, else the car's own). Each starts with `"format"` (`slotpilot.track` / `slotpilot.race`) and `"version"` (2 for track profiles, `schemas/slotpilot.track.v2.schema.json`; 1 for race profiles), is checked before the rest, and unknown fields are rejected to catch typos; a track profile of version 1 (one `controller` instead of a list of devices) is refused with a message to create it anew (`ProfileError::RetiredTrackVersion`), never converted. Times are in seconds (`min_lap_s`, `duration_s`), since people edit these files by hand for now. A track profile lists the devices the track is wired to (`devices`, 1 to `MAX_DEVICES` 16, `DeviceProfile`: `id` (`DeviceId`: 1–32 of `a-z0-9_-`, made from the name when the device is added and never changed, since pins name it), `name`, `main`, `on_failure` (`pause` or `warn` when its connection fails in a race; no effect on the main device, whose failure always pauses), `connection` and `start_lights`; ids and names unique, at most one simulator and at most one device on the Raspberry Pi's own pins, exactly one main device, which must have a clock (every kind so far has one) and whose clock is the race clock; `TrackProfile::main_device`, `device`, `devices_in_use`). Every device is connected: `connector::wanted_devices` gives each a `WiringConfig` of its own with all lanes of the track (so lanes count alike on every device; `LaneConfig.sensor` is an `Option`, a lane without one there makes no passes; `timing_points: Vec<Option<Input>>` keeps every point's place, `None` where it is on another device, so sector numbers hold), only the pins on that device, its chaos inputs and all its start lights, checked by `WiringConfig::validate` (`ConfigError::OutputTwice`: a lamp on an output another lamp or a relay uses; lanes may share a relay); a wiring it cannot use is `Wanted::Unusable` (`ControllerError::Wiring`) rather than run without a relay or button. A device's `connection` says how the service connects to it (`kind`: `simulator`, which with `"halts": true` plays a controller that stops all cars at once instead of switching a relay per lane (`SimulatorOptions`, `SimOptions` in the simulator, set by `connector::run` with `Simulator::configure`), `legacy_arduino_due` with a `port`, or `osrp_serial` with a `port` (an OSRP device; inputs and outputs are its pin numbers, up to 128, checked against the device's pins when connecting), `osrp_tcp` with a `host` (and `port`, default 7350) or a `uid` (every uid, also from the network, links and the connector test, goes through `normalize_uid` in core's `device_id.rs`: 2–16 hex digits in pairs, kept in upper case) (the device found on the network by mDNS wherever it is; `OsrpTarget` in the store, whose `new` checks it for the profile and the connector test and whose `parse` and `Display` read and write it in links), `osrp_ble` with a `uid` (the device over Bluetooth LE, found among those nearby; `ControllerChoice::OsrpBle`; paired in the operating system beforehand), or `legacy_usb_box` with a `box_number`, which only several boxes need: without one the service takes the only box plugged in, and with several it fails with `several_boxes`; a Legacy USB-Box has no input or output above 16; or `rpi_gpio` without further fields, the pins of the Raspberry Pi the service runs on: GPIO (BCM) 2 to 27, `RPI_GPIO_PINS`, where a pin is either an input or an output, checked by the parser) how each lane is wired (`sensor`, `power`, `chaos_button`: the device's id, its input or output number and active level, `{"device", "input", "active"}`; the same number on another device is another pin) and, optionally, how long a lap on it is (`length_cm`, whole centimetres, passed on in the snapshot's track lanes for speeds), plus `chaos_buttons` that belong to no lane (e.g. a marshal's). Each lane may say where it refuels in `refuel` (missing or `{"kind": "start_finish"}`, `{"kind": "sensor", "sensor": <input>}`, `{"kind": "zone", "entry": <input>, "exit": <input>}`, or `{"kind": "none"}`); with the simulator as the main device the inputs may be left out. Each lane may list `timing_points` (up to 8, each `{"sensor": <input>}`; point n ends sector n, the last sector ends at start/finish; lanes may have different numbers) and a `speed_trap`: `{"kind": "sensors", "entry", "exit", "distance_cm"}` or `{"kind": "sector", "sector", "length_cm"}` (a lane with timing points). A main device other than the simulator needs a sensor on every lane and the inputs of every refuel point, timing point and speed trap, each on any device (a lane's timing points may be on several), but a speed trap's two sensors and a refuel zone's entry and exit on one device; every pin must name a device of the list and lie in its range, no input or output of a device may be used twice, also across start lights, all devices together have at most `MAX_START_LIGHTS` 16 start lights, a device other than the main one that switches lane power must `pause` on failure, and no two devices may share a connection (`same_connection`: the same serial port as `same_serial_port` compares, USB box number or two boxes without one, OSRP uid, or TCP host and port) (these checked by the parser only, not the schema). In `slotpilot-core` the lane's `RefuelPoint` (`StartFinish`, `Apart`, `Nowhere`) decides where a stop begins: `Race` tracks whether a car stands at its refuel point (`at_refuel_point`, also during a pause; a car that got there during one refuels after the resume), and a stop in a refuel zone goes on across one pass at start/finish, which may lie inside the zone. A stop-and-go penalty is served at the same place (start/finish for lanes that refuel there or nowhere). Missing `tracks/` or `races/` folders get default profiles on start. Invalid files are logged and skipped. Profiles can only change (select, reload) in setup, never during a race.
-- Profile editing: `profile_api.rs` serves `/api/tracks` and `/api/races` (race profiles: race control and admins; track profiles: admins only) and writes through `ProfileDir` (validated by the normal parser, written atomically: `write_atomic` in the store's `atomic_file.rs`, which every file the service writes whole goes through, synced with its folder). At the start `ProfileDir::create_defaults` gives `tracks/` and `races/` the default profiles only if a folder holds no `.json` file (a missing one is written under a hidden name and renamed, so a crash never leaves it half made, and the hidden `.tracks-*` and `.races-*` folders such a crash leaves are removed at the next start once `STALE_AFTER` old, `ProfileDir::remove_left_behind`; an empty one, e.g. after such a crash in an older version, gets them file by file); the loader skips hidden `.json` files and reports files whose name is no `is_safe_id` as problems instead of loading them. Edits apply at once in setup, otherwise on the next return to setup. The track profile editor (`ui/src/ProfilesPage.svelte`, form model in `ui/src/lib/profiles.ts`, devices in `ui/src/lib/devices.ts`) has a devices tab (`DevicesPanel.svelte`, `ui/src/lib/devicesPanel.ts`: a table of the devices with kind, connection, main, on failure and, for the chosen track, the status dot; per row settings, Test and remove (not the last); the chosen device's settings below; adding a device below, `canAddDevice`, a new one proposed to pause or warn by what is wired to it, `proposedOnFailure`; problems: devices on the same connection, lane power on a device that only warns, a speed trap's or refuel zone's sensors on two devices; warnings: timing inputs on a Legacy USB-Box other than the main device (matched only to about ±30 ms), input 12 of a Legacy USB-Box used for anything but chaos (its relay card with 12 inputs and 4 relays switches all relays off while that input is low), chaos inputs on a device that only warns, a lane's chaos input and power on different devices) with each device's occupancy below it (`OccupancyPanel.svelte`, `ui/src/lib/occupancy.ts`: every pin the form wires by device with what it is for, those used twice flagged), a lanes tab with one row per lane (tables for the settings, the wiring and, once a lane has any, its further sensors; the lane's heading stays in view when a table scrolls sideways), and a start lights tab listing the lights of every device in one list (`StartLightsList.svelte`, `ui/src/lib/startLightList.ts`: the device of a new light chosen where several can carry lamps); the list shows each profile's main device and how many others (`devicesSummary`). `schemas/*.schema.json` are hand-written; `crates/slotpilot-store/tests/schema.rs` keeps them in step with the parser, so change both together. Race profiles download as their file (in the browser, from the profile's JSON), track profiles through their export and import through `POST /api/tracks/import` and `/api/races/import` (`{id, profile, replace}`; the id comes from the file name; without `replace` an existing id gives `profile_exists`; the UI treats the same id or the same name as a clash and replaces under the existing id). A track profile's logo is a file beside it, `tracks/<id>.logo.<ext>` (the store's `TrackLogos`, the generic `Photos` keyed by `TrackLogo`, which checks the id with `is_safe_id`; stored and served as a driver's photo, so in backups with the profiles; the loader reads only `.json`): `GET /api/tracks/{id}/logo` (public, in `PUBLIC_READS`), `PUT`/`DELETE` (administrators), track profiles in answers carry `logo` (address with `?v=<mtime>`, percent-encoded id, or null; never in the file). Deleting a profile deletes its logo (`ProfileDir::delete`), `POST /api/tracks?logo_from=<id>` gives a copy the original's logo (read before the profiles are locked; the editor's copy action, `ui/src/lib/trackLogo.ts`). A logo in an imported file is decoded, checked and scaled before `App::change_profiles` takes the session lock (`Kind::imported_logo`), and with it held only written (`Kind::set_logo`, `Photos::put`). `GET /api/tracks/{id}/export.json` (race control) is the file with the logo embedded as `logo: {type, data}` (Base64, `to_export_json`), which the UI downloads for track profiles; the parser checks and drops it (`exported_logo` reads it), the import stores it processed as an upload, and replacing a profile with a file without one deletes its logo.
+## Overview
+
+Track and race profiles are JSON files in the data folder, one file per profile, read and checked by the parser in `slotpilot-store`. A track profile describes the track: the devices it is wired to, how each device is connected, and how each lane is wired (sensors, power, chaos buttons, refuel point, timing points, speed trap). A race profile sets the rules a run is raced under. From a track profile, `connector::wanted_devices` makes one `WiringConfig` per device for the connectors; `slotpilot-core` uses the lanes' refuel points. The server's `profile_api.rs` serves the profiles to the browser, where `ui/src/ProfilesPage.svelte` edits them, and writes them back through `ProfileDir`. Profiles can only change in setup, never during a race.
+
+## Profile files
+
+### Files and format
+
+- Profiles are files in `<data dir>/tracks/` and `<data dir>/races/`, one per profile. The file name without `.json` is the id.
+- Each file starts with `"format"` (`slotpilot.track` / `slotpilot.race`) and `"version"`: 2 for track profiles (`schemas/slotpilot.track.v2.schema.json`), 1 for race profiles. Format and version are checked before the rest.
+- Unknown fields are rejected to catch typos.
+- A track profile of version 1 (one `controller` instead of a list of devices) is refused with a message to create it anew (`ProfileError::RetiredTrackVersion`). It is never converted.
+- Times are in seconds (`min_lap_s`, `duration_s`), since people edit these files by hand for now.
+- A race profile may set `scale` (the denominator of 1:n) for every car. The snapshot's track lanes carry the scale that applies (`scale`: the race profile's, else the car's own).
+
+### Devices
+
+A track profile lists the devices the track is wired to in `devices`: 1 to `MAX_DEVICES` 16 entries of `DeviceProfile`. Each has these fields:
+
+- `id`: a `DeviceId`, 1–32 of `a-z0-9_-`. It is made from the name when the device is added and never changed, since pins name it.
+- `name`.
+- `main`.
+- `on_failure`: `pause` or `warn` when its connection fails in a race. It has no effect on the main device, whose failure always pauses.
+- `connection` (see [Connections](#connections)).
+- `start_lights`.
+
+Rules for the list:
+
+- Ids and names are unique.
+- At most one simulator and at most one device on the Raspberry Pi's own pins.
+- Exactly one main device. It must have a clock (every kind so far has one), and its clock is the race clock.
+
+`TrackProfile::main_device`, `device` and `devices_in_use` look devices up.
+
+Every device is connected. `connector::wanted_devices` gives each device a `WiringConfig` of its own with:
+
+- all lanes of the track, so lanes count alike on every device. `LaneConfig.sensor` is an `Option`; a lane without one on that device makes no passes there. `timing_points: Vec<Option<Input>>` keeps every point's place, `None` where the point is on another device, so sector numbers hold;
+- only the pins on that device;
+- its chaos inputs;
+- all its start lights.
+
+`WiringConfig::validate` checks it (`ConfigError::OutputTwice`: a lamp on an output another lamp or a relay uses; lanes may share a relay). A wiring the device cannot use is `Wanted::Unusable` (`ControllerError::Wiring`) rather than run without a relay or button.
+
+### Connections
+
+A device's `connection` says how the service connects to it, by its `kind`:
+
+| `kind` | Fields | Notes |
+| --- | --- | --- |
+| `simulator` | `"halts": true` (optional) | With `"halts": true` it plays a controller that stops all cars at once instead of switching a relay per lane (`SimulatorOptions`, `SimOptions` in the simulator, set by `connector::run` with `Simulator::configure`). |
+| `legacy_arduino_due` | `port` | |
+| `osrp_serial` | `port` | An OSRP device. Inputs and outputs are its pin numbers, up to 128, checked against the device's pins when connecting. |
+| `osrp_tcp` | `host` (and `port`, default 7350) or a `uid` | With a `uid`: the device found on the network by mDNS wherever it is. `OsrpTarget` in the store holds it; its `new` checks it for the profile and the connector test, and its `parse` and `Display` read and write it in links. |
+| `osrp_ble` | `uid` | The device over Bluetooth LE, found among those nearby (`ControllerChoice::OsrpBle`). It is paired in the operating system beforehand. |
+| `legacy_usb_box` | `box_number` (optional) | Only several boxes need a `box_number`: without one the service takes the only box plugged in, and with several it fails with `several_boxes`. A Legacy USB-Box has no input or output above 16. |
+| `rpi_gpio` | none | The pins of the Raspberry Pi the service runs on: GPIO (BCM) 2 to 27, `RPI_GPIO_PINS`. A pin is either an input or an output, checked by the parser. |
+
+Every uid, also from the network, links and the connector test, goes through `normalize_uid` in core's `device_id.rs`: 2–16 hex digits in pairs, kept in upper case.
+
+### Lanes
+
+The track profile says how each lane is wired:
+
+- `sensor`, `power`, `chaos_button`: the device's id, its input or output number and active level, `{"device", "input", "active"}`. The same number on another device is another pin.
+- `length_cm` (optional): how long a lap on the lane is, in whole centimetres, passed on in the snapshot's track lanes for speeds.
+
+Besides the lanes, `chaos_buttons` lists chaos buttons that belong to no lane (e.g. a marshal's).
+
+Each lane may say where it refuels in `refuel`:
+
+- missing or `{"kind": "start_finish"}`;
+- `{"kind": "sensor", "sensor": <input>}`;
+- `{"kind": "zone", "entry": <input>, "exit": <input>}`;
+- `{"kind": "none"}`.
+
+With the simulator as the main device the inputs may be left out.
+
+Each lane may list `timing_points`: up to 8, each `{"sensor": <input>}`. Point n ends sector n; the last sector ends at start/finish. Lanes may have different numbers of points. A lane may also have a `speed_trap`:
+
+- `{"kind": "sensors", "entry", "exit", "distance_cm"}`, or
+- `{"kind": "sector", "sector", "length_cm"}` (a lane with timing points).
+
+### Checks of the parser
+
+These are checked by the parser only, not the schema:
+
+- A main device other than the simulator needs a sensor on every lane and the inputs of every refuel point, timing point and speed trap.
+- Each of these inputs may be on any device (a lane's timing points may be on several), but a speed trap's two sensors and a refuel zone's entry and exit must be on one device.
+- Every pin must name a device of the list and lie in its range.
+- No input or output of a device may be used twice, also across start lights.
+- All devices together have at most `MAX_START_LIGHTS` 16 start lights.
+- A device other than the main one that switches lane power must `pause` on failure.
+- No two devices may share a connection (`same_connection`: the same serial port as `same_serial_port` compares, USB box number or two boxes without one, OSRP uid, or TCP host and port).
+
+### Refuel points in the core
+
+In `slotpilot-core` the lane's `RefuelPoint` (`StartFinish`, `Apart`, `Nowhere`) decides where a stop begins. `Race` tracks whether a car stands at its refuel point (`at_refuel_point`), also during a pause; a car that got there during one refuels after the resume. A stop in a refuel zone goes on across one pass at start/finish, which may lie inside the zone. A stop-and-go penalty is served at the same place (start/finish for lanes that refuel there or nowhere).
+
+### Loading
+
+- Missing `tracks/` or `races/` folders get default profiles on start.
+- Invalid files are logged and skipped.
+- Profiles can only change (select, reload) in setup, never during a race.
+
+## Profile editing
+
+Race control and administrators edit profiles in the browser; the service checks and writes them, and edits take effect in setup.
+
+### API and storage
+
+`profile_api.rs` serves `/api/tracks` and `/api/races`:
+
+| Routes | Who |
+| --- | --- |
+| `/api/races` (race profiles) | race control and admins |
+| `/api/tracks` (track profiles) | admins only |
+
+It writes through `ProfileDir`: validated by the normal parser and written atomically by `write_atomic` in the store's `atomic_file.rs`, which every file the service writes whole goes through, synced with its folder.
+
+Edits apply at once in setup, otherwise on the next return to setup.
+
+### Default profiles
+
+At the start `ProfileDir::create_defaults` gives `tracks/` and `races/` the default profiles only if a folder holds no `.json` file:
+
+- A missing folder is written under a hidden name and renamed, so a crash never leaves it half made.
+- The hidden `.tracks-*` and `.races-*` folders such a crash leaves are removed at the next start once `STALE_AFTER` old (`ProfileDir::remove_left_behind`).
+- An empty folder, e.g. after such a crash in an older version, gets them file by file.
+
+The loader skips hidden `.json` files and reports files whose name is no `is_safe_id` as problems instead of loading them.
+
+### Track profile editor
+
+The track profile editor is `ui/src/ProfilesPage.svelte`, with the form model in `ui/src/lib/profiles.ts` and devices in `ui/src/lib/devices.ts`. It has three tabs.
+
+The devices tab (`DevicesPanel.svelte`, `ui/src/lib/devicesPanel.ts`):
+
+- A table of the devices with kind, connection, main, on failure and, for the chosen track, the status dot. Each row has its settings, Test and remove (not the last).
+- The chosen device's settings below the table.
+- Adding a device below (`canAddDevice`). A new one is proposed to pause or warn by what is wired to it (`proposedOnFailure`).
+- Problems: devices on the same connection, lane power on a device that only warns, a speed trap's or refuel zone's sensors on two devices.
+- Warnings:
+  - timing inputs on a Legacy USB-Box other than the main device (matched only to about ±30 ms);
+  - input 12 of a Legacy USB-Box used for anything but chaos (its relay card with 12 inputs and 4 relays switches all relays off while that input is low);
+  - chaos inputs on a device that only warns;
+  - a lane's chaos input and power on different devices.
+- Each device's occupancy below it (`OccupancyPanel.svelte`, `ui/src/lib/occupancy.ts`): every pin the form wires, by device, with what it is for; those used twice are flagged.
+
+The lanes tab has one row per lane: tables for the settings, the wiring and, once a lane has any, its further sensors. The lane's heading stays in view when a table scrolls sideways.
+
+The start lights tab lists the lights of every device in one list (`StartLightsList.svelte`, `ui/src/lib/startLightList.ts`). Where several devices can carry lamps, the device of a new light is chosen.
+
+The list of profiles shows each profile's main device and how many others (`devicesSummary`).
+
+### Schemas
+
+`schemas/*.schema.json` are hand-written. `crates/slotpilot-store/tests/schema.rs` keeps them in step with the parser, so change both together.
+
+### Export and import
+
+- Race profiles download as their file (in the browser, from the profile's JSON).
+- Track profiles download through their export (see [Track logos](#track-logos)).
+- Import goes through `POST /api/tracks/import` and `/api/races/import` (`{id, profile, replace}`). The id comes from the file name. Without `replace` an existing id gives `profile_exists`. The UI treats the same id or the same name as a clash and replaces under the existing id.
+
+### Track logos
+
+A track profile's logo is a file beside it, `tracks/<id>.logo.<ext>`. The store's `TrackLogos` is the generic `Photos` keyed by `TrackLogo`, which checks the id with `is_safe_id`. It is stored and served as a driver's photo, so it is in backups with the profiles; the loader reads only `.json`.
+
+- `GET /api/tracks/{id}/logo` is public (in `PUBLIC_READS`); `PUT`/`DELETE` are for administrators.
+- Track profiles in answers carry `logo`: the address with `?v=<mtime>` and the percent-encoded id, or null. It is never in the file.
+- Deleting a profile deletes its logo (`ProfileDir::delete`).
+- `POST /api/tracks?logo_from=<id>` gives a copy the original's logo, read before the profiles are locked (the editor's copy action, `ui/src/lib/trackLogo.ts`).
+- A logo in an imported file is decoded, checked and scaled before `App::change_profiles` takes the session lock (`Kind::imported_logo`), and with the lock held only written (`Kind::set_logo`, `Photos::put`).
+- `GET /api/tracks/{id}/export.json` (race control) is the file with the logo embedded as `logo: {type, data}` (Base64, `to_export_json`), which the UI downloads for track profiles. The parser checks and drops it (`exported_logo` reads it), the import stores it processed as an upload, and replacing a profile with a file without one deletes its logo.
