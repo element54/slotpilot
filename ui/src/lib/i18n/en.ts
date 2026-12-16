@@ -1506,9 +1506,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.fuel_reminders': 'Refuelling reminders',
   'profiles.fuel_reminders_hint':
     'When the tank drops to one of these levels, the driver is reminded once; again after refuelling. Without levels there are no reminders.',
-  'profiles.fuel_reminder': 'Reminder {number} (%)',
-  'profiles.fuel_reminder_add': 'Add reminder',
-  'profiles.fuel_reminder_remove': 'Remove reminder',
+  'profiles.reminders_none': 'none',
   'profiles.fuel_refuel': 'Refuelling',
   'profiles.fuel_refuel.rate': 'Fill while the car stands',
   'profiles.fuel_refuel.amount': 'Fixed amount per stop',
@@ -1526,7 +1524,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.problem.fuel_consumption': 'The consumption per lap must be above 0 and at most 100 %.',
   'profiles.problem.fuel_low': 'The “fuel low” level must be from 0 to 100 %.',
   'profiles.problem.fuel_reminders':
-    'Refuelling reminders must be different whole percentages from 1 to 99.',
+    'Refuelling reminders: different whole percentages from 1 to 99, separated by commas.',
   'profiles.problem.fuel_refuel':
     'The refuel amount must be above 0, a fixed amount at most 100 %.',
   'profiles.problem.bounce_rejections':
@@ -2760,7 +2758,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.problem.tire_wear': 'The wear per lap must be above 0 and at most 100 %.',
   'profiles.problem.tire_worn_level': 'The worn level must be from 0 to 100 %.',
   'profiles.problem.tire_reminders':
-    'Tire change reminders must be different whole percentages from 1 to 99.',
+    'Tire change reminders: different whole percentages from 1 to 99, separated by commas.',
   'profiles.problem.tire_change': 'The change time must be above 0.',
   'profiles.problem.tire_penalty':
     'The penalties for worn tires must not be negative, a fixed one above 0.',

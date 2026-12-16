@@ -387,8 +387,9 @@ export interface RaceForm {
   fuelConsumption: NumberField;
   /** Percent at which the tank counts as low. */
   fuelLow: NumberField;
-  /** The tank levels (percent) at which drivers are reminded to refuel. */
-  fuelReminders: NumberField[];
+  /** The tank levels (percent) at which drivers are reminded to refuel,
+   * as typed: `remindersFromText` reads them. */
+  fuelReminders: string;
   fuelRefuel: RefuelFile['mode'];
   /** Percent per second. */
   fuelRate: NumberField;
@@ -405,8 +406,9 @@ export interface RaceForm {
   tireWear: NumberField;
   /** Below this percentage the tires are worn. */
   tireWornLevel: NumberField;
-  /** The tire levels (percent) at which drivers are reminded to change. */
-  tireReminders: NumberField[];
+  /** The tire levels (percent) at which drivers are reminded to change,
+   * as typed: `remindersFromText` reads them. */
+  tireReminders: string;
   tireChangeS: NumberField;
   tireWorn: WornFile['mode'];
   tirePenaltyS: NumberField;
@@ -1708,7 +1710,7 @@ export function newRaceForm(): RaceForm {
     fuel: true,
     fuelConsumption: 2.5,
     fuelLow: 20,
-    fuelReminders: [20, 10, 5],
+    fuelReminders: '20, 10, 5',
     fuelRefuel: 'rate',
     fuelRate: 15,
     fuelAmount: 50,
@@ -1719,7 +1721,7 @@ export function newRaceForm(): RaceForm {
     tires: false,
     tireWear: 2,
     tireWornLevel: 20,
-    tireReminders: [30, 20, 10],
+    tireReminders: '30, 20, 10',
     tireChangeS: 5,
     tireWorn: 'rising_penalty',
     tirePenaltyS: 1,
@@ -2175,6 +2177,40 @@ function meetingFile(form: RaceForm): MeetingFile | undefined {
   }
 }
 
+/** The levels of a reminder field (fuel or tires): whole percents from 1
+ * to 99, each once, separated by commas, semicolons or spaces (`%` signs
+ * are allowed), in the order typed; nothing typed means no
+ * reminders. `null` when the text is not such a list. */
+export function remindersFromText(text: string): number[] | null {
+  const levels: number[] = [];
+  for (const part of text.replaceAll('%', ' ').split(/[\s,;]+/)) {
+    if (part === '') continue;
+    if (!/^\d+$/.test(part)) return null;
+    const level = Number(part);
+    if (level < 1 || level > 99 || levels.includes(level)) return null;
+    levels.push(level);
+  }
+  return levels;
+}
+
+/** Reminder levels as their field shows them: `50, 25, 10`. */
+export function remindersText(levels: readonly number[]): string {
+  return levels.join(', ');
+}
+
+/** A reminder field's text once it is left: the levels highest first, as
+ * they are saved; text that is no list stays as typed, to be fixed. */
+export function tidyReminders(text: string): string {
+  const levels = remindersFromText(text);
+  return levels === null ? text : remindersText(levels.sort((a, b) => b - a));
+}
+
+/** The reminders a file gets, highest first; none while the text is no
+ * list (such a form is not saved). */
+function remindersFile(text: string): number[] {
+  return (remindersFromText(text) ?? []).sort((a, b) => b - a);
+}
+
 function fuelForm(file: FuelFile | null | undefined, form: RaceForm): Partial<RaceForm> {
   if (!file) return { fuel: false };
   const refuel = file.refuel;
@@ -2183,7 +2219,7 @@ function fuelForm(file: FuelFile | null | undefined, form: RaceForm): Partial<Ra
     fuel: true,
     fuelConsumption: file.consumption_per_lap,
     fuelLow: file.low_level ?? form.fuelLow,
-    fuelReminders: file.reminders ?? form.fuelReminders,
+    fuelReminders: file.reminders ? remindersText(file.reminders) : form.fuelReminders,
     fuelRefuel: refuel?.mode ?? form.fuelRefuel,
     fuelRate: refuel?.mode === 'rate' ? refuel.per_second : form.fuelRate,
     fuelAmount: refuel?.mode === 'amount' ? refuel.amount : form.fuelAmount,
@@ -2205,7 +2241,7 @@ function fuelFile(form: RaceForm): FuelFile | null {
   return {
     consumption_per_lap: form.fuelConsumption ?? 0,
     low_level: form.fuelLow ?? 0,
-    reminders: form.fuelReminders.filter((level) => level !== null).sort((a, b) => b - a),
+    reminders: remindersFile(form.fuelReminders),
     refuel,
     delay_s: roundSeconds(form.fuelDelayS ?? 0),
     empty_tank:
@@ -2224,11 +2260,7 @@ function fuelProblems(form: RaceForm): Problem[] {
   const problems: Problem[] = [];
   if (!percent(form.fuelConsumption)) problems.push({ key: 'profiles.problem.fuel_consumption' });
   if (!percent(form.fuelLow, true)) problems.push({ key: 'profiles.problem.fuel_low' });
-  const reminders = form.fuelReminders;
-  if (
-    new Set(reminders).size < reminders.length ||
-    !reminders.every((level) => wholeAtLeastOne(level) && level < 100)
-  ) {
+  if (remindersFromText(form.fuelReminders) === null) {
     problems.push({ key: 'profiles.problem.fuel_reminders' });
   }
   const rate = form.fuelRate;
@@ -2256,7 +2288,7 @@ function tiresForm(file: TiresFile | null | undefined, form: RaceForm): Partial<
     tires: true,
     tireWear: file.wear_per_lap ?? form.tireWear,
     tireWornLevel: file.worn_level ?? form.tireWornLevel,
-    tireReminders: file.reminders ?? form.tireReminders,
+    tireReminders: file.reminders ? remindersText(file.reminders) : form.tireReminders,
     tireChangeS: file.change_s ?? form.tireChangeS,
     tireWorn: worn?.mode ?? form.tireWorn,
     tirePenaltyS: worn?.mode === 'penalty' ? worn.penalty_s : form.tirePenaltyS,
@@ -2283,7 +2315,7 @@ function tiresFile(form: RaceForm): TiresFile | null {
   return {
     wear_per_lap: form.tireWear ?? 0,
     worn_level: form.tireWornLevel ?? 0,
-    reminders: form.tireReminders.filter((level) => level !== null).sort((a, b) => b - a),
+    reminders: remindersFile(form.tireReminders),
     change_s: roundSeconds(form.tireChangeS ?? 0),
     worn,
     wrong_type_penalty_s: roundSeconds(form.tireWrongTypeS ?? 0),
@@ -2376,11 +2408,7 @@ function tireProblems(form: RaceForm): Problem[] {
   if (!percent(form.tireWear)) problems.push({ key: 'profiles.problem.tire_wear' });
   if (!percent(form.tireWornLevel, true))
     problems.push({ key: 'profiles.problem.tire_worn_level' });
-  const reminders = form.tireReminders;
-  if (
-    new Set(reminders).size < reminders.length ||
-    !reminders.every((level) => wholeAtLeastOne(level) && level < 100)
-  ) {
+  if (remindersFromText(form.tireReminders) === null) {
     problems.push({ key: 'profiles.problem.tire_reminders' });
   }
   if (!positiveSeconds(form.tireChangeS)) problems.push({ key: 'profiles.problem.tire_change' });

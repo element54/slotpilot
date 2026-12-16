@@ -57,6 +57,8 @@
     raceFileFrom,
     raceFormFrom,
     raceProblems,
+    remindersFromText,
+    tidyReminders,
     removeChaosButton,
     removeLane,
     trackFileFrom,
@@ -228,6 +230,9 @@
   let editingRace = $state<string | null>(null);
   let race = $state<RaceForm>(newRaceForm());
   let raceTried = $state(false);
+  /** The reminder field being typed in, whose problem waits until it is
+   * left (unless saving was tried). */
+  let typingReminders = $state<string | null>(null);
   const raceIssues = $derived(raceProblems(race));
 
   /** Whether the lists came from the service, so a form can be filled. */
@@ -1356,6 +1361,41 @@
             />
           </label>
         {/snippet}
+        {#snippet remindersField(
+          id: string,
+          label: string,
+          hint: string,
+          value: string,
+          set: (text: string) => void,
+          problem: MessageKey,
+        )}
+          <!-- Levels typed as `50, 25, 10`; tidied when left, marked while
+               they are no list. -->
+          {@const shown =
+            remindersFromText(value) === null && (raceTried || typingReminders !== id)}
+          <input
+            {id}
+            class="reminders"
+            autocomplete="off"
+            aria-label={label}
+            title={hint}
+            placeholder={t('profiles.reminders_none')}
+            aria-invalid={shown || undefined}
+            aria-describedby={shown ? `${id}-problem` : undefined}
+            {value}
+            oninput={(e) => {
+              typingReminders = id;
+              set(e.currentTarget.value);
+            }}
+            onblur={(e) => {
+              typingReminders = null;
+              set(tidyReminders(e.currentTarget.value));
+            }}
+          />
+          {#if shown}
+            <small id="{id}-problem" class="error" role="alert">{t(problem)}</small>
+          {/if}
+        {/snippet}
         {#if raceTab === 'general'}
           <label>
             <span>{t('profiles.name')}</span>
@@ -1757,53 +1797,16 @@
                 </label>
                 <p class="hint">{t('profiles.fuel_carried_hint')}</p>
               {/if}
-              <h4>{t('profiles.fuel_reminders')}</h4>
-              <p class="hint">{t('profiles.fuel_reminders_hint')}</p>
-              {#if race.fuelReminders.length > 0}
-                <div class="table-frame fit">
-                  <table class="rule-table">
-                    <tbody>
-                      {#each race.fuelReminders as level, index (index)}
-                        {@const label = t('profiles.fuel_reminder', { number: index + 1 })}
-                        <tr>
-                          <th scope="row">{label}</th>
-                          <td>
-                            <input
-                              type="number"
-                              min="1"
-                              max="99"
-                              step="1"
-                              aria-label={label}
-                              value={level ?? ''}
-                              oninput={(e) =>
-                                (race.fuelReminders[index] = numberOf(e.currentTarget))}
-                            />
-                          </td>
-                          <td>
-                            <div class="row-actions">
-                              <IconButton
-                                icon={Trash}
-                                label={t('profiles.fuel_reminder_remove')}
-                                onclick={() =>
-                                  (race.fuelReminders = race.fuelReminders.filter(
-                                    (_, i) => i !== index,
-                                  ))}
-                              />
-                            </div>
-                          </td>
-                        </tr>
-                      {/each}
-                    </tbody>
-                  </table>
-                </div>
-              {/if}
-              <div>
-                <button
-                  type="button"
-                  onclick={() => (race.fuelReminders = [...race.fuelReminders, null])}
-                >
-                  <Plus />{t('profiles.fuel_reminder_add')}
-                </button>
+              <div class="combo-labelled">
+                <label for="fuel-reminders">{t('profiles.fuel_reminders')}</label>
+                {@render remindersField(
+                  'fuel-reminders',
+                  t('profiles.fuel_reminders'),
+                  t('profiles.fuel_reminders_hint'),
+                  race.fuelReminders,
+                  (text) => (race.fuelReminders = text),
+                  'profiles.problem.fuel_reminders',
+                )}
               </div>
             {/if}
           </fieldset>
@@ -2008,53 +2011,16 @@
                 </label>
                 <p class="hint">{t('profiles.tire_carried_hint')}</p>
               {/if}
-              <h4>{t('profiles.tire_reminders')}</h4>
-              <p class="hint">{t('profiles.tire_reminders_hint')}</p>
-              {#if race.tireReminders.length > 0}
-                <div class="table-frame fit">
-                  <table class="rule-table">
-                    <tbody>
-                      {#each race.tireReminders as level, index (index)}
-                        {@const label = t('profiles.fuel_reminder', { number: index + 1 })}
-                        <tr>
-                          <th scope="row">{label}</th>
-                          <td>
-                            <input
-                              type="number"
-                              min="1"
-                              max="99"
-                              step="1"
-                              aria-label={label}
-                              value={level ?? ''}
-                              oninput={(e) =>
-                                (race.tireReminders[index] = numberOf(e.currentTarget))}
-                            />
-                          </td>
-                          <td>
-                            <div class="row-actions">
-                              <IconButton
-                                icon={Trash}
-                                label={t('profiles.fuel_reminder_remove')}
-                                onclick={() =>
-                                  (race.tireReminders = race.tireReminders.filter(
-                                    (_, i) => i !== index,
-                                  ))}
-                              />
-                            </div>
-                          </td>
-                        </tr>
-                      {/each}
-                    </tbody>
-                  </table>
-                </div>
-              {/if}
-              <div>
-                <button
-                  type="button"
-                  onclick={() => (race.tireReminders = [...race.tireReminders, null])}
-                >
-                  <Plus />{t('profiles.fuel_reminder_add')}
-                </button>
+              <div class="combo-labelled">
+                <label for="tire-reminders">{t('profiles.tire_reminders')}</label>
+                {@render remindersField(
+                  'tire-reminders',
+                  t('profiles.tire_reminders'),
+                  t('profiles.tire_reminders_hint'),
+                  race.tireReminders,
+                  (text) => (race.tireReminders = text),
+                  'profiles.problem.tire_reminders',
+                )}
               </div>
             {/if}
           </fieldset>
@@ -2607,6 +2573,10 @@
 
   .form .rule-table input[type='number'] {
     width: 8em;
+  }
+
+  .reminders[aria-invalid='true'] {
+    border-color: var(--button-danger);
   }
 
   .amount-cell {

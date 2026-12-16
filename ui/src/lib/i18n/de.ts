@@ -1523,9 +1523,7 @@ const de = {
   'profiles.fuel_reminders': 'Erinnerungen ans Tanken',
   'profiles.fuel_reminders_hint':
     'Sinkt der Tank auf einen dieser Werte, wird der Fahrer einmal erinnert; nach dem Nachtanken wieder. Ohne Werte gibt es keine Erinnerungen.',
-  'profiles.fuel_reminder': 'Erinnerung {number} (%)',
-  'profiles.fuel_reminder_add': 'Erinnerung hinzufügen',
-  'profiles.fuel_reminder_remove': 'Erinnerung entfernen',
+  'profiles.reminders_none': 'keine',
   'profiles.fuel_refuel': 'Nachtanken',
   'profiles.fuel_refuel.rate': 'Füllen, solange das Auto steht',
   'profiles.fuel_refuel.amount': 'Feste Menge je Stopp',
@@ -1544,7 +1542,7 @@ const de = {
     'Der Verbrauch je Runde muss über 0 und höchstens 100 % sein.',
   'profiles.problem.fuel_low': 'Die Schwelle für „Tank niedrig“ muss zwischen 0 und 100 % liegen.',
   'profiles.problem.fuel_reminders':
-    'Erinnerungen ans Tanken müssen verschiedene ganze Prozentwerte von 1 bis 99 sein.',
+    'Erinnerungen ans Tanken: verschiedene ganze Prozentwerte von 1 bis 99, durch Kommas getrennt.',
   'profiles.problem.fuel_refuel':
     'Die Tankmenge muss über 0 liegen, eine feste Menge höchstens bei 100 %.',
   'profiles.problem.bounce_rejections':
@@ -2795,7 +2793,7 @@ const de = {
   'profiles.problem.tire_worn_level':
     'Die Schwelle für abgefahrene Reifen muss von 0 bis 100 % sein.',
   'profiles.problem.tire_reminders':
-    'Erinnerungen zum Reifenwechsel müssen verschiedene ganze Prozentwerte von 1 bis 99 sein.',
+    'Erinnerungen zum Reifenwechsel: verschiedene ganze Prozentwerte von 1 bis 99, durch Kommas getrennt.',
   'profiles.problem.tire_change': 'Die Wechselzeit muss über 0 sein.',
   'profiles.problem.tire_penalty':
     'Die Strafzeiten für abgefahrene Reifen dürfen nicht negativ sein, eine feste muss über 0 sein.',

@@ -32,6 +32,8 @@ import {
   raceFormFrom,
   raceFileFrom,
   raceProblems,
+  remindersFromText,
+  remindersText,
   removeChaosButton,
   removeLane,
   removeStartLight,
@@ -41,6 +43,7 @@ import {
   trackLights,
   blocking,
   trackProblems,
+  tidyReminders,
   trackTabs,
   type DeviceFile,
   type RaceFile,
@@ -1551,15 +1554,25 @@ describe('fuel', () => {
   it('writes the reminders from the highest down and checks them', () => {
     const form = newRaceForm();
     form.name = 'fuel';
-    form.fuelReminders = [5, 30];
+    expect(form.fuelReminders).toBe('20, 10, 5');
+    form.fuelReminders = '5, 30';
     expect(raceProblems(form)).toEqual([]);
     expect(raceFileFrom(form).fuel?.reminders).toEqual([30, 5]);
-    form.fuelReminders = [];
+    form.fuelReminders = ' ';
     expect(raceProblems(form)).toEqual([]);
-    for (const wrong of [[null], [0], [100], [7.5], [10, 10]]) {
+    expect(raceFileFrom(form).fuel?.reminders).toEqual([]);
+    for (const wrong of ['x', '0', '100', '7.5', '10, 10']) {
       form.fuelReminders = wrong;
       expect(raceProblems(form)).toEqual([{ key: 'profiles.problem.fuel_reminders' }]);
     }
+    form.fuel = false;
+    expect(raceProblems(form)).toEqual([]);
+  });
+
+  it('shows the reminders of the file as a list', () => {
+    const fuel = { consumption_per_lap: 3, reminders: [50, 25, 10] };
+    expect(raceFormFrom({ ...raceFile, fuel }).fuelReminders).toBe('50, 25, 10');
+    expect(raceFormFrom({ ...raceFile, fuel: { ...fuel, reminders: [] } }).fuelReminders).toBe('');
   });
 
   it('checks the numbers when switched on', () => {
@@ -1582,6 +1595,52 @@ describe('fuel', () => {
     form.fuelRefuel = 'amount';
     form.fuelAmount = 101;
     expect(raceProblems(form).map((p) => p.key)).toContain('profiles.problem.fuel_refuel');
+  });
+});
+
+describe('reminder fields', () => {
+  it('read whole percents separated by commas, spaces or semicolons', () => {
+    expect(remindersFromText('50, 25, 10')).toEqual([50, 25, 10]);
+    expect(remindersFromText('50,25,10')).toEqual([50, 25, 10]);
+    expect(remindersFromText(' 50 25;10 ')).toEqual([50, 25, 10]);
+    expect(remindersFromText('50 %, 25%')).toEqual([50, 25]);
+    expect(remindersFromText('10, 30')).toEqual([10, 30]);
+    expect(remindersFromText('1, 99')).toEqual([1, 99]);
+  });
+
+  it('read nothing as no reminders', () => {
+    expect(remindersFromText('')).toEqual([]);
+    expect(remindersFromText(' , ; ')).toEqual([]);
+  });
+
+  it('refuse text, levels out of 1 to 99, fractions and duplicates', () => {
+    for (const wrong of ['x', '50, ab', '0', '100', '-5', '7.5', '10, 10', '1e1', '0x10']) {
+      expect(remindersFromText(wrong)).toBeNull();
+    }
+  });
+
+  it('write the levels as a list', () => {
+    expect(remindersText([50, 25, 10])).toBe('50, 25, 10');
+    expect(remindersText([])).toBe('');
+  });
+
+  it('tidy valid text, highest first, and leave other text alone', () => {
+    expect(tidyReminders('10;50 25')).toBe('50, 25, 10');
+    expect(tidyReminders(' ')).toBe('');
+    expect(tidyReminders('10, x')).toBe('10, x');
+  });
+
+  it('report invalid tire reminders while tires are on', () => {
+    const form = raceFormFrom({ ...raceFile, tires: {} });
+    expect(form.tireReminders).toBe('30, 20, 10');
+    form.tireReminders = '30, 30';
+    expect(raceProblems(form)).toEqual([{ key: 'profiles.problem.tire_reminders' }]);
+    form.tireReminders = '15 30';
+    expect(raceProblems(form)).toEqual([]);
+    expect(raceFileFrom(form).tires?.reminders).toEqual([30, 15]);
+    form.tireReminders = 'x';
+    form.tires = false;
+    expect(raceProblems(form)).toEqual([]);
   });
 });
 
