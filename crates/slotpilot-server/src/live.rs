@@ -684,11 +684,14 @@ mod tests {
     /// The log of what this test does, as the file gets it at `info`, while
     /// the guard is kept.
     async fn log() -> (LogBuffer, LogGuard) {
-        let turn = logging::TRACING_TURN.lock().await;
+        let turn = logging::tracing_turn().await;
         let log = LogBuffer::default();
         let targets = logging::file_filter(Some("info")).unwrap();
         let subscriber = tracing_subscriber::registry().with(log.layer(targets));
         let guard = tracing::subscriber::set_default(subscriber);
+        // A call site another test reached first while this subscriber was
+        // put up may have missed it; asked again, it no longer does.
+        tracing::callsite::rebuild_interest_cache();
         (log, (guard, turn))
     }
 

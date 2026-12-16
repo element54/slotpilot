@@ -190,7 +190,7 @@ mod tests {
 
     #[test]
     fn both_are_off_until_asked_for() {
-        let _turn = crate::logging::TRACING_TURN.blocking_lock();
+        let _turn = crate::logging::blocking_tracing_turn();
         let folder = tempfile::tempdir().unwrap();
         let switched = folder.path().join("logs");
         let logs = logs(Folders {
@@ -215,7 +215,7 @@ mod tests {
 
     #[test]
     fn a_folder_given_for_a_log_is_used_again() {
-        let _turn = crate::logging::TRACING_TURN.blocking_lock();
+        let _turn = crate::logging::blocking_tracing_turn();
         let folder = tempfile::tempdir().unwrap();
         let own = folder.path().join("own");
         let logs = logs(Folders {
@@ -233,7 +233,7 @@ mod tests {
 
     #[test]
     fn a_log_that_cannot_be_opened_says_why() {
-        let _turn = crate::logging::TRACING_TURN.blocking_lock();
+        let _turn = crate::logging::blocking_tracing_turn();
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("file");
         std::fs::write(&file, "").unwrap();

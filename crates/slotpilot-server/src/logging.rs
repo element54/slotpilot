@@ -348,12 +348,45 @@ pub fn init(verbosity: u8, files: Option<&FileLog>) -> LogBuffer {
 }
 
 /// Tests that put up a subscriber of their own or switch a filter take
-/// turns with this: `tracing` works out which levels and call sites are
-/// wanted for every subscriber at once, and two such changes at the same
-/// time may leave the older answer in place, so that a test's events go
-/// unlogged.
+/// turns with this ([`tracing_turn`], [`blocking_tracing_turn`]):
+/// `tracing` works out which levels and call sites are wanted for every
+/// subscriber at once, and two such changes at the same time may leave the
+/// older answer in place, so that a test's events go unlogged.
 #[cfg(test)]
-pub(crate) static TRACING_TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static TRACING_TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Waits for the turn to put up a subscriber or switch a filter.
+#[cfg(test)]
+pub(crate) async fn tracing_turn() -> tokio::sync::MutexGuard<'static, ()> {
+    quiet_elsewhere();
+    TRACING_TURN.lock().await
+}
+
+/// [`tracing_turn`] outside the runtime.
+#[cfg(test)]
+pub(crate) fn blocking_tracing_turn() -> tokio::sync::MutexGuard<'static, ()> {
+    quiet_elsewhere();
+    TRACING_TURN.blocking_lock()
+}
+
+/// Puts up, once, a global subscriber that keeps nothing.
+///
+/// Without any global one, while a single test has a subscriber of its
+/// own, `tracing` asks only the subscriber of the thread that reaches a
+/// call site first whether it is wanted: a test on another thread, without
+/// one, marks it never wanted for every thread, and the test with the
+/// subscriber misses its events, e.g. the line of a client connecting when
+/// several tests connect at once. With a global one besides, every
+/// subscriber put up is asked, and putting up a test's own works out again
+/// what every call site reached so far is wanted for.
+#[cfg(test)]
+fn quiet_elsewhere() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let quiet = tracing::subscriber::NoSubscriber::default();
+        let _ = tracing::subscriber::set_global_default(quiet);
+    });
+}
 
 #[cfg(test)]
 mod tests {
@@ -422,7 +455,7 @@ mod tests {
 
     #[test]
     fn the_file_is_one_per_day_in_the_folder() {
-        let _turn = TRACING_TURN.blocking_lock();
+        let _turn = blocking_tracing_turn();
         let folder = tempfile::tempdir().unwrap();
         let files = FileLog::new(file_filter(None).unwrap());
         files.switch_on(folder.path()).unwrap();
@@ -446,7 +479,7 @@ mod tests {
 
     #[test]
     fn the_files_are_switched_while_the_service_logs() {
-        let _turn = TRACING_TURN.blocking_lock();
+        let _turn = blocking_tracing_turn();
         let folder = tempfile::tempdir().unwrap();
         let logs = folder.path().join("logs");
         let files = FileLog::new(file_filter(None).unwrap());
@@ -496,7 +529,7 @@ mod tests {
 
     #[test]
     fn the_buffer_keeps_the_last_lines_the_console_shows() {
-        let _turn = TRACING_TURN.blocking_lock();
+        let _turn = blocking_tracing_turn();
         let buffer = LogBuffer::default();
         let subscriber = tracing_subscriber::registry().with(buffer.layer(filter(0)));
         tracing::subscriber::with_default(subscriber, || {
@@ -523,7 +556,7 @@ mod tests {
 
     #[test]
     fn a_message_of_several_lines_is_kept_line_by_line() {
-        let _turn = TRACING_TURN.blocking_lock();
+        let _turn = blocking_tracing_turn();
         let buffer = LogBuffer::default();
         let subscriber = tracing_subscriber::registry().with(buffer.layer(filter(0)));
         tracing::subscriber::with_default(subscriber, || {
