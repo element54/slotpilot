@@ -42,6 +42,15 @@ describe('translate', () => {
     );
   });
 
+  it('says that a connector test takes any device of the track profile, OSRP devices too', () => {
+    expect(translate('en', 'connector_test.intro')).toContain(
+      "A test of a device the chosen track profile uses (the same serial port, USB box, OSRP device or the Raspberry Pi's pins) takes its connection",
+    );
+    expect(translate('de', 'connector_test.intro')).toContain(
+      'Ein Test eines Geräts, das das gewählte Bahnprofil nutzt (derselbe serielle Anschluss, dieselbe USB-Box, dasselbe OSRP-Gerät oder die Pins des Raspberry Pi), übernimmt dessen Anschluss',
+    );
+  });
+
   it('states the rule of a uid as validUid checks it', () => {
     expect(translate('en', 'profiles.devices.problem.uid', { device: 'A' })).toBe(
       'A: the uid is 2 to 16 hex digits, an even number of them.',

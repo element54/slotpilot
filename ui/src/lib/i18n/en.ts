@@ -2104,7 +2104,7 @@ const en: Record<keyof typeof de, Message> = {
     'The fields differ from the device “{name}” of the track profile; what is entered is tested.',
   'connector_test.device': 'Device {device}',
   'connector_test.intro':
-    "Connect a connector with settings typed in freely and follow what it reports: every change of level with the controller's time. The pins of an OSRP device or of the Raspberry Pi itself can each be set up as an input or an output. Passes and chaos buttons are tested on the page Test track profile. In setup only. A test of the Legacy Arduino Due, the Legacy USB-Box or the Raspberry Pi's pins takes the connection: the service drops its own connection and connects again after the test; until then no run can start.",
+    "Connect a connector with settings typed in freely and follow what it reports: every change of level with the controller's time. The pins of an OSRP device or of the Raspberry Pi itself can each be set up as an input or an output. Passes and chaos buttons are tested on the page Test track profile. In setup only. A test of a device the chosen track profile uses (the same serial port, USB box, OSRP device or the Raspberry Pi's pins) takes its connection: the service drops its own connection to it and connects again after the test; until then no run can start, unless the track profile has the device only warn on failure.",
   'connector_test.kind': 'Connector',
   'serial_ports.show': 'Show the serial ports found',
   'serial_ports.serial_number': 'serial {number}',
