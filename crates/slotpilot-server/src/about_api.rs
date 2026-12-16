@@ -30,7 +30,7 @@ pub fn router() -> OpenApiRouter {
 #[derive(Debug, Serialize, PartialEq, ToSchema)]
 pub struct About {
     /// The version of the service (SemVer).
-    #[schema(example = "0.1.0")]
+    #[schema(example = json!(env!("CARGO_PKG_VERSION")))]
     pub version: &'static str,
     /// The short id of the commit the service was built from, if known.
     #[schema(required = true)]
@@ -159,6 +159,15 @@ mod tests {
             "https://github.com/element54/slotpilot"
         );
         assert!(about["commit"].is_null() || about["commit"].is_string());
+    }
+
+    #[test]
+    fn the_version_example_is_the_version() {
+        let spec = crate::openapi::specification();
+        assert_eq!(
+            spec["components"]["schemas"]["About"]["properties"]["version"]["example"],
+            env!("CARGO_PKG_VERSION")
+        );
     }
 
     #[test]

@@ -414,7 +414,8 @@ pub enum ServerMessage {
     /// times a second while race control plays one on every display (and
     /// on connecting), `null` once it ends; on a WebSocket opened with
     /// `?replay=<result id>`, that display's own replay instead of the
-    /// race. Announcements of the replay follow it as `announcements`.
+    /// race. The replay's race events come in its own `events`;
+    /// `announcements` stay about the race.
     Replay {
         #[schema(required = true)]
         replay: Option<Box<ReplayDto>>,

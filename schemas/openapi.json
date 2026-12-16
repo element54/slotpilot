@@ -12441,7 +12441,7 @@
             "type": "object"
           },
           {
-            "description": "A saved run played back on the race views: to every client ten\ntimes a second while race control plays one on every display (and\non connecting), `null` once it ends; on a WebSocket opened with\n`?replay=<result id>`, that display's own replay instead of the\nrace. Announcements of the replay follow it as `announcements`.",
+            "description": "A saved run played back on the race views: to every client ten\ntimes a second while race control plays one on every display (and\non connecting), `null` once it ends; on a WebSocket opened with\n`?replay=<result id>`, that display's own replay instead of the\nrace. The replay's race events come in its own `events`;\n`announcements` stay about the race.",
             "properties": {
               "replay": {
                 "oneOf": [
