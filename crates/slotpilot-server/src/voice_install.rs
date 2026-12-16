@@ -62,7 +62,10 @@ impl HttpFetch {
         // Deprecated in rustls for lacking post-quantum key exchange, which
         // keeps a connection secret from later decryption: the voices and
         // their catalogue are public, and their origin is checked as before.
-        #[expect(deprecated, reason = "ring without post-quantum key exchange is fine here")]
+        #[expect(
+            deprecated,
+            reason = "ring without post-quantum key exchange is fine here"
+        )]
         let crypto = rustls::crypto::ring::default_provider();
         let tls = ureq::tls::TlsConfig::builder()
             .provider(ureq::tls::TlsProvider::Rustls)
