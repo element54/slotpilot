@@ -73,6 +73,10 @@
   --vintage-board-fg: #e9dfc8;
   --vintage-board-muted: #c9b48a;
   --vintage-done: #d6c7a6;
+  /* Rain over a race view: its streaks (transparent at the top to this at
+     the bottom) and a veil over the whole view. */
+  --rain-streak: rgb(51 65 85 / 45%);
+  --rain-veil: rgb(71 85 105 / 10%);
 }
 
 :root[data-theme='dark'] {
@@ -132,6 +136,8 @@
   --vintage-board-fg: #efe5cf;
   --vintage-board-muted: #c9b48a;
   --vintage-done: #5a4a33;
+  --rain-streak: rgb(186 206 235 / 60%);
+  --rain-veil: rgb(148 163 184 / 10%);
 }
 
 :root {

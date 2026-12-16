@@ -52,6 +52,7 @@
   import { giveCommand } from '../lib/raceControl';
   import { resultScreen } from '../lib/views/heatScreen';
   import { hasSlideshow, isIdle, runSlideshow, sleep, type Slide } from '../lib/views/slideshow';
+  import { hasRainEffect } from '../lib/views/rain';
   import { eventClip } from '../lib/views/signals';
   import { spokenKinds } from '../lib/views/say';
   import { supersedes } from '../lib/views/supersede';
@@ -67,6 +68,7 @@
   import ColumnsView from './ColumnsView.svelte';
   import HeatScreen from './HeatScreen.svelte';
   import PhoneView from './PhoneView.svelte';
+  import RainOverlay from './RainOverlay.svelte';
   import SlideshowScreen from './SlideshowScreen.svelte';
   import SportView from './SportView.svelte';
   import TowerView from './TowerView.svelte';
@@ -210,6 +212,28 @@
     };
   });
   let overlayHeight = $state(0);
+
+  /** Whether the snapshot shown came over the connection as it is now: the
+   * one kept from before a lost connection may be out of date. */
+  let fresh = $state(false);
+  $effect(() => {
+    if (!connection.connected) fresh = false;
+  });
+  $effect(() => {
+    void connection.snapshot;
+    if (untrack(() => connection.connected)) fresh = true;
+  });
+  /** Whether it rains; `null` while not known. */
+  const raining = $derived(fresh && snapshot ? snapshot.weather?.rain === true : null);
+  /** Whether rain may fall over the design: one that has it, not covered
+   * by a screen of its own. */
+  const rainShown = $derived(
+    hasRainEffect(settings.design) &&
+      !choosing &&
+      lanes.length > 0 &&
+      result === null &&
+      !(slide && idle),
+  );
 
   function onkeydown(event: KeyboardEvent) {
     if (menuOpen || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
@@ -510,6 +534,10 @@
   <VintageView {snapshot} {lanes} {trackLogo} speed={settings.speed} {t} />
 {:else}
   <TowerView {snapshot} {lanes} {trackLogo} speed={settings.speed} {log} {t} />
+{/if}
+
+{#if rainShown}
+  <RainOverlay {raining} {theme} />
 {/if}
 
 {#if commands && !chaos && !bracket && result !== 'bracket' && result !== 'evening' && !(slide && idle) && !(result !== null && lanes.length > 0)}
