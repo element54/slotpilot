@@ -262,7 +262,6 @@ fn map_times(event: TrackEvent, map: impl Fn(Timestamp) -> Timestamp) -> TrackEv
             on,
             at: map(at),
         },
-        E::PowerCut { at } => E::PowerCut { at: map(at) },
     }
 }
 

@@ -295,8 +295,6 @@ export function logLine(entry: ConnectorLogEntry, t: Translate, pins: PinName[] 
     }
     case 'events_lost':
       return line(t('connector_test.log.events_lost', { count: entry.count }), 'alert');
-    case 'power_cut':
-      return line(t('connector_test.log.power_cut'), 'alert');
     case 'sent':
       return line(`→ ${entry.hex}`, 'raw');
     case 'received':

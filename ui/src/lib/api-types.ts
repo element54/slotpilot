@@ -6516,12 +6516,6 @@ export interface components {
           kind: 'events_lost';
         }
       | {
-          /** Format: int64 */
-          at_ms: number;
-          /** @enum {string} */
-          kind: 'power_cut';
-        }
-      | {
           hex: string;
           /** @enum {string} */
           kind: 'sent';

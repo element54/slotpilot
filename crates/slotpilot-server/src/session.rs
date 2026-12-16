@@ -4138,14 +4138,6 @@ impl Session {
             self.chaos_switch(device, lane, on);
             return;
         }
-        if let TrackEvent::PowerCut { at } = event {
-            // The cars stopped then: passes after it come during the pause.
-            let at = self.shifted(at);
-            self.advance(at);
-            // The device's watchdog cut its outputs: it lost the service.
-            self.device_lost(&device, at);
-            return;
-        }
         match event {
             TrackEvent::StartLights { red, at } => return self.controller_lights(red, at),
             TrackEvent::LightsOut { at } => return self.controller_lights_out(at),
@@ -4183,7 +4175,6 @@ impl Session {
             | TrackEvent::ChaosSwitch { .. }
             | TrackEvent::StartLights { .. }
             | TrackEvent::LightsOut { .. }
-            | TrackEvent::PowerCut { .. }
             | TrackEvent::FalseStart { .. } => return,
         };
         let at = event.at();
@@ -4231,7 +4222,6 @@ impl Session {
                 | TrackEvent::ChaosSwitch { .. }
                 | TrackEvent::StartLights { .. }
                 | TrackEvent::LightsOut { .. }
-                | TrackEvent::PowerCut { .. }
                 | TrackEvent::FalseStart { .. } => return,
             });
         }
@@ -4680,7 +4670,6 @@ impl Session {
             | TrackEvent::ChaosSwitch { .. }
             | TrackEvent::StartLights { .. }
             | TrackEvent::LightsOut { .. }
-            | TrackEvent::PowerCut { .. }
             | TrackEvent::FalseStart { .. } => {}
         }
     }
@@ -10674,56 +10663,6 @@ mod tests {
     }
 
     #[test]
-    fn a_power_cut_by_the_controller_pauses_the_run_when_it_happened() {
-        let mut setup = Setup::new(RaceMode::Laps(10));
-        let mut journal = Vec::new();
-        let at = Timestamp::from_millis;
-        setup
-            .session
-            .track_event(TrackEvent::PowerCut { at: at(500) });
-        assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
-        setup.command_at(1_000, Command::Start).unwrap();
-        setup.session.take_announcements();
-        // After a break the controller hands on what happened meanwhile,
-        // its clock already further on.
-        setup.at(9_000);
-        let pass = |lane, millis| TrackEvent::Pass {
-            lane,
-            at: at(millis),
-        };
-        for (lane, millis) in [(0, 1_200), (1, 1_300), (0, 4_000)] {
-            setup.session.track_event(pass(lane, millis));
-        }
-        setup
-            .session
-            .track_event(TrackEvent::PowerCut { at: at(6_000) });
-        // A car rolling on after the cut.
-        setup.session.track_event(pass(1, 7_000));
-        assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
-        assert_eq!(setup.laps(), [(0, 1), (1, 0)]);
-        assert!(
-            setup
-                .session
-                .take_announcements()
-                .contains(&AnnouncementDto::ConnectionLost)
-        );
-        journal_of(&mut setup, &mut journal);
-        let main = setup.session.track().main_device().id;
-        assert!(journal.contains(&JournalEntry::ConnectionLost {
-            at_ms: 6_000,
-            device: Some(main),
-        }));
-        assert!(journal.iter().any(|entry| matches!(
-            entry,
-            JournalEntry::Command {
-                command: Command::Pause,
-                at_ms: 6_000,
-                ..
-            }
-        )));
-    }
-
-    #[test]
     fn a_chaos_button_does_nothing_in_setup_or_after_the_end() {
         let mut setup = Setup::new(RaceMode::Laps(1));
         chaos(&mut setup, 0, 1_000);
@@ -12813,20 +12752,6 @@ mod tests {
             at_ms: 3_000,
             by: None,
         }));
-        // Its watchdog cutting its outputs is only logged as well.
-        setup.at(4_000);
-        setup.session.device_event(
-            &relays,
-            TrackEvent::PowerCut {
-                at: Timestamp::from_millis(4_000),
-            },
-        );
-        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
-        assert_eq!(setup.session.take_announcements(), []);
-        assert_eq!(
-            device_events(&setup, ResultEventKind::ConnectionLost).len(),
-            2
-        );
     }
 
     #[test]
@@ -12862,20 +12787,6 @@ mod tests {
             device_events(&setup, ResultEventKind::ConnectionRestored),
             [(None, named(relays, "Relay board"))]
         );
-    }
-
-    #[test]
-    fn a_power_cut_of_a_pausing_device_pauses() {
-        let (mut setup, relays, _sim) = two_devices(OnFailure::Pause);
-        setup.command_at(0, Command::Start).unwrap();
-        setup.at(3_000);
-        setup.session.device_event(
-            &relays,
-            TrackEvent::PowerCut {
-                at: Timestamp::from_millis(3_000),
-            },
-        );
-        assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
     }
 
     #[test]

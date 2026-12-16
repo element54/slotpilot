@@ -2166,7 +2166,6 @@ const en: Record<keyof typeof de, Message> = {
   'connector_test.log.chaos_lane': '{lane}: chaos button pressed',
   'connector_test.log.inputs': 'Inputs: {pins}',
   'connector_test.log.events_lost': 'Events lost in the controller: {count}',
-  'connector_test.log.power_cut': 'The controller cut the power',
   'connector_test.log.outputs': 'Outputs set directly: {pins}',
   'connector_test.log.outputs_back': 'Outputs handed back.',
   'wiring.page': 'Test track profile',

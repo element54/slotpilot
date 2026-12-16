@@ -6687,27 +6687,6 @@
             "type": "object"
           },
           {
-            "description": "The controller cut the power on its own, e.g. by its watchdog.",
-            "properties": {
-              "at_ms": {
-                "format": "int64",
-                "minimum": 0,
-                "type": "integer"
-              },
-              "kind": {
-                "enum": [
-                  "power_cut"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "at_ms",
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
             "properties": {
               "hex": {
                 "type": "string"

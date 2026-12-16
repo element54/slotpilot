@@ -214,10 +214,6 @@ pub enum LogItem {
     EventsLost {
         count: u8,
     },
-    /// The controller cut the power on its own, e.g. by its watchdog.
-    PowerCut {
-        at_ms: u64,
-    },
     Sent {
         hex: String,
     },
@@ -1173,11 +1169,6 @@ impl ConnectorTest {
             let mut lost = false;
             loop {
                 match events.try_recv() {
-                    // An OSRP device cut the power on its own (its
-                    // watchdog).
-                    Ok(TrackEvent::PowerCut { at }) => self.log(LogItem::PowerCut {
-                        at_ms: at.as_millis(),
-                    }),
                     // The test wires no lanes and no chaos buttons, so none
                     // of these come.
                     Ok(
@@ -1267,9 +1258,6 @@ fn track_item(event: TrackEvent) -> Option<LogItem> {
             at,
         } => LogItem::Chaos {
             lane,
-            at_ms: at.as_millis(),
-        },
-        TrackEvent::PowerCut { at } => LogItem::PowerCut {
             at_ms: at.as_millis(),
         },
         TrackEvent::Sector { .. }

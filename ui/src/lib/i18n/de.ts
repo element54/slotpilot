@@ -2189,7 +2189,6 @@ const de = {
   'connector_test.log.chaos_lane': '{lane}: Chaos-Taster gedrückt',
   'connector_test.log.inputs': 'Eingänge: {pins}',
   'connector_test.log.events_lost': 'Ereignisse in der Zentrale verloren: {count}',
-  'connector_test.log.power_cut': 'Die Zentrale hat den Fahrstrom abgeschaltet',
   'connector_test.log.outputs': 'Ausgänge direkt gesetzt: {pins}',
   'connector_test.log.outputs_back': 'Ausgänge freigegeben.',
   'wiring.page': 'Bahnprofil testen',
