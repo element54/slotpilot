@@ -1,7 +1,7 @@
 Package: slotpilot-desktop
 Version: @VERSION@
 Architecture: @ARCH@
-Maintainer: element54 <element54@users.noreply.github.com>
+Maintainer: element54 <12605059+element54@users.noreply.github.com>
 Installed-Size: @SIZE@
 Depends: slotpilot (= @VERSION@), xdg-utils, @LIBRARIES@
 Recommends: kdialog | zenity

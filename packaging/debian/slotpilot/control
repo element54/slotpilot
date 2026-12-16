@@ -1,7 +1,7 @@
 Package: slotpilot
 Version: @VERSION@
 Architecture: @ARCH@
-Maintainer: element54 <element54@users.noreply.github.com>
+Maintainer: element54 <12605059+element54@users.noreply.github.com>
 Installed-Size: @SIZE@
 Depends: adduser, @LIBRARIES@
 Suggests: bluez, espeak-ng, slotpilot-desktop
