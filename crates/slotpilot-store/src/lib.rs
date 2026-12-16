@@ -16,7 +16,8 @@
 //! - drivers and cars exported to and imported from a file each
 //!   ([`DriversFile`], [`CarsFile`]);
 //! - results of finished runs in the database, exported as JSON and CSV
-//!   ([`RaceResult`]);
+//!   ([`RaceResult`]), with the records and the statistics of drivers, cars
+//!   and teams worked out from them ([`statistics`]);
 //! - the log of race control's commands, apart from the results
 //!   ([`LoggedCommand`]);
 //! - the journal of the run under way, to rebuild it after a crash
@@ -51,6 +52,7 @@ pub mod results;
 pub mod roster_file;
 pub mod scale;
 pub mod settings;
+pub mod statistics;
 pub mod svg;
 pub mod teams;
 pub mod users;
@@ -119,6 +121,12 @@ pub use roster_file::{
 };
 pub use scale::{SCALES, valid_scale};
 pub use settings::{BrowserStart, OUTLIER_PERCENTS, SpeechOutput, SpeechSettings};
+pub use statistics::{
+    BestLap, CarRow, CarStatistics, CarUse, DriverRow, DriverStatistics, DriverUse, Duel, Figures,
+    LapPoint, RunFacts, SpreadPoint, StatTeam, StatisticsFilter, StatisticsOverview, TeamRow,
+    TeamStatistics, TeamUse, car_statistics, driver_statistics, duel, overview, run_facts,
+    team_statistics, utc_instant,
+};
 pub use svg::SvgError;
 pub use teams::{Team, TeamId, TeamInput};
 pub use users::{Role, User, UserError};

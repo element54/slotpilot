@@ -1,0 +1,1551 @@
+//! Statistics of drivers, cars and saved teams, worked out from the saved
+//! results: races, wins and podiums, laps driven, the best lap on each
+//! track profile and how it developed, how evenly a driver lapped, and the
+//! duel record of two drivers.
+//!
+//! Nothing is kept apart from the results: [`run_facts`] takes from each
+//! saved result what the statistics need (cheap to keep, so the service
+//! may hold it until the results change), and the other functions count
+//! those facts for the runs a [`StatisticsFilter`] lets through.
+//!
+//! What counts:
+//! - Races are races, mini races and the overall result of a race in heats
+//!   (not each heat). A race of a single entry is driven, but no win or
+//!   podium. A disqualified entry drove the race without a place and is
+//!   counted apart; those behind it move up.
+//! - A team's place counts for every driver of the team, counted apart as
+//!   well; a saved team has statistics of its own.
+//! - Laps and best laps come from every kind of run (practice and
+//!   qualifying too), each lap for the driver who drove it, as corrected;
+//!   the overall result of a race in heats repeats its heats and is left
+//!   out. Best laps of disqualified entries do not count, as in the
+//!   records.
+
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+
+use crate::results::{ResultCar, ResultDriver, ResultKind, ResultProfile, SavedResult};
+
+/// What of the saved results the statistics look at: the runs on a track
+/// profile, started within a period.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StatisticsFilter {
+    /// Runs started at or after this instant, in UTC as
+    /// `YYYY-MM-DDTHH:MM:SSZ` (as results keep it; see [`utc_instant`]).
+    pub from: Option<String>,
+    /// Runs started before this instant.
+    pub to: Option<String>,
+    /// Runs on the track profile of this id.
+    pub track: Option<String>,
+}
+
+impl StatisticsFilter {
+    /// Whether the statistics count `run`.
+    pub fn includes(&self, run: &RunFacts) -> bool {
+        self.from
+            .as_ref()
+            .is_none_or(|from| run.started_at.as_str() >= from.as_str())
+            && self
+                .to
+                .as_ref()
+                .is_none_or(|to| run.started_at.as_str() < to.as_str())
+            && self
+                .track
+                .as_ref()
+                .is_none_or(|track| *track == run.track.id)
+    }
+}
+
+/// `text`, an instant in UTC as RFC 3339 writes it with `Z`
+/// (`2026-12-16T09:30:00Z`, also with a fraction of a second, which is
+/// dropped), in the form results keep their start in, so the two compare
+/// as text; `None` for anything else.
+pub fn utc_instant(text: &str) -> Option<String> {
+    let text = text.strip_suffix('Z')?;
+    let (whole, fraction) = match text.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (text, None),
+    };
+    if fraction.is_some_and(|fraction| {
+        fraction.is_empty() || !fraction.bytes().all(|b| b.is_ascii_digit())
+    }) {
+        return None;
+    }
+    let bytes = whole.as_bytes();
+    let shape = b"dddd-dd-ddTdd:dd:dd";
+    if bytes.len() != shape.len()
+        || !bytes.iter().zip(shape).all(|(byte, want)| match want {
+            b'd' => byte.is_ascii_digit(),
+            other => byte == other,
+        })
+    {
+        return None;
+    }
+    let number = |range: std::ops::Range<usize>| whole[range].parse::<u32>().ok();
+    let (month, day) = (number(5..7)?, number(8..10)?);
+    let (hour, minute, second) = (number(11..13)?, number(14..16)?, number(17..19)?);
+    let valid = (1..=12).contains(&month)
+        && (1..=31).contains(&day)
+        && hour <= 23
+        && minute <= 59
+        && second <= 60;
+    valid.then(|| format!("{whole}Z"))
+}
+
+/// A saved team, as a result names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = StatisticsTeam))]
+pub struct StatTeam {
+    pub id: i64,
+    pub name: String,
+    pub short_name: String,
+}
+
+/// What the statistics take from one saved result.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RunFacts {
+    /// The id of the saved result.
+    pub result: i64,
+    pub kind: ResultKind,
+    pub mini: bool,
+    /// When the run began, in UTC.
+    pub started_at: String,
+    pub track: ResultProfile,
+    /// A race, mini race or the overall result of a race in heats: its
+    /// entries drove a race.
+    pub race: bool,
+    pub entries: Vec<EntryFacts>,
+}
+
+/// What the statistics take from one entry of a saved result.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EntryFacts {
+    /// The lane, counting from 1; `None` in the overall result of a race
+    /// in heats.
+    pub lane: Option<usize>,
+    /// The driver, the one who started for a team.
+    pub driver: Option<ResultDriver>,
+    /// Every driver of a team (the starter among them); empty for a single
+    /// driver.
+    pub members: Vec<ResultDriver>,
+    /// The saved team, if a saved team drove.
+    pub team: Option<StatTeam>,
+    pub car: Option<ResultCar>,
+    /// The place in a race of more than one entry, those disqualified
+    /// before it left out; `None` when disqualified and in anything but a
+    /// race.
+    pub place: Option<usize>,
+    pub disqualified: bool,
+    /// The laps each driver drove, in the order they first drove; empty in
+    /// the overall result of a race in heats.
+    pub drove: Vec<Drove>,
+    /// How evenly a single driver lapped (the result's consistency rating);
+    /// `None` for teams, the disqualified, the overall result of a race in
+    /// heats and fewer laps than the rating needs.
+    pub spread_s: Option<f64>,
+}
+
+/// The laps one driver drove in an entry.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Drove {
+    /// `None` for laps of an entry without a driver.
+    pub driver: Option<ResultDriver>,
+    pub laps: usize,
+    /// The best of them; `None` if the entry was disqualified.
+    pub best_s: Option<f64>,
+}
+
+impl EntryFacts {
+    /// Whether driver `id` drove the entry, and whether in a team.
+    fn driver_part(&self, id: i64) -> Option<Part> {
+        if self.members.is_empty() {
+            (self.driver.as_ref().map(|driver| driver.id) == Some(id)).then_some(Part::Alone)
+        } else {
+            self.members
+                .iter()
+                .any(|driver| driver.id == id)
+                .then_some(Part::InTeam)
+        }
+    }
+
+    /// Everyone who drove the entry: the team's drivers, else the driver.
+    fn people(&self) -> impl Iterator<Item = &ResultDriver> {
+        let alone = if self.members.is_empty() {
+            self.driver.as_ref()
+        } else {
+            None
+        };
+        self.members.iter().chain(alone)
+    }
+
+    fn laps(&self) -> usize {
+        self.drove.iter().map(|drove| drove.laps).sum()
+    }
+
+    /// The laps of driver `id`.
+    fn laps_of(&self, id: i64) -> usize {
+        self.drove_by(id).map(|drove| drove.laps).sum()
+    }
+
+    fn drove_by(&self, id: i64) -> impl Iterator<Item = &Drove> {
+        self.drove
+            .iter()
+            .filter(move |drove| drove.driver.as_ref().map(|driver| driver.id) == Some(id))
+    }
+}
+
+/// How someone took part in an entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Alone,
+    InTeam,
+}
+
+/// The facts of every result in `results`, oldest first; laps more than
+/// `outlier_percent` slower than the median are left out of the spreads.
+pub fn run_facts(results: &[SavedResult], outlier_percent: u32) -> Vec<RunFacts> {
+    let mut ordered: Vec<&SavedResult> = results.iter().collect();
+    ordered.sort_by_key(|saved| saved.id);
+    ordered
+        .into_iter()
+        .map(|saved| facts_of(saved, outlier_percent))
+        .collect()
+}
+
+fn facts_of(saved: &SavedResult, outlier_percent: u32) -> RunFacts {
+    let result = &saved.result;
+    let race = matches!(result.kind, ResultKind::Race | ResultKind::Meeting);
+    let overall = result.kind == ResultKind::Meeting;
+    let placed = race && result.entries.len() > 1;
+    let consistency = if overall {
+        Vec::new()
+    } else {
+        result.consistency(outlier_percent, &[])
+    };
+    let entries = result
+        .entries
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| {
+            let mut members = entry.drivers.clone();
+            if !members.is_empty()
+                && let Some(driver) = &entry.driver
+                && !members.iter().any(|member| member.id == driver.id)
+            {
+                members.insert(0, driver.clone());
+            }
+            let place = (placed && !entry.disqualified).then(|| {
+                1 + result
+                    .entries
+                    .iter()
+                    .filter(|other| !other.disqualified && other.position < entry.position)
+                    .count()
+            });
+            let mut drove: Vec<Drove> = Vec::new();
+            if !overall {
+                for (lap, &time) in entry.lap_times_s.iter().enumerate() {
+                    let driver = entry.lap_driver(lap);
+                    let id = driver.map(|driver| driver.id);
+                    let index = match drove
+                        .iter()
+                        .position(|held| held.driver.as_ref().map(|d| d.id) == id)
+                    {
+                        Some(index) => index,
+                        None => {
+                            drove.push(Drove {
+                                driver: driver.cloned(),
+                                laps: 0,
+                                best_s: None,
+                            });
+                            drove.len() - 1
+                        }
+                    };
+                    let held = &mut drove[index];
+                    held.laps += 1;
+                    if !entry.disqualified
+                        && time.is_finite()
+                        && time > 0.0
+                        && held.best_s.is_none_or(|best| time < best)
+                    {
+                        held.best_s = Some(time);
+                    }
+                }
+            }
+            let spread_s = if members.is_empty() && !entry.disqualified {
+                consistency.get(index).and_then(|rating| rating.spread_s)
+            } else {
+                None
+            };
+            EntryFacts {
+                lane: entry.lane,
+                driver: entry.driver.clone(),
+                members,
+                team: entry.team.as_ref().and_then(|team| {
+                    team.id.map(|id| StatTeam {
+                        id,
+                        name: team.name.clone(),
+                        short_name: team.short_name.clone(),
+                    })
+                }),
+                car: entry.car.clone(),
+                place,
+                disqualified: entry.disqualified,
+                drove,
+                spread_s,
+            }
+        })
+        .collect();
+    RunFacts {
+        result: saved.id.0,
+        kind: result.kind,
+        mini: result.mini,
+        started_at: result.started_at.clone(),
+        track: result.track.clone(),
+        race,
+        entries,
+    }
+}
+
+/// The key figures of a driver, a car or a team.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = StatisticsFigures))]
+pub struct Figures {
+    /// Races driven: races, mini races and races in heats (as a whole).
+    pub races: usize,
+    /// Of them, in a team (only for drivers).
+    pub races_in_team: usize,
+    /// First places, in races of more than one entry.
+    pub wins: usize,
+    pub wins_in_team: usize,
+    /// Places 1 to 3, in races of more than one entry.
+    pub podiums: usize,
+    pub podiums_in_team: usize,
+    /// Races disqualified in: driven, without a place.
+    pub disqualified: usize,
+    /// Laps driven in every kind of run.
+    pub laps: usize,
+}
+
+impl Figures {
+    fn count(&mut self, run: &RunFacts, entry: &EntryFacts, part: Part, laps: usize) {
+        self.laps += laps;
+        if !run.race {
+            return;
+        }
+        let team = part == Part::InTeam;
+        self.races += 1;
+        self.races_in_team += usize::from(team);
+        if entry.disqualified {
+            self.disqualified += 1;
+        }
+        if let Some(place) = entry.place {
+            if place == 1 {
+                self.wins += 1;
+                self.wins_in_team += usize::from(team);
+            }
+            if place <= 3 {
+                self.podiums += 1;
+                self.podiums_in_team += usize::from(team);
+            }
+        }
+    }
+}
+
+/// The best lap on a track profile.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = StatisticsBestLap))]
+pub struct BestLap {
+    pub track: ResultProfile,
+    pub time_s: f64,
+    /// The id of the saved result it was driven in.
+    pub result: i64,
+    /// When that run began, in UTC.
+    pub started_at: String,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub lane: Option<usize>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub driver: Option<ResultDriver>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub car: Option<ResultCar>,
+}
+
+/// The best lap of a run on one lane, for the development of the best lap.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = StatisticsLapPoint))]
+pub struct LapPoint {
+    /// The track profile's id.
+    pub track: String,
+    pub result: i64,
+    pub started_at: String,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub lane: Option<usize>,
+    pub time_s: f64,
+}
+
+/// How evenly a driver lapped in a run.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = StatisticsSpreadPoint))]
+pub struct SpreadPoint {
+    /// The track profile's id.
+    pub track: String,
+    pub result: i64,
+    pub kind: ResultKind,
+    pub started_at: String,
+    /// The standard deviation of the laps counted, in seconds.
+    pub spread_s: f64,
+}
+
+/// A driver's place in a list of drivers.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = StatisticsDriverRow))]
+pub struct DriverRow {
+    pub driver: ResultDriver,
+    pub figures: Figures,
+    /// The best lap, if the statistics are of one track profile.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub best_lap_s: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = StatisticsCarRow))]
+pub struct CarRow {
+    pub car: ResultCar,
+    pub figures: Figures,
+    /// The best lap, if the statistics are of one track profile.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub best_lap_s: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = StatisticsTeamRow))]
+pub struct TeamRow {
+    pub team: StatTeam,
+    pub figures: Figures,
+    /// The best lap, if the statistics are of one track profile.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub best_lap_s: Option<f64>,
+}
+
+/// The key figures of every driver, car and saved team with runs.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct StatisticsOverview {
+    /// Every track profile with saved results, whatever the filter, by
+    /// name.
+    pub tracks: Vec<ResultProfile>,
+    /// Most wins first, then most podiums, races and laps.
+    pub drivers: Vec<DriverRow>,
+    pub cars: Vec<CarRow>,
+    pub teams: Vec<TeamRow>,
+}
+
+/// A car someone drove, or a team someone drove in.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = StatisticsCarUse))]
+pub struct CarUse {
+    pub car: ResultCar,
+    pub races: usize,
+    pub laps: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = StatisticsDriverUse))]
+pub struct DriverUse {
+    pub driver: ResultDriver,
+    pub races: usize,
+    pub laps: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = StatisticsTeamUse))]
+pub struct TeamUse {
+    pub team: StatTeam,
+    pub races: usize,
+    pub laps: usize,
+}
+
+/// The statistics of one driver.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DriverStatistics {
+    /// The driver as the newest result names them.
+    pub driver: ResultDriver,
+    pub figures: Figures,
+    /// The best lap on each track profile, by the track's name.
+    pub best_laps: Vec<BestLap>,
+    /// The best lap of each run on each lane, oldest first.
+    pub laps: Vec<LapPoint>,
+    /// How evenly they lapped in each run rated (driving alone), oldest
+    /// first.
+    pub consistency: Vec<SpreadPoint>,
+    /// The cars they drove, most laps first.
+    pub cars: Vec<CarUse>,
+    /// The saved teams they drove in, most races first.
+    pub teams: Vec<TeamUse>,
+}
+
+/// The statistics of one car.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct CarStatistics {
+    /// The car as the newest result names it.
+    pub car: ResultCar,
+    pub figures: Figures,
+    pub best_laps: Vec<BestLap>,
+    pub laps: Vec<LapPoint>,
+    /// Who drove it, most laps first.
+    pub drivers: Vec<DriverUse>,
+}
+
+/// The statistics of one saved team.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct TeamStatistics {
+    /// The team as the newest result names it.
+    pub team: StatTeam,
+    pub figures: Figures,
+    pub best_laps: Vec<BestLap>,
+    pub laps: Vec<LapPoint>,
+    /// Its drivers, most laps first.
+    pub drivers: Vec<DriverUse>,
+}
+
+/// Who of two drivers came before the other in the races they both drove.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Duel {
+    /// Races both drove, not in the same team.
+    pub races: usize,
+    /// Races the first came before the second.
+    pub first_ahead: usize,
+    /// Races the second came before the first.
+    pub second_ahead: usize,
+}
+
+/// The track profile a best lap of `run` counts on.
+fn lap_track(run: &RunFacts) -> &ResultProfile {
+    &run.track
+}
+
+/// Keeps the faster of `best` and a lap; of equal times the first.
+fn keep_best(best: &mut BTreeMap<String, BestLap>, lap: BestLap) {
+    match best.get(&lap.track.id) {
+        Some(held) if held.time_s <= lap.time_s => {}
+        _ => {
+            best.insert(lap.track.id.clone(), lap);
+        }
+    }
+}
+
+fn best_laps_by_name(best: BTreeMap<String, BestLap>) -> Vec<BestLap> {
+    let mut list: Vec<BestLap> = best.into_values().collect();
+    list.sort_by(|a, b| {
+        a.track
+            .name
+            .cmp(&b.track.name)
+            .then(a.track.id.cmp(&b.track.id))
+    });
+    list
+}
+
+/// A best lap of `entry` in `run` by `drove`, if it has one.
+fn best_lap(run: &RunFacts, entry: &EntryFacts, drove: &Drove) -> Option<BestLap> {
+    Some(BestLap {
+        track: lap_track(run).clone(),
+        time_s: drove.best_s?,
+        result: run.result,
+        started_at: run.started_at.clone(),
+        lane: entry.lane,
+        driver: drove.driver.clone(),
+        car: entry.car.clone(),
+    })
+}
+
+/// The best laps of a subject in `runs`: of the laps of an entry that
+/// `drove` picks.
+struct Laps {
+    best: BTreeMap<String, BestLap>,
+    points: Vec<LapPoint>,
+}
+
+impl Laps {
+    fn new() -> Self {
+        Laps {
+            best: BTreeMap::new(),
+            points: Vec::new(),
+        }
+    }
+
+    fn add<'a>(
+        &mut self,
+        run: &RunFacts,
+        entry: &EntryFacts,
+        drove: impl Iterator<Item = &'a Drove>,
+    ) {
+        let fastest = drove
+            .filter_map(|drove| best_lap(run, entry, drove))
+            .min_by(|a, b| a.time_s.total_cmp(&b.time_s));
+        if let Some(lap) = fastest {
+            self.points.push(LapPoint {
+                track: lap.track.id.clone(),
+                result: run.result,
+                started_at: run.started_at.clone(),
+                lane: entry.lane,
+                time_s: lap.time_s,
+            });
+            keep_best(&mut self.best, lap);
+        }
+    }
+}
+
+/// What the statistics count of one driver, car or team.
+#[derive(Default)]
+struct Tally {
+    figures: Figures,
+    best_lap_s: Option<f64>,
+}
+
+impl Tally {
+    fn best(&mut self, time: Option<f64>) {
+        if let Some(time) = time
+            && self.best_lap_s.is_none_or(|best| time < best)
+        {
+            self.best_lap_s = Some(time);
+        }
+    }
+}
+
+fn fastest<'a>(drove: impl Iterator<Item = &'a Drove>) -> Option<f64> {
+    drove
+        .filter_map(|drove| drove.best_s)
+        .min_by(f64::total_cmp)
+}
+
+/// The names of drivers, cars and teams as the newest of `runs` gives
+/// them.
+#[derive(Default)]
+struct Names {
+    drivers: BTreeMap<i64, ResultDriver>,
+    cars: BTreeMap<i64, ResultCar>,
+    teams: BTreeMap<i64, StatTeam>,
+    tracks: BTreeMap<String, ResultProfile>,
+}
+
+impl Names {
+    fn of(runs: &[RunFacts]) -> Self {
+        let mut names = Names::default();
+        for run in runs {
+            names.tracks.insert(run.track.id.clone(), run.track.clone());
+            for entry in &run.entries {
+                for driver in entry.people().chain(entry.driver.as_ref()) {
+                    names.drivers.insert(driver.id, driver.clone());
+                }
+                for driver in entry.drove.iter().filter_map(|drove| drove.driver.as_ref()) {
+                    names.drivers.insert(driver.id, driver.clone());
+                }
+                if let Some(car) = &entry.car {
+                    names.cars.insert(car.id, car.clone());
+                }
+                if let Some(team) = &entry.team {
+                    names.teams.insert(team.id, team.clone());
+                }
+            }
+        }
+        names
+    }
+}
+
+/// Most wins first, then most podiums, races and laps.
+fn by_success(a: &Figures, b: &Figures) -> std::cmp::Ordering {
+    (b.wins, b.podiums, b.races, b.laps).cmp(&(a.wins, a.podiums, a.races, a.laps))
+}
+
+/// The key figures of every driver, car and saved team in the runs of
+/// `runs` that `filter` lets through.
+pub fn overview(runs: &[RunFacts], filter: &StatisticsFilter) -> StatisticsOverview {
+    let names = Names::of(runs);
+    let mut drivers: BTreeMap<i64, Tally> = BTreeMap::new();
+    let mut cars: BTreeMap<i64, Tally> = BTreeMap::new();
+    let mut teams: BTreeMap<i64, Tally> = BTreeMap::new();
+    for run in runs.iter().filter(|run| filter.includes(run)) {
+        for entry in &run.entries {
+            for driver in entry.people() {
+                let part = entry.driver_part(driver.id).unwrap_or(Part::Alone);
+                let tally = drivers.entry(driver.id).or_default();
+                tally
+                    .figures
+                    .count(run, entry, part, entry.laps_of(driver.id));
+                tally.best(fastest(entry.drove_by(driver.id)));
+            }
+            // Laps of a team's driver who is not among its drivers (the
+            // team changed since) still count for them.
+            for drove in &entry.drove {
+                if let Some(driver) = &drove.driver
+                    && entry.driver_part(driver.id).is_none()
+                {
+                    let tally = drivers.entry(driver.id).or_default();
+                    tally.figures.laps += drove.laps;
+                    tally.best(drove.best_s);
+                }
+            }
+            if let Some(car) = &entry.car {
+                let tally = cars.entry(car.id).or_default();
+                tally.figures.count(run, entry, Part::Alone, entry.laps());
+                tally.best(fastest(entry.drove.iter()));
+            }
+            if let Some(team) = &entry.team {
+                let tally = teams.entry(team.id).or_default();
+                tally.figures.count(run, entry, Part::Alone, entry.laps());
+                tally.best(fastest(entry.drove.iter()));
+            }
+        }
+    }
+    let one_track = filter.track.is_some();
+    let best = |tally: &Tally| tally.best_lap_s.filter(|_| one_track);
+    let mut drivers: Vec<DriverRow> = drivers
+        .into_iter()
+        .map(|(id, tally)| DriverRow {
+            driver: names.drivers[&id].clone(),
+            figures: tally.figures,
+            best_lap_s: best(&tally),
+        })
+        .collect();
+    drivers
+        .sort_by(|a, b| by_success(&a.figures, &b.figures).then(a.driver.name.cmp(&b.driver.name)));
+    let mut cars: Vec<CarRow> = cars
+        .into_iter()
+        .map(|(id, tally)| CarRow {
+            car: names.cars[&id].clone(),
+            figures: tally.figures,
+            best_lap_s: best(&tally),
+        })
+        .collect();
+    cars.sort_by(|a, b| by_success(&a.figures, &b.figures).then(a.car.name.cmp(&b.car.name)));
+    let mut teams: Vec<TeamRow> = teams
+        .into_iter()
+        .map(|(id, tally)| TeamRow {
+            team: names.teams[&id].clone(),
+            figures: tally.figures,
+            best_lap_s: best(&tally),
+        })
+        .collect();
+    teams.sort_by(|a, b| by_success(&a.figures, &b.figures).then(a.team.name.cmp(&b.team.name)));
+    let mut tracks: Vec<ResultProfile> = names.tracks.into_values().collect();
+    tracks.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+    StatisticsOverview {
+        tracks,
+        drivers,
+        cars,
+        teams,
+    }
+}
+
+/// Adds `laps` in `races` races to what `key` used.
+fn use_of<K: Ord>(uses: &mut BTreeMap<K, (usize, usize)>, key: K, race: bool, laps: usize) {
+    let held = uses.entry(key).or_default();
+    held.0 += usize::from(race);
+    held.1 += laps;
+}
+
+/// Most laps first, then most races.
+fn by_laps<T>(list: &mut [T], counts: impl Fn(&T) -> (usize, usize)) {
+    list.sort_by(|a, b| {
+        let (a, b) = (counts(a), counts(b));
+        (b.1, b.0).cmp(&(a.1, a.0))
+    });
+}
+
+/// The statistics of driver `id` in the runs `filter` lets through; the
+/// driver named as the newest of all `runs` names them, else as `known`
+/// (e.g. a driver of the roster without results). `None` if neither
+/// knows them.
+pub fn driver_statistics(
+    runs: &[RunFacts],
+    filter: &StatisticsFilter,
+    id: i64,
+    known: Option<ResultDriver>,
+) -> Option<DriverStatistics> {
+    let driver = Names::of(runs).drivers.remove(&id).or(known)?;
+    let mut figures = Figures::default();
+    let mut laps = Laps::new();
+    let mut consistency = Vec::new();
+    let mut cars: BTreeMap<i64, (usize, usize)> = BTreeMap::new();
+    let mut car_names: BTreeMap<i64, ResultCar> = BTreeMap::new();
+    let mut teams: BTreeMap<i64, (usize, usize)> = BTreeMap::new();
+    let mut team_names: BTreeMap<i64, StatTeam> = BTreeMap::new();
+    for run in runs.iter().filter(|run| filter.includes(run)) {
+        for entry in &run.entries {
+            let part = entry.driver_part(id);
+            let own = entry.laps_of(id);
+            if part.is_none() && own == 0 {
+                continue;
+            }
+            match part {
+                Some(part) => figures.count(run, entry, part, own),
+                // Laps of a driver not (any more) among a team's drivers:
+                // only the laps count for them.
+                None => figures.laps += own,
+            }
+            laps.add(run, entry, entry.drove_by(id));
+            if part == Some(Part::Alone)
+                && let Some(spread_s) = entry.spread_s
+            {
+                consistency.push(SpreadPoint {
+                    track: run.track.id.clone(),
+                    result: run.result,
+                    kind: run.kind,
+                    started_at: run.started_at.clone(),
+                    spread_s,
+                });
+            }
+            let race = run.race && part.is_some();
+            if let Some(car) = &entry.car {
+                use_of(&mut cars, car.id, race, own);
+                car_names.insert(car.id, car.clone());
+            }
+            if let Some(team) = &entry.team {
+                use_of(&mut teams, team.id, race, own);
+                team_names.insert(team.id, team.clone());
+            }
+        }
+    }
+    let mut cars: Vec<CarUse> = cars
+        .into_iter()
+        .map(|(id, (races, laps))| CarUse {
+            car: car_names[&id].clone(),
+            races,
+            laps,
+        })
+        .collect();
+    by_laps(&mut cars, |used| (used.races, used.laps));
+    let mut teams: Vec<TeamUse> = teams
+        .into_iter()
+        .map(|(id, (races, laps))| TeamUse {
+            team: team_names[&id].clone(),
+            races,
+            laps,
+        })
+        .collect();
+    teams.sort_by_key(|used| std::cmp::Reverse((used.races, used.laps)));
+    Some(DriverStatistics {
+        driver,
+        figures,
+        best_laps: best_laps_by_name(laps.best),
+        laps: laps.points,
+        consistency,
+        cars,
+        teams,
+    })
+}
+
+/// The drivers of `entries`, with their races and laps.
+fn drivers_of<'a>(entries: impl Iterator<Item = (&'a RunFacts, &'a EntryFacts)>) -> Vec<DriverUse> {
+    let mut uses: BTreeMap<i64, (usize, usize)> = BTreeMap::new();
+    let mut names: BTreeMap<i64, ResultDriver> = BTreeMap::new();
+    for (run, entry) in entries {
+        for driver in entry.people() {
+            names.insert(driver.id, driver.clone());
+            use_of(&mut uses, driver.id, run.race, entry.laps_of(driver.id));
+        }
+        for drove in &entry.drove {
+            if let Some(driver) = &drove.driver
+                && entry.driver_part(driver.id).is_none()
+            {
+                names.insert(driver.id, driver.clone());
+                use_of(&mut uses, driver.id, false, drove.laps);
+            }
+        }
+    }
+    let mut list: Vec<DriverUse> = uses
+        .into_iter()
+        .map(|(id, (races, laps))| DriverUse {
+            driver: names[&id].clone(),
+            races,
+            laps,
+        })
+        .collect();
+    by_laps(&mut list, |used| (used.races, used.laps));
+    list
+}
+
+/// The statistics of car `id`, as [`driver_statistics`] those of a driver.
+pub fn car_statistics(
+    runs: &[RunFacts],
+    filter: &StatisticsFilter,
+    id: i64,
+    known: Option<ResultCar>,
+) -> Option<CarStatistics> {
+    let car = Names::of(runs).cars.remove(&id).or(known)?;
+    let entries = || {
+        runs.iter()
+            .filter(|run| filter.includes(run))
+            .flat_map(|run| run.entries.iter().map(move |entry| (run, entry)))
+            .filter(|(_, entry)| entry.car.as_ref().map(|car| car.id) == Some(id))
+    };
+    let (figures, laps) = entity_figures(entries());
+    Some(CarStatistics {
+        car,
+        figures,
+        best_laps: best_laps_by_name(laps.best),
+        laps: laps.points,
+        drivers: drivers_of(entries()),
+    })
+}
+
+/// The statistics of saved team `id`, as [`driver_statistics`] those of a
+/// driver.
+pub fn team_statistics(
+    runs: &[RunFacts],
+    filter: &StatisticsFilter,
+    id: i64,
+    known: Option<StatTeam>,
+) -> Option<TeamStatistics> {
+    let team = Names::of(runs).teams.remove(&id).or(known)?;
+    let entries = || {
+        runs.iter()
+            .filter(|run| filter.includes(run))
+            .flat_map(|run| run.entries.iter().map(move |entry| (run, entry)))
+            .filter(|(_, entry)| entry.team.as_ref().map(|team| team.id) == Some(id))
+    };
+    let (figures, laps) = entity_figures(entries());
+    Some(TeamStatistics {
+        team,
+        figures,
+        best_laps: best_laps_by_name(laps.best),
+        laps: laps.points,
+        drivers: drivers_of(entries()),
+    })
+}
+
+/// The figures and laps of a car's or a team's entries.
+fn entity_figures<'a>(
+    entries: impl Iterator<Item = (&'a RunFacts, &'a EntryFacts)>,
+) -> (Figures, Laps) {
+    let mut figures = Figures::default();
+    let mut laps = Laps::new();
+    for (run, entry) in entries {
+        figures.count(run, entry, Part::Alone, entry.laps());
+        laps.add(run, entry, entry.drove.iter());
+    }
+    (figures, laps)
+}
+
+/// The duel record of drivers `first` and `second` in the races `filter`
+/// lets through that both drove, each as a driver or in a team, but not in
+/// the same entry. The better place comes before; disqualified comes after
+/// anyone placed; two disqualified or equal places decide nothing.
+pub fn duel(runs: &[RunFacts], filter: &StatisticsFilter, first: i64, second: i64) -> Duel {
+    let mut duel = Duel::default();
+    for run in runs.iter().filter(|run| run.race && filter.includes(run)) {
+        let find = |id: i64| {
+            run.entries
+                .iter()
+                .position(|entry| entry.driver_part(id).is_some())
+        };
+        let (Some(a), Some(b)) = (find(first), find(second)) else {
+            continue;
+        };
+        if a == b {
+            continue;
+        }
+        duel.races += 1;
+        let rank = |index: usize| run.entries[index].place.unwrap_or(usize::MAX);
+        match rank(a).cmp(&rank(b)) {
+            std::cmp::Ordering::Less => duel.first_ahead += 1,
+            std::cmp::Ordering::Greater => duel.second_ahead += 1,
+            std::cmp::Ordering::Equal => {}
+        }
+    }
+    duel
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::results::tests::sample;
+    use crate::results::{RaceResult, ResultEntry, ResultId, ResultTeam};
+
+    fn driver(id: i64, name: &str) -> ResultDriver {
+        ResultDriver {
+            id,
+            name: name.to_owned(),
+            short_name: name[..3].to_uppercase(),
+        }
+    }
+
+    fn car(id: i64) -> ResultCar {
+        ResultCar {
+            id,
+            name: format!("Car {id}"),
+        }
+    }
+
+    /// An entry of `who` in place `position` with `laps`.
+    fn entry(position: usize, who: Option<ResultDriver>, laps: &[f64]) -> ResultEntry {
+        let mut entry = sample().entries[0].clone();
+        entry.position = position;
+        entry.lane = Some(position);
+        entry.driver = who;
+        entry.car = Some(car(position as i64));
+        entry.lap_times_s = laps.to_vec();
+        entry.laps = laps.len();
+        entry.time_s = Some(laps.iter().sum());
+        entry.best_lap_s = laps.iter().copied().min_by(f64::total_cmp);
+        entry
+    }
+
+    fn race(kind: ResultKind, started_at: &str, entries: Vec<ResultEntry>) -> RaceResult {
+        let mut result = sample();
+        result.kind = kind;
+        result.started_at = started_at.to_owned();
+        result.events = Vec::new();
+        result.entries = entries;
+        result
+    }
+
+    fn saved(results: Vec<RaceResult>) -> Vec<SavedResult> {
+        results
+            .into_iter()
+            .enumerate()
+            .map(|(index, result)| SavedResult {
+                id: ResultId(index as i64 + 1),
+                run: format!("run-{index}"),
+                result,
+                certificate: None,
+            })
+            .collect()
+    }
+
+    fn anna() -> ResultDriver {
+        driver(1, "Anna")
+    }
+    fn ben() -> ResultDriver {
+        driver(2, "Ben")
+    }
+    fn cleo() -> ResultDriver {
+        driver(3, "Cleo")
+    }
+
+    const DAY_1: &str = "2026-03-01T18:00:00Z";
+    const DAY_2: &str = "2026-03-08T18:00:00Z";
+
+    fn all() -> StatisticsFilter {
+        StatisticsFilter::default()
+    }
+
+    fn figures_of(runs: &[RunFacts], id: i64) -> Figures {
+        driver_statistics(runs, &all(), id, None).unwrap().figures
+    }
+
+    #[test]
+    fn wins_and_podiums_come_from_races_not_practice_or_heats() {
+        let laps = [4.0, 4.1];
+        let runs = run_facts(
+            &saved(vec![
+                race(
+                    ResultKind::Race,
+                    DAY_1,
+                    vec![
+                        entry(1, Some(anna()), &laps),
+                        entry(2, Some(ben()), &laps),
+                        entry(3, Some(cleo()), &laps),
+                    ],
+                ),
+                race(
+                    ResultKind::Practice,
+                    DAY_1,
+                    vec![entry(1, Some(ben()), &laps), entry(2, Some(anna()), &laps)],
+                ),
+                race(
+                    ResultKind::Heat,
+                    DAY_2,
+                    vec![entry(1, Some(ben()), &laps), entry(2, Some(anna()), &laps)],
+                ),
+                race(
+                    ResultKind::Meeting,
+                    DAY_2,
+                    vec![entry(1, Some(ben()), &[]), entry(2, Some(anna()), &[])],
+                ),
+            ]),
+            50,
+        );
+        let anna = figures_of(&runs, 1);
+        assert_eq!(
+            (anna.races, anna.wins, anna.podiums, anna.laps),
+            (2, 1, 2, 6),
+            "{anna:?}"
+        );
+        let ben = figures_of(&runs, 2);
+        assert_eq!((ben.races, ben.wins, ben.podiums), (2, 1, 2));
+        let cleo = figures_of(&runs, 3);
+        assert_eq!((cleo.races, cleo.wins, cleo.podiums), (1, 0, 1));
+    }
+
+    #[test]
+    fn a_race_of_one_driver_is_no_win() {
+        let runs = run_facts(
+            &saved(vec![race(
+                ResultKind::Race,
+                DAY_1,
+                vec![entry(1, Some(anna()), &[4.0])],
+            )]),
+            50,
+        );
+        let anna = figures_of(&runs, 1);
+        assert_eq!(
+            (anna.races, anna.wins, anna.podiums, anna.laps),
+            (1, 0, 0, 1)
+        );
+    }
+
+    #[test]
+    fn the_disqualified_drive_without_a_place_and_the_rest_move_up() {
+        let mut first = entry(3, Some(anna()), &[3.0, 3.0]);
+        first.disqualified = true;
+        let runs = run_facts(
+            &saved(vec![race(
+                ResultKind::Race,
+                DAY_1,
+                vec![
+                    entry(1, Some(ben()), &[4.0]),
+                    entry(2, Some(cleo()), &[4.5]),
+                    first,
+                ],
+            )]),
+            50,
+        );
+        let figures = figures_of(&runs, 1);
+        assert_eq!(
+            (
+                figures.races,
+                figures.disqualified,
+                figures.wins,
+                figures.podiums,
+                figures.laps
+            ),
+            (1, 1, 0, 0, 2)
+        );
+        // Their laps are no best laps.
+        assert!(
+            driver_statistics(&runs, &all(), 1, None)
+                .unwrap()
+                .best_laps
+                .is_empty()
+        );
+        // Saved results place the disqualified last; one placed before
+        // the others would not hold them back.
+        let mut early = entry(1, Some(anna()), &[3.0]);
+        early.disqualified = true;
+        let runs = run_facts(
+            &saved(vec![race(
+                ResultKind::Race,
+                DAY_1,
+                vec![
+                    early,
+                    entry(2, Some(ben()), &[4.0]),
+                    entry(3, Some(cleo()), &[4.5]),
+                ],
+            )]),
+            50,
+        );
+        assert_eq!(figures_of(&runs, 2).wins, 1);
+        assert_eq!(figures_of(&runs, 3).podiums, 1);
+    }
+
+    #[test]
+    fn a_team_place_counts_for_every_driver_and_laps_for_who_drove_them() {
+        let mut team = entry(1, Some(anna()), &[4.0, 3.9, 4.2]);
+        team.team = Some(ResultTeam {
+            id: Some(9),
+            name: "Red".to_owned(),
+            short_name: "RED".to_owned(),
+        });
+        team.drivers = vec![anna(), ben()];
+        team.lap_drivers = vec![1, 2, 2];
+        let runs = run_facts(
+            &saved(vec![race(
+                ResultKind::Race,
+                DAY_1,
+                vec![team, entry(2, Some(cleo()), &[4.5])],
+            )]),
+            50,
+        );
+        let anna = figures_of(&runs, 1);
+        assert_eq!(
+            (
+                anna.races,
+                anna.races_in_team,
+                anna.wins,
+                anna.wins_in_team,
+                anna.laps
+            ),
+            (1, 1, 1, 1, 1)
+        );
+        let ben_stats = driver_statistics(&runs, &all(), 2, None).unwrap();
+        assert_eq!(
+            (ben_stats.figures.wins_in_team, ben_stats.figures.laps),
+            (1, 2)
+        );
+        assert_eq!(ben_stats.best_laps[0].time_s, 3.9);
+        assert_eq!(ben_stats.teams[0].team.name, "Red");
+        // Driving in a team rates no consistency of one driver.
+        assert!(ben_stats.consistency.is_empty());
+
+        let team = team_statistics(&runs, &all(), 9, None).unwrap();
+        assert_eq!(
+            (team.figures.races, team.figures.wins, team.figures.laps),
+            (1, 1, 3)
+        );
+        assert_eq!(team.best_laps[0].time_s, 3.9);
+        assert_eq!(team.best_laps[0].driver.as_ref().unwrap().name, "Ben");
+        assert_eq!(
+            team.drivers
+                .iter()
+                .map(|used| (used.driver.name.as_str(), used.races, used.laps))
+                .collect::<Vec<_>>(),
+            [("Ben", 1, 2), ("Anna", 1, 1)]
+        );
+
+        let overview = overview(&runs, &all());
+        assert_eq!(overview.teams[0].team.id, 9);
+        assert_eq!(overview.teams[0].figures.wins, 1);
+        // A team put together for the run has no statistics of its own.
+        assert_eq!(overview.teams.len(), 1);
+    }
+
+    #[test]
+    fn cars_count_their_races_laps_and_drivers() {
+        let mut second = entry(1, Some(ben()), &[3.8]);
+        second.car = Some(car(1));
+        let runs = run_facts(
+            &saved(vec![
+                race(
+                    ResultKind::Race,
+                    DAY_1,
+                    vec![
+                        entry(1, Some(anna()), &[4.0, 4.1]),
+                        entry(2, Some(ben()), &[4.4]),
+                    ],
+                ),
+                race(ResultKind::Practice, DAY_2, vec![second]),
+            ]),
+            50,
+        );
+        let car = car_statistics(&runs, &all(), 1, None).unwrap();
+        assert_eq!(car.car.name, "Car 1");
+        assert_eq!(
+            (car.figures.races, car.figures.wins, car.figures.laps),
+            (1, 1, 3)
+        );
+        assert_eq!(car.best_laps[0].time_s, 3.8);
+        assert_eq!(car.best_laps[0].driver.as_ref().unwrap().name, "Ben");
+        assert_eq!(
+            car.drivers
+                .iter()
+                .map(|used| (used.driver.name.as_str(), used.races, used.laps))
+                .collect::<Vec<_>>(),
+            [("Anna", 1, 2), ("Ben", 0, 1)]
+        );
+        let anna = driver_statistics(&runs, &all(), 1, None).unwrap();
+        assert_eq!(anna.cars[0].car.id, 1);
+        assert_eq!((anna.cars[0].races, anna.cars[0].laps), (1, 2));
+    }
+
+    #[test]
+    fn best_laps_come_per_track_and_run_and_lane() {
+        let mut elsewhere = race(
+            ResultKind::Qualifying,
+            DAY_2,
+            vec![entry(2, Some(anna()), &[5.0, 4.9])],
+        );
+        elsewhere.track = ResultProfile {
+            id: "club".to_owned(),
+            name: "Club".to_owned(),
+        };
+        let runs = run_facts(
+            &saved(vec![
+                race(
+                    ResultKind::Practice,
+                    DAY_1,
+                    vec![entry(1, Some(anna()), &[4.2, 4.1])],
+                ),
+                race(
+                    ResultKind::Practice,
+                    DAY_2,
+                    vec![entry(3, Some(anna()), &[4.0, 4.3])],
+                ),
+                elsewhere,
+            ]),
+            50,
+        );
+        let anna = driver_statistics(&runs, &all(), 1, None).unwrap();
+        assert_eq!(
+            anna.best_laps
+                .iter()
+                .map(|lap| (lap.track.name.as_str(), lap.time_s, lap.lane))
+                .collect::<Vec<_>>(),
+            [("Club", 4.9, Some(2)), ("Home", 4.0, Some(3))]
+        );
+        assert_eq!(
+            anna.laps
+                .iter()
+                .map(|point| (point.track.as_str(), point.result, point.lane, point.time_s))
+                .collect::<Vec<_>>(),
+            [
+                ("home", 1, Some(1), 4.1),
+                ("home", 2, Some(3), 4.0),
+                ("club", 3, Some(2), 4.9)
+            ]
+        );
+    }
+
+    #[test]
+    fn filters_take_a_period_and_a_track() {
+        let runs = run_facts(
+            &saved(vec![
+                race(
+                    ResultKind::Race,
+                    DAY_1,
+                    vec![
+                        entry(1, Some(anna()), &[4.0]),
+                        entry(2, Some(ben()), &[4.4]),
+                    ],
+                ),
+                race(
+                    ResultKind::Race,
+                    DAY_2,
+                    vec![
+                        entry(1, Some(ben()), &[4.0]),
+                        entry(2, Some(anna()), &[4.4]),
+                    ],
+                ),
+            ]),
+            50,
+        );
+        let since = StatisticsFilter {
+            from: Some("2026-03-05T00:00:00Z".to_owned()),
+            ..all()
+        };
+        assert_eq!(
+            driver_statistics(&runs, &since, 1, None)
+                .unwrap()
+                .figures
+                .wins,
+            0
+        );
+        let until = StatisticsFilter {
+            to: Some(DAY_2.to_owned()),
+            ..all()
+        };
+        assert_eq!(
+            driver_statistics(&runs, &until, 1, None)
+                .unwrap()
+                .figures
+                .wins,
+            1
+        );
+        let other = StatisticsFilter {
+            track: Some("club".to_owned()),
+            ..all()
+        };
+        let overview = overview(&runs, &other);
+        assert!(overview.drivers.is_empty());
+        // Every track is offered whatever the filter.
+        assert_eq!(overview.tracks.len(), 1);
+        // Best laps only with one track.
+        let home = StatisticsFilter {
+            track: Some("home".to_owned()),
+            ..all()
+        };
+        let rows = super::overview(&runs, &home).drivers;
+        assert_eq!(rows[0].best_lap_s, Some(4.0));
+        assert_eq!(super::overview(&runs, &all()).drivers[0].best_lap_s, None);
+    }
+
+    #[test]
+    fn the_overview_lists_the_most_successful_first() {
+        let runs = run_facts(
+            &saved(vec![race(
+                ResultKind::Race,
+                DAY_1,
+                vec![
+                    entry(1, Some(cleo()), &[4.0]),
+                    entry(2, Some(anna()), &[4.4]),
+                    entry(3, Some(ben()), &[4.4]),
+                ],
+            )]),
+            50,
+        );
+        let overview = overview(&runs, &all());
+        assert_eq!(
+            overview
+                .drivers
+                .iter()
+                .map(|row| row.driver.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Cleo", "Anna", "Ben"]
+        );
+        assert_eq!(overview.cars.len(), 3);
+    }
+
+    #[test]
+    fn names_are_those_of_the_newest_result() {
+        let runs = run_facts(
+            &saved(vec![
+                race(
+                    ResultKind::Practice,
+                    DAY_1,
+                    vec![entry(1, Some(anna()), &[4.0])],
+                ),
+                race(
+                    ResultKind::Practice,
+                    DAY_2,
+                    vec![entry(1, Some(driver(1, "Anna Berg")), &[4.0])],
+                ),
+            ]),
+            50,
+        );
+        assert_eq!(
+            driver_statistics(&runs, &all(), 1, None)
+                .unwrap()
+                .driver
+                .name,
+            "Anna Berg"
+        );
+        // Unknown to the results: as known, else none.
+        assert_eq!(
+            driver_statistics(&runs, &all(), 5, Some(driver(5, "Eve")))
+                .unwrap()
+                .figures,
+            Figures::default()
+        );
+        assert!(driver_statistics(&runs, &all(), 5, None).is_none());
+    }
+
+    #[test]
+    fn consistency_is_rated_per_run_of_a_single_driver() {
+        let laps = [5.0, 4.0, 4.2, 4.0, 4.2, 4.0, 4.2];
+        let runs = run_facts(
+            &saved(vec![
+                race(
+                    ResultKind::Practice,
+                    DAY_1,
+                    vec![entry(1, Some(anna()), &laps)],
+                ),
+                race(
+                    ResultKind::Practice,
+                    DAY_2,
+                    vec![entry(1, Some(anna()), &laps[..3])],
+                ),
+            ]),
+            50,
+        );
+        let anna = driver_statistics(&runs, &all(), 1, None).unwrap();
+        assert_eq!(anna.consistency.len(), 1);
+        assert_eq!(anna.consistency[0].spread_s, 0.1);
+        assert_eq!(anna.consistency[0].kind, ResultKind::Practice);
+    }
+
+    #[test]
+    fn the_duel_counts_who_came_first_in_shared_races() {
+        let mut out = entry(3, Some(anna()), &[4.0]);
+        out.disqualified = true;
+        let mut team = entry(1, Some(ben()), &[4.0]);
+        team.drivers = vec![ben(), anna()];
+        let runs = run_facts(
+            &saved(vec![
+                race(
+                    ResultKind::Race,
+                    DAY_1,
+                    vec![
+                        entry(1, Some(anna()), &[4.0]),
+                        entry(2, Some(ben()), &[4.4]),
+                    ],
+                ),
+                race(
+                    ResultKind::Race,
+                    DAY_1,
+                    vec![
+                        entry(1, Some(ben()), &[4.0]),
+                        entry(2, Some(cleo()), &[4.4]),
+                        out,
+                    ],
+                ),
+                // Practice is no race; nor is a race without the other.
+                race(
+                    ResultKind::Practice,
+                    DAY_2,
+                    vec![
+                        entry(1, Some(ben()), &[4.0]),
+                        entry(2, Some(anna()), &[4.4]),
+                    ],
+                ),
+                race(
+                    ResultKind::Race,
+                    DAY_2,
+                    vec![
+                        entry(1, Some(ben()), &[4.0]),
+                        entry(2, Some(cleo()), &[4.4]),
+                    ],
+                ),
+                // In the same team: no duel.
+                race(
+                    ResultKind::Race,
+                    DAY_2,
+                    vec![team, entry(2, Some(cleo()), &[4.4])],
+                ),
+                race(
+                    ResultKind::Meeting,
+                    DAY_2,
+                    vec![entry(1, Some(anna()), &[]), entry(2, Some(ben()), &[])],
+                ),
+            ]),
+            50,
+        );
+        assert_eq!(
+            duel(&runs, &all(), 1, 2),
+            Duel {
+                races: 3,
+                first_ahead: 2,
+                second_ahead: 1
+            }
+        );
+        assert_eq!(duel(&runs, &all(), 2, 1).second_ahead, 2);
+    }
+
+    #[test]
+    fn instants_are_taken_in_utc_as_results_keep_them() {
+        assert_eq!(
+            utc_instant("2026-12-16T09:30:00Z").as_deref(),
+            Some("2026-12-16T09:30:00Z")
+        );
+        assert_eq!(
+            utc_instant("2026-12-16T09:30:00.123Z").as_deref(),
+            Some("2026-12-16T09:30:00Z")
+        );
+        for wrong in [
+            "",
+            "2026-12-16",
+            "2026-12-16T09:30:00",
+            "2026-12-16T09:30:00+01:00",
+            "2026-13-16T09:30:00Z",
+            "2026-12-16T24:30:00Z",
+            "2026-12-16T09:30:00.Z",
+            "x026-12-16T09:30:00Z",
+        ] {
+            assert_eq!(utc_instant(wrong), None, "{wrong}");
+        }
+    }
+}

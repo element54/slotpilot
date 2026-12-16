@@ -261,6 +261,7 @@ impl Database {
         conn.pragma_update(None, "foreign_keys", true)?;
         let mut db = Self { conn };
         db.migrate()?;
+        crate::results::results_touched();
         Ok(db)
     }
 

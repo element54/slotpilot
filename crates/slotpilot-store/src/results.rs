@@ -8,6 +8,7 @@
 //! run share a run id: the heats of a race in heats and its overall result
 //! are one run, so throwing the run away removes them together.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{OptionalExtension, params};
@@ -601,7 +602,24 @@ pub struct SavedResult {
     pub certificate: Option<CertificateTexts>,
 }
 
+/// Counts every change to the saved results of any database opened by this
+/// process, and every database opened (a restore opens another).
+static RESULTS_STAMP: AtomicU64 = AtomicU64::new(0);
+
+/// Notes that saved results may have changed.
+pub(crate) fn results_touched() {
+    RESULTS_STAMP.fetch_add(1, Ordering::Relaxed);
+}
+
 impl Database {
+    /// A number that changes whenever the saved results may have changed
+    /// (saved, replaced or deleted through this process, or another
+    /// database opened), so what is worked out from them can be kept until
+    /// it does.
+    pub fn results_stamp(&self) -> u64 {
+        RESULTS_STAMP.load(Ordering::Relaxed)
+    }
+
     /// Saves `result` as part of `run`.
     pub fn save_result(&self, run: &str, result: &RaceResult) -> Result<ResultId, DbError> {
         let document = serde_json::to_string(result).expect("a result serializes");
@@ -609,6 +627,7 @@ impl Database {
             "INSERT INTO results (run, document) VALUES (?1, ?2)",
             params![run, document],
         )?;
+        results_touched();
         Ok(ResultId(self.conn().last_insert_rowid()))
     }
 
@@ -678,26 +697,32 @@ impl Database {
     /// `false` if there is no such result.
     pub fn update_result(&self, id: ResultId, result: &RaceResult) -> Result<bool, DbError> {
         let document = serde_json::to_string(result).expect("a result serializes");
-        Ok(self.conn().execute(
+        let changed = self.conn().execute(
             "UPDATE results SET document = ?2 WHERE id = ?1",
             params![id.0, document],
-        )? > 0)
+        )? > 0;
+        results_touched();
+        Ok(changed)
     }
 
     /// Deletes one result; `false` if there is no such result.
     pub fn delete_result(&self, id: ResultId) -> Result<bool, DbError> {
-        Ok(self
+        let deleted = self
             .conn()
             .execute("DELETE FROM results WHERE id = ?1", [id.0])?
-            > 0)
+            > 0;
+        results_touched();
+        Ok(deleted)
     }
 
     /// Deletes every result of `run`, e.g. when race control throws the
     /// run away.
     pub fn delete_run(&self, run: &str) -> Result<usize, DbError> {
-        Ok(self
+        let deleted = self
             .conn()
-            .execute("DELETE FROM results WHERE run = ?1", [run])?)
+            .execute("DELETE FROM results WHERE run = ?1", [run])?;
+        results_touched();
+        Ok(deleted)
     }
 }
 
@@ -1170,6 +1195,28 @@ pub(crate) mod tests {
             standings_after: Vec::new(),
             ranking: Default::default(),
         }
+    }
+
+    #[test]
+    fn the_stamp_changes_with_every_change_of_the_results() {
+        let db = Database::open_in_memory().unwrap();
+        let mut seen = vec![db.results_stamp()];
+        let mut changed = |stamp: u64| {
+            assert!(!seen.contains(&stamp), "{stamp} seen before");
+            seen.push(stamp);
+        };
+        let id = db.save_result("run-a", &sample()).unwrap();
+        changed(db.results_stamp());
+        db.update_result(id, &sample()).unwrap();
+        changed(db.results_stamp());
+        db.delete_result(id).unwrap();
+        changed(db.results_stamp());
+        db.save_result("run-b", &sample()).unwrap();
+        db.delete_run("run-b").unwrap();
+        changed(db.results_stamp());
+        // Another database, as after a restore.
+        let other = Database::open_in_memory().unwrap();
+        changed(other.results_stamp());
     }
 
     #[test]
