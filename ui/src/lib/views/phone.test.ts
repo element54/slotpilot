@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Fuel } from '../protocol';
-import { fuelWarningKey, fuelWarnings, phoneButtons, phoneLanes, rememberedLanes } from './phone';
+import {
+  fuelWarningKey,
+  fuelWarnings,
+  lanesChangeable,
+  lanesToPick,
+  phoneButtons,
+  phoneLanes,
+  rememberedLanes,
+} from './phone';
 import type { ViewRow } from './standings';
 
 function row(lane: number, fuel: Fuel | null): ViewRow {
@@ -47,6 +55,20 @@ describe('phone view', () => {
     expect(phoneLanes(null, 'all')).toEqual({ lanes: null, fixed: false });
     expect(phoneLanes(null, null)).toBe(null);
     expect(phoneLanes(null, 'nonsense')).toBe(null);
+  });
+
+  it('lets the driver choose again unless the link fixes the lanes', () => {
+    expect(lanesChangeable(phoneLanes(null, '5,6'))).toBe(true);
+    expect(lanesChangeable(phoneLanes(null, 'all'))).toBe(true);
+    expect(lanesChangeable(phoneLanes([4], null))).toBe(false);
+    expect(lanesChangeable(null)).toBe(false);
+  });
+
+  it('starts the choice with the chosen lanes the track has', () => {
+    expect(lanesToPick(phoneLanes(null, '2,5,6'), 4)).toEqual([1]);
+    expect(lanesToPick(phoneLanes(null, '5,6'), 4)).toEqual([]);
+    expect(lanesToPick(phoneLanes(null, 'all'), 4)).toBe(null);
+    expect(lanesToPick(null, 4)).toEqual([]);
   });
 
   it('remembers a choice as the link writes it', () => {

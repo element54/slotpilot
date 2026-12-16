@@ -45,7 +45,14 @@
   import { melodyClip, winnerMelody } from '../lib/melody';
   import type { Theme } from '../lib/theme';
   import { appendLog, isForLanes, startsAnew, type LogEntry } from '../lib/views/events';
-  import { PHONE_LANES_KEY, phoneButtons, phoneLanes, rememberedLanes } from '../lib/views/phone';
+  import {
+    PHONE_LANES_KEY,
+    lanesChangeable,
+    lanesToPick,
+    phoneButtons,
+    phoneLanes,
+    rememberedLanes,
+  } from '../lib/views/phone';
   import {
     showsLanes,
     toggleLane,
@@ -193,7 +200,7 @@
   let picked = $state<number[] | null>([]);
 
   function pickLanes() {
-    picked = phoneChoice?.lanes ?? [];
+    picked = lanesToPick(phoneChoice, snapshot?.track.lanes.length ?? 0);
     picking = true;
   }
 
@@ -677,7 +684,13 @@
     {t}
   />
 {:else if lanes.length === 0}
-  <p class="view-message">{t('view.no_lanes')}</p>
+  <div class="view-message">
+    <p>{t('view.no_lanes')}</p>
+    {#if phone && lanesChangeable(phoneChoice)}
+      <!-- The phone's own button to change lanes is not shown then. -->
+      <button class="primary" onclick={pickLanes}>{t('phone.choose_lanes')}</button>
+    {/if}
+  </div>
 {:else if result === 'winner' || result === 'heat'}
   {@const ResultScreen = result === 'winner' ? WinnerScreen : HeatScreen}
   <ResultScreen
@@ -702,7 +715,7 @@
     ontoggle={() => {
       if (buttons.toggle) connection.send({ type: buttons.toggle });
     }}
-    onchangelanes={phoneChoice?.fixed ? null : pickLanes}
+    onchangelanes={lanesChangeable(phoneChoice) ? pickLanes : null}
   />
 {:else if settings.design === 'tv'}
   <TvView {snapshot} {lanes} {trackLogo} speed={settings.speed} {log} {t} />

@@ -1136,6 +1136,7 @@ const en: Record<keyof typeof de, Message> = {
   'phone.all_lanes': 'All lanes',
   'phone.show': 'Show',
   'phone.change_lanes': 'Change lane',
+  'phone.choose_lanes': 'Choose lanes',
   'phone.lap': 'Lap',
   'phone.fuel_low': '{name}: fuel low, stop at start/finish next time round.',
   'phone.fuel_empty': '{name}: tank empty, stop at start/finish to refuel.',

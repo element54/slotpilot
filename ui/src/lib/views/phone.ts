@@ -24,6 +24,21 @@ export function phoneLanes(
   return lanes === null ? null : { lanes, fixed: false };
 }
 
+/** Whether the driver may choose other lanes: not those of the link. */
+export function lanesChangeable(choice: { fixed: boolean } | null): boolean {
+  return choice !== null && !choice.fixed;
+}
+
+/** The lanes ticked when the choice opens: those chosen before that the
+ * track has (`laneCount`); `null`: all. */
+export function lanesToPick(
+  choice: { lanes: number[] | null } | null,
+  laneCount: number,
+): number[] | null {
+  if (choice === null) return [];
+  return choice.lanes === null ? null : choice.lanes.filter((lane) => lane < laneCount);
+}
+
 /** A lane choice as the phone remembers it. */
 export function rememberedLanes(lanes: number[] | null): string {
   return lanes === null ? 'all' : formatLanes(lanes);

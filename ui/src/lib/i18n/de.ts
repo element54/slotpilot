@@ -1151,6 +1151,7 @@ const de = {
   'phone.all_lanes': 'Alle Spuren',
   'phone.show': 'Anzeigen',
   'phone.change_lanes': 'Spur wechseln',
+  'phone.choose_lanes': 'Spuren wählen',
   'phone.lap': 'Runde',
   'phone.fuel_low': '{name}: Tank niedrig, beim nächsten Durchgang an Start/Ziel anhalten.',
   'phone.fuel_empty': '{name}: Tank leer, an Start/Ziel anhalten und tanken.',

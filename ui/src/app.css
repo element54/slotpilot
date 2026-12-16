@@ -985,12 +985,19 @@ img.thumb,
   height: 100vh;
   display: grid;
   place-items: center;
+  align-content: center;
+  gap: 24px;
   padding: 24px;
   box-sizing: border-box;
   text-align: center;
   font-family: var(--font-view);
   font-size: 28px;
   color: var(--muted);
+}
+
+/* A message with a way out below it, e.g. a button to choose lanes. */
+.view-message > p {
+  margin: 0;
 }
 
 /* A state as a pill: the race's state (race control, the views), a
