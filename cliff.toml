@@ -1,0 +1,90 @@
+# git-cliff configuration (https://git-cliff.org/docs/configuration), for git-cliff 2.x.
+# Makes CHANGELOG.md in the Keep a Changelog format from the Conventional Commits:
+#
+#   git-cliff -o CHANGELOG.md
+
+[changelog]
+header = """
+# Changelog
+
+All notable changes to SlotPilot are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+It is generated from the commit messages with [git-cliff](https://git-cliff.org) (`git-cliff -o CHANGELOG.md`).
+
+> Until the first release, 0.1.0, this lists every commit. The entries before 0.1.0
+> will be summarized by hand for that release.
+
+"""
+# Groups are named "<!-- n -->Name" to keep the Keep a Changelog order; striptags removes the prefix.
+body = """
+{%- set repo_url = "https://github.com/element54/slotpilot" -%}
+{% if version -%}
+## [{{ version | trim_start_matches(pat="v") }}] - {{ timestamp | date(format="%Y-%m-%d") }}
+{% else -%}
+## [Unreleased]
+{% endif -%}
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group | striptags | trim }}
+{% for commit in commits %}
+- {% if commit.scope %}**{{ commit.scope | replace(from=",", to=", ") }}:** {% endif %}\
+{% if commit.breaking %}**BREAKING:** {% endif %}\
+{{ commit.message | split(pat="\n") | first | upper_first | trim }} \
+([{{ commit.id | truncate(length=7, end="") }}]({{ repo_url }}/commit/{{ commit.id }}))\
+{% if commit.breaking and commit.breaking_description and commit.breaking_description != commit.message %}
+{{ "  " }}- {{ commit.breaking_description | split(pat="\n\n") | first | replace(from="\n", to=" ") | trim | upper_first }}\
+{% endif %}
+{%- endfor %}
+{% endfor %}
+"""
+# git-cliff strips the leading spaces of template lines, hence {{ "  " }} for the nested list above.
+footer = """
+{%- set repo_url = "https://github.com/element54/slotpilot" %}
+{% for release in releases -%}
+{% if release.version -%}
+{% if release.previous and release.previous.version -%}
+[{{ release.version | trim_start_matches(pat="v") }}]: {{ repo_url }}/compare/{{ release.previous.version }}...{{ release.version }}
+{% else -%}
+[{{ release.version | trim_start_matches(pat="v") }}]: {{ repo_url }}/releases/tag/{{ release.version }}
+{% endif -%}
+{% elif release.previous and release.previous.version -%}
+[unreleased]: {{ repo_url }}/compare/{{ release.previous.version }}...HEAD
+{% else -%}
+[unreleased]: {{ repo_url }}/commits/main
+{% endif -%}
+{% endfor %}
+"""
+trim = true
+
+[git]
+conventional_commits = true
+# Keep commits that do not follow Conventional Commits (the parsers below still sort or skip them).
+filter_unconventional = false
+split_commits = false
+commit_preprocessors = [
+  # Drop the trailers that credit co-authors.
+  { pattern = '(?im)^co-authored-by:.*$', replace = "" },
+]
+# The first parser that matches decides. Types: feat, fix, docs, refactor, perf, test, build,
+# ci, chore, style (see CLAUDE.md); breaking changes of the noisy types are kept under Changed.
+commit_parsers = [
+  { message = "^Merge ", skip = true },
+  { message = '^(fix|build)(\(.*\))?!?: .*(advisor|vulnerab|CVE-|RUSTSEC|security)', group = "<!-- 5 -->Security" },
+  { message = '^(feat|refactor)(\(.*\))?!: (remove|drop|delete) ', group = "<!-- 3 -->Removed" },
+  { message = '^feat', group = "<!-- 0 -->Added" },
+  { message = '^fix', group = "<!-- 4 -->Fixed" },
+  { message = '^(perf|refactor|build)', group = "<!-- 1 -->Changed" },
+  { message = '^docs', group = "<!-- 6 -->Documentation" },
+  { message = '^(test|ci|chore|style)(\(.*\))?!:', group = "<!-- 1 -->Changed" },
+  { body = 'BREAKING[ -]CHANGE', group = "<!-- 1 -->Changed" },
+  { message = '^(test|ci|chore|style)', skip = true },
+  { message = '.*', group = "<!-- 1 -->Changed" },
+]
+# Never let a parser skip a breaking change.
+protect_breaking_commits = true
+filter_commits = false
+# Versions are the tags v*, e.g. v0.1.0.
+tag_pattern = "v[0-9].*"
+topo_order = false
+sort_commits = "oldest"

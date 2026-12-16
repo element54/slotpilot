@@ -1,0 +1,13 @@
+# Development notes
+
+These files describe how the code works, one area each, for people working on SlotPilot and for Claude; every change to the code updates the file of its area.
+
+- [architecture.md](architecture.md): The decided architecture and the crates, the constraints that shape the code, and how the core and the server fit together (connections, the session, commands, setup choices, crash recovery, latency, chaos).
+- [users-and-api.md](users-and-api.md): Users, logins and roles, the HTTP API and its OpenAPI description, API tokens.
+- [drivers-cars-teams.md](drivers-cars-teams.md): Drivers, cars, lane assignments, teams and the guests' sign-up by QR code.
+- [profiles.md](profiles.md): Track and race profiles as files and their editing.
+- [racing.md](racing.md): What runs and how a run goes: heats, sector times, pit stops, tires and rain, driving style, consistency, knock-out races, brackets, start lights, track power and chaos buttons, penalties, lap corrections, the event log.
+- [results.md](results.md): Saved results, replays, records, statistics, race series and race evenings.
+- [controllers.md](controllers.md): Connecting the track's devices, what a controller can do, the LED start light, the wiring test and the OSRP devices page.
+- [ui.md](ui.md): The browser UI: speech, slide show, winner screen, view presets, race views, race control's buttons, list pages, help, icons, the about page, shared pieces and UI texts.
+- [operations.md](operations.md): Backup and restore, automatic backups, the service page and shutdown, the desktop tray, the packages.

@@ -1,0 +1,77 @@
+# Contributing to SlotPilot
+
+SlotPilot is an open-source race management system for slot-car tracks, running on Windows, macOS, Linux and Raspberry Pi. Contributions are welcome: bug reports, fixes, features, translations and documentation.
+
+## Where things are
+
+- [README](README.md): what SlotPilot does, getting started and building it
+- [Handbook](docs/user/src/SUMMARY.md) (`docs/user/`, online at https://element54.github.io/slotpilot/): installing, running and using SlotPilot
+- [Developer documentation](docs/development/README.md) (`docs/development/`): how the code works, area by area
+- [API for other programs](docs/API.md) (`docs/API.md`)
+- [OSRP](https://github.com/element54/osrp), the Open Slot Racing Protocol: specification and test vectors, included here as the submodule `osrp/`
+- [OSC firmware](https://github.com/element54/firmware-osc) for OSRP devices: a repository of its own
+
+## Building and running
+
+Follow [Building it yourself](README.md#building-it-yourself) in the README: you need Rust, pnpm and mdBook 0.5, and a clone with `--recurse-submodules`. For development, build the UI once with `pnpm --dir ui build`, then run `cargo run -p slotpilot-server` and open http://localhost:8080. Point `SLOTPILOT_DATA_DIR` at a scratch folder to keep your real profiles and users untouched.
+
+## Before you open a pull request
+
+CI runs these checks on Linux, Windows and macOS; run them locally first.
+
+From the repository root:
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo deny check advisories licenses
+mdbook build docs/user
+```
+
+From `ui/`:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm gen:api && git diff --exit-code src/lib/api-types.ts
+pnpm format:check
+pnpm check
+pnpm test
+pnpm build
+```
+
+If you change what the HTTP API or the WebSocket takes or gives, write the specification anew with `UPDATE_OPENAPI=1 cargo test -p slotpilot-server the_specification_file`, run `pnpm gen:api` in `ui/`, and commit both files with the change. `ui/src/lib/api-types.ts` is generated; never edit it by hand.
+
+## Tests first
+
+Use test-driven development wherever it works: write a failing test, write the least code that makes it pass, then refactor with the tests green. Every feature and fix comes with the tests that drove it. Race logic in `slotpilot-core` is built test-first; hardware code is tested without hardware (connectors turn byte streams into events, which tests can feed and check). Only things like the visual look of the race views go without tests; logic in the UI is still tested.
+
+## Commits
+
+Commit messages are in English and follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/): `<type>(<scope>)!: <description>`.
+
+- Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `style`.
+- The scope is the crate name without the `slotpilot-` prefix (`core`, `server`, `ui`, `store`, `cc-osrp`, …), `packaging` for `packaging/`, or `osrp` for the submodule. Leave it out for changes across the whole repository; changes to `.github/` workflows are `ci` without a scope.
+- Mark a breaking change with `!` and a `BREAKING CHANGE:` footer that says what breaks.
+
+Versions follow [SemVer](https://semver.org/): `feat` raises the minor version, `fix` the patch version, a breaking change the major version (the minor version before 1.0.0). [CHANGELOG.md](CHANGELOG.md) is generated from the commit messages with [git-cliff](https://git-cliff.org), so write the description for the people who read the changelog.
+
+## Documentation
+
+Keep the documentation in step with every change, in the same pull request:
+
+- the handbook (`docs/user/`) for anything users see or do,
+- the developer documentation (`docs/development/`) for how the code works,
+- `docs/API.md` for the API for other programs.
+
+The README and the handbook's introduction give the same overview; change both together.
+
+## Naming and legacy hardware
+
+SlotPilot supports controllers of an existing commercial race system through its "legacy" connectors. Nothing in the repository may name or point to that commercial software or its controller hardware: not in code, identifiers, file names, comments, strings, UI texts, tests, docs or commit messages. Call them "legacy" (the connectors are "Legacy Arduino Due" and "Legacy USB-Box"), and describe hardware generically, e.g. "Arduino Due, 32 inputs / 15 outputs".
+
+Do not describe or document the protocols these legacy controllers speak. The connector `slotpilot-cc-legacy` implements them in code, limited to what it needs. Open protocols such as [OSRP](https://github.com/element54/osrp) are documented as usual.
+
+## Licence
+
+SlotPilot is licensed under the [MIT License](LICENSE). By contributing, you agree that your contributions are licensed under the same licence.
