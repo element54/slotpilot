@@ -1547,9 +1547,11 @@ const de = {
     'Sinkt der Tank auf einen dieser Werte, wird der Fahrer einmal erinnert; nach dem Nachtanken wieder. Ohne Werte gibt es keine Erinnerungen.',
   'profiles.reminders_none': 'keine',
   'profiles.fuel_refuel': 'Nachtanken',
-  'profiles.fuel_refuel.rate': 'Füllen, solange das Auto steht',
-  'profiles.fuel_refuel.amount': 'Feste Menge je Stopp',
+  'profiles.fuel_refuel.rate': 'Füllen beim Stehen',
+  'profiles.fuel_refuel.amount': 'Feste Menge',
   'profiles.fuel_refuel.full': 'Volltanken',
+  'profiles.fuel_refuel_hint':
+    'Füllen beim Stehen: so viele Prozent je Sekunde, solange das Auto am Tankpunkt steht.\nFeste Menge: diese Menge einmal je Stopp.\nVolltanken: einmal je Stopp ein voller Tank.\nGetankt wird jeweils erst, wenn das Auto so lange steht wie bei „nach“ eingestellt.',
   'profiles.fuel_rate': 'Prozent je Sekunde',
   'profiles.fuel_amount': 'Menge je Stopp (%)',
   'profiles.fuel_delay': 'Wartezeit (s)',

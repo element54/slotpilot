@@ -1530,9 +1530,11 @@ const en: Record<keyof typeof de, Message> = {
     'When the tank drops to one of these levels, the driver is reminded once; again after refuelling. Without levels there are no reminders.',
   'profiles.reminders_none': 'none',
   'profiles.fuel_refuel': 'Refuelling',
-  'profiles.fuel_refuel.rate': 'Fill while the car stands',
-  'profiles.fuel_refuel.amount': 'Fixed amount per stop',
+  'profiles.fuel_refuel.rate': 'Fill while standing',
+  'profiles.fuel_refuel.amount': 'Fixed amount',
   'profiles.fuel_refuel.full': 'Fill up',
+  'profiles.fuel_refuel_hint':
+    'Fill while standing: this many percent a second while the car stands at its refuel point.\nFixed amount: this amount once per stop.\nFill up: a full tank once per stop.\nIn each case fuel flows only once the car has stood as long as set at “after”.',
   'profiles.fuel_rate': 'Percent per second',
   'profiles.fuel_amount': 'Amount per stop (%)',
   'profiles.fuel_delay': 'Delay (s)',

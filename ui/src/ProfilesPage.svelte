@@ -1538,6 +1538,11 @@
                 <option value="amount">{t('profiles.fuel_refuel.amount')}</option>
                 <option value="full">{t('profiles.fuel_refuel.full')}</option>
               </select>
+              <HelpTip
+                {t}
+                topic={t('profiles.fuel_refuel')}
+                text={t('profiles.fuel_refuel_hint')}
+              />
               {#if race.fuelRefuel === 'rate'}
                 <span class="group">
                   {@render shortNumber(
