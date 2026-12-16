@@ -22,7 +22,7 @@ Planned Rust workspace crates:
 | --- | --- | --- |
 | `slotpilot-core` | Race logic: modes, laps, times, fuel, qualifying, scoring. No hardware or network code | – |
 | `slotpilot-cc` | Circuit Connector: common trait for all track controllers (read events, switch outputs) | core |
-| `slotpilot-cc-sim` | Simulator connector: passes triggered by keyboard or at random | cc |
+| `slotpilot-cc-sim` | Simulator connector: passes triggered by race control's keys (or `POST /api/commands`) | cc |
 | `slotpilot-cc-legacy` | Connectors for legacy controllers with their original firmware: `due` (Arduino Due over USB serial) and `usbbox` (the USB box over USB, through `nusb`) | cc, cc-wiring |
 | `slotpilot-cc-wiring` | What the wired connectors share: the wiring config (`WiringConfig`: which inputs and outputs belong to which lane), the tracker that turns input changes into passes and other `InputEvent`s and those into track events, the controller clock, the byte tap (`Tap`), why a connection ended (`Ended`) and serial ports (`serial`: one `open` for both serial connectors, the ports listed with USB ones told apart) | cc |
 | `slotpilot-cc-osrp` | Connector for devices that speak OSRP (Open Slot Racing Protocol, spec in the `osrp/` submodule, as of its commit `94d7838`) on a serial port, over TCP or over Bluetooth LE; described in [The OSRP connector](#the-osrp-connector) below | cc, cc-wiring |
