@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::watch;
 
+use slotpilot_control::Event;
 pub use slotpilot_control::{EXIT_RESTART, SUPERVISED_VAR};
 
 /// How long binding the address is tried again while it is still taken.
@@ -58,6 +59,15 @@ pub fn plan(action: Action, supervised: bool, unix: bool) -> Exit {
         Action::Restart if supervised => Exit::Code(EXIT_RESTART),
         Action::Restart if unix => Exit::Exec,
         Action::Restart => Exit::Spawn,
+    }
+}
+
+/// What the supervisor is told when the shutdown for `action` begins: a
+/// restart says so, so that a supervisor starts the service again even if
+/// it hangs on its way out and has to be killed.
+pub fn stopping(action: Action) -> Event {
+    Event::Stopping {
+        restart: action == Action::Restart,
     }
 }
 
@@ -230,6 +240,12 @@ fn exec(_args: Vec<OsString>) -> std::io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_supervisor_hears_whether_it_is_a_restart() {
+        assert_eq!(stopping(Action::Restart), Event::Stopping { restart: true });
+        assert_eq!(stopping(Action::Stop), Event::Stopping { restart: false });
+    }
 
     #[test]
     fn a_supervisor_restarts_the_service_if_there_is_one() {

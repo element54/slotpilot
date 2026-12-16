@@ -746,8 +746,8 @@ async fn serve(
     let server = axum::serve(listener, service).with_graceful_shutdown({
         let shutdown = shutdown.clone();
         async move {
-            shutdown.requested().await;
-            control::report(&Event::Stopping);
+            let action = shutdown.requested().await;
+            control::report(&shutdown::stopping(action));
         }
     });
     // Boxed, so that it (and the listener in it) can be dropped early.

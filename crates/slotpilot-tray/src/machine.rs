@@ -35,7 +35,8 @@ pub enum Problem {
 /// What happens once the service has ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Then {
-    /// What its exit code says: asked for on the service page.
+    /// What its exit code says: a stop asked for elsewhere (the service
+    /// page, a signal), or a service too old to say a restart.
     AsItSays,
     Restart,
     Quit,
@@ -287,10 +288,15 @@ impl Machine {
                 *was = busy;
                 Vec::new()
             }
-            (Event::Stopping, State::Starting | State::Running { .. }) => {
-                // Also a service that stops by itself may hang on its way.
+            (Event::Stopping { restart }, State::Starting | State::Running { .. }) => {
+                // Also a service that stops by itself may hang on its way;
+                // one that restarts comes up again even then.
                 self.state = State::Stopping {
-                    then: Then::AsItSays,
+                    then: if restart {
+                        Then::Restart
+                    } else {
+                        Then::AsItSays
+                    },
                     kill_at: Some(now + KILL_AFTER),
                 };
                 Vec::new()
@@ -337,8 +343,8 @@ impl Machine {
         };
         let (reason, message) = self.failure.take().unwrap_or((FailureReason::Other, ended));
         if said_it_stops {
-            // Asked to stop (its event does not tell a restart apart): no
-            // crash, and not started against that wish.
+            // Asked to stop (or a service too old to tell a restart
+            // apart): no crash, and not started against that wish.
             self.state = State::Stopped;
             self.probe_at = now + PROBE_EVERY;
             return vec![Effect::Notify(Notice::StoppedUncleanly(message))];
@@ -498,6 +504,10 @@ mod tests {
         })
     }
 
+    fn stopping(restart: bool) -> Input {
+        Input::Service(Event::Stopping { restart })
+    }
+
     fn busy(busy: bool) -> Input {
         Input::Service(Event::Busy { busy })
     }
@@ -546,7 +556,7 @@ mod tests {
     fn outside_a_run_quit_and_restart_act_at_once() {
         let mut f = Fixture::running();
         assert_eq!(f.ask(Request::Restart), [Effect::Send(Command::Restart)]);
-        assert_eq!(f.give(Input::Service(Event::Stopping)), []);
+        assert_eq!(f.give(stopping(true)), []);
         assert_eq!(f.give(Input::Exited(Some(75))), [Effect::Spawn]);
         f.give(listening());
         assert_eq!(f.ask(Request::Quit), [Effect::Send(Command::Stop)]);
@@ -598,7 +608,7 @@ mod tests {
     #[test]
     fn a_service_that_says_it_stops_and_hangs_is_killed() {
         let mut f = Fixture::running();
-        f.give(Input::Service(Event::Stopping));
+        f.give(stopping(false));
         assert_eq!(f.machine.wake_at(), Some(f.now + KILL_AFTER));
         assert_eq!(f.after(19), []);
         assert_eq!(f.after(1), [Effect::Kill]);
@@ -614,9 +624,42 @@ mod tests {
     }
 
     #[test]
+    fn a_restart_from_the_service_page_that_hangs_comes_up_again() {
+        let mut f = Fixture::running();
+        f.give(stopping(true));
+        assert_eq!(f.machine.wake_at(), Some(f.now + KILL_AFTER));
+        assert_eq!(f.after(20), [Effect::Kill]);
+        assert_eq!(f.give(Input::Exited(None)), [Effect::Spawn]);
+        assert_eq!(f.machine.state(), &State::Starting);
+    }
+
+    #[test]
+    fn a_restart_that_fails_on_its_way_out_comes_up_again() {
+        let mut f = Fixture::running();
+        f.give(stopping(true));
+        f.give(failed(FailureReason::Other));
+        assert_eq!(f.give(Input::Exited(Some(1))), [Effect::Spawn]);
+        // No crash: the next one is still started again.
+        f.give(listening());
+        assert_eq!(
+            f.give(Input::Exited(Some(101))),
+            [Effect::Notify(Notice::Restarted), Effect::Spawn]
+        );
+    }
+
+    #[test]
+    fn quit_during_a_restart_from_the_service_page_quits() {
+        let mut f = Fixture::running();
+        f.give(stopping(true));
+        assert_eq!(f.ask(Request::Quit), [Effect::Send(Command::Stop)]);
+        assert_eq!(f.after(20), [Effect::Kill]);
+        assert_eq!(f.give(Input::Exited(None)), [Effect::Exit]);
+    }
+
+    #[test]
     fn a_service_that_says_it_stops_and_then_fails_stays_stopped() {
         let mut f = Fixture::running();
-        f.give(Input::Service(Event::Stopping));
+        f.give(stopping(false));
         f.give(failed(FailureReason::Other));
         assert_eq!(
             f.give(Input::Exited(Some(1))),
@@ -644,10 +687,14 @@ mod tests {
     #[test]
     fn the_service_page_restarts_and_stops_it() {
         let mut f = Fixture::running();
-        f.give(Input::Service(Event::Stopping));
+        f.give(stopping(true));
         assert_eq!(f.give(Input::Exited(Some(75))), [Effect::Spawn]);
         f.give(listening());
-        f.give(Input::Service(Event::Stopping));
+        // A service too old to say a restart: its exit code does.
+        f.give(stopping(false));
+        assert_eq!(f.give(Input::Exited(Some(75))), [Effect::Spawn]);
+        f.give(listening());
+        f.give(stopping(false));
         assert_eq!(f.give(Input::Exited(Some(0))), []);
         assert_eq!(f.machine.state(), &State::Stopped);
         // The menu starts it again, unless another runs by now.
@@ -744,7 +791,7 @@ mod tests {
             [Effect::Notify(Notice::Hidden)]
         );
         assert_eq!(f.give(Input::Hidden(true)), []);
-        f.give(Input::Service(Event::Stopping));
+        f.give(stopping(false));
         assert_eq!(f.give(Input::Exited(Some(0))), [Effect::Exit]);
 
         // An icon that came back: the menu can start the service again.

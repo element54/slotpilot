@@ -173,6 +173,13 @@ impl Admin {
             .unwrap();
     }
 
+    fn post(&self, path: &str) {
+        ureq::post(format!("{}{path}", self.base))
+            .header("cookie", &self.cookie)
+            .send_empty()
+            .unwrap();
+    }
+
     fn get(&self, path: &str) -> String {
         ureq::get(format!("{}{path}", self.base))
             .header("cookie", &self.cookie)
@@ -206,7 +213,7 @@ fn it_tells_when_it_listens_and_stops_when_told() {
     assert_ne!(service.listening().port(), 0);
     assert_eq!(service.event(), Event::Busy { busy: false });
     service.order(Order::Stop);
-    assert_eq!(service.event(), Event::Stopping);
+    assert_eq!(service.event(), Event::Stopping { restart: false });
     assert_eq!(service.ended().code(), Some(0));
 }
 
@@ -237,11 +244,32 @@ fn it_tells_where_displays_reach_it_when_that_changes() {
 fn a_restart_is_left_to_the_supervisor() {
     let mut service = Service::start("127.0.0.1:0");
     service.listening();
+    assert_eq!(service.event(), Event::Busy { busy: false });
     service.order(Order::Restart);
+    assert_eq!(service.event(), Event::Stopping { restart: true });
     assert_eq!(
         service.ended().code(),
         Some(slotpilot_control::EXIT_RESTART)
     );
+}
+
+#[test]
+fn it_tells_whether_the_service_page_stops_or_restarts_it() {
+    for (path, restart, code) in [
+        ("/api/service/stop", false, 0),
+        (
+            "/api/service/restart",
+            true,
+            slotpilot_control::EXIT_RESTART,
+        ),
+    ] {
+        let mut service = Service::start("127.0.0.1:0");
+        let admin = Admin::new(format!("http://{}", service.listening()));
+        assert_eq!(service.event(), Event::Busy { busy: false });
+        admin.post(path);
+        assert_eq!(service.event(), Event::Stopping { restart }, "{path}");
+        assert_eq!(service.ended().code(), Some(code), "{path}");
+    }
 }
 
 #[test]
@@ -401,7 +429,7 @@ fn the_logs_are_switched_during_a_race_without_touching_the_connection() {
     assert_eq!(happened("pass"), 4);
     assert_eq!(happened("pause"), 0);
     service.order(Order::Stop);
-    assert_eq!(service.event(), Event::Stopping);
+    assert_eq!(service.event(), Event::Stopping { restart: false });
     assert_eq!(service.ended().code(), Some(0));
 }
 
