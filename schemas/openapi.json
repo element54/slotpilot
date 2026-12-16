@@ -3574,60 +3574,6 @@
         ],
         "type": "object"
       },
-      "DecisionBody": {
-        "description": "What race control does with a sign-up.",
-        "oneOf": [
-          {
-            "description": "A new driver (and the new car, if the guest entered one).",
-            "properties": {
-              "action": {
-                "enum": [
-                  "accept"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "action"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "The driver there is, by id: their name stays; their photo and\nspoken name only if they have none.",
-            "properties": {
-              "action": {
-                "enum": [
-                  "merge"
-                ],
-                "type": "string"
-              },
-              "driver": {
-                "format": "int64",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "driver",
-              "action"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "action": {
-                "enum": [
-                  "reject"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "action"
-            ],
-            "type": "object"
-          }
-        ]
-      },
       "DeviceClock": {
         "description": "How a device's clock is matched to the main device's, whose clock\ntimes the race.",
         "enum": [
@@ -7513,23 +7459,6 @@
           "warn"
         ],
         "type": "string"
-      },
-      "OpenBody": {
-        "additionalProperties": false,
-        "description": "How long the desk opens.",
-        "properties": {
-          "hours": {
-            "description": "1 to 72 hours.",
-            "format": "int32",
-            "maximum": 72,
-            "minimum": 1,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "hours"
-        ],
-        "type": "object"
       },
       "OsrpDevice": {
         "description": "An OSRP device found on the network.",
@@ -13005,6 +12934,60 @@
         ],
         "type": "object"
       },
+      "SignupDecision": {
+        "description": "What race control does with a sign-up.",
+        "oneOf": [
+          {
+            "description": "A new driver (and the new car, if the guest entered one).",
+            "properties": {
+              "action": {
+                "enum": [
+                  "accept"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The driver there is, by id: their name stays; their photo and\nspoken name only if they have none.",
+            "properties": {
+              "action": {
+                "enum": [
+                  "merge"
+                ],
+                "type": "string"
+              },
+              "driver": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "driver",
+              "action"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "action": {
+                "enum": [
+                  "reject"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "SignupDesk": {
         "description": "The sign-up desk as race control sees it.",
         "properties": {
@@ -13127,6 +13110,23 @@
         ],
         "type": "object"
       },
+      "SignupOpening": {
+        "additionalProperties": false,
+        "description": "How long the desk opens.",
+        "properties": {
+          "hours": {
+            "description": "1 to 72 hours.",
+            "format": "int32",
+            "maximum": 72,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hours"
+        ],
+        "type": "object"
+      },
       "SignupOverview": {
         "description": "The desk and the sign-ups.",
         "properties": {
@@ -13183,6 +13183,24 @@
         "required": [
           "data"
         ],
+        "type": "object"
+      },
+      "SignupWifi": {
+        "additionalProperties": false,
+        "description": "The Wi-Fi to show beside the link.",
+        "properties": {
+          "wifi": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Wifi",
+                "description": "`null` for none: only the link's QR code shows."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
         "type": "object"
       },
       "SimAction": {
@@ -16567,24 +16585,6 @@
           "name",
           "password"
         ],
-        "type": "object"
-      },
-      "WifiBody": {
-        "additionalProperties": false,
-        "description": "The Wi-Fi to show beside the link.",
-        "properties": {
-          "wifi": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Wifi",
-                "description": "`null` for none: only the link's QR code shows."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
         "type": "object"
       },
       "WsErrorCode": {
@@ -34543,7 +34543,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OpenBody"
+                "$ref": "#/components/schemas/SignupOpening"
               }
             }
           },
@@ -34660,7 +34660,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/WifiBody"
+                "$ref": "#/components/schemas/SignupWifi"
               }
             }
           },
@@ -34914,7 +34914,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DecisionBody"
+                "$ref": "#/components/schemas/SignupDecision"
               }
             }
           },

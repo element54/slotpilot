@@ -2897,6 +2897,41 @@ const en: Record<keyof typeof de, Message> = {
     'The warning of a knock-out race must not be negative, and in laps only whole ones.',
   'profiles.problem.knockout_final_rotation':
     'A knock-out final is one heat: it cannot change lanes.',
+  'signup.guest.title': 'Sign-up',
+  'signup.guest.intro': 'Sign up for the races. Race control confirms your sign-up.',
+  'signup.guest.you': 'You',
+  'signup.guest.first_name': 'First name',
+  'signup.guest.last_name': 'Last name (optional)',
+  'signup.guest.spoken_name': 'Name for announcements (optional)',
+  'signup.guest.spoken_hint': 'What announcements call you; otherwise your first name.',
+  'signup.guest.take_photo': 'Take a photo',
+  'signup.guest.take_car_photo': 'Photo of the car',
+  'signup.guest.remove_photo': 'Remove photo',
+  'signup.guest.no_photo': 'No photo (optional)',
+  'signup.guest.car': 'Your car',
+  'signup.guest.car_new': 'Enter a new car',
+  'signup.guest.car_saved': 'From the list',
+  'signup.guest.car_none': 'None of my own',
+  'signup.guest.car_pick': 'Car',
+  'signup.guest.maker': 'Maker',
+  'signup.guest.model': 'Model',
+  'signup.guest.need_first_name': 'Please enter your first name.',
+  'signup.guest.need_saved_car': 'Please pick a car from the list.',
+  'signup.guest.need_new_car': 'Please enter a maker or a model.',
+  'signup.guest.too_long':
+    'Names, maker and model have at most 40 characters, the name for announcements 60.',
+  'signup.guest.send': 'Sign up',
+  'signup.guest.sending': 'Sending …',
+  'signup.guest.pending': 'Signed up, waiting for confirmation',
+  'signup.guest.accepted': 'Confirmed',
+  'signup.guest.rejected': 'Not accepted – please ask race control',
+  'signup.guest.unknown': 'This sign-up is no longer known',
+  'signup.guest.phone_view': 'Open the race view',
+  'signup.guest.another': 'Sign up another person',
+  'signup.guest.closed':
+    'Sign-up is closed right now, or this link has expired. Please scan the QR code again.',
+  'signup.guest.unreachable':
+    'The service cannot be reached right now. Please try again in a moment.',
 };
 
 export default en;

@@ -31,6 +31,9 @@ const HEAD_BYTES = 16;
 export const PHOTO_ACCEPT =
   'image/jpeg,image/png,image/webp,image/svg+xml,.svg,image/heic,image/heif,.heic,.heif';
 
+/** What a guest's camera or gallery may give: photos, no drawings. */
+export const CAMERA_ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif';
+
 /** Whether `head` begins (after a byte order mark and blanks) with `<`,
  * as an SVG file does. */
 function startsAsMarkup(head: Uint8Array): boolean {

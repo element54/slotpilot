@@ -15,6 +15,7 @@
     disabled = false,
     compact = false,
     chosen = null,
+    capture,
     onpick,
   }: {
     /** The button's text, e.g. "Import …". */
@@ -28,6 +29,8 @@
     compact?: boolean;
     /** The file a form keeps chosen, shown beside the button. */
     chosen?: string | null;
+    /** On phones, take a photo with this camera instead of choosing a file. */
+    capture?: 'user' | 'environment';
     /** The files chosen, at least one. */
     onpick: (files: File[]) => void;
   } = $props();
@@ -58,6 +61,7 @@
     hidden
     tabindex="-1"
     {accept}
+    {capture}
     {multiple}
     {disabled}
     onchange={(event) => picked(event.currentTarget)}

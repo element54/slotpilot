@@ -334,6 +334,7 @@ async fn signups(
 /// How long the desk opens.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+#[schema(as = SignupOpening)]
 struct OpenBody {
     /// 1 to 72 hours.
     #[schema(minimum = 1, maximum = 72)]
@@ -412,6 +413,7 @@ async fn close_desk(
 /// The Wi-Fi to show beside the link.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+#[schema(as = SignupWifi)]
 struct WifiBody {
     /// `null` for none: only the link's QR code shows.
     #[serde(default)]
@@ -456,6 +458,7 @@ async fn set_wifi(
 /// What race control does with a sign-up.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+#[schema(as = SignupDecision)]
 enum DecisionBody {
     /// A new driver (and the new car, if the guest entered one).
     Accept,

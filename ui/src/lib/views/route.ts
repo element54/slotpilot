@@ -104,7 +104,9 @@ export type Route =
    * link says so (`replay=<id>`). */
   | { page: 'view'; settings: ViewSettings; replay?: number }
   | { page: 'chooser'; settings: ViewDraft }
-  | { page: 'preset'; slug: string };
+  | { page: 'preset'; slug: string }
+  /** The guests' sign-up page, with the key of its link (`null` without). */
+  | { page: 'signup'; key: string | null };
 
 /** Lanes counted from 1, separated by commas, as lane indices counted from
  * 0; `null` (all lanes) if none is valid. */
@@ -170,6 +172,9 @@ export function parseRoute(pathname: string, search: string): Route {
       return { page: 'control' };
     }
     return { page: 'preset', slug };
+  }
+  if (first === 'signup' && second === undefined) {
+    return { page: 'signup', key: new URLSearchParams(search).get('key') };
   }
   if (first !== 'view' || more.length > 0) return { page: 'control' };
   const design = second ?? null;

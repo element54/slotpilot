@@ -5,6 +5,7 @@ import { parseRoute } from './lib/views/route';
 import PresetView from './views/PresetView.svelte';
 import ViewPage from './views/ViewPage.svelte';
 import SetupPage from './SetupPage.svelte';
+import SignupGuestPage from './SignupGuestPage.svelte';
 import { Api } from './lib/api';
 import { needsSetup } from './lib/setup';
 
@@ -12,7 +13,8 @@ const target = document.getElementById('app')!;
 const route = parseRoute(window.location.pathname, window.location.search);
 
 /** Opens what the address names: a link to `/view/<design>` a read-only
- * race view, `/preset/<slug>` one saved in the service; any other, the app
+ * race view, `/preset/<slug>` one saved in the service, `/signup` the
+ * guests' sign-up page; any other, the app
  * of race control, which has `/view` alone as the page that builds such
  * links. */
 function open() {
@@ -20,7 +22,9 @@ function open() {
     ? mount(ViewPage, { target, props: { settings: route.settings, replay: route.replay ?? null } })
     : route.page === 'preset'
       ? mount(PresetView, { target, props: { slug: route.slug } })
-      : mount(App, { target });
+      : route.page === 'signup'
+        ? mount(SignupGuestPage, { target, props: { key: route.key } })
+        : mount(App, { target });
 }
 
 // Until the first administrator exists, nothing but their setup opens.

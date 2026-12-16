@@ -5073,22 +5073,6 @@ export interface components {
       name: string;
       password: string;
     };
-    /** @description What race control does with a sign-up. */
-    DecisionBody:
-      | {
-          /** @enum {string} */
-          action: 'accept';
-        }
-      | {
-          /** @enum {string} */
-          action: 'merge';
-          /** Format: int64 */
-          driver: number;
-        }
-      | {
-          /** @enum {string} */
-          action: 'reject';
-        };
     /**
      * @description How a device's clock is matched to the main device's, whose clock
      *     times the race.
@@ -6839,14 +6823,6 @@ export interface components {
      * @enum {string}
      */
     OnFailure: 'pause' | 'warn';
-    /** @description How long the desk opens. */
-    OpenBody: {
-      /**
-       * Format: int32
-       * @description 1 to 72 hours.
-       */
-      hours: number;
-    };
     /** @description An OSRP device found on the network. */
     OsrpDevice: {
       addresses: string[];
@@ -8804,6 +8780,22 @@ export interface components {
       id: number;
       name: string;
     };
+    /** @description What race control does with a sign-up. */
+    SignupDecision:
+      | {
+          /** @enum {string} */
+          action: 'accept';
+        }
+      | {
+          /** @enum {string} */
+          action: 'merge';
+          /** Format: int64 */
+          driver: number;
+        }
+      | {
+          /** @enum {string} */
+          action: 'reject';
+        };
     /** @description The sign-up desk as race control sees it. */
     SignupDesk: {
       /**
@@ -8852,6 +8844,14 @@ export interface components {
       /** @description How many sign-ups wait to be accepted, merged or rejected. */
       pending: number;
     };
+    /** @description How long the desk opens. */
+    SignupOpening: {
+      /**
+       * Format: int32
+       * @description 1 to 72 hours.
+       */
+      hours: number;
+    };
     /** @description The desk and the sign-ups. */
     SignupOverview: {
       desk: components['schemas']['SignupDesk'];
@@ -8877,6 +8877,10 @@ export interface components {
        * @description A photo of the guest: JPEG, PNG or WebP, at most 10 MiB.
        */
       photo?: string | null;
+    };
+    /** @description The Wi-Fi to show beside the link. */
+    SignupWifi: {
+      wifi?: components['schemas']['Wifi'] | null;
     };
     /**
      * @description What can be pressed on the simulator under test.
@@ -10094,10 +10098,6 @@ export interface components {
       name: string;
       /** @description WPA's password, 8 to 63 characters; `null` for an open network. */
       password: string | null;
-    };
-    /** @description The Wi-Fi to show beside the link. */
-    WifiBody: {
-      wifi?: components['schemas']['Wifi'] | null;
     };
     /**
      * @description Why a command over the WebSocket was refused, as the message `error`
@@ -19898,7 +19898,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['OpenBody'];
+        'application/json': components['schemas']['SignupOpening'];
       };
     };
     responses: {
@@ -19961,7 +19961,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['WifiBody'];
+        'application/json': components['schemas']['SignupWifi'];
       };
     };
     responses: {
@@ -20094,7 +20094,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['DecisionBody'];
+        'application/json': components['schemas']['SignupDecision'];
       };
     };
     responses: {

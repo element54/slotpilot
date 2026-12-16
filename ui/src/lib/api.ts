@@ -293,6 +293,17 @@ export type Team = Schemas['Team'];
 
 export type CarInput = Required<Schemas['CarInput']>;
 export type Car = Schemas['Car'];
+export type SignupDesk = Schemas['SignupDesk'];
+export type Signup = Schemas['Signup'];
+export type SignupOverview = Schemas['SignupOverview'];
+export type SignupCar = Schemas['SignupCar'];
+export type SignupInput = Schemas['SignupInput'];
+export type SignupForm = Schemas['SignupForm'];
+export type SignupCarChoice = Schemas['SignupCarChoice'];
+export type SignedUp = Schemas['SignedUp'];
+export type GuestSignup = Schemas['GuestSignup'];
+export type Wifi = Schemas['Wifi'];
+export type SignupDecision = Schemas['SignupDecision'];
 
 /** A saved race view: `settings` as `presetSettings` in views/route.ts
  * writes them. */
@@ -1326,6 +1337,56 @@ export class Api {
   /** Starts downloading a voice of the catalogue in the service. */
   downloadVoice(id: string): Promise<VoiceDownload> {
     return this.#request('POST', `/api/settings/speech/voices/${encodeURIComponent(id)}/download`);
+  }
+
+  /** The sign-up desk and the sign-ups (race control). */
+  signups(): Promise<SignupOverview> {
+    return this.#request('GET', '/api/signups');
+  }
+
+  /** Opens the sign-up for `hours` with a new key. */
+  openSignup(hours: number): Promise<SignupDesk> {
+    return this.#request('POST', '/api/signups/open', {
+      hours,
+    } satisfies Schemas['SignupOpening']);
+  }
+
+  closeSignup(): Promise<SignupDesk> {
+    return this.#request('POST', '/api/signups/close');
+  }
+
+  /** Sets the Wi-Fi shown beside the sign-up's link, or none (administrators). */
+  setSignupWifi(wifi: Wifi | null): Promise<SignupDesk> {
+    return this.#request('PUT', '/api/signups/wifi', { wifi } satisfies Schemas['SignupWifi']);
+  }
+
+  /** Accepts, merges or rejects a sign-up. */
+  decideSignup(id: number, decision: SignupDecision): Promise<Signup> {
+    return this.#request('POST', `/api/signups/${id}/decide`, decision);
+  }
+
+  /** What the guests' sign-up form offers, with the key of the link. */
+  signupForm(key: string): Promise<SignupForm> {
+    return this.#request('GET', `/api/signup?key=${encodeURIComponent(key)}`);
+  }
+
+  /** Signs a guest up, with their photo and their new car's, if any. */
+  signUp(
+    key: string,
+    input: SignupInput,
+    photo: Blob | null,
+    carPhoto: Blob | null,
+  ): Promise<SignedUp> {
+    const form = new FormData();
+    form.append('data', new Blob([JSON.stringify(input)], { type: 'application/json' }));
+    if (photo) form.append('photo', photo, 'photo');
+    if (carPhoto) form.append('car_photo', carPhoto, 'car');
+    return this.#send('POST', `/api/signup?key=${encodeURIComponent(key)}`, { body: form });
+  }
+
+  /** What became of a guest's sign-up, by its token. */
+  signupStatus(token: string): Promise<GuestSignup> {
+    return this.#request('GET', `/api/signup/status?token=${encodeURIComponent(token)}`);
   }
 
   /** Installs a Piper model (`.onnx`) with its config (`.onnx.json`). */

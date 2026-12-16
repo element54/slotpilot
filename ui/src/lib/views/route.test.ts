@@ -62,6 +62,12 @@ describe('formatLanes', () => {
 });
 
 describe('parseRoute', () => {
+  it('opens the guests’ sign-up page with the key of its link', () => {
+    expect(parseRoute('/signup', '?key=abc')).toEqual({ page: 'signup', key: 'abc' });
+    expect(parseRoute('/signup/', '')).toEqual({ page: 'signup', key: null });
+    expect(parseRoute('/signup/x', '')).toEqual({ page: 'control' });
+  });
+
   it('shows race control without a view', () => {
     expect(parseRoute('/', '')).toEqual({ page: 'control' });
     expect(parseRoute('/results', '?foo=1')).toEqual({ page: 'control' });

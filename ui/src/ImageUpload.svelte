@@ -40,6 +40,10 @@
     onerror: (text: string | null) => void;
     /** Called when preparing begins and ends. */
     onbusy?: (busy: boolean) => void;
+    /** The kinds of image offered, if not every photo `photo.ts` knows. */
+    accept?: string;
+    /** On phones, take the photo with this camera. */
+    capture?: 'user' | 'environment';
   }
 
   let {
@@ -55,6 +59,8 @@
     onremove,
     onerror,
     onbusy,
+    accept,
+    capture,
   }: Props = $props();
 
   let preparing = $state(false);
@@ -99,7 +105,8 @@
   <FilePicker
     label={preparing ? t('roster.photo_preparing') : chooseLabel}
     icon={ChooseIcon}
-    accept={audio ? MELODY_ACCEPT : PHOTO_ACCEPT}
+    accept={audio ? MELODY_ACCEPT : (accept ?? PHOTO_ACCEPT)}
+    {capture}
     compact={compact && !preparing}
     disabled={disabled || preparing}
     onpick={(files) => void choose(files[0])}

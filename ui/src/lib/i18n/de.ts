@@ -2938,6 +2938,41 @@ const de = {
     'Die Vorwarnung im K.-o.-Rennen darf nicht negativ sein, in Runden nur ganze.',
   'profiles.problem.knockout_final_rotation':
     'Ein K.-o.-Finale ist ein Lauf: Spurwechsel im Finale gehen damit nicht.',
+  'signup.guest.title': 'Anmeldung',
+  'signup.guest.intro': 'Melde dich für die Rennen an. Die Rennleitung bestätigt deine Anmeldung.',
+  'signup.guest.you': 'Du',
+  'signup.guest.first_name': 'Vorname',
+  'signup.guest.last_name': 'Nachname (freiwillig)',
+  'signup.guest.spoken_name': 'Rufname für die Ansagen (freiwillig)',
+  'signup.guest.spoken_hint': 'So wirst du in den Ansagen gerufen, sonst mit dem Vornamen.',
+  'signup.guest.take_photo': 'Foto aufnehmen',
+  'signup.guest.take_car_photo': 'Foto vom Auto',
+  'signup.guest.remove_photo': 'Foto entfernen',
+  'signup.guest.no_photo': 'Kein Foto (freiwillig)',
+  'signup.guest.car': 'Dein Auto',
+  'signup.guest.car_new': 'Neues Auto eintragen',
+  'signup.guest.car_saved': 'Aus der Liste',
+  'signup.guest.car_none': 'Kein eigenes',
+  'signup.guest.car_pick': 'Auto',
+  'signup.guest.maker': 'Hersteller',
+  'signup.guest.model': 'Modell',
+  'signup.guest.need_first_name': 'Bitte den Vornamen eintragen.',
+  'signup.guest.need_saved_car': 'Bitte ein Auto aus der Liste wählen.',
+  'signup.guest.need_new_car': 'Bitte Hersteller oder Modell eintragen.',
+  'signup.guest.too_long':
+    'Namen, Hersteller und Modell haben höchstens 40 Zeichen, der Rufname 60.',
+  'signup.guest.send': 'Anmelden',
+  'signup.guest.sending': 'Wird gesendet …',
+  'signup.guest.pending': 'Angemeldet, wartet auf Bestätigung',
+  'signup.guest.accepted': 'Bestätigt',
+  'signup.guest.rejected': 'Nicht angenommen – bitte bei der Rennleitung melden',
+  'signup.guest.unknown': 'Diese Anmeldung ist nicht mehr bekannt',
+  'signup.guest.phone_view': 'Zur Rennansicht',
+  'signup.guest.another': 'Weitere Person anmelden',
+  'signup.guest.closed':
+    'Die Anmeldung ist gerade geschlossen, oder dieser Link ist abgelaufen. Bitte den QR-Code noch einmal scannen.',
+  'signup.guest.unreachable':
+    'Der Dienst ist gerade nicht erreichbar. Bitte gleich noch einmal versuchen.',
 } as const satisfies Record<string, Message>;
 
 export default de;
