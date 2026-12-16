@@ -5,6 +5,7 @@ import {
   replayLink,
   replayJumped,
   replayMayStart,
+  replayMoved,
   replaySocketQuery,
   replaySounds,
   replayTime,
@@ -60,6 +61,16 @@ describe('replays', () => {
     expect(replayJumped(1_000, 1_800, 8)).toBe(false);
     expect(replayJumped(1_000, 900, 1)).toBe(true);
     expect(replayJumped(1_000, 30_000, 8)).toBe(true);
+  });
+
+  it('tell when the replay shown moved otherwise than by playing on', () => {
+    expect(replayMoved(null, null)).toBe(false);
+    expect(replayMoved(null, replay())).toBe(true);
+    expect(replayMoved(replay(), null)).toBe(true);
+    expect(replayMoved(replay(), replay({ at_ms: 61_900 }))).toBe(false);
+    expect(replayMoved(replay(), replay({ at_ms: 1_000 }))).toBe(true);
+    expect(replayMoved(replay(), replay({ result: 8 }))).toBe(true);
+    expect(replayMoved(replay(), replay({ scope: 'all' }))).toBe(true);
   });
 
   it('steer with what changes', () => {

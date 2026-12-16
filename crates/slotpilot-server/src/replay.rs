@@ -10,9 +10,11 @@
 //! the race events as announcements, and once the run is over the figures
 //! of the result exactly as saved, with the winner screen (or a heat's
 //! finish screen). Results without events (older ones) still replay their
-//! laps from the times saved; there is then nothing to announce. Fuel,
-//! tires, the weather and the start lights are not saved, so they are not
-//! shown.
+//! laps from the times saved; there is then nothing to announce. The
+//! weather comes from the result's phases of rain and the changes
+//! announced, the start lights from their events: a run that had them
+//! begins a second before its countdown. Fuel and tires are not saved,
+//! so they are not shown.
 //!
 //! Every run of a result is a part of the replay: a run alone is one part,
 //! the overall result of a race in heats has its heats one after another,
@@ -36,7 +38,7 @@ use crate::protocol::{
     MeetingDto, MeetingStandingDto, Mode, PenaltyDto, PodiumDto, PodiumRanking, PracticeDto,
     ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RefuelDto, ReplayDto,
     ReplayScope, RoundDto, RoundStandingsDto, SeatDto, SessionKind, Snapshot, StandingDto,
-    StartOrder, TeamRef, TrackDto,
+    StartLightsDto, StartOrder, TeamRef, TrackDto, WeatherComingDto, WeatherDto,
 };
 
 /// The speeds a replay plays at.
@@ -483,6 +485,41 @@ struct Part {
     /// How long its end screen shows.
     screen_ms: u64,
     cues: Vec<(u64, AnnouncementDto)>,
+    /// The countdowns of the start lights, in order.
+    countdowns: Vec<Countdown>,
+    /// Whether the run had start lights.
+    has_lights: bool,
+    /// The weather, in a run with rain.
+    weather: Option<PartWeather>,
+}
+
+/// The weather of a run on its race clock (ms).
+#[derive(Debug, Clone, Default)]
+struct PartWeather {
+    /// Phases of rain: from and, unless it rained until the end, to.
+    rain: Vec<(u64, Option<u64>)>,
+    /// Changes announced: when, when due, and whether rain comes.
+    warnings: Vec<(u64, u64, bool)>,
+}
+
+impl PartWeather {
+    /// The weather at race clock `clock`.
+    fn at(&self, clock: u64) -> WeatherDto {
+        let rain = self
+            .rain
+            .iter()
+            .any(|&(from, to)| from <= clock && to.is_none_or(|to| clock < to));
+        let coming = self
+            .warnings
+            .iter()
+            .rev()
+            .find(|&&(at, due, _)| at <= clock && clock < due)
+            .map(|&(_, due, rain)| WeatherComingDto {
+                rain,
+                in_ms: due - clock,
+            });
+        WeatherDto { rain, coming }
+    }
 }
 
 /// A run's own race clock: the whole run, or one participant's run in a
@@ -566,23 +603,89 @@ fn counts(status: Option<PassStatus>) -> bool {
     )
 }
 
-/// The events of a result split into its runs: at every start after the
-/// first. Events before the start (a countdown) are left out.
-fn split(events: &[ResultEvent]) -> Vec<Vec<&ResultEvent>> {
+/// The start lights' events of a run, each with whether it came before
+/// the run's start (its race clock up to 0) rather than before a resume.
+type LightsEvents<'a> = Vec<(&'a ResultEvent, bool)>;
+
+fn is_lights(kind: ResultEventKind) -> bool {
+    matches!(
+        kind,
+        ResultEventKind::Countdown | ResultEventKind::LightsOut | ResultEventKind::CountdownAborted
+    )
+}
+
+/// The events of a result split into its runs (at every start after the
+/// first, `by_start`; else one run), and apart from them the start lights'
+/// events of each run. Other events before a start are left out.
+fn split(
+    events: &[ResultEvent],
+    by_start: bool,
+) -> (Vec<Vec<&ResultEvent>>, Vec<LightsEvents<'_>>) {
     let mut segments: Vec<Vec<&ResultEvent>> = vec![Vec::new()];
+    let mut lights: Vec<LightsEvents<'_>> = vec![Vec::new()];
+    // What waits for the next start or resume.
+    let mut waiting: Vec<&ResultEvent> = Vec::new();
     let mut started = false;
     for event in events {
-        if event.kind == ResultEventKind::Start {
-            if started {
-                segments.push(Vec::new());
+        if is_lights(event.kind) || event.at_s < 0.0 {
+            waiting.push(event);
+            continue;
+        }
+        match event.kind {
+            ResultEventKind::Start => {
+                if started && by_start {
+                    segments.push(Vec::new());
+                    lights.push(Vec::new());
+                }
+                let before = !started || by_start;
+                started = true;
+                let run = lights.last_mut().expect("one segment");
+                run.extend(waiting.drain(..).map(|event| (event, before)));
             }
-            started = true;
+            ResultEventKind::Resume => {
+                let run = lights.last_mut().expect("one segment");
+                run.extend(waiting.drain(..).map(|event| (event, false)));
+            }
+            _ => {}
         }
-        if event.at_s >= 0.0 {
-            segments.last_mut().expect("one segment").push(event);
-        }
+        segments.last_mut().expect("one segment").push(event);
     }
-    segments
+    let run = lights.last_mut().expect("one segment");
+    run.extend(waiting.drain(..).map(|event| (event, !started)));
+    for run in &mut lights {
+        run.retain(|(event, _)| is_lights(event.kind));
+    }
+    (segments, lights)
+}
+
+/// A countdown of the start lights in a part: its red lights from `begin`
+/// (ms of the part), until the lights went out (`out`) or the countdown
+/// was called off at `end`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Countdown {
+    begin: u64,
+    end: u64,
+    out: bool,
+}
+
+/// How long a countdown lasts whose length the result does not say (one
+/// before resuming while the race clock stood still): five red lights a
+/// second apart and a hold of a second.
+const STANDARD_COUNTDOWN_MS: u64 = 5_000;
+/// How long before the first red light a replay begins.
+const LEAD_MS: u64 = 1_000;
+/// The longest countdown a replay shows before the start.
+const MAX_LEAD_MS: u64 = 15_000;
+
+/// How far apart the red lights come on, and how many there are.
+const LIGHT_INTERVAL_MS: u64 = slotpilot_core::start_lights::LIGHT_INTERVAL.as_millis() as u64;
+const RED_LIGHTS: u8 = slotpilot_core::start_lights::RED_LIGHTS;
+/// How long the green light shows after the start.
+const GREEN_MS: u64 = slotpilot_core::start_lights::GREEN_FOR.as_millis() as u64;
+
+/// Milliseconds of a race clock that may be negative (before the start).
+fn signed_millis(seconds: f64) -> i64 {
+    (seconds * 1_000.0).round() as i64
 }
 
 impl Part {
@@ -603,11 +706,7 @@ impl Part {
             .events
             .iter()
             .any(|event| event.kind == ResultEventKind::Pass && counts(event.pass));
-        let groups = if by_events {
-            split(&result.events)
-        } else {
-            vec![result.events.iter().filter(|e| e.at_s >= 0.0).collect()]
-        };
+        let (groups, lights) = split(&result.events, by_events);
         // A qualifying one at a time drives every run on one lane: each
         // entry gets a lane of its own on the views.
         let entry_lanes: Vec<Option<usize>> = result.entries.iter().map(|e| e.lane).collect();
@@ -679,10 +778,23 @@ impl Part {
                 }
             }
         }
-        // The race clock of each run, with its pauses.
+        // The race clock of each run, with its pauses; a run with start
+        // lights begins a little before its countdown.
         let mut segments: Vec<Segment> = Vec::new();
         let mut begin = 0;
         for (number, events) in groups.iter().enumerate() {
+            let lead = lights[number]
+                .iter()
+                .rev()
+                .find(|(event, before)| *before && event.kind == ResultEventKind::Countdown)
+                .map_or(0, |(event, _)| {
+                    (signed_millis(-event.at_s).max(0) as u64 + LEAD_MS).min(MAX_LEAD_MS)
+                });
+            let run_start = if number == 0 {
+                lead
+            } else {
+                begin + lead.saturating_sub(BETWEEN_RUNS_MS)
+            };
             let mut holds = Vec::new();
             let mut paused: Vec<(u64, Option<u64>)> = Vec::new();
             for (index, event) in events.iter().enumerate() {
@@ -741,7 +853,7 @@ impl Part {
                         .max(if by_events { 0 } else { laps_end })
                 });
             let mut segment = Segment {
-                start: begin,
+                start: run_start,
                 end: 0,
                 clock_end,
                 holds,
@@ -760,6 +872,81 @@ impl Part {
             segments.push(segment);
         }
         let run_ms = segments.last().map_or(0, |segment| segment.end);
+        // The countdowns of the start lights.
+        let mut countdowns = Vec::new();
+        for (number, run) in lights.iter().enumerate() {
+            let segment = &segments[number];
+            // When a start lights' event came: before the start on the
+            // run's clock, else at its race clock (after a pause there).
+            let time = |event: &ResultEvent, before: bool| -> u64 {
+                if before {
+                    (segment.start as i64 + signed_millis(event.at_s)).max(0) as u64
+                } else {
+                    segment.time_of(millis(event.at_s), true)
+                }
+            };
+            for (index, &(event, before)) in run.iter().enumerate() {
+                if event.kind != ResultEventKind::Countdown {
+                    continue;
+                }
+                let Some(&(ending, ending_before)) = run.get(index + 1) else {
+                    continue;
+                };
+                let out = ending.kind == ResultEventKind::LightsOut;
+                let end = time(ending, ending_before);
+                let begin = if before {
+                    time(event, true)
+                } else if millis(ending.at_s) > millis(event.at_s) {
+                    segment.time_of(millis(event.at_s), false)
+                } else if out {
+                    // The race clock stood still: as long as usual.
+                    end.saturating_sub(STANDARD_COUNTDOWN_MS)
+                        .max(segment.time_of(millis(event.at_s), false))
+                } else {
+                    continue;
+                };
+                countdowns.push(Countdown { begin, end, out });
+            }
+        }
+        let has_lights = lights.iter().any(|run| !run.is_empty());
+        // The weather: phases of rain and the changes announced, on the
+        // race clock.
+        let mut rain: Vec<(u64, Option<u64>)> = result
+            .rain
+            .iter()
+            .map(|phase| (millis(phase.from_s), phase.to_s.map(millis)))
+            .collect();
+        if rain.is_empty() {
+            for event in &result.events {
+                match event.kind {
+                    ResultEventKind::RainStart => rain.push((millis(event.at_s), None)),
+                    ResultEventKind::RainEnd => {
+                        if let Some(phase) = rain.last_mut().filter(|phase| phase.1.is_none()) {
+                            phase.1 = Some(millis(event.at_s));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let warnings: Vec<(u64, u64, bool)> = result
+            .events
+            .iter()
+            .filter(|event| event.kind == ResultEventKind::RainWarning && event.at_s >= 0.0)
+            .map(|event| {
+                let at = millis(event.at_s);
+                let due = at + event.duration_s.map_or(0, millis);
+                (at, due, event.tires == Some(TireKind::Rain))
+            })
+            .collect();
+        let has_weather = !rain.is_empty()
+            || !warnings.is_empty()
+            || result.events.iter().any(|event| {
+                matches!(
+                    event.kind,
+                    ResultEventKind::RainStart | ResultEventKind::RainEnd
+                )
+            });
         // Where each entry was shown and what it did when.
         let mut rows = Vec::new();
         for (index, entry) in result.entries.iter().enumerate() {
@@ -922,6 +1109,9 @@ impl Part {
             run_ms,
             screen_ms,
             cues,
+            countdowns,
+            has_lights,
+            weather: has_weather.then_some(PartWeather { rain, warnings }),
         }
     }
 
@@ -954,6 +1144,8 @@ impl Part {
             .unwrap_or(0);
         let segment = &self.segments[segment_index];
         let between = !over && time >= segment.end;
+        // Before the first run began: its start lights count down.
+        let waiting = time < segment.start;
         let paused = segment
             .pauses
             .iter()
@@ -964,8 +1156,10 @@ impl Part {
             } else {
                 RaceStatus::Over
             }
-        } else if between {
+        } else if between || (waiting && self.heat.is_some()) {
             RaceStatus::BetweenRuns
+        } else if waiting {
+            RaceStatus::Setup
         } else if paused {
             RaceStatus::Paused
         } else {
@@ -1070,7 +1264,16 @@ impl Part {
             fuel: false,
             fuel_reminders: Vec::new(),
             tires: None,
-            weather: None,
+            weather: self.weather.as_ref().map(|weather| {
+                if state == RaceStatus::Running || state == RaceStatus::Paused {
+                    weather.at(elapsed_ms)
+                } else {
+                    WeatherDto {
+                        rain: false,
+                        coming: None,
+                    }
+                }
+            }),
             knockout: None,
             elapsed_ms,
             standings,
@@ -1091,8 +1294,11 @@ impl Part {
                 },
             },
             meeting,
-            start_lights: None,
-            track_power: matches!(state, RaceStatus::Running | RaceStatus::BetweenRuns),
+            start_lights: self.lights_at(time, state),
+            track_power: matches!(
+                state,
+                RaceStatus::Running | RaceStatus::BetweenRuns | RaceStatus::Setup
+            ),
             power_cut: Vec::new(),
             chaos_switches: Vec::new(),
             sensor_bounce: Vec::new(),
@@ -1103,6 +1309,38 @@ impl Part {
             series_choice: None,
             evening: None,
         }
+    }
+
+    /// The start lights at `time` in `state`, as the race views showed
+    /// them: red ones counting down, green for a while after they went
+    /// out, yellow during a pause but in practice; `None` without start
+    /// lights and when none is on.
+    fn lights_at(&self, time: u64, state: RaceStatus) -> Option<StartLightsDto> {
+        if !self.has_lights {
+            return None;
+        }
+        if let Some(countdown) = self
+            .countdowns
+            .iter()
+            .find(|countdown| countdown.begin <= time && time < countdown.end)
+        {
+            let on = (time - countdown.begin) / LIGHT_INTERVAL_MS + 1;
+            return Some(StartLightsDto {
+                red: on.min(u64::from(RED_LIGHTS)) as u8,
+                green: false,
+                yellow: false,
+            });
+        }
+        let green = state == RaceStatus::Running
+            && self.countdowns.iter().any(|countdown| {
+                countdown.out && countdown.end <= time && time < countdown.end + GREEN_MS
+            });
+        let yellow = state == RaceStatus::Paused && self.kind != SessionKind::Practice;
+        (green || yellow).then_some(StartLightsDto {
+            red: 0,
+            green,
+            yellow,
+        })
     }
 
     /// The standings at `time`; once the run is over, the result's.
@@ -1340,6 +1578,14 @@ fn cue_of(
         K::StopAndGoServed => AnnouncementDto::StopAndGoServed { lane: lane? },
         K::KnockoutWarning => AnnouncementDto::KnockoutWarning { lane: lane? },
         K::KnockedOut => AnnouncementDto::KnockedOut { lane: lane? },
+        K::RainWarning => {
+            let in_ms = event.duration_s.map(millis)?;
+            if event.tires == Some(TireKind::Rain) {
+                AnnouncementDto::RainComing { in_ms }
+            } else {
+                AnnouncementDto::RainEnding { in_ms }
+            }
+        }
         K::RainStart => AnnouncementDto::RainStarted,
         K::RainEnd => AnnouncementDto::RainStopped,
         K::TiresWorn => AnnouncementDto::TiresWorn { lane: lane? },
@@ -1687,6 +1933,160 @@ mod tests {
         assert_eq!(podium.ranking, PodiumRanking::Race);
         assert_eq!(podium.entries[0].driver.as_ref().map(|d| d.id), Some(7));
         assert_eq!(over.standings[1].recent_laps_ms, [4_500, 4_500, 4_500]);
+    }
+
+    #[test]
+    fn a_run_with_start_lights_begins_with_their_countdown() {
+        let mut race = race();
+        race.events
+            .push(event(ResultEventKind::Countdown, -6.25, None));
+        race.events
+            .push(event(ResultEventKind::LightsOut, 0.0, None));
+        race.events.sort_by(|a, b| a.at_s.total_cmp(&b.at_s));
+        let replay = replay_of(race);
+        // A second before the first red light.
+        let lead = 7_250;
+        assert_eq!(replay.length_ms(), lead + 13_500 + END_SCREEN_MS);
+        let before = replay.snapshot(500);
+        assert_eq!(before.state, RaceStatus::Setup);
+        assert_eq!((before.start_lights, before.elapsed_ms), (None, 0));
+        assert_eq!(laps(&before), [(0, 0), (1, 0)]);
+        let red = |at: u64| replay.snapshot(at).start_lights.map(|lights| lights.red);
+        assert_eq!(red(1_000), Some(1));
+        assert_eq!(red(3_100), Some(3));
+        assert_eq!(red(6_900), Some(5));
+        let start = replay.snapshot(lead);
+        assert_eq!(start.state, RaceStatus::Running);
+        assert_eq!(
+            start.start_lights,
+            Some(StartLightsDto {
+                red: 0,
+                green: true,
+                yellow: false
+            })
+        );
+        assert_eq!(replay.snapshot(lead + 3_000).start_lights, None);
+        assert_eq!(laps(&replay.snapshot(lead + 8_600)), [(0, 2), (1, 1)]);
+        assert!(
+            replay
+                .cues(lead - 1, lead)
+                .contains(&AnnouncementDto::RaceStarted)
+        );
+        // Without start lights none show, and the run begins at once.
+        let plain = replay_of(super::tests::race());
+        assert_eq!(plain.snapshot(0).start_lights, None);
+        assert_eq!(plain.snapshot(0).state, RaceStatus::Running);
+    }
+
+    #[test]
+    fn a_countdown_to_resume_shows_before_the_pause_ends() {
+        let mut race = race();
+        // Paused for 10 s at 5 s; the race clock stood still, so the
+        // countdown is shown as long as usual before the resume.
+        race.events
+            .push(event(ResultEventKind::Countdown, -6.0, None));
+        race.events
+            .push(event(ResultEventKind::LightsOut, 0.0, None));
+        race.events.push(ResultEvent {
+            duration_s: Some(10.0),
+            ..event(ResultEventKind::Pause, 5.0, None)
+        });
+        race.events
+            .push(event(ResultEventKind::Countdown, 5.0, None));
+        race.events
+            .push(event(ResultEventKind::LightsOut, 5.0, None));
+        race.events.push(event(ResultEventKind::Resume, 5.0, None));
+        race.events.sort_by(|a, b| a.at_s.total_cmp(&b.at_s));
+        let replay = replay_of(race);
+        let lead = 7_000;
+        let paused = replay.snapshot(lead + 7_000);
+        assert_eq!(paused.state, RaceStatus::Paused);
+        let yellow = paused.start_lights.unwrap();
+        assert!(yellow.yellow && yellow.red == 0);
+        let counting = replay.snapshot(lead + 12_100).start_lights.unwrap();
+        assert_eq!((counting.red, counting.yellow), (3, false));
+        let resumed = replay.snapshot(lead + 15_500);
+        assert_eq!(resumed.state, RaceStatus::Running);
+        assert!(resumed.start_lights.unwrap().green);
+    }
+
+    #[test]
+    fn rain_and_the_changes_announced_show_as_they_came() {
+        let mut race = race();
+        race.rain = vec![slotpilot_store::ResultRain {
+            from_s: 5.0,
+            to_s: Some(9.0),
+        }];
+        race.events.push(ResultEvent {
+            duration_s: Some(2.0),
+            tires: Some(TireKind::Rain),
+            ..event(ResultEventKind::RainWarning, 3.0, None)
+        });
+        race.events
+            .push(event(ResultEventKind::RainStart, 5.0, None));
+        race.events.push(ResultEvent {
+            duration_s: Some(2.0),
+            tires: Some(TireKind::Slick),
+            ..event(ResultEventKind::RainWarning, 7.0, None)
+        });
+        race.events.push(event(ResultEventKind::RainEnd, 9.0, None));
+        race.events.sort_by(|a, b| a.at_s.total_cmp(&b.at_s));
+        let replay = replay_of(race);
+        let weather = |at: u64| replay.snapshot(at).weather.unwrap();
+        assert_eq!(
+            weather(2_000),
+            WeatherDto {
+                rain: false,
+                coming: None
+            }
+        );
+        assert_eq!(
+            weather(4_000),
+            WeatherDto {
+                rain: false,
+                coming: Some(WeatherComingDto {
+                    rain: true,
+                    in_ms: 1_000
+                })
+            }
+        );
+        assert_eq!(
+            weather(6_000),
+            WeatherDto {
+                rain: true,
+                coming: None
+            }
+        );
+        assert_eq!(
+            weather(8_500).coming,
+            Some(WeatherComingDto {
+                rain: false,
+                in_ms: 500
+            })
+        );
+        assert!(weather(8_500).rain);
+        assert!(!weather(10_000).rain);
+        // Over: dry, as the views show it after a run.
+        assert!(!weather(replay.length_ms()).rain);
+        assert_eq!(
+            replay.cues(2_500, 3_500),
+            [AnnouncementDto::RainComing { in_ms: 2_000 }]
+        );
+        assert!(
+            replay
+                .cues(4_500, 5_500)
+                .contains(&AnnouncementDto::RainStarted)
+        );
+        assert!(
+            replay
+                .cues(6_500, 7_500)
+                .contains(&AnnouncementDto::RainEnding { in_ms: 2_000 })
+        );
+        // A run without rain has no weather.
+        assert_eq!(
+            replay_of(super::tests::race()).snapshot(6_000).weather,
+            None
+        );
     }
 
     #[test]

@@ -11,6 +11,7 @@ import {
   MAX_LENGTH,
   MIN_FALL_MS,
   MIN_LENGTH,
+  forgetRain,
   hasRainEffect,
   makeStreaks,
   newRain,
@@ -61,6 +62,24 @@ describe('observeRain', () => {
   it('takes the weather after a lost connection as new, without a burst', () => {
     const rain = follow([false, 0], [null, 500], [true, 1000]);
     expect(rain.phase).toMatchObject({ kind: 'rain', burst: false });
+  });
+
+  it('takes a jump of a replay into the rain as rain already falling', () => {
+    const dry = follow([false, 0]);
+    const jumped = observeRain(forgetRain(dry), true, 1000);
+    expect(jumped.phase).toEqual({ kind: 'rain', since: 1000, burst: false, from: 0 });
+    // Playing on into the rain bursts as live.
+    expect(observeRain(dry, true, 1000).phase).toMatchObject({ burst: true });
+  });
+
+  it('keeps the rain going over a jump within it, and fades it out after one out of it', () => {
+    const raining = follow([false, 0], [true, 1000]);
+    expect(observeRain(forgetRain(raining), true, 5000).phase).toEqual(raining.phase);
+    expect(observeRain(forgetRain(raining), false, 5000).phase).toMatchObject({
+      kind: 'ending',
+      since: 5000,
+    });
+    expect(forgetRain(newRain())).toEqual(newRain());
   });
 
   it('keeps the rain going through a lost connection', () => {

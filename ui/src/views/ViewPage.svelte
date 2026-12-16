@@ -620,7 +620,7 @@
 {/if}
 
 {#if rainShown}
-  <RainOverlay {raining} {theme} />
+  <RainOverlay {raining} {theme} moves={connection.replayMoves} />
 {/if}
 
 {#if commands && !chaos && !bracket && result !== 'bracket' && result !== 'evening' && !(slide && idle) && !(result !== null && lanes.length > 0)}

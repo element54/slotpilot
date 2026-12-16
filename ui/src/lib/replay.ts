@@ -55,6 +55,16 @@ export function replayJumped(before: number, at: number, speed: number): boolean
   return at < before || at - before > 1_500 * speed;
 }
 
+/** Whether the replay shown moved otherwise than by playing on, from
+ * `before` to `next` (either `null` for none): one began, ended or was
+ * replaced by another, or it jumped. What a view follows over time, such
+ * as the rain, then starts afresh. */
+export function replayMoved(before: Replay | null, next: Replay | null): boolean {
+  if (before === null || next === null) return before !== next;
+  if (before.result !== next.result || before.scope !== next.scope) return true;
+  return replayJumped(before.at_ms, next.at_ms, next.speed);
+}
+
 /** Where a replay stands or lasts: `01:23`, `1:02:21`. */
 export function replayTime(ms: number): string {
   return formatClock(ms, 'down');

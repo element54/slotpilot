@@ -9,6 +9,7 @@
   import {
     MAX_LENGTH,
     BURST,
+    forgetRain,
     STREAK_WIDTH,
     makeStreaks,
     newRain,
@@ -41,9 +42,14 @@
     raining: boolean | null;
     /** The theme shown: the colours are read again when it changes. */
     theme: string;
+    /** Changes when the view moved in time (a replay jumped, began or
+     * ended): the weather seen with it counts as seen first. */
+    moves?: number;
   }
 
-  let { raining, theme }: Props = $props();
+  let { raining, theme, moves = 0 }: Props = $props();
+  /** The moves the rain was last seen after. */
+  let seenMoves = untrack(() => moves);
 
   let canvas: HTMLCanvasElement;
   let rain = newRain();
@@ -54,7 +60,10 @@
 
   $effect(() => {
     const seen = raining;
+    const moved = moves !== seenMoves;
+    seenMoves = moves;
     untrack(() => {
+      if (moved) rain = forgetRain(rain);
       rain = observeRain(rain, seen, performance.now());
       wake();
     });

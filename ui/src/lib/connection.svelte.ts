@@ -8,6 +8,7 @@ import {
   type Status,
 } from './protocol';
 import { answerProbe } from './probe';
+import { replayMoved } from './replay';
 
 /** How long nothing may come from the service before the connection counts
  * as dead: three of its heartbeats, which come every 2 s whatever else it
@@ -84,6 +85,9 @@ export class Connection {
   /** The saved run replayed: on every display, or (connected with a
    * `query` that asks for one) on this display alone; `null`: none. */
   replay = $state<Replay | null>(null);
+  /** Counts the times the replay shown began, ended or jumped
+   * (`replayMoved`), changing together with `replay`. */
+  replayMoves = $state(0);
   connected = $state(false);
   error = $state<ErrorCode | null>(null);
   /** Called with the race events that came with the latest snapshot. */
@@ -187,12 +191,12 @@ export class Connection {
       const message = parseServerMessage(String(event.data));
       if (message?.type === 'status') this.status = message;
       if (message?.type === 'snapshot') {
-        if (this.#firstSnapshot && this.replay?.scope === 'all') this.replay = null;
+        if (this.#firstSnapshot && this.replay?.scope === 'all') this.#showReplay(null);
         this.#firstSnapshot = false;
         this.snapshot = message;
       }
       if (message?.type === 'replay') {
-        this.replay = message.replay;
+        this.#showReplay(message.replay);
         if (message.replay && message.replay.events.length > 0) {
           this.onreplayevents?.(message.replay.events);
         }
@@ -210,6 +214,12 @@ export class Connection {
       const slept = performance.now() - this.#heard > OVERDUE_MS;
       this.#lost(this.connected && slept ? 0 : RECONNECT_DELAY_MS);
     };
+  }
+
+  /** Shows `replay` in place of the one shown, counting its moves. */
+  #showReplay(replay: Replay | null) {
+    if (replayMoved(this.replay, replay)) this.replayMoves++;
+    this.replay = replay;
   }
 
   /** Gives up the socket, and looks for the service after `delay`. */

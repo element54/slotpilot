@@ -96,6 +96,13 @@ export function observeRain(rain: Rain, raining: boolean | null, now: number): R
   return rain.known ? rain : { phase, known: true };
 }
 
+/** The rain once the view moved in time (a replay jumped, began or
+ * ended): the weather seen next counts as seen first, so rain it shows
+ * fades in calm, without a burst, and rain that goes on stays. */
+export function forgetRain(rain: Rain): Rain {
+  return rain.known ? { ...rain, known: false } : rain;
+}
+
 /** How the rain looks at `now`; `null`: nothing to draw (dry, or faded out
  * after it stopped). */
 export function rainLook(phase: RainPhase, now: number): RainLook | null {
