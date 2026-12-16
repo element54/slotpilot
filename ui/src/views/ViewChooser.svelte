@@ -9,6 +9,7 @@
   import HelpTip from '../HelpTip.svelte';
   import { confirmDialog } from '../lib/confirm';
   import QrDialog from '../QrDialog.svelte';
+  import SoundSettings from './SoundSettings.svelte';
   import Tabs from '../Tabs.svelte';
   import { chooserTabs, initialTab, type ChooserTab } from '../lib/views/chooser';
   import { linkBase } from '../lib/displayAddress';
@@ -44,10 +45,10 @@
     type ViewDraft,
     type ViewSettings,
   } from '../lib/views/route';
-  import { sayKinds, toggleSay, type SayKind } from '../lib/views/say';
+  import type { SayKind } from '../lib/views/say';
   import { hasSlideshow } from '../lib/views/slideshow';
   import { hasRainEffect } from '../lib/views/rain';
-  import { isToneKind, toggleTone, type ToneKind } from '../lib/views/signals';
+  import type { ToneKind } from '../lib/views/signals';
   import { speedModes, type SpeedMode } from '../lib/views/speed';
 
   let {
@@ -404,74 +405,15 @@
             </label>
           {/if}
           {#if showsLanes(design)}
-            <fieldset>
-              <legend>{t('view.sound')}</legend>
-              <label class="check">
-                <input type="checkbox" bind:checked={sound} />
-                {t('view.sound_on_display')}
-              </label>
-              {#if sound}
-                <div class="with-help">
-                  <label class="check">
-                    <input type="checkbox" bind:checked={ownSounds} />
-                    {t('view.own_sounds')}
-                  </label>
-                  <HelpTip {t} topic={t('view.own_sounds')} text={t('view.own_sounds_hint')} />
-                </div>
-                {#if voiceHint !== null}
-                  <p class="hint">{t(`view.voice.${voiceHint}`)}</p>
-                {/if}
-                <div class="table-frame compact fit">
-                  <table class="say">
-                    <thead>
-                      <tr>
-                        <th scope="col">{t('view.say')}</th>
-                        <th scope="col">{t('view.say.speech')}</th>
-                        <th scope="col">{t('view.say.tone')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <th scope="row">{t('view.tone.start_lights')}</th>
-                        <td></td>
-                        <td>
-                          <input
-                            type="checkbox"
-                            aria-label={`${t('view.tone.start_lights')}: ${t('view.say.tone')}`}
-                            checked={tones.includes('start_lights')}
-                            onchange={() => (tones = toggleTone(tones, 'start_lights'))}
-                          />
-                        </td>
-                      </tr>
-                      {#each sayKinds as kind (kind)}
-                        {@const label = t(`view.say.${kind}`)}
-                        <tr>
-                          <th scope="row">{label}</th>
-                          <td>
-                            <input
-                              type="checkbox"
-                              aria-label={`${label}: ${t('view.say.speech')}`}
-                              checked={say.includes(kind)}
-                              onchange={() => (say = toggleSay(say, kind))}
-                            />
-                          </td>
-                          <td>
-                            {#if isToneKind(kind)}
-                              <input
-                                type="checkbox"
-                                aria-label={`${label}: ${t('view.say.tone')}`}
-                                checked={tones.includes(kind)}
-                                onchange={() => (tones = toggleTone(tones, kind))}
-                              />
-                            {/if}
-                          </td>
-                        </tr>
-                      {/each}
-                    </tbody>
-                  </table>
-                </div>
-              {/if}
-            </fieldset>
+            <SoundSettings
+              {t}
+              legend={t('view.sound')}
+              bind:sound
+              bind:ownSounds
+              bind:say
+              bind:tones
+              voiceHint={voiceHint === null ? null : t(`view.voice.${voiceHint}`)}
+            />
           {/if}
 
           <div class="link">
@@ -682,19 +624,6 @@
     gap: 12px;
     align-items: center;
     flex-wrap: wrap;
-  }
-
-  .say tbody th {
-    color: inherit;
-    font-weight: normal;
-  }
-
-  .say td {
-    text-align: center;
-  }
-
-  .say input {
-    cursor: pointer;
   }
 
   .tab-body {

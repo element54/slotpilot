@@ -236,6 +236,14 @@ a.button.primary {
   font-weight: 700;
 }
 
+/* A smaller button for quick switches beside other content, such as
+   switching a group of checkboxes all on or off. */
+button.small {
+  padding: 3px 10px;
+  border-radius: 8px;
+  font-size: var(--text-sm);
+}
+
 /* Deleting, throwing away, stopping the service. */
 button.danger {
   background: var(--button-danger);
