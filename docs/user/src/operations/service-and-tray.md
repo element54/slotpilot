@@ -68,7 +68,7 @@ Once the service has started, it can open race control in a browser on the compu
    - **Saved view**, and then the **View**. Views are saved under **Set up a display**.
 3. Click **Save**.
 
-<!-- screenshot: Browser settings page -->
+![The Browser settings page with the choices Nothing, Start page and Saved view for what opens after the service starts.](../images/operations/browser-settings.png)
 
 It opens in the default browser of the computer the service runs on. On a computer without a display this fails and is only logged. A saved view that was deleted since opens the start page instead.
 

@@ -26,7 +26,7 @@ You are logged in, and the page you asked for opens.
 
 > **Warning:** Anyone who reaches the service can create the first administrator until it exists. Do it right after the installation.
 
-<!-- screenshot: the page Create administrator on a fresh installation -->
+![The page Create administrator with the fields User name, Password and Repeat password.](../images/operations/create-administrator.png)
 
 ## Logging in and out
 
@@ -40,7 +40,7 @@ To change your own password, click your name at the bottom of the menu. On **Cha
 
 Administrators manage users under **Admin** → **Users**.
 
-<!-- screenshot: Admin → Users, the list with the role selection and the row buttons -->
+![The Users page listing an administrator and a race control user, each with a role selection, and for the other user the buttons to set a new password and to delete.](../images/operations/users.png)
 
 - **Create a user**: click **Create user**, enter **User name**, **Password** and **Role**, and click **Save**. User names are unique.
 - **Change a role**: choose another **Role** in the user's row. It applies at once.

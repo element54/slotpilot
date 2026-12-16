@@ -39,7 +39,7 @@ Further down, as far as the run has them:
 - **Tires and rain**: when it rained, and per driver the tire changes, tire penalties and the laps on worn or wrong tires (see [Fuel and pit stops](fuel-and-pit-stops.md));
 - **Events (without passes)**: the event log of the run without the single passes.
 
-<!-- screenshot: a saved race result with the buttons at the top, the classification and the lap times -->
+![A saved race result with the buttons for printing, certificates, exports, the analysis, the event log and the replay at the top and the classification below.](../images/race-control/results-race.png)
 
 ### Buttons of a result
 
@@ -111,7 +111,7 @@ To open it:
 - for the run under way: **Public** → **Event log**. It follows the run live. Outside a run it says so; open saved runs from the results.
 - for a saved run: **Event log** on its result, or **Full event log** in its analysis.
 
-<!-- screenshot: Public → Event log of a saved race, filtered to "Passes" with "Only passes not counted" -->
+![The event log of a saved race filtered to passes that were not counted, showing one pass rejected as under the minimum lap time.](../images/race-control/results-event-log.png)
 
 Narrow the list down with the filters:
 
@@ -127,7 +127,7 @@ Race control's commands of every run, also of runs thrown away and results delet
 
 The analysis shows a saved run as charts and figures. It is a page of its own, not a race view. Open it with **Analysis** on a result or in a saved run's event log, or with **View run** on the **Records** page.
 
-<!-- screenshot: the analysis of a race with four lanes: chart, most consistent driver, driver cards with sectors -->
+![The analysis of a race on four lanes, with the lap time chart of each lane and the most consistent driver below it.](../images/race-control/results-analysis.png)
 
 It shows:
 
@@ -162,7 +162,7 @@ You find them:
 
 A saved run plays again in the race views as it was driven: its laps, pauses, start lights, fuel and tires, announcements and the winner screen at the end. The overall result of a race in heats plays its heats one after the other with the finish screen of each heat between them.
 
-<!-- screenshot: a race view during a replay, with "Replay · 2×" at the top and the replay bar at the bottom -->
+![The TV big screen during a replay at twice the speed, with "Replay · 2×" at the top and the replay bar with pause, position and speed buttons at the bottom.](../images/race-control/results-replay.png)
 
 On a result:
 

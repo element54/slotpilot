@@ -79,7 +79,7 @@ A lane may stay empty; how runs treat it is in [Setting up a run](practice-quali
 
 For a race with more drivers than lanes you choose the drivers and their start order instead: see [Heats and series](heats-and-series.md).
 
-<!-- screenshot: Race page in setup, Drivers and cars with a driver and a car on lane 1 and a team of two on lane 2 -->
+![Drivers and cars on the Race page in setup, with a driver and a car on lanes 1, 3 and 4 and a team of two drivers on lane 2, the starting driver marked.](../images/race-control/drivers-cars-teams-lanes.png)
 
 ## Teams
 

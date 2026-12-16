@@ -14,7 +14,7 @@ On the very first visit, SlotPilot shows only the page **Create administrator**.
 
 You are now logged in as administrator and see the **Race** page, where race control sets up and runs every run.
 
-<!-- screenshot: Race page right after creating the administrator, in setup with the default profiles chosen -->
+![The Race page in setup right after the first login, with the default track profile "2 lanes", the race profile "10 laps" and no drivers on the lanes yet.](../images/getting-started/first-race-setup.png)
 
 ## The default profiles
 
@@ -87,7 +87,7 @@ The practice is over and saved as a result. Click **Set up next** to go back to 
 
 Once both drivers have finished, the race is over. The other buttons while a race runs: **End with result** ends it early with the standings so far, **Restart** throws the standings away and goes back to setup, so the race starts again from scratch when you click **Start**, **Discard** throws it away without a result. Details: [Practice, qualifying and race](../race-control/practice-qualifying-race.md).
 
-<!-- screenshot: Race page during a race with the simulator, both lanes driving, the hint line with the simulator keys -->
+![The Race page during a race on the simulator, with both lanes driving, the command bar above, penalties and lap corrections below and the hint line with the simulator keys at the bottom.](../images/getting-started/first-race-running.png)
 
 ## Watch it on a race view
 

@@ -10,7 +10,7 @@ Records and statistics come from the saved results (see [Results and analysis](r
 
 Open **Public** → **Records**. It shows the records of one track profile, at first the one chosen in race control. With results on several tracks, choose another under **Track**.
 
-<!-- screenshot: Public → Records, the track record at the top and the Drivers tab -->
+![The Records page with the track record at the top and the best lap of each driver on the Drivers tab.](../images/race-control/records.png)
 
 At the top stands the track record with its driver, car and lap time. **View run** opens the [analysis](results-and-analysis.md) of the run it was driven in. Below it, the **Best laps** in tabs:
 
@@ -41,7 +41,7 @@ The driver cockpits and the phone view can show a ghost lap in practice and qual
 
 Open **Public** → **Statistics**. It counts what drivers, cars and saved teams achieved in the saved results.
 
-<!-- screenshot: Public → Statistics, Drivers tab with the filter above and the teams below -->
+![The Statistics page on the Drivers tab, with the period and track filters at the top and a table of the teams below the drivers.](../images/race-control/statistics.png)
 
 ### Filter
 
@@ -96,7 +96,7 @@ Certificates print one A4 page per driver or team of a saved result, ready for t
 
 At first places 1 to 3 are ticked (1 to 4 in a tournament bracket), without disqualified entries. The page shows how many certificates it prints; **Back to the result** leaves it.
 
-<!-- screenshot: the certificates of a race, the design previews, the texts and For whom -->
+![The certificates of a race, with previews of the five designs, the texts to fill in and the drivers to print them for.](../images/race-control/certificates.png)
 
 ### Designs
 

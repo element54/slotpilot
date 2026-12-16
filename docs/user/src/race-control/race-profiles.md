@@ -25,7 +25,7 @@ Race control and administrators edit race profiles under **Race control** → **
 
 Changes apply at once before the start; during a run, once race control is back in setup. Click **Save** in the editor to keep them; the editor lists what has to be fixed first.
 
-<!-- screenshot: race profile editor, Race tab of a lap race -->
+![The race profile editor on the Race tab of a lap race, with the race type, the laps, the ranking, the finish and what happens on a pause.](../images/race-control/race-profile-race.png)
 
 ## The tabs of the editor
 

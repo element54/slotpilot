@@ -15,7 +15,7 @@ Race control works on the **Race** page (**Public** → **Race**). Everyone can 
 
 The header also shows **Track power on** or **Track power off** when the track has power relays, and the state of each device.
 
-<!-- screenshot: Race page in setup, logged in as race control, with kind, profiles and lane table -->
+![The Race page in setup, logged in as race control, with the kind of run, the track and race profiles, the drivers and cars on four lanes and the standings below.](../images/race-control/practice-qualifying-race-setup.png)
 
 ## Setting up a run
 
@@ -101,7 +101,7 @@ The buttons in the command bar change with the state of the run:
 
 **End with result**, **Discard**, **Discard heat** and **Restart** ask first, since they cannot be undone.
 
-<!-- screenshot: Race page command bar while a race runs, with Pause, End with result, Restart and Discard -->
+![The command bar while a race runs, with the buttons Pause, End with result, Restart and Discard.](../images/race-control/practice-qualifying-race-commands.png)
 
 While a race or practice with rain runs or is paused, the bar also has a **Rain** or **Dry** button (see [Fuel and pit stops](fuel-and-pit-stops.md)).
 

@@ -34,7 +34,7 @@ While the sign-up is open, the slide show of the race views also shows the two c
 
 The sign-up closes by itself when its time is up. **Close** ends it earlier. **Open anew** opens it again with a new key: links and printed notices of the earlier opening stop working, so print the notice again.
 
-<!-- screenshot: Race control → Sign-up, open, with the two QR codes and one sign-up waiting -->
+![The Sign-up page while the sign-up is open, with the QR codes to join the Wi-Fi and to sign up, and below them a guest's sign-up waiting to be accepted or rejected.](../images/race-control/guest-sign-up.png)
 
 ## Deciding on sign-ups
 

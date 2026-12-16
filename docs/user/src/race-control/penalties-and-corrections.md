@@ -30,7 +30,7 @@ A disqualification asks first. The penalty is announced with the driver's name.
 
 The standings show what a driver has: added time ("+… penalty"), laps deducted ("−1 lap"), a stop and go to serve, or **DSQ**. The list below the form shows every penalty of the run with the lap it was given in, where it came from if automatic, and its status: **in force**, **to serve**, **served**, **not served, time added** or **taken back**.
 
-<!-- screenshot: Race page penalties panel with the catalog buttons, the free form and the list of penalties given -->
+![The penalties panel with a button per catalog penalty, the form for a free penalty and a time penalty given, with its button to take it back.](../images/race-control/penalties-panel.png)
 
 ## Stop and go
 
@@ -95,7 +95,7 @@ To correct laps during a run:
 
 Laps count from 1 as they stand now, with the corrections made before.
 
-<!-- screenshot: Race page lap corrections panel with a split lap in the list -->
+![The lap corrections panel with the driver, the kind of correction and the lap, the driver's last laps below and a split lap in the list, with its button to take it back.](../images/race-control/corrections-panel.png)
 
 What else to know:
 

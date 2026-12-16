@@ -30,7 +30,7 @@ Changes apply at once before the start; during a run, once race control is back 
 
 The editor has the tabs **General**, **Devices**, **Lanes**, **Chaos** and **Start lights**. **Chaos** shows only when a device has pins to wire (any but the simulator and an LED start light), and **Start lights** only with such a device or an LED start light. Click **Save** when you are done. Below the tabs the editor lists what is wrong, which you fix before saving, and warnings, which you may save anyway.
 
-<!-- screenshot: track profile editor, General tab with name, grid, bouncing sensors and logo -->
+![The track profile editor on the General tab, with the name, the grid, the notice for bouncing sensors and the logo.](../images/race-control/track-profile-general.png)
 
 ## General
 

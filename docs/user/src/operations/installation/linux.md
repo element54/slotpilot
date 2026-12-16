@@ -67,7 +67,7 @@ The installation itself starts nothing. On Arch Linux, install the package `slot
 
 Then open `http://<the computer's address>:8080` in a browser on another device. On the first visit, the browser shows the page that creates the [first administrator](../users-and-tokens.md#the-first-administrator). The system service never opens a browser itself.
 
-<!-- screenshot: setup page, creating the first administrator on a fresh system service -->
+![The page Create administrator with the fields User name, Password and Repeat password.](../../images/operations/create-administrator.png)
 
 ### Settings
 

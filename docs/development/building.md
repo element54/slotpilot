@@ -55,6 +55,8 @@ It builds the UI and the service's debug binary (`cargo build -p slotpilot-serve
 
 It needs a Chromium or Chrome and downloads none: it takes the program `SLOTPILOT_SCREENSHOT_BROWSER` names, else Playwright's own Chromium if it is installed, else `chromium`, `chromium-browser`, `google-chrome` or `chrome` on the `PATH` (and Chrome's usual place on macOS and Windows). Without any, it stops and says so; `pnpm exec playwright install chromium` installs Playwright's own.
 
+Look at every new picture before using it, and leave out one that shows the script's temporary data folder, its `127.0.0.1` address or anything else broken or misleading. A picture the handbook uses takes its marker's place as a Markdown image with a path relative to the page, such as `![The TV big screen during a race …](../images/race-control/race-views-tv.png)`, so it works in mdBook, on GitHub and under `/docs`; the alt text says in one sentence what the picture shows. Markers without a picture stay as the list of what is still missing. Commit only the pictures used, shrunk losslessly first with `optipng -o2 -strip all <files>`.
+
 ## Third-party licences
 
 The build script also lists every crate the service and the tray are linked with, together with its licence texts, for the about page. It reads them with `cargo metadata --offline`, which needs every crate of the workspace downloaded, not only those just built. Run `cargo fetch --locked` first.

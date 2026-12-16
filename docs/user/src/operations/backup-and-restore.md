@@ -63,7 +63,7 @@ Race control shows a notice when the last automatic backup failed ("The last aut
 
 A restore replaces everything – database, profiles, photos and voices – with the contents of the backup. It is possible only in setup: no run under way, no start lights counting down and no interrupted run offered.
 
-<!-- screenshot: Admin → Tools → Backup, tab Restore, with a file chosen and the list of the service's own backups -->
+![The Restore tab of the Backup page with a backup file chosen, the confirmation tick box, the Restore button and the list of the service's own backups below.](../images/operations/backup-restore.png)
 
 To restore a file you have:
 

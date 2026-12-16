@@ -21,7 +21,7 @@ Race views need no login. Any browser on the same network opens them by link or 
 
 Every design shows a driver at the finish with the same chequered-flag mark, and the speeds of the last and best lap where the track profile gives the lane's length. In a consistency race the views show each driver's spread and how far the last lap was off their mean instead of the gap.
 
-<!-- screenshot: the TV big screen during a race with four lanes -->
+![The TV big screen during a race on four lanes, with a card per lane showing the position, the laps, the last and best lap, the gap and the fuel, and a line of race events at the bottom.](../images/race-control/race-views-tv.png)
 
 ## Opening a view
 
@@ -36,7 +36,7 @@ On a race view:
 
 Open **Displays** → **Set up a display**. The page has two tabs, **Saved views** (see [View presets](#view-presets)) and **Set up a view**. A line at the top says which address the links and QR codes use, or warns when phones cannot reach them, with a link to the network settings.
 
-<!-- screenshot: Displays → Set up a display, tab Set up a view, with the design tiles, lanes and the actions column -->
+![The tab Set up a view on the page Set up a display, with the design tiles on the left and the column with the open button, the link and its QR code on the right.](../images/race-control/race-views-chooser.png)
 
 On the **Set up a view** tab, go through the numbered sections:
 
