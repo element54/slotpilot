@@ -478,11 +478,17 @@ impl Race {
     }
 
     /// Nobody drives on `lane`: it takes no part in the knock-outs of a
-    /// knock-out race. Call it before the first pass.
+    /// knock-out race and is never on its final lap. Call it before the
+    /// first pass.
     pub fn leave_out(&mut self, lane: usize) {
         if let Some(state) = self.lanes.get_mut(lane) {
             state.left_out = true;
         }
+    }
+
+    /// Whether nobody drives on `lane` (see [`Race::leave_out`]).
+    pub fn left_out(&self, lane: usize) -> bool {
+        self.lanes.get(lane).is_some_and(|state| state.left_out)
     }
 
     /// The same race from the start again, with the start signal at `start`.

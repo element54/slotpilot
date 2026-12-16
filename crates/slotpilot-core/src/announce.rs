@@ -328,7 +328,7 @@ impl Announcer {
             knockouts: 0,
         };
         let mut events = vec![first];
-        announcer.final_laps(&by_lane(&standings), &mut events);
+        announcer.final_laps(race, &by_lane(&standings), &mut events);
         (announcer, events)
     }
 
@@ -364,7 +364,7 @@ impl Announcer {
         self.sim.observe(race, now, done, &mut events);
         self.knockouts(race, &mut events);
         if state != RaceState::Over {
-            self.final_laps(&lanes, &mut events);
+            self.final_laps(race, &lanes, &mut events);
         }
         if was == RaceState::Running && state == RaceState::Paused {
             events.push(Announcement::RacePaused);
@@ -477,14 +477,18 @@ impl Announcer {
         }
     }
 
-    fn final_laps(&mut self, lanes: &[&Standing], events: &mut Vec<Announcement>) {
+    fn final_laps(&mut self, race: &Race, lanes: &[&Standing], events: &mut Vec<Announcement>) {
         // A knock-out race has no final lap but the one that ends it.
         if self.knockout {
             return;
         }
         let most_laps = lanes.iter().map(|s| s.laps).max().unwrap_or(0);
         let someone_finished = lanes.iter().any(|s| s.finished);
-        for standing in lanes {
+        // Nobody drives on a lane left out, and the disqualified no more.
+        let driving = lanes
+            .iter()
+            .filter(|s| !s.disqualified && !race.left_out(s.lane));
+        for standing in driving {
             let goal_next_pass = match self.mode {
                 RaceMode::Laps(laps) => standing.laps + 1 >= laps,
                 RaceMode::Time(_) => self.time_up,
@@ -901,6 +905,31 @@ mod tests {
                 RaceOver { winner: Some(0) }
             ]
         );
+    }
+
+    #[test]
+    fn nobody_disqualified_or_on_a_lane_left_out_is_on_the_final_lap() {
+        let mut f = Fixture::new(4, RaceMode::Laps(3), FinishRule::AfterLeader);
+        f.race.leave_out(3);
+        f.passes(&[(0, 4_000), (1, 4_500), (2, 5_000), (0, 8_000)]);
+        f.race
+            .penalize(2, crate::penalty::Penalty::Disqualified, t(8_500))
+            .unwrap();
+        f.tick(8_500);
+        assert_eq!(
+            f.pass(0, 12_000),
+            [
+                lap(0, 3, 4_000),
+                Finished {
+                    lane: 0,
+                    position: 1
+                },
+                FinalLap { lane: 1 }
+            ]
+        );
+        let mut f = Fixture::new(2, RaceMode::Time(ms(10_000)), FinishRule::EachDriver);
+        f.race.leave_out(1);
+        assert_eq!(f.tick(10_000), [TimeUp, FinalLap { lane: 0 }]);
     }
 
     #[test]
