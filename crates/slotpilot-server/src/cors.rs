@@ -23,7 +23,7 @@ use axum::response::Response;
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use tower::{Layer, ServiceExt};
-use tower_http::cors::{AllowOrigin, Any, CorsLayer};
+use tower_http::cors::{AllowHeaders, AllowOrigin, Any, CorsLayer};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -192,7 +192,11 @@ fn allowed_cors(origin: HeaderValue) -> CorsLayer {
             Method::PATCH,
             Method::DELETE,
         ])
-        .allow_headers(Any)
+        // Every header the page asks for, named back one by one: browsers
+        // never take `*` to cover `Authorization`, which these pages need
+        // for their token. Mirroring also lets through any header a
+        // program adds, which a fixed list would refuse.
+        .allow_headers(AllowHeaders::mirror_request())
         .expose_headers([
             header::CONTENT_DISPOSITION,
             header::RETRY_AFTER,
@@ -700,6 +704,19 @@ mod tests {
         assert!(
             methods.contains("DELETE") && methods.contains("POST"),
             "{methods}"
+        );
+        // The token header named one by one: browsers never read `*` as
+        // allowing `Authorization`.
+        let allowed: Vec<String> = headers[header::ACCESS_CONTROL_ALLOW_HEADERS]
+            .to_str()
+            .unwrap()
+            .split(',')
+            .map(|name| name.trim().to_ascii_lowercase())
+            .collect();
+        assert!(
+            allowed.iter().any(|name| name == "authorization")
+                && allowed.iter().any(|name| name == "content-type"),
+            "{allowed:?}"
         );
         assert!(!headers.contains_key(header::ACCESS_CONTROL_ALLOW_CREDENTIALS));
         // Public data too, for that page with its own origin.
