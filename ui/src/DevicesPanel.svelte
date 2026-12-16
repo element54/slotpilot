@@ -7,6 +7,7 @@
   // changes. Logic in lib/devices.ts and lib/devicesPanel.ts.
   import ControllerConnectionFields from './ControllerConnectionFields.svelte';
   import HelpTip from './HelpTip.svelte';
+  import StatusDot from './StatusDot.svelte';
   import IconButton from './IconButton.svelte';
   import DeleteButton from './DeleteButton.svelte';
   import type { Api, KnownPins } from './lib/api';
@@ -197,13 +198,7 @@
           {#if status !== undefined}
             <td>
               {#if reported}
-                <span
-                  class="status-dot"
-                  data-level={reported.level}
-                  role="img"
-                  title={reported.label}
-                  aria-label={reported.label}
-                ></span>
+                <StatusDot level={reported.level} label={reported.label} />
               {/if}
             </td>
           {/if}

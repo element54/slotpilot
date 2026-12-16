@@ -76,7 +76,7 @@
       </label>
     {/if}
     {#if presets.length === 0 && open !== null}
-      <p class="hint">{t('browser_settings.no_presets')}</p>
+      <p class="muted">{t('browser_settings.no_presets')}</p>
     {/if}
   </fieldset>
   <p class="hint">{t('browser_settings.hint')}</p>

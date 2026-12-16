@@ -15,6 +15,7 @@
     failureText,
   } from './lib/api';
   import { controllerKindKey, controllerNotice } from './lib/controller';
+  import StatusDot from './StatusDot.svelte';
   import { clockText, configNotice, deviceLevel, deviceStateText } from './lib/deviceStatus';
   import { formatRaceClock } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
@@ -290,7 +291,7 @@
     ontoggle={(event) => (opened[device.id] = event.currentTarget.open)}
   >
     <summary>
-      <span class="status-dot" data-level={deviceLevel(device)} aria-hidden="true"></span>
+      <StatusDot level={deviceLevel(device)} label={deviceStateText(device.state, t)} />
       <strong>{deviceName(entry)}</strong>
       <span class="muted">
         {[
@@ -503,7 +504,7 @@
       {/each}
     </section>
     {#if track.lanes.some((lane) => lane.power && !switchable(lane.power.device))}
-      <p class="muted">{t('wiring.switch_hint')}</p>
+      <p class="hint">{t('wiring.switch_hint')}</p>
     {/if}
     {#if lights.length > 0}
       <section class="panel">
@@ -527,7 +528,7 @@
     {@const enabled = diagnostics.can_test_lamps && entry.device.state === 'connected'}
     <section class="panel">
       <h3>{t('profiles.lights.title', { number, device: deviceName(entry) })}</h3>
-      <p class="muted">{t('wiring.lamp_test_hint')}</p>
+      <p class="hint">{t('wiring.lamp_test_hint')}</p>
       <div class="buttons">
         {#each LAMP_SLOTS as slot (testLamp(slot))}
           {@const lamp = testLamp(slot)}
@@ -549,7 +550,7 @@
 
   <section class="panel latency">
     <h3>{t('wiring.latency')}</h3>
-    <p class="muted">{t('wiring.latency_hint')}</p>
+    <p class="hint">{t('wiring.latency_hint')}</p>
     <label class="check">
       <input
         type="checkbox"

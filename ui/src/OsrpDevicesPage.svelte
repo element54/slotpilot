@@ -32,6 +32,7 @@
   } from './lib/osrpDevices';
   import { usbDetail } from './lib/serialPorts';
   import { confirmDelete } from './lib/confirm';
+  import { poll } from './lib/poll';
   import type { Column } from './lib/table';
   import BleUnidentified from './BleUnidentified.svelte';
   import ControllerConnectionFields from './ControllerConnectionFields.svelte';
@@ -64,6 +65,8 @@
   let remembered = $state(parseRemembered(localStorage.getItem(REMEMBERED_KEY)));
   let loading = $state(false);
   let searching = $state(false);
+  /** The search was started, so `checkSearch` asks until it ends. */
+  let started = $state(false);
   let error = $state<string | null>(null);
 
   const rows = $derived(deviceRows(found ?? [], remembered));
@@ -112,16 +115,32 @@
     searching = true;
     try {
       await api.startBleSearch();
-      while ((await api.bleSearch()).searching) {
-        await new Promise((done) => setTimeout(done, BLE_POLL_MS));
-      }
-      await load();
+      started = true;
     } catch (problem) {
       error = failed(problem);
-    } finally {
       searching = false;
     }
   }
+
+  /** Asks whether the search started here still runs; once it ends, the
+   * list is made afresh with what it found. */
+  async function checkSearch() {
+    try {
+      if ((await api.bleSearch()).searching) return;
+      started = false;
+      await load();
+    } catch (problem) {
+      started = false;
+      error = failed(problem);
+    }
+    searching = false;
+  }
+
+  // Waits for the search with `poll`: it stops when the page is left and
+  // rests while the tab is hidden.
+  $effect(() => {
+    if (started) return poll(checkSearch, BLE_POLL_MS);
+  });
 
   function keep(links: string[]) {
     remembered = links;

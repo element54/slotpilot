@@ -317,7 +317,7 @@
       <div class="tab-body">
         {#if tab === 'saved'}
           {#if presets.length === 0}
-            <p class="hint">{t('view.presets_none')}</p>
+            <p class="muted">{t('view.presets_none')}</p>
           {:else}
             {@render addressNote()}
             <ul class="presets">

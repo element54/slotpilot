@@ -33,7 +33,7 @@
 <section class="plan">
   <h2 class="section-head">{t('meeting.plan')}</h2>
   {#if meeting.heats.length === 0}
-    <p class="hint">{t('meeting.no_entrants')}</p>
+    <p class="muted">{t('meeting.no_entrants')}</p>
   {/if}
   <ol class="heats">
     {#each meeting.heats as heat, index (index)}

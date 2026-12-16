@@ -471,7 +471,7 @@
         <p class="muted">{t('evening.no_rows')}</p>
       {:else}
         {#if overview.final_race === null}
-          <p class="hint">{t('evening.no_race')}</p>
+          <p class="muted">{t('evening.no_race')}</p>
         {:else if !overview.final_decided}
           <p class="hint">{t('evening.final_open')}</p>
         {/if}

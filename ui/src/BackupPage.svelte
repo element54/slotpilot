@@ -31,14 +31,14 @@
   import { pageUrl } from './lib/menu';
   import IconButton from './IconButton.svelte';
   import Tabs from './Tabs.svelte';
-  import Check from '@lucide/svelte/icons/check';
   import Download from '@lucide/svelte/icons/download';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
   import HardDriveDownload from '@lucide/svelte/icons/hard-drive-download';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import Upload from '@lucide/svelte/icons/upload';
-  import Notice from './Notice.svelte';
-  import { fail, ok, type Outcome } from './lib/notice';
+  import SettingsForm from './SettingsForm.svelte';
+  import { EditorForm } from './lib/editorForm.svelte';
+  import { fail, type Outcome } from './lib/notice';
 
   interface Props {
     api: Api;
@@ -64,51 +64,48 @@
 
   /** Automatic backups as the service last told. */
   let auto = $state<AutoBackupOverview | null>(null);
-  /** The settings as edited. */
-  let form = $state<AutoBackupSettings | null>(null);
+  /** The settings as edited; the service's once loaded. */
+  let settings = $state<AutoBackupSettings>({
+    schedule: 'off',
+    weekday: 'monday',
+    time: '03:00',
+    after_race: false,
+    voices: false,
+    target: '',
+    keep: 10,
+  });
+  const settingsForm = new EditorForm(() => settings);
+  /** The settings' outcome (SettingsForm), also that of backing up now. */
   let autoMessage = $state<Outcome | null>(null);
-  let saveTried = $state(false);
   let backingUp = $state(false);
 
   const restoreState = $derived(backupState({ file: file !== null, confirmed, inSetup, busy }));
-  const problem = $derived(form ? settingsProblem(form) : null);
 
   const failed = (reason: unknown) => failureText(reason, t, onloginchange);
 
-  function show(overview: AutoBackupOverview) {
+  /** Shows `overview`, and its settings in the fields if `fill`. */
+  function show(overview: AutoBackupOverview, fill: boolean) {
     auto = overview;
-    form = { ...overview.settings, target: overview.settings.target ?? '' };
+    if (fill) settings = { ...overview.settings, target: overview.settings.target ?? '' };
   }
 
   async function load() {
-    try {
-      show(await api.autoBackups());
-    } catch (reason) {
-      autoMessage = fail(failed(reason));
-    }
+    show(await api.autoBackups(), true);
   }
-  void load();
 
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
-    saveTried = true;
-    if (form === null || problem !== null) return;
-    const target = form.target?.trim() ?? '';
-    autoMessage = null;
-    try {
-      show(await api.setAutoBackups({ ...form, target: target === '' ? null : target }));
-      autoMessage = ok(t('settings.saved'));
-      saveTried = false;
-    } catch (reason) {
-      autoMessage = fail(failed(reason));
-    }
+  async function save(): Promise<Outcome | void> {
+    const problem = settingsProblem(settings);
+    if (problem !== null) return fail(t(`backup.problem.${problem}`));
+    const target = settings.target?.trim() ?? '';
+    show(await api.setAutoBackups({ ...settings, target: target === '' ? null : target }), true);
   }
 
   async function backUpNow() {
     backingUp = true;
     autoMessage = null;
     try {
-      show(await api.runAutoBackup());
+      // The fields keep what is being edited.
+      show(await api.runAutoBackup(), false);
     } catch (reason) {
       autoMessage = fail(failed(reason));
     } finally {
@@ -172,7 +169,7 @@
   >
     <div class="tab-body">
       {#if tab === 'auto'}
-        <p class="muted">{t('backup.auto_hint')}</p>
+        <p class="hint">{t('backup.auto_hint')}</p>
         {#if auto}
           <p>{t('backup.folder', { folder: auto.folder })}</p>
           {#if !auto.folder_available && auto.settings.target !== null}
@@ -204,84 +201,82 @@
             </button>
           </div>
         {/if}
-        {#if form}
-          <form class="form" onsubmit={save}>
+        <SettingsForm
+          {t}
+          title={t('backup.auto_settings')}
+          sub
+          {load}
+          onsave={save}
+          {failed}
+          form={settingsForm}
+          bind:notice={autoMessage}
+        >
+          <label>
+            <span>{t('backup.schedule')}</span>
+            <select bind:value={settings.schedule}>
+              <option value="off">{t('backup.schedule.off')}</option>
+              <option value="daily">{t('backup.schedule.daily')}</option>
+              <option value="weekly">{t('backup.schedule.weekly')}</option>
+            </select>
+          </label>
+          {#if settings.schedule === 'weekly'}
             <label>
-              <span>{t('backup.schedule')}</span>
-              <select bind:value={form.schedule}>
-                <option value="off">{t('backup.schedule.off')}</option>
-                <option value="daily">{t('backup.schedule.daily')}</option>
-                <option value="weekly">{t('backup.schedule.weekly')}</option>
+              <span>{t('backup.weekday')}</span>
+              <select bind:value={settings.weekday}>
+                {#each WEEKDAYS as day (day)}
+                  <option value={day}>{weekdayName(day, language)}</option>
+                {/each}
               </select>
             </label>
-            {#if form.schedule === 'weekly'}
-              <label>
-                <span>{t('backup.weekday')}</span>
-                <select bind:value={form.weekday}>
-                  {#each WEEKDAYS as day (day)}
-                    <option value={day}>{weekdayName(day, language)}</option>
-                  {/each}
-                </select>
-              </label>
-            {/if}
-            {#if form.schedule !== 'off'}
-              <label>
-                <span>{t('backup.time')}</span>
-                <input type="time" bind:value={form.time} required />
-              </label>
-            {/if}
-            <label class="check">
-              <input type="checkbox" bind:checked={form.after_race} />
-              <span>{t('backup.after_race')}</span>
-            </label>
-            <label class="check">
-              <input type="checkbox" bind:checked={form.voices} />
-              <span>{t('backup.voices')}</span>
-            </label>
-            <div class="labelled">
-              <span class="with-help">
-                <label for="backup-target">{t('backup.target')}</label>
-                <HelpTip {t} topic={t('backup.target')} text={t('backup.target_hint')} />
-              </span>
-              <input
-                id="backup-target"
-                type="text"
-                bind:value={form.target}
-                autocomplete="off"
-                spellcheck="false"
-              />
-            </div>
+          {/if}
+          {#if settings.schedule !== 'off'}
             <label>
-              <span>{t('backup.keep')}</span>
-              <input
-                type="number"
-                bind:value={form.keep}
-                min="1"
-                max={MAX_KEEP}
-                step="1"
-                required
-              />
+              <span>{t('backup.time')}</span>
+              <input type="time" bind:value={settings.time} required />
             </label>
-            {#if saveTried && problem}
-              <p class="error" role="alert">{t(`backup.problem.${problem}`)}</p>
-            {/if}
-            <Notice notice={autoMessage} />
-            <div>
-              <button type="submit"><Check />{t('action.save')}</button>
-            </div>
-          </form>
-        {:else if autoMessage}
-          <p class="error" role="alert">{autoMessage.text}</p>
-        {/if}
+          {/if}
+          <label class="check">
+            <input type="checkbox" bind:checked={settings.after_race} />
+            <span>{t('backup.after_race')}</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" bind:checked={settings.voices} />
+            <span>{t('backup.voices')}</span>
+          </label>
+          <div class="labelled">
+            <span class="with-help">
+              <label for="backup-target">{t('backup.target')}</label>
+              <HelpTip {t} topic={t('backup.target')} text={t('backup.target_hint')} />
+            </span>
+            <input
+              id="backup-target"
+              type="text"
+              bind:value={settings.target}
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </div>
+          <label>
+            <span>{t('backup.keep')}</span>
+            <input
+              type="number"
+              bind:value={settings.keep}
+              min="1"
+              max={MAX_KEEP}
+              step="1"
+              required
+            />
+          </label>
+        </SettingsForm>
       {:else if tab === 'download'}
-        <p class="muted">{t('backup.download_hint')}</p>
+        <p class="hint">{t('backup.download_hint')}</p>
         <div>
           <a class="button primary" href={BACKUP_URL} download>
             <Download />{t('backup.download')}
           </a>
         </div>
       {:else}
-        <p class="muted">{t('backup.restore_hint')}</p>
+        <p class="hint">{t('backup.restore_hint')}</p>
         {#if restored}
           <p class="success" role="status">
             {t('backup.restored', {
@@ -395,6 +390,13 @@
 
   h3 {
     margin-top: 12px;
+  }
+
+  /* The settings' frame (SettingsForm.svelte) inside the tab, not a
+     panel on a panel. */
+  .tab-body > :global(.panel.settings) {
+    margin-inline: 0;
+    padding: 12px 0 0;
   }
 
   .detail {

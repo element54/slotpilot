@@ -143,7 +143,7 @@
     {/each}
   </ol>
   {#if meeting.entrants.length === 0}
-    <p class="hint">{t('meeting.no_entrants')}</p>
+    <p class="muted">{t('meeting.no_entrants')}</p>
   {/if}
 
   {#if available.length > 0 || availableTeamList.length > 0}
@@ -153,7 +153,7 @@
       <button disabled={newDriver === ''} onclick={add}><Plus />{t('meeting.add')}</button>
     </div>
   {:else if drivers.length === 0}
-    <p class="hint">{t('setup.no_drivers_yet')}</p>
+    <p class="muted">{t('setup.no_drivers_yet')}</p>
   {/if}
 </section>
 

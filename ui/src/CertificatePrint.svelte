@@ -243,7 +243,7 @@
     </div>
 
     {#if printed.length === 0}
-      <p class="hint">{t('certificates.empty')}</p>
+      <p class="muted">{t('certificates.empty')}</p>
     {/if}
   </div>
 

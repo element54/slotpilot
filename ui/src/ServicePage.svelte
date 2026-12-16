@@ -151,7 +151,7 @@
 
 <section class="panel wide">
   <h2>{t('service.control')}</h2>
-  <p class="muted">{t('service.control_hint')}</p>
+  <p class="hint">{t('service.control_hint')}</p>
   {#if status?.supervised}
     <p class="hint">{t('service.supervised')}</p>
   {/if}
@@ -176,7 +176,7 @@
       <Download />{t('service.download')}
     </a>
   </div>
-  <p class="muted">{t('service.log_hint')}</p>
+  <p class="hint">{t('service.log_hint')}</p>
   <div class="log-box" bind:this={logBox}>
     {#each lines as line (line.seq)}
       <div class="log-line">{line.text}</div>

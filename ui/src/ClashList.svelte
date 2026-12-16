@@ -31,7 +31,7 @@
 
 <div class="clashes panel" role="group" aria-labelledby="clash-title">
   <h3 id="clash-title">{t('clash.title')}</h3>
-  <p class="muted">{t('clash.hint')}</p>
+  <p class="hint">{t('clash.hint')}</p>
   <div class="buttons">
     <button type="button" onclick={() => setAll('skip')}>
       <SkipForward />{t('clash.skip_all')}

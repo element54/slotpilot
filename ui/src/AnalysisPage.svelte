@@ -214,7 +214,7 @@
           </div>
         </div>
       {:else}
-        <p class="empty">{t('analysis.no_laps')}</p>
+        <p class="muted">{t('analysis.no_laps')}</p>
       {/if}
     </section>
 
@@ -463,9 +463,9 @@
     display: flex;
   }
 
-  .empty {
+  /* No laps yet: the empty list's text in the middle of the chart. */
+  .chart > .muted {
     margin: auto;
-    color: var(--muted);
     font-size: calc(18 * var(--v));
   }
 

@@ -147,9 +147,9 @@
       <a href="/api/docs/" target="_blank" rel="noopener">{t('tokens.docs')}</a>
     </p>
     {#if made}
-      <div class="panel secret" role="status">
+      <div class="panel secret">
         <h3>{t('tokens.made', { name: made.token.name })}</h3>
-        <p class="error">{t('tokens.shown_once')}</p>
+        <p class="warning" role="alert">{t('tokens.shown_once')}</p>
         <CopyField {t} value={made.secret} label={t('tokens.secret')} />
         <p class="hint">{t('tokens.example')}</p>
         <code>{curlExample(location.origin, made.secret)}</code>

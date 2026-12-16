@@ -2378,6 +2378,7 @@ const de = {
   'backup.failure.target_missing':
     'Den Ordner gibt es nicht (USB-Stick nicht eingesteckt, Netzlaufwerk nicht verbunden?).',
   'backup.failure.write_failed': 'Die Sicherung ließ sich nicht schreiben.',
+  'backup.auto_settings': 'Einstellungen',
   'backup.auto_hint':
     'Der Dienst sichert von selbst in einen Ordner: den Datenordner, einen USB-Stick oder ein vom System eingehängtes Netzlaufwerk. Nie während eines Laufs; eine Sicherung, die ausfiel, weil der Rechner aus war, folgt beim nächsten Start.',
   'backup.schedule': 'Wann',

@@ -54,7 +54,7 @@
     <p class="muted" role="status">{t('voice_install.starting')}</p>
   {/if}
   {#if going}
-    <p class="muted">{t('voice_install.background_hint')}</p>
+    <p class="hint">{t('voice_install.background_hint')}</p>
   {/if}
   <div class="buttons">
     <button type="button" class:primary={!going} onclick={onclose}>

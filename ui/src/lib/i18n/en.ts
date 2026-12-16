@@ -2350,6 +2350,7 @@ const en: Record<keyof typeof de, Message> = {
   'backup.failure.target_missing':
     'The folder is not there (USB stick not plugged in, network drive not mounted?).',
   'backup.failure.write_failed': 'The backup could not be written.',
+  'backup.auto_settings': 'Settings',
   'backup.auto_hint':
     'The service backs up by itself into a folder: the data folder, a USB stick or a network drive the system has mounted. Never during a run; a backup missed while the computer was off follows at the next start.',
   'backup.schedule': 'When',

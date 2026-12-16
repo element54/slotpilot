@@ -1030,9 +1030,10 @@ dl.facts .state-badge {
 
 /* A device's connection as a dot (lib/deviceStatus.ts), its `data-level`
    (not a class, as `.error` and `.warning` are notices): green connected,
-   yellow connecting or under test, red failed, grey not connected. The
+   yellow connecting or under test, red failed, grey not connected. Always
+   through StatusDot.svelte (an image named by the state in words): the
    devices table of the track profile editor, race control's status line
-   and the track test share it. */
+   and the track test. */
 .status-dot {
   display: inline-block;
   flex: none;

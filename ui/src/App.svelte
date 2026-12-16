@@ -2,6 +2,7 @@
   import { confirmDialog, confirmLeaving } from './lib/confirm';
   import { warnBeforeUnload } from './lib/leaveGuard';
   import RaceCommands from './RaceCommands.svelte';
+  import StatusDot from './StatusDot.svelte';
   import {
     blockedBy,
     giveCommand,
@@ -574,7 +575,7 @@
                 aria-pressed={openedDevice === device.id}
                 onclick={() => (openedDevice = openedDevice === device.id ? null : device.id)}
               >
-                <span class="status-dot" data-level={deviceLevel(device)}></span>
+                <StatusDot level={deviceLevel(device)} {label} />
               </button>
             {/each}
           </div>
@@ -945,7 +946,7 @@
             />
           {/each}
           {#if roster.drivers.length === 0}
-            <p class="hint">{t('setup.no_drivers_yet')}</p>
+            <p class="muted">{t('setup.no_drivers_yet')}</p>
           {/if}
         </section>
       {/if}
