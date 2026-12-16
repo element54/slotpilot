@@ -22,9 +22,49 @@ export function replayLink(params: URLSearchParams): number | null {
   return result !== null && /^\d+$/.test(result) ? Number(result) : null;
 }
 
+/** Where a replay stands: what `replay_control` steers. */
+export type ReplayPosition = Pick<Replay, 'result' | 'scope' | 'at_ms' | 'speed' | 'paused'>;
+
+/** Where a display's own replay of `result` stood when its link was last
+ * written (`replay_at`, `replay_speed`, `replay_paused`; see
+ * `replayLinkQuery`), to go on there after a reload; `null` without. */
+export function replayLinkPosition(params: URLSearchParams, result: number): ReplayPosition | null {
+  const at = params.get('replay_at');
+  if (at === null || !/^\d+$/.test(at)) return null;
+  const speed = Number(params.get('replay_speed') ?? '1');
+  return {
+    result,
+    scope: 'own',
+    at_ms: Number(at),
+    speed: (REPLAY_SPEEDS as readonly number[]).includes(speed) ? speed : 1,
+    paused: params.get('replay_paused') === 'on',
+  };
+}
+
+/** The parameters a display's own replay writes into its link, so that a
+ * reload goes on where it stood: none while at its beginning at 1×. */
+export function replayLinkQuery(replay: ReplayPosition | null): string[] {
+  if (replay === null || replay.scope !== 'own') return [];
+  const parts = [`replay_at=${replay.at_ms}`];
+  if (replay.speed !== 1) parts.push(`replay_speed=${replay.speed}`);
+  if (replay.paused) parts.push('replay_paused=on');
+  return replay.at_ms === 0 && parts.length === 1 ? [] : parts;
+}
+
+/** How often a display's own replay writes where it stands into its link
+ * while it plays, in ms of the replay. */
+export const LINK_EVERY_MS = 5_000;
+
+/** What decides when a display's own replay writes its link anew: every
+ * `LINK_EVERY_MS` of the replay, and at once when it is paused or played,
+ * changes speed or moves otherwise (`moves`, see `replayMoved`). */
+export function replayLinkKey(replay: ReplayPosition, moves: number): string {
+  return [moves, Math.floor(replay.at_ms / LINK_EVERY_MS), replay.speed, replay.paused].join(':');
+}
+
 /** The query of the WebSocket of a display's own replay of `result`: from
- * its beginning, or (connecting anew) where `replay` stood. */
-export function replaySocketQuery(result: number, replay: Replay | null): string {
+ * its beginning, or (connecting anew, or reloaded) where `replay` stood. */
+export function replaySocketQuery(result: number, replay: ReplayPosition | null): string {
   const at = replay?.result === result && replay.scope === 'own' ? replay : null;
   const query = `replay=${result}`;
   return at === null ? query : `${query}&at_ms=${at.at_ms}&speed=${at.speed}&paused=${at.paused}`;

@@ -4,6 +4,9 @@ import {
   replayControl,
   replayLink,
   replayJumped,
+  replayLinkKey,
+  replayLinkPosition,
+  replayLinkQuery,
   replayMayStart,
   replayMoved,
   replaySocketQuery,
@@ -61,6 +64,34 @@ describe('replays', () => {
     expect(replayJumped(1_000, 1_800, 8)).toBe(false);
     expect(replayJumped(1_000, 900, 1)).toBe(true);
     expect(replayJumped(1_000, 30_000, 8)).toBe(true);
+  });
+
+  it("keep where a display's own one stands in its link, to go on there after a reload", () => {
+    expect(replayLinkQuery(replay())).toEqual(['replay_at=61500', 'replay_speed=4']);
+    expect(replayLinkQuery(replay({ speed: 1, paused: true }))).toEqual([
+      'replay_at=61500',
+      'replay_paused=on',
+    ]);
+    expect(replayLinkQuery(replay({ at_ms: 0, speed: 1 }))).toEqual([]);
+    expect(replayLinkQuery(replay({ scope: 'all' }))).toEqual([]);
+    expect(replayLinkQuery(null)).toEqual([]);
+    const params = new URLSearchParams('replay=7&replay_at=61500&replay_speed=4&lanes=1');
+    const position = replayLinkPosition(params, 7);
+    expect(position).toEqual({ result: 7, scope: 'own', at_ms: 61_500, speed: 4, paused: false });
+    expect(replaySocketQuery(7, position)).toBe('replay=7&at_ms=61500&speed=4&paused=false');
+    expect(replayLinkPosition(new URLSearchParams('replay=7'), 7)).toBeNull();
+    expect(replayLinkPosition(new URLSearchParams('replay_at=x'), 7)).toBeNull();
+    const odd = new URLSearchParams('replay_at=5&replay_speed=3&replay_paused=on');
+    expect(replayLinkPosition(odd, 7)).toMatchObject({ speed: 1, paused: true });
+  });
+
+  it('write the link anew every few seconds and at once on a change', () => {
+    const key = (change: Partial<Replay>, moves = 0) => replayLinkKey(replay(change), moves);
+    expect(key({ at_ms: 61_500 })).toBe(key({ at_ms: 64_900 }));
+    expect(key({ at_ms: 61_500 })).not.toBe(key({ at_ms: 65_000 }));
+    expect(key({})).not.toBe(key({ paused: true }));
+    expect(key({})).not.toBe(key({ speed: 8 }));
+    expect(key({})).not.toBe(key({}, 1));
   });
 
   it('tell when the replay shown moved otherwise than by playing on', () => {

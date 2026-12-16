@@ -85,7 +85,13 @@
   import StartLightsPanel from '../StartLightsPanel.svelte';
   import { displayName } from '../lib/probe';
   import { can } from '../lib/permissions';
-  import { replayJumped, replaySocketQuery, replaySounds } from '../lib/replay';
+  import {
+    replayJumped,
+    replayLinkKey,
+    replayLinkPosition,
+    replaySocketQuery,
+    replaySounds,
+  } from '../lib/replay';
   import ReplayBar from '../ReplayBar.svelte';
   import Menu from '@lucide/svelte/icons/menu';
 
@@ -99,6 +105,12 @@
   } = $props();
   /** Fixed for the page's life, as its connection is. */
   const ownResult = untrack(() => ownReplay);
+  /** Where the display's own replay stood when its link was last written:
+   * a reload goes on there. */
+  const ownStart =
+    ownResult === null
+      ? null
+      : replayLinkPosition(new URLSearchParams(window.location.search), ownResult);
 
   /** The settings shown: those of the link, until the design, language or
    * theme is changed here; the address follows them. */
@@ -106,7 +118,14 @@
 
   function change(next: Partial<ViewSettings>) {
     settings = { ...settings, ...next };
-    history.replaceState(null, '', viewUrl($state.snapshot(settings), ownResult));
+    writeLink();
+  }
+
+  /** Writes the view's link anew: its settings and, for its own replay,
+   * where that stands. */
+  function writeLink() {
+    const position = connection.replay?.scope === 'own' ? connection.replay : null;
+    history.replaceState(null, '', viewUrl($state.snapshot(settings), ownResult, position));
   }
 
   function showDesign(design: Design) {
@@ -139,8 +158,20 @@
     untrack(() => displayName(settings.design, chosenLanes)),
     undefined,
     undefined,
-    (self) => (ownResult === null ? '' : replaySocketQuery(ownResult, self.replay)),
+    (self) => (ownResult === null ? '' : replaySocketQuery(ownResult, self.replay ?? ownStart)),
   );
+  // The display's own replay keeps where it stands in the link, so that a
+  // reload goes on there: every few seconds while it plays, and at once
+  // when it is paused, played, sped up or slowed down, or jumps.
+  let linkKey = '';
+  $effect(() => {
+    const shown = connection.replay;
+    if (ownResult === null || shown === null || shown.scope !== 'own') return;
+    const key = replayLinkKey(shown, connection.replayMoves);
+    if (key === linkKey) return;
+    linkKey = key;
+    untrack(writeLink);
+  });
   /** The replay shown, if any: this display's own, else race control's. */
   const replay = $derived(connection.replay);
   /** What the view shows: the replay's moment, else the race. */
@@ -299,7 +330,12 @@
     if (step !== null) showDesign(stepDesign(settings.design, step));
   }
   const buttons = $derived(
-    phoneButtons(snapshot?.state ?? 'setup', role, isCountingDown(snapshot?.start_lights ?? null)),
+    phoneButtons(
+      snapshot?.state ?? 'setup',
+      role,
+      isCountingDown(snapshot?.start_lights ?? null),
+      replay !== null,
+    ),
   );
 
   // Displays fill the screen; the phone scrolls when its lanes do not fit.
@@ -548,7 +584,11 @@
   <ChaosView
     {snapshot}
     {t}
-    onchaos={() => connection.send({ type: 'chaos' })}
+    replay={replay !== null}
+    onchaos={() => {
+      // What shows is a replay, not the race.
+      if (replay === null) connection.send({ type: 'chaos' });
+    }}
     commands={commands ? raceCommands : undefined}
     {recovery}
   />
@@ -597,7 +637,9 @@
     speed={settings.speed}
     {t}
     {buttons}
-    onchaos={() => connection.send({ type: 'chaos' })}
+    onchaos={() => {
+      if (replay === null) connection.send({ type: 'chaos' });
+    }}
     ontoggle={() => {
       if (buttons.toggle) connection.send({ type: buttons.toggle });
     }}
@@ -678,7 +720,8 @@
     {role}
     current={{ view: settings.design }}
     overlay
-    viewHref={(design) => viewUrl({ ...$state.snapshot(settings), design }, ownResult)}
+    viewHref={(design) =>
+      viewUrl({ ...$state.snapshot(settings), design }, ownResult, connection.replay)}
     onview={showDesign}
     onclose={() => (menuOpen = false)}
     onlogout={logout}

@@ -60,12 +60,15 @@ export function fuelWarningKey(
 }
 
 /** The buttons of the phone: chaos while something runs, for everyone;
- * pause or resume for race control. */
+ * pause or resume for race control. None during a replay (`replay`),
+ * whose state is not the race's. */
 export function phoneButtons(
   state: RaceStatus,
   role: Role | null,
   countingDown = false,
+  replay = false,
 ): { chaos: boolean; toggle: 'pause' | 'resume' | null } {
+  if (replay) return { chaos: false, toggle: null };
   const control = can(role, 'control_race');
   // While the start lights count down, a pause calls the start off.
   const running = state === 'running' || countingDown;

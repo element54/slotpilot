@@ -341,6 +341,12 @@ describe('viewUrl', () => {
     const url = viewUrl(route.settings, 42);
     expect(url).toBe('/view/tv?replay=42&lanes=2');
     expect(parseRoute('/view/tv', url.split('?')[1])).toEqual(route);
+    // Where its replay stands, for a reload; not that of another result.
+    const position = { result: 42, scope: 'own' as const, at_ms: 9_000, speed: 2, paused: true };
+    const kept = viewUrl(route.settings, 42, position);
+    expect(kept).toBe('/view/tv?replay=42&replay_at=9000&replay_speed=2&replay_paused=on&lanes=2');
+    expect(parseRoute('/view/tv', kept.split('?')[1])).toEqual(route);
+    expect(viewUrl(route.settings, 42, { ...position, result: 7 })).toBe(url);
     expect(replayViewUrl('cockpit', 7)).toBe('/view/cockpit?replay=7');
     expect(replayDesigns).not.toContain('chaos');
     expect(replayDesigns).toContain('tv');

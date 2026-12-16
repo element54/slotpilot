@@ -1129,6 +1129,7 @@ const en: Record<keyof typeof de, Message> = {
   'chaos_view.button': 'Chaos',
   'chaos_view.switch_on': 'Chaos switch on',
   'chaos_view.inactive': 'Chaos works while something runs.',
+  'chaos_view.replay': 'During a replay the button calls no chaos.',
   'chaos_view.called': 'Chaos called',
   'phone.pick': 'Which lane do you drive?',
   'phone.pick_hint': 'The phone remembers your choice.',

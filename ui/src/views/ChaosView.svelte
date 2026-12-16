@@ -24,9 +24,11 @@
     commands?: Snippet<[locked: boolean]>;
     /** A run broken off waits to be recovered: the buttons are a link. */
     recovery: boolean;
+    /** What shows is a replay: the button calls nothing. */
+    replay?: boolean;
   }
 
-  let { snapshot, t, onchaos, commands, recovery }: Props = $props();
+  let { snapshot, t, onchaos, commands, recovery, replay = false }: Props = $props();
 
   /** How long the button flashes after a touch. */
   const FLASH_MS = 400;
@@ -34,7 +36,12 @@
   const VIBRATE_MS = 120;
 
   const button = $derived(
-    chaosButton(snapshot.state, isCountingDown(snapshot.start_lights), snapshot.chaos_switches),
+    chaosButton(
+      snapshot.state,
+      isCountingDown(snapshot.start_lights),
+      snapshot.chaos_switches,
+      replay,
+    ),
   );
 
   let flashing = $state(false);
@@ -93,6 +100,8 @@
       <span class="label">{t('chaos_view.button')}</span>
       {#if called}
         <span class="note">{t('chaos_view.called')}</span>
+      {:else if replay}
+        <span class="note">{t('chaos_view.replay')}</span>
       {:else if !button.active}
         <span class="note">{t('chaos_view.inactive')}</span>
       {/if}

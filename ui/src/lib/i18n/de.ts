@@ -1144,6 +1144,7 @@ const de = {
   'chaos_view.button': 'Chaos',
   'chaos_view.switch_on': 'Chaos-Schalter an',
   'chaos_view.inactive': 'Chaos geht, während etwas läuft.',
+  'chaos_view.replay': 'Während eines Replays ruft der Knopf kein Chaos.',
   'chaos_view.called': 'Chaos ausgelöst',
   'phone.pick': 'Welche Spur fährst du?',
   'phone.pick_hint': 'Das Handy merkt sich die Wahl.',

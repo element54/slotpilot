@@ -19,12 +19,15 @@ export function lockCommands(unlock: () => void): () => void {
 }
 
 /** What the view shows: the race's state, and whether the button calls
- * chaos now. */
+ * chaos now. During a replay (`replay`) it never does: what it shows is
+ * not the race. */
 export function chaosButton(
   state: RaceStatus,
   countingDown: boolean,
   chaosSwitches: readonly (number | null)[],
+  replay = false,
 ): { status: MessageKey; active: boolean } {
+  if (replay) return { status: 'replay.badge', active: false };
   if (countingDown) return { status: 'lights.label', active: true };
   if (chaosSwitches.length > 0 && state !== 'running') {
     return { status: 'chaos_view.switch_on', active: false };

@@ -10,7 +10,7 @@ import type { Theme } from '../theme';
 import { defaultSay, formatSay, parseSay, sayFrom, type SayKind } from './say';
 import { defaultTones, formatTones, parseTones, tonesFrom, type ToneKind } from './signals';
 import { defaultSpeed, speedFrom, type SpeedMode } from './speed';
-import { replayLink } from '../replay';
+import { replayLink, replayLinkQuery, type ReplayPosition } from '../replay';
 
 /** The designs of the run under way, offered in the chooser and in
  * presets, in the order the arrow keys step through them; `chaos`, a
@@ -201,10 +201,17 @@ export function toggleLane(
 export const CHOOSER_URL = '/view';
 
 /** The address of the link that opens a view; with `replay`, one that
- * replays that saved result for itself. */
-export function viewUrl(settings: ViewSettings, replay: number | null = null): string {
+ * replays that saved result for itself, from `position` if given. */
+export function viewUrl(
+  settings: ViewSettings,
+  replay: number | null = null,
+  position: ReplayPosition | null = null,
+): string {
   const parts: string[] = [];
-  if (replay !== null) parts.push(`replay=${replay}`);
+  if (replay !== null) {
+    parts.push(`replay=${replay}`);
+    if (position?.result === replay) parts.push(...replayLinkQuery(position));
+  }
   if (settings.lanes !== null && settings.lanes.length > 0) {
     parts.push(`lanes=${formatLanes(settings.lanes)}`);
   }

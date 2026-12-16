@@ -17,6 +17,15 @@ describe('chaosButton', () => {
     });
   });
 
+  it('calls nothing during a replay, whatever it shows', () => {
+    for (const state of ['running', 'paused', 'setup'] as const) {
+      expect(chaosButton(state, true, [], true)).toEqual({
+        status: 'replay.badge',
+        active: false,
+      });
+    }
+  });
+
   it('says when a chaos switch holds the race', () => {
     expect(chaosButton('paused', false, [null])).toEqual({
       status: 'chaos_view.switch_on',
