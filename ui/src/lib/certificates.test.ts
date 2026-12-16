@@ -11,6 +11,8 @@ import {
   ordinal,
   placeAndDate,
   preselected,
+  seriesCertificatesOf,
+  seriesTexts,
   statsOf,
   subtitleOf,
   textsOf,
@@ -248,5 +250,71 @@ describe('certificates', () => {
     expect(fitScale(200, 100, 0.4)).toBe(0.5);
     expect(fitScale(1000, 100, 0.4)).toBe(0.4);
     expect(fitScale(0, 100, 0.4)).toBe(1);
+  });
+});
+
+describe('certificates of a series', () => {
+  const detail = {
+    series: {
+      id: 1,
+      name: 'Winter Cup',
+      kind: 'drivers' as const,
+      scheme: {},
+      drop_results: 0,
+      tie_break: 'places' as const,
+      closed: false,
+      rounds: [
+        { id: 1, name: '', date: '2026-01-10', track: 'home', race: 1, qualifying: null },
+        { id: 2, name: '', date: '2026-02-14', track: 'club', race: 2, qualifying: null },
+      ],
+    },
+    results: [],
+    table: {
+      rows: [
+        {
+          place: 1,
+          total: 43,
+          competitor: { id: 7, name: 'Anna Berg', short_name: 'ANN' },
+          cells: [
+            { points: 25, bonus: 0, place: 1, missed: false, disqualified: false, dropped: false },
+            { points: 18, bonus: 0, place: 2, missed: false, disqualified: false, dropped: false },
+          ],
+        },
+        {
+          place: 2,
+          total: 25,
+          competitor: { id: 8, name: 'Bert', short_name: 'BER' },
+          cells: [
+            { points: 0, bonus: 0, place: null, missed: true, disqualified: false, dropped: false },
+            { points: 25, bonus: 0, place: 1, missed: false, disqualified: false, dropped: false },
+          ],
+        },
+      ],
+    },
+  };
+
+  it('prints the place, points, wins and rounds driven of each row', () => {
+    const [anna, bert] = seriesCertificatesOf(detail, 'en');
+    expect(anna).toMatchObject({ index: 0, place: 1, name: 'Anna Berg', photoDriver: 7 });
+    expect(anna.stats).toEqual([
+      { id: 'points', value: '43' },
+      { id: 'wins', value: '1' },
+      { id: 'rounds', value: '2' },
+    ]);
+    expect(bert.stats[2]).toEqual({ id: 'rounds', value: '1' });
+    const teams = seriesCertificatesOf(
+      { ...detail, series: { ...detail.series, kind: 'teams' as const } },
+      'en',
+    );
+    expect(teams[0]).toMatchObject({ team: true, photoDriver: null });
+  });
+
+  it('fills in the series, the day of the last round and race control', () => {
+    expect(seriesTexts(detail, 'en', t)).toEqual({
+      event: 'Winter Cup',
+      location: '',
+      date: 'February 14, 2026',
+      signature: 'Race control',
+    });
   });
 });

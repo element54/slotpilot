@@ -28,7 +28,16 @@
   const star =
     '105.00,64.00 117.34,83.01 139.24,88.88 124.97,106.49 126.16,129.12 105.00,121.00 83.84,129.12 85.03,106.49 70.76,88.88 92.66,83.01';
   /** Each value's bubble: its colours and icon. */
-  const bubble = { laps: 'b1', time: 'b2', best: 'b3', lane: 'b4', heats: 'b1' } as const;
+  const bubble = {
+    laps: 'b1',
+    time: 'b2',
+    best: 'b3',
+    lane: 'b4',
+    heats: 'b1',
+    points: 'b2',
+    wins: 'b3',
+    rounds: 'b1',
+  } as const;
 </script>
 
 <div class="page">

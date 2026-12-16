@@ -1,0 +1,1006 @@
+<script lang="ts">
+  // Race series: a list of the open ones and those closed, a form to
+  // create or change one (kind, points scheme from a template, bonuses,
+  // dropped results, tie-break), and a page per series with its table
+  // (rounds as columns, dropped results struck through, each round linking
+  // to its result), the calendar of its rounds, the exports, the
+  // certificates and the import of a result of another installation.
+  // Everyone reads; race control and administrators change.
+
+  import {
+    seriesExportUrl,
+    failureText,
+    type Api,
+    type ImportPreview,
+    type PointsScheme,
+    type PointsSchemes,
+    type Role,
+    type Series,
+    type SeriesDetail,
+    type SeriesInput,
+    type SeriesRound,
+    type SeriesRoundInput,
+  } from './lib/api';
+  import { changeThenReload } from './lib/change';
+  import { confirmDialog } from './lib/confirm';
+  import type { Language, MessageKey, Params } from './lib/i18n';
+  import { pageUrl, sameEditor, type Editor } from './lib/menu';
+  import { can } from './lib/permissions';
+  import type { Profile } from './lib/profiles';
+  import type { TrackFile } from './lib/profiles';
+  import { formatWhen } from './lib/format';
+  import {
+    cellText,
+    pointsFromText,
+    pointsText,
+    roundLabel,
+    roundsByMonth,
+    seriesGroups,
+  } from './lib/series';
+  import { seriesCertificatesOf, seriesPodiumIndices, seriesTexts } from './lib/certificates';
+  import type { Column } from './lib/table';
+  import type { CertificateTexts } from './lib/api';
+  import CertificatePrint from './CertificatePrint.svelte';
+  import DataTable from './DataTable.svelte';
+  import IconButton from './IconButton.svelte';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import Award from '@lucide/svelte/icons/award';
+  import Check from '@lucide/svelte/icons/check';
+  import Eye from '@lucide/svelte/icons/eye';
+  import FileBraces from '@lucide/svelte/icons/file-braces';
+  import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
+  import Lock from '@lucide/svelte/icons/lock';
+  import LockOpen from '@lucide/svelte/icons/lock-open';
+  import Pencil from '@lucide/svelte/icons/pencil';
+  import Plus from '@lucide/svelte/icons/plus';
+  import Printer from '@lucide/svelte/icons/printer';
+  import Trash from '@lucide/svelte/icons/trash';
+  import Upload from '@lucide/svelte/icons/upload';
+  import X from '@lucide/svelte/icons/x';
+
+  interface Props {
+    api: Api;
+    t: (key: MessageKey, params?: Params) => string;
+    language: Language;
+    role: Role | null;
+    editor: Editor | null;
+    onopen: (editor: Editor) => void;
+    onclose: () => void;
+    onloginchange: () => void;
+  }
+
+  let { api, t, language, role, editor, onopen, onclose, onloginchange }: Props = $props();
+
+  const mayEdit = $derived(can(role, 'manage_series'));
+
+  let list = $state<Series[]>([]);
+  let schemes = $state<PointsSchemes>({ builtin: [], saved: [] });
+  let tracks = $state<Profile<TrackFile>[]>([]);
+  let loaded = $state(false);
+  let error = $state<string | null>(null);
+
+  /** The series shown (`view`, `certificates`) with its table. */
+  let detail = $state<SeriesDetail | null>(null);
+
+  const failed = (problem: unknown) => failureText(problem, t, onloginchange);
+
+  /** The id of the series the editor names, if any. */
+  const shownId = $derived(editor !== null && editor.kind !== 'new' ? Number(editor.id) : null);
+
+  async function reload() {
+    [list, schemes] = await Promise.all([api.seriesList(), api.pointsSchemes()]);
+    loaded = true;
+    if (shownId !== null && editor?.kind !== 'edit') {
+      detail = await api.series(shownId);
+    }
+  }
+
+  /** Runs a change, then shows everything as the service has it. */
+  async function change(work: () => Promise<unknown>): Promise<boolean> {
+    error = null;
+    const outcome = await changeThenReload(work, reload, failed);
+    error = outcome.error;
+    return outcome.ok;
+  }
+
+  $effect(() => {
+    void shownId;
+    void editor?.kind;
+    detail = null;
+    void change(async () => {});
+  });
+
+  $effect(() => {
+    if (!mayEdit) return;
+    api.tracks().then(
+      (found) => (tracks = found),
+      () => (tracks = []),
+    );
+  });
+
+  const trackName = (id: string | null) =>
+    id === null ? '' : (tracks.find((track) => track.id === id)?.profile.name ?? id);
+
+  // ---- the list ----
+
+  const groups = $derived(seriesGroups(list));
+  const columns = $derived<Column<Series>[]>([
+    { id: 'name', label: t('series.name'), sort: (row) => row.name },
+    { id: 'kind', label: t('series.kind'), text: (row) => t(`series.kind.${row.kind}`) },
+    {
+      id: 'rounds',
+      label: t('series.rounds'),
+      numeric: true,
+      text: (row) =>
+        t('series.rounds_driven', {
+          driven: row.rounds.filter((round) => round.race !== null).length,
+          planned: row.rounds.length,
+        }),
+    },
+    { id: 'actions', label: '' },
+  ]);
+
+  async function remove(series: Series) {
+    if (
+      !(await confirmDialog(t, t('series.confirm_delete', { name: series.name }), {
+        confirm: t('action.delete'),
+        danger: true,
+      }))
+    )
+      return;
+    if (await change(() => api.deleteSeries(series.id))) onclose();
+  }
+
+  // ---- the form ----
+
+  const emptyInput = (): SeriesInput => ({
+    name: '',
+    kind: 'drivers',
+    scheme: { points: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], linear: false },
+    drop_results: 0,
+    tie_break: 'places',
+  });
+
+  let input = $state<SeriesInput>(emptyInput());
+  let pointsTyped = $state('');
+  let templateName = $state('');
+  let filled: Editor | null = null;
+  const formOpen = $derived(
+    editor !== null && (editor.kind === 'new' || editor.kind === 'edit') && mayEdit,
+  );
+
+  $effect(() => {
+    const shown = editor;
+    if (!loaded || shown === null || sameEditor(filled, shown)) return;
+    if (shown.kind === 'new') {
+      filled = shown;
+      fill(null);
+    } else if (shown.kind === 'edit') {
+      const found = list.find((series) => String(series.id) === shown.id);
+      if (found === undefined) {
+        error = t('table.not_found');
+        onclose();
+        return;
+      }
+      filled = shown;
+      fill(found);
+    } else {
+      filled = shown;
+    }
+  });
+
+  function fill(existing: Series | null) {
+    input =
+      existing === null
+        ? emptyInput()
+        : {
+            name: existing.name,
+            kind: existing.kind,
+            scheme: { ...existing.scheme },
+            drop_results: existing.drop_results,
+            tie_break: existing.tie_break,
+          };
+    pointsTyped = pointsText(input.scheme.points ?? []);
+  }
+
+  /** Copies a points scheme into the form, as a series takes its own copy. */
+  function useScheme(scheme: PointsScheme) {
+    input.scheme = { ...scheme };
+    pointsTyped = pointsText(scheme.points ?? []);
+  }
+
+  function chooseTemplate(value: string) {
+    const [kind, key] = value.split(':');
+    const scheme =
+      kind === 'builtin'
+        ? schemes.builtin.find((each) => each.name === key)?.scheme
+        : schemes.saved.find((each) => String(each.id) === key)?.scheme;
+    if (scheme) useScheme(scheme);
+  }
+
+  const typedPoints = $derived(pointsFromText(pointsTyped));
+
+  async function save(event: SubmitEvent) {
+    event.preventDefault();
+    if (typedPoints === null) {
+      error = t('series.points_invalid');
+      return;
+    }
+    const body: SeriesInput = { ...input, scheme: { ...input.scheme, points: typedPoints } };
+    const id = editor?.kind === 'edit' ? Number(editor.id) : null;
+    let saved: Series | null = null;
+    const ok = await change(async () => {
+      saved = id === null ? await api.createSeries(body) : await api.updateSeries(id, body);
+    });
+    if (ok && saved !== null) onopen({ kind: 'view', id: String((saved as Series).id) });
+  }
+
+  async function saveTemplate() {
+    if (typedPoints === null) {
+      error = t('series.points_invalid');
+      return;
+    }
+    const name = templateName.trim();
+    if (name === '') return;
+    const scheme = { ...input.scheme, points: typedPoints };
+    if (await change(() => api.createPointsScheme(name, scheme))) templateName = '';
+  }
+
+  async function removeTemplate(id: number, name: string) {
+    if (
+      !(await confirmDialog(t, t('series.confirm_delete_scheme', { name }), {
+        confirm: t('action.delete'),
+        danger: true,
+      }))
+    )
+      return;
+    void change(() => api.deletePointsScheme(id));
+  }
+
+  // ---- a series' page ----
+
+  const shown = $derived(detail?.series ?? null);
+  const editable = $derived(mayEdit && shown !== null && !shown.closed);
+  const resultOf = (id: number | null) =>
+    id === null ? null : (detail?.results.find((result) => result.id === id) ?? null);
+  const resultHref = (id: number) => pageUrl('results', { kind: 'view', id: String(id) });
+
+  const emptyRound = (): SeriesRoundInput => ({ name: '', date: null, track: null });
+  let newRound = $state<SeriesRoundInput>(emptyRound());
+  /** The round being changed in the calendar, and its values. */
+  let editingRound = $state<number | null>(null);
+  let roundInput = $state<SeriesRoundInput>(emptyRound());
+
+  const roundBody = (round: SeriesRoundInput): SeriesRoundInput => ({
+    name: round.name?.trim() ?? '',
+    date: round.date || null,
+    track: round.track || null,
+  });
+
+  async function addRound(event: SubmitEvent) {
+    event.preventDefault();
+    if (!shown) return;
+    const id = shown.id;
+    const body = roundBody(newRound);
+    if (await change(() => api.addSeriesRound(id, body))) newRound = emptyRound();
+  }
+
+  function editRound(round: SeriesRound) {
+    editingRound = round.id;
+    roundInput = { name: round.name, date: round.date, track: round.track };
+  }
+
+  async function saveRound(event: SubmitEvent) {
+    event.preventDefault();
+    if (!shown || editingRound === null) return;
+    const [id, round, body] = [shown.id, editingRound, roundBody(roundInput)];
+    if (await change(() => api.updateSeriesRound(id, round, body))) editingRound = null;
+  }
+
+  async function removeRound(round: SeriesRound, index: number) {
+    if (!shown) return;
+    const id = shown.id;
+    if (
+      !(await confirmDialog(
+        t,
+        t('series.confirm_delete_round', { name: roundLabel(round, index, t) }),
+        { confirm: t('action.delete'), danger: true },
+      ))
+    )
+      return;
+    void change(() => api.deleteSeriesRound(id, round.id));
+  }
+
+  function unassign(result: number) {
+    if (!shown) return;
+    const id = shown.id;
+    void change(() => api.unassignFromSeries(id, result));
+  }
+
+  function setClosed(closed: boolean) {
+    if (!shown) return;
+    const id = shown.id;
+    void change(() => api.closeSeries(id, closed));
+  }
+
+  // ---- importing a result of another installation ----
+
+  let importFile = $state<unknown>(null);
+  let preview = $state<ImportPreview | null>(null);
+  /** Who each driver of the file is here: a driver's id, or `''` for a new
+   * driver. */
+  let importDrivers = $state<Record<number, string>>({});
+  let importRound = $state('');
+  let localDrivers = $state<{ id: number; name: string }[]>([]);
+
+  async function pickImport(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || !shown) return;
+    const id = shown.id;
+    error = null;
+    try {
+      const parsed: unknown = JSON.parse(await file.text());
+      const [found, drivers] = await Promise.all([
+        api.previewSeriesImport(id, parsed),
+        api.drivers(),
+      ]);
+      importFile = parsed;
+      preview = found;
+      localDrivers = drivers.map((driver) => ({ id: driver.id, name: driver.name }));
+      importDrivers = Object.fromEntries(
+        found.drivers.map((driver) => [
+          driver.key,
+          driver.driver === null ? '' : String(driver.driver),
+        ]),
+      );
+      importRound = '';
+    } catch (problem) {
+      error = problem instanceof SyntaxError ? t('api_error.invalid_result_file') : failed(problem);
+    }
+  }
+
+  function cancelImport() {
+    importFile = null;
+    preview = null;
+  }
+
+  async function runImport() {
+    if (!shown || preview === null) return;
+    const id = shown.id;
+    const file = importFile;
+    const drivers = preview.drivers.map((driver) => ({
+      key: driver.key,
+      driver: importDrivers[driver.key] === '' ? null : Number(importDrivers[driver.key]),
+    }));
+    const round = importRound === '' ? null : Number(importRound);
+    if (await change(() => api.importIntoSeries(id, file, drivers, round))) cancelImport();
+  }
+
+  // ---- certificates ----
+
+  let certificateTexts = $state<CertificateTexts>({
+    event: '',
+    location: '',
+    date: '',
+    signature: '',
+  });
+  $effect(() => {
+    if (detail !== null) certificateTexts = seriesTexts(detail, language, t);
+  });
+  const certificates = $derived(detail === null ? [] : seriesCertificatesOf(detail, language));
+</script>
+
+{#if error}
+  <p class="error" role="alert" class:over-editor={formOpen}>{error}</p>
+{/if}
+
+{#snippet seriesTable(rows: Series[], title: string, empty: string)}
+  <DataTable
+    {rows}
+    {columns}
+    key={(row) => row.id}
+    {t}
+    label={title}
+    {empty}
+    loading={!loaded && error === null}
+    toolbar={rows === groups.open && mayEdit ? tools : undefined}
+    search={false}
+  >
+    {#snippet cell(series, column)}
+      {#if column.id === 'name'}
+        <a
+          class="title"
+          href={pageUrl('series', { kind: 'view', id: String(series.id) })}
+          onclick={(event) => {
+            event.preventDefault();
+            onopen({ kind: 'view', id: String(series.id) });
+          }}
+        >
+          {series.name}
+        </a>
+      {:else if column.text}
+        {column.text(series)}
+      {:else}
+        <div class="row-actions">
+          <IconButton
+            icon={Eye}
+            label={t('series.open')}
+            onclick={() => onopen({ kind: 'view', id: String(series.id) })}
+          />
+          {#if mayEdit && !series.closed}
+            <IconButton
+              icon={Pencil}
+              label={t('series.edit')}
+              onclick={() => onopen({ kind: 'edit', id: String(series.id) })}
+            />
+          {/if}
+          {#if mayEdit}
+            <IconButton icon={Trash} label={t('series.delete')} onclick={() => remove(series)} />
+          {/if}
+        </div>
+      {/if}
+    {/snippet}
+  </DataTable>
+{/snippet}
+
+{#snippet tools()}
+  <button class="primary" onclick={() => onopen({ kind: 'new' })}>
+    <Plus />{t('series.new')}
+  </button>
+{/snippet}
+
+{#if editor === null || (!formOpen && editor.kind !== 'view' && editor.kind !== 'certificates')}
+  <section class="list-page">
+    <h2>{t('series.title')}</h2>
+    {@render seriesTable(groups.open, t('series.title'), t('series.none'))}
+    {#if groups.closed.length > 0}
+      <h3>{t('series.closed_list')}</h3>
+      {@render seriesTable(groups.closed, t('series.closed_list'), '')}
+    {/if}
+  </section>
+{:else if formOpen}
+  <form class="panel editor form" onsubmit={save}>
+    <div class="editor-head">
+      <button type="button" onclick={onclose}><ArrowLeft />{t('table.back')}</button>
+      <h2>{editor?.kind === 'new' ? t('series.new') : t('series.edit')}</h2>
+    </div>
+    <label>
+      <span>{t('series.name')}</span>
+      <input bind:value={input.name} required maxlength="80" autocomplete="off" />
+    </label>
+    <label>
+      <span>{t('series.kind')}</span>
+      <select bind:value={input.kind}>
+        <option value="drivers">{t('series.kind.drivers')}</option>
+        <option value="teams">{t('series.kind.teams')}</option>
+      </select>
+    </label>
+    <p class="hint">{t('series.kind_hint')}</p>
+
+    <fieldset>
+      <legend>{t('series.scheme')}</legend>
+      <label>
+        <span>{t('series.template')}</span>
+        <select value="" onchange={(event) => chooseTemplate(event.currentTarget.value)}>
+          <option value="">{t('series.template_pick')}</option>
+          {#each schemes.builtin as each (each.name)}
+            <option value="builtin:{each.name}">{t(`series.builtin.${each.name as 'f1'}`)}</option>
+          {/each}
+          {#each schemes.saved as each (each.id)}
+            <option value="saved:{each.id}">{each.name}</option>
+          {/each}
+        </select>
+      </label>
+      <label class="check">
+        <input type="checkbox" bind:checked={input.scheme.linear} />
+        {t('series.linear')}
+      </label>
+      <label>
+        <span>{t('series.points')}</span>
+        <input
+          bind:value={pointsTyped}
+          disabled={input.scheme.linear}
+          placeholder="25, 18, 15, 12, 10, 8, 6, 4, 2, 1"
+          aria-invalid={typedPoints === null}
+          autocomplete="off"
+        />
+      </label>
+      <p class="hint">{input.scheme.linear ? t('series.linear_hint') : t('series.points_hint')}</p>
+      <div class="pair">
+        <label>
+          <span>{t('series.fastest_lap')}</span>
+          <input type="number" min="0" max="10000" bind:value={input.scheme.fastest_lap} />
+        </label>
+        <label>
+          <span>{t('series.pole')}</span>
+          <input type="number" min="0" max="10000" bind:value={input.scheme.pole} />
+        </label>
+      </div>
+      <label>
+        <span>{t('series.participation')}</span>
+        <input type="number" min="0" max="10000" bind:value={input.scheme.participation} />
+      </label>
+      <div class="buttons">
+        <input
+          bind:value={templateName}
+          placeholder={t('series.template_name')}
+          aria-label={t('series.template_name')}
+          maxlength="80"
+        />
+        <button type="button" onclick={saveTemplate} disabled={templateName.trim() === ''}>
+          <Plus />{t('series.save_template')}
+        </button>
+      </div>
+      {#if schemes.saved.length > 0}
+        <ul class="templates">
+          {#each schemes.saved as each (each.id)}
+            <li>
+              <span>{each.name}</span>
+              <IconButton
+                icon={Trash}
+                label={t('series.delete_template')}
+                onclick={() => removeTemplate(each.id, each.name)}
+              />
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </fieldset>
+
+    <div class="pair">
+      <label>
+        <span>{t('series.drop_results')}</span>
+        <input type="number" min="0" max="100" bind:value={input.drop_results} />
+      </label>
+      <label>
+        <span>{t('series.tie_break')}</span>
+        <select bind:value={input.tie_break}>
+          <option value="places">{t('series.tie_break.places')}</option>
+          <option value="last_round">{t('series.tie_break.last_round')}</option>
+          <option value="shared">{t('series.tie_break.shared')}</option>
+        </select>
+      </label>
+    </div>
+    <p class="hint">{t('series.drop_hint')}</p>
+    <div class="buttons">
+      <button class="primary" type="submit"><Check />{t('action.save')}</button>
+      <button type="button" onclick={onclose}><X />{t('action.cancel')}</button>
+    </div>
+  </form>
+{:else if editor?.kind === 'certificates' && detail !== null}
+  <CertificatePrint
+    {api}
+    {t}
+    {language}
+    {role}
+    title={detail.series.name}
+    {certificates}
+    podium={() => seriesPodiumIndices(detail!)}
+    key={detail.series.id}
+    bind:texts={certificateTexts}
+    subtitle={t('series.standings')}
+    images={certificates.flatMap((c) =>
+      c.photoDriver === null ? [] : [`/api/drivers/${c.photoDriver}/photo`],
+    )}
+    logo={null}
+    onkeep={() => {}}
+    onreset={() => detail && (certificateTexts = seriesTexts(detail, language, t))}
+    resetDisabled={false}
+    hint={t('certificates.not_saved')}
+    onback={() => onopen({ kind: 'view', id: String(detail!.series.id) })}
+    onfailed={(problem) => (error = failed(problem))}
+  />
+{:else if detail !== null && shown !== null}
+  <section class="series">
+    <div class="actions no-print">
+      <button onclick={onclose}><ArrowLeft />{t('table.back')}</button>
+      <button onclick={() => window.print()}><Printer />{t('results.print')}</button>
+      <a
+        class="button"
+        href={pageUrl('series', { kind: 'certificates', id: String(shown.id) })}
+        onclick={(event) => {
+          event.preventDefault();
+          onopen({ kind: 'certificates', id: String(shown!.id) });
+        }}
+      >
+        <Award />{t('results.certificates')}
+      </a>
+      <a class="button" href={seriesExportUrl(shown.id, 'json')} download>
+        <FileBraces />{t('results.export_json')}
+      </a>
+      <a class="button" href={seriesExportUrl(shown.id, 'csv')} download>
+        <FileSpreadsheet />{t('results.export_csv')}
+      </a>
+      {#if mayEdit}
+        {#if !shown.closed}
+          <button onclick={() => onopen({ kind: 'edit', id: String(shown!.id) })}>
+            <Pencil />{t('series.edit')}
+          </button>
+          <button onclick={() => setClosed(true)}><Lock />{t('series.close')}</button>
+        {:else}
+          <button onclick={() => setClosed(false)}><LockOpen />{t('series.reopen')}</button>
+        {/if}
+        <button class="danger" onclick={() => remove(shown!)}>
+          <Trash />{t('series.delete')}
+        </button>
+      {/if}
+    </div>
+
+    <article class="sheet">
+      <h2>
+        {shown.name}
+        {#if shown.closed}<span class="state-badge">{t('series.closed')}</span>{/if}
+      </h2>
+      <dl class="facts">
+        <dt>{t('series.kind')}</dt>
+        <dd>{t(`series.kind.${shown.kind}`)}</dd>
+        <dt>{t('series.points')}</dt>
+        <dd>
+          {shown.scheme.linear ? t('series.linear') : pointsText(shown.scheme.points ?? []) || '–'}
+          {#if shown.scheme.fastest_lap}
+            · {t('series.bonus_fastest_lap', { points: shown.scheme.fastest_lap })}
+          {/if}
+          {#if shown.scheme.pole}· {t('series.bonus_pole', { points: shown.scheme.pole })}{/if}
+          {#if shown.scheme.participation}
+            · {t('series.bonus_participation', { points: shown.scheme.participation })}
+          {/if}
+        </dd>
+        <dt>{t('series.drop_results')}</dt>
+        <dd>{shown.drop_results}</dd>
+        <dt>{t('series.tie_break')}</dt>
+        <dd>{t(`series.tie_break.${shown.tie_break}`)}</dd>
+      </dl>
+
+      <h3>{t('series.standings')}</h3>
+      {#if detail.table.rows.length === 0}
+        <p class="muted">{t('series.no_results')}</p>
+      {:else}
+        <div class="table-frame">
+          <table class="standings">
+            <thead>
+              <tr>
+                <th class="num">{t('results.column.position')}</th>
+                <th>{t(shown.kind === 'teams' ? 'series.team' : 'results.column.driver')}</th>
+                <th class="num">{t('series.total')}</th>
+                {#each shown.rounds as round, index (round.id)}
+                  <th class="num">
+                    {#if round.race !== null}
+                      <a class="title" href={resultHref(round.race)}>
+                        {roundLabel(round, index, t)}
+                      </a>
+                    {:else}
+                      {roundLabel(round, index, t)}
+                    {/if}
+                  </th>
+                {/each}
+              </tr>
+            </thead>
+            <tbody>
+              {#each detail.table.rows as row (row.competitor.id)}
+                <tr>
+                  <td class="num">{row.place}.</td>
+                  <td>{row.competitor.name}</td>
+                  <td class="num total">{row.total}</td>
+                  {#each row.cells as cell, index (index)}
+                    <td
+                      class="num"
+                      class:dropped={cell.dropped}
+                      title={cell.bonus > 0
+                        ? t('series.with_bonus', { points: cell.bonus })
+                        : undefined}
+                    >
+                      {#if cell.dropped}<s>{cellText(cell)}</s>{:else}{cellText(cell)}{/if}
+                    </td>
+                  {/each}
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+        <p class="hint">{t('series.legend')}</p>
+      {/if}
+
+      <h3>{t('series.calendar')}</h3>
+      {#if shown.rounds.length === 0}
+        <p class="muted">{t('series.no_rounds')}</p>
+      {/if}
+      {#each roundsByMonth(shown.rounds) as month (month.month)}
+        <h4>
+          {month.month === ''
+            ? t('series.no_date')
+            : new Date(`${month.month}-01T12:00:00`).toLocaleDateString(language, {
+                month: 'long',
+                year: 'numeric',
+              })}
+        </h4>
+        <ul class="calendar">
+          {#each month.rounds as { round, index } (round.id)}
+            {@const race = resultOf(round.race)}
+            {@const qualifying = resultOf(round.qualifying)}
+            <li>
+              {#if editingRound === round.id}
+                <form class="round-form" onsubmit={saveRound}>
+                  <input
+                    bind:value={roundInput.name}
+                    placeholder={t('series.round_number', { number: index + 1 })}
+                    aria-label={t('series.round_name')}
+                    maxlength="80"
+                  />
+                  <input
+                    type="date"
+                    value={roundInput.date ?? ''}
+                    oninput={(event) => (roundInput.date = event.currentTarget.value || null)}
+                    aria-label={t('series.round_date')}
+                  />
+                  <select bind:value={roundInput.track} aria-label={t('series.round_track')}>
+                    <option value={null}>{t('series.any_track')}</option>
+                    {#each tracks as track (track.id)}
+                      <option value={track.id}>{track.profile.name}</option>
+                    {/each}
+                  </select>
+                  <button class="primary" type="submit"><Check />{t('action.save')}</button>
+                  <button type="button" onclick={() => (editingRound = null)}>
+                    <X />{t('action.cancel')}
+                  </button>
+                </form>
+              {:else}
+                <span class="when">
+                  {round.date === null
+                    ? '–'
+                    : new Date(`${round.date}T12:00:00`).toLocaleDateString(language, {
+                        weekday: 'short',
+                        day: 'numeric',
+                        month: 'short',
+                      })}
+                </span>
+                <strong>{roundLabel(round, index, t)}</strong>
+                {#if round.track}<span class="muted">{trackName(round.track)}</span>{/if}
+                <span class="slots">
+                  {#if race}
+                    <a class="title" href={resultHref(race.id)}>
+                      {t('series.race_result')} · {formatWhen(race.started_at, language)}
+                    </a>
+                    {#if race.imported}<span class="muted">({t('series.imported')})</span>{/if}
+                    {#if editable}
+                      <IconButton
+                        icon={X}
+                        label={t('series.unassign')}
+                        onclick={() => unassign(race.id)}
+                      />
+                    {/if}
+                  {:else}
+                    <span class="muted">{t('series.open_round')}</span>
+                  {/if}
+                  {#if qualifying}
+                    <a class="title" href={resultHref(qualifying.id)}>
+                      {t('series.qualifying_result')}
+                    </a>
+                    {#if editable}
+                      <IconButton
+                        icon={X}
+                        label={t('series.unassign')}
+                        onclick={() => unassign(qualifying.id)}
+                      />
+                    {/if}
+                  {/if}
+                </span>
+                {#if editable}
+                  <span class="row-actions no-print">
+                    <IconButton
+                      icon={Pencil}
+                      label={t('series.edit_round')}
+                      onclick={() => editRound(round)}
+                    />
+                    <IconButton
+                      icon={Trash}
+                      label={t('series.delete_round')}
+                      onclick={() => removeRound(round, index)}
+                    />
+                  </span>
+                {/if}
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/each}
+    </article>
+
+    {#if editable}
+      <form class="panel form no-print" onsubmit={addRound}>
+        <h3>{t('series.add_round')}</h3>
+        <div class="pair">
+          <label>
+            <span>{t('series.round_name')}</span>
+            <input
+              bind:value={newRound.name}
+              placeholder={t('series.round_number', { number: shown.rounds.length + 1 })}
+              maxlength="80"
+            />
+          </label>
+          <label>
+            <span>{t('series.round_date')}</span>
+            <input
+              type="date"
+              value={newRound.date ?? ''}
+              oninput={(event) => (newRound.date = event.currentTarget.value || null)}
+            />
+          </label>
+        </div>
+        <label>
+          <span>{t('series.round_track')}</span>
+          <select bind:value={newRound.track}>
+            <option value={null}>{t('series.any_track')}</option>
+            {#each tracks as track (track.id)}
+              <option value={track.id}>{track.profile.name}</option>
+            {/each}
+          </select>
+        </label>
+        <p class="hint">{t('series.assign_hint')}</p>
+        <div class="buttons">
+          <button class="primary" type="submit"><Plus />{t('series.add_round')}</button>
+        </div>
+      </form>
+
+      <section class="panel form no-print">
+        <h3>{t('series.import')}</h3>
+        <p class="hint">{t('series.import_hint')}</p>
+        {#if preview === null}
+          <label class="button">
+            <Upload />{t('series.import_choose')}
+            <input
+              class="visually-hidden"
+              type="file"
+              accept=".json,application/json"
+              onchange={pickImport}
+            />
+          </label>
+        {:else}
+          <p>
+            {preview.slot === 'race' ? t('series.race_result') : t('series.qualifying_result')} ·
+            {preview.track.name} ·
+            {formatWhen(preview.started_at, language)}
+          </p>
+          <div class="table-frame">
+            <table>
+              <thead>
+                <tr>
+                  <th>{t('series.import_in_file')}</th>
+                  <th>{t('series.import_here')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each preview.drivers as driver (driver.key)}
+                  <tr>
+                    <td>{driver.name}</td>
+                    <td>
+                      <select
+                        bind:value={importDrivers[driver.key]}
+                        aria-label={t('series.import_here')}
+                      >
+                        <option value="">{t('series.import_new_driver')}</option>
+                        {#each localDrivers as local (local.id)}
+                          <option value={String(local.id)}>{local.name}</option>
+                        {/each}
+                      </select>
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+          <label>
+            <span>{t('series.import_round')}</span>
+            <select bind:value={importRound}>
+              <option value="">{t('series.next_open_round')}</option>
+              {#each shown.rounds as round, index (round.id)}
+                <option value={String(round.id)}>{roundLabel(round, index, t)}</option>
+              {/each}
+            </select>
+          </label>
+          <div class="buttons">
+            <button class="primary" onclick={runImport}><Upload />{t('series.import_run')}</button>
+            <button onclick={cancelImport}><X />{t('action.cancel')}</button>
+          </div>
+        {/if}
+      </section>
+    {/if}
+  </section>
+{/if}
+
+<style>
+  .series {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .danger {
+    margin-left: auto;
+  }
+
+  .title {
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .title:hover {
+    text-decoration: underline;
+  }
+
+  .sheet > dl {
+    margin-block: 1em;
+  }
+
+  .standings .total {
+    font-weight: 700;
+  }
+
+  .standings .dropped {
+    color: var(--muted);
+  }
+
+  .calendar {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .calendar li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+  }
+
+  .calendar .when {
+    min-width: 7em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .calendar .slots {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+  }
+
+  .round-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  .templates {
+    margin: 0;
+    padding-left: 1.5em;
+  }
+
+  .templates li {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  @media print {
+    .no-print {
+      display: none;
+    }
+
+    .sheet table {
+      break-inside: avoid;
+    }
+  }
+</style>

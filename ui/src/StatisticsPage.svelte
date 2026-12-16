@@ -11,6 +11,7 @@
   import {
     apiErrorText,
     type Api,
+    type Series,
     type StatisticsCarRow,
     type StatisticsDriverRow,
     type StatisticsFigures,
@@ -28,6 +29,7 @@
     statisticsUrl,
     type StatisticsFilter,
     type StatisticsSubject,
+    trackName,
   } from './lib/statistics';
   import type { Column } from './lib/table';
 
@@ -50,6 +52,14 @@
   const range = $derived(statisticsRange(filter, new Date()));
 
   let overview = $state<StatisticsOverview | null>(null);
+  /** The series to filter by; none if they cannot be loaded. */
+  let seriesList = $state<Series[]>([]);
+  $effect(() => {
+    api.seriesList().then(
+      (list) => (seriesList = list),
+      () => {},
+    );
+  });
   let loading = $state(true);
   let error = $state<string | null>(null);
 
@@ -205,10 +215,21 @@
         <select id="{fieldId}-track" bind:value={filter.track}>
           <option value="">{t('statistics.all_tracks')}</option>
           {#each overview?.tracks ?? [] as track (track.id)}
-            <option value={track.id}>{track.name}</option>
+            <option value={track.id}>{trackName(track, t)}</option>
           {/each}
         </select>
       </label>
+      {#if seriesList.length > 0}
+        <label for="{fieldId}-series">
+          {t('statistics.series')}
+          <select id="{fieldId}-series" bind:value={filter.series}>
+            <option value="">{t('statistics.all_series')}</option>
+            {#each seriesList as each (each.id)}
+              <option value={String(each.id)}>{each.name}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
     </div>
   </div>
 

@@ -33,7 +33,7 @@ function outline(role: Parameters<typeof menuFor>[0]) {
 describe('menuFor', () => {
   it('shows spectators only the public pages and the views', () => {
     expect(outline(null)).toEqual([
-      ['public', ['race', 'results', 'records', 'statistics', 'log']],
+      ['public', ['race', 'results', 'records', 'statistics', 'series', 'log']],
       [
         'views',
         [
@@ -55,7 +55,7 @@ describe('menuFor', () => {
 
   it('adds the race control section for race control', () => {
     expect(outline('race_control')).toEqual([
-      ['public', ['race', 'results', 'records', 'statistics', 'log']],
+      ['public', ['race', 'results', 'records', 'statistics', 'series', 'log']],
       [
         'views',
         [
@@ -80,7 +80,7 @@ describe('menuFor', () => {
 
   it('shows administrators all sections, in order, with the tools as a group', () => {
     expect(outline('admin')).toEqual([
-      ['public', ['race', 'results', 'records', 'statistics', 'log']],
+      ['public', ['race', 'results', 'records', 'statistics', 'series', 'log']],
       [
         'views',
         [
@@ -396,6 +396,18 @@ describe('editor paths', () => {
     });
     expect(placeFromPath('/statistics/4/team').editor).toEqual({ kind: 'team', id: '4' });
     expect(placeFromPath('/statistics/4/edit')).toEqual({ page: 'statistics', editor: null });
+  });
+
+  it('opens a series, its form and its certificates by their own paths', () => {
+    expect(isWidePage('series')).toBe(true);
+    expect(pageAllowed('series', null)).toBe(true);
+    expect(pageUrl('series', { kind: 'new' })).toBe('/series/new');
+    expect(pageUrl('series', { kind: 'view', id: '3' })).toBe('/series/3/view');
+    expect(placeFromPath('/series/3/certificates')).toEqual({
+      page: 'series',
+      editor: { kind: 'certificates', id: '3' },
+    });
+    expect(placeFromPath('/series/3/edit').editor).toEqual({ kind: 'edit', id: '3' });
   });
 
   it('shows a saved result under a path of its own, without a form for a new one', () => {

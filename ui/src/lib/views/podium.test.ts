@@ -6,6 +6,7 @@ import {
   gapText,
   initials,
   isOwnEntry,
+  ownCompetitors,
   podiumLayout,
   podiumSteps,
 } from './podium';
@@ -157,5 +158,17 @@ describe('initials', () => {
     expect(initials('Jonas')).toBe('J');
     expect(initials('mia  van der Berg')).toBe('MV');
     expect(initials('  ')).toBe('');
+  });
+});
+
+describe('ownCompetitors', () => {
+  it('names the drivers and saved teams of the chosen lanes', () => {
+    const lanes = [
+      { driver: driver(7, 'Jonas'), team: { id: 3, name: 'Blue' } },
+      { driver: driver(8, 'Mia'), team: null },
+    ] as unknown as Lane[];
+    expect(ownCompetitors(null, lanes)).toEqual([]);
+    expect(ownCompetitors([0], lanes)).toEqual([7, 3]);
+    expect(ownCompetitors([1], lanes)).toEqual([8]);
   });
 });

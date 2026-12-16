@@ -7,7 +7,14 @@
   import type { ResultProfile, StatisticsLapPoint } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import { formatSeconds } from './lib/results';
-  import { bestPerDay, chartTrack, lanesOn, runningBest, tracksOf } from './lib/statistics';
+  import {
+    bestPerDay,
+    chartTrack,
+    lanesOn,
+    runningBest,
+    tracksOf,
+    trackName,
+  } from './lib/statistics';
 
   let {
     subjects,
@@ -74,7 +81,7 @@
             onchange={(e) => (picked = e.currentTarget.value)}
           >
             {#each available as each (each.id)}
-              <option value={each.id}>{each.name}</option>
+              <option value={each.id}>{trackName(each, t)}</option>
             {/each}
           </select>
         </label>

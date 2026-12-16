@@ -27,6 +27,8 @@
   import MiniSetup from './MiniSetup.svelte';
   import RecordsPage from './RecordsPage.svelte';
   import StatisticsPage from './StatisticsPage.svelte';
+  import SeriesPage from './SeriesPage.svelte';
+  import SeriesSetup from './SeriesSetup.svelte';
   import ProfilesPage from './ProfilesPage.svelte';
   import ResultsPage from './ResultsPage.svelte';
   import CommandLogPage from './CommandLogPage.svelte';
@@ -331,6 +333,8 @@
   /** The devices whose times are not closely on the main device's clock. */
   const deviceClockNotices = $derived(clockNotices(devices, running, t));
   /** What race control is told while chaos switches are on. */
+  /** Why the series could not be chosen in setup, until chosen again. */
+  let seriesNotice = $state<string | null>(null);
   const switchNotice = $derived(chaosSwitchNotice(snapshot?.chaos_switches ?? [], lane, t));
   /** Lanes whose start/finish sensor bounces, for race control only. */
   const bounceNotices = $derived(sensorBounceNotices(snapshot?.sensor_bounce ?? [], t));
@@ -581,6 +585,9 @@
       {#if switchNotice}
         <p class="notice failed" role="alert">{switchNotice}</p>
       {/if}
+      {#if seriesNotice}
+        <p class="notice failed" role="alert">{seriesNotice}</p>
+      {/if}
       {#each bounceNotices as bounceNotice (bounceNotice)}
         <p class="notice" role="status">{bounceNotice}</p>
       {/each}
@@ -738,6 +745,17 @@
       <RecordsPage {api} {t} {language} chosenTrack={snapshot?.track.id ?? null} />
     {:else if page === 'statistics'}
       <StatisticsPage {api} {t} {language} {editor} onopen={openEditor} onclose={closeEditor} />
+    {:else if page === 'series'}
+      <SeriesPage
+        {api}
+        {t}
+        {language}
+        {role}
+        {editor}
+        onopen={openEditor}
+        onclose={closeEditor}
+        onloginchange={recheckLogin}
+      />
     {:else if page === 'results'}
       <ResultsPage
         {api}
@@ -824,6 +842,15 @@
                 {/each}
               </select>
             </label>
+          {/if}
+          {#if snapshot.kind !== 'practice' && snapshot.kind !== 'mini'}
+            <SeriesSetup
+              {api}
+              {t}
+              choice={snapshot.series_choice ?? null}
+              onfailed={(text) => (seriesNotice = text)}
+              onloginchange={recheckLogin}
+            />
           {/if}
           <button onclick={() => connection.send({ type: 'reload_profiles' })}>
             <RefreshCw />{t('action.reload_profiles')}

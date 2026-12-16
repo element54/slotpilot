@@ -27,6 +27,7 @@ import Key from '@lucide/svelte/icons/key';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import LayoutGrid from '@lucide/svelte/icons/layout-grid';
 import ListOrdered from '@lucide/svelte/icons/list-ordered';
+import Milestone from '@lucide/svelte/icons/milestone';
 import LogIn from '@lucide/svelte/icons/log-in';
 import Pause from '@lucide/svelte/icons/pause';
 import Play from '@lucide/svelte/icons/play';
@@ -62,6 +63,7 @@ export const pageIcons: Record<Page, LucideIcon> = {
   results: Trophy,
   records: Medal,
   statistics: ChartColumn,
+  series: Milestone,
   log: ScrollText,
   analysis: ChartLine,
   drivers: SteeringWheel,

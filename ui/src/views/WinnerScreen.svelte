@@ -24,8 +24,10 @@
     fastestEntry,
     gapText,
     isOwnEntry,
+    ownCompetitors,
     podiumLayout,
   } from '../lib/views/podium';
+  import { winnerRows } from '../lib/series';
 
   interface Props {
     snapshot: Snapshot;
@@ -40,6 +42,9 @@
   }
 
   let { snapshot, lanes, vintage = false, trackLogo = null, footer, t }: Props = $props();
+
+  /** The rows of a series' table the screen shows at most. */
+  const SERIES_ROWS = 5;
 
   const podium = $derived(snapshot.podium!);
   const qualifying = $derived(podium.ranking === 'qualifying');
@@ -62,6 +67,23 @@
     return formatLapTime(qualifying ? entry.best_lap_ms : entry.time_ms);
   }
 
+  /** The series the race counts for, with its table after it. */
+  const series = $derived(podium.series ?? null);
+  const seriesRows = $derived(
+    series === null
+      ? []
+      : winnerRows(series.rows, SERIES_ROWS, ownCompetitors(lanes, snapshot.track.lanes)),
+  );
+  const seriesTitle = $derived(
+    series === null
+      ? ''
+      : t('series.winner_title', {
+          name: series.name,
+          round: series.round_name || t('series.round_number', { number: series.round_number }),
+        }),
+  );
+  const ownRow = (id: number) => ownCompetitors(lanes, snapshot.track.lanes).includes(id);
+
   const recordText = $derived(
     record === null
       ? null
@@ -71,6 +93,24 @@
         }),
   );
 </script>
+
+{#snippet seriesTile()}
+  <div class="tile series-tile">
+    <div class="label">{seriesTitle}</div>
+    <ol class="series-rows">
+      {#each seriesRows as row (row.id)}
+        <li class:own={ownRow(row.id)}>
+          <span class="mono pos">{row.place}</span>
+          <span class="series-name">{row.name}</span>
+          <span class="mono points">{row.points}</span>
+          <span class="mono gained">
+            {row.gained === null ? '' : t('series.gained', { points: row.gained })}
+          </span>
+        </li>
+      {/each}
+    </ol>
+  </div>
+{/snippet}
 
 <ResultFrame
   session={sessionTitle(snapshot, t)}
@@ -86,7 +126,7 @@
   {#if layout === 'podium'}
     <ResultPodium {podium} {lanes} trackLanes={snapshot.track.lanes} {drivers} crown={title} {t} />
 
-    {#if (!qualifying && fastest) || record}
+    {#if (!qualifying && fastest) || record || series}
       <div class="facts">
         {#if !qualifying && fastest}
           <div class="tile">
@@ -108,6 +148,9 @@
               </span>
             </div>
           </div>
+        {/if}
+        {#if series}
+          {@render seriesTile()}
         {/if}
       </div>
     {/if}
@@ -172,6 +215,9 @@
         </div>
         {#if recordText}
           <div class="record"><Trophy aria-hidden="true" />{recordText}</div>
+        {/if}
+        {#if series}
+          {@render seriesTile()}
         {/if}
       </section>
 
@@ -389,6 +435,46 @@
     display: block;
     font-size: 0.68em;
     color: var(--muted);
+  }
+
+  .series-rows {
+    list-style: none;
+    margin: calc(6 * var(--v)) 0 0;
+    padding: 0;
+    font-size: calc(18 * var(--v));
+  }
+
+  .series-rows li {
+    display: grid;
+    grid-template-columns: 2em minmax(0, 1fr) auto 3.5em;
+    gap: calc(10 * var(--v));
+    align-items: baseline;
+    padding: calc(2 * var(--v)) calc(6 * var(--v));
+    border-radius: calc(6 * var(--v));
+  }
+
+  .series-rows li.own {
+    background: var(--own);
+  }
+
+  .series-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+
+  .series-rows .points {
+    font-weight: 700;
+  }
+
+  .series-rows .gained {
+    color: var(--muted);
+    text-align: right;
+  }
+
+  .hero .series-tile {
+    background: var(--bg);
   }
 
   /* Taller than wide (a phone): the parts stack. */

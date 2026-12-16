@@ -9,6 +9,7 @@ import type {
   RaceResult,
   ResultEntry,
   SavedResult,
+  SeriesDetail,
 } from './api';
 import type { Language, Translate } from './i18n';
 import { laneNumber } from './lanes';
@@ -26,7 +27,7 @@ export const designs: readonly CertificateDesign[] = [
 
 /** A value printed on a certificate, e.g. the laps. */
 interface Stat {
-  id: 'laps' | 'time' | 'best' | 'lane' | 'heats';
+  id: 'laps' | 'time' | 'best' | 'lane' | 'heats' | 'points' | 'wins' | 'rounds';
   value: string;
 }
 
@@ -129,6 +130,66 @@ export function certificatesOf(
       stats: statsOf(entry, result, language),
     };
   });
+}
+
+/** The certificates of a series' table, best first: the place, the
+ * points, the wins and the rounds driven of each row. Indices are the
+ * rows'. */
+export function seriesCertificatesOf(
+  detail: Pick<SeriesDetail, 'series' | 'table'>,
+  language: Language,
+): Certificate[] {
+  const team = detail.series.kind === 'teams';
+  const count = (value: number) => new Intl.NumberFormat(language).format(value);
+  return detail.table.rows.map((row, index) => ({
+    index,
+    place: row.place,
+    name: row.competitor.name,
+    drivers: [],
+    team,
+    car: null,
+    photoDriver: team ? null : row.competitor.id,
+    photoCar: null,
+    stats: [
+      { id: 'points', value: count(row.total) },
+      {
+        id: 'wins',
+        value: count(row.cells.filter((cell) => cell.place === 1 && !cell.disqualified).length),
+      },
+      {
+        id: 'rounds',
+        value: count(row.cells.filter((cell) => cell.points !== null && !cell.missed).length),
+      },
+    ],
+  }));
+}
+
+/** The rows ticked when a series' certificates open: places 1 to 3. */
+export function seriesPodiumIndices(detail: Pick<SeriesDetail, 'table'>): Set<number> {
+  const chosen = new Set<number>();
+  detail.table.rows.forEach((row, index) => {
+    if (row.place <= 3) chosen.add(index);
+  });
+  return chosen;
+}
+
+/** The texts filled in for a series' certificates: its name as the event,
+ * the day of its last round with a date, and race control under the
+ * signature; the place is left to fill in, since rounds may be on several
+ * tracks. */
+export function seriesTexts(
+  detail: Pick<SeriesDetail, 'series'>,
+  language: Language,
+  t: Translate,
+): CertificateTexts {
+  const dates = detail.series.rounds.flatMap((round) => (round.date ? [round.date] : [])).sort();
+  const last = dates.at(-1);
+  return {
+    event: detail.series.name,
+    location: '',
+    date: last === undefined ? '' : formatDay(`${last}T12:00:00`, language),
+    signature: t('certificate.signature'),
+  };
 }
 
 /** Where the images of certificates are served. */

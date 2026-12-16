@@ -11,8 +11,10 @@
     type ResultEntry,
     type Role,
     type SavedResult,
+    type Series,
     failureText,
   } from './lib/api';
+  import { roundLabel, slotOf } from './lib/series';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { laneNumber } from './lib/lanes';
   import { can } from './lib/permissions';
@@ -59,6 +61,8 @@
   import Printer from '@lucide/svelte/icons/printer';
   import ScrollText from '@lucide/svelte/icons/scroll-text';
   import Trash from '@lucide/svelte/icons/trash';
+  import Plus from '@lucide/svelte/icons/plus';
+  import X from '@lucide/svelte/icons/x';
 
   interface Props {
     api: Api;
@@ -247,6 +251,55 @@
     error = failureText(problem, t, onloginchange);
   }
 
+  // Series: where the result is assigned, and assigning it to an open
+  // series (race control), into a round chosen or the next open one.
+  const mayAssign = $derived(can(role, 'manage_series'));
+  const slot = $derived(open === null ? null : slotOf(open.result));
+  let openSeries = $state<Series[]>([]);
+  let assignSeries = $state('');
+  let assignRound = $state('');
+  $effect(() => {
+    if (!mayAssign || slot === null) return;
+    api.seriesList().then(
+      (found) => {
+        openSeries = found.filter((series) => !series.closed);
+        if (!openSeries.some((series) => String(series.id) === assignSeries)) {
+          assignSeries = openSeries[0] ? String(openSeries[0].id) : '';
+          assignRound = '';
+        }
+      },
+      () => (openSeries = []),
+    );
+  });
+  const roundsToAssign = $derived(
+    openSeries.find((series) => String(series.id) === assignSeries)?.rounds ?? [],
+  );
+
+  async function assign() {
+    if (!open || assignSeries === '') return;
+    const [id, series] = [open.id, Number(assignSeries)];
+    const round = assignRound === '' ? null : Number(assignRound);
+    error = null;
+    try {
+      await api.assignToSeries(series, id, round);
+      open = await api.result(id);
+    } catch (problem) {
+      failed(problem);
+    }
+  }
+
+  async function unassign(series: number) {
+    if (!open) return;
+    const id = open.id;
+    error = null;
+    try {
+      await api.unassignFromSeries(series, id);
+      open = await api.result(id);
+    } catch (problem) {
+      failed(problem);
+    }
+  }
+
   async function load() {
     error = null;
     try {
@@ -392,7 +445,60 @@
           {#if result.length}· {resultLength(result.length, t)}{/if}
           {#if knockout}· {t('results.knockout')}{/if}
         </dd>
+        {#if open.series.length > 0}
+          <dt>{t('series.assigned')}</dt>
+          <dd>
+            {#each open.series as held (held.series)}
+              <span class="assignment">
+                <a
+                  class="title"
+                  href={pageUrl('series', { kind: 'view', id: String(held.series) })}
+                >
+                  {t('series.round_in', {
+                    series: held.series_name,
+                    round:
+                      held.round_name || t('series.round_number', { number: held.round_number }),
+                  })}
+                </a>
+                {#if held.slot === 'qualifying'}({t('series.qualifying_result')}){/if}
+                {#if mayAssign && !held.closed}
+                  <IconButton
+                    icon={X}
+                    label={t('series.unassign')}
+                    onclick={() => unassign(held.series)}
+                  />
+                {/if}
+              </span>
+            {/each}
+          </dd>
+        {/if}
       </dl>
+      {#if mayAssign && slot !== null}
+        <div class="fields assign no-print">
+          {#if openSeries.length === 0}
+            <span class="muted">{t('series.assign_none')}</span>
+          {:else}
+            <label>
+              {t('series.assign_to')}
+              <select bind:value={assignSeries} onchange={() => (assignRound = '')}>
+                {#each openSeries as series (series.id)}
+                  <option value={String(series.id)}>{series.name}</option>
+                {/each}
+              </select>
+            </label>
+            <label>
+              {t('series.setup_round')}
+              <select bind:value={assignRound}>
+                <option value="">{t('series.next_open_round')}</option>
+                {#each roundsToAssign as round, index (round.id)}
+                  <option value={String(round.id)}>{roundLabel(round, index, t)}</option>
+                {/each}
+              </select>
+            </label>
+            <button onclick={assign}><Plus />{t('series.assign')}</button>
+          {/if}
+        </div>
+      {/if}
 
       <div class="table-frame">
         <table>
@@ -820,6 +926,21 @@
   /* The facts keep the space a plain list has around it. */
   .sheet > dl {
     margin-block: 1em;
+  }
+
+  .assignment {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-right: 1rem;
+  }
+
+  .assign {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 0.5rem 1rem;
+    margin-bottom: 1em;
   }
 
   .laps {

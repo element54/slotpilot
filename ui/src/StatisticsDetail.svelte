@@ -25,6 +25,7 @@
     opensHere,
     statisticsUrl,
     type StatisticsSubject,
+    trackName,
   } from './lib/statistics';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 
@@ -142,7 +143,7 @@
           <tbody>
             {#each shown.stats.best_laps as lap (lap.track.id)}
               <tr>
-                <td>{lap.track.name}</td>
+                <td>{trackName(lap.track, t)}</td>
                 <td class="num best">{formatSeconds(lap.time_s)}</td>
                 <td class="num">{lap.lane ?? ''}</td>
                 <td>{(kind === 'driver' ? lap.car?.name : lap.driver?.name) ?? ''}</td>

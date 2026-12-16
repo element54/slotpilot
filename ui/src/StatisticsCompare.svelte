@@ -16,7 +16,7 @@
   import type { MessageKey, Params } from './lib/i18n';
   import { idEntries } from './lib/pick';
   import { formatSeconds } from './lib/results';
-  import { compared, fasterLap, leader } from './lib/statistics';
+  import { compared, fasterLap, leader, trackName } from './lib/statistics';
 
   let {
     api,
@@ -157,7 +157,7 @@
           {#each bestLaps as row (row.track.id)}
             {@const faster = fasterLap(row.times[0], row.times[1])}
             <tr>
-              <th scope="row">{t('statistics.column.best_lap')} · {row.track.name}</th>
+              <th scope="row">{t('statistics.column.best_lap')} · {trackName(row.track, t)}</th>
               <td class="num" class:ahead={faster === 0}>{formatSeconds(row.times[0])}</td>
               <td class="num" class:ahead={faster === 1}>{formatSeconds(row.times[1])}</td>
             </tr>

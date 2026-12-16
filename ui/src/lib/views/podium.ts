@@ -113,3 +113,16 @@ export function initials(name: string): string {
     .map((word) => word[0].toUpperCase())
     .join('');
 }
+
+/** The ids of the drivers and saved teams on the lanes a display chose,
+ * to find them in a series' table; none for a display of every lane. */
+export function ownCompetitors(chosen: readonly number[] | null, lanes: readonly Lane[]): number[] {
+  if (chosen === null) return [];
+  return chosen.flatMap((lane) => {
+    const entry = lanes[lane];
+    const ids: number[] = [];
+    if (entry?.driver?.id !== undefined) ids.push(entry.driver.id);
+    if (entry?.team?.id !== undefined && entry.team.id !== null) ids.push(entry.team.id);
+    return ids;
+  });
+}

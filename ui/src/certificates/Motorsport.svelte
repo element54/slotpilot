@@ -11,7 +11,16 @@
 
   const place = $derived(ordinal(certificate.place, language, t));
   /** How wide each value's tile is, relative to the others. */
-  const weight = { laps: 1, time: 1.4, best: 1.2, lane: 0.8, heats: 0.8 };
+  const weight = {
+    laps: 1,
+    time: 1.4,
+    best: 1.2,
+    lane: 0.8,
+    heats: 0.8,
+    points: 1.2,
+    wins: 0.8,
+    rounds: 0.8,
+  };
   const columns = $derived(
     certificate.stats.map((stat) => `${weight[stat.id]}fr`).join(' ') || 'none',
   );

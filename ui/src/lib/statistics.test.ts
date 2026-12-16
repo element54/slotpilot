@@ -17,6 +17,7 @@ import {
   runningBest,
   seriesPath,
   statisticsRange,
+  trackName,
   statisticsUrl,
   tracksOf,
   utcInstant,
@@ -34,6 +35,16 @@ const lap = (
   lane: number | null = 1,
   track = 'home',
 ): StatisticsLapPoint => ({ track, result: 1, started_at: started, lane, time_s });
+
+describe('track names', () => {
+  it('mark the track of results from another installation', () => {
+    const t = (key: string, params?: Record<string, string | number>) => `${key}:${params?.name}`;
+    expect(trackName({ id: 'home', name: 'Home' }, t)).toBe('Home');
+    expect(trackName({ id: 'foreign:Club', name: 'Club' }, t)).toBe(
+      'statistics.foreign_track:Club',
+    );
+  });
+});
 
 describe('statisticsRange', () => {
   const now = new Date(2026, 11, 16, 9, 30);
@@ -60,6 +71,10 @@ describe('statisticsRange', () => {
     expect(statisticsRange({ ...filter, from: '' }, now)).toEqual({
       to: utcInstant(new Date(2026, 3, 1)),
     });
+  });
+
+  it('names the series if one is chosen', () => {
+    expect(statisticsRange({ ...noFilter, series: '4' }, now)).toEqual({ series: 4 });
   });
 
   it('names the track if one is chosen', () => {

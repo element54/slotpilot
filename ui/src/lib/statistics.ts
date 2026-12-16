@@ -11,7 +11,9 @@ import type {
   StatisticsSpreadPoint,
 } from './api';
 import { niceScale, type TimeScale } from './analysis';
+import type { MessageKey, Params } from './i18n';
 import { pageUrl } from './menu';
+import { isForeignTrack } from './series';
 
 /** The periods offered: every result, this year, the last 12 months, or
  * dates chosen. */
@@ -27,9 +29,28 @@ export interface StatisticsFilter {
   to: string;
   /** A track profile's id; empty for every track. */
   track: string;
+  /** A series' id; empty for every result. */
+  series: string;
 }
 
-export const noFilter: StatisticsFilter = { period: 'all', from: '', to: '', track: '' };
+export const noFilter: StatisticsFilter = {
+  period: 'all',
+  from: '',
+  to: '',
+  track: '',
+  series: '',
+};
+
+/** A track's name in the statistics; results imported from another
+ * installation count on a track of their own, marked as such. */
+export function trackName(
+  track: ResultProfile,
+  t: (key: MessageKey, params?: Params) => string,
+): string {
+  return isForeignTrack(track.id)
+    ? t('statistics.foreign_track', { name: track.name })
+    : track.name;
+}
 
 /** `date` in UTC as the service takes an instant: `2026-01-01T00:00:00Z`. */
 export function utcInstant(date: Date): string {
@@ -44,7 +65,8 @@ function midnight(day: string, days = 0): Date | null {
 }
 
 /** What `filter` asks the service for, at `now`: the period as instants
- * in UTC from the local days (the last day counted whole), and the track. */
+ * in UTC from the local days (the last day counted whole), the track and
+ * the series. */
 export function statisticsRange(filter: StatisticsFilter, now: Date): StatisticsRange {
   const range: StatisticsRange = {};
   switch (filter.period) {
@@ -65,6 +87,7 @@ export function statisticsRange(filter: StatisticsFilter, now: Date): Statistics
       break;
   }
   if (filter.track !== '') range.track = filter.track;
+  if (filter.series !== '') range.series = Number(filter.series);
   return range;
 }
 
