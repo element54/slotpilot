@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HelpTip from './HelpTip.svelte';
   import { untrack } from 'svelte';
   import { confirmDialog } from './lib/confirm';
   import { entryName, lapsPerDriver, teamDrivers } from './lib/teams';
@@ -516,8 +517,12 @@
               {#if withPits}<th class="num">{t('results.column.pit_stops')}</th>{/if}
               {#if raceSpread}<th class="num">{t('results.column.race_spread')}</th>{/if}
               {#if knockout}<th class="num">{t('results.knocked_out')}</th>{/if}
-              <th class="num" title={t('results.consistency_hint')}>
-                {t('results.column.consistency')}
+              <th class="num">
+                {t('results.column.consistency')}<HelpTip
+                  {t}
+                  topic={t('results.column.consistency')}
+                  text={t('results.consistency_hint')}
+                />
               </th>
             </tr>
           </thead>

@@ -7,6 +7,7 @@
   // of each sector, the ideal lap and the top speed where timing points
   // and speed traps measured them (and every lap's sectors to unfold), and
   // the race events with their lap.
+  import HelpTip from './HelpTip.svelte';
   import { entryName, teamDrivers } from './lib/teams';
   import { apiErrorText, type Api, type EntryConsistency, type SavedResult } from './lib/api';
   import { formatLapTime, formatWhen } from './lib/format';
@@ -239,17 +240,29 @@
         {@const timing = timingSummary(row.entry)}
         <section class="card driver" style:--lane-color={colorOf(row.lane)}>
           <h2>{labelOf(row.lane)}</h2>
-          <dl title={t('analysis.stats_hint')}>
+          <dl>
             <div>
               <dt>{t('analysis.best')}</dt>
               <dd class="mono">{seconds(stats.best)}</dd>
             </div>
             <div>
-              <dt>{t('analysis.average')}</dt>
+              <dt>
+                {t('analysis.average')}<HelpTip
+                  {t}
+                  topic={t('analysis.average')}
+                  text={t('analysis.average_hint')}
+                />
+              </dt>
               <dd class="mono">{seconds(stats.average)}</dd>
             </div>
             <div>
-              <dt>{t('analysis.spread')}</dt>
+              <dt>
+                {t('analysis.spread')}<HelpTip
+                  {t}
+                  topic={t('analysis.spread')}
+                  text={t('results.consistency_hint')}
+                />
+              </dt>
               <dd class="mono">
                 {formatSpread(rating?.spread_s)}
                 {#if rating && rating.left_out > 0}

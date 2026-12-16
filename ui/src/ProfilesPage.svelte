@@ -8,6 +8,7 @@
   import { confirmDialog } from './lib/confirm';
   import ClashList from './ClashList.svelte';
   import DataTable from './DataTable.svelte';
+  import HelpTip from './HelpTip.svelte';
   import ScaleInput from './ScaleInput.svelte';
   import DevicePinInput from './DevicePinInput.svelte';
   import { type Api, type KnownPins, failureText } from './lib/api';
@@ -821,7 +822,13 @@
           {@render pinHead(t('profiles.sensor'), 'profiles.level.active')}
           {@render pinHead(t('profiles.power'), 'profiles.level.on')}
           {@render pinHead(t('profiles.chaos'), 'profiles.level.active')}
-          <th scope="col">{t('profiles.chaos_kind')}</th>
+          <th scope="col">
+            {t('profiles.chaos_kind')}<HelpTip
+              {t}
+              topic={t('profiles.chaos_kind')}
+              text={t('profiles.chaos_kind_hint')}
+            />
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -839,7 +846,6 @@
                 value={lane.chaos.switch ? 'switch' : 'button'}
                 onchange={(e) => (lane.chaos.switch = e.currentTarget.value === 'switch')}
                 aria-label={`${label}, ${t('profiles.chaos')}: ${t('profiles.chaos_kind')}`}
-                title={t('profiles.chaos_kind_hint')}
               >
                 <option value="button">{t('profiles.chaos_kind.button')}</option>
                 <option value="switch">{t('profiles.chaos_kind.switch')}</option>
@@ -1268,7 +1274,13 @@
                     <th scope="col">{t('profiles.chaos_button_heading')}</th>
                     <th scope="col">{pinHeading}</th>
                     <th scope="col">{t('profiles.level.active')}</th>
-                    <th scope="col">{t('profiles.chaos_kind')}</th>
+                    <th scope="col">
+                      {t('profiles.chaos_kind')}<HelpTip
+                        {t}
+                        topic={t('profiles.chaos_kind')}
+                        text={t('profiles.chaos_kind_hint')}
+                      />
+                    </th>
                     <th scope="col">
                       <span class="visually-hidden">{t('profiles.remove_chaos_button')}</span>
                     </th>
@@ -1285,7 +1297,6 @@
                           value={button.switch ? 'switch' : 'button'}
                           onchange={(e) => (button.switch = e.currentTarget.value === 'switch')}
                           aria-label={`${label}: ${t('profiles.chaos_kind')}`}
-                          title={t('profiles.chaos_kind_hint')}
                         >
                           <option value="button">{t('profiles.chaos_kind.button')}</option>
                           <option value="switch">{t('profiles.chaos_kind.switch')}</option>
@@ -1393,7 +1404,6 @@
             class="reminders"
             autocomplete="off"
             aria-label={label}
-            title={hint}
             placeholder={t('profiles.reminders_none')}
             aria-invalid={shown || undefined}
             aria-describedby={shown ? `${id}-problem` : undefined}
@@ -1407,6 +1417,7 @@
               set(tidyReminders(e.currentTarget.value));
             }}
           />
+          <HelpTip {t} topic={label} text={hint} />
           {#if shown}
             <small id="{id}-problem" class="error" role="alert">{t(problem)}</small>
           {/if}
@@ -1569,7 +1580,7 @@
                 </span>
               {/if}
             {:else if row === 'carried'}
-              <label class="check" title={t('profiles.fuel_carried_hint')}>
+              <label class="check">
                 <input
                   type="checkbox"
                   bind:checked={race.fuelCarried}
@@ -1577,6 +1588,11 @@
                 />
                 <span>{t('profiles.supply.carried_fuel')}</span>
               </label>
+              <HelpTip
+                {t}
+                topic={t('profiles.fuel_carried')}
+                text={t('profiles.fuel_carried_hint')}
+              />
             {:else if row === 'style'}
               <label class="check">
                 <input
@@ -1659,7 +1675,7 @@
               </span>
             {/if}
           {:else if row === 'carried'}
-            <label class="check" title={t('profiles.tire_carried_hint')}>
+            <label class="check">
               <input
                 type="checkbox"
                 bind:checked={race.tireCarried}
@@ -1667,6 +1683,11 @@
               />
               <span>{t('profiles.tires')}</span>
             </label>
+            <HelpTip
+              {t}
+              topic={t('profiles.tire_carried')}
+              text={t('profiles.tire_carried_hint')}
+            />
           {:else if row === 'style'}
             <label class="check">
               <input
@@ -1984,8 +2005,9 @@
             </div>
             {#if styleShown(race)}
               <fieldset class="inset">
-                <legend>{t('profiles.style')}</legend>
-                <p class="hint" title={t('profiles.style_hint_more')}>{t('profiles.style_hint')}</p>
+                <legend>
+                  {t('profiles.style')}<HelpTip {t} text={t('profiles.style_hint')} />
+                </legend>
                 <div class="pair">
                   <label>
                     <span>{t('profiles.style_reference')}</span>
@@ -2665,6 +2687,10 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
+  }
+
+  .form .supply-cell label.check {
+    flex: none;
   }
 
   .supply-cell .error {

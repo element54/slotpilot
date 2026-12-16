@@ -3,7 +3,8 @@
   // podiums, disqualifications and laps, with how many of them a driver
   // drove in a team.
   import type { StatisticsFigures } from './lib/api';
-  import type { MessageKey, Params } from './lib/i18n';
+  import HelpTip from './HelpTip.svelte';
+  import type { Translate } from './lib/i18n';
 
   let {
     figures,
@@ -13,7 +14,7 @@
     figures: StatisticsFigures;
     /** Say how many were in a team (for drivers). */
     teams?: boolean;
-    t: (key: MessageKey, params?: Params) => string;
+    t: Translate;
   } = $props();
 
   const tiles = $derived([
@@ -42,8 +43,14 @@
 
 <dl class="figures">
   {#each tiles as tile (tile.id)}
-    <div title={tile.hint || undefined}>
-      <dt>{t(`statistics.column.${tile.id}`)}</dt>
+    <div>
+      <dt>
+        {t(`statistics.column.${tile.id}`)}{#if tile.hint}<HelpTip
+            {t}
+            topic={t(`statistics.column.${tile.id}`)}
+            text={tile.hint}
+          />{/if}
+      </dt>
       <dd class="mono">{tile.value}</dd>
       {#if teams && tile.inTeam > 0}
         <dd class="muted in-team">{t('statistics.in_team', { count: tile.inTeam })}</dd>

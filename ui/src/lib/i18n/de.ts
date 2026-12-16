@@ -1220,8 +1220,7 @@ const de = {
   'analysis.speed': 'Speed',
   'analysis.speed_kmh': '{speed} km/h',
   'analysis.laps': 'Runden',
-  'analysis.stats_hint':
-    'Schnitt ohne gestörte Runden (Pause, Abflug, Tankstopp). Konstanz: Standardabweichung der Rundenzeiten ohne erste Runde, Boxen-, Pausen- und Chaos-Runden und Ausreißer, gewertet ab 5 Runden.',
+  'analysis.average_hint': 'Ohne gestörte Runden (Pause, Abflug, Tankstopp).',
   'analysis.most_consistent': 'Gleichmäßigster Fahrer',
   'analysis.events': 'Ereignisse',
   'analysis.no_events': 'Noch keine Ereignisse',
@@ -1540,8 +1539,6 @@ const de = {
   'profiles.supply.at_zero': 's bei 0 %',
   'profiles.supply.carried_fuel': 'Tankinhalt',
   'profiles.supply.style_fast': 'schnelle Runden kosten mehr',
-  'profiles.style_hint_more':
-    'Die erste Runde ohne Bezugszeit, Runden mit Boxenstopp, Pause oder Chaos und Runden, die nicht zählen, kosten den Normalwert. Nicht im Mini-Rennen.',
   'profiles.fuel_consumption': 'Verbrauch je Runde (%)',
   'profiles.fuel_low': 'Anzeige „Tank niedrig“ ab (%)',
   'profiles.fuel_reminders': 'Erinnerungen ans Tanken',
@@ -1993,7 +1990,7 @@ const de = {
   'results.column.consistency': 'Konstanz',
   'results.column.race_spread': 'Streuung (Wertung)',
   'results.consistency_hint':
-    'Standardabweichung der Rundenzeiten ohne erste Runde, Boxen-, Pausen- und Chaos-Runden und Ausreißer; gewertet ab 5 Runden',
+    'Standardabweichung der Rundenzeiten ohne erste Runde, Boxen-, Pausen- und Chaos-Runden und Ausreißer; gewertet ab 5 Runden.',
   'results.left_out': { one: '{count} Runde ausgelassen', other: '{count} Runden ausgelassen' },
   'results.column.run': 'Lauf',
   'results.column.winner': 'Sieg',
@@ -2787,7 +2784,7 @@ const de = {
     'Sinken die Reifen auf eine dieser Stufen, wird der Fahrer einmal erinnert, nach einem Wechsel wieder. Ohne Stufen gibt es keine Erinnerungen.',
   'profiles.style': 'Fahrweise',
   'profiles.style_hint':
-    'Der Normalwert je Runde mal einem Faktor, je nach Rundenzeit gegenüber der Bezugszeit.',
+    'Der Normalwert je Runde mal einem Faktor, je nach Rundenzeit gegenüber der Bezugszeit. Die erste Runde ohne Bezugszeit, Runden mit Boxenstopp, Pause oder Chaos und Runden, die nicht zählen, kosten den Normalwert. Nicht im Mini-Rennen.',
   'profiles.style_fuel': 'Tankverbrauch nach Fahrweise',
   'profiles.style_tires': 'Reifenverschleiß nach Fahrweise',
   'profiles.style_reference': 'Bezugszeit',

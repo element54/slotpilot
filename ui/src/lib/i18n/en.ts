@@ -1205,8 +1205,7 @@ const en: Record<keyof typeof de, Message> = {
   'analysis.speed': 'Speed',
   'analysis.speed_kmh': '{speed} km/h',
   'analysis.laps': 'Laps',
-  'analysis.stats_hint':
-    'Average without disturbed laps (pause, off, refuelling stop). Consistency: standard deviation of the lap times without the first lap, pit, pause and chaos laps and outliers, rated from 5 laps.',
+  'analysis.average_hint': 'Without disturbed laps (pause, off, refuelling stop).',
   'analysis.most_consistent': 'Most consistent driver',
   'analysis.events': 'Events',
   'analysis.no_events': 'No events yet',
@@ -1523,8 +1522,6 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.supply.at_zero': 's at 0 %',
   'profiles.supply.carried_fuel': 'Fuel',
   'profiles.supply.style_fast': 'fast laps cost more',
-  'profiles.style_hint_more':
-    'The first lap without a reference, laps with a pit stop, a pause or chaos and laps that do not count use the normal amount. Not in mini races.',
   'profiles.fuel_consumption': 'Consumption per lap (%)',
   'profiles.fuel_low': 'Show “fuel low” from (%)',
   'profiles.fuel_reminders': 'Refuelling reminders',
@@ -1972,7 +1969,7 @@ const en: Record<keyof typeof de, Message> = {
   'results.column.consistency': 'Consistency',
   'results.column.race_spread': 'Spread (ranking)',
   'results.consistency_hint':
-    'Standard deviation of the lap times without the first lap, pit, pause and chaos laps and outliers; rated from 5 laps',
+    'Standard deviation of the lap times without the first lap, pit, pause and chaos laps and outliers; rated from 5 laps.',
   'results.left_out': { one: '{count} lap left out', other: '{count} laps left out' },
   'results.column.run': 'Run',
   'results.column.winner': 'Winner',
@@ -2753,7 +2750,7 @@ const en: Record<keyof typeof de, Message> = {
     'When the tires wear down to one of these levels, the driver is reminded once; again after a change. Without levels there are no reminders.',
   'profiles.style': 'Driving style',
   'profiles.style_hint':
-    'The normal amount a lap times a factor, by the lap time against the reference.',
+    'The normal amount a lap times a factor, by the lap time against the reference. The first lap without a reference, laps with a pit stop, a pause or chaos and laps that do not count use the normal amount. Not in mini races.',
   'profiles.style_fuel': 'Fuel by driving style',
   'profiles.style_tires': 'Tire wear by driving style',
   'profiles.style_reference': 'Reference',

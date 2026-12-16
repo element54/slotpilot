@@ -4,6 +4,7 @@
   // service keeps the choice with the setup choices and moves it on to
   // the next round once the chosen one has its race.
 
+  import HelpTip from './HelpTip.svelte';
   import { failureText, type Api, type Series, type SeriesChoice } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import { roundLabel } from './lib/series';
@@ -19,6 +20,7 @@
   }
 
   let { api, t, choice, onfailed, onloginchange }: Props = $props();
+  const id = $props.id();
 
   let list = $state<Series[]>([]);
   // Loaded again whenever the choice changes, so rounds made by a result
@@ -45,9 +47,13 @@
 </script>
 
 {#if list.length > 0 || choice}
-  <label title={t('series.setup_hint')}>
-    <span>{t('series.setup')}</span>
+  <div class="labelled">
+    <span class="with-help">
+      <label for="{id}-series">{t('series.setup')}</label>
+      <HelpTip {t} topic={t('series.setup')} text={t('series.setup_hint')} />
+    </span>
     <select
+      id="{id}-series"
       value={choice ? String(choice.series) : ''}
       onchange={(event) => {
         const value = event.currentTarget.value;
@@ -59,7 +65,7 @@
         <option value={String(series.id)}>{series.name}</option>
       {/each}
     </select>
-  </label>
+  </div>
   {#if chosen && choice}
     <label>
       <span>{t('series.setup_round')}</span>
