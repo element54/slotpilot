@@ -330,7 +330,9 @@ impl Qualifying {
         };
         let mode = match self.rules.length {
             QualifyingLength::Time(limit) => RaceMode::Time(limit),
-            QualifyingLength::Laps(laps) => RaceMode::Laps(laps),
+            // The qualifying finishes each driver by their laps as
+            // corrected, which the run's race does not know of.
+            QualifyingLength::Laps(_) => RaceMode::Laps(usize::MAX),
         };
         let rules = RaceRules {
             driving_style: None,
@@ -431,27 +433,46 @@ impl Qualifying {
         else {
             return QualifyingPass::Rejected(QualifyingRejection::LaneNotInRun);
         };
-        if self.penalties.disqualified(run.entries[seat]) {
+        let index = run.entries[seat];
+        if self.penalties.disqualified(index) {
             return QualifyingPass::Rejected(QualifyingRejection::Disqualified);
         }
-        let (lap, pass) = match run.race.record(seat, at) {
+        if self.entries[index].finished_at.is_some() {
+            return QualifyingPass::Rejected(QualifyingRejection::AlreadyFinished);
+        }
+        let (lap, finished) = match run.race.record(seat, at) {
             RacePass::Started => return QualifyingPass::Started,
             RacePass::Rejected(why) => return QualifyingPass::Rejected(map_rejection(why)),
-            RacePass::Lap(lap) => (lap, QualifyingPass::Lap(lap)),
-            RacePass::Finished(lap) => (lap, QualifyingPass::Finished(lap)),
+            RacePass::Lap(lap) => (lap, false),
+            RacePass::Finished(lap) => (lap, true),
         };
-        let entry = &mut self.entries[run.entries[seat]];
+        let over = run.race.is_over();
+        let entry = &mut self.entries[index];
         entry.lap_times.push(lap);
         entry.lap_ends.push(at);
-        if matches!(pass, QualifyingPass::Finished(_)) {
-            entry.finished_at = Some(at);
+        let finished = finished || self.reached_lap_limit(index);
+        if finished {
+            self.entries[index].finished_at = Some(at);
         }
-        if run.race.is_over() {
+        if over {
             self.finish_run(at);
         } else {
             self.finish_run_if_done(at);
         }
-        pass
+        if finished {
+            QualifyingPass::Finished(lap)
+        } else {
+            QualifyingPass::Lap(lap)
+        }
+    }
+
+    /// Whether entry `index` has driven the laps of a qualifying over a
+    /// number of laps, as corrected.
+    fn reached_lap_limit(&self, index: usize) -> bool {
+        match self.rules.length {
+            QualifyingLength::Laps(laps) => self.lap_count(index) >= laps,
+            QualifyingLength::Time(_) => false,
+        }
     }
 
     /// The best lap of entry `index` and when it was first set, without
@@ -525,7 +546,9 @@ impl Qualifying {
 
     /// Corrects the laps of `participant` at `at`, also between runs and
     /// after the qualifying. It changes the participant's laps and best
-    /// lap, not when a run under way ends.
+    /// lap; one that brings a driver of the run under way to the laps to
+    /// drive finishes them with their last lap, and the run ends at `at`
+    /// if they were the last.
     pub fn correct(
         &mut self,
         participant: ParticipantId,
@@ -539,7 +562,31 @@ impl Qualifying {
             .ok_or(CorrectionError::UnknownLane)?;
         let laps = self.timed_laps(index);
         CorrectionBook::check(correction, &laps, self.lap_count(index) as i64, at)?;
-        Ok(self.corrections.give(index, correction))
+        let id = self.corrections.give(index, correction);
+        self.finish_if_corrected_to_goal(index, at);
+        Ok(id)
+    }
+
+    /// Finishes entry `index` with its last lap if a correction made at
+    /// `at` brought it to the laps to drive while it drives in the run
+    /// under way.
+    fn finish_if_corrected_to_goal(&mut self, index: usize, at: Timestamp) {
+        let driving = self
+            .current
+            .as_ref()
+            .is_some_and(|run| run.entries.contains(&index));
+        if !driving
+            || self.entries[index].finished_at.is_some()
+            || self.penalties.disqualified(index)
+            || !self.reached_lap_limit(index)
+        {
+            return;
+        }
+        let Some(last) = self.timed_laps(index).last().map(|lap| lap.end) else {
+            return;
+        };
+        self.entries[index].finished_at = Some(last);
+        self.finish_run_if_done(at.max(last));
     }
 
     /// Takes the correction `id` back; only the latest of its participant.
@@ -781,11 +828,11 @@ mod tests {
         q.correct(A, Correction::AdjustLaps(-1), t(8_500)).unwrap();
         q.penalize(A, Penalty::Laps(1), t(8_500)).unwrap();
         assert_eq!(finished(&q), [A]);
-        // Nor does a lap set by hand end a run.
+        // A lap set by hand counts as in a race: it finishes B with their
+        // last lap, which ends the run.
         q.record(1, t(9_000));
-        q.correct(B, Correction::AdjustLaps(1), t(9_500)).unwrap();
         assert_eq!(finished(&q), [A]);
-        q.record(1, t(13_000));
+        q.correct(B, Correction::AdjustLaps(1), t(9_500)).unwrap();
         assert!(q.is_over());
         assert_eq!(finished(&q), [A, B]);
     }
@@ -955,6 +1002,52 @@ mod tests {
         q.correct(B, Correction::RemoveLap { lap: 1 }, t(12_000))
             .unwrap();
         assert_eq!(q.lap_times(B), [ms(7_600)]);
+    }
+
+    #[test]
+    fn a_lap_struck_does_not_count_towards_the_lap_limit() {
+        let mut q = simultaneous(QualifyingLength::Laps(3), &[Some(A), Some(B)]);
+        q.record(0, t(4_000));
+        q.record(0, t(5_600)); // a false pulse
+        q.correct(A, Correction::RemoveLap { lap: 2 }, t(6_000))
+            .unwrap();
+        assert_eq!(q.record(0, t(8_000)), QualifyingPass::Lap(ms(2_400)));
+        assert_eq!(q.finished_at(0), None);
+        assert_eq!(q.record(0, t(12_000)), QualifyingPass::Finished(ms(4_000)));
+        assert_eq!(q.finished_at(0), Some(t(12_000)));
+    }
+
+    #[test]
+    fn a_split_lap_counts_towards_the_lap_limit() {
+        let mut q = simultaneous(QualifyingLength::Laps(3), &[Some(A), Some(B)]);
+        q.record(0, t(4_000));
+        q.record(0, t(12_000)); // a pass was missed
+        q.correct(A, Correction::SplitLap { lap: 2 }, t(13_000))
+            .unwrap();
+        assert_eq!(q.finished_at(0), Some(t(12_000)));
+        assert!(
+            q.standings()
+                .iter()
+                .any(|s| s.participant == A && s.finished)
+        );
+        // A lap beyond the limit is no longer timed.
+        assert_eq!(
+            q.record(0, t(14_000)),
+            QualifyingPass::Rejected(QualifyingRejection::AlreadyFinished)
+        );
+        assert_eq!(q.lap_times(A), [ms(4_000), ms(4_000), ms(4_000)]);
+        assert_eq!(q.state(), QualifyingState::Running);
+    }
+
+    #[test]
+    fn a_correction_that_finishes_the_last_driver_ends_the_run_when_made() {
+        let mut q = simultaneous(QualifyingLength::Laps(2), &[Some(A)]);
+        q.record(0, t(4_000));
+        q.correct(A, Correction::AdjustLaps(1), t(9_000)).unwrap();
+        assert!(q.is_over());
+        assert_eq!(q.last_run_elapsed(t(20_000)), ms(9_000));
+        assert_eq!(q.standings()[0].laps, 2);
+        assert!(q.standings()[0].finished);
     }
 
     #[test]
