@@ -650,6 +650,11 @@ impl Database {
         let car_photo = signup_photos
             .read(SignupPhoto::car(id))
             .map_err(SignupError::Io)?;
+        // Photos are written only once the decision is committed: an id
+        // of a driver or car rolled back may be given again, and must not
+        // come with the guest's photo.
+        let mut driver_photo = None;
+        let mut new_car_photo = None;
         let tx = self.conn().unchecked_transaction()?;
         let driver = match decision {
             Decision::Reject => None,
@@ -660,9 +665,7 @@ impl Database {
                     short_name: short_name_for(&signup.name),
                     spoken_name: signup.spoken_name.clone(),
                 })?;
-                if let Some(photo) = &guest_photo {
-                    photos.put(driver.id, photo).map_err(SignupError::Io)?;
-                }
+                driver_photo = Some((driver.id, guest_photo));
                 Some(driver.id)
             }
             Decision::Merge(driver_id) => {
@@ -673,10 +676,10 @@ impl Database {
                         params![driver_id.0, signup.spoken_name],
                     )?;
                 }
-                if let Some(photo) = &guest_photo
+                if guest_photo.is_some()
                     && photos.find(driver_id).map_err(SignupError::Io)?.is_none()
                 {
-                    photos.put(driver_id, photo).map_err(SignupError::Io)?;
+                    driver_photo = Some((driver_id, guest_photo));
                 }
                 Some(driver_id)
             }
@@ -692,9 +695,7 @@ impl Database {
                         model: model.clone(),
                         ..CarInput::default()
                     })?;
-                    if let Some(photo) = &car_photo {
-                        car_photos.put(car.id, photo).map_err(SignupError::Io)?;
-                    }
+                    new_car_photo = Some((car.id, car_photo));
                     Some(car.id)
                 }
             };
@@ -712,6 +713,32 @@ impl Database {
             params![id.0, state.as_str(), driver.map(|d| d.0), now],
         )?;
         tx.commit()?;
+        // Decided: a photo that cannot be written leaves the driver or car
+        // without one, which race control can add again. A new one gets
+        // no photo left behind by anything before either.
+        let written = |owner: &str, outcome: std::io::Result<()>| {
+            if let Err(error) = outcome {
+                tracing::error!("cannot write the photo of the {owner} of a sign-up: {error}");
+            }
+        };
+        if let Some((driver, photo)) = driver_photo {
+            written(
+                "driver",
+                match photo {
+                    Some(photo) => photos.put(driver, &photo),
+                    None => photos.remove(driver),
+                },
+            );
+        }
+        if let Some((car, photo)) = new_car_photo {
+            written(
+                "car",
+                match photo {
+                    Some(photo) => car_photos.put(car, &photo),
+                    None => car_photos.remove(car),
+                },
+            );
+        }
         // The sign-up is decided; photos left behind would only take room.
         let _ = signup_photos.remove(SignupPhoto::guest(id));
         let _ = signup_photos.remove(SignupPhoto::car(id));
@@ -952,6 +979,55 @@ mod tests {
             db.create_signup(&unknown_car, "h3", 100),
             Err(SignupError::Invalid(SignupInvalid::UnknownCar))
         ));
+    }
+
+    #[test]
+    fn a_decision_that_fails_leaves_no_photo_for_the_next_driver() {
+        let f = folders();
+        let db = Database::open_in_memory().unwrap();
+        let signup = db
+            .create_signup(&guest("Anna", None, new_car("Maker", "GT")), "h", 100)
+            .unwrap();
+        let signups = f.photos.signups();
+        signups.save(SignupPhoto::guest(signup.id), &png()).unwrap();
+        signups.save(SignupPhoto::car(signup.id), &png()).unwrap();
+        // The decision fails at its very end.
+        db.conn()
+            .execute_batch(
+                "CREATE TRIGGER refuse BEFORE UPDATE OF state ON signups
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END",
+            )
+            .unwrap();
+        let decided = db.decide_signup(
+            signup.id,
+            Decision::Accept,
+            200,
+            &signups,
+            &f.photos,
+            &f.photos.cars(),
+        );
+        assert!(decided.is_err());
+        assert!(db.drivers().unwrap().is_empty());
+        // The next driver and car may get the ids again, never the guest's
+        // photos.
+        let next = db
+            .create_driver(&DriverInput::named("Bert", "BER"))
+            .unwrap();
+        assert_eq!(f.photos.find(next.id).unwrap(), None);
+        let car = db
+            .create_car(&CarInput {
+                name: "Blue".to_owned(),
+                ..CarInput::default()
+            })
+            .unwrap();
+        assert_eq!(f.photos.cars().find(car.id).unwrap(), None);
+        assert!(
+            signups
+                .find(SignupPhoto::guest(signup.id))
+                .unwrap()
+                .is_some(),
+            "the sign-up keeps its photo"
+        );
     }
 
     #[test]
