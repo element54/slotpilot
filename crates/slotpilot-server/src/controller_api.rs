@@ -2714,10 +2714,15 @@ mod tests {
         assert_eq!(status["state"], "failed", "{status}");
         assert_eq!(status["error"], "rolled_back");
         assert_eq!(status["firmware_after"], "0.1.0");
-        assert_ne!(
-            f.app.handle(r#"{"type":"start"}"#, staff),
-            Err(crate::protocol::ErrorCode::UpdateRunning)
-        );
+        // The update's thread lets go of the race a moment after it said
+        // how it ended.
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while f.app.handle(r#"{"type":"start"}"#, staff)
+            == Err(crate::protocol::ErrorCode::UpdateRunning)
+        {
+            assert!(std::time::Instant::now() < deadline, "still held");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
     }
 
     #[tokio::test]
