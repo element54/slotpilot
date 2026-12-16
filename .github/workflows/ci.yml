@@ -108,6 +108,23 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked
 
+  # Known vulnerabilities and unsound or unmaintained crates in Cargo.lock
+  # (yanked versions only warn), and the licences of every crate
+  # (deny.toml).
+  # A new advisory fails it without a change here: update the crate, or
+  # ignore the advisory in deny.toml with the reason.
+  deny:
+    name: Advisories and licences
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          # Its image has an older Rust than the workspace needs.
+          rust-version: stable
+          command: check
+          command-arguments: advisories licenses
+
   msrv:
     name: Minimum Rust version
     runs-on: ubuntu-24.04
