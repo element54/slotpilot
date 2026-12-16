@@ -73,7 +73,10 @@ describe('menuFor', () => {
       ],
       // The OSRP devices page is for administrators only: race control sees
       // no admin section.
-      ['race_control', ['drivers', 'teams', 'cars', 'race_profiles', 'slideshow', 'command_log']],
+      [
+        'race_control',
+        ['drivers', 'teams', 'cars', 'signups', 'race_profiles', 'slideshow', 'command_log'],
+      ],
     ]);
   });
 
@@ -96,7 +99,10 @@ describe('menuFor', () => {
           'view:chaos',
         ],
       ],
-      ['race_control', ['drivers', 'teams', 'cars', 'race_profiles', 'slideshow', 'command_log']],
+      [
+        'race_control',
+        ['drivers', 'teams', 'cars', 'signups', 'race_profiles', 'slideshow', 'command_log'],
+      ],
       [
         'admin',
         [

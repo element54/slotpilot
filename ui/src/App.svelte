@@ -55,6 +55,7 @@
   import NetworkSettingsPage from './NetworkSettingsPage.svelte';
   import ResultSettingsPage from './ResultSettingsPage.svelte';
   import SlideshowSettingsPage from './SlideshowSettingsPage.svelte';
+  import SignupsPage from './SignupsPage.svelte';
   import LoginSettingsPage from './LoginSettingsPage.svelte';
   import UsersPage from './UsersPage.svelte';
   import TokensPage from './TokensPage.svelte';
@@ -670,6 +671,12 @@
           <p class="notice device-details" role="status">{deviceLabel(device, t)}</p>
         {/if}
       {/each}
+      {#if status?.signups.pending && can(role, 'manage_signups') && page !== 'signups'}
+        <p class="notice" role="status">
+          {t('signup.notice', { count: status.signups.pending })}
+          <a href={pageUrl('signups')}>{t('signup.notice_open')}</a>
+        </p>
+      {/if}
       {#if status?.backup}
         <p class="notice" role="status">
           {t(backupNoticeKey(status.backup))}
@@ -735,6 +742,8 @@
         onclose={closeEditor}
         onloginchange={recheckLogin}
       />
+    {:else if page === 'signups' && role !== null}
+      <SignupsPage {api} {t} {language} {role} onloginchange={recheckLogin} />
     {:else if page === 'slideshow' && role !== null}
       <SlideshowSettingsPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'command_log' && role !== null}

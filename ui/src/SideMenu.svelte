@@ -76,6 +76,7 @@
     cars: 'roster.cars',
     race_profiles: 'profiles.races',
     slideshow: 'slideshow_settings.title',
+    signups: 'signup.desk.page',
     command_log: 'command_log.title',
     track_profiles: 'profiles.tracks',
     osrp_devices: 'osrp_devices.title',

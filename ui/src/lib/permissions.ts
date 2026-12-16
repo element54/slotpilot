@@ -4,7 +4,7 @@
 // user and login settings endpoints in api.rs, the API token endpoints in
 // token_api.rs (administrators, logged in as a user), roster_api.rs (drivers,
 // cars, teams), preset_api.rs, `EDIT_ROLE` in profile_api.rs, result_api.rs,
-// series_api.rs, evening_api.rs, diag_api.rs, controller_api.rs, backup_api.rs, service_api.rs, browser.rs,
+// series_api.rs, evening_api.rs, signup_api.rs, diag_api.rs, controller_api.rs, backup_api.rs, service_api.rs, browser.rs,
 // display_address.rs, slideshow_api.rs, speech_settings_api.rs, voice_api.rs and
 // command_log_api.rs.
 
@@ -63,6 +63,9 @@ export type Action =
   /** Save, change and delete presets of race views; anyone may list and
    * open them. */
   | 'manage_presets'
+  /** Open and close the guests' sign-up and accept, merge or reject their
+   * sign-ups; the Wi-Fi beside it is a setting (`manage_settings`). */
+  | 'manage_signups'
   /** Choose the slides of the race views' slide show, their order and
    * times, and add and remove its own images; everyone sees it. */
   | 'manage_slideshow'
@@ -99,6 +102,7 @@ const needs: Record<Action, Role | null> = {
   prepare_speech: 'race_control',
   manage_presets: 'race_control',
   manage_slideshow: 'race_control',
+  manage_signups: 'race_control',
   replay_all: 'race_control',
   call_chaos: null,
 };
