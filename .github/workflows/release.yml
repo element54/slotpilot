@@ -35,6 +35,10 @@ jobs:
     name: Packages
     needs: version
     uses: ./.github/workflows/packages.yml
+    # Its first job may look up earlier runs (on its weekly schedule only).
+    permissions:
+      contents: read
+      actions: read
 
   release:
     name: Publish release

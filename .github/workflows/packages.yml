@@ -1,8 +1,10 @@
 # Builds the archives, packages and installers for every supported system
 # and tries them: installs, starts, upgrades and removes them. The release
 # workflow calls this one and publishes what it built; pushes that change
-# the packaging run it on their own. The packages are kept as artifacts of
-# the run, to try them by hand.
+# the packaging run it on their own, and so does a weekly run for what
+# changes elsewhere (dependencies, the UI, the service), unless its commit
+# was built and tried already. The packages are kept as artifacts of the
+# run, to try them by hand.
 #
 # The scripts are in packaging/, so all of it also runs outside CI.
 
@@ -12,6 +14,9 @@ on:
   workflow_call:
   # Works once this file is on the default branch.
   workflow_dispatch:
+  # Mondays early (UTC), on the default branch.
+  schedule:
+    - cron: "17 3 * * 1"
   push:
     # Tags go through the release workflow.
     branches: ["**"]
@@ -27,8 +32,9 @@ on:
 permissions:
   contents: read
 
+# The weekly run neither cancels nor waits for one of a push.
 concurrency:
-  group: packages-${{ github.ref }}
+  group: packages-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
   cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 env:
@@ -40,8 +46,37 @@ env:
   RUST_VERSION: "1.100.1"
 
 jobs:
+  # Whether to build at all: a weekly run is skipped when the packages of
+  # its commit were built and tried successfully before. When that cannot
+  # be found out, it builds.
+  changes:
+    name: Anything to build
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          build=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            last=$(gh run list --workflow packages.yml --branch "$GITHUB_REF_NAME" \
+              --status success --limit 1 --json headSha --jq '.[0].headSha // ""') || last=
+            if [ "$last" = "$GITHUB_SHA" ]; then
+              echo "::notice::the packages of $GITHUB_SHA were built and tried before"
+              build=false
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build ${{ matrix.target }}
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -122,6 +157,8 @@ jobs:
 
   scripts:
     name: Check the scripts
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -191,6 +228,8 @@ jobs:
 
   arch:
     name: Arch Linux
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
