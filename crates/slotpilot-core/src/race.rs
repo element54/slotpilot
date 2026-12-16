@@ -213,6 +213,43 @@ pub struct TireChangeRecord {
     pub tire_type: TireType,
 }
 
+/// A lap completed as the gauges saw it, counted or not: the race clock
+/// then and the levels it left, for saved results to replay the gauges.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LapLevel {
+    pub clock: Duration,
+    /// Percent in the tank; `None` without fuel.
+    pub fuel: Option<f64>,
+    /// Percent of new tires; `None` without tire wear.
+    pub tires: Option<f64>,
+    /// By driving style, the factor on the normal amount of a lap judged
+    /// by it; `None` without driving style and for a lap not judged, which
+    /// used the normal amount.
+    pub pace: Option<f64>,
+}
+
+/// Fuel taken in at the refuel point on the race clock: from `from` to
+/// `to` the level rose evenly from `from_level` to `to_level`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ClockInflow {
+    pub from: Duration,
+    pub to: Duration,
+    pub from_level: f64,
+    pub to_level: f64,
+}
+
+/// What the gauges of a lane did in a race.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LaneLevels {
+    /// Fuel and tires at the start; `None` without.
+    pub start_fuel: Option<f64>,
+    pub start_tires: Option<f64>,
+    /// Every lap completed, in order.
+    pub laps: Vec<LapLevel>,
+    /// The fuel taken in, in order.
+    pub inflows: Vec<ClockInflow>,
+}
+
 /// What the tires cost a driver so far.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TireTally {
@@ -290,6 +327,9 @@ struct Lane {
     tires: Option<Tires>,
     tire_tally: TireTally,
     tire_changes: Vec<TireChangeRecord>,
+    /// The levels at the start (fuel, tires) and after every lap.
+    start_levels: (Option<f64>, Option<f64>),
+    lap_levels: Vec<LapLevel>,
     penalty: Duration,
     /// The race clock when each counted lap was completed; parallel to
     /// the timer's laps.
@@ -331,6 +371,8 @@ pub struct Race {
     paused_since: Option<Timestamp>,
     /// Total length of all completed pauses.
     paused_total: Duration,
+    /// Every completed pause: from and to.
+    pauses: Vec<(Timestamp, Timestamp)>,
     /// When the race ended, if it is over.
     ended_at: Option<Timestamp>,
     penalties: PenaltyBook,
@@ -385,27 +427,36 @@ impl Race {
             .lanes
             .iter()
             .enumerate()
-            .map(|(index, lane)| Lane {
-                timer: LaneTimer::started_at(lane.min_lap, start, track.first_pass),
-                finished_at: None,
-                tank: rules.fuel.clone().map(|rules| {
+            .map(|(index, lane)| {
+                let tank = rules.fuel.clone().map(|rules| {
                     Tank::filled_to(rules, fuel.get(index).copied().unwrap_or(FULL_TANK))
-                }),
-                tires: rules.tires.clone().map(|rules| {
+                });
+                let tires = rules.tires.clone().map(|rules| {
                     Tires::worn_to(rules, tires.get(index).copied().unwrap_or(NEW_TIRES))
-                }),
-                tire_tally: TireTally::default(),
-                tire_changes: Vec::new(),
-                penalty: Duration::ZERO,
-                lap_clocks: Vec::new(),
-                refuel_point: lane.refuel_point,
-                at_refuel_point: false,
-                at_penalty_point: false,
-                stand_since: None,
-                refuel_barred: false,
-                style_best: None,
-                lap_disturbed: false,
-                left_out: false,
+                });
+                Lane {
+                    timer: LaneTimer::started_at(lane.min_lap, start, track.first_pass),
+                    finished_at: None,
+                    start_levels: (
+                        tank.as_ref().map(|tank| tank.level(start)),
+                        tires.as_ref().map(Tires::level),
+                    ),
+                    lap_levels: Vec::new(),
+                    tank,
+                    tires,
+                    tire_tally: TireTally::default(),
+                    tire_changes: Vec::new(),
+                    penalty: Duration::ZERO,
+                    lap_clocks: Vec::new(),
+                    refuel_point: lane.refuel_point,
+                    at_refuel_point: false,
+                    at_penalty_point: false,
+                    stand_since: None,
+                    refuel_barred: false,
+                    style_best: None,
+                    lap_disturbed: false,
+                    left_out: false,
+                }
             })
             .collect();
         Self {
@@ -415,6 +466,7 @@ impl Race {
             first_finish: None,
             paused_since: None,
             paused_total: Duration::ZERO,
+            pauses: Vec::new(),
             ended_at: None,
             penalties: PenaltyBook::new(rules.stop_and_go),
             corrections: CorrectionBook::new(),
@@ -519,6 +571,7 @@ impl Race {
     fn close_pause(&mut self, at: Timestamp) {
         if let Some(since) = self.paused_since.take() {
             self.paused_total += at.since(since).unwrap_or_default();
+            self.pauses.push((since, at));
         }
     }
 
@@ -716,6 +769,52 @@ impl Race {
         }
     }
 
+    /// The race clock at `at`, also for a moment past: pauses before it are
+    /// left out if the race clock stops during them.
+    fn clock_of(&self, at: Timestamp) -> Duration {
+        let at = self.ended_at.map_or(at, |ended| at.min(ended));
+        let since = at.since(self.start).unwrap_or_default();
+        if self.rules.pause.race_clock != RaceClockOnPause::Stops {
+            return since;
+        }
+        let open = self.paused_since.map(|from| (from, at));
+        let paused: Duration = self
+            .pauses
+            .iter()
+            .copied()
+            .chain(open)
+            .map(|(from, to)| to.min(at).since(from).unwrap_or_default())
+            .sum();
+        since.saturating_sub(paused)
+    }
+
+    /// What the gauges of `lane` did so far: the levels at the start and
+    /// after every lap, and the fuel taken in; `None` without fuel and tire
+    /// wear.
+    pub fn levels(&self, lane: usize) -> Option<LaneLevels> {
+        let state = self.lanes.get(lane)?;
+        if state.tank.is_none() && state.tires.is_none() {
+            return None;
+        }
+        Some(LaneLevels {
+            start_fuel: state.start_levels.0,
+            start_tires: state.start_levels.1,
+            laps: state.lap_levels.clone(),
+            inflows: state
+                .tank
+                .as_ref()
+                .map_or(&[][..], Tank::inflows)
+                .iter()
+                .map(|inflow| ClockInflow {
+                    from: self.clock_of(inflow.from),
+                    to: self.clock_of(inflow.to),
+                    from_level: inflow.from_level,
+                    to_level: inflow.to_level,
+                })
+                .collect(),
+        })
+    }
+
     /// Time added to the race clock by pauses, if it stops during them.
     fn clock_stopped_for(&self) -> Duration {
         match self.rules.pause.race_clock {
@@ -788,6 +887,14 @@ impl Race {
         }
         state.lap_disturbed = false;
         let tire_rules = self.rules.tires.as_ref();
+        let clock = self.elapsed(at);
+        let state = &mut self.lanes[lane];
+        state.lap_levels.push(LapLevel {
+            clock,
+            fuel: state.tank.as_ref().map(|tank| tank.level(at)),
+            tires: state.tires.as_ref().map(Tires::level),
+            pace: pace.filter(|pace| pace.judged).map(|pace| pace.factor),
+        });
         if let Some(lap) = tire_lap {
             state.tire_tally.worn_laps += usize::from(lap.worn);
             state.tire_tally.wrong_type_laps += usize::from(lap.wrong_type);
@@ -2514,6 +2621,67 @@ mod tests {
             }),
         };
         Race::start(track(lanes), rules, START)
+    }
+
+    #[test]
+    fn the_levels_of_every_lap_and_the_fuel_taken_in_are_kept_on_the_race_clock() {
+        let mut race = fuel_race(1, EmptyTank::LapsDoNotCount);
+        race.rules.pause.race_clock = RaceClockOnPause::Stops;
+        race.record(0, t(4_000)); // 60 left, on the sensor
+        race.leave(0, t(7_000)); // 2 s of fuel: 80
+        race.pause(t(8_000)).unwrap();
+        race.resume(t(18_000)).unwrap();
+        race.record(0, t(22_000)); // 40 left, 12 s on the race clock
+        race.leave(0, t(22_010));
+        race.record(0, t(26_000)); // 0 left
+        race.record(0, t(30_000)); // empty, not counted, on the sensor
+        race.pause(t(31_500)).unwrap(); // 0.5 s of fuel
+        let levels = race.levels(0).expect("a race with fuel");
+        assert_eq!((levels.start_fuel, levels.start_tires), (Some(100.0), None));
+        let laps: Vec<_> = levels
+            .laps
+            .iter()
+            .map(|lap| (lap.clock, lap.fuel))
+            .collect();
+        assert_eq!(
+            laps,
+            [
+                (ms(4_000), Some(60.0)),
+                (ms(12_000), Some(40.0)),
+                (ms(16_000), Some(0.0)),
+                (ms(20_000), Some(0.0)),
+            ]
+        );
+        assert!(levels.laps.iter().all(|lap| lap.pace.is_none()));
+        assert_eq!(
+            levels.inflows,
+            [
+                ClockInflow {
+                    from: ms(5_000),
+                    to: ms(7_000),
+                    from_level: 60.0,
+                    to_level: 80.0
+                },
+                ClockInflow {
+                    from: ms(21_000),
+                    to: ms(21_500),
+                    from_level: 0.0,
+                    to_level: 5.0
+                },
+            ]
+        );
+        assert_eq!(race_with(1, RaceMode::Laps(3), CONTINUE).levels(0), None);
+    }
+
+    #[test]
+    fn the_tire_levels_of_every_lap_are_kept_counted_or_not() {
+        let mut race = tire_race(WornTires::LapsDoNotCount, None);
+        laps(&mut race, 4_000, 4);
+        let levels = race.levels(0).expect("a race with tires");
+        assert_eq!((levels.start_fuel, levels.start_tires), (None, Some(100.0)));
+        let tires: Vec<_> = levels.laps.iter().map(|lap| lap.tires).collect();
+        assert_eq!(tires, [Some(70.0), Some(40.0), Some(10.0), Some(0.0)]);
+        assert!(levels.inflows.is_empty());
     }
 
     #[test]

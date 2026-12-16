@@ -1269,6 +1269,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
         ResultProfile, ResultRound,
     };
     let mut result = RaceResult {
+        gauges: None,
         bracket: None,
         rain: Vec::new(),
         format: RESULT_FORMAT.to_owned(),
@@ -1292,6 +1293,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
         length: Some(ResultLength::Time { duration_s: 300.0 }),
         entries: vec![
             ResultEntry {
+                levels: None,
                 shared_place: None,
                 knocked_out: None,
                 tires: None,
@@ -1325,6 +1327,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 lap_drivers: Vec::new(),
             },
             ResultEntry {
+                levels: None,
                 shared_place: None,
                 knocked_out: None,
                 tires: None,
@@ -1496,6 +1499,46 @@ fn written_results_match_the_schema() {
         assert!(validator.is_valid(&value), "{value:#}");
     };
     check(&result);
+    // With the gauges of fuel and tires and what they showed.
+    result.gauges = Some(slotpilot_store::ResultGauges {
+        fuel: Some(slotpilot_store::ResultFuelGauge {
+            per_lap: 2.5,
+            low_level: 20.0,
+            reminders: vec![20, 10],
+            by_style: true,
+        }),
+        tires: Some(slotpilot_store::ResultTireGauge {
+            per_lap: 1.5,
+            worn_level: 20.0,
+            reminders: Vec::new(),
+            change_s: 3.0,
+            by_style: false,
+        }),
+    });
+    result.entries[0].levels = Some(slotpilot_store::ResultLevels {
+        start: slotpilot_store::ResultLevel {
+            fuel: Some(100.0),
+            tires: Some(80.0),
+        },
+        laps: vec![slotpilot_store::ResultLapLevel {
+            at_s: 4.2,
+            fuel: Some(97.5),
+            tires: Some(78.5),
+            pace: Some(1.12),
+        }],
+        refuels: vec![slotpilot_store::ResultRefuel {
+            from_s: 5.2,
+            to_s: 7.0,
+            from: 97.5,
+            to: 100.0,
+        }],
+    });
+    check(&result);
+    let mut value: Value = serde_json::from_str(&result.to_json()).unwrap();
+    value["entries"][0]["levels"]["laps"][0]["fuel"] = json!(101);
+    assert!(!validator.is_valid(&value), "a level above 100 %");
+    result.gauges = None;
+    result.entries[0].levels = None;
     result.ranking = slotpilot_store::ResultRanking::Consistency;
     check(&result);
     result.ranking = slotpilot_store::ResultRanking::Knockout;

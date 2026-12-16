@@ -9756,6 +9756,53 @@ mod tests {
     }
 
     #[test]
+    fn each_heat_keeps_the_levels_its_drivers_had_from_the_fuel_carried() {
+        let mut setup = thirsty_heats();
+        setup.command_at(0, Command::Start).unwrap();
+        both_lap(&mut setup, 0, 3);
+        setup.command_at(15_000, Command::EndRun).unwrap();
+        let (saved, _) = results(&mut setup);
+        let first = &saved[0];
+        assert_eq!(first.kind, ResultKind::Heat);
+        assert_eq!(
+            first
+                .gauges
+                .as_ref()
+                .and_then(|g| g.fuel.as_ref())
+                .map(|f| f.per_lap),
+            Some(20.0)
+        );
+        for entry in &first.entries {
+            let levels = entry.levels.as_ref().unwrap();
+            assert_eq!(levels.start.fuel, Some(100.0));
+            let fuel: Vec<_> = levels.laps.iter().map(|lap| lap.fuel).collect();
+            assert_eq!(fuel, [Some(80.0), Some(60.0), Some(40.0)]);
+        }
+        let drove: Vec<i64> = first
+            .entries
+            .iter()
+            .filter_map(|e| e.driver.as_ref().map(|d| d.id))
+            .collect();
+        setup.command_at(20_000, Command::Start).unwrap();
+        both_lap(&mut setup, 20_000, 1);
+        setup.command_at(30_000, Command::EndRun).unwrap();
+        let (saved, _) = results(&mut setup);
+        let second = saved.iter().find(|r| r.kind == ResultKind::Heat).unwrap();
+        for entry in &second.entries {
+            let carried = drove.contains(&entry.driver.as_ref().unwrap().id);
+            let levels = entry.levels.as_ref().unwrap();
+            let start = if carried { 40.0 } else { 100.0 };
+            assert_eq!(levels.start.fuel, Some(start));
+            assert_eq!(levels.laps[0].fuel, Some(start - 20.0));
+        }
+        // The overall result has none.
+        if let Some(overall) = saved.iter().find(|r| r.kind == ResultKind::Meeting) {
+            assert_eq!(overall.gauges, None);
+            assert!(overall.entries.iter().all(|e| e.levels.is_none()));
+        }
+    }
+
+    #[test]
     fn the_lights_call_up_the_next_heat_with_its_fuel() {
         let mut setup = thirsty_heats();
         setup.session.race_profile.start_lights = Some(lights(FalseStart::Report));
@@ -14670,6 +14717,70 @@ mod tests {
         let (_, again) = after.session.run_result().unwrap();
         assert_eq!(again.rain, first.rain);
         assert_eq!(again.entries[0].tires, first.entries[0].tires);
+        assert!(first.entries[0].levels.is_some());
+        assert_eq!(again.entries[0].levels, first.entries[0].levels);
+        assert_eq!(again.gauges, first.gauges);
+    }
+
+    #[test]
+    fn results_keep_what_the_fuel_and_tire_gauges_showed() {
+        let mut profile = tire_profile(None);
+        profile.rules.fuel = fuel_profile().rules.fuel;
+        profile.rules.fuel.as_mut().unwrap().consumption_per_lap = 10.0;
+        let mut setup = Setup::with(vec![track_profile("a", 2)], vec![profile]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.leave(0, 4_010);
+        // A stop: fuel from 9 s at 10 % a second, full at 11 s; new tires
+        // after 5 s.
+        setup.pass(0, 8_000);
+        tick_at(&mut setup, 13_500);
+        setup.leave(0, 14_000);
+        setup.pass(0, 18_000);
+        setup.leave(0, 18_010);
+        let (_, result) = setup.session.run_result().unwrap();
+        crate::openapi::assert_matches(
+            serde_json::json!({"$ref": "#/components/schemas/RaceResult"}),
+            &serde_json::to_value(&result).unwrap(),
+        );
+        let gauges = result.gauges.as_ref().expect("the gauges");
+        let fuel = gauges.fuel.as_ref().unwrap();
+        assert_eq!((fuel.per_lap, fuel.low_level), (10.0, 20.0));
+        assert_eq!(fuel.reminders, [20, 10, 5]);
+        let tires = gauges.tires.as_ref().unwrap();
+        assert_eq!((tires.per_lap, tires.change_s), (30.0, 5.0));
+        let entry = result.entries.iter().find(|e| e.lane == Some(1)).unwrap();
+        let levels = entry.levels.as_ref().expect("the levels");
+        assert_eq!(
+            levels.start,
+            slotpilot_store::ResultLevel {
+                fuel: Some(100.0),
+                tires: Some(100.0)
+            }
+        );
+        let laps: Vec<_> = levels
+            .laps
+            .iter()
+            .map(|lap| (lap.at_s, lap.fuel, lap.tires, lap.pace))
+            .collect();
+        assert_eq!(
+            laps,
+            [
+                (4.0, Some(90.0), Some(70.0), None),
+                (8.0, Some(80.0), Some(40.0), None),
+                (18.0, Some(90.0), Some(70.0), None),
+            ]
+        );
+        assert_eq!(
+            levels.refuels,
+            [slotpilot_store::ResultRefuel {
+                from_s: 9.0,
+                to_s: 11.0,
+                from: 80.0,
+                to: 100.0
+            }]
+        );
+        assert_eq!(entry.tires.as_ref().unwrap().changes[0].at_s, 13.0);
     }
 
     fn style_profile() -> RaceProfile {

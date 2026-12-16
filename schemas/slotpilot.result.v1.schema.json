@@ -122,6 +122,36 @@
       "description": "What placed the entries of a race, a heat or the overall result of a race in heats. distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first of each heat, with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted after the others, by laps. knockout: a knock-out race or the knock-out final of a race in heats (its overall result keeps distance), placed by going out: whoever is still in first, then the entries with knocked_out, the last to go out first; the disqualified last. bracket: the overall result of a tournament bracket, placed by the round each entry went out in (see bracket): the winner and loser of the final 1st and 2nd, of the match for third place 3rd and 4th, everyone out earlier sharing the places of their round (shared_place); the disqualified last. Missing: distance.",
       "enum": ["distance", "consistency", "knockout", "bracket"]
     },
+    "gauges": {
+      "description": "What the race views showed of the race profile's fuel and tires, to replay their gauges with each entry's levels: per_lap, the percent a lap uses (wears) normally; low_level, at or below which the tank shows as low; worn_level, below which tires are worn; reminders, the levels (whole percent) drivers are reminded at; change_s, how long a car stands at its refuel point for new tires; by_style, used (worn) by driving style (missing: false). Missing without fuel and tire wear, in the overall result of a race in heats, and in results saved before levels were kept.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fuel": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["per_lap", "low_level"],
+          "properties": {
+            "per_lap": { "type": "number", "exclusiveMinimum": 0 },
+            "low_level": { "$ref": "#/$defs/percent" },
+            "reminders": { "$ref": "#/$defs/reminders" },
+            "by_style": { "type": "boolean" }
+          }
+        },
+        "tires": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["per_lap", "worn_level", "change_s"],
+          "properties": {
+            "per_lap": { "type": "number", "exclusiveMinimum": 0 },
+            "worn_level": { "$ref": "#/$defs/percent" },
+            "reminders": { "$ref": "#/$defs/reminders" },
+            "change_s": { "$ref": "#/$defs/seconds" },
+            "by_style": { "type": "boolean" }
+          }
+        }
+      }
+    },
     "bracket": {
       "description": "The overall result of a tournament bracket: its duels. Missing for anything else.",
       "type": "object",
@@ -217,6 +247,11 @@
       }
     },
     "seconds": { "type": "number", "minimum": 0 },
+    "percent": { "type": "number", "minimum": 0, "maximum": 100 },
+    "reminders": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 0, "maximum": 100 }
+    },
     "optionalSeconds": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/seconds" }] },
     "entry": {
       "type": "object",
@@ -399,6 +434,50 @@
             "penalty_s": { "type": "number", "minimum": 0 },
             "worn_laps": { "type": "integer", "minimum": 0 },
             "wrong_type_laps": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "levels": {
+          "description": "What the fuel and tire gauges showed during the run (see gauges): start, the percent in the tank and of new tires at the start (each missing without); laps, every lap completed, counted or not, with the race clock it ended at in seconds and the levels it left, and by driving style the factor on the normal amount a lap judged by it used (pace; missing: the normal amount); refuels, the fuel taken in at the refuel point, rising evenly from from to to percent between the race clocks from_s and to_s (at once where both are the same). Tire changes are in tires. Missing without fuel and tire wear, in qualifying, in the overall result of a race in heats, and in results saved before levels were kept.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["start"],
+          "properties": {
+            "start": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "fuel": { "$ref": "#/$defs/percent" },
+                "tires": { "$ref": "#/$defs/percent" }
+              }
+            },
+            "laps": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["at_s"],
+                "properties": {
+                  "at_s": { "$ref": "#/$defs/seconds" },
+                  "fuel": { "$ref": "#/$defs/percent" },
+                  "tires": { "$ref": "#/$defs/percent" },
+                  "pace": { "type": "number", "exclusiveMinimum": 0 }
+                }
+              }
+            },
+            "refuels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["from_s", "to_s", "from", "to"],
+                "properties": {
+                  "from_s": { "$ref": "#/$defs/seconds" },
+                  "to_s": { "$ref": "#/$defs/seconds" },
+                  "from": { "$ref": "#/$defs/percent" },
+                  "to": { "$ref": "#/$defs/percent" }
+                }
+              }
+            }
           }
         },
         "shared_place": {

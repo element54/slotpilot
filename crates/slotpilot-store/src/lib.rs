@@ -135,11 +135,12 @@ pub use result_import::{ForeignDriver, ImportMap, foreign_drivers, localize};
 pub use results::{
     PassStatus, PenaltySource, PenaltyTarget, RESULT_FORMAT, RESULT_VERSION, RaceResult,
     RefuelPlace, ResultBracket, ResultCar, ResultDevice, ResultDriver, ResultDriverChange,
-    ResultDuel, ResultDuelSide, ResultEntry, ResultEvent, ResultEventKind, ResultHeat, ResultId,
-    ResultKind, ResultKnockout, ResultLapTiming, ResultLength, ResultPenalty, ResultPenaltyError,
+    ResultDuel, ResultDuelSide, ResultEntry, ResultEvent, ResultEventKind, ResultFuelGauge,
+    ResultGauges, ResultHeat, ResultId, ResultKind, ResultKnockout, ResultLapLevel,
+    ResultLapTiming, ResultLength, ResultLevel, ResultLevels, ResultPenalty, ResultPenaltyError,
     ResultPenaltyKind, ResultPenaltyStatus, ResultPitStop, ResultProfile, ResultRain,
-    ResultRanking, ResultRound, ResultSharedPlace, ResultTeam, ResultTimedLap, ResultTireChange,
-    ResultTires, SavedResult, TireKind, utc_timestamp,
+    ResultRanking, ResultRefuel, ResultRound, ResultSharedPlace, ResultTeam, ResultTimedLap,
+    ResultTireChange, ResultTireGauge, ResultTires, SavedResult, TireKind, utc_timestamp,
 };
 pub use roster_file::{
     CARS_FORMAT, CARS_VERSION, CarsFile, DRIVERS_FORMAT, DRIVERS_VERSION, DriversFile,

@@ -10,10 +10,11 @@ use slotpilot_core::{
 };
 use slotpilot_store::{
     RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultBracket, ResultCar, ResultDriver,
-    ResultDriverChange, ResultDuel, ResultDuelSide, ResultEntry, ResultHeat, ResultKind,
-    ResultKnockout, ResultLapTiming, ResultLength, ResultPitStop, ResultProfile, ResultRain,
-    ResultRanking, ResultRound, ResultTeam, ResultTimedLap, ResultTireChange, ResultTires,
-    TireKind, utc_timestamp,
+    ResultDriverChange, ResultDuel, ResultDuelSide, ResultEntry, ResultFuelGauge, ResultGauges,
+    ResultHeat, ResultKind, ResultKnockout, ResultLapLevel, ResultLapTiming, ResultLength,
+    ResultLevel, ResultLevels, ResultPitStop, ResultProfile, ResultRain, ResultRanking,
+    ResultRefuel, ResultRound, ResultTeam, ResultTimedLap, ResultTireChange, ResultTireGauge,
+    ResultTires, TireKind, utc_timestamp,
 };
 
 use crate::crews::{Crews, DriverChange};
@@ -74,6 +75,8 @@ struct Row {
     tires: Option<ResultTires>,
     /// When the entry was knocked out of a knock-out race.
     knocked_out: Option<Knockout>,
+    /// What the fuel and tire gauges showed, in a run with either.
+    levels: Option<ResultLevels>,
 }
 
 /// What the session measured besides lap times, by driver.
@@ -224,6 +227,7 @@ fn result(
                         .collect(),
                     lap_drivers: row.lap_drivers,
                     tires: row.tires,
+                    levels: row.levels,
                 }
             })
             .collect(),
@@ -233,6 +237,7 @@ fn result(
         standings_after: Vec::new(),
         ranking: Default::default(),
         rain: Vec::new(),
+        gauges: None,
     }
 }
 
@@ -288,12 +293,73 @@ fn rain_of(race: &Race) -> Vec<ResultRain> {
     phases
 }
 
-/// `result` with the rain of `race`.
+/// `result` with the rain of `race` and what its gauges showed.
 fn with_rain(result: RaceResult, race: Option<&Race>) -> RaceResult {
     RaceResult {
         rain: race.map_or_else(Vec::new, rain_of),
+        gauges: race.and_then(gauges_of),
         ..result
     }
+}
+
+/// The fuel and tire rules of `race` as its gauges showed them; `None`
+/// without either.
+fn gauges_of(race: &Race) -> Option<ResultGauges> {
+    let rules = race.rules();
+    let style = rules.driving_style.as_ref();
+    let gauges = ResultGauges {
+        fuel: rules.fuel.as_ref().map(|fuel| ResultFuelGauge {
+            per_lap: fuel.consumption_per_lap,
+            low_level: fuel.low_level,
+            reminders: fuel.reminders.clone(),
+            by_style: style.is_some_and(|style| style.fuel),
+        }),
+        tires: rules.tires.as_ref().map(|tires| ResultTireGauge {
+            per_lap: tires.wear_per_lap,
+            worn_level: tires.worn_level,
+            reminders: tires.reminders.clone(),
+            change_s: seconds(tires.change_time),
+            by_style: style.is_some_and(|style| style.tires),
+        }),
+    };
+    (gauges.fuel.is_some() || gauges.tires.is_some()).then_some(gauges)
+}
+
+/// A level in percent as results keep it: to a hundredth.
+fn percent(level: f64) -> f64 {
+    (level * 100.0).round() / 100.0
+}
+
+/// What the gauges of `lane` of `race` showed; `None` without fuel and
+/// tire wear.
+fn levels_of(race: &Race, lane: usize) -> Option<ResultLevels> {
+    let levels = race.levels(lane)?;
+    Some(ResultLevels {
+        start: ResultLevel {
+            fuel: levels.start_fuel.map(percent),
+            tires: levels.start_tires.map(percent),
+        },
+        laps: levels
+            .laps
+            .iter()
+            .map(|lap| ResultLapLevel {
+                at_s: seconds(lap.clock),
+                fuel: lap.fuel.map(percent),
+                tires: lap.tires.map(percent),
+                pace: lap.pace.map(|pace| (pace * 1_000.0).round() / 1_000.0),
+            })
+            .collect(),
+        refuels: levels
+            .inflows
+            .iter()
+            .map(|inflow| ResultRefuel {
+                from_s: seconds(inflow.from),
+                to_s: seconds(inflow.to),
+                from: percent(inflow.from_level),
+                to: percent(inflow.to_level),
+            })
+            .collect(),
+    })
 }
 
 pub fn seconds(duration: Duration) -> f64 {
@@ -347,6 +413,7 @@ pub fn practice_result(
                 driver_changes,
                 lap_drivers,
                 tires: tires_of(practice.race(), s.lane, false),
+                levels: levels_of(practice.race(), s.lane),
             }
         })
         .collect();
@@ -385,6 +452,7 @@ pub fn qualifying_result(
             driver_changes: Vec::new(),
             lap_drivers: Vec::new(),
             tires: None,
+            levels: None,
         })
         .collect();
     result(info, ResultKind::Qualifying, None, Some(length), rows)
@@ -421,6 +489,7 @@ pub fn race_result(
                 driver_changes,
                 lap_drivers,
                 tires: tires_of(race, s.lane, true),
+                levels: levels_of(race, s.lane),
             }
         })
         .collect();
@@ -523,6 +592,7 @@ pub fn heat_result(
             driver_changes,
             lap_drivers,
             tires: race.and_then(|race| tires_of(race, seat, true)),
+            levels: race.and_then(|race| levels_of(race, seat)),
         })
         .collect();
     let heat = meeting.heats().get(index).map(|heat| ResultHeat {
@@ -583,6 +653,7 @@ pub fn running_heat_result(
                 driver_changes: Vec::new(),
                 lap_drivers: Vec::new(),
                 tires: tires_of(race, s.lane, true),
+                levels: levels_of(race, s.lane),
             }
         })
         .collect();
@@ -703,6 +774,7 @@ fn standing_rows(
                 driver_changes: Vec::new(),
                 lap_drivers: Vec::new(),
                 tires: None,
+                levels: None,
             }
         })
         .collect()

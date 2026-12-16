@@ -207,6 +207,12 @@ pub struct ResultEntry {
     /// `position` still counts on one by one. Missing for a place of one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shared_place: Option<ResultSharedPlace>,
+    /// What the fuel and tire gauges showed, in a run with fuel or tire
+    /// wear (see [`RaceResult::gauges`]); missing without, in the overall
+    /// result of a race in heats and in results saved before levels were
+    /// kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub levels: Option<ResultLevels>,
 }
 
 /// Places shared by the entries out in the same round of a tournament
@@ -743,6 +749,109 @@ pub struct RaceResult {
     /// anything else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bracket: Option<ResultBracket>,
+    /// What the race views showed of the race profile's fuel and tires,
+    /// to replay their gauges with each entry's [`ResultEntry::levels`];
+    /// missing without fuel and tire wear and in results saved before
+    /// levels were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gauges: Option<ResultGauges>,
+}
+
+/// The race profile's fuel and tires as the race views showed them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultGauges {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fuel: Option<ResultFuelGauge>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tires: Option<ResultTireGauge>,
+}
+
+/// The fuel rules a tank gauge shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultFuelGauge {
+    /// Percent of a full tank a lap uses normally.
+    pub per_lap: f64,
+    /// At or below this level (percent) the tank shows as low.
+    pub low_level: f64,
+    /// The levels (whole percent) drivers are reminded to refuel at.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reminders: Vec<u8>,
+    /// Fuel used by driving style ([`ResultLapLevel::pace`]).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub by_style: bool,
+}
+
+/// The tire rules a tire gauge shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultTireGauge {
+    /// Percent of new tires a lap wears normally.
+    pub per_lap: f64,
+    /// Below this level (percent) tires are worn.
+    pub worn_level: f64,
+    /// The levels (whole percent) drivers are reminded to change tires at.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reminders: Vec<u8>,
+    /// How long a car stands at its refuel point for new tires, in seconds.
+    pub change_s: f64,
+    /// Tires worn by driving style ([`ResultLapLevel::pace`]).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub by_style: bool,
+}
+
+/// What the fuel and tire gauges of an entry showed during the run: the
+/// levels at the start and after every lap, and the fuel taken in. Tire
+/// changes are in [`ResultEntry::tires`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultLevels {
+    pub start: ResultLevel,
+    /// Every lap completed, counted or not, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub laps: Vec<ResultLapLevel>,
+    /// The fuel taken in at the refuel point, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refuels: Vec<ResultRefuel>,
+}
+
+/// Fuel and tires in percent; each missing without.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultLevel {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fuel: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tires: Option<f64>,
+}
+
+/// The levels a lap left.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultLapLevel {
+    /// The race clock when it was completed, in seconds.
+    pub at_s: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fuel: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tires: Option<f64>,
+    /// By driving style, the factor on the normal amount the lap used, if
+    /// the lap was judged by it; missing for the normal amount.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pace: Option<f64>,
+}
+
+/// Fuel taken in: from `from_s` to `to_s` on the race clock the tank rose
+/// evenly from `from` to `to` percent (at once where both times are the
+/// same).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultRefuel {
+    pub from_s: f64,
+    pub to_s: f64,
+    pub from: f64,
+    pub to: f64,
 }
 
 /// What placed the entries of a result.
@@ -1302,6 +1411,7 @@ pub(crate) mod tests {
 
     pub(crate) fn sample() -> RaceResult {
         RaceResult {
+            gauges: None,
             bracket: None,
             rain: Vec::new(),
             format: RESULT_FORMAT.to_owned(),
@@ -1322,6 +1432,7 @@ pub(crate) mod tests {
             length: Some(ResultLength::Laps { laps: 2 }),
             entries: vec![
                 ResultEntry {
+                    levels: None,
                     shared_place: None,
                     knocked_out: None,
                     tires: None,
@@ -1355,6 +1466,7 @@ pub(crate) mod tests {
                     lap_drivers: Vec::new(),
                 },
                 ResultEntry {
+                    levels: None,
                     shared_place: None,
                     knocked_out: None,
                     tires: None,

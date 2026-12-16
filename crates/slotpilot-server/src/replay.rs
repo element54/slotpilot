@@ -1502,6 +1502,7 @@ mod tests {
             })
             .collect();
         ResultEntry {
+            levels: None,
             shared_place: None,
             knocked_out: None,
             tires: None,
@@ -1589,6 +1590,7 @@ mod tests {
     ) -> RaceResult {
         events.sort_by(|a, b| a.at_s.total_cmp(&b.at_s));
         RaceResult {
+            gauges: None,
             bracket: None,
             rain: Vec::new(),
             format: RESULT_FORMAT.into(),

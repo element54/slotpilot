@@ -7200,6 +7200,22 @@ export interface components {
       events: components['schemas']['RaceResultEvent'][];
       /** @constant */
       format: 'slotpilot.result';
+      /** @description What the race views showed of the race profile's fuel and tires, to replay their gauges with each entry's levels: per_lap, the percent a lap uses (wears) normally; low_level, at or below which the tank shows as low; worn_level, below which tires are worn; reminders, the levels (whole percent) drivers are reminded at; change_s, how long a car stands at its refuel point for new tires; by_style, used (worn) by driving style (missing: false). Missing without fuel and tire wear, in the overall result of a race in heats, and in results saved before levels were kept. */
+      gauges?: {
+        fuel?: {
+          by_style?: boolean;
+          low_level: components['schemas']['RaceResultPercent'];
+          per_lap: number;
+          reminders?: components['schemas']['RaceResultReminders'];
+        };
+        tires?: {
+          by_style?: boolean;
+          change_s: components['schemas']['RaceResultSeconds'];
+          per_lap: number;
+          reminders?: components['schemas']['RaceResultReminders'];
+          worn_level: components['schemas']['RaceResultPercent'];
+        };
+      };
       /** @description For a heat: which one. null otherwise. */
       heat: null | {
         /** @description Counting from 1, in driving order over all rounds. */
@@ -7342,6 +7358,25 @@ export interface components {
       laps: number;
       /** @description Laps taken off by penalties; laps is without them. In qualifying, the best laps struck: best_lap_s is the best of the rest. Missing: none. */
       laps_deducted?: number;
+      /** @description What the fuel and tire gauges showed during the run (see gauges): start, the percent in the tank and of new tires at the start (each missing without); laps, every lap completed, counted or not, with the race clock it ended at in seconds and the levels it left, and by driving style the factor on the normal amount a lap judged by it used (pace; missing: the normal amount); refuels, the fuel taken in at the refuel point, rising evenly from from to to percent between the race clocks from_s and to_s (at once where both are the same). Tire changes are in tires. Missing without fuel and tire wear, in qualifying, in the overall result of a race in heats, and in results saved before levels were kept. */
+      levels?: {
+        laps?: {
+          at_s: components['schemas']['RaceResultSeconds'];
+          fuel?: components['schemas']['RaceResultPercent'];
+          pace?: number;
+          tires?: components['schemas']['RaceResultPercent'];
+        }[];
+        refuels?: {
+          from: components['schemas']['RaceResultPercent'];
+          from_s: components['schemas']['RaceResultSeconds'];
+          to: components['schemas']['RaceResultPercent'];
+          to_s: components['schemas']['RaceResultSeconds'];
+        }[];
+        start: {
+          fuel?: components['schemas']['RaceResultPercent'];
+          tires?: components['schemas']['RaceResultPercent'];
+        };
+      };
       /** @description Penalty time included in time_s, e.g. for laps on an empty tank. */
       penalty_s: components['schemas']['RaceResultSeconds'];
       /** @description The pit stops, in order: stops at the lane's refuel point long enough to count. Missing when none and in the overall result of a race in heats. */
@@ -7561,11 +7596,13 @@ export interface components {
        */
       status: 'active' | 'pending' | 'served' | 'replaced' | 'revoked';
     };
+    RaceResultPercent: number;
     /** @description A profile as it was named when the run was driven. */
     RaceResultProfile: {
       id: string;
       name: string;
     };
+    RaceResultReminders: number[];
     RaceResultSeconds: number;
     /**
      * @description A type of tires: slick for a dry track, rain for a wet one.

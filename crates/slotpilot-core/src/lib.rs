@@ -41,7 +41,7 @@ pub use correction::{
 pub use driving_style::{
     Consumption, DrivingStyle, ESTIMATED_FROM_LAPS, LapUse, Pace, StyleReference, Thirst,
 };
-pub use fuel::{EmptyTank, FULL_TANK, FuelGauge, FuelRules, Refuelling, Tank};
+pub use fuel::{EmptyTank, FULL_TANK, FuelGauge, FuelRules, Inflow, Refuelling, Tank};
 pub use heats::{GroupSeeding, HEAT_PLAN_VERSION, LaneRotation, Seat, group_heats, rotation_heats};
 pub use knockout::{
     Knockout, KnockoutDue, KnockoutEvent, KnockoutInterval, KnockoutRules, KnockoutState,
@@ -65,9 +65,9 @@ pub use qualifying::{
 };
 pub use qualifying_announce::{QualifyingAnnouncement, QualifyingAnnouncer};
 pub use race::{
-    ControlError, FinishRule, Gap, LaneSettings, LiveConsistency, PauseRules, Race,
-    RaceClockOnPause, RaceMode, RacePass, RaceRejection, RaceRules, RaceState, Ranking,
-    RefuelPoint, RunningLapOnPause, Standing, TrackSettings,
+    ClockInflow, ControlError, FinishRule, Gap, LaneLevels, LaneSettings, LapLevel,
+    LiveConsistency, PauseRules, Race, RaceClockOnPause, RaceMode, RacePass, RaceRejection,
+    RaceRules, RaceState, Ranking, RefuelPoint, RunningLapOnPause, Standing, TrackSettings,
 };
 pub use start_lights::{Lights, StartLights};
 pub use sync::{CondvarExt, LockExt, RwLockExt};

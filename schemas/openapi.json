@@ -9496,6 +9496,63 @@
           "format": {
             "const": "slotpilot.result"
           },
+          "gauges": {
+            "additionalProperties": false,
+            "description": "What the race views showed of the race profile's fuel and tires, to replay their gauges with each entry's levels: per_lap, the percent a lap uses (wears) normally; low_level, at or below which the tank shows as low; worn_level, below which tires are worn; reminders, the levels (whole percent) drivers are reminded at; change_s, how long a car stands at its refuel point for new tires; by_style, used (worn) by driving style (missing: false). Missing without fuel and tire wear, in the overall result of a race in heats, and in results saved before levels were kept.",
+            "properties": {
+              "fuel": {
+                "additionalProperties": false,
+                "properties": {
+                  "by_style": {
+                    "type": "boolean"
+                  },
+                  "low_level": {
+                    "$ref": "#/components/schemas/RaceResultPercent"
+                  },
+                  "per_lap": {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  "reminders": {
+                    "$ref": "#/components/schemas/RaceResultReminders"
+                  }
+                },
+                "required": [
+                  "per_lap",
+                  "low_level"
+                ],
+                "type": "object"
+              },
+              "tires": {
+                "additionalProperties": false,
+                "properties": {
+                  "by_style": {
+                    "type": "boolean"
+                  },
+                  "change_s": {
+                    "$ref": "#/components/schemas/RaceResultSeconds"
+                  },
+                  "per_lap": {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  "reminders": {
+                    "$ref": "#/components/schemas/RaceResultReminders"
+                  },
+                  "worn_level": {
+                    "$ref": "#/components/schemas/RaceResultPercent"
+                  }
+                },
+                "required": [
+                  "per_lap",
+                  "worn_level",
+                  "change_s"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
           "heat": {
             "description": "For a heat: which one. null otherwise.",
             "oneOf": [
@@ -10002,6 +10059,80 @@
             "description": "Laps taken off by penalties; laps is without them. In qualifying, the best laps struck: best_lap_s is the best of the rest. Missing: none.",
             "minimum": 0,
             "type": "integer"
+          },
+          "levels": {
+            "additionalProperties": false,
+            "description": "What the fuel and tire gauges showed during the run (see gauges): start, the percent in the tank and of new tires at the start (each missing without); laps, every lap completed, counted or not, with the race clock it ended at in seconds and the levels it left, and by driving style the factor on the normal amount a lap judged by it used (pace; missing: the normal amount); refuels, the fuel taken in at the refuel point, rising evenly from from to to percent between the race clocks from_s and to_s (at once where both are the same). Tire changes are in tires. Missing without fuel and tire wear, in qualifying, in the overall result of a race in heats, and in results saved before levels were kept.",
+            "properties": {
+              "laps": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "at_s": {
+                      "$ref": "#/components/schemas/RaceResultSeconds"
+                    },
+                    "fuel": {
+                      "$ref": "#/components/schemas/RaceResultPercent"
+                    },
+                    "pace": {
+                      "exclusiveMinimum": 0,
+                      "type": "number"
+                    },
+                    "tires": {
+                      "$ref": "#/components/schemas/RaceResultPercent"
+                    }
+                  },
+                  "required": [
+                    "at_s"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "refuels": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "from": {
+                      "$ref": "#/components/schemas/RaceResultPercent"
+                    },
+                    "from_s": {
+                      "$ref": "#/components/schemas/RaceResultSeconds"
+                    },
+                    "to": {
+                      "$ref": "#/components/schemas/RaceResultPercent"
+                    },
+                    "to_s": {
+                      "$ref": "#/components/schemas/RaceResultSeconds"
+                    }
+                  },
+                  "required": [
+                    "from_s",
+                    "to_s",
+                    "from",
+                    "to"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "start": {
+                "additionalProperties": false,
+                "properties": {
+                  "fuel": {
+                    "$ref": "#/components/schemas/RaceResultPercent"
+                  },
+                  "tires": {
+                    "$ref": "#/components/schemas/RaceResultPercent"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "start"
+            ],
+            "type": "object"
           },
           "penalty_s": {
             "$ref": "#/components/schemas/RaceResultSeconds",
@@ -10544,6 +10675,11 @@
         ],
         "type": "object"
       },
+      "RaceResultPercent": {
+        "maximum": 100,
+        "minimum": 0,
+        "type": "number"
+      },
       "RaceResultProfile": {
         "additionalProperties": false,
         "description": "A profile as it was named when the run was driven.",
@@ -10560,6 +10696,14 @@
           "name"
         ],
         "type": "object"
+      },
+      "RaceResultReminders": {
+        "items": {
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
       },
       "RaceResultSeconds": {
         "minimum": 0,

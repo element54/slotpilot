@@ -160,6 +160,18 @@ impl FuelWatch {
     }
 }
 
+/// Fuel taken in at the refuel point, as saved results keep it to replay
+/// the gauge: from `from` to `to` the level rose evenly from `from_level`
+/// to `to_level` (all at once where both times are the same: an amount or
+/// a full tank given at once).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Inflow {
+    pub from: Timestamp,
+    pub to: Timestamp,
+    pub from_level: f64,
+    pub to_level: f64,
+}
+
 /// One lane's tank.
 #[derive(Debug, Clone)]
 pub struct Tank {
@@ -173,6 +185,8 @@ pub struct Tank {
     empty_laps: EmptyLaps,
     /// What the laps used, once a lap was driven by driving style.
     log: Option<UseLog>,
+    /// The fuel taken in so far, in order.
+    inflows: Vec<Inflow>,
 }
 
 /// A car standing at its refuel point.
@@ -215,7 +229,39 @@ impl Tank {
             driven: false,
             empty_laps: EmptyLaps::default(),
             log: None,
+            inflows: Vec::new(),
         }
+    }
+
+    /// The fuel taken in so far, in order: each piece ends where a stop
+    /// ended, was paused or went on across a lap.
+    pub fn inflows(&self) -> &[Inflow] {
+        &self.inflows
+    }
+
+    /// Notes the fuel taken in the stop under way up to `at`, before the
+    /// level is taken over as it is then.
+    fn note_inflow(&mut self, at: Timestamp) {
+        let Some(from) = self.flows_from().filter(|from| at >= *from) else {
+            return;
+        };
+        let to_level = self.level(at);
+        if to_level <= self.level {
+            return;
+        }
+        let to = match self.rules.refuelling {
+            Refuelling::Rate { per_second } if per_second > 0.0 => {
+                let full_after = Duration::from_secs_f64((to_level - self.level) / per_second);
+                (from + full_after).min(at)
+            }
+            _ => from,
+        };
+        self.inflows.push(Inflow {
+            from,
+            to,
+            from_level: self.level,
+            to_level,
+        });
     }
 
     /// The level at `now`, including fuel taken in a stop under way.
@@ -350,6 +396,7 @@ impl Tank {
         };
         let level = self.level(at);
         let flowing = self.flows_from().is_some_and(|from| at >= from);
+        self.note_inflow(at);
         self.stop = Some(Stop {
             since: if flowing { Some(at) } else { stop.since },
             waited: stop.waited || flowing,
@@ -369,6 +416,7 @@ impl Tank {
 
     /// The car left its refuel point at `at`: it keeps what it has taken.
     pub fn leave(&mut self, at: Timestamp) {
+        self.note_inflow(at);
         self.level = self.level(at);
         self.stop = None;
     }
@@ -377,6 +425,7 @@ impl Tank {
     pub fn pause(&mut self, at: Timestamp) {
         let level = self.level(at);
         let flowing = self.flows_from().is_some_and(|from| at >= from);
+        self.note_inflow(at);
         if let Some(stop) = &mut self.stop {
             stop.since = None;
             stop.given |= flowing;
@@ -497,6 +546,76 @@ mod tests {
         tank.complete_lap();
         let gauge = tank.gauge(at(0));
         assert!(gauge.empty && !gauge.low);
+    }
+
+    #[test]
+    fn the_fuel_taken_in_is_kept_piece_by_piece() {
+        // 50 %, 5 % a second after a delay of 1 s.
+        let mut tank = tank_at(5, RATE);
+        tank.arrive(at(10_000));
+        tank.pause(at(13_000));
+        tank.resume(at(20_000));
+        tank.leave(at(22_500));
+        assert_eq!(
+            tank.inflows(),
+            [
+                Inflow {
+                    from: at(11_000),
+                    to: at(13_000),
+                    from_level: 50.0,
+                    to_level: 60.0
+                },
+                Inflow {
+                    from: at(21_000),
+                    to: at(22_500),
+                    from_level: 60.0,
+                    to_level: 67.5
+                },
+            ]
+        );
+        // Full before the car left: the piece ends when it was full.
+        let mut tank = tank_at(1, RATE);
+        tank.arrive(at(0));
+        tank.leave(at(10_000));
+        assert_eq!(tank.inflows()[0].to, at(3_000));
+        assert_eq!(tank.inflows()[0].to_level, 100.0);
+        // Too short a stand, or a lap that ends the stop: nothing taken.
+        let mut tank = tank_at(5, RATE);
+        tank.arrive(at(0));
+        tank.leave(at(900));
+        tank.arrive(at(2_000));
+        tank.complete_lap();
+        assert!(tank.inflows().is_empty());
+        // An amount comes at once.
+        let mut tank = tank_at(5, Refuelling::Amount(20.0));
+        tank.arrive(at(0));
+        tank.leave(at(5_000));
+        assert_eq!(
+            tank.inflows(),
+            [Inflow {
+                from: at(1_000),
+                to: at(1_000),
+                from_level: 50.0,
+                to_level: 70.0
+            }]
+        );
+        // A refuel zone across start/finish: the lap splits the piece.
+        let mut tank = tank_at(5, RATE);
+        tank.arrive(at(0));
+        tank.complete_lap_during_stop(at(2_000), None);
+        tank.leave(at(4_000));
+        let pieces: Vec<_> = tank
+            .inflows()
+            .iter()
+            .map(|inflow| (inflow.from, inflow.to, inflow.from_level, inflow.to_level))
+            .collect();
+        assert_eq!(
+            pieces,
+            [
+                (at(1_000), at(2_000), 50.0, 55.0),
+                (at(2_000), at(4_000), 45.0, 55.0)
+            ]
+        );
     }
 
     #[test]
