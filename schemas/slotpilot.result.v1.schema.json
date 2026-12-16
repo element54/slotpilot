@@ -55,7 +55,7 @@
       "type": "boolean"
     },
     "length": {
-      "description": "How long the run was meant to last; null for open-ended practice.",
+      "description": "How long the run was meant to last; null for open-ended practice, a knock-out race and the knock-out final of a race in heats, which last until one driver is left.",
       "oneOf": [
         { "type": "null" },
         {

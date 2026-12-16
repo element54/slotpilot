@@ -5956,7 +5956,7 @@ export interface components {
        * @enum {unknown}
        */
       kind: 'practice' | 'qualifying' | 'race' | 'heat' | 'meeting';
-      /** @description How long the run was meant to last; null for open-ended practice. */
+      /** @description How long the run was meant to last; null for open-ended practice, a knock-out race and the knock-out final of a race in heats, which last until one driver is left. */
       length:
         | null
         | {

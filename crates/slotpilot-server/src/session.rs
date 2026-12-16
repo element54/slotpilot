@@ -8544,6 +8544,7 @@ mod tests {
         let (saved, _) = results(&mut setup);
         let result = &saved[0];
         assert_eq!(result.ranking, slotpilot_store::ResultRanking::Knockout);
+        assert_eq!(result.length, None, "it lasts until one is left");
         let order: Vec<_> = result
             .entries
             .iter()
@@ -8703,6 +8704,7 @@ mod tests {
         let (saved, _) = results(&mut setup);
         let final_heat = saved.iter().find(|r| r.kind == ResultKind::Heat).unwrap();
         assert_eq!(final_heat.ranking, slotpilot_store::ResultRanking::Knockout);
+        assert_eq!(final_heat.length, None);
         let order: Vec<_> = final_heat
             .entries
             .iter()

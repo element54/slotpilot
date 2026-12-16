@@ -640,7 +640,7 @@ pub struct RaceResult {
     /// A mini race: a race set up without a race profile.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mini: bool,
-    /// `None` for open-ended practice.
+    /// `None` for open-ended practice and knock-out races.
     pub length: Option<ResultLength>,
     pub entries: Vec<ResultEntry>,
     /// Race events in the order they happened.

@@ -421,7 +421,12 @@ pub fn race_result(
             }
         })
         .collect();
-    let length = Some(length_of(race.rules().mode));
+    // A knock-out race has no length: it lasts until one is left.
+    let length = race
+        .rules()
+        .knockout
+        .is_none()
+        .then(|| length_of(race.rules().mode));
     let result = ranked(
         result(info, ResultKind::Race, None, length, rows),
         race.rules().ranking,
@@ -521,7 +526,7 @@ pub fn heat_result(
         number: index + 1,
         round: round(heat.round),
     });
-    let length = Some(length_of(meeting.rules().race.mode));
+    let length = (!knockout).then(|| length_of(meeting.rules().race.mode));
     let mut heat_result = with_rain(
         ranked(
             result(info, ResultKind::Heat, heat, length, rows),
@@ -582,11 +587,12 @@ pub fn running_heat_result(
         number: index + 1,
         round: round(heat.round),
     });
-    let length = Some(length_of(meeting.rules().race.mode));
+    let knockout = race.rules().knockout.is_some();
+    let length = (!knockout).then(|| length_of(meeting.rules().race.mode));
     let result = ranked(
         result(info, ResultKind::Heat, number, length, rows),
         meeting.rules().race.ranking,
-        race.rules().knockout.is_some(),
+        knockout,
     );
     Some(with_rain(result, Some(race)))
 }
