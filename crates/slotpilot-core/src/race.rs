@@ -934,7 +934,7 @@ impl Race {
             self.knock_out(at);
             return RacePass::Lap(lap);
         }
-        self.finish(lane, at);
+        self.finish(lane, at, at);
         RacePass::Finished(lap)
     }
 
@@ -995,21 +995,23 @@ impl Race {
         }
     }
 
-    /// The driver on `lane` finished with the lap completed at `at`. They
-    /// get no more fuel, also not for standing at the refuel point.
-    fn finish(&mut self, lane: usize, at: Timestamp) {
+    /// The driver on `lane` finished with the lap completed at `at`, which
+    /// is known at `now` (later, when a correction brought them to their
+    /// goal). They get no more fuel from `now` on, also not for standing
+    /// at the refuel point; if they were the last, the race ends at `now`.
+    fn finish(&mut self, lane: usize, at: Timestamp, now: Timestamp) {
         let state = &mut self.lanes[lane];
         state.finished_at = Some(at);
         state.stand_since = None;
         if let Some(tank) = &mut state.tank {
-            tank.leave(at);
+            tank.leave(now);
         }
         if let Some(tires) = &mut state.tires {
             tires.leave();
         }
         self.penalties.close(lane);
         self.first_finish.get_or_insert(at);
-        self.end_if_everyone_is_done(at);
+        self.end_if_everyone_is_done(now);
     }
 
     /// The car on `lane` left the start/finish sensor at `at`, ending a
@@ -1125,8 +1127,21 @@ impl Race {
         let done = (0..self.lanes.len())
             .all(|lane| self.lanes[lane].finished() || self.penalties.disqualified(lane));
         if done && !self.is_over() {
-            self.close(at);
+            self.close(at.max(self.latest_moment()));
         }
+    }
+
+    /// The latest moment the race knows of: a lap completed, a finish or
+    /// the begin of the pause under way. The race never ends before it.
+    fn latest_moment(&self) -> Timestamp {
+        let laps = self.lanes.iter().filter_map(|lane| {
+            let last = lane.timer.timed_laps().last().map(|lap| lap.end);
+            last.max(lane.finished_at)
+        });
+        let pauses = self.pauses.iter().map(|&(_, to)| to);
+        laps.chain(pauses)
+            .chain(self.paused_since)
+            .fold(self.start, Timestamp::max)
     }
 
     /// The lanes still in a knock-out race: not knocked out, not
@@ -1391,14 +1406,14 @@ impl Race {
         let count = self.counted_laps(lane) as i64;
         CorrectionBook::check(correction, &laps, count, at)?;
         let id = self.corrections.give(lane, correction);
-        self.finish_if_corrected_to_goal(lane);
+        self.finish_if_corrected_to_goal(lane, at);
         self.knock_out(at);
         Ok(id)
     }
 
-    /// Finishes `lane` with its last counted lap if a correction brought
-    /// it to its goal while it was still driving.
-    fn finish_if_corrected_to_goal(&mut self, lane: usize) {
+    /// Finishes `lane` with its last counted lap if a correction made at
+    /// `at` brought it to its goal while it was still driving.
+    fn finish_if_corrected_to_goal(&mut self, lane: usize, at: Timestamp) {
         if self.is_over() || self.lanes[lane].finished() || self.penalties.disqualified(lane) {
             return;
         }
@@ -1406,7 +1421,7 @@ impl Race {
             return;
         };
         if self.finishes(lane, last) {
-            self.finish(lane, last);
+            self.finish(lane, last, at.max(last));
         }
     }
 
@@ -1969,10 +1984,40 @@ mod tests {
             race.record(0, t(16_000)),
             RacePass::Rejected(RaceRejection::AlreadyFinished)
         );
-        // The last driver brought to the goal ends the race.
+        // The last driver brought to the goal ends the race, when the
+        // correction is made: the race clock ran until then.
         race.correct(1, Correction::AdjustLaps(2), t(14_000))
             .unwrap();
         assert!(race.is_over());
+        assert_eq!(race.finished_at(1), Some(t(4_000)));
+        assert_eq!(race.elapsed(t(30_000)), ms(14_000));
+    }
+
+    #[test]
+    fn a_correction_that_ends_a_paused_race_ends_the_pause_when_made() {
+        let mut race = race(2, RaceMode::Laps(2), FinishRule::EachDriver);
+        race.rules.pause.race_clock = RaceClockOnPause::Stops;
+        race.record(0, t(4_000));
+        race.record(0, t(8_000));
+        race.record(1, t(5_000));
+        race.pause(t(10_000)).unwrap();
+        race.correct(1, Correction::AdjustLaps(1), t(14_000))
+            .unwrap();
+        assert!(race.is_over());
+        assert_eq!(race.elapsed(t(30_000)), ms(10_000));
+    }
+
+    #[test]
+    fn a_correction_that_ends_the_race_keeps_the_fuel_taken_in_until_then() {
+        let mut race = fuel_race(1, EmptyTank::LapsDoNotCount);
+        race.rules.mode = RaceMode::Laps(2);
+        race.record(0, t(4_000)); // 60 left, on the sensor: fuel from 5 s on
+        race.correct(0, Correction::AdjustLaps(1), t(7_000))
+            .unwrap();
+        assert!(race.is_over());
+        assert_eq!(race.finished_at(0), Some(t(4_000)));
+        assert_eq!(race.fuel_left(0), Some(80.0));
+        assert_eq!(race.fuel(0, t(20_000)).unwrap().level, 80.0);
     }
 
     #[test]
