@@ -57,6 +57,7 @@
     raceFileFrom,
     raceFormFrom,
     raceProblems,
+    rainTiresShown,
     remindersFromText,
     tidyReminders,
     removeChaosButton,
@@ -1990,20 +1991,6 @@
                   )}
                 </div>
               {/if}
-              <div class="pair">
-                {@render simField(
-                  t('profiles.tire_wrong_type'),
-                  race.tireWrongTypeS,
-                  (v) => (race.tireWrongTypeS = v),
-                )}
-                {@render simField(
-                  t('profiles.tire_rain_dry_factor'),
-                  race.tireRainDryFactor,
-                  (v) => (race.tireRainDryFactor = v),
-                  1,
-                  10,
-                )}
-              </div>
               {#if race.meeting !== 'none'}
                 <label class="check">
                   <input type="checkbox" bind:checked={race.tireCarried} />
@@ -2127,6 +2114,26 @@
                   )}
                 </div>
               {/if}
+            {/if}
+            {#if rainTiresShown(race)}
+              <h4>{t('profiles.rain_tires')}</h4>
+              <p class="hint">{t('profiles.rain_tires_hint')}</p>
+              <div class="pair">
+                {@render simField(
+                  t('profiles.tire_wrong_type'),
+                  race.tireWrongTypeS,
+                  (v) => (race.tireWrongTypeS = v),
+                )}
+                {@render simField(
+                  t('profiles.tire_rain_dry_factor'),
+                  race.tireRainDryFactor,
+                  (v) => (race.tireRainDryFactor = v),
+                  1,
+                  10,
+                )}
+              </div>
+            {:else if race.rain && !race.tires}
+              <p class="hint">{t('profiles.rain_tires_off')}</p>
             {/if}
           </fieldset>
         {:else if raceTab === 'lights'}

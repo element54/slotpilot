@@ -24,6 +24,8 @@ import {
   mainDevice,
   newDeviceForm,
   RACE_TABS,
+  fuelTireRows,
+  styleShown,
   RED_LIGHTS,
   SIMULATOR_LANES,
   newRaceForm,
@@ -32,6 +34,7 @@ import {
   raceFormFrom,
   raceFileFrom,
   raceProblems,
+  rainTiresShown,
   remindersFromText,
   remindersText,
   removeChaosButton,
@@ -1409,6 +1412,30 @@ describe('tires and rain', () => {
   });
 });
 
+describe('tires in the rain tab', () => {
+  it('are shown while tires and rain are both on', () => {
+    const form = raceFormFrom(raceFile);
+    expect(rainTiresShown(form)).toBe(false);
+    form.rain = true;
+    expect(rainTiresShown(form)).toBe(false);
+    form.tires = true;
+    expect(rainTiresShown(form)).toBe(true);
+    form.rain = false;
+    expect(rainTiresShown(form)).toBe(false);
+  });
+
+  it('are shown without rain while they have a problem, which would keep the form from saving', () => {
+    const form = raceFormFrom({ ...raceFile, tires: {} });
+    form.tireWrongTypeS = -1;
+    expect(rainTiresShown(form)).toBe(true);
+    form.tireWrongTypeS = 1;
+    form.tireRainDryFactor = 0.5;
+    expect(rainTiresShown(form)).toBe(true);
+    form.tires = false;
+    expect(rainTiresShown(form)).toBe(false);
+  });
+});
+
 describe('driving style', () => {
   it('is off without its section, also in a new profile', () => {
     const form = raceFormFrom(raceFile);
@@ -1641,6 +1668,97 @@ describe('reminder fields', () => {
     form.tireReminders = 'x';
     form.tires = false;
     expect(raceProblems(form)).toEqual([]);
+  });
+});
+
+describe('the fuel and tires table', () => {
+  it('shows only the first row while fuel and tires are off', () => {
+    const form = raceFormFrom(raceFile);
+    expect(fuelTireRows(form)).toEqual(['consumption']);
+  });
+
+  it('shows every row while either is on, the carried row only in heats', () => {
+    const form = raceFormFrom(raceFile);
+    form.tires = true;
+    const rows = ['consumption', 'reminders', 'level', 'pit', 'consequence', 'style'];
+    expect(fuelTireRows(form)).toEqual(rows);
+    form.tires = false;
+    form.fuel = true;
+    expect(fuelTireRows(form)).toEqual(rows);
+    chooseMeeting(form, 'rotation');
+    expect(fuelTireRows(form)).toEqual([
+      'consumption',
+      'reminders',
+      'level',
+      'pit',
+      'consequence',
+      'carried',
+      'style',
+    ]);
+  });
+
+  it('shows the driving style only when ticked in a column that is on', () => {
+    const form = raceFormFrom(raceFile);
+    expect(styleShown(form)).toBe(false);
+    form.styleFuel = true;
+    expect(styleShown(form)).toBe(false);
+    form.fuel = true;
+    expect(styleShown(form)).toBe(true);
+    form.styleFuel = false;
+    form.styleTires = true;
+    expect(styleShown(form)).toBe(false);
+    form.tires = true;
+    expect(styleShown(form)).toBe(true);
+  });
+
+  it('shows the driving style while it has a problem, which would keep the form from saving', () => {
+    const form = raceFormFrom(raceFile);
+    form.styleFuel = true;
+    form.styleFastFactor = 0;
+    expect(styleShown(form)).toBe(true);
+  });
+
+  it('keeps every fuel, tire, driving style and pit stop field through the form', () => {
+    const file: RaceFile = {
+      ...raceFile,
+      fuel: {
+        consumption_per_lap: 3,
+        low_level: 25,
+        reminders: [50, 25, 10],
+        refuel: { mode: 'amount', amount: 40 },
+        delay_s: 1.5,
+        empty_tank: { mode: 'penalty', penalty_s: 4 },
+        carry_between_heats: false,
+      },
+      tires: {
+        wear_per_lap: 2.5,
+        worn_level: 10,
+        reminders: [30, 15],
+        change_s: 4,
+        worn: { mode: 'rising_penalty', at_level_s: 0.5, at_zero_s: 2 },
+        wrong_type_penalty_s: 1.5,
+        rain_tires_dry_factor: 4,
+        carry_between_heats: false,
+      },
+      driving_style: {
+        fuel: true,
+        tires: false,
+        reference: 'fastest_of_all',
+        fast_factor: 1.8,
+        slow_factor: 0.6,
+        slow_percent: 25,
+      },
+      pit_stops: {
+        min_stand_s: 1.5,
+        max: { stops: 3, then: { kind: 'penalty', penalty: { kind: 'laps', laps: 1 } } },
+        min: { stops: 1, penalty: { kind: 'time', time_s: 10 } },
+      },
+    };
+    const form = raceFormFrom(file);
+    expect(form.fuelReminders).toBe('50, 25, 10');
+    expect(form.tireReminders).toBe('30, 15');
+    expect(raceProblems(form)).toEqual([]);
+    expect(raceFileFrom(form)).toEqual(file);
   });
 });
 

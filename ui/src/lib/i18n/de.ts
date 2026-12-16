@@ -518,7 +518,7 @@ const de = {
   'profiles.race_tab.race': 'Rennen',
   'profiles.race_tab.practice': 'Training & Qualifying',
   'profiles.race_tab.meeting': 'Läufe',
-  'profiles.race_tab.fuel': 'Tanken & Boxenstopps',
+  'profiles.race_tab.fuel': 'Tank, Reifen & Boxen',
   'profiles.race_tab.rain': 'Regen',
   'profiles.race_tab.lights': 'Startampel',
   'profiles.race_tab.penalties': 'Strafen',
@@ -2783,6 +2783,10 @@ const de = {
   'profiles.rain_on': 'Rennen und Training mit Regen',
   'profiles.rain_hint':
     'Regen gilt für die ganze Bahn; jeder Lauf beginnt trocken. Die Rennleitung ruft Regen und Trockenheit per Knopf aus; mit Reifenverschleiß kostet jede Runde mit den falschen Reifen eine Strafzeit. Auf einer Bahn ohne Tankpunkt aus.',
+  'profiles.rain_tires': 'Reifen bei Regen',
+  'profiles.rain_tires_hint': 'Gilt nur mit Regen und Reifenverschleiß.',
+  'profiles.rain_tires_off':
+    'Reifen bei Regen gibt es erst mit Reifenverschleiß (Tab „Tank, Reifen & Boxen“).',
   'profiles.rain_warning': 'Vorwarnung vor Beginn und Ende (s)',
   'profiles.rain_random': 'Regen auch zufällig',
   'profiles.rain_every': 'Würfeln alle (min)',

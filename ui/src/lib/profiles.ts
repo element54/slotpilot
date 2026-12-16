@@ -2355,6 +2355,38 @@ function drivingStyleFile(form: RaceForm): DrivingStyleFile | null {
   };
 }
 
+/** A row of the editor's table of fuel and tires, a column each. */
+export type FuelTireRow =
+  'consumption' | 'reminders' | 'level' | 'pit' | 'consequence' | 'carried' | 'style';
+
+/** The rows of the fuel and tires table: only the first (saying both are
+ * off) while neither is on; what drivers take to their next heat only in
+ * races in heats. A column that is off leaves its cells below the first
+ * empty. */
+export function fuelTireRows(form: RaceForm): FuelTireRow[] {
+  if (!form.fuel && !form.tires) return ['consumption'];
+  return [
+    'consumption',
+    'reminders',
+    'level',
+    'pit',
+    'consequence',
+    ...(form.meeting !== 'none' ? (['carried'] as const) : []),
+    'style',
+  ];
+}
+
+/** Whether the editor shows the fields of the driving style: when fuel or
+ * tires that are on follow it, or while they have a problem (which keeps
+ * the form from being saved, so it must stay in reach). */
+export function styleShown(form: RaceForm): boolean {
+  return (
+    (form.fuel && form.styleFuel) ||
+    (form.tires && form.styleTires) ||
+    drivingStyleProblems(form).length > 0
+  );
+}
+
 function drivingStyleProblems(form: RaceForm): Problem[] {
   if (!styleOn(form)) return [];
   const problems: Problem[] = [];
@@ -2419,6 +2451,14 @@ function tireProblems(form: RaceForm): Problem[] {
         ? zeroOrMoreSeconds(form.tireRisingAtLevelS) && zeroOrMoreSeconds(form.tireRisingAtZeroS)
         : true;
   if (!wornOk) problems.push({ key: 'profiles.problem.tire_penalty' });
+  problems.push(...rainTireProblems(form));
+  return problems;
+}
+
+/** The problems of the tire fields about rain (in the rain tab). */
+function rainTireProblems(form: RaceForm): Problem[] {
+  if (!form.tires) return [];
+  const problems: Problem[] = [];
   if (!zeroOrMoreSeconds(form.tireWrongTypeS)) {
     problems.push({ key: 'profiles.problem.tire_wrong_type' });
   }
@@ -2427,6 +2467,15 @@ function tireProblems(form: RaceForm): Problem[] {
     problems.push({ key: 'profiles.problem.tire_factor' });
   }
   return problems;
+}
+
+/** Whether the rain tab shows the tire fields about rain (the penalty on
+ * the wrong tires, the wear of rain tires on a dry track): while tires
+ * and rain are on, or while those fields have a problem (which keeps the
+ * form from being saved, so it must stay in reach). They are part of the
+ * tires section all the same. */
+export function rainTiresShown(form: RaceForm): boolean {
+  return form.tires && (form.rain || rainTireProblems(form).length > 0);
 }
 
 function rainProblems(form: RaceForm): Problem[] {

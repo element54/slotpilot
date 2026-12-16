@@ -508,7 +508,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.race_tab.race': 'Race',
   'profiles.race_tab.practice': 'Practice & qualifying',
   'profiles.race_tab.meeting': 'Heats',
-  'profiles.race_tab.fuel': 'Fuel & pit stops',
+  'profiles.race_tab.fuel': 'Fuel, tires & pits',
   'profiles.race_tab.rain': 'Rain',
   'profiles.race_tab.lights': 'Start lights',
   'profiles.race_tab.penalties': 'Penalties',
@@ -2749,6 +2749,9 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.rain_on': 'Races and practice with rain',
   'profiles.rain_hint':
     'Rain falls on the whole track; every run and every heat starts dry. Race control calls rain and dry weather with a button; with tire wear, laps on the wrong tires for the weather cost a penalty. Off on a track without a refuel point.',
+  'profiles.rain_tires': 'Tires in the rain',
+  'profiles.rain_tires_hint': 'Only with rain and tire wear.',
+  'profiles.rain_tires_off': 'Tires in the rain need tire wear (tab “Fuel, tires & pits”).',
   'profiles.rain_warning': 'Warning before rain begins or ends (s)',
   'profiles.rain_random': 'Rain also at random',
   'profiles.rain_every': 'Draw every (min)',
