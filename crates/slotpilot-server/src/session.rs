@@ -13,14 +13,14 @@ use crate::connector::LinkStatus;
 use crate::devices::{DeviceGroup, DeviceId};
 use slotpilot_core::time::saturating_millis;
 use slotpilot_core::{
-    Announcement, Announcer, BounceWatch, Correction, CorrectionId, CorrectionRecord, FuelGauge,
-    Gap, HEAT_PLAN_VERSION, Meeting, MeetingFormat, MeetingPass, MeetingRejection, MeetingStanding,
-    MeetingState, ParticipantId, Penalty, PenaltyId, PenaltyRecord, PenaltyStatus, Practice,
-    PracticeAnnouncer, PracticeEnd, PracticeRanking, Qualifying, QualifyingAnnouncement,
+    Announcement, Announcer, BounceWatch, Consumption, Correction, CorrectionId, CorrectionRecord,
+    FuelGauge, Gap, HEAT_PLAN_VERSION, Meeting, MeetingFormat, MeetingPass, MeetingRejection,
+    MeetingStanding, MeetingState, ParticipantId, Penalty, PenaltyId, PenaltyRecord, PenaltyStatus,
+    Practice, PracticeAnnouncer, PracticeEnd, PracticeRanking, Qualifying, QualifyingAnnouncement,
     QualifyingAnnouncer, QualifyingFormat, QualifyingLength, QualifyingPass, QualifyingRejection,
     QualifyingState, Race, RaceMode, RacePass, RaceRejection, RaceRules, RaceState, RainRules,
-    Ranking, Rejection, Round, Seat, Standing, StartLights, StopAndGoDue, Timestamp, TireGauge,
-    TireRules, TireType,
+    Ranking, Rejection, Round, Seat, Standing, StartLights, StopAndGoDue, Thirst, Timestamp,
+    TireGauge, TireRules, TireType,
 };
 use slotpilot_store::{
     ChangePlan, ChangeProcedure, ChaosKind, CommandAction, CommandGiver, CommandPenalty,
@@ -32,14 +32,14 @@ use slotpilot_store::{
 };
 
 use crate::protocol::{
-    AnnouncementDto, CarRef, ChangeRuleDto, ConsistencyDto, CorrectionDto, CorrectionEntryDto,
-    DriverRef, EntrantDto, EntrantInput, FuelDto, GapDto, HeatDto, LaneDto, LaneEntry, MeetingDto,
-    MeetingStandingDto, Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto, PenaltyEntryDto,
-    PenaltyRulesDto, PodiumDto, PodiumRanking, PracticeDto, ProfileLists, ProfileRef,
-    QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto, RefuelDto,
-    RoundDto, RoundStandingsDto, SeatDto, SessionKind, Snapshot, SpeechDto, StandingDto,
-    StartLightsDto, StartOrder, Status, StopAndGoDto, StopAndGoRulesDto, TeamRef, TireRulesDto,
-    TiresDto, TrackDto, WeatherComingDto, WeatherDto,
+    AnnouncementDto, CarRef, ChangeRuleDto, ConsistencyDto, ConsumptionDto, CorrectionDto,
+    CorrectionEntryDto, DriverRef, EntrantDto, EntrantInput, FuelDto, GapDto, HeatDto, LaneDto,
+    LaneEntry, MeetingDto, MeetingStandingDto, Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto,
+    PenaltyEntryDto, PenaltyRulesDto, PodiumDto, PodiumRanking, PracticeDto, ProfileLists,
+    ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto,
+    RefuelDto, RoundDto, RoundStandingsDto, SeatDto, SessionKind, Snapshot, SpeechDto, StandingDto,
+    StartLightsDto, StartOrder, Status, StopAndGoDto, StopAndGoRulesDto, TeamRef, ThirstDto,
+    TireRulesDto, TiresDto, TrackDto, WeatherComingDto, WeatherDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -5582,6 +5582,22 @@ fn tires_dto(gauge: TireGauge) -> TiresDto {
         worn: gauge.worn,
         changing_ms: gauge.changing.map(saturating_millis),
         changes: gauge.changes,
+        consumption: gauge.consumption.map(consumption_dto),
+    }
+}
+
+fn consumption_dto(consumption: Consumption) -> ConsumptionDto {
+    let last_lap = consumption.last_lap;
+    ConsumptionDto {
+        last_lap_permille: (last_lap.amount * 10.0)
+            .round()
+            .clamp(0.0, f64::from(u32::MAX)) as u32,
+        thirst: match last_lap.thirst() {
+            Thirst::Economical => ThirstDto::Economical,
+            Thirst::Normal => ThirstDto::Normal,
+            Thirst::Thirsty => ThirstDto::Thirsty,
+        },
+        laps_left: consumption.laps_left,
     }
 }
 
@@ -5600,6 +5616,7 @@ fn fuel_dto(gauge: FuelGauge) -> FuelDto {
         empty: gauge.empty,
         laps_left: gauge.laps_left,
         low_level: gauge.low_level.clamp(0.0, 100.0).round() as u8,
+        consumption: gauge.consumption.map(consumption_dto),
     }
 }
 
@@ -13927,5 +13944,100 @@ mod tests {
         let (_, again) = after.session.run_result().unwrap();
         assert_eq!(again.rain, first.rain);
         assert_eq!(again.entries[0].tires, first.entries[0].tires);
+    }
+
+    fn style_profile() -> RaceProfile {
+        let mut profile = race_profile("style", RaceMode::Laps(50));
+        profile.rules.fuel = Some(slotpilot_core::FuelRules {
+            consumption_per_lap: 10.0,
+            reminders: Vec::new(),
+            ..Default::default()
+        });
+        profile.rules.tires = Some(slotpilot_core::TireRules {
+            wear_per_lap: 10.0,
+            reminders: Vec::new(),
+            ..Default::default()
+        });
+        profile.rules.driving_style = Some(slotpilot_core::DrivingStyle::default());
+        profile
+    }
+
+    #[test]
+    fn by_driving_style_the_views_see_the_last_lap_and_the_laps_left() {
+        let mut setup = Setup::with(vec![track_profile("a", 2)], vec![style_profile()]);
+        setup.command_at(0, Command::Start).unwrap();
+        let standing = |setup: &Setup| {
+            let snapshot = setup.session.snapshot();
+            snapshot
+                .standings
+                .iter()
+                .find(|s| s.lane == 0)
+                .cloned()
+                .unwrap()
+        };
+        assert_eq!(standing(&setup).fuel.unwrap().consumption, None);
+        let mut at = 0;
+        for lap in [4_000, 4_000, 4_800] {
+            at += lap;
+            setup.pass(0, at);
+            setup.leave(0, at + 10);
+        }
+        let snapshot = setup.session.snapshot();
+        crate::openapi::assert_matches(
+            serde_json::json!({"$ref": "#/components/schemas/Snapshot"}),
+            &serde_json::to_value(&snapshot).unwrap(),
+        );
+        let fuel = standing(&setup).fuel.unwrap();
+        assert_eq!(fuel.percent, 68);
+        // 10, 15 and 7 % judged: 68 % last about 6.4 laps.
+        assert_eq!(
+            fuel.consumption,
+            Some(ConsumptionDto {
+                last_lap_permille: 70,
+                thirst: ThirstDto::Economical,
+                laps_left: 7,
+            })
+        );
+        assert_eq!(fuel.laps_left, 7);
+        // Tires alike, the laps until they are worn below 20 %.
+        let tires = standing(&setup).tires.unwrap();
+        assert_eq!(tires.consumption.map(|c| c.laps_left), Some(5));
+    }
+
+    #[test]
+    fn a_recovered_run_uses_fuel_by_driving_style_as_before() {
+        let setup = || Setup::with(vec![track_profile("a", 2)], vec![style_profile()]);
+        let mut before = setup();
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        let mut at = 0;
+        for (lap, stood) in [(4_000, 10), (4_400, 1_500), (5_000, 10), (4_100, 10)] {
+            at += lap;
+            before.pass(0, at);
+            before.leave(0, at + stood);
+        }
+        before.command_at(at + 1_000, Command::Pause).unwrap();
+        before.command_at(at + 2_000, Command::Resume).unwrap();
+        before.pass(0, at + 6_000);
+        before.leave(0, at + 6_010);
+        journal_of(&mut before, &mut journal);
+        let standing = |setup: &Setup| {
+            let snapshot = setup.session.snapshot();
+            snapshot
+                .standings
+                .iter()
+                .find(|s| s.lane == 0)
+                .cloned()
+                .unwrap()
+        };
+        let expected = standing(&before);
+        assert!(expected.fuel.unwrap().consumption.is_some());
+
+        let mut after = setup();
+        after.session.offer_recovery(journal, Some(at + 6_010));
+        after.session.recover().unwrap();
+        let again = standing(&after);
+        assert_eq!(again.fuel, expected.fuel);
+        assert_eq!(again.tires, expected.tires);
     }
 }

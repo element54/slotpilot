@@ -3701,6 +3701,27 @@ export interface components {
       /** @description Whether raw bytes are logged. Missing: no. */
       raw?: boolean;
     };
+    /**
+     * @description Fuel or tire wear by driving style: what the last lap used and how
+     *     long it lasts at the pace of the last laps.
+     */
+    Consumption: {
+      /**
+       * Format: int32
+       * @description About how many more laps the fuel lasts (the lap that empties the
+       *     tank included), or the tires are driven on before they are worn,
+       *     at the average of the last laps without a pit stop or a pause.
+       */
+      laps_left: number;
+      /**
+       * Format: int32
+       * @description What the last lap used, in tenths of a percent of a full tank (of
+       *     new tires).
+       */
+      last_lap_permille: number;
+      /** @description The last lap against the normal amount. */
+      thirst: components['schemas']['Thirst'];
+    };
     /** @description A capability of the device. */
     ControllerCapability: {
       /** @description Its `key=value` fields, e.g. `max=1048576`. */
@@ -4718,11 +4739,13 @@ export interface components {
     };
     /** @description A tank as the race views show it. */
     Fuel: {
+      /** @description By driving style, once a lap was driven; missing otherwise. */
+      consumption?: components['schemas']['Consumption'];
       empty: boolean;
       /**
        * Format: int32
        * @description How many more laps count with this fuel, the lap that empties the
-       *     tank included.
+       *     tank included; by driving style an estimate from the last laps.
        */
       laps_left: number;
       /** @description At or below the race profile's low level, but not empty. */
@@ -7196,6 +7219,11 @@ export interface components {
       raw: boolean;
       state: components['schemas']['TestState'];
     };
+    /**
+     * @description A lap against the normal amount.
+     * @enum {string}
+     */
+    Thirst: 'economical' | 'normal' | 'thirsty';
     /** @description The race profile's tire rules, as the race views need them. */
     TireRules: {
       /**
@@ -7224,6 +7252,8 @@ export interface components {
        *     tires are changed; `null` otherwise.
        */
       changing_ms: number | null;
+      /** @description By driving style, once a lap was driven; missing otherwise. */
+      consumption?: components['schemas']['Consumption'];
       /**
        * Format: int32
        * @description Percent of new tires, rounded up: 0 only when worn down entirely.
