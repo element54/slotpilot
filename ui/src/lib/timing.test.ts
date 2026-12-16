@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ResultEntry } from './api';
-import {
-  bestOfAll,
-  formatModelSpeed,
-  formatTopSpeed,
-  hasTiming,
-  speedOf,
-  timingSummary,
-} from './timing';
+import { formatModelSpeed, formatTopSpeed, hasTiming, speedOf, timingSummary } from './timing';
 
 function entry(lapTiming: ResultEntry['lap_timing']): ResultEntry {
   return {
@@ -66,18 +59,5 @@ describe('timingSummary', () => {
     expect(timingSummary(entry([]))).toBeNull();
     expect(hasTiming([entry(undefined)])).toBe(false);
     expect(hasTiming([entry(undefined), entry([{ lap: 1, top_speed_m_s: 3 }])])).toBe(true);
-  });
-});
-
-describe('bestOfAll', () => {
-  it('takes the best of each sector over the entries', () => {
-    expect(
-      bestOfAll([
-        entry([{ lap: 1, sectors_s: [1.5, 2.0] }]),
-        entry([{ lap: 1, sectors_s: [1.4, null, 3.0] }]),
-        entry(undefined),
-      ]),
-    ).toEqual([1.4, 2.0, 3.0]);
-    expect(bestOfAll([])).toEqual([]);
   });
 });

@@ -79,12 +79,6 @@ export function slidesOf(show: Slideshow): Slide[] {
   return slides;
 }
 
-/** The slide after `index` of `count`, round again after the last; the
- * first where there are fewer now. */
-export function moveSlide(index: number, count: number): number {
-  return index + 1 < count ? index + 1 : 0;
-}
-
 /** The period a highlight is about, as the service counts it: this year
  * for wins and podiums, this month for the rest, in `language`. */
 export function highlightPeriod(kind: Highlight['kind'], now: Date, language: string): string {

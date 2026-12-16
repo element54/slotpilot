@@ -9,7 +9,6 @@ import {
   proposedOnFailure,
   removeDevice,
   setMainDevice,
-  validDeviceId,
 } from './devices';
 import trackSchema from '../../../schemas/slotpilot.track.v2.schema.json';
 import {
@@ -56,12 +55,12 @@ describe('deviceIdFrom', () => {
   it('always gives an id the schema takes', () => {
     for (const name of ['Due', 'ÄÖÜ', '', '  -- ', 'a'.repeat(50), 'Zentrale (links)']) {
       const id = deviceIdFrom(name, ['due']);
-      expect(validDeviceId(id)).toBe(true);
+      expect(DEVICE_ID.test(id)).toBe(true);
     }
     expect(DEVICE_ID.source).toBe(trackSchema.$defs.deviceId.pattern);
-    expect(validDeviceId('Due')).toBe(false);
-    expect(validDeviceId('-due')).toBe(false);
-    expect(validDeviceId('d'.repeat(33))).toBe(false);
+    expect(DEVICE_ID.test('Due')).toBe(false);
+    expect(DEVICE_ID.test('-due')).toBe(false);
+    expect(DEVICE_ID.test('d'.repeat(33))).toBe(false);
   });
 });
 

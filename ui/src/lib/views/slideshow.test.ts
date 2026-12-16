@@ -7,7 +7,6 @@ import {
   highlightPeriod,
   isIdle,
   moveChoice,
-  moveSlide,
   slideshowValid,
   runSlideshow,
   sleep,
@@ -161,15 +160,6 @@ describe('hasSlideshow', () => {
     expect(hasSlideshow('phone')).toBe(false);
     expect(hasSlideshow('chaos')).toBe(false);
     expect(hasSlideshow('bracket')).toBe(false);
-  });
-});
-
-describe('moveSlide', () => {
-  it('goes round, and starts again where fewer slides are left', () => {
-    expect(moveSlide(0, 3)).toBe(1);
-    expect(moveSlide(2, 3)).toBe(0);
-    expect(moveSlide(5, 3)).toBe(0);
-    expect(moveSlide(0, 0)).toBe(0);
   });
 });
 

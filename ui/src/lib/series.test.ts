@@ -4,13 +4,11 @@ import {
   FOREIGN_TRACK,
   cellText,
   isForeignTrack,
-  nextOpenRound,
   pointsFromText,
   pointsText,
   roundLabel,
   roundsByMonth,
   seriesGroups,
-  seriesPodium,
   slotOf,
   winnerRows,
 } from './series';
@@ -56,12 +54,6 @@ describe('rounds', () => {
     expect(roundLabel(round(1), 2, t)).toBe('series.round_number:{"number":3}');
   });
 
-  it('give the next round without a race', () => {
-    const s = series(1, { rounds: [round(1, { race: 5 }), round(2), round(3)] });
-    expect(nextOpenRound(s)?.id).toBe(2);
-    expect(nextOpenRound(series(2, { rounds: [round(1, { race: 1 })] }))).toBeNull();
-  });
-
   it('are grouped by month for the calendar, undated last', () => {
     const rounds = [
       round(1, { date: '2026-03-05' }),
@@ -83,16 +75,6 @@ describe('the table', () => {
     expect(cellText(cell({ points: 0, missed: true }))).toBe('–');
     expect(cellText(cell({ points: 0, disqualified: true }))).toBe('DSQ');
     expect(cellText(cell({ points: null }))).toBe('');
-  });
-
-  it('takes places 1 to 3 for the certificates', () => {
-    const rows = [1, 2, 2, 4].map((place, index) => ({
-      place,
-      total: 10 - index,
-      competitor: { id: index + 1, name: `D${index}`, short_name: 'D' },
-      cells: [],
-    }));
-    expect(seriesPodium({ rows }).map((row) => row.competitor.id)).toEqual([1, 2, 3]);
   });
 
   it('shows the winner screen the rows around the display', () => {

@@ -474,7 +474,6 @@ export type SeriesChoice = Schemas['SeriesChoice'];
 export type PointsScheme = Schemas['PointsScheme'];
 export type PointsSchemes = Schemas['PointsSchemes'];
 export type SchemeTemplate = Schemas['SchemeTemplate'];
-export type SeriesAssignment = Schemas['Assignment'];
 export type RoundSlot = Schemas['RoundSlot'];
 export type ImportPreview = Schemas['ImportPreview'];
 export type ImportDriver = Schemas['ImportDriver'];

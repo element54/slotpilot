@@ -2,15 +2,7 @@
 // setup, the winner screen, certificates, statistics): round names, the
 // table's cells, points typed as a list. The service works the tables out.
 
-import type {
-  ResultKind,
-  RoundSlot,
-  Series,
-  SeriesCell,
-  SeriesRound,
-  SeriesRow,
-  SeriesTable,
-} from './api';
+import type { ResultKind, RoundSlot, Series, SeriesCell, SeriesRound } from './api';
 import type { MessageKey, Params } from './i18n';
 
 type Translate = (key: MessageKey, params?: Params) => string;
@@ -26,11 +18,6 @@ export function isForeignTrack(id: string): boolean {
 /** A round's name, else its number in the series (`index` from 0). */
 export function roundLabel(round: SeriesRound, index: number, t: Translate): string {
   return round.name.trim() !== '' ? round.name : t('series.round_number', { number: index + 1 });
-}
-
-/** The first round without a race result, which results go to next. */
-export function nextOpenRound(series: Series): SeriesRound | null {
-  return series.rounds.find((round) => round.race === null) ?? null;
 }
 
 /** The rounds by month of their date (`YYYY-MM`), those without a date
@@ -58,11 +45,6 @@ export function cellText(cell: SeriesCell): string {
   if (cell.missed) return '–';
   if (cell.disqualified) return 'DSQ';
   return String(cell.points);
-}
-
-/** The rows of places 1 to 3, for the certificates. */
-export function seriesPodium(table: SeriesTable): SeriesRow[] {
-  return table.rows.filter((row) => row.place <= 3);
 }
 
 /** At most `max` rows for the winner screen: the top ones, the rows of

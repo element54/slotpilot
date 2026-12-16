@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { designGroups, groupedDesigns, initialTab, viewSummary } from './chooser';
+import { designGroups, initialTab, viewSummary } from './chooser';
 import { designs, viewFromPreset } from './route';
 
 describe('initialTab', () => {
@@ -15,6 +15,7 @@ describe('initialTab', () => {
 
 describe('designGroups', () => {
   it('offers every design in exactly one group', () => {
+    const groupedDesigns = designGroups.flatMap((group) => group.designs);
     expect(new Set(groupedDesigns).size).toBe(groupedDesigns.length);
     expect([...groupedDesigns].sort()).toEqual([...designs].sort());
   });

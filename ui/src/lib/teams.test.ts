@@ -12,7 +12,6 @@ import {
   driverName,
   entryName,
   isTeam,
-  lapDriver,
   lapsPerDriver,
   removeDriver,
   startWith,
@@ -176,10 +175,7 @@ describe('team results', () => {
     expect(entryName(entry({ driver: null }))).toBeNull();
   });
 
-  it('knows who completed each lap', () => {
-    expect(lapDriver(team, 1)).toEqual(bea);
-    expect(lapDriver(team, 0)?.name).toBe('Anna');
-    expect(lapDriver(entry({}), 2)?.name).toBe('Anna');
+  it('counts the laps each driver completed', () => {
     expect(lapsPerDriver(team).map((row) => [row.driver.name, row.laps])).toEqual([
       ['Anna', 1],
       ['Bea', 2],

@@ -25,16 +25,11 @@ export const designGroups = [
   { id: 'other', designs: ['chaos', 'bracket'] },
 ] as const satisfies readonly { id: string; designs: readonly Design[] }[];
 
-export type DesignGroupId = (typeof designGroups)[number]['id'];
-
 // Fails to compile when a design is in no group; the tests check that none
 // is in two.
 type Ungrouped = Exclude<Design, (typeof designGroups)[number]['designs'][number]>;
 const allGrouped: [Ungrouped] extends [never] ? true : Ungrouped = true;
 void allGrouped;
-
-/** Every design of the groups, in the order the chooser shows them. */
-export const groupedDesigns: readonly Design[] = designGroups.flatMap((group) => group.designs);
 
 /** A part of the short line that sums up a view, as a text to translate. */
 export interface SummaryPart {

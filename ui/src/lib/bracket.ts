@@ -178,11 +178,6 @@ export function savedBracket(
   return { rounds: bracket.rounds, duels };
 }
 
-/** The duel under way or next, if any. */
-export function currentDuel(duels: BracketDuel[]): BracketDuel | null {
-  return duels.find((duel) => duel.status === 'driving' || duel.status === 'next') ?? null;
-}
-
 /** A place as a position column writes it: `3`, or a shared one `5–8`. */
 export function placeText(from: number, to: number = from): string {
   return to > from ? `${from}–${to}` : `${from}`;

@@ -61,21 +61,6 @@ export function timingSummary(entry: ResultEntry): TimingSummary | null {
   return { sectors, bestSectors, idealLap, topSpeed };
 }
 
-/** The best time of each sector over `entries` (by sector), to mark the
- * fastest; entries on other lanes may have sectors of other lengths, so
- * pass the entries of one lane. Groundwork for marking the fastest sectors;
- * not used yet. */
-export function bestOfAll(entries: ResultEntry[]): (number | null)[] {
-  const summaries = entries.map(timingSummary).filter((s): s is TimingSummary => s !== null);
-  const sectors = Math.max(0, ...summaries.map((s) => s.sectors));
-  return Array.from({ length: sectors }, (_, index) => {
-    const times = summaries
-      .map((s) => s.bestSectors[index] ?? null)
-      .filter((time): time is number => time !== null);
-    return times.length === 0 ? null : Math.min(...times);
-  });
-}
-
 /** Whether any entry measured sector times or top speeds. */
 export function hasTiming(entries: ResultEntry[]): boolean {
   return entries.some((entry) => (entry.lap_timing ?? []).length > 0);

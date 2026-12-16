@@ -6,7 +6,6 @@
 import type { ConnectionKind } from './controllerConnection';
 import { trackPins } from './occupancy';
 import {
-  DEVICE_ID,
   MAX_DEVICES,
   hasClock,
   newDeviceForm,
@@ -23,12 +22,6 @@ const MAX_ID_LENGTH = 32;
 
 /** Letters a slug spells out rather than drops their marks. */
 const SPELLED: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };
-
-/** Whether `id` can be a device's id: 1 to 32 lower-case letters, digits,
- * `-` and `_`, starting with a letter or digit. */
-export function validDeviceId(id: string): boolean {
-  return DEVICE_ID.test(id);
-}
 
 /** An id for a device named `name`, unique against the ids `taken`: the
  * name in lower case with umlauts spelled out, other marks dropped and

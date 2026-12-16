@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RaceResult } from './api';
-import {
-  bracketColumns,
-  currentDuel,
-  liveBracket,
-  placeText,
-  roundTitle,
-  savedBracket,
-} from './bracket';
+import { bracketColumns, liveBracket, placeText, roundTitle, savedBracket } from './bracket';
 import type { Heat, Meeting } from './protocol';
 
 type LiveDuel = NonNullable<Meeting['bracket']>['duels'][number];
@@ -80,7 +73,6 @@ describe('liveBracket', () => {
     expect(live.unusedLaneOff).toBe(true);
     expect(live.duels.map((duel) => duel.status)).toEqual(['walkover', 'driven', 'next', 'open']);
     expect(live.duels[2].run).toBe(1);
-    expect(currentDuel(live.duels)?.index).toBe(2);
     const [, second] = live.duels[1].sides;
     expect(second).toMatchObject({ name: 'Driver 3', won: true, laps: 2, timeMs: 6_500 });
     // Sides of a duel not started yet show no laps.
