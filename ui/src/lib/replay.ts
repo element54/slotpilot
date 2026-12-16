@@ -134,3 +134,10 @@ export function replayControl(change: {
 export function sliderAt(at: number, length: number): number {
   return Math.min(Math.max(0, Math.round(at)), length);
 }
+
+/** What letting go of the slider held at `held` sends: a jump there, also
+ * where the drag began (which no `change` event reports); `null` when it
+ * was not moved. */
+export function sliderRelease(held: number | null, length: number): ClientMessage | null {
+  return held === null ? null : replayControl({ atMs: sliderAt(held, length) });
+}

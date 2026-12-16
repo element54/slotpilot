@@ -8,7 +8,7 @@
   import Square from '@lucide/svelte/icons/square';
   import type { MessageKey, Params } from './lib/i18n';
   import type { ClientMessage, Replay } from './lib/protocol';
-  import { REPLAY_SPEEDS, replayControl, replayTime, sliderAt } from './lib/replay';
+  import { REPLAY_SPEEDS, replayControl, replayTime, sliderRelease } from './lib/replay';
 
   let {
     replay,
@@ -26,6 +26,15 @@
   /** Where the slider is held while it is dragged; `null`: not dragged. */
   let held = $state<number | null>(null);
   const shown = $derived(held ?? replay.at_ms);
+
+  /** Lets go of the slider: jumps to where it was held. Let go where the
+   * drag began, it sends no `change`, so letting go of the pointer does it
+   * too; whichever comes second finds nothing held. */
+  function letGo() {
+    const jump = sliderRelease(held, replay.length_ms);
+    held = null;
+    if (jump !== null) send(jump);
+  }
 </script>
 
 <div class="replay-bar" role="group" aria-label={t('replay.controls')}>
@@ -48,11 +57,10 @@
     value={shown}
     aria-label={t('replay.position')}
     oninput={(event) => (held = Number(event.currentTarget.value))}
-    onchange={(event) => {
-      const at = sliderAt(Number(event.currentTarget.value), replay.length_ms);
-      held = null;
-      send(replayControl({ atMs: at }));
-    }}
+    onchange={letGo}
+    onpointerup={letGo}
+    onpointercancel={() => (held = null)}
+    onblur={() => (held = null)}
   />
   <span class="time num">{replayTime(replay.length_ms)}</span>
   <span class="speeds" role="group" aria-label={t('replay.speed')}>

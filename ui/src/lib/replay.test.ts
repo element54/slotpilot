@@ -13,6 +13,7 @@ import {
   replaySounds,
   replayTime,
   sliderAt,
+  sliderRelease,
 } from './replay';
 
 const replay = (change: Partial<Replay> = {}): Replay =>
@@ -123,5 +124,12 @@ describe('replays', () => {
     expect(sliderAt(-5, 100)).toBe(0);
     expect(sliderAt(250.4, 100)).toBe(100);
     expect(sliderAt(42.6, 100)).toBe(43);
+  });
+
+  it('jumps to where the slider was let go, also where it began', () => {
+    expect(sliderRelease(42.6, 100)).toEqual(replayControl({ atMs: 43 }));
+    expect(sliderRelease(250, 100)).toEqual(replayControl({ atMs: 100 }));
+    // Not moved, or let go already.
+    expect(sliderRelease(null, 100)).toBeNull();
   });
 });
