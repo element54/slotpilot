@@ -974,6 +974,13 @@ impl Database {
     /// All results, newest first. Documents that cannot be read are left
     /// out.
     pub fn results(&self) -> Result<Vec<SavedResult>, DbError> {
+        Ok(self.unread_results()?.read())
+    }
+
+    /// Every saved result as stored, newest first, to be read with
+    /// [`UnreadResults::read`] once the database is let go: reading the
+    /// documents takes much longer than fetching them.
+    pub fn unread_results(&self) -> Result<UnreadResults, DbError> {
         let mut statement = self.conn().prepare(
             "SELECT id, run, document, certificate, imported FROM results ORDER BY id DESC",
         )?;
@@ -988,7 +995,7 @@ impl Database {
                 ))
             })?
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(rows.into_iter().filter_map(saved).collect())
+        Ok(UnreadResults(rows))
     }
 
     /// The results of `run` in the order they were saved, e.g. the heats
@@ -1069,6 +1076,16 @@ impl Database {
 /// A row of the results table: id, run, document, certificate texts and
 /// whether it was imported.
 type Row = (i64, String, String, Option<String>, bool);
+
+/// Saved results as stored, not read yet ([`Database::unread_results`]).
+pub struct UnreadResults(Vec<Row>);
+
+impl UnreadResults {
+    /// The results; documents that cannot be read are left out.
+    pub fn read(self) -> Vec<SavedResult> {
+        self.0.into_iter().filter_map(saved).collect()
+    }
+}
 
 fn saved((id, run, document, certificate, imported): Row) -> Option<SavedResult> {
     let result = serde_json::from_str(&document).ok()?;

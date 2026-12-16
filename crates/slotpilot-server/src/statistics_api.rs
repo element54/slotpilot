@@ -7,6 +7,7 @@
 //! correction, a penalty or a deleted result shows at once.
 //! `ui/src/lib/api.ts` mirrors it.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use axum::Json;
@@ -37,6 +38,11 @@ struct Kept {
 pub struct StatisticsState {
     db: Arc<Mutex<Database>>,
     kept: Arc<Mutex<Option<Kept>>>,
+    /// Held while the facts are worked out, so requests that come at once
+    /// (after a heat, from every display) wait for one to do it.
+    working: Arc<Mutex<()>>,
+    /// How often the facts were worked out.
+    worked_out: Arc<AtomicUsize>,
 }
 
 impl StatisticsState {
@@ -44,32 +50,59 @@ impl StatisticsState {
         StatisticsState {
             db,
             kept: Arc::new(Mutex::new(None)),
+            working: Arc::new(Mutex::new(())),
+            worked_out: Arc::new(AtomicUsize::new(0)),
         }
     }
 
     /// The facts of the saved results as they are now: those kept if the
     /// results and the threshold are unchanged since, else worked out
-    /// anew (outside the database's lock) and kept.
+    /// anew and kept. One request works them out while the others wait
+    /// for its facts; the database is held only to read the stored rows,
+    /// which are read and worked out after it is let go.
     pub(crate) fn facts(&self) -> Result<Arc<Vec<RunFacts>>, ApiError> {
-        let (stamp, outlier_percent, results) = {
+        {
             let db = self.db.lock_or_recover();
+            if let Some(kept) = self.kept_for(&db)? {
+                return Ok(kept);
+            }
+        }
+        let _working = self.working.lock_or_recover();
+        let (stamp, outlier_percent, rows) = {
+            let db = self.db.lock_or_recover();
+            // Another request may have worked them out meanwhile.
+            if let Some(kept) = self.kept_for(&db)? {
+                return Ok(kept);
+            }
             let stamp = db.results_stamp();
             let outlier_percent = db.consistency_outlier_percent().map_err(internal)?;
-            if let Some(kept) = self.kept.lock_or_recover().as_ref()
-                && kept.stamp == stamp
-                && kept.outlier_percent == outlier_percent
-            {
-                return Ok(kept.facts.clone());
-            }
-            (stamp, outlier_percent, db.results().map_err(internal)?)
+            (
+                stamp,
+                outlier_percent,
+                db.unread_results().map_err(internal)?,
+            )
         };
-        let facts = Arc::new(run_facts(&results, outlier_percent));
+        let facts = Arc::new(run_facts(&rows.read(), outlier_percent));
+        self.worked_out.fetch_add(1, Ordering::SeqCst);
         *self.kept.lock_or_recover() = Some(Kept {
             stamp,
             outlier_percent,
             facts: facts.clone(),
         });
         Ok(facts)
+    }
+
+    /// The facts kept, if they are those of the results in `db` as they
+    /// are now.
+    fn kept_for(&self, db: &Database) -> Result<Option<Arc<Vec<RunFacts>>>, ApiError> {
+        let stamp = db.results_stamp();
+        let outlier_percent = db.consistency_outlier_percent().map_err(internal)?;
+        Ok(self
+            .kept
+            .lock_or_recover()
+            .as_ref()
+            .filter(|kept| kept.stamp == stamp && kept.outlier_percent == outlier_percent)
+            .map(|kept| kept.facts.clone()))
     }
 }
 
@@ -164,18 +197,22 @@ fn id_of(path: Result<Path<i64>, PathRejection>) -> Result<i64, ApiError> {
         .map_err(|_| ApiError::Code(ErrorCode::BadRequest))
 }
 
-/// Runs `work` with the facts of the saved results and the database where
-/// it may block.
-async fn with_facts<T: Send + 'static>(
+/// Runs `work` with the facts of the saved results and what `look_up`
+/// found in the database, where it may block. The database is held only
+/// for `look_up` and the series of the filter, not for `work`.
+async fn with_facts<K, T: Send + 'static>(
     state: StatisticsState,
     filter: Filter,
-    work: impl FnOnce(&Database, &[RunFacts], &StatisticsFilter) -> Result<T, ApiError> + Send + 'static,
+    look_up: impl FnOnce(&Database) -> Result<K, ApiError> + Send + 'static,
+    work: impl FnOnce(&[RunFacts], &StatisticsFilter, K) -> Result<T, ApiError> + Send + 'static,
 ) -> ApiResult<T> {
     let result = tokio::task::spawn_blocking(move || {
         let facts = state.facts()?;
-        let db = state.db.lock_or_recover();
-        let filter = filter.resolve(&db)?;
-        work(&db, &facts, &filter)
+        let (filter, known) = {
+            let db = state.db.lock_or_recover();
+            (filter.resolve(&db)?, look_up(&db)?)
+        };
+        work(&facts, &filter, known)
     })
     .await;
     result.unwrap_or_else(|error| Err(internal(error)))
@@ -211,9 +248,12 @@ async fn statistics(
     query: Result<Query<FilterQuery>, QueryRejection>,
 ) -> ApiResult<Json<StatisticsOverview>> {
     let filter = filter_of(query)?;
-    with_facts(state, filter, move |_, facts, filter| {
-        Ok(Json(overview(facts, filter)))
-    })
+    with_facts(
+        state,
+        filter,
+        |_| Ok(()),
+        |facts, filter, ()| Ok(Json(overview(facts, filter))),
+    )
     .await
 }
 
@@ -247,15 +287,17 @@ async fn driver(
 ) -> ApiResult<Json<DriverStatistics>> {
     let id = id_of(path)?;
     let filter = filter_of(query)?;
-    with_facts(state, filter, move |db, facts, filter| {
-        let known = db
+    let look_up = move |db: &Database| {
+        Ok(db
             .driver(DriverId(id))
             .map_err(internal)?
             .map(|driver| ResultDriver {
                 id,
                 name: driver.name.full(),
                 short_name: driver.short_name,
-            });
+            }))
+    };
+    with_facts(state, filter, look_up, move |facts, filter, known| {
         driver_statistics(facts, filter, id, known)
             .map(Json)
             .ok_or(ApiError::Code(ErrorCode::UnknownDriver))
@@ -291,11 +333,13 @@ async fn car(
 ) -> ApiResult<Json<CarStatistics>> {
     let id = id_of(path)?;
     let filter = filter_of(query)?;
-    with_facts(state, filter, move |db, facts, filter| {
-        let known = db
+    let look_up = move |db: &Database| {
+        Ok(db
             .car(CarId(id))
             .map_err(internal)?
-            .map(|car| ResultCar { id, name: car.name });
+            .map(|car| ResultCar { id, name: car.name }))
+    };
+    with_facts(state, filter, look_up, move |facts, filter, known| {
         car_statistics(facts, filter, id, known)
             .map(Json)
             .ok_or(ApiError::Code(ErrorCode::UnknownCar))
@@ -331,12 +375,14 @@ async fn team(
 ) -> ApiResult<Json<TeamStatistics>> {
     let id = id_of(path)?;
     let filter = filter_of(query)?;
-    with_facts(state, filter, move |db, facts, filter| {
-        let known = db.team(TeamId(id)).map_err(internal)?.map(|team| StatTeam {
+    let look_up = move |db: &Database| {
+        Ok(db.team(TeamId(id)).map_err(internal)?.map(|team| StatTeam {
             id,
             name: team.name,
             short_name: team.short_name,
-        });
+        }))
+    };
+    with_facts(state, filter, look_up, move |facts, filter, known| {
         team_statistics(facts, filter, id, known)
             .map(Json)
             .ok_or(ApiError::Code(ErrorCode::UnknownTeam))
@@ -399,9 +445,12 @@ async fn duel_of(
         series: query.series,
     }
     .filter()?;
-    with_facts(state, filter, move |_, facts, filter| {
-        Ok(Json(duel(facts, filter, first, second)))
-    })
+    with_facts(
+        state,
+        filter,
+        |_| Ok(()),
+        move |facts, filter, ()| Ok(Json(duel(facts, filter, first, second))),
+    )
     .await
 }
 
@@ -728,5 +777,34 @@ mod tests {
                 &body,
             );
         }
+    }
+
+    #[test]
+    fn requests_at_once_work_the_facts_out_once() {
+        let f = fixture();
+        f.save(&race("2026-03-01T18:00:00Z"));
+        let state = StatisticsState::new(f.db.clone());
+        let facts = std::thread::scope(|scope| {
+            // Each waits for the database first, as after a heat when
+            // every display asks at once.
+            let held = f.db.lock().unwrap();
+            let asking: Vec<_> = (0..8)
+                .map(|_| scope.spawn(|| state.facts().unwrap()))
+                .collect();
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            drop(held);
+            asking
+                .into_iter()
+                .map(|thread| thread.join().unwrap())
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(state.worked_out.load(Ordering::SeqCst), 1);
+        assert!(facts.iter().all(|kept| Arc::ptr_eq(kept, &facts[0])));
+        assert_eq!(facts[0].len(), 1);
+        // A change of the results works them out anew, once.
+        f.save(&race("2026-04-01T18:00:00Z"));
+        assert_eq!(state.facts().unwrap().len(), 2);
+        assert_eq!(state.facts().unwrap().len(), 2);
+        assert_eq!(state.worked_out.load(Ordering::SeqCst), 2);
     }
 }

@@ -146,7 +146,8 @@ pub use results::{
     ResultLapTiming, ResultLength, ResultLevel, ResultLevels, ResultPenalty, ResultPenaltyError,
     ResultPenaltyKind, ResultPenaltyStatus, ResultPitStop, ResultProfile, ResultRain,
     ResultRanking, ResultRefuel, ResultRound, ResultSharedPlace, ResultTeam, ResultTimedLap,
-    ResultTireChange, ResultTireGauge, ResultTires, SavedResult, TireKind, utc_timestamp,
+    ResultTireChange, ResultTireGauge, ResultTires, SavedResult, TireKind, UnreadResults,
+    utc_timestamp,
 };
 pub use roster_file::{
     CARS_FORMAT, CARS_VERSION, CarsFile, DRIVERS_FORMAT, DRIVERS_VERSION, DriversFile,
