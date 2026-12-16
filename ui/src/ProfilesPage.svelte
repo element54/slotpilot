@@ -955,23 +955,34 @@
 )}
   <!-- How much of a time or lap penalty; other kinds have no amount. -->
   {#if kind === 'time' || kind === 'laps'}
-    <td>
-      <span class="amount-cell">
-        <input
-          type="number"
-          min="0"
-          step={kind === 'time' ? 'any' : '1'}
-          aria-label={`${label}: ${t('profiles.penalty_amount')}`}
-          value={value ?? ''}
-          oninput={(e) => set(numberOf(e.currentTarget))}
-        />
-        <span class="muted">
-          {kind === 'time' ? t('penalties.unit_seconds') : t('penalties.unit_laps')}
-        </span>
-      </span>
-    </td>
+    <td>{@render amountInput(kind, value, set, label)}</td>
   {:else}
     {@render notUsed()}
+  {/if}
+{/snippet}
+
+{#snippet amountInput(
+  kind: string,
+  value: number | null,
+  set: (value: number | null) => void,
+  label: string,
+)}
+  <!-- The amount of a time or lap penalty with its unit; nothing for other
+       kinds. -->
+  {#if kind === 'time' || kind === 'laps'}
+    <span class="amount-cell">
+      <input
+        type="number"
+        min="0"
+        step={kind === 'time' ? 'any' : '1'}
+        aria-label={`${label}: ${t('profiles.penalty_amount')}`}
+        value={value ?? ''}
+        oninput={(e) => set(numberOf(e.currentTarget))}
+      />
+      <span class="muted">
+        {kind === 'time' ? t('penalties.unit_seconds') : t('penalties.unit_laps')}
+      </span>
+    </span>
   {/if}
 {/snippet}
 
@@ -2015,118 +2026,77 @@
           <fieldset>
             <legend>{t('profiles.pit_stops')}</legend>
             <p class="hint">{t('profiles.pit_stops_hint')}</p>
-            <label>
-              <span>{t('profiles.pit_min_stand')}</span>
-              <input
-                type="number"
-                min="0.001"
-                step="any"
-                value={race.pitMinStandS ?? ''}
-                oninput={(e) => (race.pitMinStandS = numberOf(e.currentTarget))}
-              />
-            </label>
-            <div class="table-frame fit">
-              <table class="rule-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{t('profiles.rule')}</th>
-                    <th scope="col">{t('profiles.rule_on')}</th>
-                    <th scope="col">{t('profiles.pit_count')}</th>
-                    <th scope="col">{t('profiles.consequence')}</th>
-                    <th scope="col">{t('profiles.penalty_amount')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <th scope="row">{t('profiles.pit_max_on')}</th>
-                    <td>
-                      <input
-                        type="checkbox"
-                        bind:checked={race.pitMaxOn}
-                        aria-label={`${t('profiles.pit_max_on')}: ${t('profiles.rule_on')}`}
-                      />
-                    </td>
-                    {#if race.pitMaxOn}
-                      <td>
-                        <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          aria-label={`${t('profiles.pit_max_on')}: ${t('profiles.pit_max')}`}
-                          value={race.pitMax ?? ''}
-                          oninput={(e) => (race.pitMax = numberOf(e.currentTarget))}
-                        />
-                      </td>
-                      <td>
-                        <select
-                          bind:value={race.pitMaxThen}
-                          aria-label={`${t('profiles.pit_max_on')}: ${t('profiles.pit_max_then')}`}
-                        >
-                          <option value="no_refuel">{t('profiles.pit_no_refuel')}</option>
-                          {#each PENALTY_KINDS as kind (kind)}
-                            <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
-                          {/each}
-                        </select>
-                      </td>
-                      {@render amountCell(
-                        race.pitMaxThen,
-                        race.pitMaxAmount,
-                        (v) => (race.pitMaxAmount = v),
-                        t('profiles.pit_max_on'),
-                      )}
-                    {:else}
-                      {@render notUsed()}
-                      {@render notUsed()}
-                      {@render notUsed()}
-                    {/if}
-                  </tr>
-                  <tr>
-                    <th scope="row">
-                      {t('profiles.pit_min_on')}
-                      <small>{t('profiles.pit_min_penalty')}</small>
-                    </th>
-                    <td>
-                      <input
-                        type="checkbox"
-                        bind:checked={race.pitMinOn}
-                        aria-label={`${t('profiles.pit_min_on')}: ${t('profiles.rule_on')}`}
-                      />
-                    </td>
-                    {#if race.pitMinOn}
-                      <td>
-                        <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          aria-label={`${t('profiles.pit_min_on')}: ${t('profiles.pit_min')}`}
-                          value={race.pitMin ?? ''}
-                          oninput={(e) => (race.pitMin = numberOf(e.currentTarget))}
-                        />
-                      </td>
-                      <td>
-                        <select
-                          bind:value={race.pitMinPenalty}
-                          aria-label={`${t('profiles.pit_min_on')}: ${t('profiles.pit_min_penalty')}`}
-                        >
-                          {#each PENALTY_KINDS as kind (kind)}
-                            <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
-                          {/each}
-                        </select>
-                      </td>
-                      {@render amountCell(
-                        race.pitMinPenalty,
-                        race.pitMinAmount,
-                        (v) => (race.pitMinAmount = v),
-                        t('profiles.pit_min_on'),
-                      )}
-                    {:else}
-                      {@render notUsed()}
-                      {@render notUsed()}
-                      {@render notUsed()}
-                    {/if}
-                  </tr>
-                </tbody>
-              </table>
+            <div class="pit-line">
+              <span>{t('profiles.pit_counts_from')}</span>
+              {@render shortNumber(
+                t('profiles.pit_min_stand'),
+                race.pitMinStandS,
+                (v) => (race.pitMinStandS = v),
+                0.001,
+              )}
+              <span class="muted">{t('penalties.unit_seconds')}</span>
+            </div>
+            <div class="pit-line">
+              <label class="check">
+                <input type="checkbox" bind:checked={race.pitMaxOn} />
+                <span>{t('profiles.pit_max_on')}</span>
+              </label>
+              {#if race.pitMaxOn}
+                <span class="group">
+                  {@render shortNumber(
+                    t('profiles.pit_max'),
+                    race.pitMax,
+                    (v) => (race.pitMax = v),
+                    1,
+                    undefined,
+                    '1',
+                  )}
+                  <span>{t('profiles.pit_stops_then')}</span>
+                </span>
+                <select bind:value={race.pitMaxThen} aria-label={t('profiles.pit_max_then')}>
+                  <option value="no_refuel">{t('profiles.pit_no_refuel')}</option>
+                  {#each PENALTY_KINDS as kind (kind)}
+                    <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
+                  {/each}
+                </select>
+                {@render amountInput(
+                  race.pitMaxThen,
+                  race.pitMaxAmount,
+                  (v) => (race.pitMaxAmount = v),
+                  t('profiles.pit_max_on'),
+                )}
+              {/if}
+            </div>
+            <div class="pit-line">
+              <label class="check">
+                <input type="checkbox" bind:checked={race.pitMinOn} />
+                <span>{t('profiles.pit_min_on')}</span>
+              </label>
+              {#if race.pitMinOn}
+                <span class="group">
+                  <span>{t('profiles.pit_at_least')}</span>
+                  {@render shortNumber(
+                    t('profiles.pit_min'),
+                    race.pitMin,
+                    (v) => (race.pitMin = v),
+                    1,
+                    undefined,
+                    '1',
+                  )}
+                </span>
+                <span>{t('profiles.pit_min_penalty')}</span>
+                <select bind:value={race.pitMinPenalty} aria-label={t('profiles.pit_min_penalty')}>
+                  {#each PENALTY_KINDS as kind (kind)}
+                    <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
+                  {/each}
+                </select>
+                {@render amountInput(
+                  race.pitMinPenalty,
+                  race.pitMinAmount,
+                  (v) => (race.pitMinAmount = v),
+                  t('profiles.pit_min_on'),
+                )}
+              {/if}
             </div>
           </fieldset>
         {:else if raceTab === 'rain'}
@@ -2634,13 +2604,6 @@
     white-space: nowrap;
   }
 
-  .rule-table th[scope='row'] small {
-    display: block;
-    color: var(--muted);
-    font-size: var(--text-xs);
-    font-weight: normal;
-  }
-
   .form .rule-table input[type='number'] {
     width: 8em;
   }
@@ -2718,11 +2681,25 @@
     gap: 6px;
   }
 
-  .form .supply-cell input[type='number'] {
+  /* A pit stop rule on one line, its fields after the words. */
+  .pit-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+  }
+
+  .form .pit-line label.check {
+    flex: none;
+  }
+
+  .form .supply-cell input[type='number'],
+  .form .pit-line input[type='number'] {
     width: 6em;
   }
 
-  .form .supply-cell select {
+  .form .supply-cell select,
+  .form .pit-line select {
     width: auto;
     max-width: 100%;
   }
@@ -2754,6 +2731,11 @@
 
     .supply-col.tires .supply-label {
       display: flex;
+    }
+
+    .supply-col .supply-label.empty,
+    .supply-col .supply-label.off {
+      display: none;
     }
 
     .supply-label,
