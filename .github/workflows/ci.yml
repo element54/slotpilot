@@ -1,6 +1,7 @@
 # Checks every push and pull request on every system the service runs on:
 # formatting, lints and tests of the Rust workspace, and type checks, tests
-# and the build of the browser UI.
+# and the build of the browser UI. The release workflow (release.yml) runs
+# it too, before it publishes anything.
 #
 # No system packages are needed: the serial port crate is built without
 # libudev, SQLite and (for Bluetooth LE on Linux) libdbus are compiled from
@@ -14,12 +15,17 @@ on:
     branches: ["**"]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
+# A new push to a branch or pull request cancels its run still going. The
+# group starts with a fixed name, not github.workflow: in a called workflow
+# that is the caller's name. Called from the release workflow, the ref is
+# the tag, which no push runs this workflow for, so the group is its own.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:

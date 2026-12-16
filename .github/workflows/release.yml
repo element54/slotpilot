@@ -1,5 +1,7 @@
 # Builds and tries the archives, packages and installers (packages.yml) when
 # a version tag (v1.2.3) is pushed, and publishes them as a GitHub release.
+# The checks of ci.yml (tests, lints, the API description in step with the
+# code) run alongside; nothing is published unless both pass.
 
 name: Release
 
@@ -24,6 +26,11 @@ jobs:
             exit 1
           fi
 
+  ci:
+    name: CI
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
   packages:
     name: Packages
     needs: version
@@ -31,7 +38,7 @@ jobs:
 
   release:
     name: Publish release
-    needs: packages
+    needs: [ci, packages]
     # Never from anything but a version tag.
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
