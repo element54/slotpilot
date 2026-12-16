@@ -52,6 +52,7 @@
     phoneButtons,
     phoneLanes,
     rememberedLanes,
+    toggleHeldBy,
   } from '../lib/views/phone';
   import {
     showsLanes,
@@ -406,6 +407,8 @@
       replay !== null,
     ),
   );
+  /** Why the phone's pause or resume is held back now. */
+  const toggleHeld = $derived(snapshot ? toggleHeldBy(buttons.toggle, snapshot, devices, t) : null);
 
   // Displays fill the screen; the phone scrolls when its lanes do not fit.
   $effect(() => {
@@ -717,8 +720,10 @@
     onchaos={() => {
       if (replay === null) connection.send({ type: 'chaos' });
     }}
+    {toggleHeld}
+    error={connection.error}
     ontoggle={() => {
-      if (buttons.toggle) connection.send({ type: buttons.toggle });
+      if (buttons.toggle && toggleHeld === null) connection.send({ type: buttons.toggle });
     }}
     onchangelanes={lanesChangeable(phoneChoice) ? pickLanes : null}
   />

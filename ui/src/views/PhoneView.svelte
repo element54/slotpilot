@@ -3,7 +3,7 @@
   // best lap and the tank, a notice when a tank runs low, and big buttons:
   // chaos for everyone, pause and resume for race control. Sizes follow the
   // 390 × 844 draft; more lanes than fit scroll.
-  import { isRace } from '../lib/protocol';
+  import { isRace, type ErrorCode } from '../lib/protocol';
   import Logo from '../Logo.svelte';
   import ConsumptionLine from '../ConsumptionLine.svelte';
   import FuelBar from '../FuelBar.svelte';
@@ -33,11 +33,17 @@
     ghost = null,
     t,
     buttons,
+    toggleHeld = null,
+    error = null,
     onchaos,
     ontoggle,
     onchangelanes,
   }: ViewProps & {
     buttons: { chaos: boolean; toggle: 'pause' | 'resume' | null };
+    /** Why pause or resume is held back now (a device missing, …). */
+    toggleHeld?: string | null;
+    /** Why the service refused the last command. */
+    error?: ErrorCode | null;
     onchaos: () => void;
     ontoggle: () => void;
     /** Lets the driver choose other lanes; `null` if the link fixes them. */
@@ -177,6 +183,13 @@
     </p>
   {/each}
 
+  {#if error}
+    <p class="warning" role="alert">{t(`error.${error}`)}</p>
+  {/if}
+  {#if buttons.toggle && toggleHeld}
+    <p class="warning" role="status">{toggleHeld}</p>
+  {/if}
+
   <footer>
     {#if onchangelanes}
       <button class="change" onclick={onchangelanes}>{t('phone.change_lanes')}</button>
@@ -184,7 +197,9 @@
     {#if buttons.chaos || buttons.toggle}
       <div class="buttons" class:single={!(buttons.chaos && buttons.toggle)}>
         {#if buttons.toggle}
-          <button class="toggle" onclick={ontoggle}>{t(`phone.${buttons.toggle}`)}</button>
+          <button class="toggle" onclick={ontoggle} disabled={toggleHeld !== null}>
+            {t(`phone.${buttons.toggle}`)}
+          </button>
         {/if}
         {#if buttons.chaos}
           <button class="chaos" onclick={onchaos}>{t('phone.chaos')}</button>

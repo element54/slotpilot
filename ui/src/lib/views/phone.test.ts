@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Fuel } from '../protocol';
+import type { DeviceStatus, Fuel, Snapshot } from '../protocol';
+import { translate } from '../i18n';
 import {
   fuelWarningKey,
   fuelWarnings,
@@ -8,6 +9,7 @@ import {
   phoneButtons,
   phoneLanes,
   rememberedLanes,
+  toggleHeldBy,
 } from './phone';
 import type { ViewRow } from './standings';
 
@@ -117,5 +119,36 @@ describe('phone view', () => {
     expect(phoneButtons('setup', null, true)).toEqual({ chaos: true, toggle: null });
     expect(phoneButtons('paused', 'race_control', true)).toEqual({ chaos: true, toggle: 'pause' });
     expect(phoneButtons('between_runs', 'admin', true)).toEqual({ chaos: true, toggle: 'pause' });
+  });
+});
+
+describe('toggleHeldBy', () => {
+  const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+    translate('en', key, params);
+  const paused = {
+    state: 'paused',
+    chaos_switches: [],
+    track: { lanes: [{ name: 'Inside' }] },
+  } as unknown as Snapshot;
+  const box = (state: string) =>
+    ({
+      id: 'box',
+      name: 'Box',
+      main: true,
+      on_failure: 'pause',
+      state,
+      clock: 'main',
+      timing_inputs: true,
+    }) as unknown as DeviceStatus;
+
+  it('holds a resume back while a device is missing, as race control does', () => {
+    expect(toggleHeldBy('resume', paused, [box('failed')], t)).toContain('Box');
+    expect(toggleHeldBy('resume', paused, [box('connected')], t)).toBeNull();
+  });
+
+  it('never holds back a pause, nor a button not shown', () => {
+    const running = { ...paused, state: 'running' } as Snapshot;
+    expect(toggleHeldBy('pause', running, [box('failed')], t)).toBeNull();
+    expect(toggleHeldBy(null, paused, [box('failed')], t)).toBeNull();
   });
 });

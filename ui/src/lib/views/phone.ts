@@ -4,8 +4,9 @@
 
 import type { Role } from '../api';
 import { can } from '../permissions';
-import type { MessageKey } from '../i18n';
-import type { RaceStatus, Refuel } from '../protocol';
+import type { MessageKey, Translate } from '../i18n';
+import type { DeviceStatus, RaceStatus, Refuel, Snapshot } from '../protocol';
+import { blockedBy } from '../raceControl';
 import { formatLanes, parseLanes } from './route';
 import type { ViewRow } from './standings';
 
@@ -91,4 +92,16 @@ export function phoneButtons(
     chaos: running && can(role, 'call_chaos'),
     toggle: !control ? null : running ? 'pause' : state === 'paused' ? 'resume' : null,
   };
+}
+
+/** Why the phone's pause or resume (`toggle`) is held back now, as race
+ * control's notices say (a resume while a device is missing or a chaos
+ * switch is on); `null` when it is not, or there is no such button. */
+export function toggleHeldBy(
+  toggle: 'pause' | 'resume' | null,
+  snapshot: Pick<Snapshot, 'state' | 'track' | 'chaos_switches'>,
+  devices: readonly DeviceStatus[],
+  t: Translate,
+): string | null {
+  return toggle === null ? null : blockedBy(toggle, snapshot, devices, t);
 }
