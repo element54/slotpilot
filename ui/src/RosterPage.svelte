@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FilePicker from './FilePicker.svelte';
   import HelpTip from './HelpTip.svelte';
   import { untrack } from 'svelte';
   import { confirmDelete } from './lib/confirm';
@@ -210,10 +211,7 @@
   let pending = $state<{ file: unknown; clashes: Clash[] } | null>(null);
   let choices = $state<Record<string, ClashChoice>>({});
 
-  async function chooseImport(input: HTMLInputElement) {
-    const chosen = input.files?.[0];
-    input.value = '';
-    if (!chosen) return;
+  async function chooseImport(chosen: File) {
     lists.error = null;
     lists.notice = null;
     let file: unknown = null;
@@ -392,15 +390,12 @@
   <a class="button" href={rosterExportUrl(kind, 'csv')} download>
     <FileSpreadsheet />{t('roster.export_csv')}
   </a>
-  <label class="button">
-    <Upload />{t('roster.import')}
-    <input
-      type="file"
-      accept="application/json,.json"
-      hidden
-      onchange={(event) => chooseImport(event.currentTarget)}
-    />
-  </label>
+  <FilePicker
+    label={t('roster.import')}
+    icon={Upload}
+    accept="application/json,.json"
+    onpick={(files) => void chooseImport(files[0])}
+  />
 {/snippet}
 
 {#if !formOpen}

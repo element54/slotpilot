@@ -7,6 +7,7 @@
   import { confirmDelete } from './lib/confirm';
   import ClashList from './ClashList.svelte';
   import DataTable from './DataTable.svelte';
+  import FilePicker from './FilePicker.svelte';
   import HelpTip from './HelpTip.svelte';
   import ScaleInput from './ScaleInput.svelte';
   import DevicePinInput from './DevicePinInput.svelte';
@@ -429,10 +430,7 @@
   let pending = $state<{ plan: ProfileImport; profile: unknown }[] | null>(null);
   let choices = $state<Record<string, ClashChoice>>({});
 
-  async function chooseImport(input: HTMLInputElement) {
-    const files = [...(input.files ?? [])];
-    input.value = '';
-    if (files.length === 0) return;
+  async function chooseImport(files: File[]) {
     lists.error = null;
     lists.notice = null;
     const format = kind === 'tracks' ? 'slotpilot.track' : 'slotpilot.race';
@@ -1053,16 +1051,13 @@
   <button class="primary" onclick={() => onopen({ kind: 'new' })}>
     <Plus />{t(kind === 'tracks' ? 'profiles.new_track' : 'profiles.new_race')}
   </button>
-  <label class="button">
-    <Upload />{t('profiles.import')}
-    <input
-      type="file"
-      accept="application/json,.json"
-      multiple
-      hidden
-      onchange={(event) => chooseImport(event.currentTarget)}
-    />
-  </label>
+  <FilePicker
+    label={t('profiles.import')}
+    icon={Upload}
+    accept="application/json,.json"
+    multiple
+    onpick={(files) => void chooseImport(files)}
+  />
 {/snippet}
 
 {#snippet rowActions(existing: Profile<TrackFile> | Profile<RaceFile>, remove: () => void)}

@@ -5,6 +5,7 @@
   // model with its config for a service without internet.
   import { confirmDelete } from './lib/confirm';
   import DataTable from './DataTable.svelte';
+  import FilePicker from './FilePicker.svelte';
   import VoiceDownloadDialog from './VoiceDownloadDialog.svelte';
   import {
     type Api,
@@ -24,6 +25,7 @@
   import type { Column } from './lib/table';
   import { poll } from './lib/poll';
   import Download from '@lucide/svelte/icons/download';
+  import FolderOpen from '@lucide/svelte/icons/folder-open';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Trash from '@lucide/svelte/icons/trash';
   import Upload from '@lucide/svelte/icons/upload';
@@ -47,7 +49,7 @@
   /** The catalogue; `null` until asked for. */
   let catalog = $state<CatalogVoice[] | null>(null);
   let loadingCatalog = $state(false);
-  let files = $state<FileList | null>(null);
+  let files = $state<File[] | null>(null);
   let uploading = $state(false);
   let message = $state<Outcome | null>(null);
 
@@ -114,10 +116,7 @@
     }
   }
 
-  const pair = $derived(files === null ? null : uploadPair([...files]));
-
-  /** The file chooser, emptied after an upload. */
-  let chooser = $state<HTMLInputElement | null>(null);
+  const pair = $derived(files === null ? null : uploadPair(files));
 
   async function upload() {
     if (pair === null) return;
@@ -127,7 +126,6 @@
       const voice = await api.uploadVoice(pair.model, pair.config);
       message = ok(t('voice_install.uploaded', { voice: voice.id }));
       files = null;
-      if (chooser !== null) chooser.value = '';
 
       onchange();
       await refresh();
@@ -261,14 +259,17 @@
 <!-- Not a form of its own: the page around it is one. -->
 <div class="upload">
   <p class="hint">{t('voice_install.upload_hint')}</p>
-  <input
-    type="file"
-    accept=".onnx,.json"
-    multiple
-    bind:files
-    bind:this={chooser}
-    aria-label={t('voice_install.upload')}
-  />
+  <div>
+    <FilePicker
+      label={t('voice_install.choose')}
+      icon={FolderOpen}
+      accept=".onnx,.json"
+      multiple
+      disabled={uploading}
+      chosen={files === null ? null : files.map((file) => file.name).join(', ')}
+      onpick={(picked) => (files = picked)}
+    />
+  </div>
   {#if files !== null && files.length > 0 && pair === null}
     <p class="error" role="alert">{t('voice_install.upload_pair')}</p>
   {/if}

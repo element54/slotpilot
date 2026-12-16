@@ -11,6 +11,7 @@
   import type { MessageKey, Params } from './lib/i18n';
   import { MELODY_ACCEPT, melodyProblem, melodyProblemKey } from './lib/melody';
   import { PHOTO_ACCEPT, photoProblemKey, preparePhoto, PhotoProblem } from './lib/photo';
+  import FilePicker from './FilePicker.svelte';
   import IconButton from './IconButton.svelte';
   import ImageOff from '@lucide/svelte/icons/image-off';
   import ImageUp from '@lucide/svelte/icons/image-up';
@@ -71,10 +72,7 @@
     onpick(file);
   }
 
-  async function choose(input: HTMLInputElement) {
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
+  async function choose(file: File) {
     onerror(null);
     if (audio) {
       await chooseSound(file);
@@ -98,19 +96,14 @@
 </script>
 
 {#snippet chooser()}
-  <label class="button" class:icon-only={compact && !preparing} title={chooseLabel}>
-    <ChooseIcon />
-    <span class:visually-hidden={compact && !preparing}>
-      {preparing ? t('roster.photo_preparing') : chooseLabel}
-    </span>
-    <input
-      type="file"
-      accept={audio ? MELODY_ACCEPT : PHOTO_ACCEPT}
-      hidden
-      disabled={disabled || preparing}
-      onchange={(event) => void choose(event.currentTarget)}
-    />
-  </label>
+  <FilePicker
+    label={preparing ? t('roster.photo_preparing') : chooseLabel}
+    icon={ChooseIcon}
+    accept={audio ? MELODY_ACCEPT : PHOTO_ACCEPT}
+    compact={compact && !preparing}
+    disabled={disabled || preparing}
+    onpick={(files) => void choose(files[0])}
+  />
 {/snippet}
 
 {#if compact}

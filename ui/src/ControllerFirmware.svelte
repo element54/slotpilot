@@ -3,6 +3,7 @@
   // as an update, over USB only, followed until the device kept the new
   // firmware. Shown only for a device that can be updated; nothing changes
   // while a run is under way.
+  import FilePicker from './FilePicker.svelte';
   import HelpTip from './HelpTip.svelte';
   import {
     type Api,
@@ -15,6 +16,7 @@
   import { showsFirmware, updatesHere, versionFromFileName } from './lib/controllerPage';
   import type { MessageKey, Params } from './lib/i18n';
   import { poll } from './lib/poll';
+  import FolderOpen from '@lucide/svelte/icons/folder-open';
   import Upload from '@lucide/svelte/icons/upload';
   import Notice from './Notice.svelte';
   import { fail, ok, type Outcome } from './lib/notice';
@@ -81,9 +83,8 @@
     }
   }
 
-  async function chooseImage(event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
-    image = input.files?.[0] ?? null;
+  async function chooseImage(file: File) {
+    image = file;
     check = null;
     message = null;
     if (!image) return;
@@ -159,15 +160,16 @@
       {#if device.trial}
         <p class="hint">{t('api_error.firmware_on_trial')}</p>
       {/if}
-      <label>
-        <span>{t('controller_page.firmware.file')}</span>
-        <input
-          type="file"
+      <div>
+        <FilePicker
+          label={t('controller_page.firmware.choose')}
+          icon={FolderOpen}
           accept=".bin,application/octet-stream"
           disabled={!serial}
-          onchange={chooseImage}
+          chosen={image?.name ?? null}
+          onpick={(files) => void chooseImage(files[0])}
         />
-      </label>
+      </div>
       {#if check}
         <dl class="facts">
           <dt>{t('controller_page.firmware.size')}</dt>

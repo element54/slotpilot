@@ -1037,6 +1037,7 @@ const de = {
   'voice_install.failed.write': '{voice} konnte nicht im Datenordner gespeichert werden.',
   'voice_install.deleted': '{voice} ist gelöscht.',
   'voice_install.upload': 'Hochladen',
+  'voice_install.choose': 'Dateien wählen …',
   'voice_install.upload_hint':
     'Für einen Dienst ohne Internet: das Modell (<Name>.onnx) und seine Konfiguration (<Name>.onnx.json) zusammen auswählen. Die Sprache steht in der Konfiguration.',
   'voice_install.upload_pair': 'Bitte genau zwei Dateien wählen: <Name>.onnx und <Name>.onnx.json.',
@@ -2359,7 +2360,7 @@ const de = {
   'backup.download': 'Sicherung herunterladen',
   'backup.restore_hint':
     'Ersetzt alles – Datenbank, Profile, Fotos und Stimmen – durch den Inhalt einer Sicherung. Vorher legt der Dienst eine Sicherung des jetzigen Stands in seinem Datenordner ab. Benutzer und Anmeldungen kommen aus der Sicherung; eventuell musst du dich neu anmelden.',
-  'backup.file': 'Sicherungsdatei (ZIP)',
+  'backup.choose': 'Sicherungsdatei (ZIP) wählen …',
   'backup.confirm': 'Mir ist klar, dass hier alles ersetzt wird.',
   'backup.confirm_dialog': 'Wirklich alles durch die Sicherung „{name}“ ersetzen?',
   'backup.not_in_setup':
@@ -2699,7 +2700,7 @@ const de = {
     'Jetzt: Firmware {now}. Ein Abbild (.bin) bis {max} lässt sich über USB hochladen.',
   'controller_page.firmware.trial_hint':
     'Die Zentrale prüft das Abbild, startet damit neu, lässt es zur Probe laufen und fällt auf die alte Firmware zurück, wenn sie es nicht behält.',
-  'controller_page.firmware.file': 'Firmware-Abbild',
+  'controller_page.firmware.choose': 'Firmware-Abbild wählen …',
   'controller_page.firmware.size': 'Größe',
   'controller_page.firmware.versions': 'Version',
   'controller_page.firmware.project': 'Projekt',

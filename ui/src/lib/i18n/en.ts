@@ -1023,6 +1023,7 @@ const en: Record<keyof typeof de, Message> = {
   'voice_install.failed.write': '{voice} could not be stored in the data folder.',
   'voice_install.deleted': '{voice} is deleted.',
   'voice_install.upload': 'Upload',
+  'voice_install.choose': 'Choose files …',
   'voice_install.upload_hint':
     'For a service without internet: choose the model (<name>.onnx) and its config (<name>.onnx.json) together. The language is taken from the config.',
   'voice_install.upload_pair': 'Please choose exactly two files: <name>.onnx and <name>.onnx.json.',
@@ -2332,7 +2333,7 @@ const en: Record<keyof typeof de, Message> = {
   'backup.download': 'Download backup',
   'backup.restore_hint':
     'Replaces everything – database, profiles, photos and voices – with the contents of a backup. Before that, the service keeps a backup of the current state in its data folder. Users and logins come from the backup, so you may have to log in again.',
-  'backup.file': 'Backup file (ZIP)',
+  'backup.choose': 'Choose backup file (ZIP) …',
   'backup.confirm': 'I understand that everything here will be replaced.',
   'backup.confirm_dialog': 'Really replace everything with the backup “{name}”?',
   'backup.not_in_setup':
@@ -2664,7 +2665,7 @@ const en: Record<keyof typeof de, Message> = {
     'Now: firmware {now}. An image (.bin) of up to {max} can be uploaded over USB.',
   'controller_page.firmware.trial_hint':
     'The controller checks the image, restarts with it, runs it on trial and goes back to the old firmware if it does not keep it.',
-  'controller_page.firmware.file': 'Firmware image',
+  'controller_page.firmware.choose': 'Choose firmware image …',
   'controller_page.firmware.size': 'Size',
   'controller_page.firmware.versions': 'Version',
   'controller_page.firmware.project': 'Project',

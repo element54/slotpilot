@@ -6,6 +6,7 @@
   // to its result), the calendar of its rounds, the exports, the
   // certificates and the import of a result of another installation.
   // Everyone reads; race control and administrators change.
+  import FilePicker from './FilePicker.svelte';
   import HelpTip from './HelpTip.svelte';
 
   import {
@@ -316,11 +317,8 @@
   let importRound = $state('');
   let localDrivers = $state<{ id: number; name: string }[]>([]);
 
-  async function pickImport(event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file || !shown) return;
+  async function pickImport(file: File) {
+    if (!shown) return;
     const id = shown.id;
     lists.error = null;
     try {
@@ -835,15 +833,14 @@
       <section class="panel form no-print">
         <h3>{t('series.import')}<HelpTip {t} text={t('series.import_hint')} /></h3>
         {#if preview === null}
-          <label class="button">
-            <Upload />{t('series.import_choose')}
-            <input
-              class="visually-hidden"
-              type="file"
+          <div>
+            <FilePicker
+              label={t('series.import_choose')}
+              icon={Upload}
               accept=".json,application/json"
-              onchange={pickImport}
+              onpick={(files) => void pickImport(files[0])}
             />
-          </label>
+          </div>
         {:else}
           <p>
             {preview.slot === 'race' ? t('series.race_result') : t('series.qualifying_result')} ·

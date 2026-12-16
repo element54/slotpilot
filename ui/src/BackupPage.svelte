@@ -4,6 +4,7 @@
   // settings, backing up by hand, and restoring from an upload or one of
   // the service's own backup files. Administrators only; a restore only in
   // setup.
+  import FilePicker from './FilePicker.svelte';
   import HelpTip from './HelpTip.svelte';
   import { formatWhen } from './lib/format';
   import { confirmDialog } from './lib/confirm';
@@ -33,6 +34,7 @@
   import Tabs from './Tabs.svelte';
   import Check from '@lucide/svelte/icons/check';
   import Download from '@lucide/svelte/icons/download';
+  import FolderOpen from '@lucide/svelte/icons/folder-open';
   import HardDriveDownload from '@lucide/svelte/icons/hard-drive-download';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import Upload from '@lucide/svelte/icons/upload';
@@ -115,8 +117,8 @@
     }
   }
 
-  function chosen(input: HTMLInputElement) {
-    file = input.files?.[0] ?? null;
+  function chosen(picked: File) {
+    file = picked;
     confirmed = false;
     restored = null;
     error = null;
@@ -302,15 +304,16 @@
           {/if}
         {/if}
         <form class="form" onsubmit={restore}>
-          <label>
-            <span>{t('backup.file')}</span>
-            <input
-              type="file"
+          <div>
+            <FilePicker
+              label={t('backup.choose')}
+              icon={FolderOpen}
               accept="application/zip,.zip"
               disabled={busy}
-              onchange={(event) => chosen(event.currentTarget)}
+              chosen={file?.name ?? null}
+              onpick={(files) => chosen(files[0])}
             />
-          </label>
+          </div>
           <label class="check">
             <input type="checkbox" bind:checked={confirmed} disabled={busy || file === null} />
             <span>{t('backup.confirm')}</span>
