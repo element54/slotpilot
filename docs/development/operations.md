@@ -1,6 +1,6 @@
 # Operations
 
-How the service is run and looked after: backup and restore, automatic backups, the service page and shutdown, the desktop tray, the packages and the online docs.
+How the service is run and looked after: backup and restore, automatic backups, the service page and shutdown, the desktop tray, the packages, the online docs and the link check of the docs.
 
 ## Overview
 
@@ -337,7 +337,7 @@ The root (`index.html`) leads to `latest/`, or to `dev/` while there is no relea
 
 - The handbook, built with mdBook with the folder as its `site-url` (`/slotpilot/dev/`, …), so `404.html` works at any depth.
 - The files in `docs/user/online/`, added only to these builds by setting `additional-css` and `additional-js` through mdBook's environment variables, never in `book.toml`, so the handbook in the service has none of them:
-  - `online.css` in every folder: shows what is marked `online-only` (hidden elsewhere), such as the link from the API page to `api/`, which does not exist in the service (the link is still in the service's HTML, hidden, so a link check of that build has to leave out `api/index.html`);
+  - `online.css` in every folder: shows what is marked `online-only` (hidden elsewhere), such as the link from the API page to `api/`, which does not exist in the service (the link is still in the service's HTML, hidden, so the link check of that build leaves out `api/index.html`, see [Link check](#link-check));
   - `dev-notice.js` in `dev/` only: a notice at the top of every page that this is the development version, with a link to the same page in `latest/` once there is a release.
 - `api/`: Swagger UI with that commit's `schemas/openapi.json`, set up as the service's `/api/docs` (`swagger-initializer.js` in `docs/user/online/`). Its files come from the same crate the service embeds them from (`utoipa-swagger-ui-vendored`, downloaded by `fetch.sh` with the checksum in `Cargo.lock`), with its licence, its notice and the notices in `crates/slotpilot-server/third-party/swagger-ui/`, which must be of the same version.
 - `version.txt` (releases only): the version, which decides whether a release may replace `latest/`.
@@ -360,4 +360,19 @@ python3 -m http.server -d /tmp/pages/site   # http://localhost:8000/slotpilot/
 
 ### The workflow
 
-`.github/workflows/pages.yml` runs on every push to `main` and is called by `release.yml` after the release is published, so the docs of a version go out only with it. A build job builds the folders and checks their links and anchors with lychee (offline); a publish job, the only one allowed to push, publishes them. A newer push to `main` cancels the run of an older one; a release's run is never cancelled.
+`.github/workflows/pages.yml` runs on every push to `main` and is called by `release.yml` after the release is published, so the docs of a version go out only with it. A build job builds the folders and checks their links and anchors with lychee (offline, with `lychee.toml`, its root the built site); a publish job, the only one allowed to push, publishes them. A newer push to `main` cancels the run of an older one; a release's run is never cancelled.
+
+### Link check
+
+CI checks the links and anchors between the docs with [lychee](https://lychee.cli.rs) 0.24, offline, in the handbook job of `ci.yml` after `mdbook build docs/user`. Links to other sites are not followed, since they break without a change here. From the repository root, after building the handbook:
+
+```sh
+lychee '*.md' 'docs/**/*.md' 'docs/user/book/**/*.html'
+```
+
+That checks the Markdown files at the root and in `docs/` (the handbook's sources too) and the built handbook's HTML; `osrp/`, `ui/`, `target/` and `dist/` are left out. The book's CSS is not checked: lychee takes its `data:` URIs for links.
+
+The options are in `lychee.toml` at the root, which lychee reads from the folder it runs in, so CI and a local run are the same; `pages.yml` uses it too and replaces only its root folder with that of the built site. It:
+
+- resolves root-relative links in the built handbook, where `/docs/` is the book itself, as the service serves it; only `404.html` has one (`<base href="/docs/">`);
+- leaves out only the link from the API page to `api/index.html`, in the sources and the book, which only the online docs have.

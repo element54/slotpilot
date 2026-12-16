@@ -27,7 +27,10 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 cargo deny check advisories licenses
 mdbook build docs/user
+lychee '*.md' 'docs/**/*.md' 'docs/user/book/**/*.html'
 ```
+
+The last one checks the links and anchors between the docs, offline, with [lychee](https://lychee.cli.rs) 0.24 and the options in `lychee.toml`; it needs the handbook built first.
 
 From `ui/`:
 

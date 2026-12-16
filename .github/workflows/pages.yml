@@ -68,13 +68,14 @@ jobs:
         env:
           TARGET: ${{ steps.target.outputs.target }}
         run: packaging/pages.sh build "$TARGET" "site$PAGES_BASE"
-      # Links and anchors between the pages only; links to other sites are
-      # not followed.
+      # Links and anchors between the pages only, with the options in
+      # lychee.toml (as in ci.yml); links to other sites are not followed.
+      # The root folder given here replaces the one there.
       - name: Check the links
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           lycheeVersion: v0.24.2
-          args: --offline --include-fragments --no-progress --root-dir ${{ github.workspace }}/site 'site/**/*.html'
+          args: --root-dir ${{ github.workspace }}/site 'site/**/*.html'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pages

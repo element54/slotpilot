@@ -127,7 +127,8 @@ jobs:
 
   # The user handbook (docs/user) with the mdBook the packages build it
   # with, so a broken outline or book.toml fails before a release does.
-  # The tests above use a fake book of their own.
+  # The tests above use a fake book of their own. Then it checks the links
+  # of the docs.
   handbook:
     name: Handbook
     runs-on: ubuntu-24.04
@@ -143,6 +144,16 @@ jobs:
         run: packaging/check-mdbook.sh
       - name: Build the handbook
         run: mdbook build docs/user
+      # Links and anchors between the docs (the Markdown files and the built
+      # handbook) only, with the options in lychee.toml; links to other
+      # sites are not followed. The same version as in pages.yml.
+      - name: Check the links
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          lycheeVersion: v0.24.2
+          args: "'*.md' 'docs/**/*.md' 'docs/user/book/**/*.html'"
+          fail: true
+          jobSummary: false
 
   msrv:
     name: Minimum Rust version

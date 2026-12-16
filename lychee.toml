@@ -1,0 +1,28 @@
+# The link check of the docs with lychee (0.24), the same in CI (the
+# handbook job in .github/workflows/ci.yml) and by hand, from the repository
+# root, after `mdbook build docs/user`:
+#
+#   lychee '*.md' 'docs/**/*.md' 'docs/user/book/**/*.html'
+#
+# Only the built handbook's HTML, not its CSS, whose data: URIs lychee takes
+# for links. lychee reads this file from the folder it runs in, so the check
+# of the online docs in .github/workflows/pages.yml uses it too; nothing
+# below matches the paths that one checks except the general options.
+
+# Links between the files and their anchors only. Links to other sites are
+# not followed: they break without anything changing here.
+offline = true
+include_fragments = "anchor-only"
+no_progress = true
+
+# 404.html of the handbook has `<base href="/docs/">`, the path the service
+# serves the book at. Root-relative links are resolved in the built book,
+# and /docs there is the book itself.
+root_dir = "docs/user/book"
+remap = ['^(file://.*/docs/user/book)/docs(/.*)?$ $1$2']
+
+exclude = [
+  # The link from the API page to the API reference, which only the online
+  # docs have beside the handbook; the service's handbook hides it.
+  '^file://.*/docs/user/(src|book)/api/index\.html$',
+]
