@@ -809,7 +809,8 @@ const de = {
   'profiles.devices.problem.host':
     '{device}: Das OSRP-Gerät braucht eine Adresse (Name oder IP, ohne Leerzeichen).',
   'profiles.devices.problem.tcp_port': '{device}: Der TCP-Port muss zwischen 1 und 65535 liegen.',
-  'profiles.devices.problem.uid': '{device}: Die uid besteht aus 1 bis 32 Hex-Ziffern.',
+  'profiles.devices.problem.uid':
+    '{device}: Die uid besteht aus 2 bis 16 Hex-Ziffern, einer geraden Anzahl.',
   'profiles.devices.problem.wled_baud':
     '{device}: WLED lässt sich nicht auf diese Geschwindigkeit umstellen.',
   'profiles.devices.problem.no_pins':

@@ -41,6 +41,15 @@ describe('translate', () => {
       'udev-Regel für die Box (siehe Handbuch, Seite „Hardware“).',
     );
   });
+
+  it('states the rule of a uid as validUid checks it', () => {
+    expect(translate('en', 'profiles.devices.problem.uid', { device: 'A' })).toBe(
+      'A: the uid is 2 to 16 hex digits, an even number of them.',
+    );
+    expect(translate('de', 'profiles.devices.problem.uid', { device: 'A' })).toBe(
+      'A: Die uid besteht aus 2 bis 16 Hex-Ziffern, einer geraden Anzahl.',
+    );
+  });
 });
 
 describe('detectLanguage', () => {

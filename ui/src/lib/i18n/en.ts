@@ -798,7 +798,8 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.devices.problem.host':
     '{device}: the OSRP device needs an address (name or IP, without spaces).',
   'profiles.devices.problem.tcp_port': '{device}: the TCP port must be between 1 and 65535.',
-  'profiles.devices.problem.uid': '{device}: the uid is 1 to 32 hex digits.',
+  'profiles.devices.problem.uid':
+    '{device}: the uid is 2 to 16 hex digits, an even number of them.',
   'profiles.devices.problem.wled_baud': '{device}: WLED cannot be switched to this speed.',
   'profiles.devices.problem.no_pins':
     '{device} is an LED start light and has no inputs or outputs, but a pin names it.',

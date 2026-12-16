@@ -9765,14 +9765,14 @@ export interface components {
       | {
           /** @constant */
           kind: 'osrp_tcp';
-          /** @description The device's uid (1 to 32 hex digits). */
+          /** @description The device's uid (2 to 16 hex digits, an even number of them). */
           uid: string;
           watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
         }
       | {
           /** @constant */
           kind: 'osrp_ble';
-          /** @description The device's uid (1 to 32 hex digits), as it answers HELLO. */
+          /** @description The device's uid (2 to 16 hex digits, an even number of them), as it answers HELLO. */
           uid: string;
           watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
         }
