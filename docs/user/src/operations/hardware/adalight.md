@@ -22,7 +22,7 @@ The LED start light only shows the lights. It has no inputs, no track power and 
 
 | Field | What to enter |
 | --- | --- |
-| **Port** | The serial port of the LED controller. On Linux, prefer the name under `/dev/serial/by-id` (see [Serial ports](../hardware.md#serial-ports)); the service needs the `dialout` group (see [Access to the controller on Linux](../hardware.md#access-to-the-controller-on-linux)). |
+| **Port** | The serial port of the LED controller. On Linux, prefer the name under `/dev/serial/by-id` (see [Serial ports](../hardware.md#serial-ports)); the service needs the `dialout` group (`uucp` on Arch Linux; see [Access to the controller on Linux](../hardware.md#access-to-the-controller-on-linux)). |
 | **Speed (baud)** | The speed the LED controller listens at, up to 2 Mbit (2000000 baud), 115200 by default. WLED listens at 115200 unless its settings say otherwise. |
 | **Switch WLED to this speed** | Tick it for a WLED controller to run it faster. SlotPilot connects at 115200 baud and moves WLED to the speed chosen, also each time it connects again. WLED does not know 250000 and 2000000 baud. |
 

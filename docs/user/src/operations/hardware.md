@@ -63,7 +63,7 @@ The **Port** field lets you type a port or pick one from the ports the service f
 
 The service needs the rights to open the controller.
 
-**Legacy Arduino Due, an OSRP device on a serial port or an LED start light**: add the user that runs the service to the `dialout` group (`uucp` on Arch Linux), e.g. `sudo usermod -aG dialout $USER`, and log in again.
+**Legacy Arduino Due, an OSRP device on a serial port or an LED start light**: add the user that runs the service to the `dialout` group (`uucp` on Arch Linux), e.g. `sudo usermod -aG dialout $USER`, and log in again. Without it, race control says that the service may not open the device.
 
 **Legacy USB-Box**: it needs a udev rule. The Debian and Arch packages bring it, and set up the rights of the [system service](installation/linux.md#as-a-system-service-without-a-desktop). Otherwise install it yourself:
 

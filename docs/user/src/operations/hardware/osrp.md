@@ -25,7 +25,7 @@ An OSRP device names its pins itself, e.g. `DI1`. Once the device has been conne
 
 1. Plug the device into the machine that runs SlotPilot.
 2. Choose **OSRP (serial)** and pick its **Port** from the list. On Linux the name under `/dev/serial/by-id` stays the same when you plug boards in again (see [Serial ports](../hardware.md#serial-ports)).
-3. On Linux the service needs the `dialout` group (see [Access to the controller on Linux](../hardware.md#access-to-the-controller-on-linux)).
+3. On Linux the service needs the `dialout` group (`uucp` on Arch Linux; see [Access to the controller on Linux](../hardware.md#access-to-the-controller-on-linux)).
 
 ## Over the network
 
@@ -111,7 +111,7 @@ Race control shows a notice for each device that is not connected, with one of t
 | Message | What to do |
 | --- | --- |
 | the serial port cannot be opened. | Check the port and that no other program uses it. |
-| the service may not open the device. … | On Linux, add the service's user to the `dialout` group; see [Access to the controller on Linux](../hardware.md#access-to-the-controller-on-linux). |
+| the service may not open the device. … | On Linux, add the service's user to the `dialout` group (`uucp` on Arch Linux); see [Access to the controller on Linux](../hardware.md#access-to-the-controller-on-linux). |
 | the device cannot be reached at this address. | Check the address and that the device is on the network. |
 | no device with this uid announces itself on the network. | Switch the device on and check that it is in the same network as SlotPilot. |
 | another device answered. | The device at this port or address has another uid than the track profile names. |

@@ -23,7 +23,7 @@ Once a controller has been connected (with the track profile or on **Test connec
 
 ## Access rights
 
-- **Linux**: the Legacy Arduino Due needs the `dialout` group, the Legacy USB-Box a udev rule. Both are described in [Access to the controller on Linux](../hardware.md#access-to-the-controller-on-linux).
+- **Linux**: the Legacy Arduino Due needs the `dialout` group (`uucp` on Arch Linux), the Legacy USB-Box a udev rule. Both are described in [Access to the controller on Linux](../hardware.md#access-to-the-controller-on-linux).
 - **Windows**: the Legacy USB-Box must use the WinUSB driver, as the box's original setup installs it.
 - **macOS**: no setup.
 
@@ -58,7 +58,7 @@ Race control shows a notice for each device that is not connected, with one of t
 | Message | What to do |
 | --- | --- |
 | the serial port cannot be opened. | Check the port name, that the controller is plugged in, and that no other program has the port open. |
-| the service may not open the device. … | On Linux, add the service's user to the `dialout` group (Legacy Arduino Due) or install the udev rule (Legacy USB-Box); see [Access to the controller on Linux](../hardware.md#access-to-the-controller-on-linux). |
+| the service may not open the device. … | On Linux, add the service's user to the `dialout` group (`uucp` on Arch Linux) for the Legacy Arduino Due, or install the udev rule for the Legacy USB-Box; see [Access to the controller on Linux](../hardware.md#access-to-the-controller-on-linux). |
 | no Legacy USB-Box with this box number is plugged in. | Check that the box is plugged in and the box number is right, or leave the number empty for a single box. |
 | several Legacy USB-Boxes are plugged in; enter the box number in the track profile. | Enter the box number. |
 | the controller does not answer. | Check the cable, and that the controller has power and runs its original firmware. |
