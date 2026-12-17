@@ -130,7 +130,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | Term | German UI term | Meaning |
 |---|---|---|
 | **On failure** | Bei Ausfall | What the loss of a device does during a run: **Pause the run** or **Only warn**. See [Main device and On failure](../operations/hardware/several-devices.md#main-device-and-on-failure). |
-| **OSC** | — | Open Slot Central, an open firmware for OSRP devices on ESP32, Raspberry Pi Pico 2 and Arduino Due boards. See [OSRP devices](../operations/hardware/osrp.md). |
+| **OSC** | — | Open Slot Central, an open firmware for OSRP devices on ESP32, Raspberry Pi Pico 2 and Arduino Due boards. See [Firmware OSC](../reference/firmware-osc.md). |
 | **OSRP** | — | The Open Slot Racing Protocol, an open protocol between race software and the controller at the track. See [OSRP devices](../operations/hardware/osrp.md). |
 | **OSRP device** | OSRP-Gerät | A controller that speaks OSRP, connected over USB, the network or Bluetooth LE and managed on the **OSRP devices** page. See [OSRP devices](../operations/hardware/osrp.md) and [The OSRP devices page](../operations/hardware/osrp-devices-page.md). |
 | **Overall standings** | Gesamtwertung | The standings over all heats of a race in heats, which decide its result. See [Overall standings](../race-control/heats.md#overall-standings). |

@@ -55,7 +55,7 @@ The OSC firmware offers:
 
 A firmware update goes over USB only. The **Firmware** tab of a device reached otherwise asks you to connect it by its USB cable and open it on its serial port.
 
-1. Get the firmware image (`.bin`) for your board, e.g. from the [OSC firmware](https://github.com/element54/firmware-osc). For the Arduino Due, choose the image made for updates (`due_update`); the other image can only be flashed by cable.
+1. Get the firmware image (`.bin`) for your board, e.g. from the [OSC firmware](../../reference/firmware-osc.md). For the Arduino Due, choose the image made for updates (`due_update`); the other image can only be flashed by cable.
 2. Open the device on the **OSRP devices** page over USB, in setup, and go to **Firmware**.
 3. Click **Choose firmware image …** and pick the file. The page shows its size, version and the board it is made for.
 4. Click **Update firmware** and confirm.
