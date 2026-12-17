@@ -366,6 +366,14 @@
 </fieldset>
 
 <style>
+  /* What happens when a device fails, in words that are never cut off: a
+     form's select is as wide as its cell, and a width in percent leaves the
+     table free to squeeze the column below the text (then the frame
+     scrolls instead). */
+  td select {
+    min-width: max-content;
+  }
+
   /* The device whose settings show below the table. */
   tr.shown > td {
     background: var(--row-hover);
