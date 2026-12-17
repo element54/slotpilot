@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 It is generated from the commit messages with [git-cliff](https://git-cliff.org) (`git-cliff -o CHANGELOG.md`).
 
-## [Unreleased]
+## [0.1.0] - 2026-12-17
 
 First release. SlotPilot is an open-source race management system for slot-car tracks: one local service counts the laps, and race control, the displays and the drivers' phones open it in a browser on the same network, with no cloud.
 
@@ -42,5 +42,5 @@ First release. SlotPilot is an open-source race management system for slot-car t
 
 The [handbook](https://element54.github.io/slotpilot/) describes it all.
 
-[unreleased]: https://github.com/element54/slotpilot/commits/main
+[0.1.0]: https://github.com/element54/slotpilot/releases/tag/v0.1.0
 
