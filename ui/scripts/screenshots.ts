@@ -452,6 +452,54 @@ const retouchScript = `(swaps) => {
   }
 }`;
 
+/** The size of the pictures of the introduction's feature cards, in the
+ * cards' shape of 16:10 (`docs/user/css/gallery.css`). */
+const introSize = { width: 960, height: 600 };
+
+/** The part of a page a feature card of the introduction shows. */
+interface IntroCrop {
+  /** The window the page is opened in, without the side menu. */
+  window: { width: number; height: number };
+  /** The elements to show, by selector; each selector's first match. */
+  around: string[];
+  /** Room around them, in CSS pixels; 16 if not given. */
+  pad?: number;
+  /** Device pixels per CSS pixel; 2 if not given, more for a small part. */
+  density?: number;
+}
+
+/** The box around the first match of each of `selectors` with `pad` of
+ * room, widened around its middle or made taller below to the shape of
+ * `introSize`, and kept inside the window. */
+async function cardShape(page: Page, selectors: string[], pad: number) {
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const selector of selectors) {
+    const box = await page.locator(selector).first().boundingBox();
+    if (box === null) fail(`Nothing to show for "${selector}" on ${page.url()}.`);
+    left = Math.min(left, box.x);
+    top = Math.min(top, box.y);
+    right = Math.max(right, box.x + box.width);
+    bottom = Math.max(bottom, box.y + box.height);
+  }
+  let width = right - left + 2 * pad;
+  let height = bottom - top + 2 * pad;
+  const ratio = introSize.width / introSize.height;
+  if (width / height < ratio) width = height * ratio;
+  else height = width / ratio;
+  const window = page.viewportSize() ?? viewport;
+  const within = (start: number, size: number, room: number) =>
+    Math.max(0, Math.min(start, room - size));
+  return {
+    x: within((left + right - width) / 2, width, window.width),
+    y: within(top - pad, height, window.height),
+    width,
+    height,
+  };
+}
+
 class Camera {
   /** The handbook's shots taken, by marker text: the file written. */
   readonly taken = new Map<string, string>();
@@ -512,6 +560,51 @@ class Camera {
       writeFileSync(path, taken[i]);
       console.log(`✓ ${file}`);
     }
+  }
+
+  /** Takes the picture of a feature card of the handbook's introduction,
+   * `images/intro/<name>.png`: a cut of the page `from` shows, without the
+   * side menu, so that it can be read at the card's size. The page is
+   * opened anew with the same login in a window of `window`, with the menu
+   * closed and at a higher pixel density; `crop` says the part to show,
+   * which is widened to the card's shape. That part, scaled to `introSize`,
+   * is the picture. */
+  async intro(from: Page, name: string, crop: IntroCrop) {
+    const file = `intro/${name}.png`;
+    if (!file.includes(filter)) return;
+    const browser = from.context().browser() ?? fail('No browser behind the page.');
+    const context = await browser.newContext({
+      viewport: crop.window,
+      deviceScaleFactor: crop.density ?? 2,
+      locale: 'en-US',
+      colorScheme: 'light',
+      timezoneId: 'Europe/Berlin',
+      reducedMotion: 'reduce',
+      storageState: await from.context().storageState(),
+    });
+    // A string, as this file is checked without the DOM's types.
+    await context.addInitScript("localStorage.setItem('menu', 'closed')");
+    const page = await context.newPage();
+    await open(page, from.url());
+    await page.addStyleTag({ content: '.notices { display: none !important; }' });
+    await page.evaluate('document.fonts.ready');
+    await sleep(500);
+    const clip = await cardShape(page, crop.around, crop.pad ?? 16);
+    const shot = await page.screenshot({ clip });
+    await context.close();
+    const scaled = await browser.newPage({ viewport: introSize });
+    const data = `data:image/png;base64,${shot.toString('base64')}`;
+    await scaled.setContent(
+      `<!DOCTYPE html><html><head><style>html,body{margin:0;overflow:hidden}` +
+        `img{display:block;width:${introSize.width}px;height:${introSize.height}px}` +
+        `</style></head><body><img src="${data}"></body></html>`,
+      { waitUntil: 'load' },
+    );
+    const path = join(imagesDir, 'intro', `${name}.png`);
+    mkdirSync(dirname(path), { recursive: true });
+    await scaled.screenshot({ path });
+    await scaled.close();
+    console.log(`✓ ${file}`);
   }
 
   /** Whether the README's picture `file` in `assets/screenshots/` is to be
@@ -756,6 +849,10 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     'Race page during a race with the simulator, both lanes driving, the hint line with the simulator keys',
     { height: 880 },
   );
+  await camera.intro(page, 'race-control', {
+    window: { width: 1000, height: 800 },
+    around: ['nav.controls', 'main > table'],
+  });
   await command(api, { type: 'discard' });
   await watch.until('setup', (s) => s.state === 'setup');
 
@@ -796,6 +893,10 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     'Race page in setup, Drivers and cars with a driver and a car on lane 1 and a team of two on lane 2',
     { height: 1000 },
   );
+  await camera.intro(page, 'drivers', {
+    window: { width: 840, height: 1300 },
+    around: ['section.assign'],
+  });
   const marshal = await openContext(browser, base, marshalName);
   await open(marshal.page, '/');
   await camera.shot(
@@ -922,6 +1023,10 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     'race-control/results-analysis.png',
     'the analysis of a race with four lanes: chart, most consistent driver, driver cards with sectors',
   );
+  await camera.intro(page, 'results', {
+    window: { width: 900, height: 800 },
+    around: ['.analysis .titles', '.analysis section.chart'],
+  });
   await camera.readme(page, 'analysis', wide);
   await open(page, `/log?result=${race.id}`);
   for (const box of await page.locator('fieldset.filter input[type=checkbox]').all()) {
@@ -940,6 +1045,12 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     'race-control/certificates.png',
     'the certificates of a race, the design previews, the texts and For whom',
   );
+  await camera.intro(page, 'records', {
+    window: { width: 1000, height: 800 },
+    around: ['fieldset.plain legend', 'label.design:nth-child(1)', 'label.design:nth-child(2)'],
+    pad: 12,
+    density: 3,
+  });
   await open(page, '/records');
   await camera.shot(
     page,
@@ -1382,6 +1493,17 @@ async function wetAndDry(camera: Camera, seeded: Seeded): Promise<number> {
           'Race page during rain, with the weather banner, the Dry button and the tire column',
           { width: 1600, height: 1000 },
         );
+        await camera.intro(page, 'fuel-rain', {
+          // The Dry button and the columns from the gap (penalties for
+          // slicks in the rain) to the tires, from the first lane on.
+          window: { width: 1300, height: 1000 },
+          around: [
+            'nav.controls button:has-text("Dry")',
+            'main > table th:nth-child(6)',
+            'main > table tbody tr:first-child td:last-child',
+          ],
+          pad: 8,
+        });
       }
     },
   });
@@ -1446,6 +1568,14 @@ async function raceEvening(camera: Camera, seeded: Seeded) {
     'evening overview with place, section columns, pole and best lap',
     { height: 900 },
   );
+  await camera.intro(page, 'evenings', {
+    window: { width: 1000, height: 900 },
+    // Up to the qualifying; the race's column is cut off.
+    around: [
+      'section.evening article.sheet > :first-child',
+      'table.overview tbody tr:last-child td:nth-child(5)',
+    ],
+  });
   return { race: result, qualifying };
 }
 
@@ -1617,6 +1747,10 @@ async function adminPages(camera: Camera, api: APIRequestContext, page: Page) {
     'Race control → Sign-up, open, with the two QR codes and one sign-up waiting',
     { height: 1060 },
   );
+  await camera.intro(page, 'sign-up', {
+    window: { width: 1000, height: 1100 },
+    around: ['.signup-poster'],
+  });
 }
 
 /** A track profile whose main device is an OSRP device on USB and
@@ -1733,10 +1867,14 @@ async function slideShow(camera: Camera, api: APIRequestContext, page: Page) {
 async function speechSettings(camera: Camera, api: APIRequestContext, page: Page) {
   const model = process.env.SLOTPILOT_SCREENSHOT_VOICE;
   if (!model) {
-    console.log('- race-control/speech-settings.png: no SLOTPILOT_SCREENSHOT_VOICE, not taken');
+    console.log(
+      '- race-control/speech-settings.png, intro/speech.png: no SLOTPILOT_SCREENSHOT_VOICE, not taken',
+    );
     return;
   }
-  if (!'race-control/speech-settings.png'.includes(filter)) return;
+  if (!['race-control/speech-settings.png', 'intro/speech.png'].some((f) => f.includes(filter))) {
+    return;
+  }
   const file = (path: string) => ({
     name: path.split(/[\\/]/).pop() ?? path,
     mimeType: 'application/octet-stream',
@@ -1760,6 +1898,11 @@ async function speechSettings(camera: Camera, api: APIRequestContext, page: Page
     'Admin → Settings → Speech output, General tab',
     { height: 960 },
   );
+  await camera.intro(page, 'speech', {
+    window: { width: 760, height: 1000 },
+    around: ['[role=tablist]', 'fieldset.outputs'],
+    pad: 12,
+  });
 }
 
 // ---------------------------------------------------------------------------
