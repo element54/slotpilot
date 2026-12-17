@@ -1,7 +1,12 @@
-# Checks every push and pull request on every system the service runs on:
-# formatting, lints and tests of the Rust workspace, and type checks, tests
-# and the build of the browser UI; and that the user handbook builds. The
+# Checks every push and pull request on Linux and Windows: formatting,
+# lints and tests of the Rust workspace, and type checks, tests and the
+# build of the browser UI (checks.yml, the same job ci-macos.yml runs on
+# macOS); and the minimum Rust version, the advisories and licences of the
+# dependencies, and that the user handbook builds and its links work. The
 # release workflow (release.yml) runs it too, before it publishes anything.
+# macOS has a workflow of its own so that a run waiting for a macOS runner,
+# or cancelled for want of one, does not turn this one (and the README's
+# badge) red.
 #
 # No system packages are needed: the serial port crate is built without
 # libudev, SQLite and (for Bluetooth LE on Linux) libdbus are compiled from
@@ -30,12 +35,10 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # Same as the version the packages workflow builds releases with. Rust
-  # is the latest stable here (and the minimum version below), so new
-  # lints and breakage show up early; releases use a fixed version.
-  NODE_VERSION: "24.24.0"
 
 jobs:
+  # The steps are in checks.yml. Runner images by their version, not
+  # -latest, so a new image comes by a change here.
   check:
     name: ${{ matrix.name }}
     strategy:
@@ -47,66 +50,10 @@ jobs:
           - name: Linux aarch64
             os: ubuntu-24.04-arm
           - name: Windows x86_64
-            os: windows-latest
-          - name: macOS arm64
-            os: macos-latest
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: true
-
-      # The UI first: debug builds of the service serve ui/dist from disk,
-      # so the Rust tests below see the real build too.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          # The version in its packageManager field.
-          package_json_file: ui/package.json
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
-          cache-dependency-path: ui/pnpm-lock.yaml
-      - name: Install UI dependencies
-        working-directory: ui
-        run: pnpm install --frozen-lockfile
-      # The UI's types of the HTTP API are made from schemas/openapi.json
-      # (which a Rust test keeps in step with the service); fail if they
-      # were not made anew after it changed.
-      - name: Check that the API types are up to date
-        working-directory: ui
-        shell: bash
-        run: |
-          pnpm gen:api
-          git diff --exit-code -- src/lib/api-types.ts
-      - name: Check UI formatting
-        working-directory: ui
-        run: pnpm format:check
-      - name: Check UI types
-        working-directory: ui
-        run: pnpm check
-      - name: Test UI
-        working-directory: ui
-        run: pnpm test
-      - name: Build UI
-        working-directory: ui
-        run: pnpm build
-
-      # Pinned by commit, so the toolchain is an input, not the ref.
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-        with:
-          toolchain: stable
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          # Pull requests and branches reuse the cache of main.
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Check formatting
-        run: cargo fmt --all --check
-      - name: Lint
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Test
-        run: cargo test --workspace --locked
+            os: windows-2025
+    uses: ./.github/workflows/checks.yml
+    with:
+      os: ${{ matrix.os }}
 
   # Known vulnerabilities and unsound or unmaintained crates in Cargo.lock
   # (yanked versions only warn), and the licences of every crate
@@ -118,12 +65,20 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+      # cargo-deny reads the workspace with cargo metadata, which needs a
+      # Rust as new as the workspace's minimum.
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
-          # Its image has an older Rust than the workspace needs.
-          rust-version: stable
-          command: check
-          command-arguments: advisories licenses
+          toolchain: stable
+      # The release archive, checked by the SHA-256 in the action's
+      # manifest, never built from source; no container image to pull.
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-deny@0.22.3
+          fallback: none
+      # With every feature of every crate, as cargo-deny-action did before.
+      - name: Check advisories and licences
+        run: cargo deny --all-features check advisories licenses
 
   # The user handbook (docs/user) with the mdBook the packages build it
   # with, so a broken outline or book.toml fails before a release does.

@@ -7,7 +7,7 @@ Most of it is automated:
 1. A person picks the version, raises it, regenerates the changelog and pushes a tag.
 2. GitHub Actions tests, builds, publishes with the changelog's section as the release notes and puts the docs online.
 
-The pieces live in the root `Cargo.toml` (the version), `cliff.toml` and `CHANGELOG.md` (the changelog), `packaging/release-notes.sh` and `packaging/version.sh`, and the workflows `.github/workflows/release.yml`, `ci.yml`, `packages.yml` and `pages.yml`.
+The pieces live in the root `Cargo.toml` (the version), `cliff.toml` and `CHANGELOG.md` (the changelog), `packaging/release-notes.sh` and `packaging/version.sh`, and the workflows `.github/workflows/release.yml`, `ci.yml` and `ci-macos.yml` (with the checks they share in `checks.yml`), `packages.yml` and `pages.yml`.
 
 - [Version numbers](#version-numbers)
 - [Raising the version](#raising-the-version)
@@ -165,10 +165,11 @@ Before tagging, you can build and try the packages of the commit without releasi
 1. **Check the version.** Nothing else runs when this fails.
    - It reads the first `version = "…"` from `Cargo.toml` and stops unless the tag is `v` plus that version.
    - It stops if `CHANGELOG.md` has no section for that version (`packaging/release-notes.sh`).
-2. **CI and Packages, side by side.**
+2. **CI, CI (macOS) and Packages, side by side.**
    - It calls `ci.yml`: formatting, lints, tests, the generated types, the handbook and its links, `cargo deny`, the minimum Rust version; see [testing.md](testing.md#what-ci-runs).
+   - It calls `ci-macos.yml`: the same formatting, lints and tests on macOS arm64. On pushes it is a workflow of its own so that a missing macOS runner does not turn CI red; a release still waits for it.
    - It calls `packages.yml`: builds the archives, packages and installers for every system with the pinned Rust and tries each; see [building.md](building.md).
-3. **Publish the release**, only when both passed.
+3. **Publish the release**, only when all three passed.
    - It downloads every `packages-*` artifact and writes `SHA256SUMS` over them with `sha256sum`.
    - It runs `gh release create` with all of them, the title "SlotPilot 0.2.0", `--verify-tag` and the release notes.
    - A tag with a `-` in it (`v1.3.0-rc.1`) becomes a pre-release, with its notes made the same way.
@@ -180,7 +181,7 @@ Before tagging, you can build and try the packages of the commit without releasi
 
 The release notes on GitHub are the version's section of `CHANGELOG.md` without its heading, cut out by `packaging/release-notes.sh` from the tagged commit (not GitHub's generated notes). Nothing in the repository says whether anyone edits them afterwards.
 
-If CI or a package fails, nothing is published. What to do when a job fails is in [When a release fails](#when-a-release-fails).
+If CI (either workflow) or a package fails, nothing is published. What to do when a job fails is in [When a release fails](#when-a-release-fails).
 
 ## When a release fails
 
@@ -198,7 +199,7 @@ gh run view <run-id>                           # which job failed
 | Failed job | Public by then | What to do |
 | --- | --- | --- |
 | Check the version | the tag | [Tag again](#tagging-again): on the right commit, or after adding the version or its changelog section. |
-| CI or Packages | the tag | A passing fault (a download, a runner, a flaky test): [run the failed jobs again](#running-failed-jobs-again). A fault in the tagged commit: [tag again](#tagging-again). |
+| CI, CI (macOS) or Packages | the tag | A passing fault (a download, a runner, a flaky test): [run the failed jobs again](#running-failed-jobs-again). A fault in the tagged commit: [tag again](#tagging-again). |
 | Publish release | the tag, perhaps a draft release with some of the files | Delete a draft that was left, then run the failed jobs again. |
 | Online docs | the tag and the published release with all its files | Run the failed jobs again, or the Pages workflow by hand; see [The docs](#the-docs). |
 
@@ -206,7 +207,7 @@ A fault found in the release itself after it is out (a package that does not sta
 
 How the stages behave:
 
-- **Check the version, CI and Packages** publish nothing. When one of them fails, the publishing job and the docs do not run.
+- **Check the version, CI, CI (macOS) and Packages** publish nothing. When one of them fails, the publishing job and the docs do not run.
 - **Publish release** writes `SHA256SUMS` and runs `gh release create`. With files to attach, `gh` makes a draft release, uploads the files one by one and publishes it only at the end. These are separate requests, not one step: when it fails half-way, a draft with part of the files may be left. Drafts are seen only by people with write access to the repository.
 - **Online docs** publish `vX.Y/` and `latest/` in one push to `gh-pages`. When the build, its link check or the push fails, neither folder changes.
 
@@ -217,6 +218,8 @@ gh run rerun <run-id> --failed
 ```
 
 This runs the failed jobs again and the jobs after them, with the same commit and the workflow files of the tag. It helps when the fault was passing; a fault in the tagged commit fails the same way again.
+
+A macOS job that GitHub cancelled because no macOS runner was free ("The job was not acquired by Runner") is such a passing fault: run it again later.
 
 Before running **Publish release** again, look for a draft left from the failed attempt and delete it, so that `gh release create` starts afresh:
 
@@ -290,12 +293,14 @@ Dependabot raises only the actions. The tools are pinned to exact versions so th
 
 | Tool | Where | Notes |
 | --- | --- | --- |
-| Rust for the packages | `RUST_VERSION` in `.github/workflows/packages.yml` | Releases are built with it. `ci.yml` uses the latest stable and the minimum version, so problems with a new Rust show up there first. |
+| Rust for the packages | `RUST_VERSION` in `.github/workflows/packages.yml` | Releases are built with it. The checks (`checks.yml`) use the latest stable and `ci.yml`'s `msrv` job the minimum version, so problems with a new Rust show up there first. |
 | Minimum Rust | `rust-version` in `Cargo.toml` | The `msrv` job of `ci.yml` reads it. Mention the new minimum where the docs name it. |
-| Node | `NODE_VERSION` in `ci.yml` and `packages.yml` | Keep both the same. |
+| Node | `NODE_VERSION` in `checks.yml` and `packages.yml` | Keep both the same. |
 | pnpm | `packageManager` in `ui/package.json` | pnpm itself and `pnpm/action-setup` in the workflows follow it. |
 | mdBook | `tool: mdbook@<version>` of `taiki-e/install-action` in `ci.yml`, `packages.yml` and `pages.yml` | See [mdBook](#mdbook) below. |
 | lychee | `lycheeVersion` of `lycheeverse/lychee-action` in `ci.yml` and `pages.yml` | Keep both the same. |
+| cargo-deny | `tool: cargo-deny@<version>` of `taiki-e/install-action` in `ci.yml` | The release archive, checked by the SHA-256 in the action's manifest; the version must be in the manifest at the action's pinned commit. Mention the new version where the docs name it. |
+| Runner images | `runs-on` and the matrices' `os` in `ci.yml`, `ci-macos.yml`, `packages.yml`, `pages.yml` and `release.yml` | See [Runner images](#runner-images) below. |
 | Container images | the digests in `packages.yml` (Debian, Ubuntu, Arch Linux) | See [Container images](#container-images) below. |
 | Inno Setup, AppImage runtime | `packaging/windows/build.sh`, `packaging/appimage/build.sh` | A version and SHA-256 each, downloaded by `packaging/fetch.sh`. The AppImage runtime's licence file is renewed with it. |
 
@@ -305,6 +310,17 @@ Dependabot raises only the actions. The tools are pinned to exact versions so th
 - Raise it only together with the licences of the files it copies into the book: `crates/slotpilot-server/third-party/mdbook/` (`packages.json`, the entry `mdbook`; its README says where each file comes from).
 - `packaging/check-mdbook.sh` stops every build with another version.
 - The docs name the version too (README, CONTRIBUTING, CLAUDE.md and the pages in this folder).
+
+### Runner images
+
+Every job names its runner by the image version, never by a `-latest` label, so a new image comes with a change here and not on its own. Today:
+
+- Linux: `ubuntu-24.04` and `ubuntu-24.04-arm`; the Linux packages are built on `ubuntu-22.04` and `ubuntu-22.04-arm` for the older glibc (see `packages.yml`).
+- Windows x86_64: `windows-2025`.
+- macOS arm64: `macos-26`, for the checks, both macOS builds (the Intel one is cross-compiled there) and the test of the Apple silicon app.
+- macOS Intel: `macos-15-intel`, for the test of the Intel app only.
+
+To raise one, change the label in every workflow that names it, in the list above and in [testing.md](testing.md#what-ci-runs). The labels GitHub offers, and which image each `-latest` label points to, are in the README of [actions/runner-images](https://github.com/actions/runner-images#available-images). A job's log names the image it ran on, under "Set up job", "Runner Image".
 
 ### Container images
 

@@ -22,10 +22,11 @@ The versions below are the ones the repository pins or CI uses. Newer versions o
 | Tool | Version | Pinned in | Needed for |
 | --- | --- | --- | --- |
 | Rust (with `rustfmt` and `clippy`) | 1.100 or newer | `rust-version` in `Cargo.toml` | the service, the tray, the tests |
-| Node.js | 24.24.0 | `NODE_VERSION` in `.github/workflows/ci.yml` and `packages.yml` | the browser UI |
+| Node.js | 24.24.0 | `NODE_VERSION` in `.github/workflows/checks.yml` and `packages.yml` | the browser UI |
 | pnpm | 12.24.0 | `packageManager` in `ui/package.json` | the browser UI |
 | mdBook | 0.5.4 | the workflows, `packaging/check-mdbook.sh` | the handbook |
 | lychee | 0.24.2 | `ci.yml` and `pages.yml` | the link check of the docs |
+| cargo-deny | 0.22.3 | `ci.yml` | the check of advisories and licences |
 | Git | any | | the clone and its submodule |
 
 ### Rust
