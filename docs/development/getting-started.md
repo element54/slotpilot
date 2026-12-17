@@ -2,6 +2,19 @@
 
 From a fresh machine to a running development setup: the tools to install, the first build, the service with a scratch data folder, the first administrator, the simulator and the UI with hot reload. [CONTRIBUTING.md](../../CONTRIBUTING.md) has the short version and the rules for pull requests; this page walks through it.
 
+The steps, in order:
+
+1. [What to install](#what-to-install): Rust, Node.js and pnpm, mdBook and lychee.
+2. [Clone the repository](#clone-the-repository) with its submodule.
+3. [The first build](#the-first-build): the UI, the handbook and the service.
+4. [Start the service](#start-the-service) with a scratch data folder.
+5. [Create the first administrator](#create-the-first-administrator).
+6. [Drive the simulator](#drive-the-simulator) from the keyboard.
+7. [Work on the UI with hot reload](#work-on-the-ui-with-hot-reload).
+8. [The tray](#the-tray).
+
+[Where to read next](#where-to-read-next) points on to the rest of the developer docs.
+
 ## What to install
 
 The versions below are the ones the repository pins or CI uses. Newer versions of Rust and Node usually work; pnpm, mdBook and lychee should match exactly.
@@ -26,9 +39,19 @@ cargo --version
 
 Releases are built with one fixed version, 1.100.1 (`RUST_VERSION` in `.github/workflows/packages.yml`); see [building.md](building.md).
 
-You also need a C compiler: a few crates compile C code from bundled sources (SQLite, libdbus for Bluetooth LE on Linux, the cryptography of the voice downloads). On Linux that is `gcc` or `clang` (`build-essential` on Debian and Ubuntu), on macOS the Xcode command line tools, on Windows the MSVC build tools that rustup asks for anyway.
+You also need a C compiler: a few crates compile C code from bundled sources (SQLite, libdbus for Bluetooth LE on Linux, the cryptography of the voice downloads).
 
-No other system libraries are needed, on any system. The serial port crate is built without libudev, libdbus is compiled from its sources (no `libdbus-1-dev` or `pkg-config`), the GPIO pins of the Raspberry Pi are read in pure Rust, and images are decoded in pure Rust. CI installs no system packages for building and testing.
+- On Linux that is `gcc` or `clang` (`build-essential` on Debian and Ubuntu).
+- On macOS the Xcode command line tools.
+- On Windows the MSVC build tools that rustup asks for anyway.
+
+No other system libraries are needed, on any system:
+
+- The serial port crate is built without libudev.
+- libdbus is compiled from its sources (no `libdbus-1-dev` or `pkg-config`).
+- The GPIO pins of the Raspberry Pi are read in pure Rust, and images are decoded in pure Rust.
+
+CI installs no system packages for building and testing.
 
 ### Node.js and pnpm
 
@@ -87,7 +110,12 @@ mdbook build docs/user       # the handbook, into docs/user/book/ (optional for 
 cargo build                  # the service, the tray and every other crate
 ```
 
-Why the UI first: the service serves the built UI from `ui/dist/`. A debug build reads the files from disk at run time, so after a later `pnpm --dir ui build` a reload in the browser shows the new UI without recompiling the service. A release build embeds them in the binary; [building.md](building.md) explains what that means. The handbook at `/docs` works the same way: without `mdbook build docs/user`, `/docs` only says how to build it.
+Why the UI first: the service serves the built UI from `ui/dist/`.
+
+- A debug build reads the files from disk at run time, so after a later `pnpm --dir ui build` a reload in the browser shows the new UI without recompiling the service.
+- A release build embeds them in the binary; [building.md](building.md) explains what that means.
+
+The handbook at `/docs` works the same way: without `mdbook build docs/user`, `/docs` only says how to build it.
 
 The first `cargo build` may warn "no third-party licences for the about page". It is harmless for development; `cargo fetch --locked` makes it go away ([building.md](building.md#third-party-licences) explains it).
 
@@ -118,7 +146,9 @@ To start over with an empty installation, stop the service and delete the scratc
 
 ## Create the first administrator
 
-Open http://localhost:8080. Until the first administrator exists, every address shows only the page that creates them. Enter a user name and a password; after that you are logged in as administrator. Watching the race views needs no login; race control, profile selection and simulated passes do.
+Open http://localhost:8080. Until the first administrator exists, every address shows only the page that creates them. Enter a user name and a password; after that you are logged in as administrator.
+
+Watching the race views needs no login; race control, profile selection and simulated passes do.
 
 If you forget the password, reset it on the same machine, with the same `SLOTPILOT_DATA_DIR`. It prints a new random password and works whether the service runs or not:
 
@@ -146,7 +176,9 @@ For UI work, keep the service running and start Vite's dev server in a second te
 pnpm --dir ui dev
 ```
 
-Open the address Vite prints (by default http://localhost:5173). Changes to the UI show at once, without a build. The dev server forwards `/ws`, `/api` and `/docs` to the service at `127.0.0.1:8080` (`ui/vite.config.ts`), so the service must run there; with `SLOTPILOT_ADDR` set to another port, the forwarding finds nothing.
+Open the address Vite prints (by default http://localhost:5173). Changes to the UI show at once, without a build.
+
+The dev server forwards `/ws`, `/api` and `/docs` to the service at `127.0.0.1:8080` (`ui/vite.config.ts`), so the service must run there; with `SLOTPILOT_ADDR` set to another port, the forwarding finds nothing.
 
 Changes to the Rust code need the service restarted: stop it and run `cargo run` again.
 

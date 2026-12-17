@@ -1,6 +1,8 @@
 # Development notes
 
-These files describe how the code works, one area each, for people working on SlotPilot and for Claude; every change to the code updates the file of its area.
+These files describe how the code works, one area each, for people working on SlotPilot and for Claude. Every change to the code updates the file of its area.
+
+The four guides under "Start here" walk through the work around the code. The files under "By area" each begin with what the area is and where its code lives.
 
 ## Start here
 

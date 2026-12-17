@@ -4,7 +4,20 @@ How the browser UI works: race views and presets, the slide show and the winner 
 
 ## Overview
 
-The UI is one Svelte app in `ui/`: `ui/src/main.ts` picks by path a race view, a preset, the guests' sign-up page or the app of race control with its side menu and pages. Race views live in `ui/src/views/` with their logic in `ui/src/lib/views/`; they follow the snapshot the service sends and need no login. The service speaks announcements (`speech.rs`, Piper or eSpeak NG) or leaves them to the browser, and the browser adds signal tones; the slide show and the winner screen cover a race view while it is idle or a run is over. List pages, editors, settings pages, dialogs and notices share one component and one look each, with global classes in `app.css`, texts in the catalogues `ui/src/lib/i18n/de.ts` and `en.ts`, and dates and numbers written by `ui/src/lib/format.ts`.
+The UI is one Svelte app in `ui/`: `ui/src/main.ts` picks by path a race view, a preset, the guests' sign-up page or the app of race control with its side menu and pages. Where its parts live:
+
+- **Race views** live in `ui/src/views/` with their logic in `ui/src/lib/views/`; they follow the snapshot the service sends and need no login.
+- **Sound:** the service speaks announcements (`speech.rs`, Piper or eSpeak NG) or leaves them to the browser, and the browser adds signal tones.
+- **Slide show and winner screen** cover a race view while it is idle or a run is over.
+- **Shared pieces:** list pages, editors, settings pages, dialogs and notices share one component and one look each, with global classes in `app.css`.
+- **Texts** are in the catalogues `ui/src/lib/i18n/de.ts` and `en.ts`, and dates and numbers are written by `ui/src/lib/format.ts`.
+
+Sections:
+
+- Sound and idle screens: [Speech](#speech), [Slide show](#slide-show), [Winner screen](#winner-screen).
+- Displays: [Presets](#presets) with the view chooser, [Race views](#race-views), [Race control's command buttons](#race-controls-command-buttons) with the keys.
+- The app's pages: [List pages](#list-pages) (tables, building blocks, notices, dialogs, settings pages, editors), [Help](#help), [Icons](#icons), [About page](#about-page).
+- Everywhere: [Shared UI pieces](#shared-ui-pieces) with formatting, [UI texts](#ui-texts).
 
 ## Speech
 
@@ -16,19 +29,33 @@ Announcements call a driver by the spoken name, else by the first name, never by
 
 ### Synthesis and cache
 
-`speech.rs` synthesizes with Piper (`SLOTPILOT_PIPER` or PATH; voices as `<data dir>/voices/<lang>/*.onnx` with `.onnx.json`) or else eSpeak NG (`SLOTPILOT_ESPEAK` or PATH), one at a time. Speech is cached in `<data dir>/speech-cache/`: it survives a restart, holds at most 2000 files, and those asked for longest ago go first, as a hit refreshes the file's time.
+`speech.rs` synthesizes one at a time:
 
-Speech said once is asked for with `once=1` (`saidOnce` in `ui/src/lib/prepare.ts`: anything with a lap time) and goes to `speech-cache/once/` (the newest 50). So it never fills the cache, but displays asking at the same moment still share one synthesis (`Keep` in `speech.rs`).
+- with Piper (`SLOTPILOT_PIPER` or PATH; voices as `<data dir>/voices/<lang>/*.onnx` with `.onnx.json`);
+- or else eSpeak NG (`SLOTPILOT_ESPEAK` or PATH).
+
+Speech is cached in `<data dir>/speech-cache/`:
+
+- It survives a restart and holds at most 2000 files.
+- Those asked for longest ago go first, as a hit refreshes the file's time.
+
+Speech said once is asked for with `once=1` (`saidOnce` in `ui/src/lib/prepare.ts`: anything with a lap time) and goes to `speech-cache/once/` (the newest 50).
+
+So it never fills the cache, but displays asking at the same moment still share one synthesis (`Keep` in `speech.rs`).
 
 ### Prepared announcements
 
 Announcements without times are prepared ahead:
 
 - Race control's browser works out the list for the lanes with a driver in every UI language (`prepareItems`, sent by `PrepareSender` when it changes, `PUT /api/speech/prepare`, race control).
-- `speech_prepare.rs` (`Preparer`) keeps it in `<data dir>/speech-prepared.json` and speaks it on a thread of its own into `speech-cache/prepared/`, outside the limit, only while no announcement waits (`Speech::idle`), deleting files no longer listed.
+- `speech_prepare.rs` (`Preparer`) keeps it in `<data dir>/speech-prepared.json`.
+  - It speaks it on a thread of its own into `speech-cache/prepared/`, outside the limit, only while no announcement waits (`Speech::idle`).
+  - It deletes files no longer listed.
 - A cleared cache comes back within a minute.
 
-The speech setting `prepare` (default on) switches it; off, nothing more is prepared or deleted, and what was prepared is still used. `GET`/`DELETE /api/settings/speech/cache` (admins) give the cache's size with the preparation's progress and clear it, shown on the general tab.
+The speech setting `prepare` (default on) switches it; off, nothing more is prepared or deleted, and what was prepared is still used.
+
+`GET`/`DELETE /api/settings/speech/cache` (admins) give the cache's size with the preparation's progress and clear it, shown on the general tab.
 
 ### Endpoints and modules
 
@@ -54,11 +81,17 @@ Administrators set the speech output for every display on the speech output page
 | `browser` | the browser |
 | `off` | nobody |
 
-The browser speaks through the Web Speech API (`browserClip`, its default voice for the language; it may use online voices, which is allowed); the click that turns sound on also unlocks it. There is no fallback per announcement when the service is slow or fails.
+The browser speaks through the Web Speech API (`browserClip`, its default voice for the language; it may use online voices, which is allowed).
+
+- The click that turns sound on also unlocks it.
+- There is no fallback per announcement when the service is slow or fails.
 
 ### Pronunciation
 
-`pronunciations` is set by language: word to how it is written for Piper, whole words in any case (`pronunciation.rs`). `Speech::written_for` applies it before the cache key, so changes need no cleared cache; `Speech::pronounce_by` reads the current settings. It changes only what Piper gets, not eSpeak NG, the browser or any text shown, and is not in the status.
+`pronunciations` is set by language: word to how it is written for Piper, whole words in any case (`pronunciation.rs`).
+
+- `Speech::written_for` applies it before the cache key, so changes need no cleared cache; `Speech::pronounce_by` reads the current settings.
+- It changes only what Piper gets, not eSpeak NG, the browser or any text shown, and is not in the status.
 
 The German defaults (`default_pronunciations` in the store) apply until the settings are first saved with a list. Check new announcement words with `espeak-ng -q --ipa -v de`, whose phonemes Piper's voices speak. The tab is `ui/src/PronunciationPanel.svelte` (`ui/src/lib/pronunciations.ts`).
 
@@ -76,7 +109,9 @@ Administrators install Piper voices on the same page (tab `install`, `ui/src/Voi
 
 `voice_install.rs` (`VoiceInstaller`):
 
-- reads the catalogue `voices.json` of the official Piper voice collection (`DEFAULT_BASE_URL`, `SLOTPILOT_VOICES_URL` overrides; kept an hour) through `Fetch` (`HttpFetch`: ureq with rustls on ring, given to the agent, not ureq's default aws-lc with its long C build; a fake in tests);
+- reads the catalogue `voices.json` of the official Piper voice collection (`DEFAULT_BASE_URL`, `SLOTPILOT_VOICES_URL` overrides; kept an hour) through `Fetch`:
+  - `HttpFetch`: ureq with rustls on ring, given to the agent, not ureq's default aws-lc with its long C build;
+  - a fake in tests;
 - downloads one voice at a time on a thread of its own into hidden temporary files in `voices/<language>/`, checks size and MD5 from the catalogue and only then renames config and model into place;
 - installs uploads (model and config, the language from the config's `language.family` or `espeak.voice`);
 - deletes;
@@ -96,17 +131,25 @@ The UI offers only the catalogue's voices of the UI languages (`uiCatalog`). Not
 
 ### Speech queue
 
-A display's speech queue (`SpeechQueue`, at most 5 waiting) drops waiting announcements that a newer spoken one makes needless (`supersedes` in `ui/src/lib/views/supersede.ts`, which must list every announcement kind): a newer best lap, lead change, warning of an empty tank on the same lane, resume after a pause, the end of a run after its lap news, …. The events of one message are judged together (`pushAll`), the one playing always ends, and the notices stay complete.
+A display's speech queue (`SpeechQueue`, at most 5 waiting) drops waiting announcements that a newer spoken one makes needless (`supersedes` in `ui/src/lib/views/supersede.ts`, which must list every announcement kind).
+
+- Such newer ones: a newer best lap, lead change, warning of an empty tank on the same lane, resume after a pause, the end of a run after its lap news, ….
+- The events of one message are judged together (`pushAll`).
+- The one playing always ends, and the notices stay complete.
 
 ### Test tab
 
-The page's last tab (`test`, `ui/src/SpeechTestPanel.svelte`, samples in `ui/src/lib/speechTest.ts`) speaks sample announcements with sample drivers or a text of one's own in this browser. It speaks by the service (`Api.speak` fetches `/api/speech` and says how long it took) or the browser, with the choices as they stand, saved or not (pronunciations only once saved).
+The page's last tab (`test`, `ui/src/SpeechTestPanel.svelte`, samples in `ui/src/lib/speechTest.ts`) speaks sample announcements with sample drivers or a text of one's own in this browser.
+
+It speaks by the service (`Api.speak` fetches `/api/speech` and says how long it took) or the browser, with the choices as they stand, saved or not (pronunciations only once saved).
 
 ### Signal tones
 
 Signal tones (Web Audio, made in `ui/src/lib/tones.ts`) are chosen per event apart from speech; the chooser shows both per event in the groups of `soundGroups.ts`.
 
-- `ui/src/lib/views/signals.ts` maps every announcement kind to a tone or none (checked at compile time) and holds the choice, the beeps of the start lights among it as `start_lights` (link parameter `tones`, preset field `tones`; all but the lap click by default; `say` holds only announcements).
+- `ui/src/lib/views/signals.ts` maps every announcement kind to a tone or none (checked at compile time) and holds the choice.
+  - The beeps of the start lights are among it as `start_lights`.
+  - Link parameter `tones`, preset field `tones`; all but the lap click by default; `say` holds only announcements.
 - A tone and the speech of an event play as one clip in the speech queue, the tone first.
 - The start lights' tones stay the `start_lights` entry of `say`.
 
@@ -125,8 +168,13 @@ The store's `slideshow.rs` holds the settings (`SlideshowSettings`, the `slidesh
 
 It also holds the pure pieces of the slides:
 
-- `recent_results`: the newest `RECENT_RESULTS` 3 races, mini races and overall results of a race in heats, never imported ones, each with its podium of up to three not disqualified with laps and its best lap, a team's name before its driver's;
-- `highlights` from the statistics' `run_facts`: most wins and most podiums since the start of the local year; most laps and the most consistent driver (the smallest mean spread of runs driven alone) since the start of the local month; `period_starts` asks SQLite's `localtime`.
+- `recent_results`: the newest `RECENT_RESULTS` 3 races, mini races and overall results of a race in heats, never imported ones.
+  - Each comes with its podium of up to three not disqualified with laps and its best lap.
+  - A team's name stands before its driver's.
+- `highlights` from the statistics' `run_facts`:
+  - most wins and most podiums since the start of the local year;
+  - most laps and the most consistent driver (the smallest mean spread of runs driven alone) since the start of the local month;
+  - `period_starts` asks SQLite's `localtime`.
 
 ### Own images
 
@@ -136,7 +184,12 @@ Own images are `photos/slides/<n>.<ext>` (`SlideImages`, `Photos` keyed by `Slid
 
 The server's `slideshow_api.rs` (tag `slideshow`, experimental):
 
-- `GET /api/slideshow?track=` (public, in `PUBLIC_READS`): the settings, the records of that track, `results`, the tables of the open series that have rows (`open_series_tables`, by name), `highlights`, content only for slides that are on, `signup` (the key and the Wi-Fi's name while the sign-up is open and its slide `signup` is on), and always the `images` with versioned addresses; facts through the shared `StatisticsState`.
+- `GET /api/slideshow?track=` (public, in `PUBLIC_READS`) answers, with content only for slides that are on:
+  - the settings, the records of that track, `results`;
+  - the tables of the open series that have rows (`open_series_tables`, by name);
+  - `highlights`, its facts through the shared `StatisticsState`;
+  - `signup`: the key and the Wi-Fi's name while the sign-up is open and its slide `signup` is on;
+  - and always the `images` with versioned addresses.
 - `PUT /api/slideshow/settings`, `POST /api/slideshow/images` and `DELETE /api/slideshow/images/{id}` (race control; `invalid_slideshow`, `too_many_slide_images`, `unknown_slide_image`, the photo codes).
 - `GET /api/slideshow/images/{id}` (public).
 
@@ -147,9 +200,15 @@ The server's `slideshow_api.rs` (tag `slideshow`, experimental):
 - `isIdle`: setup, no start lights, no podium or heat podium, no race evening open, no run offered for recovery;
 - `hasSlideshow`: designs with lanes but the phone, so not the chaos button or the bracket;
 - `slidesOf`: the slides in the order set, one per open series and per image, those empty left out;
-- `runSlideshow`: asks the service when idle begins, waits `wait_s`, shows each slide `slide_s` and asks again after each round, keeping what it had if that fails, `RETRY_MS` when there is nothing.
+- `runSlideshow`:
+  1. asks the service when idle begins;
+  2. waits `wait_s`;
+  3. shows each slide `slide_s`;
+  4. asks again after each round, keeping what it had if that fails, `RETRY_MS` when there is nothing.
 
-`ViewPage.svelte` runs it while idle and shows `views/SlideshowScreen.svelte` (in `ResultFrame.svelte`'s look, race control's buttons at the bottom); the start lights end it at once. A display switches it off with `slideshow=off` (preset field `slideshow`, missing means on; `ViewSettings.slideshow`, a checkbox in the view chooser where `hasSlideshow`).
+`ViewPage.svelte` runs it while idle and shows `views/SlideshowScreen.svelte` (in `ResultFrame.svelte`'s look, race control's buttons at the bottom); the start lights end it at once.
+
+A display switches it off with `slideshow=off` (preset field `slideshow`, missing means on; `ViewSettings.slideshow`, a checkbox in the view chooser where `hasSlideshow`).
 
 Race control's page `ui/src/SlideshowSettingsPage.svelte` (`/slideshow`, `manage_slideshow`) sets slides, order and times and adds and removes images with `ImageUpload.svelte`; displays take changes at their next round.
 
@@ -159,15 +218,28 @@ Once a race, mini race, qualifying or race in heats is over, every race view sho
 
 ### Podium in the snapshot
 
-The snapshot's `podium` is `PodiumDto` in `protocol.rs`, built by `Session::podium` through the server's `podium.rs` from the run's result as `results.rs` builds it: `race_result`, `qualifying_result` with `ranking: qualifying`, or `meeting_result` for a race in heats, whose entries have no lane. It is set only while a race, mini race, qualifying or race in heats is `over`, never for practice or between heats. Entries carry the drivers as `DriverRef` and the cars as `CarRef` (photos) and `time_ms`/`best_lap_ms`.
+The snapshot's `podium` is `PodiumDto` in `protocol.rs`, built by `Session::podium` through the server's `podium.rs` from the run's result as `results.rs` builds it:
+
+- `race_result`;
+- `qualifying_result` with `ranking: qualifying`;
+- or `meeting_result` for a race in heats, whose entries have no lane.
+
+It is set only while a race, mini race, qualifying or race in heats is `over`, never for practice or between heats. Entries carry the drivers as `DriverRef` and the cars as `CarRef` (photos) and `time_ms`/`best_lap_ms`.
 
 ### Series table
 
-`series` (`PodiumSeriesDto`) is left out unless the run's race result is assigned to a series: its table after the run, each row with its points and those `gained` in that round (`series_api::podium_series`, cached by run and `results_stamp` in `App::podium_series`). It is shown on the winner screen as a tile of at most 5 rows, the display's own drivers kept (`winnerRows` in `ui/src/lib/series.ts`, `ownCompetitors`).
+`series` (`PodiumSeriesDto`) is left out unless the run's race result is assigned to a series.
+
+- It is the series' table after the run, each row with its points and those `gained` in that round (`series_api::podium_series`, cached by run and `results_stamp` in `App::podium_series`).
+- It is shown on the winner screen as a tile of at most 5 rows, the display's own drivers kept (`winnerRows` in `ui/src/lib/series.ts`, `ownCompetitors`).
 
 ### Track record
 
-`track_record` is the record a lap of the run beat (`RunRecord::record`, set in `check_track_record` with the record before the run as `previous_ms`). It is kept when the result is saved, has no lane in a race in heats, and is rebuilt by a replay from the record the journal kept.
+`track_record` is the record a lap of the run beat (`RunRecord::record`, set in `check_track_record` with the record before the run as `previous_ms`).
+
+- It is kept when the result is saved.
+- It has no lane in a race in heats.
+- It is rebuilt by a replay from the record the journal kept.
 
 ### Screen and layout
 
@@ -177,7 +249,9 @@ The snapshot's `podium` is `PodiumDto` in `protocol.rs`, built by `Session::podi
 - `gapText`;
 - `isOwnEntry` tints the drivers of the display's lanes.
 
-The car's image (`.car-image` in `app.css`, landscape) stands beside the driver's round photo, large on the winner's card, small in the list. Without a photo it stands alone, and only without both a place on the podium has initials. The winner screen is on unless the link says `winner=off` (preset field `winner`, `ViewSettings.winner`, a checkbox in the view chooser).
+The car's image (`.car-image` in `app.css`, landscape) stands beside the driver's round photo, large on the winner's card, small in the list. Without a photo it stands alone, and only without both a place on the podium has initials.
+
+The winner screen is on unless the link says `winner=off` (preset field `winner`, `ViewSettings.winner`, a checkbox in the view chooser).
 
 ### Fanfare and winner melody
 
@@ -187,11 +261,17 @@ Its fanfare is the existing `race_over`/`meeting_over` signal tone. When the win
 - in the fanfare's place in the queue, so the speech follows as before;
 - a melody that cannot be played just ends.
 
-The link turns it off with `own_sounds=off` (preset field `own_sounds`, missing means on; `ViewSettings.ownSounds`, a checkbox in the view chooser's sound section). Only the fanfare of the winner screen is replaced; a heat's end and every other tone stay.
+The link turns it off with `own_sounds=off` (preset field `own_sounds`, missing means on; `ViewSettings.ownSounds`, a checkbox in the view chooser's sound section).
+
+Only the fanfare of the winner screen is replaced; a heat's end and every other tone stay.
 
 ### Confetti
 
-When the winner screen appears, a burst of confetti falls over it, trickling on, for 15 s (`ui/src/views/Confetti.svelte`): a canvas clicks go through, in the winner's lane colour and the screen's gold, accent and fastest colours, so the vintage design has its own. It is not on a heat's finish screen, has no setting of its own, and shows nothing with `prefers-reduced-motion`.
+When the winner screen appears, a burst of confetti falls over it, trickling on, for 15 s (`ui/src/views/Confetti.svelte`).
+
+- It is a canvas that clicks go through.
+- Its colours are the winner's lane colour and the screen's gold, accent and fastest colours, so the vintage design has its own.
+- It is not on a heat's finish screen, has no setting of its own, and shows nothing with `prefers-reduced-motion`.
 
 ## Presets
 
@@ -200,7 +280,9 @@ A preset stores the settings of a race view in the service so a display opens it
 ### Storage and API
 
 - `presets.rs` in the store (settings kept as opaque JSON).
-- `preset_api.rs` under `/api/presets`: creating, changing and deleting for race control and admins; listing them and `GET /api/presets/{slug}` are public, both in `PUBLIC_READS`, since the view chooser lists them without a login and a preset holds nothing secret.
+- `preset_api.rs` under `/api/presets`:
+  - creating, changing and deleting for race control and admins;
+  - listing them and `GET /api/presets/{slug}` are public, both in `PUBLIC_READS`, since the view chooser lists them without a login and a preset holds nothing secret.
 - `/preset/<slug>` opens one (`presetUrl`).
 
 ### View chooser
@@ -215,10 +297,19 @@ The presets tab is shown first unless there are none or they cannot be loaded. E
 
 Setting up a view goes in numbered sections:
 
-1. The design from tiles in groups (`designGroups`: big screens tv and tower, drivers cockpit, columns and phone, analog sport, chrono and vintage, others chaos and bracket; every design in exactly one group, checked at compile time and by a test). `DesignTiles.svelte` shows them as radio buttons, with a sketch of each design drawn in the theme's colours by `DesignPreview.svelte`.
+1. The design from tiles in groups (`designGroups`; every design in exactly one group, checked at compile time and by a test):
+   - big screens tv and tower;
+   - drivers cockpit, columns and phone;
+   - analog sport, chrono and vintage;
+   - others chaos and bracket.
+
+   `DesignTiles.svelte` shows them as radio buttons, with a sketch of each design drawn in the theme's colours by `DesignPreview.svelte`.
 2. The lanes.
 3. The display options (theme, language, speeds and the switches the design has).
-4. The sound (`SoundSettings.svelte`): the events in the groups of `ui/src/lib/views/soundGroups.ts`, each event and the start lights' tones in exactly one group, which opens and closes, with how many announcements and tones are on and switches for the group; above them all announcements and all tones on, off or to their defaults.
+4. The sound (`SoundSettings.svelte`):
+   - the events in the groups of `ui/src/lib/views/soundGroups.ts`, each event and the start lights' tones in exactly one group;
+   - each group opens and closes, with how many announcements and tones are on and switches for the group;
+   - above them all announcements and all tones on, off or to their defaults.
 
 Lanes and sound are only for designs with lanes.
 
@@ -232,7 +323,9 @@ Beside the sections are the actions (`ChooserActions.svelte`, a sticky column at
 
 A preset loaded for editing or just saved is updated directly (keeping its name) or saved again as a new one, and its own link and QR code show.
 
-Every QR code there is a button that opens `ui/src/QrDialog.svelte`: the code over the whole page as large as the window allows with the name and address below (closed by a click, Escape or its close button). `/api/qr` is SVG, so it stays sharp at any size.
+Every QR code there is a button that opens `ui/src/QrDialog.svelte`: the code over the whole page as large as the window allows with the name and address below (closed by a click, Escape or its close button).
+
+`/api/qr` is SVG, so it stays sharp at any size.
 
 ## Race views
 
@@ -242,7 +335,9 @@ The race views show a race on displays and phones in ten designs, without a logi
 
 `ui/src/main.ts` picks by path (`parseRoute` in `ui/src/lib/views/route.ts`):
 
-- a view: `/view/tv|tower|cockpit|columns|phone|sport|chrono|vintage|bracket|chaos?lanes=1,3&theme=dark|light&lang=de|en`, these ten being `designs`, built by `viewUrl`; lanes are 1-based, all lanes if left out; the phone view instead asks and keeps the choice in `localStorage`;
+- a view: `/view/tv|tower|cockpit|columns|phone|sport|chrono|vintage|bracket|chaos?lanes=1,3&theme=dark|light&lang=de|en`, these ten being `designs`, built by `viewUrl`;
+  - lanes are 1-based, all lanes if left out;
+  - the phone view instead asks and keeps the choice in `localStorage`;
 - a preset (`/preset/<slug>`);
 - or else the app of race control, which also has the view chooser (`/view`, also for an unknown design: the page `view_chooser` in `menu.ts`, `chooserDraft` reading the link's settings before the address loses its query).
 
@@ -250,7 +345,10 @@ Views live in `ui/src/views/`, their logic in `ui/src/lib/views/`.
 
 ### Data for the views
 
-Each standing carries its last laps (`recent_laps_ms`, at most `RECENT_LAPS`) and the best lap before the last (`previous_best_lap_ms`), and a tank its range (`laps_left`) and the race profile's low level (`low_level`), for the cockpit and the fuel gauge.
+For the cockpit and the fuel gauge:
+
+- each standing carries its last laps (`recent_laps_ms`, at most `RECENT_LAPS`) and the best lap before the last (`previous_best_lap_ms`);
+- a tank carries its range (`laps_left`) and the race profile's low level (`low_level`).
 
 ### Driver names
 
@@ -272,13 +370,27 @@ The design places it where it covers no value and moves nothing, with its size i
 
 ### Designs
 
-- `columns` (`ColumnsView.svelte`) shows the cockpit's values in one column per lane side by side, with the recent laps newest first and the track power once in a bar below. It uses the cockpit's helpers and cards (`DriverCards.svelte`, `LapCompare.svelte`; the view sets their sizes through CSS variables).
-- `sport` dials share one lap time scale around the fastest lap (`ui/src/lib/views/sport.ts`, SVG helpers in `dial.ts`) and place the fuel gauge and the lap count by the card's shape (container queries: beside the dial, in the corners below it, or in a row under it).
-- The `tower` works out its columns in draft pixels from the window's shape (`tower.ts`, `towerColumns`): the driver's name keeps a least width, the tank narrows first, then the others, and the interval goes when that is not enough.
-- The `chrono` stopwatches time the lap under way in the browser from the snapshot in which the lap count changed (`chrono.ts`, `RunningLaps`; for show only). A lap that began in a gap of the snapshots, as after a lost connection, is worked out from the known laps or not timed. They rest on the last lap once none is under way (finished, disqualified, not in the qualifying run, run over).
+- `columns` (`ColumnsView.svelte`) shows the cockpit's values in one column per lane side by side, with the recent laps newest first and the track power once in a bar below.
+  - It uses the cockpit's helpers and cards (`DriverCards.svelte`, `LapCompare.svelte`; the view sets their sizes through CSS variables).
+- `sport` dials share one lap time scale around the fastest lap (`ui/src/lib/views/sport.ts`, SVG helpers in `dial.ts`).
+  - They place the fuel gauge and the lap count by the card's shape (container queries: beside the dial, in the corners below it, or in a row under it).
+- The `tower` works out its columns in draft pixels from the window's shape (`tower.ts`, `towerColumns`):
+  - the driver's name keeps a least width;
+  - the tank narrows first, then the others;
+  - the interval goes when that is not enough.
+- The `chrono` stopwatches time the lap under way in the browser from the snapshot in which the lap count changed (`chrono.ts`, `RunningLaps`; for show only).
+  - A lap that began in a gap of the snapshots, as after a lost connection, is worked out from the known laps or not timed.
+  - They rest on the last lap once none is under way (finished, disqualified, not in the qualifying run, run over).
 - The `vintage` board compares the last lap with the average of the recent laps (`vintage.ts`) and has its own theme variables (`--vintage-*`).
-- The `phone` view lets anyone call chaos, which pauses the race; pause and resume need race control. A resume that is held back is disabled with race control's reason (`toggleHeldBy` in `ui/src/lib/views/phone.ts`), and a command the service refused is shown on the phone too.
-- `chaos` (`ui/src/views/ChaosView.svelte`, logic in `ui/src/lib/views/chaos.ts`) turns a phone into a chaos button: the race's state in a bar, the rest one button that calls chaos without a lane at the first touch while something runs or the start lights count down, flashing and vibrating where the phone can. For race control its command buttons take the button's place while nothing runs (see [Race control's command buttons](#race-controls-command-buttons)). It has no lanes, sound, start lights or winner screen, so the chooser hides those settings for it (`showsLanes` in `route.ts`). The screen stays on (`ui/src/lib/keepAwake.ts`): through the Screen Wake Lock where the browser offers one (HTTPS or localhost only), else with a silent looping video (`ui/public/keep-awake.webm` and `keep-awake.mp4`).
+- The `phone` view lets anyone call chaos, which pauses the race; pause and resume need race control.
+  - A resume that is held back is disabled with race control's reason (`toggleHeldBy` in `ui/src/lib/views/phone.ts`).
+  - A command the service refused is shown on the phone too.
+- `chaos` (`ui/src/views/ChaosView.svelte`, logic in `ui/src/lib/views/chaos.ts`) turns a phone into a chaos button:
+  - the race's state in a bar;
+  - the rest one button that calls chaos without a lane at the first touch while something runs or the start lights count down, flashing and vibrating where the phone can;
+  - for race control its command buttons take the button's place while nothing runs (see [Race control's command buttons](#race-controls-command-buttons));
+  - it has no lanes, sound, start lights or winner screen, so the chooser hides those settings for it (`showsLanes` in `route.ts`);
+  - the screen stays on (`ui/src/lib/keepAwake.ts`): through the Screen Wake Lock where the browser offers one (HTTPS or localhost only), else with a silent looping video (`ui/public/keep-awake.webm` and `keep-awake.mp4`).
 
 ### Speeds
 
@@ -288,17 +400,30 @@ Speeds (`ui/src/lib/views/speed.ts`: off, the model's own or scaled up; link par
 
 The ghost lap of the driver views (`cockpit`, `columns`, `phone`: `ghostDesigns`) lets a driver drive against a reference lap. Logic is in `ui/src/lib/views/ghost.ts`; `ui/src/views/GhostBar.svelte` shows it under the last lap, on the phone under the times.
 
-It is off by default and switched on per display with what it drives against (link parameter `ghost=run|track|record`, missing or `off` off, preset field `ghost`, `ViewSettings.ghost`; in the chooser a checkbox with a select of the reference):
+It is off by default and switched on per display with what it drives against:
+
+- link parameter `ghost=run|track|record`, missing or `off` off;
+- preset field `ghost`, `ViewSettings.ghost`;
+- in the chooser a checkbox with a select of the reference.
+
+The references:
 
 - `run`: the own best lap of the run;
 - `track`: the own best on the track (the saved laps and this run's, the faster);
 - `record`: the track record (saved or set in this run, with its holder's name).
 
-A reference that does not exist yet falls back to the next of track, run, record in turn (`fallbackOrder`), and the bar says which it drives against. It runs only in practice and qualifying (`ghostRuns`) and never in a replay (the saved laps would include the replayed run itself and later ones).
+A reference that does not exist yet falls back to the next of track, run, record in turn (`fallbackOrder`), and the bar says which it drives against.
+
+It runs only in practice and qualifying (`ghostRuns`) and never in a replay (the saved laps would include the replayed run itself and later ones).
 
 SlotPilot knows where a car is only at start/finish and its timing points, so the ghost runs on the clock of the lap under way:
 
-- Each standing in practice and qualifying carries `lap_clock`: how long the lap under way has run since its pass at start/finish, the split at each timing point passed, and `last_whole`, whether the last counted lap was timed whole, without a pause or a start in it. `LapTiming` keeps the lap under way per lane (`lap_clock`), and the snapshot gives none while the run does not run.
+- Each standing in practice and qualifying carries `lap_clock`:
+  - how long the lap under way has run since its pass at start/finish;
+  - the split at each timing point passed;
+  - `last_whole`, whether the last counted lap was timed whole, without a pause or a start in it.
+
+  `LapTiming` keeps the lap under way per lane (`lap_clock`), and the snapshot gives none while the run does not run.
 - Each standing also carries `best_sectors_ms` (the sector times of its best lap of the run).
 - The saved laps (track record and each driver's best on the track, with sector times) come from `GET /api/records/ghosts?track=`, which `ViewPage.svelte` loads again whenever the track or the run's state changes.
 
@@ -307,7 +432,10 @@ The bar:
 - fills in the reference's time from the pass at start/finish (run on in the browser between snapshots for at most `GHOST_RUN_ON_MS`);
 - ticks where the reference's splits lie;
 - marks the car at the last timing point passed;
-- shows the gap of the latest comparison: at a timing point the split against the reference's, at start/finish the last lap (only when whole) against the reference as it was before that lap, and once the ghost has finished its lap the time the driver is late.
+- shows the gap of the latest comparison:
+  - at a timing point the split against the reference's;
+  - at start/finish the last lap (only when whole) against the reference as it was before that lap;
+  - once the ghost has finished its lap the time the driver is late.
 
 A pause empties it until the next pass at start/finish after the resume, and the first lap from the start is not timed by it. It has no sound of its own.
 
@@ -315,7 +443,13 @@ A pause empties it until the next pass at start/finish after the resume, and the
 
 The views need no login and are read-only without one (race control's buttons below), and use the locally shipped fonts in `ui/public/fonts/` (OFL).
 
-Every view has the side menu, closed at first, its button shown only for a few seconds after the mouse moves or the screen is touched. The arrow keys left/right and swipes step through the designs in a circle (`ui/src/lib/views/switch.ts`, `rotation`: all but `chaos`, which is never stepped to or from). A swipe begun on a slider, a choice or the replay bar, or in the phone's lane choice, is left to them (`swipesFrom`). Stepping keeps lanes, theme, language and sound, and replaces the address with the new view's link (a preset is left for a plain `/view/<design>` link).
+Every view has the side menu, closed at first, its button shown only for a few seconds after the mouse moves or the screen is touched.
+
+The arrow keys left/right and swipes step through the designs in a circle (`ui/src/lib/views/switch.ts`, `rotation`: all but `chaos`, which is never stepped to or from).
+
+- A swipe begun on a slider, a choice or the replay bar, or in the phone's lane choice, is left to them (`swipesFrom`).
+- Stepping keeps lanes, theme, language and sound.
+- It replaces the address with the new view's link (a preset is left for a plain `/view/<design>` link).
 
 ## Race control's command buttons
 
@@ -324,23 +458,41 @@ Race control starts, pauses, resumes and ends runs with the same buttons on the 
 `ui/src/RaceCommands.svelte` (which commands, what holds them back, the question before ending or discarding: `ui/src/lib/raceControl.ts` on `commands.ts`) stands in three places:
 
 - **Race page:** in a bar with the state badge and the race clock below the header, sticky at the top (other pages keep both in the header).
-- **Race views** (`ui/src/views/ViewCommands.svelte`, when it shows: `ui/src/lib/views/raceCommands.ts`): shown to a login as race control or above while the race does not run (setup, countdown, pause, between runs, over), over the view or, with the winner screen, as its `footer`, so one screen is enough for a race. Always on, but not over the phone's own pause and resume buttons.
-- **`chaos`:** it takes the chaos button's place (`ui/src/views/ChaosCommands.svelte`, one button below the other, two columns on a phone on its side) while nothing runs: not during a run or any countdown, nor while a chaos switch is on (`showsRaceCommands`). There everything, also the link to a run to recover, is locked for 3 seconds whenever it appears (`lockCommands` in `ui/src/lib/views/chaos.ts`; the component is made anew each time, so no snapshot begins the lock again), so that hasty taps on chaos do not hit e.g. resume.
+- **Race views** (`ui/src/views/ViewCommands.svelte`, when it shows: `ui/src/lib/views/raceCommands.ts`):
+  - shown to a login as race control or above while the race does not run (setup, countdown, pause, between runs, over);
+  - over the view or, with the winner screen, as its `footer`, so one screen is enough for a race;
+  - always on, but not over the phone's own pause and resume buttons.
+- **`chaos`:** it takes the chaos button's place (`ui/src/views/ChaosCommands.svelte`, one button below the other, two columns on a phone on its side) while nothing runs.
+  - Not during a run or any countdown, nor while a chaos switch is on (`showsRaceCommands`).
+  - There everything, also the link to a run to recover, is locked for 3 seconds whenever it appears, so that hasty taps on chaos do not hit e.g. resume (`lockCommands` in `ui/src/lib/views/chaos.ts`; the component is made anew each time, so no snapshot begins the lock again).
 
-In the views it says beside the buttons what the race page says in notices (why a start is held back, a command refused). While a run waits to be recovered, it links to the race page instead of offering a start, which would throw that run away.
+In the views it says beside the buttons what the race page says in notices (why a start is held back, a command refused).
+
+While a run waits to be recovered, it links to the race page instead of offering a start, which would throw that run away.
 
 Race control's shortcuts Enter, space and Escape work in the views too, also during a run (`keyCommand`), but not on `chaos`; while a display still asks about its sound only a pause does.
 
 ### Keys on the race page
 
-Race control's shortcuts (`ui/src/lib/shortcuts.ts`) are Enter (start, next run or heat), space (pause and resume), Escape (pause, as chaos) and `?` (the list of shortcuts). Ending, discarding and restarting deliberately have none.
+Race control's shortcuts (`ui/src/lib/shortcuts.ts`):
+
+| Key | Does |
+| --- | --- |
+| Enter | start, next run or heat |
+| space | pause and resume |
+| Escape | pause, as chaos |
+| `?` | the list of shortcuts |
+
+Ending, discarding and restarting deliberately have none.
 
 Logged in, the keyboard also plays the simulator (`ui/src/lib/simkeys.ts`; which key does what on race control's page: `SimKeys.keyDown` and `keyUp`):
 
-- 1 to 8 simulate a pass of that lane; holding the key keeps the car on the sensor, e.g. to refuel.
-- The top letter row from Q (`KeyQ` to `KeyI` by position, so Q W E R T Z U I on a German keyboard; `sectorKey`) passes that lane's next timing point in turn (`sim_sector`); on a lane with a speed trap of sensors also a trap, which takes 60 to 140 ms.
-- Alt with a digit holds the car at that lane's refuel sensor or in its refuel zone: pressing is the entry, releasing the exit. It does nothing on lanes that refuel at start/finish or not at all.
-- Shift with a digit presses that lane's chaos button, Shift+0 one without a lane (`chaosKey`).
+| Keys | Do |
+| --- | --- |
+| 1 to 8 | simulate a pass of that lane; holding the key keeps the car on the sensor, e.g. to refuel |
+| The top letter row from Q (`KeyQ` to `KeyI` by position, so Q W E R T Z U I on a German keyboard; `sectorKey`) | pass that lane's next timing point in turn (`sim_sector`); on a lane with a speed trap of sensors also a trap, which takes 60 to 140 ms |
+| Alt with a digit | hold the car at that lane's refuel sensor or in its refuel zone: pressing is the entry, releasing the exit; nothing on lanes that refuel at start/finish or not at all |
+| Shift with a digit | press that lane's chaos button, Shift+0 one without a lane (`chaosKey`) |
 
 ## List pages
 
@@ -355,7 +507,9 @@ List pages (results, records, statistics, series, drivers, cars, race and track 
 - the page passes its buttons (new, export, import) as `toolbar` and renders cells in a `cell` snippet;
 - `loading` says the rows are still being loaded.
 
-Anything still loading says `state.loading` in a `.muted` paragraph with `role="status"`. Every other table uses the same look: put it in a `.table-frame` (`app.css`; `compact` for long lists, `fit` for narrow tables). Every tab list is `ui/src/Tabs.svelte` (keys in `ui/src/lib/tabs.ts`).
+- Anything still loading says `state.loading` in a `.muted` paragraph with `role="status"`.
+- Every other table uses the same look: put it in a `.table-frame` (`app.css`; `compact` for long lists, `fit` for narrow tables).
+- Every tab list is `ui/src/Tabs.svelte` (keys in `ui/src/lib/tabs.ts`).
 
 ### Global building blocks
 
@@ -372,9 +526,15 @@ Forms and pages share global building blocks in `app.css`; components add only w
 
 ### Polling and list state
 
-A page that asks the service again and again uses `poll` (`ui/src/lib/poll.ts`: never twice at once, resting while the tab is hidden unless `whileHidden`, as the connector test needs; `$effect(() => poll(…))`).
+A page that asks the service again and again uses `poll` (`ui/src/lib/poll.ts`; `$effect(() => poll(…))`):
 
-A list page keeps its lists, error and notice in a `ListPage` (`ui/src/lib/listPage.svelte.ts`). `change` runs a change, then loads the lists again with `changeThenReload` from `ui/src/lib/change.ts`, whether it worked or not, clearing the error and notice before. `message` is both for `Notice`, the error first.
+- never twice at once;
+- resting while the tab is hidden unless `whileHidden`, as the connector test needs.
+
+A list page keeps its lists, error and notice in a `ListPage` (`ui/src/lib/listPage.svelte.ts`):
+
+- `change` runs a change, then loads the lists again with `changeThenReload` from `ui/src/lib/change.ts`, whether it worked or not, clearing the error and notice before.
+- `message` is both for `Notice`, the error first.
 
 ### Outcomes
 
@@ -386,7 +546,9 @@ The outcome of something the user did (saved, deleted, imported, tested, failed)
 
 ### Errors and warnings
 
-Other errors are `.error` (a list of problems `ul.error`) with `role="alert"`. A field whose value is refused gets `aria-invalid`, its border then red in every form (global in `app.css`). Warnings that keep nothing from going on are `.warning` (a list `ul.warning`).
+- Other errors are `.error` (a list of problems `ul.error`) with `role="alert"`.
+- A field whose value is refused gets `aria-invalid`, its border then red in every form (global in `app.css`).
+- Warnings that keep nothing from going on are `.warning` (a list `ul.warning`).
 
 ### Dialogs
 
@@ -400,9 +562,16 @@ It is used for the questions, the preset name, the voice download, the list of s
 
 ### Questions and deleting
 
-Questions before something that cannot be undone go through `confirmDialog` (`ui/src/lib/confirm.ts`, `ConfirmDialog.svelte`, on `Modal`: `danger` for deleting or throwing away, Cancel focused then; `detail` for a line below the question), never `window.confirm`.
+Questions before something that cannot be undone go through `confirmDialog`, never `window.confirm` (`ui/src/lib/confirm.ts`, `ConfirmDialog.svelte`, on `Modal`):
 
-Deleting something stored always asks, with `confirmDelete(t, name, consequence)`: "Delete “name”?" with a line on what follows where that matters, a red Delete button. The words are in `ui/src/lib/deleteQuestion.ts`; `deleteChoice` gives the same buttons for a question of its own, as a result's or a slide show image's. Removing a row from a form being edited asks nothing, since Cancel undoes it. The icon of deleting is Lucide's `Trash` everywhere, and an icon-only delete button is `ui/src/DeleteButton.svelte`.
+- `danger` for deleting or throwing away, Cancel focused then;
+- `detail` for a line below the question.
+
+Deleting something stored always asks, with `confirmDelete(t, name, consequence)`: "Delete “name”?" with a line on what follows where that matters, a red Delete button.
+
+- The words are in `ui/src/lib/deleteQuestion.ts`; `deleteChoice` gives the same buttons for a question of its own, as a result's or a slide show image's.
+- Removing a row from a form being edited asks nothing, since Cancel undoes it.
+- The icon of deleting is Lucide's `Trash` everywhere, and an icon-only delete button is `ui/src/DeleteButton.svelte`.
 
 ### Settings pages
 
@@ -415,7 +584,12 @@ A settings page is `ui/src/SettingsForm.svelte` (login, network, browser, result
 - the outcome as a `Notice` below it (`onsave` answers nothing once saved, an `Outcome` of its own or `null` when it did not save; `saveResult` in `ui/src/lib/settingsForm.ts`);
 - unsaved changes guarded as in an editor (`form`, the leave guard below).
 
-It has one width, `.panel.settings` (640 px, also the panels beside one: the allowed web addresses, the slide show's images; `wide` for the speech output's tables, whose Save shows only on the tabs it saves, `saves`). Visible explanations there are `.hint`.
+It has one width, `.panel.settings` (640 px):
+
+- also for the panels beside one: the allowed web addresses, the slide show's images;
+- `wide` for the speech output's tables, whose Save shows only on the tabs it saves, `saves`.
+
+Visible explanations there are `.hint`.
 
 ### Editor frame
 
@@ -428,7 +602,10 @@ Creating and editing show the form instead of the table, always in the editor fr
 
 `.panel.editor` and `.editor-head` are in `app.css`. Panels are centred on the page when narrower than it; notices above a form get `over-editor`.
 
-The page keeps its form's state in an `EditorForm` (`ui/src/lib/editorForm.svelte.ts`, given what the form holds) and hands the frame `onsave` (true once saved; the frame goes back then, or calls `onsaved`, as the series page opens the series). Save takes no second click or Enter while it runs (`saving`, shown on the button).
+The page keeps its form's state in an `EditorForm` (`ui/src/lib/editorForm.svelte.ts`, given what the form holds) and hands the frame `onsave`.
+
+- `onsave` gives true once saved; the frame goes back then, or calls `onsaved`, as the series page opens the series.
+- Save takes no second click or Enter while it runs (`saving`, shown on the button).
 
 ### Unsaved changes
 
@@ -452,9 +629,14 @@ Editors open under a path of their own: `/<page>/new` and `/<page>/<id>/<action>
 
 The action comes last, since ids may have a dot. Paths are read by `placeFromPath` and built by `pageUrl(page, editor)` in `menu.ts`.
 
-`App.svelte` holds the `Editor` and hands it to the page with `onopen` and `onclose`. The page fills its form once its list is loaded, once per editor, and goes back to the table for an id it does not know (`EditorFill` in `listPage.svelte.ts`, followed in an `$effect`; it takes the filled form as clean).
+`App.svelte` holds the `Editor` and hands it to the page with `onopen` and `onclose`.
 
-Moving between pages and forms adds to the browser's history (`pushState`, `popstate`), so its back button works. Closing a form opened from the table goes back in the history, and redirects (a page not allowed, a logout) replace the address.
+The page fills its form once its list is loaded, once per editor, and goes back to the table for an id it does not know (`EditorFill` in `listPage.svelte.ts`, followed in an `$effect`; it takes the filled form as clean).
+
+Moving between pages and forms adds to the browser's history (`pushState`, `popstate`), so its back button works.
+
+- Closing a form opened from the table goes back in the history.
+- Redirects (a page not allowed, a logout) replace the address.
 
 ## Help
 
@@ -462,7 +644,17 @@ Explanations sit in help buttons beside what they explain, and the app links to 
 
 ### Help buttons
 
-An explanation of a field, checkbox, section or column is a help button beside it, `ui/src/HelpTip.svelte` (`text` from the catalogues, line breaks kept, or a snippet; `topic` names the button, "Help: …"; logic in `ui/src/lib/helpTip.ts`, look `.help-tip*` in `app.css`). Its text shows while the mouse is over it or the keyboard's focus is on it; a click or tap keeps it open until the next click, a click elsewhere or Escape. It opens one at a time, in the top layer and inside the window, so tables' scrolling frames never clip it.
+An explanation of a field, checkbox, section or column is a help button beside it, `ui/src/HelpTip.svelte`:
+
+- `text` from the catalogues, line breaks kept, or a snippet;
+- `topic` names the button, "Help: …";
+- logic in `ui/src/lib/helpTip.ts`, look `.help-tip*` in `app.css`.
+
+How it opens:
+
+- Its text shows while the mouse is over it or the keyboard's focus is on it.
+- A click or tap keeps it open until the next click, a click elsewhere or Escape.
+- It opens one at a time, in the top layer and inside the window, so tables' scrolling frames never clip it.
 
 Never put it inside a `<label>`:
 
@@ -472,7 +664,12 @@ Never put it inside a `<label>`:
 
 ### Hints and tooltips
 
-A visible `.hint` stays only for what would otherwise be set wrong (a change applying later during a run, hardware and safety warnings, data that will be lost or shown once, what a choice does right now), and for states, values and live notices. An empty list says so in a `.muted` paragraph, as `DataTable` does. A short visible line may keep its details behind a help button.
+A visible `.hint` stays only for:
+
+- what would otherwise be set wrong (a change applying later during a run, hardware and safety warnings, data that will be lost or shown once, what a choice does right now);
+- states, values and live notices.
+
+An empty list says so in a `.muted` paragraph, as `DataTable` does. A short visible line may keep its details behind a help button.
 
 Tooltips (`title`) only name things (icon buttons, sorting, marks), say what a command button does or why a control is disabled; explanations never hide in them.
 
@@ -480,11 +677,20 @@ Tooltips (`title`) only name things (icon buttons, sorting, marks), say what a c
 
 The handbook (`/docs/`) is linked in one place, `ui/src/lib/help.ts`:
 
-- `handbookPages` maps every page of the app (`Page` in `menu.ts`) and the setup page (`HelpPlace`) to a handbook page (`<path of its .md in docs/user/src/>.html`, the closest chapter where none fits better);
-- `handbookUrl` builds the link;
-- `help.test.ts` holds it to every route kind of `parseRoute` (none for race views, presets and the guests' sign-up page) and to the pages `docs/user/src/SUMMARY.md` lists.
+- `handbookPages` maps every page of the app (`Page` in `menu.ts`) and the setup page (`HelpPlace`) to a handbook page (`<path of its .md in docs/user/src/>.html`, the closest chapter where none fits better).
+  - Where the handbook page covers more than that place, the link is `<path>.html#<anchor>` and opens the section about it (16 places do, e.g. `log` → `race-control/results-and-analysis.html#event-log-of-a-run`).
+- `handbookUrl` builds the link.
+- `help.test.ts` holds it:
+  - to every route kind of `parseRoute` (none for race views, presets and the guests' sign-up page);
+  - to the pages `docs/user/src/SUMMARY.md` lists;
+  - and each `#<anchor>` to the headings of that page's Markdown. The test derives an anchor as mdBook does: the heading's text without links, `*` and backticks, in lower case, spaces as `-`, only letters, digits, `-` and `_` kept; headings in code blocks skipped and a repeated one numbered `-1`, `-2`, ….
 
-`ui/src/HandbookLink.svelte` is the "?" (`a.button.icon-only`, Lucide `circle-question-mark`, opening it in a new tab) at the end of the app's header in `App.svelte` and, as `corner`, in the top right of the setup page. The race views, presets and the guests' sign-up page have none; race control's sign-up desk has one. The side menu's Handbook entry, above About, opens `/docs/` in a new tab.
+`ui/src/HandbookLink.svelte` is the "?" (`a.button.icon-only`, Lucide `circle-question-mark`, opening it in a new tab):
+
+- at the end of the app's header in `App.svelte`;
+- as `corner`, in the top right of the setup page.
+
+The race views, presets and the guests' sign-up page have none; race control's sign-up desk has one. The side menu's Handbook entry, above About, opens `/docs/` in a new tab.
 
 ## Icons
 
@@ -519,7 +725,9 @@ The server's `build.rs` writes the commit (`git rev-parse`) and the licences of 
 Swagger UI is embedded files, no crate linked with the service, so `build.rs` adds it as a package of its own (`swagger-ui`, Apache-2.0):
 
 - it finds the `utoipa-swagger-ui-vendored` crate that `utoipa-swagger-ui` builds with, reads `LICENSE` and `NOTICE` and the version from the ZIP in it;
-- it adds the notices of the JavaScript libraries bundled in Swagger UI. These are missing from that ZIP, so they are checked in under `crates/slotpilot-server/third-party/swagger-ui/` from the npm package `swagger-ui-dist` of the same version, with that version in `VERSION`. The build stops when the embedded Swagger UI is of another version, so after an update take both `*.LICENSE.txt` files of the new version.
+- it adds the notices of the JavaScript libraries bundled in Swagger UI.
+  - These are missing from that ZIP, so they are checked in under `crates/slotpilot-server/third-party/swagger-ui/` from the npm package `swagger-ui-dist` of the same version, with that version in `VERSION`.
+  - The build stops when the embedded Swagger UI is of another version, so after an update take both `*.LICENSE.txt` files of the new version.
 
 It also writes all of them to `OUT_DIR/third-party/`, from where `packaging/build.sh` (which reads the build script's `out_dir` from `cargo build --message-format=json-render-diagnostics`) copies them into the packages' `third-party/`.
 
@@ -527,20 +735,30 @@ It also writes all of them to `OUT_DIR/third-party/`, from where `packaging/buil
 
 The handbook's files from mdBook (its theme, highlight.js, elasticlunr, mark.js, clipboard.js, Font Awesome icons, an Octicons icon, the fonts Open Sans and Source Code Pro) are added the same way:
 
-- `crates/slotpilot-server/third-party/mdbook/packages.json` lists each with version, licence, repository and its licence files beside it (the colour schemes that three highlighting themes come from in the `mdbook` entry; the README there says where each text comes from);
+- `crates/slotpilot-server/third-party/mdbook/packages.json` lists each with version, licence, repository and its licence files beside it;
+  - the colour schemes that three highlighting themes come from are in the `mdbook` entry;
+  - the README there says where each text comes from;
 - `build.rs` reads them (`handbook_packages`) and writes them to `OUT_DIR/third-party/` as `handbook-<file>`;
-- `packaging/check-mdbook.sh` stops when the `mdbook` that builds the book is of another version than the entry `mdbook`. So after an update check what the new version copies into the book and renew both (and the version in the workflows).
+- `packaging/check-mdbook.sh` stops when the `mdbook` that builds the book is of another version than the entry `mdbook`.
+  - So after an update check what the new version copies into the book and renew both (and the version in the workflows).
 
 ### UI licences
 
-The UI's build writes `licenses.json` next to it in the same format (`ui/build/licenses.ts`, a Vite plugin: every node_modules package in the bundle, plus the fonts named in `vite.config.ts`). Without a build (as with `pnpm dev`) that part shows no list.
+The UI's build writes `licenses.json` next to it in the same format (`ui/build/licenses.ts`, a Vite plugin: every node_modules package in the bundle, plus the fonts named in `vite.config.ts`).
+
+Without a build (as with `pnpm dev`) that part shows no list.
 
 ## Shared UI pieces
 
 Shared UI pieces have one look each:
 
-- **Copy field:** a link or secret to copy is `ui/src/CopyField.svelte`: a read-only field that selects itself and a Copy button that says "Copied" for 2 s (`lib/copy.ts`); without a clipboard it selects the text. Used for the API token's secret, the view chooser's and the preset's links.
-- **File picker:** every file choice is `ui/src/FilePicker.svelte`: a button that opens a hidden file input, so Tab, Enter and Space and the focus ring work; `compact` for an icon, `chosen` shows the file a form keeps. Never a bare file input or a label around one.
+- **Copy field:** a link or secret to copy is `ui/src/CopyField.svelte`.
+  - A read-only field that selects itself and a Copy button that says "Copied" for 2 s (`lib/copy.ts`); without a clipboard it selects the text.
+  - Used for the API token's secret, the view chooser's and the preset's links.
+- **File picker:** every file choice is `ui/src/FilePicker.svelte`.
+  - A button that opens a hidden file input, so Tab, Enter and Space and the focus ring work.
+  - `compact` for an icon, `chosen` shows the file a form keeps.
+  - Never a bare file input or a label around one.
 - **Downloads:** `downloadText` or `downloadUrl` in `ui/src/lib/transfer.ts`.
 - **Folding sections:** a section that opens and closes is `details.fold` (`app.css`, the side menu's turning arrow), and where its head holds buttons a toggle button `button.fold-toggle` with `aria-expanded` (the sound groups).
 - **Status dot:** a device's dot is `ui/src/StatusDot.svelte` (`role="img"` named by the state in words, also its tooltip).
@@ -557,4 +775,13 @@ Dates, numbers, sizes and times are written by `ui/src/lib/format.ts`, nowhere e
 
 ## UI texts
 
-UI texts live in `ui/src/lib/i18n/de.ts` and `en.ts` (the English catalogue must have every German key; TypeScript checks it). Each thing has one name per language: in German e.g. Lauf (a run and a heat; Wertungslauf for a round of a series), Einrichtung, Auto, Streckenrekord, Fehlstart, Rufname, Login/einloggen (Anmeldung only for the guests' sign-up), Ereignisprotokoll (a run's events; Log for technical logs), Tanken and Tankinhalt, Geisterauto, Messpunkt, Sektor and Sektorzeit; in English, Preset. A test in `i18n.test.ts` fails when `de.ts` uses a dropped synonym again (Heat, Fahrzeug, Bahnrekord, Setup, …); the handbook's glossary lists the German term of each. Theme colours are CSS variables in `ui/src/app.css`; components use only those. The app's pages take text sizes from the scale there too (`--text-2xs` … `--text-3xl`); the race views scale with the screen and keep their own.
+UI texts live in `ui/src/lib/i18n/de.ts` and `en.ts` (the English catalogue must have every German key; TypeScript checks it).
+
+Each thing has one name per language:
+
+- in German e.g. Lauf (a run and a heat; Wertungslauf for a round of a series), Einrichtung, Auto, Streckenrekord, Fehlstart, Rufname, Login/einloggen (Anmeldung only for the guests' sign-up), Ereignisprotokoll (a run's events; Log for technical logs), Tanken and Tankinhalt, Geisterauto, Messpunkt, Sektor and Sektorzeit;
+- in English, Preset.
+
+A test in `i18n.test.ts` fails when `de.ts` uses a dropped synonym again (Heat, Fahrzeug, Bahnrekord, Setup, …); the handbook's glossary lists the German term of each.
+
+Theme colours are CSS variables in `ui/src/app.css`; components use only those. The app's pages take text sizes from the scale there too (`--text-2xs` … `--text-3xl`); the race views scale with the screen and keep their own.
