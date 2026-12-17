@@ -7,7 +7,9 @@
 # slotpilot-desktop the tray with its menu entry.
 
 _repo=$(git -C "$startdir" rev-parse --show-toplevel)
-# 1.2.3 for a release, else 1.2.3dev202612141830.0123abc, which is older.
+# 1.2.3 for a release, else a trial build: 1.2.3dev202612141830.0123abc
+# before the tag v1.2.3 (older than 1.2.3), 1.2.4dev… after it (newer than
+# 1.2.3, older than 1.2.4); version.sh explains.
 _version=$("$_repo/packaging/version.sh" debian)
 
 pkgbase=slotpilot
