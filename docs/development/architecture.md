@@ -1,10 +1,32 @@
 # Architecture
 
-The overall design of SlotPilot: what it is built with, its crates, the constraints every change has to respect, how the race core, the connectors and the server work together, and how the service serves the UI and the handbook.
+The overall design of SlotPilot: what it is built with, its crates, the constraints every change has to respect, how the race core, the connectors and the server work together, and how the service serves the UI and the handbook. The code lives in the workspace crates in `crates/` (see [Crates](#crates)); the server's files named here are in `crates/slotpilot-server/src/`, the browser UI is in `ui/`.
+
+Sections:
+
+- [Overview](#overview)
+- [Decided architecture](#decided-architecture): technology, crates, the OSRP connector
+- [Constraints that shape the code](#constraints-that-shape-the-code)
+- [Core types and the WebSocket protocol](#core-types-and-the-websocket-protocol)
+- [Connections](#connections)
+- [The session and live messages](#the-session-and-live-messages)
+- [Who gave a command](#who-gave-a-command)
+- [Setup choices](#setup-choices)
+- [Crash recovery](#crash-recovery)
+- [Latency](#latency)
+- [Chaos](#chaos)
+- [Serving the UI and the handbook](#serving-the-ui-and-the-handbook)
 
 ## Overview
 
-SlotPilot is one local Rust service on the machine wired to the track; it serves its own TypeScript/Svelte browser UI and sends it live data over WebSocket. The race logic lives in `slotpilot-core`, which has no hardware, network or I/O code. Connectors (the `slotpilot-cc-*` crates) turn the track's hardware into track events stamped with the controller clock, `slotpilot-store` keeps profiles as JSON files and everything else in SQLite, and `slotpilot-server` ties them together. In the server, the session (`session.rs`) holds the race and takes the connection's events and race control's commands; `app.rs` broadcasts the race to every client and journals it, so a run survives a crash of the service.
+SlotPilot is one local Rust service on the machine wired to the track; it serves its own TypeScript/Svelte browser UI and sends it live data over WebSocket.
+
+- The race logic lives in `slotpilot-core`, which has no hardware, network or I/O code.
+- Connectors (the `slotpilot-cc-*` crates) turn the track's hardware into track events stamped with the controller clock.
+- `slotpilot-store` keeps profiles as JSON files and everything else in SQLite.
+- `slotpilot-server` ties them together.
+
+In the server, the session (`session.rs`) holds the race and takes the connection's events and race control's commands. `app.rs` broadcasts the race to every client and journals it, so a run survives a crash of the service.
 
 ## Decided architecture
 
@@ -24,11 +46,11 @@ Planned Rust workspace crates:
 | `slotpilot-cc` | Circuit Connector: common trait for all track controllers (read events, switch outputs) | core |
 | `slotpilot-cc-sim` | Simulator connector: passes triggered by race control's keys (or `POST /api/commands`) | cc |
 | `slotpilot-cc-legacy` | Connectors for legacy controllers with their original firmware: `due` (Arduino Due over USB serial) and `usbbox` (the USB box over USB, through `nusb`) | cc, cc-wiring |
-| `slotpilot-cc-wiring` | What the wired connectors share: the wiring config (`WiringConfig`: which inputs and outputs belong to which lane), the tracker that turns input changes into passes and other `InputEvent`s and those into track events, the controller clock, the byte tap (`Tap`), why a connection ended (`Ended`) and serial ports (`serial`: one `open` for both serial connectors, the ports listed with USB ones told apart) | cc |
+| `slotpilot-cc-wiring` | What the wired connectors share (listed below the table) | cc |
 | `slotpilot-cc-osrp` | Connector for devices that speak OSRP (Open Slot Racing Protocol, spec in the `osrp/` submodule, as of its commit `94d7838`) on a serial port, over TCP or over Bluetooth LE; described in [The OSRP connector](#the-osrp-connector) below | cc, cc-wiring |
-| `slotpilot-cc-rpigpio` | Connector for the GPIO pins of the Raspberry Pi the service runs on, through the Linux GPIO character device (uAPI v2, crate `gpiocdev`), the header's chip found by its label (`pinctrl-bcm2835`, `pinctrl-bcm2711`, `pinctrl-rp1`), edges with the kernel's time (CLOCK_MONOTONIC, also its `now()`), lost ones noticed by their sequence numbers and the inputs read again; part of every build, but opening says `NotAvailable` on other machines and systems. The hardware is behind the trait `Header`, faked by `fake::FakePi` (feature `fake`) | cc, cc-wiring |
-| `slotpilot-cc-adalight` | Connector for LED start lights over Adalight on a serial port (`picture`: the frame, colours, brightness): only `set_lights`, no inputs and no clock; a thread of its own sends the newest picture, at least once a second, and a dark one on closing; `wled` moves WLED to a faster rate with its serial commands; `fake` feature for tests (`FakePort`) | cc, cc-wiring |
-| `slotpilot-cc-carrera-cu` | Planned: connector for the Carrera Digital 124/132 Control Unit, one protocol over two transports: serial (USB-TTL cable, track profile `carrera_cu_serial`) or Bluetooth LE (AppConnect, `carrera_cu_ble`). Each car id is a lane; SlotPilot runs the race, fuel and start lights, the Control Unit reports passes (with its own timestamps) and status | cc |
+| `slotpilot-cc-rpigpio` | Connector for the GPIO pins of the Raspberry Pi the service runs on (details below the table) | cc, cc-wiring |
+| `slotpilot-cc-adalight` | Connector for LED start lights over Adalight on a serial port (details below the table) | cc, cc-wiring |
+| `slotpilot-cc-carrera-cu` | Planned: connector for the Carrera Digital 124/132 Control Unit (details below the table) | cc |
 | `slotpilot-store` | Track and race profiles as JSON files; SQLite for drivers, cars, users, races, laps, presets; JSON (versioned, with JSON Schema) and CSV export | core |
 | `slotpilot-server` | axum/tokio web server, auth and roles, WebSocket live data, offline generation of announcements, presets, race orchestration | core, cc, cc-sim, cc-legacy, cc-osrp, cc-rpigpio, cc-adalight, cc-carrera-cu (planned), store, control |
 | `slotpilot-control` | What the service and the program that starts it agree on: the control channel's lines, environment variables and exit code, the default address and data folder, opening the browser and folders | – |
@@ -36,6 +58,32 @@ Planned Rust workspace crates:
 | `slotpilot-ui` | TypeScript browser UI | server (HTTP/WS) |
 
 All crates live in this repo. The simulator must keep the whole system usable without any track hardware.
+
+`slotpilot-cc-wiring` holds what the wired connectors share:
+
+- the wiring config (`WiringConfig`: which inputs and outputs belong to which lane);
+- the tracker that turns input changes into passes and other `InputEvent`s and those into track events;
+- the controller clock;
+- the byte tap (`Tap`);
+- why a connection ended (`Ended`);
+- serial ports (`serial`: one `open` for both serial connectors, the ports listed with USB ones told apart).
+
+`slotpilot-cc-rpigpio`, the connector for the Raspberry Pi's own pins:
+
+- It goes through the Linux GPIO character device (uAPI v2, crate `gpiocdev`), the header's chip found by its label (`pinctrl-bcm2835`, `pinctrl-bcm2711`, `pinctrl-rp1`).
+- Edges come with the kernel's time (CLOCK_MONOTONIC, also its `now()`); lost ones are noticed by their sequence numbers and the inputs read again.
+- It is part of every build, but opening says `NotAvailable` on other machines and systems.
+- The hardware is behind the trait `Header`, faked by `fake::FakePi` (feature `fake`).
+
+`slotpilot-cc-adalight`, the connector for LED start lights:
+
+- `picture`: the frame, colours, brightness.
+- Only `set_lights`, no inputs and no clock.
+- A thread of its own sends the newest picture, at least once a second, and a dark one on closing.
+- `wled` moves WLED to a faster rate with its serial commands.
+- `fake` feature for tests (`FakePort`).
+
+`slotpilot-cc-carrera-cu` (planned) speaks one protocol over two transports: serial (USB-TTL cable, track profile `carrera_cu_serial`) or Bluetooth LE (AppConnect, `carrera_cu_ble`). Each car id is a lane; SlotPilot runs the race, fuel and start lights, the Control Unit reports passes (with its own timestamps) and status.
 
 ### The OSRP connector
 
@@ -47,13 +95,20 @@ All crates live in this repo. The simulator must keep the whole system usable wi
 - TCP (`net`); `discovery` finds devices by mDNS (`_osrp._tcp`, through `mdns-sd`).
 - Bluetooth LE (`ble`):
   - `BleStream` joins notifications, cuts writes into pieces of ATT_MTU − 3 bytes and subscribes before writing.
-  - `Bluetooth` finds a device only by its uid: the peripheral that had it last first (kept in memory), then those the system knows and, if `set_scan_allowed` says so, a scan for the service, taking only those whose scan response carries the uid (service data, AD type `0x21`, `uid_from_service_data`). The uid is checked again in the answer to `HELLO`.
+  - `Bluetooth` finds a device only by its uid, looking in this order:
+    1. the peripheral that had it last (kept in memory);
+    2. then those the system knows;
+    3. and, if `set_scan_allowed` says so, a scan for the service, taking only those whose scan response carries the uid (service data, AD type `0x21`, `uid_from_service_data`).
+
+    The uid is checked again in the answer to `HELLO`.
   - It lists devices nearby without connecting to any (`nearby`). One scan runs at a time, apart from the one connection attempt at a time, so a scan for the list never holds back reaching a remembered peripheral within `resume_within`. How a device is known is a `Reached`:
     - `InUse`: this service is connected to it now (with its uid if known); this comes before the others;
     - `Advertised`: its scan response carries the uid;
     - `Remembered`: its scan response carries none, but this process reached the peripheral before and kept the uid it answered with;
     - `Unidentified`: the rest; it cannot be told apart and is not connected to to find out.
-  - The radio is behind the traits `Central` and `Link`, implemented with `btleplug` in `ble::btle` on a tokio runtime of its own thread (`osrp-ble`), with `libdbus` vendored on Linux through the `dbus` dependency's `vendored` feature so no system package is needed, and by `fake::FakeAir`/`FakeBle` for tests, whose notifications are cut at changing places.
+  - The radio is behind the traits `Central` and `Link`, implemented:
+    - with `btleplug` in `ble::btle` on a tokio runtime of its own thread (`osrp-ble`), with `libdbus` vendored on Linux through the `dbus` dependency's `vendored` feature so no system package is needed;
+    - and by `fake::FakeAir`/`FakeBle` for tests, whose notifications are cut at changing places.
   - The service never pairs; the operating system does.
 
 #### Lines and messages
@@ -65,7 +120,12 @@ Lines carry a CRC (`line`): lines from the device must carry an upper-case check
 `host.rs` is the host's side as a state machine without I/O (`Host`, `Mode::Race` with a `Planner` or `Mode::Manage`). Fed with `connected`, `receive`, `poll`, `disconnected` and the time, it gives `Note`s and lines to send.
 
 - **Greeting.** `HELLO` goes out without a uid. The uid answered is checked against the one expected (a wrong device is left without `BYE`, `Failure::WrongDevice`). A `HELLO` answer with `session=` means an older firmware (`OldFirmware`).
-- **Configuration.** It is worked out from the device's pins and the wiring (`cfg::plan`): inputs with their debounce, `chaos=` for chaos inputs at their active level, outputs with `off=` from the level that powers nothing, lamps `chaos=0`. `Setup::id` is `sp-` and the first 16 hex digits of the SHA-256 of its lines (`cfg::is_ours`). It is sent with `CFG BEGIN`/`IN`/`OUT`/`END id=` only when the device's `cfg` differs.
+- **Configuration.** It is worked out from the device's pins and the wiring (`cfg::plan`):
+  - inputs with their debounce, `chaos=` for chaos inputs at their active level;
+  - outputs with `off=` from the level that powers nothing;
+  - lamps `chaos=0`.
+
+  `Setup::id` is `sp-` and the first 16 hex digits of the SHA-256 of its lines (`cfg::is_ours`). It is sent with `CFG BEGIN`/`IN`/`OUT`/`END id=` only when the device's `cfg` differs.
 - **Start.** Then every output is switched off with `OUT`, followed by `START` (`OK first=`). Events (`A` acknowledged, `IN`, `LOST`, `KEPT`) are taken in up to `HELLO`'s `last` before it is ready; the levels are read again with `IO` after `LOST`. An `OUT` away from off goes out only once those are in.
 - **Commands.** One command at a time; its answer is due within 1 s or a `WAIT`, and it is given up after 3 s without a line (`HostTiming::response`), never sent again. After a lost answer the host sends `HELLO` again.
 - **Silence and clock.** The connection is broken after 3 s without a valid line (`silence`). Ticks (`T`) are taken as the device clock, and a `PING` goes out at least every second for clock samples.
@@ -78,7 +138,9 @@ Lines carry a CRC (`line`): lines from the device must carry an upper-case check
 - `start` is for a race. Its tracker takes its first sample only at the first device time a tick, event or answer brings, so levels read with `IO` before it wait for it and never anchor the race clock at 0.
 - `manage` is for managing a device: no configuration, no `START`, no `OUT`.
 - `Options`: the uid expected, `Reopen` to reach the device again, `Timing`, the `Transport`.
-- Events up to the `last` of its first `HELLO` are never passed on (buffered before it started, e.g. while the service was away with its configuration still in force; a crash recovery pauses the run at its last known time, so such passes could not count anyway), nor those up to the `last` of the `HELLO` before it configures the device.
+- These events are never passed on:
+  - those up to the `last` of its first `HELLO` (buffered before it started, e.g. while the service was away with its configuration still in force; a crash recovery pauses the run at its last known time, so such passes could not count anyway);
+  - those up to the `last` of the `HELLO` before it configures the device.
 - After a break it reaches the device again within `Timing::resume_within` and greets it without `BYE`. The device keeps its configuration and outputs, and the events of the break are passed on, so the race sees no break.
 - A new `boot` or events lost end the connection as lost. When managing, a new `boot` only starts the device time seen anew, so `now()` follows the device's new clock.
 - `close` says `BYE` (outputs off) only while this host's configuration is in force (when managing, also while none is), never over another's, and waits for the answer.
@@ -91,7 +153,13 @@ Lines carry a CRC (`line`): lines from the device must carry an upper-case check
 - `change_settings` checks several and sends one `SET` each over any transport, setting those changed back when the device refuses one.
 - `set_name` sends `NAME`.
 - `restart` sends `RESTART` (refused `busy` while a configuration is in force).
-- `update` sends an image over a serial link only (`SettingsError::NotSerial`): `UPDATE BEGIN` with size and SHA-256, the blocks one at a time in the size the device asks, `END`, `APPLY` (`ApplyUnanswered` when its answer is lost). After that the device runs it on trial until `KEPT` (`kept`, `restarts`, `is_ready`).
+- `update` sends an image over a serial link only (`SettingsError::NotSerial`):
+  1. `UPDATE BEGIN` with size and SHA-256;
+  2. the blocks one at a time in the size the device asks;
+  3. `END`;
+  4. `APPLY` (`ApplyUnanswered` when its answer is lost).
+
+  After that the device runs it on trial until `KEPT` (`kept`, `restarts`, `is_ready`).
 
 #### Tests
 
@@ -114,23 +182,35 @@ The `fake` feature is for tests (`fake::FakeDevice`, `FakeState`). It covers:
 
 Lap times use the hardware timestamps (1 ms resolution), never host or browser clocks. Debounce each lane with a minimum lap time. Chaos inputs are debounced per kind of hardware:
 
-- Chaos buttons and switches of the legacy controllers, which report every edge of a bouncing contact, count once they held their level for 30 ms (`Tracker::settle_chaos`, `CHAOS_SETTLE`).
-- OSRP devices debounce themselves.
-- The connector for the Raspberry Pi's own pins debounces as they do (sensors 0.5 ms, chaos 20 ms, at the time of the first edge).
+| Hardware | Chaos debounce |
+| --- | --- |
+| Chaos buttons and switches of the legacy controllers, which report every edge of a bouncing contact | count once they held their level for 30 ms (`Tracker::settle_chaos`, `CHAOS_SETTLE`) |
+| OSRP devices | debounce themselves |
+| The connector for the Raspberry Pi's own pins | debounces as they do (sensors 0.5 ms, chaos 20 ms, at the time of the first edge) |
 
 ### Fully offline
 
-The service serves the UI and fonts itself; no CDNs and no Google Fonts. Speech output uses local TTS (Piper or eSpeak NG) or pre-rendered clips (Piper voices may be downloaded once, when an administrator asks). The one exception is the browser's own speech, which administrators may choose (or `auto` falls back to without a voice in the service) and which may use online voices.
+The service serves the UI and fonts itself; no CDNs and no Google Fonts.
+
+Speech output uses local TTS (Piper or eSpeak NG) or pre-rendered clips (Piper voices may be downloaded once, when an administrator asks). The one exception is the browser's own speech, which administrators may choose (or `auto` falls back to without a voice in the service) and which may use online voices.
 
 ### Audio plays only in the browser, per display
 
-There is no audio output on the service machine; the central display (e.g. TV) has its own speaker. The server synthesizes announcements (offline TTS) and serves them as audio files; each display plays only the events for its selected lanes plus general race events. Browsers block audio until a user gesture, so each display needs an explicit "sound on" step.
+There is no audio output on the service machine; the central display (e.g. TV) has its own speaker.
+
+- The server synthesizes announcements (offline TTS) and serves them as audio files.
+- Each display plays only the events for its selected lanes plus general race events.
+- Browsers block audio until a user gesture, so each display needs an explicit "sound on" step.
 
 Several voices per language are planned, but the first version ships one voice per language: keep the voice a parameter (in TTS calls and the audio cache key) rather than hard-coding it; the service chooses it per language for every display.
 
 ### Race views are lane selection + design
 
-A view is configured by choosing lanes first, then one of the designs. Designs must therefore render any subset of 1–16 lanes (more than 8 get denser grids: `gridColumns`, `cockpitGrid`, `laneColumns`, `panelColumns`, `denseRows` in `ui/src/lib/views/layout.ts` and `cockpit.ts`). The combination (lanes, design, theme, language, sound setting) can be saved as a server-side preset, opened by link or QR code, e.g. a "TV" preset with all lanes.
+A view is configured by choosing lanes first, then one of the designs.
+
+Designs must therefore render any subset of 1–16 lanes (more than 8 get denser grids: `gridColumns`, `cockpitGrid`, `laneColumns`, `panelColumns`, `denseRows` in `ui/src/lib/views/layout.ts` and `cockpit.ts`).
+
+The combination (lanes, design, theme, language, sound setting) can be saved as a server-side preset, opened by link or QR code, e.g. a "TV" preset with all lanes.
 
 ### Multilingual UI
 
@@ -147,11 +227,16 @@ Settings are split in two saved profiles:
 - A **track profile** holds everything about the track: lanes, minimum lap time per lane, grid position, hardware.
 - A **race profile** holds everything that defines a race but not the track: lap or time race, laps or duration, finish rule, fuel, penalties, qualifying.
 
-Several race profiles exist side by side (e.g. short and long lap race); a race is created from one track profile and one race profile. Profiles are stored as JSON files, one per profile, versioned and with a JSON Schema, so they can be shared; everything else is in SQLite. In `slotpilot-core` they map to `TrackSettings` and `RaceRules`.
+Several race profiles exist side by side (e.g. short and long lap race); a race is created from one track profile and one race profile.
+
+Profiles are stored as JSON files, one per profile, versioned and with a JSON Schema, so they can be shared; everything else is in SQLite. In `slotpilot-core` they map to `TrackSettings` and `RaceRules`.
 
 ### Race control
 
-Race control can start, pause, resume, abort and restart a race; chaos is a pause that stops all lanes. The race profile sets whether the running lap continues through a pause or restarts, and whether a time race's clock runs or stops (a new profile in the editor: runs, but stops once a race in heats is chosen, until the user sets the clock; `chooseMeeting` in `ui/src/lib/profiles.ts`).
+Race control can start, pause, resume, abort and restart a race; chaos is a pause that stops all lanes. The race profile sets:
+
+- whether the running lap continues through a pause or restarts;
+- whether a time race's clock runs or stops (a new profile in the editor: runs, but stops once a race in heats is chosen, until the user sets the clock; `chooseMeeting` in `ui/src/lib/profiles.ts`).
 
 Aborting comes in two kinds:
 
@@ -182,11 +267,22 @@ The simulator offers 8 lanes (`SIMULATOR_LANES` in `slotpilot-cc-sim`; the store
 
 ### Auth
 
-Local users only, Argon2 password hashes; programs log in with API tokens that administrators make, each with a role. Roles are Administrator, Rennleitung (race control) and Zuschauer/Fahrer (spectator/driver, no login). The display and phone views must work without logging in. An admin password can be reset from the CLI. Details are in [users-and-api.md](users-and-api.md).
+- Local users only, Argon2 password hashes.
+- Programs log in with API tokens that administrators make, each with a role.
+- Roles are Administrator, Rennleitung (race control) and Zuschauer/Fahrer (spectator/driver, no login).
+- The display and phone views must work without logging in.
+- An admin password can be reset from the CLI.
+
+Details are in [users-and-api.md](users-and-api.md).
 
 ### First target hardware
 
-The existing legacy controller (Arduino Due with shield) over USB, still running its original firmware so the existing software stays usable. The first track has 2 lanes, one sensor per lane that serves as both start/finish and refuel point, 2 power relays and 2 chaos buttons, and no start lights.
+The existing legacy controller (Arduino Due with shield) over USB, still running its original firmware so the existing software stays usable. The first track has:
+
+- 2 lanes;
+- one sensor per lane that serves as both start/finish and refuel point;
+- 2 power relays and 2 chaos buttons;
+- and no start lights.
 
 ## Core types and the WebSocket protocol
 
@@ -204,13 +300,22 @@ Never write `.lock().unwrap_or_else(…into_inner)` or a local `lock` helper.
 
 ### Protocol types
 
-The server maps core types to its own DTOs in `crates/slotpilot-server/src/protocol.rs`; that file defines the WebSocket JSON protocol. Its types derive `ToSchema`, and `ServerMessage` (with everything in it) and `ClientMessage` (as `Command`) are components of the API specification, from which the UI's types are generated (`ui/src/lib/protocol.ts` aliases them). After changing a message: the specification file and `pnpm gen:api`, as for the HTTP API (see [HTTP API description](users-and-api.md#http-api-description)).
+The server maps core types to its own DTOs in `crates/slotpilot-server/src/protocol.rs`; that file defines the WebSocket JSON protocol.
+
+- Its types derive `ToSchema`.
+- `ServerMessage` (with everything in it) and `ClientMessage` (as `Command`) are components of the API specification, from which the UI's types are generated (`ui/src/lib/protocol.ts` aliases them).
+- After changing a message: the specification file and `pnpm gen:api`, as for the HTTP API (see [HTTP API description](users-and-api.md#http-api-description)).
 
 ## Connections
 
 A connection is how a track's hardware reaches the service: events come in, and the controller's clock stamps everything.
 
-A connector hands the server a `Connection`: a blocking `Receiver<TrackEvent>` (read on its own thread) and a `Controller` whose `now()` is the controller clock. Every race control command is stamped with `controller.now()`, never the host clock. A lane is the controller's slot (the car's id on a digital system); the session ignores events of lanes the track profile does not have (`TrackEvent::lane`).
+A connector hands the server a `Connection`:
+
+- a blocking `Receiver<TrackEvent>` (read on its own thread);
+- and a `Controller` whose `now()` is the controller clock.
+
+Every race control command is stamped with `controller.now()`, never the host clock. A lane is the controller's slot (the car's id on a digital system); the session ignores events of lanes the track profile does not have (`TrackEvent::lane`).
 
 ### Track events
 
@@ -224,10 +329,12 @@ A connector hands the server a `Connection`: a blocking `Receiver<TrackEvent>` (
 
 A controller may give `ClockSample`s (`Controller::clock_sample`, default `None`): host `Instant` before a request, the device time, host `Instant` after. The narrowest since the last call is kept in a `BestSample`. Where they come from:
 
-- the simulator: exact;
-- the Due: from the answers the connector can time (`polled_at`);
-- the USB box: only from some of its answers, so its clock is matched more coarsely;
-- OSRP: from a `PING` sent at least every second (the spec: the time of a `PING` answer is when the device read the command).
+| Controller | Clock samples |
+| --- | --- |
+| the simulator | exact |
+| the Due | from the answers the connector can time (`polled_at`) |
+| the USB box | only from some of its answers, so its clock is matched more coarsely |
+| OSRP | from a `PING` sent at least every second (the spec: the time of a `PING` answer is when the device read the command) |
 
 ### Third-party connectors
 
@@ -244,7 +351,9 @@ Every client (browsers and other programs alike) sees the race through two WebSo
 - **`snapshot`**: only the race (kind, state, race profile, mode, fuel, clock, track with lanes, drivers, cars and teams, standings, practice, qualifying, meeting, start lights, track power, power cut, chaos switches, penalties, corrections, podium). It is sent complete after each change and 10 times a second while a race is live or the start lights count down.
 - **`status`**: what changes rarely, sent before the snapshot and only when it changed (`App::publish_status` compares it with the status last sent).
 
-`Status` holds `speech`, `devices`, `recovery`, `mini`, `penalty_rules`, the profile lists `profiles`, `backup` and `signups`. `Session::status` gives it with the links' states and the speech settings. The device list is made by `devices::device_list`: every device of the chosen track profile as a `DeviceDto` with
+`Status` holds `speech`, `devices`, `recovery`, `mini`, `penalty_rules`, the profile lists `profiles`, `backup` and `signups`. `Session::status` gives it with the links' states and the speech settings.
+
+The device list is made by `devices::device_list`: every device of the chosen track profile as a `DeviceDto` with
 
 - its id, name, kind, `main`, `on_failure`, error and where it is;
 - `state` (`DeviceState`), the state of its own link: `connecting`, `connected`, `failed` or `testing`;
@@ -258,16 +367,34 @@ Browsers never get deltas. Reading has no roles: every client gets the same mess
 
 Each WebSocket is served by a `Feed` (`App::feed`, `live.rs`): first the status and the snapshot, then every broadcast message. A browser too slow to take them (`RecvError::Lagged`) gets the current status and snapshot again and goes on with messages sent after them (`resubscribe`), so the status, sent only on changes, is never lost.
 
-Whatever locks the session or the database runs off the runtime's workers (`spawn_blocking`): each WebSocket command with its login check, a new client's feed, and each step of the tick, start lights and clock sync loops in `main.rs`. So a long wait for the database (a backup, statistics) holds up no other client.
+Whatever locks the session or the database runs off the runtime's workers (`spawn_blocking`):
+
+- each WebSocket command with its login check;
+- a new client's feed;
+- and each step of the tick, start lights and clock sync loops in `main.rs`.
+
+So a long wait for the database (a backup, statistics) holds up no other client.
 
 ### Dead connections
 
 A WiFi stall tells neither side, and TCP waits long before it tries again once the WiFi is back.
 
-- **Service side.** `live.rs` (`Timing`) therefore sends every client the message `heartbeat` every 2 s, whatever else goes out (browsers cannot see pings), and with it a numbered ping. A client that neither answers nor sends anything, or does not take a message, for 30 s is dropped (long, for programs that do not read for a while; displays give up by themselves much sooner).
-- **Browser side.** `Connection` gives up a socket after 6 s of silence (`SILENCE_LIMIT_MS`), without waiting for its `onclose` (its late events are ignored by the attempt's number), asks `/api/me` (at most 2 s, a hanging check is repeated at once) and opens a new socket (at most 3 s). A timer that fires late means the page itself slept: then, and when the page is shown again or the network is back (`visibilitychange`, `pageshow`, `online`), an overdue connection gets 1 s to prove itself before it is given up.
-- **Commands.** Commands without a connection are dropped, never queued, and show the lost message. One that TCP held up in a stall and delivers later is refused with `too_late` (a ping unanswered for over 3 s), but for `chaos` and only from clients that name themselves, as the UI's pages do with `/ws?display=` (`control`, or design and lanes, as for the probes).
-- **Log.** The same name goes into the log: one line at info when a client connects and one when it ends, with its address (of the TCP connection; no forwarded headers are read), how long it was connected, why it ended (`End`) and how many messages it missed.
+- **Service side.** `live.rs` (`Timing`) therefore sends every client the message `heartbeat` every 2 s, whatever else goes out (browsers cannot see pings), and with it a numbered ping.
+  - A client that neither answers nor sends anything, or does not take a message, for 30 s is dropped.
+  - 30 s is long, for programs that do not read for a while; displays give up by themselves much sooner.
+- **Browser side.** `Connection` gives up a socket after 6 s of silence (`SILENCE_LIMIT_MS`), without waiting for its `onclose` (its late events are ignored by the attempt's number). Then it:
+  1. asks `/api/me` (at most 2 s, a hanging check is repeated at once);
+  2. and opens a new socket (at most 3 s).
+
+  A timer that fires late means the page itself slept: then, and when the page is shown again or the network is back (`visibilitychange`, `pageshow`, `online`), an overdue connection gets 1 s to prove itself before it is given up.
+- **Commands.** Commands without a connection are dropped, never queued, and show the lost message.
+  - One that TCP held up in a stall and delivers later is refused with `too_late` (a ping unanswered for over 3 s).
+  - That holds for every command but `chaos`, and only from clients that name themselves, as the UI's pages do with `/ws?display=` (`control`, or design and lanes, as for the probes).
+- **Log.** The same name goes into the log: one line at info when a client connects and one when it ends, with:
+  - its address (of the TCP connection; no forwarded headers are read);
+  - how long it was connected;
+  - why it ended (`End`);
+  - and how many messages it missed.
 - **Speech.** When the connection is lost a view drops what its speech still has waiting; missed announcements are not sent again.
 
 ### Documentation of the protocol
@@ -278,15 +405,22 @@ The OpenAPI specification's info description says what goes which way over `/ws`
 
 Every command that changes a run records who gave it, in the run's event log and in a log of commands that race control and administrators can read.
 
-`App::command` takes a `Sender` (role and `CommandGiver`: the name of the user, or of the API token with `token: true`; `None` without a login). The session does the work inside `given_by(giver, action, …)`, which keeps the giver for the events and journal entries the work makes and, if it succeeded, a `LoggedCommand`. `unattended` takes the giver away for what the service does on its own (penalties of the race profile, planned driver changes, the pause after a crash), so those name nobody.
+`App::command` takes a `Sender` (role and `CommandGiver`: the name of the user, or of the API token with `token: true`; `None` without a login).
+
+- The session does the work inside `given_by(giver, action, …)`, which keeps the giver for the events and journal entries the work makes and, if it succeeded, a `LoggedCommand`.
+- `unattended` takes the giver away for what the service does on its own (penalties of the race profile, planned driver changes, the pause after a crash), so those name nobody.
 
 ### In the run's event log
 
-`by` is set on the events that are commands (`ResultEventKind::is_command`; also in the result schema, the columns `by` and `by_token` of `events.csv`, the log page and the printed result), public like the result. `by` is also on the journal entries, so a replay names them again; older results and journals without it stay readable. A start by the lights names who started the countdown.
+- `by` is set on the events that are commands (`ResultEventKind::is_command`), public like the result. It is also in the result schema, the columns `by` and `by_token` of `events.csv`, the log page and the printed result.
+- `by` is also on the journal entries, so a replay names them again; older results and journals without it stay readable.
+- A start by the lights names who started the countdown.
 
 ### In the log of commands
 
-The store's `command_log.rs` keeps it (table `command_log`, one JSON document per entry with names as text, so entries outlive users, runs thrown away and results deleted). The server's `command_log.rs` writes it after the command (`App::log_commands`, and `result_api.rs` for saved results); a failed write is only traced and never stops a command.
+The store's `command_log.rs` keeps it (table `command_log`, one JSON document per entry with names as text, so entries outlive users, runs thrown away and results deleted).
+
+The server's `command_log.rs` writes it after the command (`App::log_commands`, and `result_api.rs` for saved results); a failed write is only traced and never stops a command.
 
 - **Recorded:** whatever changes a run (start, pause, chaos, resume, end, discard, restart, recovery, driver change), penalties, corrections, deleting a result; only what took effect.
 - **Never recorded:** setup choices, back to setup, simulated passes, certificate texts, configuration, roster or users.
@@ -306,7 +440,10 @@ The page is `ui/src/CommandLogPage.svelte` (`/command-log`, `view_command_log`),
 
 ## Setup choices
 
-What race control chose in setup survives a restart of the service. `Session::setup_choices` and `restore_choices` handle them (`SetupChoices`: drivers and cars by id, and the series and round results go to, `series`, see [Race series](results.md#race-series)). `app.rs` writes them as JSON to the `setup_choices` setting whenever they change and restores them on start, before a journaled run is offered for recovery.
+What race control chose in setup survives a restart of the service.
+
+- `Session::setup_choices` and `restore_choices` handle them (`SetupChoices`: drivers and cars by id, and the series and round results go to, `series`, see [Race series](results.md#race-series)).
+- `app.rs` writes them as JSON to the `setup_choices` setting whenever they change and restores them on start, before a journaled run is offered for recovery.
 
 ## Crash recovery
 
@@ -323,7 +460,12 @@ While a run is under way the session journals it (`journal.rs`):
 
 ### Publishing in order
 
-One publish runs at a time (`App::publishing`, held through the whole publish and while a new browser's first status and snapshot are made; taken before every other lock, never while holding one). So the journal, the results and the messages to the browsers follow the session's changes in order, whichever thread (device, tick, WebSocket, HTTP) publishes. `publish_status` makes the status while holding `status_sent`.
+One publish runs at a time (`App::publishing`):
+
+- it is held through the whole publish and while a new browser's first status and snapshot are made;
+- it is taken before every other lock, never while holding one.
+
+So the journal, the results and the messages to the browsers follow the session's changes in order, whichever thread (device, tick, WebSocket, HTTP) publishes. `publish_status` makes the status while holding `status_sent`.
 
 ### Recovering a run
 
@@ -331,13 +473,19 @@ One publish runs at a time (`App::publishing`, held through the whole publish an
 2. A run not over is offered in the status's `recovery`. A run over in the journal is not offered but hands its results over the same way as below.
 3. `recover_run` replays it for real (no announcements), pauses it at the last known time and shifts the new controller clock onto the old race clock (`ClockShift`), since the controller clock may start again from zero.
 
-The results the replay rebuilds are handed over as `ResultChange::SaveIfMissing`, last of each kind and heat, and `App::missing_results` saves those whose run has none of that kind and heat, since the service may have stopped after writing the journal and before saving them.
+The results the replay rebuilds are handed over as `ResultChange::SaveIfMissing`, last of each kind and heat. `App::missing_results` saves those whose run has none of that kind and heat, since the service may have stopped after writing the journal and before saving them.
 
 Back in setup, `choose_stored_race` takes the stored profile again.
 
 ### Rules versions
 
-A race profile missing a setting, or the race logic itself, may mean something else in a later version. `Begin` records `RULES_VERSION` (`journal.rs`, 0 in journals without it); raise it with such a change and have `Session::restore` keep to the old rules for older journals. `Session::rules_version` holds the journal's version for the run, this version's for a run begun from setup. So far:
+A race profile missing a setting, or the race logic itself, may mean something else in a later version.
+
+- `Begin` records `RULES_VERSION` (`journal.rs`, 0 in journals without it).
+- Raise it with such a change and have `Session::restore` keep to the old rules for older journals.
+- `Session::rules_version` holds the journal's version for the run, this version's for a run begun from setup.
+
+So far:
 
 - a race begun before fuel was carried between heats keeps full tanks in every heat;
 - one begun before version 2 waits for every lane, also those without a driver;
@@ -367,8 +515,16 @@ The service serves the built browser UI and the handbook itself, beside the API.
 
 ### Where the files come from
 
-- **The UI** is `ui/dist/`, which `pnpm build` writes. `crates/slotpilot-server/src/ui.rs` serves it with `rust-embed`: release builds carry the files inside the binary, debug builds read `ui/dist/` from disk at run time, and `SLOTPILOT_UI_DIR` names a folder that wins over both. A binary built without them answers every page with a hint on how to build them (`MISSING_TEXT`).
-- **The handbook** is `docs/user/book/`, which `mdbook build docs/user` writes with `site-url = "/docs/"` (`docs/user/book/` is ignored by git). `docs.rs` serves it under `/docs` the same way: embedded in release builds, read from disk in debug builds, `SLOTPILOT_DOCS_DIR` a folder that wins.
+- **The UI** is `ui/dist/`, which `pnpm build` writes. `crates/slotpilot-server/src/ui.rs` serves it with `rust-embed`:
+  - release builds carry the files inside the binary;
+  - debug builds read `ui/dist/` from disk at run time;
+  - and `SLOTPILOT_UI_DIR` names a folder that wins over both.
+
+  A binary built without them answers every page with a hint on how to build them (`MISSING_TEXT`).
+- **The handbook** is `docs/user/book/`, which `mdbook build docs/user` writes with `site-url = "/docs/"` (`docs/user/book/` is ignored by git). `docs.rs` serves it under `/docs` the same way:
+  - embedded in release builds;
+  - read from disk in debug builds;
+  - `SLOTPILOT_DOCS_DIR` a folder that wins.
 - `build.rs` makes Cargo rebuild the service when `ui/dist/` or the book changes, and warns when a release build has either missing; `packaging/build.sh` refuses to build without them.
 
 ### What both share (`assets.rs`)

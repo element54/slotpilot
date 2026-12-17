@@ -1,10 +1,26 @@
 # Operations
 
-How the service is run and looked after: backup and restore, automatic backups, the service page and shutdown, logging, the browser after the start, the address for displays, the desktop tray, the packages, the online docs and the link check of the docs.
+How the service is run and looked after: backup and restore, automatic backups, the service page and shutdown, logging, the browser after the start, the address for displays, the desktop tray, the packages, the online docs and the link check of the docs. The code is in the store and the server (`crates/slotpilot-store/src/`, `crates/slotpilot-server/src/`), the tray (`crates/slotpilot-tray/`) and `crates/slotpilot-control/`, the pages in `ui/src/`, and the scripts in `packaging/`.
+
+Sections:
+
+- [Overview](#overview)
+- [Backup and restore](#backup-and-restore)
+- [Automatic backups](#automatic-backups)
+- [Service page and shutdown](#service-page-and-shutdown)
+- [Logging](#logging)
+- [Browser after the start](#browser-after-the-start)
+- [Address for displays](#address-for-displays)
+- [Desktop tray](#desktop-tray)
+- [Packages](#packages)
+- [Online docs](#online-docs), with the [link check](#link-check)
 
 ## Overview
 
-Administrators back up the whole data folder into one ZIP file and restore it, by hand or from the backups the service makes on its own; the store's `backup.rs` and `auto_backup.rs` do the work, the server's `backup_api.rs` serves it and `BackupPage.svelte` shows it. The service page (`ui/src/ServicePage.svelte`, served by `service_api.rs`) shows how the service runs and restarts or stops it through one graceful shutdown path in `shutdown.rs`. The desktop tray (`slotpilot-tray`) starts the service as its child and talks to it over its pipes in the line protocol of `slotpilot-control`. The packages are built by the bash scripts in `packaging/`, the same way locally and in CI, and so are the online docs on GitHub Pages.
+- Administrators back up the whole data folder into one ZIP file and restore it, by hand or from the backups the service makes on its own. The store's `backup.rs` and `auto_backup.rs` do the work, the server's `backup_api.rs` serves it and `BackupPage.svelte` shows it.
+- The service page (`ui/src/ServicePage.svelte`, served by `service_api.rs`) shows how the service runs and restarts or stops it through one graceful shutdown path in `shutdown.rs`.
+- The desktop tray (`slotpilot-tray`) starts the service as its child and talks to it over its pipes in the line protocol of `slotpilot-control`.
+- The packages are built by the bash scripts in `packaging/`, the same way locally and in CI, and so are the online docs on GitHub Pages.
 
 ## Backup and restore
 
@@ -127,7 +143,10 @@ A race ended is a `Save` of a race or the overall result of a race in heats (`Ap
 
 `backup_api.rs` also serves:
 
-- `GET`/`PUT /api/backup/auto`: the settings, `folder`, `folder_available`, last success and failure, `notice`, and `files`. `files` are the automatic backups in the folder and the `before-restore-*` ones in `backups/`, put in order by `order_backup_files` as pruning keeps them: newest first by name, but those named later than both the last backup that worked and the clock now (by a clock once ahead) after all others, marked `named_later`, which the page shows as a warning. Invalid settings give `invalid_backup_settings`.
+- `GET`/`PUT /api/backup/auto`: the settings, `folder`, `folder_available`, last success and failure, `notice`, and `files`. Invalid settings give `invalid_backup_settings`.
+  - `files` are the automatic backups in the folder and the `before-restore-*` ones in `backups/`.
+  - They are put in order by `order_backup_files` as pruning keeps them: newest first by name, but those named later than both the last backup that worked and the clock now (by a clock once ahead) after all others.
+  - Those are marked `named_later`, which the page shows as a warning.
 - `POST /api/backup/auto/run`: back up at once (`not_in_setup` while live).
 - `GET /api/backup/files/{name}` and `POST /api/backup/files/{name}/restore`: only names of the service's own backups (`unknown_backup`).
 
@@ -180,7 +199,12 @@ A refusal is logged once and changes nothing else.
 
 ### UI
 
-The page confirms each action with `confirmDialog` (stronger while `busy`), then follows the service (`nextPhase`): restarting until it answers with another `started_at`, stopping until it no longer answers, then stopped (`pollInterval`, `restartOverdue`). The log box (`.log-box`) and `button.danger` are global in `app.css`.
+The page confirms each action with `confirmDialog` (stronger while `busy`), then follows the service (`nextPhase`):
+
+- restarting until it answers with another `started_at`;
+- stopping until it no longer answers, then stopped (`pollInterval`, `restartOverdue`).
+
+The log box (`.log-box`) and `button.danger` are global in `app.css`.
 
 ## Logging
 
@@ -190,11 +214,27 @@ The handbook's [Logs](../user/src/operations/logs.md) page says what users see; 
 
 The console log uses `tracing`, set up in the server's `logging.rs`:
 
-- Without options it shows warnings and errors. `-v` adds what happens, `-vv` details such as every track event, `-vvv` everything, also from libraries (`filter`: SlotPilot's own crates one level more than the libraries).
-- `RUST_LOG` (a target list such as `slotpilot_server=debug,warn`) overrides it (`choose`); one that cannot be read is ignored with a warning.
-- `--log-dir <folder>` also logs to a file per day (`tracing-appender`, `slotpilot.<date>.log`, 30 kept, `KEEP_FILES`), with its own filter: `--log-level` (a level or a target list), by default everything of SlotPilot and info of the libraries (`file_filter`). The files can be switched on and off while the service runs (`FileLog`; see [Logs](#logs) of the tray).
+- Without options it shows warnings and errors. More with each option (`filter`: SlotPilot's own crates one level more than the libraries):
 
-`slotpilot-core` does not log, since a recovery replays it; the server logs what it gets back. `slotpilot-cc-legacy` logs what it found on connecting, events the controller lost (on the Due also events that came too late to be used), why a connection ended (also kept as `ended()` on both controllers; the service shows it as the detail of a lost connection in race control and in the connector test's log), and at trace level the input changes and the outputs set.
+  | Option | Adds |
+  | --- | --- |
+  | `-v` | what happens |
+  | `-vv` | details such as every track event |
+  | `-vvv` | everything, also from libraries |
+
+- `RUST_LOG` (a target list such as `slotpilot_server=debug,warn`) overrides it (`choose`); one that cannot be read is ignored with a warning.
+- `--log-dir <folder>` also logs to a file per day (`tracing-appender`, `slotpilot.<date>.log`, 30 kept, `KEEP_FILES`).
+  - The files have their own filter: `--log-level` (a level or a target list), by default everything of SlotPilot and info of the libraries (`file_filter`).
+  - The files can be switched on and off while the service runs (`FileLog`; see [Logs](#logs) of the tray).
+
+`slotpilot-core` does not log, since a recovery replays it; the server logs what it gets back.
+
+`slotpilot-cc-legacy` logs:
+
+- what it found on connecting;
+- events the controller lost (on the Due also events that came too late to be used);
+- why a connection ended (also kept as `ended()` on both controllers; the service shows it as the detail of a lost connection in race control and in the connector test's log);
+- and at trace level the input changes and the outputs set.
 
 ### Controller log
 
@@ -205,7 +245,9 @@ The console log uses `tracing`, set up in the server's `logging.rs`:
 - the clock samples taken (device time and round trip);
 - why the connection ended.
 
-For an OSRP device the values of `SET` are left out (`redact_osrp_sets`), as in the connector test's byte log, so no secret is written down. `hardware_opener` always goes through the `ControllerLog`, which only looks at whether it is on (`is_on`), so it can be switched while devices are connected. Whatever comes before its sinks, such as the redaction, has to see the bytes also while it is off.
+For an OSRP device the values of `SET` are left out (`redact_osrp_sets`), as in the connector test's byte log, so no secret is written down.
+
+`hardware_opener` always goes through the `ControllerLog`, which only looks at whether it is on (`is_on`), so it can be switched while devices are connected. Whatever comes before its sinks, such as the redaction, has to see the bytes also while it is off.
 
 ## Browser after the start
 
@@ -214,7 +256,12 @@ Once the service listens, it opens a page in the default browser of its own mach
 - nothing, the start page or a preset (`BrowserStart` in the store's `settings.rs`, kept as the `browser_start` setting);
 - the start page is the default, also when nothing is stored or what is stored cannot be read; only a stored `off` is off.
 
-The server's `browser.rs` serves `GET` and `PUT /api/settings/browser` (`{open: off|home|preset, preset}`, administrators only, `unknown_preset` for a preset that does not exist) and opens the browser after binding through `slotpilot_control::open` (`xdg-open`, `open`, `rundll32 url.dll,FileProtocolHandler`). The address is `localhost` when the service listens on every address; a preset deleted since opens the start page.
+The server's `browser.rs`:
+
+- serves `GET` and `PUT /api/settings/browser` (`{open: off|home|preset, preset}`, administrators only, `unknown_preset` for a preset that does not exist);
+- opens the browser after binding through `slotpilot_control::open` (`xdg-open`, `open`, `rundll32 url.dll,FileProtocolHandler`).
+
+The address is `localhost` when the service listens on every address; a preset deleted since opens the start page.
 
 `--no-browser` (`cli.rs`) skips it. The systemd unit and every test that starts the service pass it (the tray's tests through `Config::args`). The tray itself never does, and opens nothing on its own when it starts the service, only from its menu and when it is started a second time.
 
@@ -225,11 +272,19 @@ The network settings page (administrators, `ui/src/NetworkSettingsPage.svelte`, 
 The server's `display_address.rs` serves:
 
 - `GET /api/display-address`, public (in `PUBLIC_READS`): `{address, source: fixed|automatic, reason: no_network|local_only}`, with a reason only when there is no address;
-- `GET` and `PUT /api/settings/display-address`, administrators only: `{fixed}`, `null` for automatic. A fixed address is checked and normalised by `normalize_display_address` with `cors::normalize_origin` (`http://` added when it has no scheme), else `invalid_display_address`. The answer also carries the address that applies now.
+- `GET` and `PUT /api/settings/display-address`, administrators only: `{fixed}`, `null` for automatic.
+  - A fixed address is checked and normalised by `normalize_display_address` with `cors::normalize_origin` (`http://` added when it has no scheme), else `invalid_display_address`.
+  - The answer also carries the address that applies now.
 
 Automatic means `slotpilot_control::lan` (`reach`, `choose`): from the address the service really listens on and the machine's interfaces, the route's address first, never virtual, VPN or container interfaces. It is worked out on each request, since the network may change.
 
-The view chooser (`linkBase` in `ui/src/lib/displayAddress.ts`) puts the fixed address in every link and QR code, the automatic one only when the page is open on a loopback host, else the page's own origin. A line says which, or why phones cannot reach it, with a link to the network settings page. Its open buttons stay relative. The tray's menu shows the same address (see [Address for phones](#address-for-phones)).
+The view chooser (`linkBase` in `ui/src/lib/displayAddress.ts`) puts into every link and QR code:
+
+- the fixed address;
+- the automatic one only when the page is open on a loopback host;
+- else the page's own origin.
+
+A line says which, or why phones cannot reach it, with a link to the network settings page. Its open buttons stay relative. The tray's menu shows the same address (see [Address for phones](#address-for-phones)).
 
 ## Desktop tray
 
@@ -249,7 +304,9 @@ The tray starts `slotpilot-server` as its child with the hidden flag `--control-
   - busy;
   - how a log is;
   - the display address (`DisplayAddress` with a `lan::Reach`), before `Listening` and on every change: the setting changed (`display_address::follow`), or the network, looked at every 10 s;
-  - stopping (`Stopping`, with `restart` when it is to be started again; `shutdown::stopping`). `restart` is written only when true, so a tray of an earlier version reads it as a stop, and a service of an earlier version's plain line reads as `restart: false`;
+  - stopping (`Stopping`, with `restart` when it is to be started again; `shutdown::stopping`):
+    - `restart` is written only when true, so a tray of an earlier version reads it as a stop;
+    - and a service of an earlier version's plain line reads as `restart: false`;
   - failed, with a reason.
 - Unknown lines are ignored on both sides.
 
@@ -257,11 +314,17 @@ Never write anything else starting with that prefix to standard output, and prin
 
 ### Ending and crashes
 
-The end of the service's standard input means the tray is gone, so the service stops gracefully (the server's `control.rs`, at most 15 s, then outputs made safe and exit 1). The tray kills it after 20 s, also a service that said it stops on its own (as from the service page) and then hangs. How the tray treats the end of the service:
+The end of the service's standard input means the tray is gone, so the service stops gracefully (the server's `control.rs`, at most 15 s, then outputs made safe and exit 1).
 
-- A service that said it stops and then ends without exit code 0 or 75 (killed or failed) is shown stopped with a notice, never started again.
-- A service that said it restarts (`Stopping { restart: true }`, as from the service page) is started again however it ends, not counted as a crash.
-- Any other end without either code counts as a crash and is started again once, unless it crashed within 10 minutes before.
+The tray kills it after 20 s, also a service that said it stops on its own (as from the service page) and then hangs.
+
+How the tray treats the end of the service:
+
+| The service said | It ends | The tray |
+| --- | --- | --- |
+| that it stops | without exit code 0 or 75 (killed or failed) | shows it stopped with a notice, never started again |
+| that it restarts (`Stopping { restart: true }`, as from the service page) | however it ends | starts it again, not counted as a crash |
+| neither | without either code | counts it as a crash and starts it again once, unless it crashed within 10 minutes before |
 
 ### Structure
 
@@ -308,7 +371,11 @@ The packages are made by bash scripts in `packaging/` that run the same locally 
 
 ### Building
 
-`build.sh <target>` runs after the UI and the handbook are built. It stops if `ui/dist/index.html` or `docs/user/book/index.html` is missing, where a release build only warns. It builds the service and the tray and collects what every package carries (programs, licence, README, third-party notices) in `dist/stage/<target>/`, with `SLOTPILOT_REQUIRE_LICENSES=1`, so the server's build script fails instead of warning when it cannot list the crates' licences. From that folder these scripts make their packages:
+`build.sh <target>` runs after the UI and the handbook are built. It stops if `ui/dist/index.html` or `docs/user/book/index.html` is missing, where a release build only warns.
+
+It builds the service and the tray and collects what every package carries (programs, licence, README, third-party notices) in `dist/stage/<target>/`. It does so with `SLOTPILOT_REQUIRE_LICENSES=1`, so the server's build script fails instead of warning when it cannot list the crates' licences.
+
+From that folder these scripts make their packages:
 
 - `archive.sh`
 - `debian/build.sh`
@@ -332,7 +399,11 @@ The handbook is built with mdBook 0.5.4:
 - in the workflows, installed by `taiki-e/install-action` (the release archive, checked by the SHA-256 in the action's manifest);
 - in the PKGBUILD, Arch's `mdbook` (a make dependency).
 
-`check-mdbook.sh` stops when `mdbook --version` is another version than the entry `mdbook` in `crates/slotpilot-server/third-party/mdbook/packages.json`, whose licences the packages carry. The workflows run it after installing mdBook, the PKGBUILD before building the book, and `build.sh` whenever an `mdbook` is on the path.
+`check-mdbook.sh` stops when `mdbook --version` is another version than the entry `mdbook` in `crates/slotpilot-server/third-party/mdbook/packages.json`, whose licences the packages carry. It runs:
+
+- in the workflows after installing mdBook;
+- in the PKGBUILD before building the book;
+- in `build.sh` whenever an `mdbook` is on the path.
 
 ### Rules for every package
 
@@ -385,10 +456,14 @@ The root (`index.html`) leads to `latest/`, or to `dev/` while there is no relea
 ### What a folder holds
 
 - The handbook, built with mdBook with the folder as its `site-url` (`/slotpilot/dev/`, …), so `404.html` works at any depth.
-- The files in `docs/user/online/`, added only to these builds by setting `additional-css` and `additional-js` through mdBook's environment variables, never in `book.toml`, so the handbook in the service has none of them. The variables replace the lists of `book.toml`, so `additional-css` there names `book.toml`'s own `css/gallery.css` (the picture grids) as well:
-  - `online.css` in every folder: shows what is marked `online-only` (hidden elsewhere), such as the link from the API page to `api/`, which does not exist in the service (the link is still in the service's HTML, hidden, so the link check of that build leaves out `api/index.html`, see [Link check](#link-check));
+- The files in `docs/user/online/`:
+  - `online.css` in every folder: shows what is marked `online-only` (hidden elsewhere), such as the link from the API page to `api/`, which does not exist in the service. The link is still in the service's HTML, hidden, so the link check of that build leaves out `api/index.html` (see [Link check](#link-check));
   - `dev-notice.js` in `dev/` only: a notice at the top of every page that this is the development version, with a link to the same page in `latest/` once there is a release.
-- `api/`: Swagger UI with that commit's `schemas/openapi.json`, set up as the service's `/api/docs` (`swagger-initializer.js` in `docs/user/online/`). Its files come from the same crate the service embeds them from (`utoipa-swagger-ui-vendored`, downloaded by `fetch.sh` with the checksum in `Cargo.lock`), with its licence, its notice and the notices in `crates/slotpilot-server/third-party/swagger-ui/`, which must be of the same version.
+
+  They are added only to these builds by setting `additional-css` and `additional-js` through mdBook's environment variables, never in `book.toml`, so the handbook in the service has none of them. The variables replace the lists of `book.toml`, so `additional-css` there names `book.toml`'s own `css/gallery.css` (the picture grids) as well.
+- `api/`: Swagger UI with that commit's `schemas/openapi.json`, set up as the service's `/api/docs` (`swagger-initializer.js` in `docs/user/online/`).
+  - Its files come from the same crate the service embeds them from (`utoipa-swagger-ui-vendored`, downloaded by `fetch.sh` with the checksum in `Cargo.lock`).
+  - They come with its licence, its notice and the notices in `crates/slotpilot-server/third-party/swagger-ui/`, which must be of the same version.
 - `version.txt` (releases only): the version, which decides whether a release may replace `latest/`.
 
 ### The script
@@ -397,7 +472,8 @@ The root (`index.html`) leads to `latest/`, or to `dev/` while there is no relea
 
 - `build <dev|vX.Y.Z> <out-dir>` builds the folders to publish: `dev/`, or `vX.Y/` and (unless a pre-release) `latest/`.
 - `install <out-dir> <site-dir>` puts them into a copy of the files of `gh-pages`, each replacing the one there, and writes the root's `index.html`, `404.html` (that of the folder the root leads to) and `.nojekyll`.
-- `publish <out-dir> <message>` does the same on the `gh-pages` of the remote and pushes the result as the branch's only commit, so the branch does not grow with every push to `main`. It pushes only over the commit it started from (`--force-with-lease`) and tries again when another run published meanwhile, so no folder is lost.
+- `publish <out-dir> <message>` does the same on the `gh-pages` of the remote and pushes the result as the branch's only commit, so the branch does not grow with every push to `main`.
+  - It pushes only over the commit it started from (`--force-with-lease`) and tries again when another run published meanwhile, so no folder is lost.
 
 `PAGES_BASE` sets the path the site is served at (default `/slotpilot/`). To look at it locally, build and install into a folder named like that and serve its parent:
 
@@ -409,7 +485,11 @@ python3 -m http.server -d /tmp/pages/site   # http://localhost:8000/slotpilot/
 
 ### The workflow
 
-`.github/workflows/pages.yml` runs on every push to `main` and is called by `release.yml` after the release is published, so the docs of a version go out only with it. A build job builds the folders and checks their links and anchors with lychee (offline, with `lychee.toml`, its root the built site); a publish job, the only one allowed to push, publishes them. A newer push to `main` cancels the run of an older one; a release's run is never cancelled.
+`.github/workflows/pages.yml` runs on every push to `main` and is called by `release.yml` after the release is published, so the docs of a version go out only with it.
+
+- A build job builds the folders and checks their links and anchors with lychee (offline, with `lychee.toml`, its root the built site).
+- A publish job, the only one allowed to push, publishes them.
+- A newer push to `main` cancels the run of an older one; a release's run is never cancelled.
 
 ### Link check
 
