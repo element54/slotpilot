@@ -15,7 +15,10 @@
 // with a fresh data folder in the system's temporary folder, seeds it over
 // the HTTP API with invented drivers, cars and runs on the simulator, takes
 // the pictures in a local Chromium or Chrome, and then stops the service
-// and deletes the folder. It never touches a real installation.
+// and deletes the folder. It never changes a real installation; it only
+// reads the Piper voice that `SLOTPILOT_SCREENSHOT_VOICE` names, if any, for
+// the speech settings. Where a page shows the data folder or the address,
+// it shows those of a system service instead (see `Camera.swaps`).
 //
 // `pnpm screenshots <text>` takes only the shots whose file name contains
 // the text (`pnpm screenshots readme`: the README's); the service is seeded
@@ -27,15 +30,20 @@
 // - Need a device: the OSRP devices page and a device's Settings and
 //   Firmware tabs, the connector test with an OSRP device (the firmware's
 //   `osc_sim` could stand in), the track profile test.
-// - Need more profile set-up: the track profile editor's Devices tab with two
-//   devices and its Start lights tab with an LED matrix, a race in heats
-//   (setup, results list), a tournament bracket, rain with tires, a series,
-//   race evenings (template, plan, overview), the slide show with own images.
 // - The network settings with an address worked out: the service here
 //   listens on this computer only, so there is none.
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -49,6 +57,8 @@ const handbookDir = join(repoDir, 'docs', 'user', 'src');
 const imagesDir = join(handbookDir, 'images');
 const readmeImagesDir = join(repoDir, 'assets', 'screenshots');
 const viewport = { width: 1280, height: 800 };
+/** The window of the pictures of the race view designs. */
+const designSize = { width: 1280, height: 720 };
 const adminName = 'admin';
 /** The password of both users; made anew each time, since the service
  * listens only for the few minutes the script runs. */
@@ -221,6 +231,7 @@ interface Snapshot {
   state: 'setup' | 'running' | 'paused' | 'between_runs' | 'over';
   start_lights: { red: number; green: boolean; yellow: boolean } | null;
   standings: Standing[];
+  track: { lanes: { driver: { id: number } | null }[] };
 }
 
 /** Follows the race over the WebSocket, keeping the last snapshot. */
@@ -266,6 +277,9 @@ interface DriveOptions {
   /** Called after each pass with the lane's laps as the service counts
    * them. */
   onLap?: (lane: number, laps: number) => Promise<void>;
+  /** How long the car stands on the sensor at its `pass`-th pass, in ms,
+   * refuelling there; 0 or missing: it drives on. */
+  stop?: (lane: number, pass: number) => number;
 }
 
 /** Drives `cars` on the simulator once the lights are out, until each lane
@@ -294,6 +308,8 @@ async function drive(
   // The grid is past the line: the first pass ends lap 1.
   const next = cars.map((car) => start + car.lapMs + 400 + car.lane * 90);
   const passes = cars.map(() => 0);
+  /** When a car standing on the sensor drives on; 0 for none. */
+  const leave = cars.map(() => 0);
   const pass = async (lane: number) => {
     await command(api, { type: 'sim_pass', lane });
     await command(api, { type: 'sim_leave', lane });
@@ -301,10 +317,21 @@ async function drive(
   while (watch.snapshot?.state !== 'over' && cars.some((car) => lapsOf(car.lane) < laps)) {
     const now = Date.now();
     for (const [i, car] of cars.entries()) {
+      if (leave[i] !== 0 && now >= leave[i]) {
+        leave[i] = 0;
+        await command(api, { type: 'sim_leave', lane: car.lane });
+      }
       if (now < next[i] || lapsOf(car.lane) >= laps) continue;
       passes[i] += 1;
       next[i] = now + car.lapMs + Math.round(wobble() * 500);
       if (options.miss?.(car.lane, passes[i])) continue;
+      const stand = options.stop?.(car.lane, passes[i]) ?? 0;
+      if (stand > 0) {
+        await command(api, { type: 'sim_pass', lane: car.lane });
+        leave[i] = now + stand;
+        next[i] += stand;
+        continue;
+      }
       await pass(car.lane);
       if (options.bounce?.(car.lane, passes[i])) {
         await sleep(120);
@@ -317,6 +344,33 @@ async function drive(
     }
     await sleep(20);
   }
+}
+
+/** Each driver's lap time on the simulator, in the order of `drivers`:
+ * Mia the fastest, Ben the slowest. */
+const paces = [3050, 3150, 3250, 3350, 3450, 3550];
+
+/** Drives the run under way, once its lights are out, with the cars on the
+ * lanes it seats (a heat may leave lanes empty), each at its driver's pace,
+ * until each has `laps` laps or the run is over. */
+async function driveSeated(
+  api: APIRequestContext,
+  watch: RaceWatch,
+  driverIds: number[],
+  laps: number,
+  options: DriveOptions = {},
+) {
+  await watch.until(
+    'the start',
+    (s) => s.state === 'running' && (s.start_lights === null || s.start_lights.red === 0),
+  );
+  const snapshot = watch.snapshot;
+  if (snapshot === null) fail('No snapshot.');
+  const cars = snapshot.standings.map(({ lane }) => {
+    const driver = snapshot.track.lanes[lane]?.driver?.id ?? -1;
+    return { lane, lapMs: paces[driverIds.indexOf(driver)] ?? 3400 };
+  });
+  await drive(api, watch, cars, laps, options);
 }
 
 // ---------------------------------------------------------------------------
@@ -378,11 +432,33 @@ interface ShotOptions {
   height?: number;
   /** A wider window for this shot. */
   width?: number;
+  /** Whether to show the paths and addresses of a real installation in
+   * place of the script's own (`Camera.swaps`). */
+  retouch?: boolean;
 }
+
+/** Replaces, in the page's text and fields, each `from` by its `to`. A
+ * string, as this file is checked without the DOM's types. */
+const retouchScript = `(swaps) => {
+  const swap = (text) => swaps.reduce((done, [from, to]) => done.split(from).join(to), text);
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const text = swap(node.nodeValue);
+    if (text !== node.nodeValue) node.nodeValue = text;
+  }
+  for (const field of document.querySelectorAll('input, textarea')) {
+    const value = swap(field.value);
+    if (value !== field.value) field.value = value;
+  }
+}`;
 
 class Camera {
   /** The handbook's shots taken, by marker text: the file written. */
   readonly taken = new Map<string, string>();
+  /** For shots taken with `retouch`: the script's own data folder and
+   * address, each with what a real installation would show in its place.
+   * Only paths and addresses, never numbers or features. */
+  swaps: [string, string][] = [];
   readonly #markers: Marker[];
   readonly #pictures: Set<string>;
 
@@ -416,6 +492,62 @@ class Camera {
     console.log(`✓ assets/screenshots/${file}`);
   }
 
+  /** Takes a picture of `page` into `images/<file>` that no page shows
+   * yet, so without a marker. */
+  async picture(page: Page, file: string, options: ShotOptions = {}) {
+    if (!file.includes(filter)) return;
+    await this.#take(page, join(imagesDir, ...file.split('/')), options);
+    console.log(`✓ ${file}`);
+  }
+
+  /** Takes pictures of several pages at the same moment, each into
+   * `images/<file>`, that no page shows yet. */
+  async pictures(shots: { file: string; page: Page }[]) {
+    const wanted = shots.filter(({ file }) => file.includes(filter));
+    if (wanted.length === 0) return;
+    const taken = await this.together(wanted.map(({ page }) => page));
+    for (const [i, { file }] of wanted.entries()) {
+      const path = join(imagesDir, ...file.split('/'));
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, taken[i]);
+      console.log(`✓ ${file}`);
+    }
+  }
+
+  /** Whether the README's picture `file` in `assets/screenshots/` is to be
+   * taken; the social preview counts as one of them. */
+  wantsReadme(file: string): boolean {
+    return (file.startsWith('readme-') ? file : `readme-${file}`).includes(filter);
+  }
+
+  /** Pictures of `pages` taken at the same moment, as PNG data. */
+  async together(pages: Page[]): Promise<Buffer[]> {
+    for (const page of pages) {
+      await page.addStyleTag({ content: '.notices { display: none !important; }' });
+      await page.evaluate('document.fonts.ready');
+    }
+    return Promise.all(pages.map((page) => page.screenshot()));
+  }
+
+  /** Renders `html` in a window of `size` into `assets/screenshots/<file>`,
+   * a picture made of other pictures for the README or GitHub. */
+  async compose(
+    browser: Browser,
+    file: string,
+    html: string,
+    size: { width: number; height: number },
+  ) {
+    if (!this.wantsReadme(file)) return;
+    const page = await browser.newPage({ viewport: size });
+    await page.setContent(html, { waitUntil: 'load' });
+    await page.evaluate('document.fonts.ready');
+    const path = join(readmeImagesDir, file);
+    mkdirSync(dirname(path), { recursive: true });
+    await page.screenshot({ path });
+    await page.close();
+    console.log(`✓ assets/screenshots/${file}`);
+  }
+
   async #take(page: Page, path: string, options: ShotOptions) {
     mkdirSync(dirname(path), { recursive: true });
     // Race control's notices pop up over whatever is below them.
@@ -431,6 +563,9 @@ class Camera {
     // A string, as this file is checked without the DOM's types.
     await page.evaluate('document.fonts.ready');
     await sleep(300);
+    if (options.retouch) {
+      await page.evaluate(`(${retouchScript})(${JSON.stringify(this.swaps)})`);
+    }
     if (options.element) {
       await page.locator(options.element).first().screenshot({ path });
     } else {
@@ -500,7 +635,11 @@ async function openDisplay(
   base: string,
   path: string,
   size: { width: number; height: number },
-  { phone = false, still = false } = {},
+  {
+    phone = false,
+    still = false,
+    colorScheme = 'dark',
+  }: { phone?: boolean; still?: boolean; colorScheme?: 'light' | 'dark' } = {},
 ) {
   const context = await browser.newContext({
     baseURL: base,
@@ -509,7 +648,7 @@ async function openDisplay(
     isMobile: phone,
     hasTouch: phone,
     locale: 'en-US',
-    colorScheme: 'dark',
+    colorScheme,
     timezoneId: 'Europe/Berlin',
     reducedMotion: still ? 'reduce' : 'no-preference',
   });
@@ -689,9 +828,9 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
   await watch.until('setup', (s) => s.state === 'setup');
 
   // The race, watched on the TV big screen; for the README also in the
-  // dark, on a phone and on the vintage board, and its winner screen (the
-  // winner's card beside the list of four) on a display that reduces
-  // motion, so no confetti covers it.
+  // dark and on a phone, and its winner screen (the winner's card beside
+  // the list of four) on a display that reduces motion, so no confetti
+  // covers it.
   await command(api, { type: 'select_kind', kind: 'race' });
   const tv = await openContext(browser, base);
   await open(tv.page, '/view/tv');
@@ -705,7 +844,6 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
       { width: 390, height: 780 },
       { phone: true },
     ),
-    vintage: await openDisplay(browser, base, '/view/vintage?lanes=1,2', wide),
     winner: await openDisplay(browser, base, '/view/tv?theme=dark', wide, { still: true }),
   };
   await open(page, '/');
@@ -739,7 +877,6 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
       );
       await camera.readme(readmeViews.tv.page, 'tv');
       await camera.readme(readmeViews.phone.page, 'phone');
-      await camera.readme(readmeViews.vintage.page, 'vintage');
       await camera.readme(page, 'race-control', wide);
       await camera.shot(
         page,
@@ -836,11 +973,18 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
   await display.close();
 
   await podium(browser, base, camera, seeded);
+  const rounds = [
+    await endurance(browser, base, camera, seeded),
+    await heatsAndBracket(browser, base, camera, seeded),
+    await wetAndDry(camera, seeded),
+  ];
+  const evening = await raceEvening(camera, seeded);
+  await series(camera, seeded, [...rounds, evening.race], evening.qualifying);
 }
 
 /** The winner screen with three drivers on the podium and a new track
  * record: a short race on a track of three lanes after a slower practice
- * on it. Last of the runs, so the pages above show only the four lanes. */
+ * on it. After the pages above, so they show only the four lanes. */
 async function podium(browser: Browser, base: string, camera: Camera, seeded: Seeded) {
   const { api, watch, driverIds, carIds } = seeded;
   const track = await call<{ id: string }>(api, 'POST', '/api/tracks', {
@@ -906,6 +1050,464 @@ async function podium(browser: Browser, base: string, camera: Camera, seeded: Se
   await watch.until('setup', (s) => s.state === 'setup');
 }
 
+/** The default race profile "laps-10", which the others are made from. */
+async function defaultProfile(api: APIRequestContext): Promise<Record<string, unknown>> {
+  const races = await call<{ id: string; profile: Record<string, unknown> }[]>(
+    api,
+    'GET',
+    '/api/races',
+  );
+  const laps10 = races.find((race) => race.id === 'laps-10');
+  if (laps10 === undefined) fail('The default race profile "laps-10" is missing.');
+  return laps10.profile;
+}
+
+/** A new race profile: "laps-10" with `changes`; its id. */
+async function newRaceProfile(api: APIRequestContext, changes: Record<string, unknown>) {
+  const profile = { ...(await defaultProfile(api)), ...changes };
+  return (await call<{ id: string }>(api, 'POST', '/api/races', profile)).id;
+}
+
+/** The id of the four-lane "Club track". */
+async function clubTrack(api: APIRequestContext): Promise<string> {
+  const tracks = await call<{ id: string; profile: { name: string } }[]>(api, 'GET', '/api/tracks');
+  const club = tracks.find((track) => track.profile.name === fourLanes.name);
+  if (club === undefined) fail(`The track profile "${fourLanes.name}" is missing.`);
+  return club.id;
+}
+
+/** The newest saved result of `kind` (`race`, `qualifying`, `meeting` for
+ * the overall result of a race in heats …). */
+async function newestResult(api: APIRequestContext, kind: string): Promise<number> {
+  const results = await call<{ id: number; kind: string }[]>(api, 'GET', '/api/results');
+  const found = results.find((result) => result.kind === kind);
+  if (found === undefined) fail(`No saved result of kind ${kind}.`);
+  return found.id;
+}
+
+/** Waits until the run is over, its result in place, and goes back to
+ * setup. */
+async function backToSetup(api: APIRequestContext, watch: RaceWatch) {
+  await watch.until('the run to end', (s) => s.state === 'over');
+  await sleep(1500);
+  await command(api, { type: 'back_to_setup' });
+  await watch.until('setup', (s) => s.state === 'setup');
+}
+
+/** Puts the first four drivers on the four lanes of the club track, each
+ * with a car of their own, under the race profile `race`. */
+async function fourDrivers(seeded: Seeded, race: string) {
+  const { api, driverIds, carIds } = seeded;
+  await command(api, { type: 'select_track', id: await clubTrack(api) });
+  await command(api, { type: 'select_kind', kind: 'race' });
+  await command(api, { type: 'select_race', id: race });
+  for (const lane of [0, 1, 2, 3]) {
+    await command(api, {
+      type: 'assign_lane',
+      lane,
+      driver: driverIds[lane],
+      car: carIds[lane],
+      team: null,
+      co_drivers: [],
+    });
+  }
+}
+
+/** The README's big picture and GitHub's social preview, the sports
+ * gauges of four lanes with the phone view in front: a race in which the
+ * cars burn fuel fast and lane 2 has stopped to refuel, so the needles,
+ * the fuel gauges and the lap counts all differ. Returns the race's
+ * result. */
+async function endurance(
+  browser: Browser,
+  base: string,
+  camera: Camera,
+  seeded: Seeded,
+): Promise<number> {
+  const { api, watch } = seeded;
+  const fuel = (await defaultProfile(api)).fuel as Record<string, unknown>;
+  const race = await newRaceProfile(api, {
+    name: 'Endurance',
+    mode: { kind: 'laps', laps: 16 },
+    fuel: { ...fuel, consumption_per_lap: 6, delay_s: 1, refuel: { mode: 'rate', per_second: 25 } },
+  });
+  await fourDrivers(seeded, race);
+  const wide = { width: 1600, height: 900 };
+  const displays = [
+    await openDisplay(browser, base, '/view/sport?theme=light', wide),
+    await openDisplay(browser, base, '/view/sport?theme=dark', wide),
+    await openDisplay(
+      browser,
+      base,
+      '/view/phone?lanes=1,2&theme=dark',
+      { width: 390, height: 780 },
+      { phone: true },
+    ),
+  ];
+  const wanted = camera.wantsReadme('readme-hero.png') || camera.wantsReadme('social-preview.png');
+  let shots: Buffer[] = [];
+  // Each design but the bracket (see heatsAndBracket) in the light and the
+  // dark theme, the phone-sized ones on a phone, all taken at one moment;
+  // and the start lights on the TV big screen.
+  const designs: { file: string; display: Awaited<ReturnType<typeof openDisplay>> }[] = [];
+  for (const [design, query] of [
+    ['tv', ''],
+    ['tower', ''],
+    ['cockpit', '&lanes=1'],
+    ['columns', ''],
+    ['sport', ''],
+    ['chrono', ''],
+    ['vintage', ''],
+    ['phone', '&lanes=1,2'],
+    ['chaos', '&lanes=2'],
+  ] as const) {
+    const phone = design === 'phone' || design === 'chaos';
+    for (const theme of ['light', 'dark'] as const) {
+      const display = await openDisplay(
+        browser,
+        base,
+        `/view/${design}?theme=${theme}${query}`,
+        phone ? { width: 390, height: 780 } : designSize,
+        { phone, colorScheme: theme },
+      );
+      designs.push({ file: `race-control/design-${design}-${theme}.png`, display });
+    }
+  }
+  await command(api, { type: 'start' });
+  await watch.until('three red lights', (s) => (s.start_lights?.red ?? 0) >= 3);
+  await camera.picture(designs[0].display.page, 'race-control/start-lights.png');
+  const cars = [
+    { lane: 0, lapMs: 3000 },
+    { lane: 1, lapMs: 3250 },
+    { lane: 2, lapMs: 3450 },
+    { lane: 3, lapMs: 3750 },
+  ];
+  await drive(api, watch, cars, 16, {
+    stop: (lane, pass) => (lane === 1 && pass === 7 ? 3000 : 0),
+    onLap: async (lane, laps) => {
+      // Light, dark and phone at the same moment, a while before the next
+      // pass, so both halves of the big screen line up.
+      if (wanted && lane === 0 && laps === 11) {
+        shots = await camera.together(displays.map((display) => display.page));
+      }
+      if (lane === 0 && laps === 8) {
+        await camera.pictures(designs.map(({ file, display }) => ({ file, page: display.page })));
+      }
+    },
+  });
+  for (const display of [...displays, ...designs.map((d) => d.display)]) {
+    await display.context.close();
+  }
+  await backToSetup(api, watch);
+  if (shots.length === 3) {
+    const [light, dark, phone] = shots.map(
+      (shot) => `data:image/png;base64,${shot.toString('base64')}`,
+    );
+    await camera.compose(browser, 'readme-hero.png', heroPage(light, dark, phone), {
+      width: 1600,
+      height: 980,
+    });
+    await camera.compose(browser, 'social-preview.png', socialPage(light, dark, phone), {
+      width: 1280,
+      height: 640,
+    });
+  }
+  return newestResult(api, 'race');
+}
+
+/** The big screen, half light and half dark along a diagonal: the two
+ * pictures stacked, the light one cut off below the seam. */
+const bigScreen = (light: string, dark: string) => `<div class="screen">
+<img src="${dark}"><img class="light" src="${light}"><div class="seam"></div></div>`;
+
+/** Styles of the big screen and the phone in front of it. */
+const screenStyle = `
+.screen{position:absolute;overflow:hidden;border-radius:14px;border:1px solid #30363d;box-shadow:0 24px 70px rgba(0,0,0,.6);aspect-ratio:16/9}
+.screen img{position:absolute;inset:0;width:100%;height:100%;display:block}
+.screen .light{clip-path:polygon(0 0,62% 0,38% 100%,0 100%)}
+.screen .seam{position:absolute;inset:0;background:rgba(255,255,255,.55);clip-path:polygon(calc(62% - 1px) 0,calc(62% + 1px) 0,calc(38% + 1px) 100%,calc(38% - 1px) 100%)}
+.phone{position:absolute;border:3px solid #30363d;box-shadow:0 18px 48px rgba(0,0,0,.7);display:block}`;
+
+/** The README's big picture: the big screen and the phone in front at the
+ * lower right, on a dark background, without text. */
+const heroPage = (light: string, dark: string, phone: string) => `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+html,body{margin:0;width:1600px;height:980px;overflow:hidden}
+body{position:relative;background:radial-gradient(ellipse at 30% 20%,#1d2633 0%,#0d1117 65%)}
+${screenStyle}
+.screen{left:40px;top:40px;width:1340px}
+.phone{left:1262px;top:330px;width:300px;border-radius:30px}
+</style></head><body>${bigScreen(light, dark)}<img class="phone" src="${phone}"></body></html>`;
+
+/** GitHub's social preview, 1280×640: the logo, the tagline and the
+ * systems on the left, the big screen and the phone on the right. */
+const socialPage = (light: string, dark: string, phone: string) => {
+  const logo = readFileSync(join(repoDir, 'assets', 'logo-dark.png')).toString('base64');
+  return `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+html,body{margin:0;width:1280px;height:640px;overflow:hidden}
+body{position:relative;background:radial-gradient(ellipse at 20% 10%,#1d2633 0%,#0d1117 60%);font-family:"Inter","DejaVu Sans",sans-serif;color:#e6edf3}
+.logo{position:absolute;left:64px;top:70px;width:520px}
+.tag{position:absolute;left:68px;top:235px;width:500px;font-size:32px;line-height:1.25;font-weight:700}
+.sub{position:absolute;left:68px;top:370px;width:480px;font-size:22px;line-height:1.45;color:#9da7b3}
+.foot{position:absolute;left:68px;bottom:56px;font-size:19px;color:#7d8590}
+${screenStyle}
+.screen{left:620px;top:95px;width:620px;border-radius:12px}
+.phone{left:1080px;top:250px;width:160px;border-radius:18px}
+</style></head><body>
+<img class="logo" src="data:image/png;base64,${logo}">
+<div class="tag">Open-source race management for <span style="white-space:nowrap">slot-car</span> tracks</div>
+<div class="sub">Lap counting, race control and live race views in any browser. Local, no cloud.</div>
+<div class="foot">Windows · macOS · Linux · Raspberry Pi</div>
+${bigScreen(light, dark)}<img class="phone" src="${phone}">
+</body></html>`;
+};
+
+/** A race in heats with six drivers on four lanes: its setup and the
+ * results list after it; then the first duel of a tournament bracket,
+ * which is discarded. Returns the overall result of the race in heats. */
+async function heatsAndBracket(
+  browser: Browser,
+  base: string,
+  camera: Camera,
+  seeded: Seeded,
+): Promise<number> {
+  const { api, page, watch, driverIds, carIds } = seeded;
+  const moreCars = [];
+  for (const car of [
+    { name: 'Silver Fox', maker: 'Acme', model: 'GT3 Coupé', class: 'GT3', scale: 32 },
+    { name: 'Orange Flash', maker: 'Rapido', model: 'GT Sport', class: 'GT3', scale: 32 },
+  ]) {
+    moreCars.push((await call<{ id: number }>(api, 'POST', '/api/cars', car)).id);
+  }
+  const allCars = [...carIds, ...moreCars];
+  const entrants = driverIds.map((driver, i) => ({ driver, car: allCars[i] }));
+  const heats = await newRaceProfile(api, {
+    name: 'Heats and final',
+    mode: { kind: 'laps', laps: 3 },
+    meeting: { format: 'heats_and_final', seeding: 'spread' },
+  });
+  await command(api, { type: 'select_track', id: await clubTrack(api) });
+  await command(api, { type: 'select_kind', kind: 'race' });
+  await command(api, { type: 'select_race', id: heats });
+  await command(api, { type: 'set_entrants', entrants });
+  await command(api, { type: 'set_start_order', order: 'manual' });
+  await open(page, '/');
+  await camera.shot(
+    page,
+    'race-control/heats-setup.png',
+    'Race page in setup of a race in heats, with Drivers in the race, start order and heat plan',
+    { height: 1040 },
+  );
+  await command(api, { type: 'start' });
+  for (;;) {
+    await driveSeated(api, watch, driverIds, 3);
+    await watch.until('the heat to end', (s) => s.state === 'between_runs' || s.state === 'over');
+    if (watch.snapshot?.state === 'over') break;
+    await command(api, { type: 'start' });
+  }
+  await backToSetup(api, watch);
+  const overall = await newestResult(api, 'meeting');
+  await open(page, '/results');
+  await camera.shot(
+    page,
+    'race-control/results-list.png',
+    'Public → Results, the list with a race in heats and its overall result',
+  );
+
+  const bracket = await newRaceProfile(api, {
+    name: 'Knock-out cup',
+    mode: { kind: 'laps', laps: 5 },
+    meeting: { format: 'bracket' },
+  });
+  await command(api, { type: 'select_race', id: bracket });
+  await command(api, { type: 'set_entrants', entrants });
+  await command(api, { type: 'set_start_order', order: 'manual' });
+  await open(page, '/');
+  const bracketViews: { file: string; display: Awaited<ReturnType<typeof openDisplay>> }[] = [];
+  for (const theme of ['light', 'dark'] as const) {
+    const display = await openDisplay(browser, base, `/view/bracket?theme=${theme}`, designSize, {
+      colorScheme: theme,
+    });
+    bracketViews.push({ file: `race-control/design-bracket-${theme}.png`, display });
+  }
+  await command(api, { type: 'start' });
+  await driveSeated(api, watch, driverIds, 5, {
+    onLap: async (lane, laps) => {
+      if (lane !== 0 || laps !== 3) return;
+      await camera.shot(
+        page,
+        'race-control/heats-bracket.png',
+        'Race page with the tournament bracket panel during a duel',
+        // Tall enough that the panel lies below race control's bar, which
+        // stays at the top while the page scrolls.
+        { element: 'section.bracket-panel', height: 1800 },
+      );
+      await camera.pictures(
+        bracketViews.map(({ file, display }) => ({ file, page: display.page })),
+      );
+    },
+  });
+  for (const { display } of bracketViews) await display.context.close();
+  await command(api, { type: 'discard' });
+  await watch.until('setup', (s) => s.state === 'setup');
+  return overall;
+}
+
+/** A race with tire wear in which race control calls rain. Returns its
+ * result. */
+async function wetAndDry(camera: Camera, seeded: Seeded): Promise<number> {
+  const { api, page, watch, driverIds } = seeded;
+  const race = await newRaceProfile(api, {
+    name: 'Wet and dry',
+    mode: { kind: 'laps', laps: 12 },
+    tires: { wear_per_lap: 5, change_s: 3 },
+    rain: { warning_s: 4, random: null },
+  });
+  await fourDrivers(seeded, race);
+  await open(page, '/');
+  await command(api, { type: 'start' });
+  let called = false;
+  await driveSeated(api, watch, driverIds, 12, {
+    onLap: async (lane, laps) => {
+      if (lane !== 0) return;
+      if (laps === 3 && !called) {
+        called = true;
+        await command(api, { type: 'weather', rain: true });
+      }
+      if (laps === 7) {
+        await camera.shot(
+          page,
+          'race-control/fuel-rain.png',
+          'Race page during rain, with the weather banner, the Dry button and the tire column',
+          { width: 1600, height: 1000 },
+        );
+      }
+    },
+  });
+  await backToSetup(api, watch);
+  return newestResult(api, 'race');
+}
+
+/** A race evening from a template of practice, qualifying and race: the
+ * template, the plan on the race page and the overview. Returns the
+ * results of its race and qualifying. */
+async function raceEvening(camera: Camera, seeded: Seeded) {
+  const { api, page, watch, driverIds } = seeded;
+  const race = await newRaceProfile(api, {
+    name: 'Club evening',
+    mode: { kind: 'laps', laps: 6 },
+    qualifying: { format: 'simultaneous', length: { kind: 'laps', laps: 3 } },
+  });
+  const template = await call<{ id: number }>(api, 'POST', '/api/evenings/templates', {
+    name: 'Club evening',
+    sections: ['practice', 'qualifying', 'race'].map((kind) => ({ kind, race_profile: race })),
+  });
+  await open(page, `/evenings/${template.id}/edit`);
+  await camera.shot(
+    page,
+    'race-control/race-evenings-template.png',
+    'Race evenings page, template editor with three sections',
+    { height: 940 },
+  );
+  await fourDrivers(seeded, race);
+  const evening = await call<{ id: number }>(api, 'POST', '/api/evenings', {
+    template: template.id,
+    name: 'Thursday club night',
+  });
+  await watch.until('the practice to be set up', (s) => s.state === 'setup');
+  await sleep(500);
+  await command(api, { type: 'start' });
+  await driveSeated(api, watch, driverIds, 3);
+  await command(api, { type: 'end' });
+  await backToSetup(api, watch);
+  await sleep(500);
+  await open(page, '/');
+  await camera.shot(
+    page,
+    'race-control/race-evenings-plan.png',
+    'Race page with the evening plan above the setup',
+    { height: 1000 },
+  );
+  await command(api, { type: 'start' });
+  await driveSeated(api, watch, driverIds, 3);
+  await backToSetup(api, watch);
+  const qualifying = await newestResult(api, 'qualifying');
+  await sleep(500);
+  await command(api, { type: 'start' });
+  await driveSeated(api, watch, driverIds, 6);
+  await backToSetup(api, watch);
+  const result = await newestResult(api, 'race');
+  await call(api, 'POST', `/api/evenings/${evening.id}/finish`);
+  await open(page, `/evenings/${evening.id}/view`);
+  await camera.shot(
+    page,
+    'race-control/race-evenings-overview.png',
+    'evening overview with place, section columns, pole and best lap',
+    { height: 900 },
+  );
+  return { race: result, qualifying };
+}
+
+interface SeriesRound {
+  id: number;
+  date: string | null;
+  track: string | null;
+  race: number | null;
+}
+
+/** A driver series of the races driven above, the qualifying of the last
+ * one for the pole, and two rounds still ahead. */
+async function series(camera: Camera, seeded: Seeded, races: number[], qualifying: number) {
+  const { api, page } = seeded;
+  const made = await call<{ id: number }>(api, 'POST', '/api/series', {
+    name: 'Club Cup 2026/27',
+    kind: 'drivers',
+    scheme: {
+      points: [10, 8, 6, 5, 4, 3, 2, 1],
+      linear: false,
+      fastest_lap: 1,
+      pole: 1,
+      participation: 0,
+    },
+    drop_results: 1,
+    tie_break: 'places',
+  });
+  const path = `/api/series/${made.id}`;
+  let rounds: SeriesRound[] = [];
+  for (const result of races) {
+    rounds = (await call<{ rounds: SeriesRound[] }>(api, 'POST', `${path}/assign`, { result }))
+      .rounds;
+  }
+  const names = ['Endurance', 'Heats night', 'Wet and dry', 'Club evening'];
+  for (const [i, result] of races.entries()) {
+    const round = rounds.find((r) => r.race === result);
+    if (round === undefined) fail(`Result ${result} is in no round.`);
+    await call(api, 'PUT', `${path}/rounds/${round.id}`, {
+      name: names[i],
+      date: round.date,
+      track: round.track,
+    });
+    if (i === races.length - 1) {
+      await call(api, 'POST', `${path}/assign`, { result: qualifying, round: round.id });
+    }
+  }
+  const inDays = (days: number) =>
+    new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  const track = await clubTrack(api);
+  await call(api, 'POST', `${path}/rounds`, { name: 'Winter classic', date: inDays(35), track });
+  await call(api, 'POST', `${path}/rounds`, { name: 'Season finale', date: inDays(63), track });
+  await open(page, `/series/${made.id}/view`);
+  await camera.shot(
+    page,
+    'race-control/heats-series.png',
+    'Series page with standings and calendar',
+    {
+      height: 1240,
+    },
+  );
+}
+
 /** Pages of administrators and race control that need no run. */
 async function adminPages(camera: Camera, api: APIRequestContext, page: Page) {
   await open(page, '/view');
@@ -924,14 +1526,14 @@ async function adminPages(camera: Camera, api: APIRequestContext, page: Page) {
     'race profile editor, Race tab of a lap race',
   );
 
-  const tracks = await call<{ id: string; profile: { name: string } }[]>(api, 'GET', '/api/tracks');
-  const club = tracks.find((track) => track.profile.name === fourLanes.name);
-  await open(page, `/track-profiles/${club?.id ?? 'standard'}/edit`);
+  await open(page, `/track-profiles/${await clubTrack(api)}/edit`);
   await camera.shot(
     page,
     'race-control/track-profile-general.png',
     'track profile editor, General tab with name, grid, bouncing sensors and logo',
   );
+  await ledLight(camera, api, page);
+  await slideShow(camera, api, page);
 
   await open(page, '/users');
   await camera.shot(
@@ -947,27 +1549,23 @@ async function adminPages(camera: Camera, api: APIRequestContext, page: Page) {
     page,
     'operations/api-token-created.png',
     'Admin → API tokens, right after creating a token, with the token shown once and the example call',
+    { retouch: true },
   );
 
   await open(page, '/browser-settings');
   await camera.shot(page, 'operations/browser-settings.png', 'Browser settings page');
-  await open(page, '/speech-settings');
-  await camera.shot(
-    page,
-    'race-control/speech-settings.png',
-    'Admin → Settings → Speech output, General tab',
-  );
   await open(page, '/service');
   await camera.shot(
     page,
     'operations/service-page.png',
     'Service page with status, the restart and stop buttons and the log',
+    { retouch: true },
   );
   await camera.shot(
     page,
     'operations/logs-service-log.png',
     'Admin → Tools → Service, the Log box with a few lines',
-    { element: 'section.panel:has(.log-box)' },
+    { element: 'section.panel:has(.log-box)', retouch: true },
   );
 
   await call(api, 'POST', '/api/backup/auto/run');
@@ -977,6 +1575,7 @@ async function adminPages(camera: Camera, api: APIRequestContext, page: Page) {
     page,
     'operations/backup-automatic.png',
     'Admin → Tools → Backup, tab Automatic backups, with the status lines and the settings',
+    { retouch: true },
   );
   const backup = await api.get('/api/backup');
   if (!backup.ok()) fail(`GET /api/backup: ${backup.status()}`);
@@ -991,6 +1590,9 @@ async function adminPages(camera: Camera, api: APIRequestContext, page: Page) {
     'operations/backup-restore.png',
     "Admin → Tools → Backup, tab Restore, with a file chosen and the list of the service's own backups",
   );
+
+  // After the backups, which would carry the voice.
+  await speechSettings(camera, api, page);
 
   // A guest waiting in the sign-up.
   // Last, since every page shows a banner while a sign-up waits.
@@ -1017,6 +1619,149 @@ async function adminPages(camera: Camera, api: APIRequestContext, page: Page) {
   );
 }
 
+/** A track profile whose main device is an OSRP device on USB and
+ * whose start light is a matrix of LEDs: the editor's Devices tab with the
+ * main device's settings open, and its Start lights tab. Only saved, never
+ * chosen, so the service connects to neither. */
+async function ledLight(camera: Camera, api: APIRequestContext, page: Page) {
+  const rows = 8;
+  const columns = 40;
+  // Five round red lamps side by side, each in a square of eight columns.
+  const lamp = (i: number) => {
+    const leds: number[] = [];
+    for (let row = 0; row < rows; row++) {
+      for (let column = 0; column < columns; column++) {
+        const x = column - (8 * i + 3.5);
+        const y = row - 3.5;
+        if (x * x + y * y <= 13.5) leds.push(row * columns + column + 1);
+      }
+    }
+    return leds;
+  };
+  const red = [0, 1, 2, 3, 4].map(lamp);
+  const all = red.flat().sort((a, b) => a - b);
+  const track = await call<{ id: string }>(api, 'POST', '/api/tracks', {
+    ...fourLanes,
+    name: 'Club track with LED light',
+    devices: [
+      {
+        id: 'track',
+        name: 'Track',
+        main: true,
+        // On USB: one on the network would start the search for OSRP
+        // devices by mDNS, which listens beyond this computer.
+        connection: { kind: 'osrp_serial', port: '/dev/ttyACM0' },
+      },
+      {
+        id: 'lights',
+        name: 'Lights',
+        on_failure: 'warn',
+        connection: { kind: 'adalight', port: '/dev/ttyUSB0' },
+        start_lights: [
+          {
+            kind: 'leds',
+            shape: { kind: 'matrix', rows, columns, start: 'top_left', zigzag: true },
+            red,
+            green: all,
+            yellow: all,
+            brightness: 40,
+          },
+        ],
+      },
+    ],
+    lanes: fourLanes.lanes.map((lane, i) => ({
+      ...lane,
+      sensor: { device: 'track', input: i + 1, active: 'low' },
+      power: { device: 'track', output: i + 1, on: 'high' },
+    })),
+  });
+  await open(page, `/track-profiles/${track.id}/edit`);
+  await page.getByRole('tab', { name: 'Devices' }).click();
+  await page.getByRole('button', { name: 'Show the settings of Track' }).click();
+  await camera.shot(
+    page,
+    'operations/hardware-devices.png',
+    'track profile editor, Devices tab with two devices, the settings of one shown below the table',
+    { width: 1440, height: 920 },
+  );
+  await page.getByRole('tab', { name: 'Start lights' }).click();
+  await camera.shot(
+    page,
+    'operations/led-start-light.png',
+    'track profile editor, Start lights tab with an LED matrix and the red lamps given their LEDs',
+    { height: 1000 },
+  );
+}
+
+/** A poster for the slide show: a title and a line on a gradient. */
+const poster = (from: string, to: string, title: string, line: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs>
+<rect width="1600" height="900" fill="url(#g)"/>
+<g fill="none" stroke="#fff" stroke-opacity="0.18" stroke-width="28"><path d="M-50 700 C 400 520, 700 880, 1100 620 S 1550 420, 1700 520"/><path d="M-50 780 C 400 600, 700 960, 1100 700 S 1550 500, 1700 600"/></g>
+<text x="800" y="380" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="120" fill="#fff">${title}</text>
+<text x="800" y="490" text-anchor="middle" font-family="sans-serif" font-size="56" fill="#fff" fill-opacity="0.85">${line}</text>
+</svg>`;
+
+/** Race control's slide show page with two own images. */
+async function slideShow(camera: Camera, api: APIRequestContext, page: Page) {
+  for (const image of [
+    poster('#0f172a', '#1e3a8a', 'Club night', 'Every Thursday from 7 pm'),
+    poster('#f59e0b', '#dc2626', 'Winter classic', 'Four lanes · 50 laps · guests welcome'),
+  ]) {
+    const response = await api.post('/api/slideshow/images', {
+      data: Buffer.from(image),
+      headers: { 'content-type': 'image/svg+xml' },
+    });
+    if (!response.ok()) fail(`POST /api/slideshow/images: ${response.status()}`);
+  }
+  await open(page, '/slideshow');
+  await camera.shot(
+    page,
+    'race-control/race-views-slideshow.png',
+    'Race control → Slide show with the slides, the times and two own images',
+    { height: 1220 },
+  );
+}
+
+/** The speech settings with a Piper voice that is already on this
+ * computer: `SLOTPILOT_SCREENSHOT_VOICE` names its model (`<name>.onnx`,
+ * the config `<name>.onnx.json` beside it), which is uploaded like a voice
+ * without internet. The service speaks a few announcements with it, as for
+ * a display with sound. Without a voice the page is not taken, as its
+ * numbers would mean nothing. */
+async function speechSettings(camera: Camera, api: APIRequestContext, page: Page) {
+  const model = process.env.SLOTPILOT_SCREENSHOT_VOICE;
+  if (!model) {
+    console.log('- race-control/speech-settings.png: no SLOTPILOT_SCREENSHOT_VOICE, not taken');
+    return;
+  }
+  if (!'race-control/speech-settings.png'.includes(filter)) return;
+  const file = (path: string) => ({
+    name: path.split(/[\\/]/).pop() ?? path,
+    mimeType: 'application/octet-stream',
+    buffer: readFileSync(path),
+  });
+  const upload = await api.post('/api/settings/speech/voices/upload', {
+    multipart: { model: file(model), config: file(`${model}.json`) },
+    timeout: 120_000,
+  });
+  if (!upload.ok()) fail(`Uploading the voice: ${upload.status()} ${await upload.text()}`);
+  for (const text of ['Mia: fastest lap', 'Final lap', 'Jonas leads']) {
+    const spoken = await api.get(`/api/speech?lang=en&text=${encodeURIComponent(text)}`, {
+      timeout: 60_000,
+    });
+    if (!spoken.ok()) fail(`Speaking "${text}": ${spoken.status()}`);
+  }
+  await open(page, '/speech-settings');
+  await camera.shot(
+    page,
+    'race-control/speech-settings.png',
+    'Admin → Settings → Speech output, General tab',
+    { height: 960 },
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Main
 
@@ -1033,6 +1778,16 @@ async function main() {
   let browser: Browser | null = null;
   const markers = findMarkers();
   const camera = new Camera(markers, findPictures());
+  // A system service on Linux in a club's network, in place of this run's
+  // own folder and address (see `retouch`).
+  const realInstallation = '/var/lib/slotpilot';
+  camera.swaps = [
+    [base, displayAddress],
+    [`127.0.0.1:${port}`, '0.0.0.0:8080'],
+    ['127.0.0.1', new URL(displayAddress).hostname],
+    [realpathSync(dataDir), realInstallation],
+    [dataDir, realInstallation],
+  ];
   /** Deletes the data folder, and only ever the one made above. */
   const removeData = () => {
     if (dataDir.startsWith(tmpdir() + sep) && dataDir.includes('slotpilot-screenshots-')) {
