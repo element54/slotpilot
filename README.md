@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshots/readme-tv.png" alt="The TV big screen during a four-lane race" width="100%">
+  <img src="assets/screenshots/readme-hero.png" alt="The sports gauges of four lanes during a race, half in the light and half in the dark look, with the phone view of two lanes in front" width="100%">
 </p>
 
 SlotPilot runs the races on your track, whether it is a home layout, a club track or an evening of racing with friends. One service on the computer wired to the track counts the laps; race control, a TV for the audience and the drivers' phones open it in any browser on the network. Everything stays local: no cloud, nothing loaded from the internet. It runs on Windows, macOS, Linux and the Raspberry Pi.
@@ -38,7 +38,7 @@ SlotPilot runs the races on your track, whether it is a home layout, a club trac
     <td width="50%"><img src="assets/screenshots/readme-winner.png" alt="The winner screen with the final standings"><br><em>The winner screen</em></td>
   </tr>
   <tr>
-    <td width="50%"><img src="assets/screenshots/readme-vintage.png" alt="The vintage board with analog gauges"><br><em>The vintage board, one of three analog designs</em></td>
+    <td width="50%"><img src="assets/screenshots/readme-tv.png" alt="The TV big screen during a four-lane race"><br><em>The TV big screen for the audience</em></td>
     <td width="50%"><img src="assets/screenshots/readme-analysis.png" alt="The lap time chart of a saved race"><br><em>Lap time analysis of a saved race</em></td>
   </tr>
 </table>
