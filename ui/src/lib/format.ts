@@ -137,8 +137,13 @@ export function localDecimal(text: string, language: string): string {
   return text.replace('.', separator);
 }
 
-/** A size in megabytes with one decimal, at least `0.1 MB`: `63,2 MB` in
- * German. */
+/** A size in the language, in decimal units: bytes below a kilobyte
+ * (`0 B`, `512 B`), whole kilobytes below a megabyte (`312 kB`), megabytes
+ * with one decimal above (`63,2 MB` in German). Never rounded up into a
+ * larger unit than it has. */
 export function formatSize(bytes: number, language: string): string {
-  return `${formatNumber(Math.max(bytes / 1_000_000, 0.1), language, 1)} MB`;
+  if (bytes < 1_000) return `${formatNumber(bytes, language)} B`;
+  // 999,500 bytes and more would round to `1000 kB`: say `1.0 MB` instead.
+  if (bytes < 999_500) return `${formatNumber(bytes / 1_000, language)} kB`;
+  return `${formatNumber(bytes / 1_000_000, language, 1)} MB`;
 }

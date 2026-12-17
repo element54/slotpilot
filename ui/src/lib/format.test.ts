@@ -181,7 +181,19 @@ describe('numbers', () => {
   it('says megabytes with one decimal in the language', () => {
     expect(formatSize(63_201_294, 'de')).toBe('63,2 MB');
     expect(formatSize(63_201_294, 'en')).toBe('63.2 MB');
-    expect(formatSize(4_000, 'en')).toBe('0.1 MB');
     expect(formatSize(1_234_000_000, 'de')).toBe('1.234,0 MB');
+  });
+
+  it('says small sizes in kilobytes or bytes, never rounded up to a megabyte', () => {
+    expect(formatSize(0, 'en')).toBe('0 B');
+    expect(formatSize(0, 'de')).toBe('0 B');
+    expect(formatSize(512, 'en')).toBe('512 B');
+    expect(formatSize(999, 'en')).toBe('999 B');
+    expect(formatSize(1_000, 'en')).toBe('1 kB');
+    expect(formatSize(4_000, 'en')).toBe('4 kB');
+    expect(formatSize(312_400, 'de')).toBe('312 kB');
+    expect(formatSize(999_499, 'en')).toBe('999 kB');
+    expect(formatSize(999_500, 'en')).toBe('1.0 MB');
+    expect(formatSize(1_000_000, 'en')).toBe('1.0 MB');
   });
 });
