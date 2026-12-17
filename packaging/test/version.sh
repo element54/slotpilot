@@ -52,7 +52,7 @@ expect_all() {
   expect "$repo" debian "$3"
 }
 
-sha() { git -C "${1:-$repo}" rev-parse --short=7 HEAD; }
+sha() { git -C "$repo" rev-parse --short=7 HEAD; }
 
 mkdir -p "$repo/packaging"
 cp "$script" "$repo/packaging/version.sh"
