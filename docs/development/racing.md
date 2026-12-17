@@ -721,12 +721,31 @@ Start lights as in Formula 1 count down before a start or a resume, in race cont
 
 ### Timing
 
-`slotpilot-core/src/start_lights.rs` is the timing:
+`slotpilot-core/src/start_lights.rs` is the timing. `StartLights` is the F1 countdown:
 
 1. five reds one per second;
 2. a random hold of 0.2–3 s;
 3. lights out = start;
 4. then 3 s green.
+
+`StartSequence` times every start mode (`StartMode`) the same way: `StartSequence::new(mode, begun, fraction)` takes the random wait as a fraction (0 to 1) between the mode's bounds, `go_at()` is the start, and `phase(now)` is `Ready` (dark), `Step(n)` (from 1 to `StartMode::steps()`, one tone each) or `Go { since }`. The modes:
+
+| Mode | Countdown | Steps |
+|---|---|---|
+| `F1` | as `StartLights` (step n = n reds, the hold stays at 5) | 5 |
+| `TrafficLight` | 1 s each: red, red and yellow, red and yellow; green at 3 s; no hold | 3 |
+| `DragSportsman` | hold of 0.2–3 s, dark; the three ambers one at a time, 0.5 s each; green 0.5 s after the third | 3 |
+| `DragPro` | hold of 0.2–3 s, dark; all three ambers together; green 0.4 s later | 1 |
+| `RaceControl` | green at once | 0 |
+| `LeMans` | 3–8 s to get ready, dark; then green | 0 |
+
+`lamps(light_type, mode, phase, pause, false_start)` gives the `Lamps` (`red` and `ambers` as bit masks, `yellow`, `green`) a start light of a `LightType` (`F1`, `TrafficLight`, `DragTree`) shows:
+
+- `LightType::shows(mode)`: each type shows its own modes (the drag tree both drag modes); race control and Le Mans every type, as green only. A light that cannot show the mode stays dark.
+- Green shows for 3 s after the start in every mode.
+- A pause lights the yellow of an F1 light and a traffic light, and all three ambers of a drag tree, whatever the mode.
+- A false start lights the drag tree's red in a drag mode.
+- An F1 light with fewer than five reds shows the first bits of `red`, so its last red stays on until the start (`Lamps::red_on`).
 
 ### The countdown in the session
 
