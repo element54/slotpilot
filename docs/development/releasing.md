@@ -1,6 +1,6 @@
 # Releasing
 
-How a version of SlotPilot gets out: choosing the version number, raising it, the changelog, the tag, and what the workflows do after it.
+How a version of SlotPilot gets out: choosing the version number, raising it, the changelog, the tag, what the workflows do after it, and what to do when a release fails.
 
 Most of it is automated:
 
@@ -14,6 +14,7 @@ The pieces live in the root `Cargo.toml` (the version), `cliff.toml` and `CHANGE
 - [The changelog](#the-changelog)
 - [Tagging](#tagging)
 - [What the release workflow does](#what-the-release-workflow-does)
+- [When a release fails](#when-a-release-fails)
 - [Between releases](#between-releases)
 - [Raising the pinned tools](#raising-the-pinned-tools)
 
@@ -179,9 +180,97 @@ Before tagging, you can build and try the packages of the commit without releasi
 
 The release notes on GitHub are the version's section of `CHANGELOG.md` without its heading, cut out by `packaging/release-notes.sh` from the tagged commit (not GitHub's generated notes). Nothing in the repository says whether anyone edits them afterwards.
 
-If CI or a package fails, nothing is published. The repository does not describe how to go on from there (fix and move the tag, or raise the version and tag again).
+If CI or a package fails, nothing is published. What to do when a job fails is in [When a release fails](#when-a-release-fails).
 
-If only the docs failed, start the Pages workflow by hand on the tag (`workflow_dispatch`): it builds the tag's docs anew.
+## When a release fails
+
+What to do when the release workflow stops part of the way. This is worked out from `release.yml`, `packages.yml`, `pages.yml` and `packaging/pages.sh`; none of it has been tried on a real release yet.
+
+`vX.Y.Z` stands for the tag of the release, `<run-id>` for its run of the Release workflow:
+
+```sh
+gh run list --workflow release.yml --limit 5   # the runs, with their ids
+gh run view <run-id>                           # which job failed
+```
+
+### What is out at each stage
+
+| Failed job | Public by then | What to do |
+| --- | --- | --- |
+| Check the version | the tag | [Tag again](#tagging-again): on the right commit, or after adding the version or its changelog section. |
+| CI or Packages | the tag | A passing fault (a download, a runner, a flaky test): [run the failed jobs again](#running-failed-jobs-again). A fault in the tagged commit: [tag again](#tagging-again). |
+| Publish release | the tag, perhaps a draft release with some of the files | Delete a draft that was left, then run the failed jobs again. |
+| Online docs | the tag and the published release with all its files | Run the failed jobs again, or the Pages workflow by hand; see [The docs](#the-docs). |
+
+A fault found in the release itself after it is out (a package that does not start, wrong notes) is fixed by a new release: [raise the PATCH version](#raising-the-patch-version-instead).
+
+How the stages behave:
+
+- **Check the version, CI and Packages** publish nothing. When one of them fails, the publishing job and the docs do not run.
+- **Publish release** writes `SHA256SUMS` and runs `gh release create`. With files to attach, `gh` makes a draft release, uploads the files one by one and publishes it only at the end. These are separate requests, not one step: when it fails half-way, a draft with part of the files may be left. Drafts are seen only by people with write access to the repository.
+- **Online docs** publish `vX.Y/` and `latest/` in one push to `gh-pages`. When the build, its link check or the push fails, neither folder changes.
+
+### Running failed jobs again
+
+```sh
+gh run rerun <run-id> --failed
+```
+
+This runs the failed jobs again and the jobs after them, with the same commit and the workflow files of the tag. It helps when the fault was passing; a fault in the tagged commit fails the same way again.
+
+Before running **Publish release** again, look for a draft left from the failed attempt and delete it, so that `gh release create` starts afresh:
+
+```sh
+gh release list                      # a draft shows as "Draft"
+gh release delete vX.Y.Z --yes       # deletes the release only; the tag stays
+```
+
+### Tagging again
+
+As long as no release was published, the tag is the only thing out. Delete it, fix the commit and tag again:
+
+```sh
+gh release delete vX.Y.Z --yes       # only if a draft was left
+git push origin --delete vX.Y.Z      # the tag on GitHub
+git tag -d vX.Y.Z                    # the tag here
+```
+
+Then fix the fault on `main` and give the version's changelog section the new commits, without the old tag, so they go into it:
+
+```sh
+git-cliff --tag vX.Y.Z -o CHANGELOG.md
+```
+
+Commit, push and tag the new commit as in [Tagging](#tagging); the new tag starts a new run. Anyone who fetched the old tag keeps it until they fetch with `git fetch --tags --force`.
+
+### Raising the PATCH version instead
+
+Do not tag a version again once its release was published: people may have downloaded it, and the same version with other contents does harm.
+
+- Debian and Arch Linux see the same version as installed already, so an upgrade would not replace the broken package.
+- The files and their `SHA256SUMS` would change under the same names.
+- Its docs are out in `vX.Y/` and `latest/`.
+- If immutable releases are switched on for the repository (a setting on GitHub, not in the repository's files), a published release's tag and files cannot be changed or deleted at all.
+
+Instead, fix the fault on `main` and release the next PATCH version (`vX.Y.Z+1`): [raise the version](#raising-the-version), regenerate the changelog with `--tag vX.Y.Z+1` and tag it. For a pre-release, release the next one instead (`v1.3.0-rc.2` after `v1.3.0-rc.1`).
+
+Keep the broken release's tag: git-cliff needs it for the version's changelog section, else its commits move into the next version. The repository does not say what happens to the broken release itself. A note in its notes (`gh release edit vX.Y.Z --notes-file <file>`) or deleting the release but not the tag (`gh release delete vX.Y.Z --yes`) both keep the tag.
+
+### The docs
+
+When only **Online docs** failed, the release is out and the docs on GitHub Pages are those of before. Run the failed jobs again, or start the Pages workflow by hand on the tag (`workflow_dispatch`), which builds the tag's docs anew:
+
+```sh
+gh workflow run pages.yml --ref vX.Y.Z
+```
+
+Both use the tag's own `pages.yml`, `packaging/pages.sh` and docs. If the fault is in one of them, they fail again; the docs then come with the next PATCH release.
+
+What the folders do (`packaging/pages.sh install`):
+
+- `latest/` never goes back. A version older than the one in `latest/version.txt` leaves `latest/` alone, so docs of a broken release stay in `latest/` until a newer release replaces them. The same version replaces it.
+- `vX.Y/` is replaced by whichever release of that minor version publishes last, an older one too. Do not start the Pages workflow by hand on an older tag of a minor version that has a newer release.
+- `dev/` is not touched by a release.
 
 ## Between releases
 
