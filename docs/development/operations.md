@@ -94,7 +94,7 @@ The store's `auto_backup.rs` holds the settings: `AutoBackupSettings`, kept as t
 
 | Field | Meaning | Default |
 | --- | --- | --- |
-| schedule | daily at a local time, `weekly` with a `weekday`, or `off` | daily at `03:00` |
+| schedule | daily at a local time, `weekly` with a `weekday`, or `off` | daily at `03:00`; `weekday` `monday` |
 | `after_race` | back up after each race | on |
 | `voices` | include the voices | off |
 | `target` | `null` for `<data dir>/backups/`, else an absolute path such as a USB stick or a network drive the system has mounted, never made by the service | `null` |
@@ -278,6 +278,14 @@ The server's `display_address.rs` serves:
 
 Automatic means `slotpilot_control::lan` (`reach`, `choose`): from the address the service really listens on and the machine's interfaces, the route's address first, never virtual, VPN or container interfaces. It is worked out on each request, since the network may change.
 
+How the listening address plays in:
+
+- `SLOTPILOT_ADDR` is parsed as a `SocketAddr` (`place::listen_addr`), so IPv6 works in brackets (`[::]:8080`). The listener is a plain `tokio::net::TcpListener`; nothing sets `IPV6_V6ONLY`, so whether `[::]` also takes IPv4 is the operating system's default.
+- A loopback address (`127.0.0.1`, `[::1]`) gives `local_only`; any other single address is taken as it is (`url_of` puts an IPv6 one in brackets).
+- An unspecified one (`0.0.0.0` or `[::]`) gives an IPv4 address of an interface only; IPv6 interface addresses are never chosen.
+
+The service announces nothing by mDNS: `mdns-sd` only browses for `_osrp._tcp` (see [controllers.md](controllers.md)); a name such as `slotpilot.local` must come from the network.
+
 The view chooser (`linkBase` in `ui/src/lib/displayAddress.ts`) puts into every link and QR code:
 
 - the fixed address;
@@ -426,7 +434,7 @@ In the AppImage the service inherits the runtime's pipe from the tray, which kee
 
 ### Windows and macOS
 
-The Windows installer writes autostart exactly as `autostart.rs` does; keep the two in step, as the bundle identifier in `macos/Info.plist` with the launch agent's label.
+The Windows installer (Inno Setup, `windows/slotpilot.iss`) installs for the current user without administrator rights (`PrivilegesRequired=lowest`), so `{autopf}` is `%LOCALAPPDATA%\Programs` and the programs go to `%LOCALAPPDATA%\Programs\SlotPilot`; the data folder is `%APPDATA%\SlotPilot` (`place::data_dir`). It writes autostart exactly as `autostart.rs` does; keep the two in step, as the bundle identifier in `macos/Info.plist` with the launch agent's label.
 
 ### Tests
 

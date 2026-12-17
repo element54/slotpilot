@@ -50,7 +50,7 @@ Under **Settings** on that tab:
 
 | Setting | What it does | Default |
 |---|---|---|
-| **When** | **Daily** or **Weekly** (then also the **Day**) at a **Time** (local time, HH:MM), or **Not by the clock**. | **Daily** at 03:00 |
+| **When** | **Daily** or **Weekly** (then also the **Day**) at a **Time** (local time, HH:MM), or **Not by the clock**. | **Daily** at 03:00; for **Weekly**, the **Day** is Monday |
 | **Also after each race that ended** | Backs up after every race, and after the overall result of a race in heats. | on |
 | **With the speech voices (may be large)** | Puts the installed voices into the backup. | off |
 | **Folder** | Where the backups go. Empty: `backups` in the data folder. Otherwise a full path, e.g. a USB stick or a network drive the system has mounted: `/mnt/nas`, `E:\Backup` or `\\nas\backup`. SlotPilot does not connect to network drives itself. | empty |

@@ -15,7 +15,8 @@ SlotPilot is one service on the computer wired to your track. Every browser on t
 |---|---|
 | **Default**: every address of the computer, port 8080 | `0.0.0.0:8080`, nothing to set. |
 | **Another port or address** | Set the environment variable `SLOTPILOT_ADDR` before the service starts, e.g. `SLOTPILOT_ADDR=0.0.0.0:80`. |
-| **This computer only** | `SLOTPILOT_ADDR=127.0.0.1:8080` keeps every other device out. Phones and displays then cannot connect. |
+| **This computer only** | `SLOTPILOT_ADDR=127.0.0.1:8080` (or `[::1]:8080`) keeps every other device out. Phones and displays then cannot connect. |
+| **IPv6** | An IPv6 address goes in square brackets: `SLOTPILOT_ADDR=[::]:8080` for every IPv6 address of the computer, or one address such as `[fd00::20]:8080`. Whether `[::]` takes IPv4 connections as well depends on the operating system's settings; SlotPilot does not change them. |
 
 For the system service on Linux, put `SLOTPILOT_ADDR` in `/etc/default/slotpilot` and restart the service (see [Settings](installation/linux.md#settings)). The tray hands its own environment to the service it starts.
 
@@ -26,6 +27,8 @@ Only one program can listen on a port. If another one uses it, the tray says "An
 > **Note:** A firewall on the computer must let other devices in. On Windows, allow access in private networks when the firewall asks at the first start (see [Windows](installation/windows.md)).
 
 SlotPilot speaks plain HTTP. It has no HTTPS and no certificates of its own, and it loads nothing from the internet.
+
+SlotPilot does not announce itself on the network: there is no `slotpilot.local` of its own. It only searches the network for [OSRP devices](hardware/osrp.md). Phones and displays reach it by its IP address, or by a host name that your network gives the computer.
 
 ## Phones and displays
 
@@ -57,12 +60,14 @@ Administrators set it under **Admin** → **Settings** → **Network**, in **Add
 
 How **Automatic** works out the address: from the address the service listens on and the computer's network interfaces. It prefers the interface it uses towards other networks and leaves out those of virtual machines, containers and VPNs.
 
-A fixed address is `http://` or `https://`, a host name or IP address and maybe a port, nothing else. Without a scheme, `http://` is taken.
+**Automatic** picks an IPv4 address, also when the service listens on `[::]`; phones then reach it only if the computer takes IPv4 connections there too. When `SLOTPILOT_ADDR` names one address, IPv4 or IPv6, that address is taken, e.g. `http://[fd00::20]:8080`.
+
+A fixed address is `http://` or `https://`, a host name or IP address and maybe a port, nothing else; an IPv6 address goes in square brackets, e.g. `http://[fd00::20]:8080`. Without a scheme, `http://` is taken.
 
 The page shows the automatic address as it is right now ("Worked out right now: …"), so you can compare it with a fixed one. When there is none, it says why:
 
 - "this computer is on no network", or
-- "the service listens on this computer only" (`SLOTPILOT_ADDR` is `127.0.0.1:…`).
+- "the service listens on this computer only" (`SLOTPILOT_ADDR` is `127.0.0.1:…` or `[::1]:…`).
 
 How **Set up a display** picks the address for its links:
 
