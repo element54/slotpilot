@@ -1,5 +1,6 @@
 # Builds and tries the archives, packages and installers (packages.yml) when
-# a version tag (v1.2.3) is pushed, and publishes them as a GitHub release.
+# a version tag (v1.2.3) is pushed, and publishes them as a GitHub release
+# with the version's section of CHANGELOG.md as its notes.
 # The checks of ci.yml (tests, lints, the API description in step with the
 # code) run alongside; nothing is published unless both pass. Once the
 # release is out, pages.yml publishes its handbook and API reference on
@@ -27,6 +28,8 @@ jobs:
             echo "::error::tag $GITHUB_REF_NAME does not match the workspace version $version"
             exit 1
           fi
+      - name: Check that the changelog has a section for the version
+        run: packaging/release-notes.sh "${GITHUB_REF_NAME#v}" > /dev/null
 
   ci:
     name: CI
@@ -51,6 +54,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: packages-*
@@ -59,6 +63,9 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: sha256sum -- * > SHA256SUMS
+      # The version's section of CHANGELOG.md, as git-cliff made it before the tag.
+      - name: Release notes
+        run: packaging/release-notes.sh "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/notes.md"
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -69,7 +76,7 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/* \
             --verify-tag \
             --title "SlotPilot ${GITHUB_REF_NAME#v}" \
-            --generate-notes \
+            --notes-file "$RUNNER_TEMP/notes.md" \
             $prerelease
 
   # The handbook and the API reference of this version on GitHub Pages
