@@ -396,6 +396,7 @@ A WiFi stall tells neither side, and TCP waits long before it tries again once t
   - why it ended (`End`);
   - and how many messages it missed.
 - **Speech.** When the connection is lost a view drops what its speech still has waiting; missed announcements are not sent again.
+- **Warning.** The chaos button and the phone view turn red, and sound an alarm and vibrate, once the connection has been lost for 2 s (`ui.md`, "The warning of a lost connection").
 
 ### Documentation of the protocol
 

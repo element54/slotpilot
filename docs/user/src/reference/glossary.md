@@ -11,6 +11,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Analysis** | Analyse | A saved run as charts and figures: lap times per lap, the most consistent driver, a card per driver and the race events. See [Lap time analysis](../race-control/results-and-analysis.md#lap-time-analysis). |
 | **Announcements** | Ansagen | Race events spoken on a display with sound, by the service's voices (Piper or eSpeak NG) or the browser. See [Announcements and tones](../race-control/announcements.md). |
 | **API token** | API-Token | A key with a role that other programs log in with instead of a user name and password. See [API tokens](../operations/users-and-tokens.md#api-tokens). |
+| **Arming** | Scharfschalten | The first tap on the chaos button design, after which the phone may warn with a tone and vibration when it loses the connection; it calls no chaos. See [When the connection is lost](../race-control/race-views.md#when-the-connection-is-lost). |
 | **Automatic backup** | Automatisch sichern | A backup the service writes by itself, by default every day at 03:00 and after each race, into the folder `backups` of the data folder. See [Automatic backups](../operations/backup-and-restore.md#automatic-backups). |
 | **Automatic penalty** | Automatische Strafen | A penalty SlotPilot gives by itself, e.g. for a false start or for pressing the lane's own chaos button, if the race profile says so. See [Automatic penalties](../race-control/penalties-and-corrections.md#automatic-penalties). |
 

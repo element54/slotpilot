@@ -170,18 +170,34 @@ While a run goes on, it shows a **Chaos** button: anyone may call chaos, which p
 
 Logged in as race control, the phone also has **Pause** and **Resume**. When a resume is held back, e.g. while a chaos switch is on, the button says why.
 
+When the phone loses the connection to SlotPilot, its screen turns red: "No connection". While a run goes on (also in a pause or while the start lights count down), it also sounds an alarm and vibrates, whatever its sound settings, as the chaos button does (see [When the connection is lost](#when-the-connection-is-lost)); between runs the red screen alone says so. Tone and vibration work only after the first touch anywhere on the page; until then the warning is only seen.
+
 ## The chaos button
 
 The **Chaos button** design turns a phone into one large chaos button, e.g. for a marshal. The state of the race stands at the top.
 
-- The first touch calls chaos while something runs or the start lights count down. The phone flashes and, where it can, vibrates.
-- Otherwise it says "Chaos works while something runs."
-- The screen stays on.
-- It has no lanes, sound, start lights or winner screen.
+1. When the page opens it says **Tap to arm**. Tap once: the phone plays a short tone and vibrates briefly. This tap never calls chaos.
+2. From then on, a touch calls chaos while something runs or the start lights count down. The phone flashes and, where it can, vibrates.
+3. Otherwise it says "Chaos works while something runs."
 
-Logged in as race control, the race control buttons take the chaos button's place while nothing runs, one below the other.
+- The screen stays on.
+- It has no lanes, announcements, signal tones, start lights or winner screen.
+
+Logged in as race control, the race control buttons take the chaos button's place while nothing runs, one below the other. They too wait for the tap that arms the page.
 
 > **Note:** They are locked for the first 3 seconds each time they appear, so that a hasty tap meant for chaos does not hit **Resume**.
+
+### When the connection is lost
+
+Without a connection to SlotPilot a press would do nothing, so the chaos button warns, whether a run goes on or not:
+
+- **Red screen:** once the phone has been without a connection for 2 seconds, the whole screen turns red: "No connection – Chaos does not work". The button cannot be pressed then.
+- **Alarm:** an alarm tone sounds and the phone vibrates three long pulses, at once and again every 5 seconds, until the connection is back. It ignores the sound settings: it is a warning.
+- **Back again:** a short rising tone and a short vibration, and the red screen goes.
+
+A short gap, e.g. the moment a phone takes to reconnect after a login, raises no alarm.
+
+> **Note:** Tone and vibration need the tap that armed the page, as browsers allow them only after a touch; after a reload, tap again. iPhones cannot vibrate from a web page: there the tone and the red screen warn. A locked phone, or the page in the background, cannot warn at all; that is why the chaos button keeps the screen on. Keep the phone's sound up.
 
 ## Running the race from a display
 

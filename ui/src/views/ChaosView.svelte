@@ -5,7 +5,8 @@
   // lights count down. It flashes and, where the phone can, vibrates at
   // once; the bar shows the pause once the service has it. For race control
   // its command buttons take the button's place while nothing runs. The
-  // screen stays on while the view shows.
+  // screen stays on while the view shows. While the page warns of a lost
+  // connection (`lost`, ViewPage) the button calls nothing.
   import type { Snippet } from 'svelte';
   import type { MessageKey, Params } from '../lib/i18n';
   import { browserAwakeEnv, keepAwake } from '../lib/keepAwake';
@@ -26,9 +27,12 @@
     recovery: boolean;
     /** What shows is a replay: the button calls nothing. */
     replay?: boolean;
+    /** The page warns that the connection is lost: the button calls
+     * nothing. */
+    lost?: boolean;
   }
 
-  let { snapshot, t, onchaos, commands, recovery, replay = false }: Props = $props();
+  let { snapshot, t, onchaos, commands, recovery, replay = false, lost = false }: Props = $props();
 
   /** How long the button flashes after a touch. */
   const FLASH_MS = 400;
@@ -41,6 +45,7 @@
       isCountingDown(snapshot.start_lights),
       snapshot.chaos_switches,
       replay,
+      lost,
     ),
   );
 

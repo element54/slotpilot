@@ -1131,12 +1131,19 @@ const en: Record<keyof typeof de, Message> = {
   'view.bracket_hint':
     'Always shows the bracket of a race with a tournament bracket, with its results and the next pairings; without lanes, sound and start lights.',
   'view.chaos_hint':
-    'A phone as a chaos button: the state of the race at the top, below it one big button that stops the race as a chaos button without a lane does. No login, no lanes, tones or announcements; the screen stays on. Logged in as race control, the race control buttons take its place while nothing runs, locked for the first 3 seconds.',
+    'A phone as a chaos button: the state of the race at the top, below it one big button that stops the race as a chaos button without a lane does. No login, no lanes, signal tones or announcements; the screen stays on. The first tap arms it: then it warns with a tone and vibration if it loses the connection. Logged in as race control, the race control buttons take its place while nothing runs, locked for the first 3 seconds.',
   'chaos_view.button': 'Chaos',
   'chaos_view.switch_on': 'Chaos switch on',
   'chaos_view.inactive': 'Chaos works while something runs.',
   'chaos_view.replay': 'During a replay the button calls no chaos.',
   'chaos_view.called': 'Chaos called',
+  'chaos_view.arm': 'Tap to arm',
+  'chaos_view.arm_hint':
+    'Arming lets the phone warn with a tone and vibration if it loses the connection. This tap calls no chaos.',
+  'connection_alarm.title': 'No connection',
+  'connection_alarm.chaos': 'Chaos does not work.',
+  'connection_alarm.phone': 'Chaos does not work and the times stand still.',
+  'connection_alarm.retrying': 'Reconnecting …',
   'phone.pick': 'Which lane do you drive?',
   'phone.pick_hint': 'The phone remembers your choice.',
   'phone.all_lanes': 'All lanes',

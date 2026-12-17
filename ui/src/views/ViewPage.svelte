@@ -13,8 +13,12 @@
   // closed, its button showing only while the mouse moves or the screen is
   // touched; arrow keys and swipes move on to the next design. The chaos
   // button shows only the race's state and the button or race control's: no
-  // lanes, sound or winner screen. The bracket's design shows only the
-  // tournament bracket, with race control's buttons at its bottom.
+  // lanes, race sounds or winner screen; it opens with a tap to arm it. The
+  // chaos button and the phone view warn when the connection is lost: the
+  // screen red, and (once armed or touched; on the phone only while a run
+  // is under way) an alarm tone and vibration, whatever the sound settings
+  // say. The bracket's design shows only the tournament bracket, with race
+  // control's buttons at its bottom.
   // A replay of a saved run takes the race's place: race control's on every
   // display, or the display's own when its link says `replay=<id>`; it
   // says so at the top, with its speed, and race control's buttons give way
@@ -38,7 +42,15 @@
     unlockBrowserSpeech,
   } from '../lib/speech';
   import { isCountingDown, lightsSize, lightsTone } from '../lib/startLights';
-  import { lightsBeep, toneClip } from '../lib/tones';
+  import { alertTone, lightsBeep, toneClip, unlockAudio } from '../lib/tones';
+  import {
+    ALARM_VIBRATION,
+    alarmAudible,
+    ARMED_VIBRATION,
+    ConnectionAlarm,
+    RESTORED_VIBRATION,
+    warnsOfLostConnection,
+  } from '../lib/views/connectionAlarm';
   import { melodyClip } from '../lib/melody';
   import type { Theme } from '../lib/theme';
   import { appendLog, type LogEntry } from '../lib/views/events';
@@ -78,7 +90,9 @@
   import { usesKey } from '../lib/shortcuts';
   import BracketScreen from './BracketScreen.svelte';
   import EveningScreen from './EveningScreen.svelte';
+  import ArmScreen from './ArmScreen.svelte';
   import ChaosView from './ChaosView.svelte';
+  import LostWarning from './LostWarning.svelte';
   import ChronoView from './ChronoView.svelte';
   import CockpitView from './CockpitView.svelte';
   import ColumnsView from './ColumnsView.svelte';
@@ -249,6 +263,52 @@
     clearTimeout(sleepTimer);
     sleepTimer = setTimeout(() => (awake = false), BUTTON_SHOWN_MS);
   }
+
+  /** Whether the page may sound and vibrate, for the warning of a lost
+   * connection: since the tap that armed the chaos button, or on other
+   * designs since the first touch or key anywhere (browsers allow it only
+   * after one). It lasts for the page's life. */
+  let armed = $state(false);
+  function arm(confirm: boolean) {
+    unlockAudio();
+    armed = true;
+    if (confirm) {
+      alertTone('armed');
+      navigator.vibrate?.(ARMED_VIBRATION);
+    }
+  }
+  /** Arms on the first touch or key, but on the chaos button, which has
+   * its own screen for it. */
+  function armByTouch() {
+    if (!armed && !chaos) arm(false);
+  }
+
+  /** Whether the page warns that its connection is lost. */
+  let lostShown = $state(false);
+  const alarm = new ConnectionAlarm(
+    {
+      show: (lost) => (lostShown = lost),
+      alarm: () => {
+        alertTone('lost');
+        navigator.vibrate?.(ALARM_VIBRATION);
+      },
+      restored: () => {
+        alertTone('restored');
+        navigator.vibrate?.(RESTORED_VIBRATION);
+      },
+    },
+    { watching: false, connected: false, armed: false, audible: false },
+  );
+  $effect(() => {
+    alarm.update({
+      watching: warnsOfLostConnection(settings.design),
+      connected: connection.connected,
+      armed,
+      // As the race stood when last heard of, not a replay's.
+      audible: alarmAudible(settings.design, connection.snapshot),
+    });
+  });
+  $effect(() => () => alarm.stop());
 
   const devices = $derived(connection.status?.devices ?? []);
   const recovery = $derived(connection.status?.recovery != null);
@@ -584,11 +644,18 @@
 </script>
 
 <svelte:window
-  {onkeydown}
+  onkeydown={(event) => {
+    armByTouch();
+    onkeydown(event);
+  }}
   onpointermove={wake}
   onpointerdown={wake}
+  onpointerup={armByTouch}
   {ontouchstart}
-  {ontouchend}
+  ontouchend={(event) => {
+    armByTouch();
+    ontouchend(event);
+  }}
   ontouchcancel={() => (touchStart = null)}
 />
 
@@ -653,6 +720,7 @@
     }}
     commands={commands ? raceCommands : undefined}
     {recovery}
+    lost={lostShown}
   />
 {:else if bracket || result === 'bracket'}
   <BracketScreen
@@ -768,7 +836,7 @@
 {/if}
 
 {#if !withLanes}
-  <!-- The chaos button and the bracket have no sound. -->
+  <!-- The chaos button and the bracket have no sound settings. -->
 {:else if askingSound}
   <div class="sound-prompt">
     <div class="card" role="dialog" aria-labelledby="sound-prompt-text">
@@ -818,6 +886,14 @@
 
 {#if snapshot && !connection.connected}
   <p class="offline">{t('connection.lost')}</p>
+{/if}
+
+{#if lostShown}
+  <LostWarning {t} {chaos} />
+{/if}
+
+{#if chaos && !armed}
+  <ArmScreen {t} onarm={() => arm(true)} />
 {/if}
 
 <style>

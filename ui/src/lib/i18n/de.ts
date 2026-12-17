@@ -1144,12 +1144,19 @@ const de = {
   'view.bracket_hint':
     'Zeigt immer den Turnierbaum eines Rennens mit Turnierbaum, mit den Ergebnissen und den nächsten Paarungen; ohne Spuren, Ton und Startampel.',
   'view.chaos_hint':
-    'Ein Handy als Chaos-Taster: oben der Stand des Rennens, darunter ein großer Knopf, der das Rennen anhält wie ein Chaos-Taster ohne Spur. Ohne Login, ohne Spuren, Töne und Ansagen; der Bildschirm bleibt an. Als Rennleitung eingeloggt stehen an seiner Stelle die Knöpfe der Rennleitung, solange nichts läuft; die ersten 3 Sekunden sind sie gesperrt.',
+    'Ein Handy als Chaos-Taster: oben der Stand des Rennens, darunter ein großer Knopf, der das Rennen anhält wie ein Chaos-Taster ohne Spur. Ohne Login, ohne Spuren, Signaltöne und Ansagen; der Bildschirm bleibt an. Das erste Tippen schaltet ihn scharf: dann warnt er mit Ton und Vibration, wenn die Verbindung abreißt. Als Rennleitung eingeloggt stehen an seiner Stelle die Knöpfe der Rennleitung, solange nichts läuft; die ersten 3 Sekunden sind sie gesperrt.',
   'chaos_view.button': 'Chaos',
   'chaos_view.switch_on': 'Chaos-Schalter an',
   'chaos_view.inactive': 'Chaos geht, während etwas läuft.',
   'chaos_view.replay': 'Während eines Replays ruft der Knopf kein Chaos.',
   'chaos_view.called': 'Chaos ausgelöst',
+  'chaos_view.arm': 'Tippen zum Scharfschalten',
+  'chaos_view.arm_hint':
+    'Scharf geschaltet warnt das Handy mit Ton und Vibration, wenn die Verbindung abreißt. Dieses Tippen ruft kein Chaos.',
+  'connection_alarm.title': 'Keine Verbindung',
+  'connection_alarm.chaos': 'Chaos geht nicht.',
+  'connection_alarm.phone': 'Chaos geht nicht, und die Zeiten stehen.',
+  'connection_alarm.retrying': 'Verbinde neu …',
   'phone.pick': 'Welche Spur fährst du?',
   'phone.pick_hint': 'Das Handy merkt sich die Wahl.',
   'phone.all_lanes': 'Alle Spuren',

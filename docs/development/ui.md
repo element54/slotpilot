@@ -385,12 +385,26 @@ The design places it where it covers no value and moves nothing, with its size i
 - The `phone` view lets anyone call chaos, which pauses the race; pause and resume need race control.
   - A resume that is held back is disabled with race control's reason (`toggleHeldBy` in `ui/src/lib/views/phone.ts`).
   - A command the service refused is shown on the phone too.
+  - It warns of a lost connection as the chaos button does (see [The warning of a lost connection](#the-warning-of-a-lost-connection)), but sounds only while a run is under way, and has no arming screen.
 - `chaos` (`ui/src/views/ChaosView.svelte`, logic in `ui/src/lib/views/chaos.ts`) turns a phone into a chaos button:
   - the race's state in a bar;
   - the rest one button that calls chaos without a lane at the first touch while something runs or the start lights count down, flashing and vibrating where the phone can;
   - for race control its command buttons take the button's place while nothing runs (see [Race control's command buttons](#race-controls-command-buttons));
-  - it has no lanes, sound, start lights or winner screen, so the chooser hides those settings for it (`showsLanes` in `route.ts`);
+  - it opens with a screen to arm it and warns of a lost connection with tone and vibration (see [The warning of a lost connection](#the-warning-of-a-lost-connection));
+  - it has no lanes, race sounds (announcements, signal tones, start light tones), start lights or winner screen, so the chooser hides those settings for it (`showsLanes` in `route.ts`);
   - the screen stays on (`ui/src/lib/keepAwake.ts`): through the Screen Wake Lock where the browser offers one (HTTPS or localhost only), else with a silent looping video (`ui/public/keep-awake.webm` and `keep-awake.mp4`).
+
+### The warning of a lost connection
+
+A marshal's phone must say when a press would do nothing. The chaos button and the phone view (`warnsOfLostConnection`) therefore warn when the page loses its connection; the rules are in `ui/src/lib/views/connectionAlarm.ts` (`ConnectionAlarm`, tested with fake timers), `ViewPage.svelte` wires them.
+
+- **When it starts.** `Connection.connected` is false from the moment the page declares the connection lost: a socket that closed, or 6 s without a word from the service (see `architecture.md`, "Dead connections"). The warning starts once that has lasted 2 s without a break (`WARN_AFTER_MS`), counted from when the connection went (or from when the design began to watch, e.g. on the page's start), not from each reconnect attempt. The gap of a new socket after a login, or a reconnect right after a short stall, raises none.
+- **What it does.** The whole screen turns red with "No connection" and what does not work (`LostWarning.svelte`, z-index 13: over the view, its buttons and the lost connection's notice, below the menu). The chaos button is also inactive then (`chaosButton(…, lost)`), also for keys.
+- **The alarm.** While the warning shows and it is to be heard, an alarm tone (a high-low siren, `alertTone('lost')` in `tones.ts`) plays and the phone vibrates three long pulses (`ALARM_VIBRATION`), at once and every 5 s (`ALARM_REPEAT_MS`) until the connection is back. It ignores the display's sound settings: it is a warning, and the chaos button has none.
+- **When it is to be heard** (`alarmAudible`): on the chaos button always, whatever the race does, since it is a device of its own and the marshal must know before the next run; on the phone view only while a run is under way as last heard of: running, paused, or the start lights counting down. Between runs the phone's warning is only seen.
+- **When it ends.** With the connection back the red screen goes; if the alarm sounded during the loss, a short rising tone (`alertTone('restored')`) and a short vibration (`RESTORED_VIBRATION`) say so. A design that stops watching (switched to another) ends it quietly.
+- **Arming.** Browsers let a page sound and vibrate only after a touch (and the Vibration API needs one, iPhones have none at all: there tone and screen only). The chaos button therefore opens with a full-screen "Tap to arm" (`ArmScreen.svelte`, over everything, the menu too); its tap (taken on `click`, so nothing below gets the rest of the touch) unlocks the audio (`unlockAudio`), plays a short soft tone and vibrates briefly, and never calls chaos. It covers race control's command buttons as well, so the page behaves the same for everyone: one tap, then everything works as before (the command buttons keep their own 3 s lock when they appear). On the other designs the first touch or key anywhere unlocks silently; until then the phone's warning is visual only. Arming lasts for the page's life (also when another design is chosen); a reload asks again.
+- **Limits.** A locked screen or a page in the background cannot warn (browsers freeze its timers and stop its sound), which is why the chaos button keeps the screen on. Commands pressed in the 2 s before the warning are dropped as before, with the lost connection's notice.
 
 ### Speeds
 

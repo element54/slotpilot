@@ -26,6 +26,17 @@ describe('chaosButton', () => {
     }
   });
 
+  it('calls nothing while the connection is lost, whatever the race does', () => {
+    expect(chaosButton('running', false, [], false, true)).toEqual({
+      status: 'status.running',
+      active: false,
+    });
+    expect(chaosButton('setup', true, [], false, true)).toEqual({
+      status: 'lights.label',
+      active: false,
+    });
+  });
+
   it('says when a chaos switch holds the race', () => {
     expect(chaosButton('paused', false, [null])).toEqual({
       status: 'chaos_view.switch_on',

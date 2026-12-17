@@ -114,6 +114,43 @@ export function toneClip(tone: Tone): Clip {
   };
 }
 
+/** The tones of the warning of a lost connection (`connectionAlarm.ts`). */
+export type AlertTone = 'armed' | 'lost' | 'restored';
+
+const alertNotes: Record<AlertTone, Note[]> = {
+  // One short soft note: the chaos button is armed.
+  armed: [{ hz: 880, at: 0, length: 0.12, volume: 0.25 }],
+  // A loud high-low siren, three times: the connection is lost.
+  lost: [0, 1, 2].flatMap((round) => [
+    { hz: 1_200, at: round * 0.5, length: 0.22, wave: 'square' as const, volume: 0.3 },
+    { hz: 800, at: round * 0.5 + 0.24, length: 0.22, wave: 'square' as const, volume: 0.3 },
+  ]),
+  // Two notes up: the connection is back.
+  restored: [
+    { hz: 660, at: 0, length: 0.1, wave: 'triangle' },
+    { hz: 990, at: 0.12, length: 0.2, wave: 'triangle' },
+  ],
+};
+
+/** Lets the page play tones from now on: browsers allow it only once a
+ * touch or a key unlocked the audio, so call it while handling one. */
+export function unlockAudio(): void {
+  context ??= new AudioContext();
+  void context.resume();
+}
+
+/** Plays a tone of the warning of a lost connection, whatever the
+ * display's sound settings say: it is a warning. Silent until a touch
+ * unlocked the audio (`unlockAudio`). */
+export function alertTone(tone: AlertTone): void {
+  context ??= new AudioContext();
+  const audio = context;
+  // A phone may have suspended the audio, e.g. after a call.
+  void audio.resume();
+  const start = audio.currentTime + 0.01;
+  for (const note of alertNotes[tone]) playNote(audio, note, start);
+}
+
 function playNote(audio: AudioContext, note: Note, start: number): OscillatorNode {
   const at = start + note.at;
   const end = at + note.length;
