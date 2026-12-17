@@ -124,7 +124,7 @@ The first release, 0.1.0, is the exception: its section is a summary of what Slo
 - The summary is written in the template of `cliff.toml` (the branch for a version without a previous version), so `CHANGELOG.md` still comes from git-cliff alone.
 - While there is no tag yet, **Unreleased** shows it.
 - Change it there if a feature of the first release is renamed or dropped before the tag, and keep it true to the handbook.
-- Since the first release, the handbook links in the issue forms (`.github/ISSUE_TEMPLATE/`) point to `latest/`, the handbook of the newest release. Links to the site's root, as in the README, lead to `latest/` by themselves.
+- Since the first release, the handbook links in the issue forms (`.github/ISSUE_TEMPLATE/`) and the README's links to handbook pages point to `latest/`, the handbook of the newest release. Links to the site's root, as in the README, lead to `latest/` by themselves. The README's other links into the docs are absolute GitHub URLs too, because the README ships in the packages, where relative links lead nowhere.
 
 Every later version lists its commits.
 

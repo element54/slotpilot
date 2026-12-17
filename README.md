@@ -57,25 +57,25 @@ Download SlotPilot from the [releases](https://github.com/element54/slotpilot/re
 
 | System | Guide |
 |---|---|
-| Windows 10 and 11 | [Windows](docs/user/src/operations/installation/windows.md) |
-| macOS 11 and later | [macOS](docs/user/src/operations/installation/macos.md): build it yourself |
-| Debian, Ubuntu, other Linux desktops, Arch Linux | [Linux](docs/user/src/operations/installation/linux.md) |
-| Raspberry Pi OS (64-bit) | [Raspberry Pi](docs/user/src/operations/installation/raspberry-pi.md) |
-| Windows and Linux, without installing | [Archives](docs/user/src/operations/installation.md#archives) |
+| Windows 10 and 11 | [Windows](https://element54.github.io/slotpilot/latest/operations/installation/windows.html) |
+| macOS 11 and later | [macOS](https://element54.github.io/slotpilot/latest/operations/installation/macos.html): build it yourself |
+| Debian, Ubuntu, other Linux desktops, Arch Linux | [Linux](https://element54.github.io/slotpilot/latest/operations/installation/linux.html) |
+| Raspberry Pi OS (64-bit) | [Raspberry Pi](https://element54.github.io/slotpilot/latest/operations/installation/raspberry-pi.html) |
+| Windows and Linux, without installing | [Archives](https://element54.github.io/slotpilot/latest/operations/installation.html#archives) |
 
-No track at hand? The built-in simulator stands in for it: [your first race with the simulator](docs/user/src/getting-started/first-race.md).
+No track at hand? The built-in simulator stands in for it: [your first race with the simulator](https://element54.github.io/slotpilot/latest/getting-started/first-race.html).
 
 ## Documentation
 
-- **Handbook**: online at https://element54.github.io/slotpilot/, at `/docs` in every running service, and as source in [`docs/user/`](docs/user/src/SUMMARY.md).
-- **API for other programs**: [`docs/API.md`](docs/API.md); every running service serves its OpenAPI description at `/api/openapi.json` and Swagger UI at `/api/docs`.
-- **Developers**: [developer documentation](docs/development/README.md), [getting started](docs/development/getting-started.md), [building](docs/development/building.md) and [contributing](CONTRIBUTING.md).
+- **Handbook**: online at https://element54.github.io/slotpilot/, at `/docs` in every running service, and as source in [`docs/user/`](https://github.com/element54/slotpilot/tree/main/docs/user).
+- **API for other programs**: [the handbook's API page](https://element54.github.io/slotpilot/latest/reference/api.html) (source `docs/API.md`); every running service serves its OpenAPI description at `/api/openapi.json` and Swagger UI at `/api/docs`.
+- **Developers**: [developer documentation](https://github.com/element54/slotpilot/blob/main/docs/development/README.md), [getting started](https://github.com/element54/slotpilot/blob/main/docs/development/getting-started.md), [building](https://github.com/element54/slotpilot/blob/main/docs/development/building.md) and [contributing](https://github.com/element54/slotpilot/blob/main/CONTRIBUTING.md).
 - **OSRP**, the Open Slot Racing Protocol: the submodule [`osrp/`](osrp), from [element54/osrp](https://github.com/element54/osrp).
 - **Firmware** for OSRP devices, OSC (Open Slot Central): [element54/firmware-osc](https://github.com/element54/firmware-osc).
 
 ## Building it yourself
 
-SlotPilot is written in Rust with a Svelte + TypeScript UI: [getting started](docs/development/getting-started.md) goes from the clone to a running service, [building](docs/development/building.md) to release builds and packages.
+SlotPilot is written in Rust with a Svelte + TypeScript UI: [getting started](https://github.com/element54/slotpilot/blob/main/docs/development/getting-started.md) goes from the clone to a running service, [building](https://github.com/element54/slotpilot/blob/main/docs/development/building.md) to release builds and packages.
 
 ## License
 
