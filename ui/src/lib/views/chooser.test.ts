@@ -3,7 +3,7 @@ import { designGroups, initialTab, viewSummary } from './chooser';
 import { designs, viewFromPreset } from './route';
 
 describe('initialTab', () => {
-  it('shows the saved views when there are some', () => {
+  it('shows the presets when there are some', () => {
     expect(initialTab([{ slug: 'tv' }])).toBe('saved');
   });
 

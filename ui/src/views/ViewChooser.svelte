@@ -1,6 +1,6 @@
 <script lang="ts">
   // The page that sets up race views, a page of the app (`/view`). Two
-  // tabs: the saved views (presets), listed for everyone to open or show
+  // tabs: the presets, listed for everyone to open or show
   // as a QR code (race control also edits, renames and deletes them), and
   // setting up a view in numbered sections: the design from tiles, the
   // lanes, the display options and the sound (DesignTiles.svelte,
