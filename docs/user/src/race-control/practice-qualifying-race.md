@@ -2,9 +2,14 @@
 
 This page shows you how to set up a run on the **Race** page, start it, pause it and end it, and what SlotPilot does with start lights, chaos, track power and an interrupted run.
 
-The start lights and the race formats have pages of their own: see [Start lights and false starts](start-lights.md) and [Race formats](race-formats.md).
-
 A run is one practice session, qualifying, race or mini race, from the start until it is over.
+
+- [The race page](#the-race-page) and [Setting up a run](#setting-up-a-run): choose what runs and who drives.
+- The kinds of run: [Practice](#practice), [Qualifying](#qualifying), [Races](#races) and [Mini races](#mini-races).
+- [Race control's buttons](#race-controls-buttons) and [Keyboard shortcuts](#keyboard-shortcuts).
+- [Pauses and chaos](#pauses-and-chaos), [Track power](#track-power), [Sensor bounce](#sensor-bounce) and [After a crash](#after-a-crash).
+
+The start lights and the race formats have pages of their own: see [Start lights and false starts](start-lights.md) and [Race formats](race-formats.md).
 
 ## The race page
 
@@ -37,9 +42,14 @@ SlotPilot keeps what you chose in setup, also over a restart of the service: the
 
 ### Practice
 
-Practice is free driving. The race profile's **Practice & qualifying** tab says how the standings are ranked (**Best lap** or **Most laps**) and whether practice has a time limit (**With time limit**, **Time limit (min)**). Without one, practice goes on until you end it.
+Practice is free driving. The race profile's **Practice & qualifying** tab says:
 
-Fuel, tires and rain work in practice as in a race. There are no penalties or lap corrections in practice. At the end, the best placed driver is announced.
+- how the standings are ranked: **Best lap** or **Most laps**;
+- whether practice has a time limit (**With time limit**, **Time limit (min)**). Without one, practice goes on until you end it.
+
+Fuel, tires and rain work in practice as in a race. There are no penalties or lap corrections in practice.
+
+At the end, the best placed driver is announced.
 
 ### Qualifying
 
@@ -48,9 +58,16 @@ A qualifying decides the pole position and can set the start order of a race in 
 - **Everyone at once**: all drivers on their lanes at the same time.
 - **One at a time**: one driver after the other on one lane, in the order of the lanes they are on in setup. Each driver brings their car to the qualifying lane in turn.
 
-With one at a time, the **Race** page shows who drives now and who is next. When a driver's run is over, the state is **Between runs**: click **Next run** to start the next driver. **End run** ends the current driver's run early.
+With one at a time, the **Race** page shows who drives now and who is next.
 
-Every new best time is announced as provisional pole, and the end with the pole position. Qualifying has no fuel, tires or rain. Penalties are limited to laps deducted, which strike the best laps, and disqualification.
+1. When a driver's run is over, the state is **Between runs**.
+2. Click **Next run** to start the next driver.
+
+**End run** ends the current driver's run early.
+
+Every new best time is announced as provisional pole, and the end with the pole position.
+
+Qualifying has no fuel, tires or rain. Penalties are limited to laps deducted, which strike the best laps, and disqualification.
 
 ### Races
 
@@ -79,9 +96,17 @@ A mini race is a quick race without a race profile. Choose **Mini race** under *
 | **Consumption per lap (%)** | The fuel a lap uses, in percent of a full tank. Shown with **With fuel**. | 5 |
 | **Start lights** | Start lights before the start and before resuming. | on |
 
-Everything else is as in a new race profile: everyone completes their own distance, the lap under way continues through a pause and the clock of a time race runs on. A mini race has no tires, rain, driving style, pit stop limits or driver change plan. The race profile you chose before stays chosen for the next race.
+Everything else is as in a new race profile:
+
+- everyone completes their own distance;
+- the lap under way continues through a pause;
+- the clock of a time race runs on.
+
+A mini race has no tires, rain, driving style, pit stop limits or driver change plan.
 
 Its result is saved as a mini race. A mini race never counts for a series or a race evening.
+
+> **Note:** The race profile you chose before stays chosen for the next race.
 
 ## Race control's buttons
 
@@ -116,7 +141,9 @@ On the **Race** page (in the race views too while you are logged in as race cont
 - **Esc**: pause; it also calls off the start lights' countdown;
 - **?**: the list of shortcuts.
 
-Ending, discarding and restarting have no shortcut on purpose. With the simulator, the list also shows the keys that stand in for the track's sensors (see [Your first race with the simulator](../getting-started/first-race.md)).
+With the simulator, the list also shows the keys that stand in for the track's sensors (see [Your first race with the simulator](../getting-started/first-race.md)).
+
+> **Note:** Ending, discarding and restarting have no shortcut on purpose.
 
 ### Running the race from a race view
 
@@ -130,7 +157,12 @@ A pause stops the race. The track power goes off and the start lights show yello
 - someone calls chaos;
 - a device the run cannot go on without loses its connection.
 
-What happens to the lap under way during a pause, and to the clock of a time race, is set in the race profile's **Race** tab under **On pause**: the **Running lap** **continues** or **starts again**, and the **Clock in a time race** **runs on** or **stops**.
+What happens to the lap under way during a pause, and to the clock of a time race, is set in the race profile's **Race** tab under **On pause**:
+
+| Setting | Choices |
+|---|---|
+| **Running lap** | **continues** or **starts again** |
+| **Clock in a time race** | **runs on** or **stops** |
 
 ### Chaos
 
@@ -141,13 +173,19 @@ Chaos is a pause that anyone may call, for example after a crash on the track:
 
 Chaos is announced with the lane's driver, if the button belongs to a lane. Only race control resumes: click **Resume**.
 
-A chaos input in the track profile can also be a switch. While any chaos switch is on, the race stays paused and race control cannot start or resume: the **Race** page says "Chaos switch on: … The race goes on once it is off." Once the last switch is off again, a pause that a switch made ends by itself, with the start lights if the race profile uses them before resuming.
+A chaos input in the track profile can also be a switch:
+
+- While any chaos switch is on, the race stays paused and race control cannot start or resume. The **Race** page says "Chaos switch on: … The race goes on once it is off."
+- Once the last switch is off again, a pause that a switch made ends by itself, with the start lights if the race profile uses them before resuming.
 
 The race profile can give an automatic penalty for pressing the lane's own chaos button (see [Penalties and corrections](penalties-and-corrections.md)).
 
 ### When a device is lost
 
-The track profile says for each device what its loss does: **Pause the run** or **Only warn**. When the main device or a device set to pause loses its connection, the run pauses and "Connection to the controller lost" is announced. A device set to only warn is just logged, and the **Race** page says which devices the run goes on without.
+The track profile says for each device what its loss does: **Pause the run** or **Only warn**.
+
+- The main device, or a device set to **Pause the run**: when it loses its connection, the run pauses and "Connection to the controller lost" is announced.
+- A device set to **Only warn**: its loss is just logged, and the **Race** page says which devices the run goes on without.
 
 A run starts or resumes only while the main device and every device set to pause are connected. Until then the **Race** page says "A run cannot start until these devices are connected: …" and **Start** and **Resume** are held back. See [Hardware](../operations/hardware.md).
 
@@ -175,7 +213,10 @@ The standings mark such a lane with **Power off**.
 
 ## Sensor bounce
 
-If a lane's start/finish sensor keeps throwing passes away as too soon, the **Race** page says "Lane … sensor bounces: raise the minimum lap time or check the sensor." How many passes that takes is set in the track profile (**Bouncing sensors** under [General](track-profiles.md#general)). The race views show nothing of it. The race profile can turn the notice off.
+If a lane's start/finish sensor keeps throwing passes away as too soon, the **Race** page says "Lane … sensor bounces: raise the minimum lap time or check the sensor." The race views show nothing of it.
+
+- How many passes that takes is set in the track profile (**Bouncing sensors** under [General](track-profiles.md#general)).
+- The race profile can turn the notice off.
 
 ## After a crash
 
@@ -186,4 +227,6 @@ When the service is back, the **Race** page shows **Interrupted race found**, wi
 - Click **Continue (paused)** to go on where the run stopped. It comes back paused; click **Resume** when the cars are ready.
 - Click **Discard** to throw the run away. SlotPilot asks first; heats of it already saved are deleted.
 
-Results of runs and heats that ended before the crash are saved in any case. While a run waits to be recovered, the race views link to the **Race** page instead of offering **Start**, since a new start would throw that run away.
+Results of runs and heats that ended before the crash are saved in any case.
+
+> **Note:** While a run waits to be recovered, the race views link to the **Race** page instead of offering **Start**, since a new start would throw that run away.

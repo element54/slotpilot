@@ -2,11 +2,16 @@
 
 This page helps you let guests sign themselves up with their phones: you open the sign-up, they scan two QR codes and fill in a short form, and you accept, merge or reject each sign-up.
 
-Everything for race control is on **Race control** → **Sign-up**.
+Everything for race control is on **Race control** → **Sign-up**:
+
+- [Once beforehand: the Wi-Fi for guests](#once-beforehand-the-wi-fi-for-guests), set by an administrator;
+- [Opening and closing the sign-up](#opening-and-closing-the-sign-up);
+- [Deciding on sign-ups](#deciding-on-sign-ups);
+- [What guests see](#what-guests-see) on their phones, and the [Limits](#limits).
 
 ## Once beforehand: the Wi-Fi for guests
 
-Guests' phones have to reach the SlotPilot service, so they need to be in its network. An administrator enters that network once, under **Wi-Fi for guests** on the **Sign-up** page:
+Guests' phones have to reach the SlotPilot service, so they need to be in its network. An administrator enters that network once, under **Wi-Fi for guests** on the **Sign-up** page, and clicks **Save**:
 
 | Setting | What it is |
 |---|---|
@@ -14,9 +19,11 @@ Guests' phones have to reach the SlotPilot service, so they need to be in its ne
 | **Password** | Its password, 8 to 63 characters. |
 | **Open network without a password** | Tick it for a network without a password. |
 
-Click **Save**. The network then shows as the first QR code, which phones scan to join it; name and password are also written out on the printed notice. Without a network set, only the code of the sign-up page shows ("No Wi-Fi set: only the code of the sign-up page shows.").
+The network then shows as the first QR code, which phones scan to join it. Name and password are also written out on the printed notice.
 
-The QR codes point to the address phones reach the service at. If the page warns "Phones cannot reach this address.", an administrator sets the address for displays: see [Network and display address](../operations/network.md#the-address-for-displays).
+Without a network set, only the code of the sign-up page shows ("No Wi-Fi set: only the code of the sign-up page shows.").
+
+> **Note:** The QR codes point to the address phones reach the service at. If the page warns "Phones cannot reach this address.", an administrator sets the address for displays: see [Network and display address](../operations/network.md#the-address-for-displays).
 
 ## Opening and closing the sign-up
 
@@ -32,7 +39,10 @@ The page now says **Sign-up open** and until when, and shows:
 
 While the sign-up is open, the slide show of the race views also shows the two codes, unless its slide is switched off (see [Slide show](slide-show.md)).
 
-The sign-up closes by itself when its time is up. **Close** ends it earlier. **Open anew** opens it again with a new key: links and printed notices of the earlier opening stop working, so print the notice again.
+The sign-up closes by itself when its time is up.
+
+- **Close** ends it earlier.
+- **Open anew** opens it again with a new key. Links and printed notices of the earlier opening stop working, so print the notice again.
 
 ![The Sign-up page while the sign-up is open, with the QR codes to join the Wi-Fi and to sign up, and below them a guest's sign-up waiting to be accepted or rejected.](../images/race-control/guest-sign-up.png)
 
@@ -40,7 +50,13 @@ The sign-up closes by itself when its time is up. **Close** ends it earlier. **O
 
 Race control sees on the **Race** page how many sign-ups wait ("1 sign-up waits for confirmation."), with a link **Open the sign-ups**.
 
-Under **Sign-ups** on the **Sign-up** page, each waiting sign-up shows the guest's photo and name, their **Spoken name**, their car (one from the list, "New car: …" with its photo, or "No car of their own") and when they signed up. For each, choose:
+Under **Sign-ups** on the **Sign-up** page, each waiting sign-up shows:
+
+- the guest's photo and name, and their **Spoken name**;
+- their car: one from the list, "New car: …" with its photo, or "No car of their own";
+- when they signed up.
+
+For each, choose:
 
 - **Accept**: the guest becomes a new driver, with name, spoken name and photo. A new car they entered becomes a new car with its photo.
 - **Merge with …**: offered when a driver of the same name exists already ("A driver of this name exists already."; case and extra spaces do not count). The sign-up goes to that driver, filling in only what the driver lacks, such as a spoken name or a photo. With several drivers of that name, choose one under **Merge with**.
@@ -58,9 +74,15 @@ The car a guest chose or entered goes with the driver into setup (see [Putting d
 4. Under **Your car** they choose **From the list** (a car you have already entered), **Enter a new car** (**Maker**, **Model** and a **Photo of the car**) or **None of my own**.
 5. They tap **Sign up**.
 
-The phone remembers the sign-up and shows how it stands: **Signed up, waiting for confirmation**, then **Confirmed** with **Open the race view**, which opens the phone view of the race, or **Not accepted – please ask race control**. **Sign up another person** signs up someone else on the same phone.
+The phone remembers the sign-up and shows how it stands:
 
-If the sign-up is closed, or the link is from an earlier opening, guests read "Sign-up is closed right now, or this link has expired. Please scan the QR code again."
+- **Signed up, waiting for confirmation**;
+- then **Confirmed** with **Open the race view**, which opens the phone view of the race;
+- or **Not accepted – please ask race control**.
+
+**Sign up another person** signs up someone else on the same phone.
+
+> **Note:** If the sign-up is closed, or the link is from an earlier opening, guests read "Sign-up is closed right now, or this link has expired. Please scan the QR code again."
 
 ## Limits
 

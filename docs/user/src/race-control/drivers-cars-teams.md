@@ -2,7 +2,14 @@
 
 This page helps you keep your drivers and cars, put them on the lanes before a run, and race in teams that share a car.
 
-Drivers, cars and teams each have a page under **Race control** in the menu: **Drivers**, **Cars** and **Teams**. Race control and administrators manage them. Guests can also sign themselves up from their phones: see [Guest sign-up by QR code](guest-sign-up.md).
+- [Drivers](#drivers), [Cars](#cars) and their [Winner melodies](#winner-melodies);
+- [Export and import](#export-and-import) between installations;
+- [Putting drivers on the lanes](#putting-drivers-on-the-lanes) before a run;
+- [Teams](#teams) and [Driver changes in a run](#driver-changes-in-a-run).
+
+Drivers, cars and teams each have a page under **Race control** in the menu: **Drivers**, **Cars** and **Teams**. Race control and administrators manage them.
+
+Guests can also sign themselves up from their phones: see [Guest sign-up by QR code](guest-sign-up.md).
 
 ## Drivers
 
@@ -30,7 +37,11 @@ In a driver's row:
 
 ### Photos
 
-Photos can be JPEG, PNG, WebP, HEIC or SVG, up to 25 MB. Take them straight from a phone: HEIC is converted in the browser, and large photos are scaled down. SlotPilot keeps raster photos upright and without their hidden camera data, and makes SVG drawings safe before keeping them. The race views show the driver's photo, e.g. on the TV big screen and the winner screen.
+The race views show the driver's photo, e.g. on the TV big screen and the winner screen.
+
+- **Files**: JPEG, PNG, WebP, HEIC or SVG, up to 25 MB.
+- **From a phone**: take them straight from it. HEIC is converted in the browser, and large photos are scaled down.
+- **Kept safe**: SlotPilot keeps raster photos upright and without their hidden camera data, and makes SVG drawings safe before keeping them.
 
 ## Cars
 
@@ -54,7 +65,9 @@ A driver and a saved team may each have a melody of their own. When they win, th
 2. Under **Winner melody**, click **Choose melody** and choose an MP3, OGG or WAV file of at most 2 MB. You can play it in the form.
 3. Click **Save**.
 
-**Remove melody** takes it off again. A team without a melody gets the fanfare, not its starting driver's melody. Each display can switch own sounds off (see [Sound on a display](race-views.md#sound-on-a-display)).
+**Remove melody** takes it off again.
+
+A team without a melody gets the fanfare, not its starting driver's melody. Each display can switch own sounds off (see [Sound on a display](race-views.md#sound-on-a-display)).
 
 ## Export and import
 
@@ -62,9 +75,15 @@ Drivers and cars move between installations, each in a file of their own. Above 
 
 - **Export (JSON with photos and melodies)** (drivers) or **Export (JSON)** (cars) saves all of them in one file, photos, images and melodies inside.
 - **Export (CSV)** saves them as a table without photos, e.g. for a spreadsheet.
-- **Import…** reads a JSON file exported by SlotPilot. Names that are there already (case and extra spaces do not count) are listed under **Already there**: choose **Skip** or **Replace** for each, or **Skip all** or **Replace all**, then click **Import**. The page then says how many were new, replaced and skipped.
+- **Import…** reads a JSON file exported by SlotPilot, as below.
 
-Drivers files, backups and data of older SlotPilot versions, with one name per driver, are taken over: the last word becomes the last name.
+To import:
+
+1. Click **Import…** and choose the file.
+2. Names that are there already are listed under **Already there** (case and extra spaces do not count). Choose **Skip** or **Replace** for each, or **Skip all** or **Replace all**.
+3. Click **Import**. The page then says how many were new, replaced and skipped.
+
+> **Note:** Drivers files, backups and data of older SlotPilot versions, with one name per driver, are taken over: the last word becomes the last name.
 
 ## Putting drivers on the lanes
 
@@ -73,17 +92,22 @@ Before a run, race control puts drivers and cars on the lanes on the **Race** pa
 - **Driver**: a driver, or a saved team (the list has both, under **Teams** and **Drivers**). **– no driver –** leaves the lane empty.
 - **Car**: the car on the lane, or **– no car –**.
 
-A driver who chose a car when signing up by QR code brings it along: choosing them for a lane that has no car yet puts their car on it.
-
 A lane may stay empty; how runs treat it is in [Setting up a run](practice-qualifying-race.md#setting-up-a-run).
 
 For a race with more drivers than lanes you choose the drivers and their start order instead: see [Races in heats](heats.md).
+
+> **Note:** A driver who chose a car when signing up by QR code brings it along: choosing them for a lane that has no car yet puts their car on it.
 
 ![Drivers and cars on the Race page in setup, with a driver and a car on lanes 1, 3 and 4 and a team of two drivers on lane 2, the starting driver marked.](../images/race-control/drivers-cars-teams-lanes.png)
 
 ## Teams
 
-A team drives one car on one lane, with several drivers taking turns. Every lap counts for the driver who completed it, in the results, the records and the statistics, while the team takes the place in the result.
+A team drives one car on one lane, with several drivers taking turns.
+
+- Every lap counts for the driver who completed it, in the results, the records and the statistics.
+- The team takes the place in the result.
+
+There are two kinds of team: [saved teams](#saved-teams), and [a team put together on a lane](#a-team-put-together-on-a-lane) just for tonight.
 
 ### Saved teams
 
@@ -104,19 +128,43 @@ For a team just for tonight, put several drivers on one lane:
 1. Choose the first driver in the lane's **Driver** box.
 2. Add more with **Add a driver …** below it.
 
-The lane then lists its drivers in order, the first marked **starts**. **Let start** makes another driver the starting one, **Take off the lane** removes one. Such a team is named after its drivers, with their initials as the short name.
+The lane then lists its drivers in order, the first marked **starts**.
+
+- **Let start** makes another driver the starting one.
+- **Take off the lane** removes one.
+
+Such a team is named after its drivers, with their initials as the short name.
 
 ### Driver changes in a run
 
-While practice, a race or a mini race runs or is paused, a team lane in race control's standings has the box **At the controller**. Choose the driver who takes over; the change counts from that moment, is announced ("Driver change: … takes over") and is kept in the result. In a race in heats it works the same in every heat. Qualifying has no driver changes.
+While practice, a race or a mini race runs or is paused, race control changes drivers by hand:
 
-The race profile's **Driver changes** tab can do more in races:
+1. In race control's standings, find the team lane's box **At the controller**.
+2. Choose the driver who takes over.
 
-- **Planned changes**: the service hands each team car to the next driver every so many minutes (**Change every (min)**), round again after the last. A **Warning (s)** before each change is announced, and race control and the race views count down to it. A change by hand starts the interval again. In a race in heats the interval counts in every heat from its start, and each heat begins with the team's starting driver.
-- **At a change**: what happens when a driver takes over.
-  - **Drive on, hand the controller over** (the default).
-  - **At the pit (a planned change at the next pit stop)**: a planned change that is due is announced and made when the car's next pit stop ends.
-  - **Lane briefly without power**: after every change the lane stays without power for **Without power (s)**.
-- Rules: **Fewest changes**, **Longest at a stretch (min)** and **Least share per driver (%)**, each switched on with its **Limit**. **When broken** says what happens: **Only warn**, or a penalty (**Time penalty**, **Laps deducted**, **Stop and go** or **Disqualification**). A stint that is too long is flagged while the race runs; too few changes and too small a share once the team's car has finished or the race is over.
+The change counts from that moment, is announced ("Driver change: … takes over") and is kept in the result. In a race in heats it works the same in every heat. Qualifying has no driver changes.
+
+The race profile's **Driver changes** tab can do more in races: planned changes, what happens at a change, and rules.
+
+**Planned changes**:
+
+- The service hands each team car to the next driver every so many minutes (**Change every (min)**), round again after the last.
+- A **Warning (s)** before each change is announced, and race control and the race views count down to it.
+- A change by hand starts the interval again.
+- In a race in heats the interval counts in every heat from its start, and each heat begins with the team's starting driver.
+
+**At a change**: what happens when a driver takes over.
+
+| Choice | What happens |
+|---|---|
+| **Drive on, hand the controller over** | The default. |
+| **At the pit (a planned change at the next pit stop)** | A planned change that is due is announced and made when the car's next pit stop ends. |
+| **Lane briefly without power** | After every change the lane stays without power for **Without power (s)**. |
+
+Rules:
+
+- **Fewest changes**, **Longest at a stretch (min)** and **Least share per driver (%)**, each switched on with its **Limit**.
+- **When broken** says what happens: **Only warn**, or a penalty (**Time penalty**, **Laps deducted**, **Stop and go** or **Disqualification**).
+- A stint that is too long is flagged while the race runs. Too few changes and too small a share are flagged once the team's car has finished or the race is over.
 
 More on the race profile: [Race profiles](race-profiles.md). On penalties: [Penalties and corrections](penalties-and-corrections.md).

@@ -2,15 +2,33 @@
 
 This page gives you an overview of race profiles: what they hold, how you manage them, and which tab of the editor sets what. The pages on racing explain each setting in detail.
 
+- [Managing race profiles](#managing-race-profiles): the list and the editor.
+- [The tabs of the editor](#the-tabs-of-the-editor): what each tab sets, and where it is explained.
+- [General](#general) and [Defaults of a new race profile](#defaults-of-a-new-race-profile).
+
 ## What a race profile is
 
-A race profile holds the rules your runs are driven under, and nothing about the track (that is in the [track profile](track-profiles.md)): what kind of race, how long, fuel and tires, rain, start lights, penalties, races with more drivers than lanes, and driver changes in teams. One race profile covers all kinds of run: its practice and qualifying settings apply when race control runs a practice or qualifying under it.
+A race profile holds the rules your runs are driven under:
 
-Race control chooses the race profile on the **Race** page under **Race profile**, in setup, beside the **Kind** of run (**Practice**, **Qualifying**, **Race**). A **Mini race** needs no race profile: it is set up in a few fields right there (see [Practice, qualifying and race](practice-qualifying-race.md)). The sections of a race evening each name a race profile (see [Race evenings and tournaments](race-evenings.md)).
+- what kind of race, and how long;
+- fuel and tires, and rain;
+- start lights and penalties;
+- races with more drivers than lanes;
+- driver changes in teams.
+
+It holds nothing about the track: that is in the [track profile](track-profiles.md).
+
+One race profile covers all kinds of run: its practice and qualifying settings apply when race control runs a practice or qualifying under it.
+
+Where race profiles are used:
+
+- Race control chooses the race profile on the **Race** page under **Race profile**, in setup, beside the **Kind** of run (**Practice**, **Qualifying**, **Race**).
+- The sections of a race evening each name a race profile (see [Race evenings and tournaments](race-evenings.md)).
+- A **Mini race** needs no race profile: it is set up in a few fields right there (see [Practice, qualifying and race](practice-qualifying-race.md)).
 
 A fresh installation has the race profiles **10 laps**, **50 laps** and **5 minutes** (see [Your first race with the simulator](../getting-started/first-race.md#the-default-profiles)).
 
-Race profiles are JSON files in the folder `races` of the [data folder](../operations/installation.md#where-the-data-is), one file per profile, described by the JSON Schema `schemas/slotpilot.race.v1.schema.json` in SlotPilot's source. You can edit them by hand too; click **Reload profiles** on the **Race** page afterwards.
+> **Note:** Race profiles are JSON files in the folder `races` of the [data folder](../operations/installation.md#where-the-data-is), one file per profile. The JSON Schema `schemas/slotpilot.race.v1.schema.json` in SlotPilot's source describes them. You can edit them by hand too; click **Reload profiles** on the **Race** page afterwards.
 
 ## Managing race profiles
 
@@ -21,9 +39,15 @@ Race control and administrators edit race profiles under **Race control** → **
 - **Copy** opens a copy named "… (copy)", which you save as a new profile.
 - **Delete** removes a profile.
 - **Download** saves a profile as a JSON file, to share it with another club.
-- **Import files…** takes one or more such files. A profile with the same file name or the same name as one already there is listed under **Already there**: choose **Skip** or **Replace** for each, or **Skip all** or **Replace all**, then click **Import**.
+- **Import files…** takes one or more such files (see below).
 
-Changes apply at once before the start; during a run, once race control is back in setup. Click **Save** in the editor to keep them; the editor lists what has to be fixed first.
+To import:
+
+1. Click **Import files…** and choose the files.
+2. A profile with the same file name or the same name as one already there is listed under **Already there**. Choose **Skip** or **Replace** for each, or **Skip all** or **Replace all**.
+3. Click **Import**.
+
+Click **Save** in the editor to keep your changes; the editor lists what has to be fixed first. Changes apply at once before the start; during a run, once race control is back in setup.
 
 ![The race profile editor on the Race tab of a lap race, with the race type, the laps, the ranking, the finish and what happens on a pause.](../images/race-control/race-profile-race.png)
 
@@ -41,7 +65,11 @@ Changes apply at once before the start; during a run, once race control is back 
 | **Penalties** | How a stop and go is served, the **Penalty catalog** race control picks from, and **Automatic penalties** for a false start and for pressing the lane's own chaos button. | [Penalty settings](penalties-and-corrections.md#penalty-settings) |
 | **Driver changes** | For teams: **Planned changes** every so many minutes with a warning, what happens **At a change**, and rules for the fewest changes, the longest stint and the least share per driver. | [Drivers, cars and teams](drivers-cars-teams.md#driver-changes-in-a-run) |
 
-Some choices hide others that do not apply: a **Knock-out race** is offered only with **One driver per lane**, the **Ranking** does not apply to knock-out races and tournament brackets, and tires in the rain need tire wear.
+> **Note:** Some choices hide others that do not apply:
+>
+> - a **Knock-out race** is offered only with **One driver per lane**;
+> - the **Ranking** does not apply to knock-out races and tournament brackets;
+> - tires in the rain need tire wear.
 
 ## General
 
@@ -55,11 +83,13 @@ Some choices hide others that do not apply: a **Knock-out race** is offered only
 
 **New race profile** starts with these settings:
 
-- **Race**: a **Lap race** over 10 laps (5 minutes when you switch to a **Time race**), ranked by distance, **Everyone completes their own distance**; no lane switched off at the finish; on pause the running lap **continues** and the clock in a time race **runs on**.
-- **Practice & qualifying**: practice ranked by **Best lap** without a time limit; qualifying for 2 minutes, **Everyone at once**.
-- **Heats**: **One driver per lane**.
-- **Fuel, tires & pits**: fuel on, 2.5 % per lap, reminders at 20, 10 and 5 %; tire wear, driving style and pit stop limits off.
-- **Rain**: off.
-- **Start lights**: on, before every race and heat and every qualifying run, not before resuming; track power on during the countdown; a false start calls the start off.
-- **Penalties**: an empty catalog; no automatic penalties.
-- **Driver changes**: no planned changes; at a change the drivers **Drive on, hand the controller over**; no rules.
+| Tab | Defaults |
+|---|---|
+| **Race** | A **Lap race** over 10 laps (5 minutes when you switch to a **Time race**). Ranked by distance, **Everyone completes their own distance**. No lane switched off at the finish. On pause the running lap **continues** and the clock in a time race **runs on**. |
+| **Practice & qualifying** | Practice ranked by **Best lap** without a time limit. Qualifying for 2 minutes, **Everyone at once**. |
+| **Heats** | **One driver per lane**. |
+| **Fuel, tires & pits** | Fuel on, 2.5 % per lap, reminders at 20, 10 and 5 %. Tire wear, driving style and pit stop limits off. |
+| **Rain** | Off. |
+| **Start lights** | On, before every race and heat and every qualifying run, not before resuming. Track power on during the countdown. A false start calls the start off. |
+| **Penalties** | An empty catalog; no automatic penalties. |
+| **Driver changes** | No planned changes. At a change the drivers **Drive on, hand the controller over**. No rules. |

@@ -2,7 +2,14 @@
 
 This page helps you count races over a season in a race series: its points scheme, its rounds and its table.
 
-A race series counts the results of several races, the rounds, by a points scheme and shows a table. Series are on the **Series** page (**Public** → **Series**). Everyone can see them; race control makes and changes them.
+A race series counts the results of several races, the rounds, by a points scheme and shows a table.
+
+Series are on the **Series** page (**Public** → **Series**). Everyone can see them; race control makes and changes them.
+
+1. [Make a series](#making-a-series) with its points scheme.
+2. [Plan its rounds](#planning-rounds), if you like.
+3. [Assign the results](#assigning-results) of races to it, and read [the table](#the-table).
+4. At the end of the season, [close, print and export](#closing-printing-and-exporting) it.
 
 ## Making a series
 
@@ -21,13 +28,27 @@ A race series counts the results of several races, the rounds, by a points schem
    - **Share the place**.
 6. Click **Save**.
 
-The built-in templates are **Formula 1 (25-18-15-12-10-8-6-4-2-1)**, **Linear (first gets as many as started)** and **Club (10-8-6-5-4-3-2-1)**. Click **Save as template** to keep a scheme of your own for later series. A series keeps its own copy of the points, so changing or deleting a template changes no series.
+The built-in templates are:
+
+- **Formula 1 (25-18-15-12-10-8-6-4-2-1)**;
+- **Linear (first gets as many as started)**;
+- **Club (10-8-6-5-4-3-2-1)**.
+
+Click **Save as template** to keep a scheme of your own for later series.
+
+> **Note:** A series keeps its own copy of the points, so changing or deleting a template changes no series.
 
 ## Planning rounds
 
-On the series' page, under **Plan a round**, enter the **Name of the round**, the **Date** and the **Track** (or **Any track**), and click **Plan a round**. The **Calendar** lists the rounds with their race and qualifying results. A round without a name shows as "Round 1", "Round 2" and so on.
-
 You need not plan rounds ahead: a result assigned to a series without a free round gets a new round, dated the day of the run.
+
+To plan one:
+
+1. On the series' page, go to **Plan a round**.
+2. Enter the **Name of the round**, the **Date** and the **Track** (or **Any track**).
+3. Click **Plan a round**.
+
+The **Calendar** lists the rounds with their race and qualifying results. A round without a name shows as "Round 1", "Round 2" and so on.
 
 ## Assigning results
 
@@ -56,7 +77,9 @@ In the table, "–" marks a round missed and "DSQ" a disqualification. After a r
 ## Closing, printing and exporting
 
 - **Close series** at the end of the season: a closed series takes no more changes and moves to **Closed** in the list. **Open again** reopens it.
-- **Print / PDF**, **JSON** and **CSV** print and export the table. The JSON follows the schema `schemas/slotpilot.series.v1.schema.json` in SlotPilot's source. In the CSV, a dropped result is in parentheses, "-" is a round missed and "DSQ" a disqualification.
+- **Print / PDF**, **JSON** and **CSV** print and export the table.
+  - The JSON follows the schema `schemas/slotpilot.series.v1.schema.json` in SlotPilot's source.
+  - In the CSV, a dropped result is in parentheses, "-" is a round missed and "DSQ" a disqualification.
 - **Certificates** prints certificates of the table, places 1–3 ticked at first (see [Records, statistics and certificates](records-statistics-certificates.md)).
 - **Delete series** deletes the series; its results stay saved.
 

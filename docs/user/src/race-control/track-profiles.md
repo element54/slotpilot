@@ -2,6 +2,10 @@
 
 This page helps you describe your track to SlotPilot: its lanes, the devices it is wired to, where its sensors are, where cars refuel, and its logo.
 
+- [Managing track profiles](#managing-track-profiles): the list and the editor.
+- The editor's tabs: [General](#general), [Devices](#devices), [Lanes](#lanes) (with [Wiring](#wiring), [Refuel point](#refuel-point), [Timing points and speed trap](#timing-points-and-speed-trap)), [Chaos](#chaos) and [Start lights](#start-lights).
+- [Track logo](#track-logo) and [Export and import](#export-and-import).
+
 ## What a track profile is
 
 A track profile holds everything about the track itself, and nothing about the rules of a race (those are in the [race profile](race-profiles.md)):
@@ -12,23 +16,34 @@ A track profile holds everything about the track itself, and nothing about the r
 - chaos buttons that belong to no lane, and start lights at the devices;
 - the track's logo.
 
-A fresh installation has the track profile **2 lanes** on the simulator (see [Your first race with the simulator](../getting-started/first-race.md#the-default-profiles)). With the simulator, keys in race control stand in for the sensors, refuel points, timing points and chaos buttons: see [Drive the simulator](../getting-started/first-race.md#drive-the-simulator). Race control chooses the track profile on the **Race** page under **Track profile**, in setup.
+Race control chooses the track profile on the **Race** page under **Track profile**, in setup.
 
-Track profiles are JSON files in the folder `tracks` of the [data folder](../operations/installation.md#where-the-data-is), one file per profile, described by the JSON Schema `schemas/slotpilot.track.v2.schema.json` in SlotPilot's source. You can edit them by hand too; click **Reload profiles** on the **Race** page afterwards.
+A fresh installation has the track profile **2 lanes** on the simulator (see [Your first race with the simulator](../getting-started/first-race.md#the-default-profiles)). With the simulator, keys in race control stand in for the sensors, refuel points, timing points and chaos buttons: see [Drive the simulator](../getting-started/first-race.md#drive-the-simulator).
+
+> **Note:** Track profiles are JSON files in the folder `tracks` of the [data folder](../operations/installation.md#where-the-data-is), one file per profile. The JSON Schema `schemas/slotpilot.track.v2.schema.json` in SlotPilot's source describes them. You can edit them by hand too; click **Reload profiles** on the **Race** page afterwards.
 
 ## Managing track profiles
 
 Only administrators edit track profiles, under **Admin** → **Track profiles**. The list shows each profile's logo, lane colours, **Name**, **File**, **Lanes** and **Devices**.
 
-- **New track profile** opens the editor with two lanes and the simulator.
-- **Edit** opens a profile in the editor.
-- **Copy** opens a copy named "… (copy)", with the logo, which you save as a new profile.
-- **Delete** removes a profile, with its logo.
-- **Download** and **Import files…**: see [Export and import](#export-and-import).
+| Button | What it does |
+|---|---|
+| **New track profile** | Opens the editor with two lanes and the simulator. |
+| **Edit** | Opens a profile in the editor. |
+| **Copy** | Opens a copy named "… (copy)", with the logo, which you save as a new profile. |
+| **Delete** | Removes a profile, with its logo. |
+| **Download**, **Import files…** | See [Export and import](#export-and-import). |
 
 Changes apply at once before the start; during a run, once race control is back in setup.
 
-The editor has the tabs **General**, **Devices**, **Lanes**, **Chaos** and **Start lights**. **Chaos** shows only when a device has pins to wire (any but the simulator and an LED start light), and **Start lights** only with such a device or an LED start light. Click **Save** when you are done. Below the tabs the editor lists what is wrong, which you fix before saving, and warnings, which you may save anyway.
+The editor has the tabs **General**, **Devices**, **Lanes**, **Chaos** and **Start lights**. Click **Save** when you are done.
+
+Below the tabs the editor lists two kinds of message:
+
+- what is wrong, which you fix before saving;
+- warnings, which you may save anyway.
+
+> **Note:** **Chaos** shows only when a device has pins to wire (any but the simulator and an LED start light). **Start lights** shows only with such a device or an LED start light.
 
 ![The track profile editor on the General tab, with the name, the grid, the notice for bouncing sensors and the logo.](../images/race-control/track-profile-general.png)
 
@@ -43,14 +58,24 @@ The editor has the tabs **General**, **Devices**, **Lanes**, **Chaos** and **Sta
 
 ## Devices
 
-The **Devices** tab lists the devices the track is wired to, from 1 to 16. One of them is the **Main device**, whose clock times the race. For every other device you choose what happens **On failure** during a run: **Pause the run** or **Only warn**.
+The **Devices** tab lists the devices the track is wired to, from 1 to 16.
+
+- One of them is the **Main device**, whose clock times the race.
+- For every other device you choose what happens **On failure** during a run: **Pause the run** or **Only warn**.
+
+What you can do on the tab:
 
 - **Add device**: choose the **Kind of the new device**, type a **Name of the new device** and click **Add device**.
 - The settings button of a row shows that device's connection below the table: port, box number, network address or uid, as its kind asks.
 - The test button (**Test …**) opens **Test connector** with that device's settings, for administrators.
 - **Pin use** below each device lists every pin the profile uses on it and what for, and flags pins used twice.
 
-The simulator has two settings of its own: **Halt all cars at once, as a digital system** (it then stops and releases every car at once instead of switching a relay per lane) and **Start lights of its own, as a digital system** (it then times the start lights itself).
+The simulator has two settings of its own:
+
+| Setting | When ticked |
+|---|---|
+| **Halt all cars at once, as a digital system** | It stops and releases every car at once instead of switching a relay per lane. |
+| **Start lights of its own, as a digital system** | It times the start lights itself. |
 
 How to choose and connect each kind of device is in the Operations chapter:
 
@@ -60,7 +85,10 @@ How to choose and connect each kind of device is in the Operations chapter:
 
 ## Lanes
 
-A track has 1 to 16 lanes, the simulator at most 8. The **Lanes** tab has a row per lane; **Add lane** adds one after the last, the remove button of a row removes that lane.
+A track has 1 to 16 lanes, the simulator at most 8. The **Lanes** tab has a row per lane:
+
+- **Add lane** adds one after the last.
+- The remove button of a row removes that lane.
 
 | Setting | What it does | Default |
 |---|---|---|
@@ -78,9 +106,16 @@ With a device that has pins (any but the simulator and an LED start light), the 
 
 - **Start/finish sensor**: the input that counts the laps. Every lane needs one unless the simulator is the main device.
 - **Track power relay**: the output that switches the lane's power.
-- **Chaos button or switch**: the input of the lane's chaos button, and its **Kind**: **Button** (race control resumes after it) or **Switch** (the race goes on once every switch is off again; race control cannot start or resume while one is on).
+- **Chaos button or switch**: the input of the lane's chaos button, and its **Kind**:
+  - **Button**: race control resumes after it.
+  - **Switch**: the race goes on once every switch is off again; race control cannot start or resume while one is on.
 
-Each pin field takes the pin's number, or picks it from a list of the device's pins; with several devices it names the device too, e.g. `Due · 4`. Beside it you choose the level: **active when** **Low** or **High** for inputs, **on when** **Low** or **High** for outputs. Refuel sensors, timing points and speed trap sensors have their pins in the table **More sensors** below, once a lane uses them.
+How to fill in a pin:
+
+1. Type the pin's number in the field, or pick it from the list of the device's pins. With several devices it names the device too, e.g. `Due · 4`.
+2. Beside it, choose the level: **active when** **Low** or **High** for inputs, **on when** **Low** or **High** for outputs.
+
+Refuel sensors, timing points and speed trap sensors have their pins in the table **More sensors** below, once a lane uses them.
 
 See [Several devices per track profile](../operations/hardware/several-devices.md#wiring-across-devices) for pins on more than one device.
 
@@ -88,16 +123,22 @@ See [Several devices per track profile](../operations/hardware/several-devices.m
 
 **Refuelling** says where cars of the lane refuel and change tires:
 
-- **Over the start/finish sensor**: the car stands on the start/finish sensor.
-- **Over a refuel sensor of its own**: the car stands on its **Refuel sensor**.
-- **In a refuel zone (entry and exit sensor)**: the car is between its **Refuel zone entry** and **Refuel zone exit**. Both must be on the same device.
-- **Not at all**: the lane has no refuel point.
+| Choice | Where the car stands |
+|---|---|
+| **Over the start/finish sensor** | On the start/finish sensor. |
+| **Over a refuel sensor of its own** | On its **Refuel sensor**. |
+| **In a refuel zone (entry and exit sensor)** | Between its **Refuel zone entry** and **Refuel zone exit**. Both must be on the same device. |
+| **Not at all** | The lane has no refuel point. |
 
 Tires and rain are off on a track without a refuel point. How fuel, pit stops and tires work in a race: [Fuel and pit stops](fuel-and-pit-stops.md).
 
 ### Timing points and speed trap
 
-Timing points split a lap into sectors, for sector times in the results and the analysis. Add them per lane with **Add timing point** and **Remove last timing point**, up to 8 per lane, in the direction of travel: timing point 1 ends sector 1, and the last sector ends at start/finish. Lanes may have different numbers of points.
+Timing points split a lap into sectors, for sector times in the results and the analysis.
+
+- Add them per lane with **Add timing point**; **Remove last timing point** takes the last one off.
+- A lane has up to 8, in the direction of travel: timing point 1 ends sector 1, and the last sector ends at start/finish.
+- Lanes may have different numbers of points.
 
 **Top speed** measures the fastest speed on a lane:
 
@@ -107,7 +148,12 @@ Timing points split a lap into sectors, for sector times in the results and the 
 
 ## Chaos
 
-The **Chaos** tab holds chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the run like the lanes' buttons. Click **Add chaos button**, then set its pin, **active when** and **Kind** (**Button** or **Switch**). **Remove** takes one out.
+The **Chaos** tab holds chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the run like the lanes' buttons.
+
+1. Click **Add chaos button**.
+2. Set its pin, **active when** and **Kind** (**Button** or **Switch**).
+
+**Remove** takes one out.
 
 A penalty for pressing a lane's own chaos button can be set in the race profile: see [Penalties and corrections](penalties-and-corrections.md).
 
@@ -120,23 +166,34 @@ On screen, the start lights work without any setup. The **Start lights** tab add
 3. Give its lamps (**Red 1** to **Red 5**, **Green**, **Yellow**) an output each and choose **on when** **Low** or **High**. Leave a lamp empty if you don't have it. With fewer than five reds, the last stays on until the start.
 4. Tick **Yellow flashes (otherwise steady)** if the yellow lamp should flash during a pause.
 
-An LED start light is added on the **Devices** tab as a device of its own; its LEDs are given to the lamps on this tab. See [Adalight start lights](../operations/hardware/adalight.md#lamps). When the start lights are used is set in the race profile.
+When the start lights are used is set in the race profile.
+
+> **Note:** An LED start light is added on the **Devices** tab as a device of its own; its LEDs are given to the lamps on this tab. See [Adalight start lights](../operations/hardware/adalight.md#lamps).
 
 ## Track logo
 
-A track profile may have a logo. It shows on certificates and on the race views: in the header of several designs, on the winner screen and on the finish screen of a heat. Each display can hide it (see **Track logo** under [Display settings](race-views.md#display-settings)).
+A track profile may have a logo. It shows on certificates and on the race views: in the header of several designs, on the winner screen and on the finish screen of a heat.
 
 1. Open the profile and the **General** tab.
 2. Under **Logo**, click **Choose logo** and choose an image file (JPEG, PNG, WebP, HEIC or SVG).
 3. Click **Save**.
 
-**Remove logo** takes it off again. The logo is kept as an image file beside the profile, is part of backups, and goes with the profile when you download it.
+**Remove logo** takes it off again.
+
+The logo is kept as an image file beside the profile. It is part of backups, and goes with the profile when you download it. Each display can hide it (see **Track logo** under [Display settings](race-views.md#display-settings)).
 
 ## Export and import
 
-Track profiles move between installations, e.g. to share them with another club:
+Track profiles move between installations, e.g. to share them with another club.
 
-- **Download** in a profile's row saves it as a JSON file, with its logo inside.
-- **Import files…** above the list takes one or more such files. A profile with the same file name or the same name as one already there is listed under **Already there**: choose **Skip** or **Replace** for each, or **Skip all** or **Replace all**, then click **Import**. A replaced profile keeps its file name; replacing it with a file without a logo removes its logo.
+**Download** in a profile's row saves it as a JSON file, with its logo inside.
+
+To import:
+
+1. Click **Import files…** above the list and choose one or more such files.
+2. A profile with the same file name or the same name as one already there is listed under **Already there**. Choose **Skip** or **Replace** for each, or **Skip all** or **Replace all**.
+3. Click **Import**.
+
+A replaced profile keeps its file name. Replacing it with a file without a logo removes its logo.
 
 > **Note:** Track profiles of the first format, with one controller instead of a list of devices, are no longer read. Create them anew.
