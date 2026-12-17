@@ -2,7 +2,13 @@
 
 This page helps you set up what the displays say and play: who speaks, which events, the voices and their pronunciation.
 
-A display with sound speaks race events, e.g. "fastest lap", a lead change, the final lap or low fuel, and plays a short tone for many of them. Each event also shows as a short text notice in the views. Announcements call drivers by their spoken name, else by their first name (see [Drivers, cars and teams](drivers-cars-teams.md)).
+- [Speech output settings](#speech-output-settings): who speaks, which events, which voice
+- [Installing voices](#installing-voices), [pronunciation](#pronunciation) and [testing](#testing)
+- [Signal tones](#signal-tones)
+
+A display with sound speaks race events, e.g. "fastest lap", a lead change, the final lap or low fuel, and plays a short tone for many of them. Each event also shows as a short text notice in the views.
+
+Announcements call drivers by their spoken name, else by their first name (see [Drivers, cars and teams](drivers-cars-teams.md)).
 
 The voices are made offline by the service with Piper or eSpeak NG, or by the display's browser. When several announcements wait, a newer one drops those it makes needless, such as an older best lap.
 
@@ -29,28 +35,57 @@ Also on the **General** tab:
 - How many announcements are kept, how far the preparation is, and **Clear the cache**.
 - **Found by the service**: whether Piper and eSpeak NG were found. Set `SLOTPILOT_PIPER` or `SLOTPILOT_ESPEAK` if they are installed but not found (see [Running the service in a console](../operations/service-and-tray.md#running-the-service-in-a-console)).
 
-On the **Events** tab, switch an event's **Spoken** off to mute it on every display, even where a display chose it; its text notice and tone stay. **Short form** speaks only the drivers' names, without times, positions or numbers (e.g. "Max fastest lap"). **All on**, **All off**, **All short** and **All long** change all at once.
+On the **Events** tab:
 
-On the **Piper** tab, choose the voice for each language. Without a choice, the first Piper voice of the language speaks, else eSpeak NG. These voices apply to the service only; the browser uses its own default voice.
+- Switch an event's **Spoken** off to mute it on every display, even where a display chose it. Its text notice and tone stay.
+- **Short form** speaks only the drivers' names, without times, positions or numbers (e.g. "Max fastest lap").
+- **All on**, **All off**, **All short** and **All long** change all at once.
+
+On the **Piper** tab, choose the voice for each language. Without a choice, the first Piper voice of the language speaks, else eSpeak NG.
+
+These voices apply to the service only; the browser uses its own default voice.
 
 ## Installing voices
 
 Piper voices are installed on the **Install voices** tab, and take effect at once:
 
-- **From the internet**: click **Load the voice list**, then **Download** beside a voice. The service downloads it from the official Piper voice collection and checks it, so its computer needs internet for that. You may close the download window with **Continue in the background**. Only the voices of the UI's languages are offered. The environment variable `SLOTPILOT_VOICES_URL` names another source (see [Running the service in a console](../operations/service-and-tray.md#running-the-service-in-a-console)).
-- **Upload**, for a service without internet: click **Choose files …**, choose a voice's model (`<name>.onnx`) and its config (`<name>.onnx.json`) together, and click **Upload voice**. The language comes from the config.
+- **From the internet**: click **Load the voice list**, then **Download** beside a voice.
+  - The service downloads it from the official Piper voice collection and checks it, so its computer needs internet for that.
+  - You may close the download window with **Continue in the background**.
+  - Only the voices of the UI's languages are offered.
+  - The environment variable `SLOTPILOT_VOICES_URL` names another source (see [Running the service in a console](../operations/service-and-tray.md#running-the-service-in-a-console)).
+- **Upload**, for a service without internet:
+  1. Click **Choose files …**.
+  2. Choose a voice's model (`<name>.onnx`) and its config (`<name>.onnx.json`) together.
+  3. Click **Upload voice**. The language comes from the config.
 - **Installed Piper voices** lists them, each with **Delete**.
 
 Voices go into the data folder under `voices/<language>/`; models put there by hand are found without a restart. A voice speaks only once Piper itself is installed.
 
 ## Pronunciation
 
-On the **Pronunciation** tab, give words that Piper reads wrong a spelling that sounds right, per language, e.g. "Chaos" written as "Kaos" in German: click **Add a word**, choose the language, enter the **Word** and how it is **Written for Piper**. It applies to whole words in every announcement, names too. The texts on screen stay as they are, and eSpeak NG and the browser speak the original text. German comes with a few words set until you save a list of your own.
+On the **Pronunciation** tab, give words that Piper reads wrong a spelling that sounds right, per language, e.g. "Chaos" written as "Kaos" in German:
+
+1. Click **Add a word**.
+2. Choose the language.
+3. Enter the **Word** and how it is **Written for Piper**.
+
+It applies to whole words in every announcement, names too. The texts on screen stay as they are, and eSpeak NG and the browser speak the original text.
+
+German comes with a few words set until you save a list of your own.
 
 ## Testing
 
-On the **Test** tab, choose **Who speaks**, then a sample from **Samples** or **Your own text**, and click **Speak** (**Ctrl** + **Enter** in the text field). It speaks in this browser with the choices as they stand, saved or not; changes to the pronunciation apply once saved. For the service it says how long it took.
+On the **Test** tab:
+
+1. Choose **Who speaks**.
+2. Choose a sample from **Samples**, or **Your own text**.
+3. Click **Speak** (**Ctrl** + **Enter** in the text field).
+
+It speaks in this browser with the choices as they stand, saved or not; changes to the pronunciation apply once saved. For the service it says how long it took.
 
 ## Signal tones
 
-Tones are made by each display's browser and need no voice. They are chosen per display, apart from speech, under **Sound** in **Set up a display**. Speech output **Off**, or an event muted on the **Events** tab, silences the speech only, never the tones or the start lights' beeps.
+Tones are made by each display's browser and need no voice. They are chosen per display, apart from speech, under **Sound** in **Set up a display** (see [Sound on a display](race-views.md#sound-on-a-display)).
+
+> **Note:** Speech output **Off**, or an event muted on the **Events** tab, silences the speech only, never the tones or the start lights' beeps.

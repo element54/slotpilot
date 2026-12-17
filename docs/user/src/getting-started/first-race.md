@@ -2,6 +2,8 @@
 
 This page walks you through a first practice and a first race without any track hardware. The built-in simulator stands in for the track: keys on your keyboard play the cars passing the start/finish line.
 
+It takes a few minutes: create the administrator, add two drivers, run a practice and a race, and watch it on a race view.
+
 ## What you need
 
 - SlotPilot installed and started (see [Installation overview](installation.md)).
@@ -10,7 +12,10 @@ This page walks you through a first practice and a first race without any track 
 
 ## Create the administrator
 
-On the very first visit, SlotPilot shows only the page **Create administrator**. Open SlotPilot in the browser, e.g. `http://localhost:8080`, and create the first administrator as [The first administrator](../operations/users-and-tokens.md#the-first-administrator) describes.
+On the very first visit, SlotPilot shows only the page **Create administrator**.
+
+1. Open SlotPilot in the browser, e.g. `http://localhost:8080`.
+2. Create the first administrator as [The first administrator](../operations/users-and-tokens.md#the-first-administrator) describes.
 
 You are now logged in as administrator and see the **Race** page, where race control sets up and runs every run.
 
@@ -27,9 +32,9 @@ A fresh installation comes with one track profile and three race profiles, so yo
 | Race profile **50 laps** | A lap race over 50 laps. |
 | Race profile **5 minutes** | A time race over 5 minutes. |
 
-All three race profiles use fuel (2.5 % of the tank per lap) and start lights before races and qualifying. SlotPilot creates these profiles only when it finds no profiles of that kind, so they do not come back once you have deleted them and made your own.
+All three race profiles use fuel (2.5 % of the tank per lap) and start lights before races and qualifying. What profiles are and how you change them: [Track profiles](../race-control/track-profiles.md) and [Race profiles](../race-control/race-profiles.md).
 
-What profiles are and how you change them: [Track profiles](../race-control/track-profiles.md) and [Race profiles](../race-control/race-profiles.md).
+> **Note:** SlotPilot creates these profiles only when it finds no profiles of that kind, so they do not come back once you have deleted them and made your own.
 
 ## Add two drivers
 
@@ -39,7 +44,9 @@ What profiles are and how you change them: [Track profiles](../race-control/trac
 4. Click **Save**.
 5. Do the same for a second driver.
 
-Cars are optional. To add one, open **Race control** → **Cars**, click **New car**, enter a **Name** and click **Save**. More on drivers, cars and teams: [Drivers, cars and teams](../race-control/drivers-cars-teams.md).
+Cars are optional. To add one, open **Race control** → **Cars**, click **New car**, enter a **Name** and click **Save**.
+
+More on drivers, cars and teams: [Drivers, cars and teams](../race-control/drivers-cars-teams.md).
 
 ## Put the drivers on the lanes
 
@@ -69,7 +76,7 @@ The page reminds you with "Simulator: keys 1–2 for passes, ? for all keyboard 
 
 ## Run a practice
 
-1. On the **Race** page, choose **Practice** under **Kind** and **10 laps** under **Race profile**. Practice uses the practice settings of the race profile; in the default profiles it has no time limit and is ranked by the best lap.
+1. On the **Race** page, choose **Practice** under **Kind** and **10 laps** under **Race profile**. Practice uses the practice settings of the race profile: in the default profiles it has no time limit and is ranked by the best lap.
 2. Click **Start**. Practice starts at once, without start lights.
 3. Press **1** and **2** now and then. The standings show the laps, the last and the best lap time of each driver, and the fuel left in each tank.
 4. Hold a key down for a few seconds: that car stands on the start/finish sensor and refuels.
@@ -85,7 +92,13 @@ The practice is over and saved as a result. Click **Set up next** to go back to 
 4. Press **1** and **2** until both cars have driven 10 laps. With the grid past the line, the first pass after the start completes lap 1.
 5. Try a pause: press **Space** (or click **Pause**), then **Space** again (or **Resume**).
 
-Once both drivers have finished, the race is over. The other buttons while a race runs: **End with result** ends it early with the standings so far, **Restart** throws the standings away and goes back to setup, so the race starts again from scratch when you click **Start**, **Discard** throws it away without a result. Details: [Practice, qualifying and race](../race-control/practice-qualifying-race.md).
+Once both drivers have finished, the race is over. The other buttons while a race runs:
+
+- **End with result** ends it early with the standings so far.
+- **Restart** throws the standings away and goes back to setup, so the race starts again from scratch when you click **Start**.
+- **Discard** throws it away without a result.
+
+Details: [Practice, qualifying and race](../race-control/practice-qualifying-race.md).
 
 ![The Race page during a race on the simulator, with both lanes driving, the command bar above, penalties and lap corrections below and the hint line with the simulator keys at the bottom.](../images/getting-started/first-race-running.png)
 
@@ -96,7 +109,9 @@ Race views are the screens for the audience and the drivers. To see one next to 
 1. Open a second browser window.
 2. In the menu, open **Displays** and choose e.g. **TV big screen**.
 
-Keep pressing the keys in the window with the **Race** page. When the race is over, the race view shows the winner screen with the podium until you click **Set up next** on the **Race** page. More views and how to set up a display: [Race views and presets](../race-control/race-views.md).
+Keep pressing the keys in the window with the **Race** page. When the race is over, the race view shows the winner screen with the podium until you click **Set up next** on the **Race** page.
+
+More views and how to set up a display: [Race views and presets](../race-control/race-views.md).
 
 ## Look at the results
 

@@ -2,7 +2,16 @@
 
 This page helps you set up the slide show that the race views show between races.
 
-While race control is in setup and nothing is under way, the race views show a slide show after a minute: records, the latest races, series tables, highlights, your own images and the guest sign-up. It goes the moment the start lights begin. A winner screen stays until race control is back in setup, and while a race evening is open, its plan stays on the displays instead. The phone, the chaos button and the bracket have no slide show; each other display can switch it off with **Slide show while idle**.
+While race control is in setup and nothing is under way, the race views show a slide show after a minute: records, the latest races, series tables, highlights, your own images and the guest sign-up. It goes the moment the start lights begin.
+
+When it does not show:
+
+- A winner screen stays until race control is back in setup.
+- While a race evening is open, its plan stays on the displays instead.
+- The phone, the chaos button and the bracket have no slide show.
+- Each other display can switch it off with **Slide show while idle** (see [Display settings](race-views.md#display-settings)).
+
+## Setting it up
 
 Race control sets it up on **Race control** → **Slide show**:
 
@@ -24,4 +33,10 @@ Race control sets it up on **Race control** → **Slide show**:
 
 All slides are on by default. A slide without anything to show is left out. Displays take changes at the end of their round of slides.
 
-Under **Own images**, click **Add image** to add a club logo, sponsors or dates; each image is a slide of its own, in the order added. Remove one with its delete button. There can be at most 50, and they are part of the [backup](../operations/backup-and-restore.md).
+## Own images
+
+Under **Own images**, click **Add image** to add a club logo, sponsors or dates.
+
+- Each image is a slide of its own, in the order added.
+- Remove one with its delete button.
+- There can be at most 50, and they are part of the [backup](../operations/backup-and-restore.md).

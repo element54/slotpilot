@@ -1,10 +1,17 @@
 # Race views and presets
 
-This page helps you put the race on screens and phones: choose a design and its lanes, save the setup as a preset with a link and QR code, and decide what each display shows, says and plays, from the start lights to the winner screen and the slide show between races.
+This page helps you put the race on screens and phones. Choose a design and its lanes, save the setup as a preset with a link and QR code, and decide what each display shows, says and plays: from the start lights to the winner screen and the slide show between races.
+
+- [The designs](#the-designs) and the [gallery](#gallery-of-the-designs) of all of them
+- [Opening a view](#opening-a-view), [setting up a display](#setting-up-a-display) and [presets](#presets)
+- [The phone view](#the-phone-view), [the chaos button](#the-chaos-button) and [running the race from a display](#running-the-race-from-a-display)
+- [Start lights](#start-lights-on-the-displays), [ghost lap](#ghost-lap) and [the winner screen](#the-winner-screen)
 
 What the displays say and play is set up as described in [Announcements and tones](announcements.md), the slide show in [Slide show](slide-show.md).
 
-Race views need no login. Any browser on the same network opens them by link or QR code: a TV for the audience, a tablet beside the track, the drivers' phones. They follow the race live and show nothing secret. To make links and QR codes work on phones, the service needs an address they can reach (see [Network and display address](../operations/network.md)).
+Race views need no login. Any browser on the same network opens them by link or QR code: a TV for the audience, a tablet beside the track, the drivers' phones. They follow the race live and show nothing secret.
+
+> **Note:** To make links and QR codes work on phones, the service needs an address they can reach (see [Network and display address](../operations/network.md)).
 
 ## The designs
 
@@ -21,7 +28,13 @@ Race views need no login. Any browser on the same network opens them by link or 
 | **Tournament bracket** | Duels up to the final | The bracket of a race with one, with its results and the next pairings (see [Tournament brackets](brackets.md)). No lanes, sound or start lights. |
 | **Chaos button** | One big button for a phone | The state of the race and one big **Chaos** button (see [The chaos button](#the-chaos-button)). |
 
-Every design shows a driver at the finish with the same chequered-flag mark, and the speeds of the last and best lap where the track profile gives the lane's length. In a consistency race the views show each driver's spread and how far the last lap was off their mean instead of the gap. The [gallery](#gallery-of-the-designs) below shows every design in the light and the dark theme.
+What every design has in common:
+
+- A driver at the finish gets the same chequered-flag mark.
+- The speeds of the last and best lap show where the track profile gives the lane's length.
+- In a consistency race the views show each driver's spread and how far the last lap was off their mean instead of the gap.
+
+The [gallery](#gallery-of-the-designs) below shows every design in the light and the dark theme.
 
 ![The TV big screen during a race on four lanes, with a card per lane showing the position, the laps, the last and best lap, the gap and the fuel, and a line of race events at the bottom.](../images/race-control/race-views-tv.png)
 
@@ -44,7 +57,10 @@ Each design in the light theme (left) and the dark theme (right). Click a pictur
 
 ## Opening a view
 
-The menu's **Displays** section lists **Set up a display** and every design. Choosing a design there opens it at once with all lanes and the default settings. To choose lanes and settings, use **Set up a display** (see below).
+The menu's **Displays** section lists **Set up a display** and every design.
+
+- Choosing a design there opens it at once with all lanes and the default settings.
+- To choose lanes and settings, use **Set up a display** (see below).
 
 On a race view:
 
@@ -53,7 +69,9 @@ On a race view:
 
 ## Setting up a display
 
-Open **Displays** → **Set up a display**. The page has two tabs, **Presets** (see [Presets](#presets)) and **Set up a view**. A line at the top says which address the links and QR codes use, or warns when phones cannot reach them, with a link to the network settings.
+Open **Displays** → **Set up a display**. The page has two tabs, **Presets** (see [Presets](#presets)) and **Set up a view**.
+
+A line at the top says which address the links and QR codes use, or warns when phones cannot reach them, with a link to the network settings.
 
 ![The tab Set up a view on the page Set up a display, with the design tiles on the left and the column with the open button, the link and its QR code on the right.](../images/race-control/race-views-chooser.png)
 
@@ -66,7 +84,14 @@ On the **Set up a view** tab, go through the numbered sections:
 
 The chaos button and the bracket have only **Design** and **Display**.
 
-Beside the sections (below them on a narrow screen) are the actions: a summary of the design with its lanes, winner screen and sound, **Open display**, the **Link** with **Copy**, the QR code, and **Presets**. Open the link on the display, send it, or scan the QR code with a phone. The link carries all settings, so a bookmark works too.
+Beside the sections (below them on a narrow screen) are the actions:
+
+- a summary of the design with its lanes, winner screen and sound;
+- **Open display**;
+- the **Link** with **Copy**, and the QR code;
+- **Presets**.
+
+Open the link on the display, send it, or scan the QR code with a phone. The link carries all settings, so a bookmark works too.
 
 ### Display settings
 
@@ -97,7 +122,10 @@ By default every event is announced except **Every lap time**, and every tone pl
 
 A line below says when this display will not speak: the service has no voice for its language, the browser cannot speak, or the speech output is off.
 
-A browser plays sound only after a click on the page. So a display with sound asks first: click **Turn sound on**, or **Without sound**. A button at the corner then switches it (**Sound off**, **Sound on**).
+A browser plays sound only after a click on the page. So a display with sound asks first:
+
+1. Click **Turn sound on**, or **Without sound**.
+2. A button at the corner then switches it (**Sound off**, **Sound on**).
 
 ## Presets
 
@@ -109,7 +137,13 @@ A preset saves a display's settings in the service under a name, so a display op
 2. Set up the view on the **Set up a view** tab.
 3. Under **Presets**, click **Save as preset …**, enter the **Preset name** and save.
 
-The preset's own link and QR code then show. To change a preset, click **Edit** on the **Presets** tab, change the settings and click **Update “…”**, or **Save as new preset …** to keep both.
+The preset's own link and QR code then show.
+
+To change a preset:
+
+1. Click **Edit** on the **Presets** tab.
+2. Change the settings.
+3. Click **Update “…”**, or **Save as new preset …** to keep both.
 
 ### The Presets tab
 
@@ -125,33 +159,56 @@ Click any QR code to show it as large as the screen allows, with the view's name
 
 ## The phone view
 
-The **Phone** design is for drivers. Opened without lanes in the link, it asks "Which lane do you drive?"; choose the lanes or **All lanes** and click **Show**. The phone remembers the choice; **Change lane** changes it.
+The **Phone** design is for drivers. Opened without lanes in the link, it asks "Which lane do you drive?":
 
-While a run goes on, it shows a **Chaos** button: anyone may call chaos, which pauses the race on all lanes. Logged in as race control, the phone also has **Pause** and **Resume**. When a resume is held back, e.g. while a chaos switch is on, the button says why.
+1. Choose the lanes or **All lanes**.
+2. Click **Show**.
+
+The phone remembers the choice; **Change lane** changes it.
+
+While a run goes on, it shows a **Chaos** button: anyone may call chaos, which pauses the race on all lanes.
+
+Logged in as race control, the phone also has **Pause** and **Resume**. When a resume is held back, e.g. while a chaos switch is on, the button says why.
 
 ## The chaos button
 
-The **Chaos button** design turns a phone into one large chaos button, e.g. for a marshal. The state of the race stands at the top. The first touch calls chaos while something runs or the start lights count down; the phone flashes and, where it can, vibrates. Otherwise it says "Chaos works while something runs." The screen stays on. It has no lanes, sound, start lights or winner screen.
+The **Chaos button** design turns a phone into one large chaos button, e.g. for a marshal. The state of the race stands at the top.
 
-Logged in as race control, the race control buttons take the chaos button's place while nothing runs, one below the other. They are locked for the first 3 seconds each time they appear, so that a hasty tap meant for chaos does not hit **Resume**.
+- The first touch calls chaos while something runs or the start lights count down. The phone flashes and, where it can, vibrates.
+- Otherwise it says "Chaos works while something runs."
+- The screen stays on.
+- It has no lanes, sound, start lights or winner screen.
+
+Logged in as race control, the race control buttons take the chaos button's place while nothing runs, one below the other.
+
+> **Note:** They are locked for the first 3 seconds each time they appear, so that a hasty tap meant for chaos does not hit **Resume**.
 
 ## Running the race from a display
 
-Logged in as race control, every race view shows race control's buttons while the race does not run: in setup, during the countdown, in a pause, between runs and once it is over, over the view or at the bottom of the winner screen. **Enter**, **Space** and **Esc** start, pause and resume as on the **Race** page, also during a run (see [Keyboard shortcuts](practice-qualifying-race.md#keyboard-shortcuts)). So you can set the race up on the **Race** page, switch to the big screen and run it from there.
+You can set the race up on the **Race** page, switch to the big screen and run it from there.
 
-Beside the buttons the view says what the **Race** page says in its notices, e.g. why a start is held back. While a run waits to be recovered after a crash, the view links to the **Race** page instead of offering a start.
+- **Buttons**: logged in as race control, every race view shows race control's buttons while the race does not run: in setup, during the countdown, in a pause, between runs and once it is over. They show over the view or at the bottom of the winner screen.
+- **Keys**: **Enter**, **Space** and **Esc** start, pause and resume as on the **Race** page, also during a run (see [Keyboard shortcuts](practice-qualifying-race.md#keyboard-shortcuts)).
+- **Notices**: beside the buttons the view says what the **Race** page says in its notices, e.g. why a start is held back.
 
-Displays without a login show no buttons. The keys do not work on the chaos button; while a display still asks about its sound, only a pause works.
+While a run waits to be recovered after a crash, the view links to the **Race** page instead of offering a start.
+
+> **Note:** Displays without a login show no buttons. The keys do not work on the chaos button; while a display still asks about its sound, only a pause works.
 
 ## Start lights on the displays
 
 When the start lights count down, every race view shows them big over the whole screen, and the green after the start too. During a pause they show small and yellow at the top. Every display with sound plays their beeps (**Start light tones**).
 
-**Start lights on the display** off hides only the lights: the tones still play, and the phone and the chaos button still follow the countdown. When the lights count down, and lamps at the track, are set in the [race profile](race-profiles.md) and the [track profile](track-profiles.md).
+**Start lights on the display** off hides only the lights: the tones still play, and the phone and the chaos button still follow the countdown.
+
+When the lights count down, and lamps at the track, are set in the [race profile](race-profiles.md) and the [track profile](track-profiles.md).
 
 ## Ghost lap
 
-In practice and qualifying, the **Driver cockpit**, **Driver cockpit: columns** and **Phone** can show a ghost lap: under each driver a slim bar fills in the time of a reference lap, as if a ghost car drove it. It shows the gap to it at every timing point and at start/finish: green ahead, red behind. Once the ghost has finished its lap, the bar shows how late the driver is.
+In practice and qualifying, the **Driver cockpit**, **Driver cockpit: columns** and **Phone** can show a ghost lap: under each driver a slim bar fills in the time of a reference lap, as if a ghost car drove it.
+
+- It shows the gap to it at every timing point and at start/finish: green ahead, red behind.
+- Once the ghost has finished its lap, the bar shows how late the driver is.
 
 Switch it on per display with **Ghost lap** and choose under **Drive against**:
 
@@ -159,7 +216,11 @@ Switch it on per display with **Ghost lap** and choose under **Drive against**:
 - **Own best on the track**, from the saved runs and this run, whichever is faster;
 - **Track record**, saved or set in this run, with the holder's name.
 
-If the reference does not exist yet, the next one counts (best on the track, best of the run, track record), and the bar says which. A pause empties the bar until the next pass at start/finish, and the first lap after the start is not timed by it. It plays no sound and does not run in a replay. With timing points on the track (see [Track profiles](track-profiles.md)) the bar compares at each of them too; without them only at start/finish.
+If the reference does not exist yet, the next one counts (best on the track, best of the run, track record), and the bar says which.
+
+With timing points on the track (see [Track profiles](track-profiles.md)) the bar compares at each of them too; without them only at start/finish.
+
+> **Note:** A pause empties the bar until the next pass at start/finish, and the first lap after the start is not timed by it. The ghost lap plays no sound and does not run in a replay.
 
 ## The winner screen
 
@@ -176,4 +237,10 @@ Once a race, a mini race, a qualifying or a race in heats is over, every race vi
 
 Confetti falls for 15 seconds (not on devices set to reduce motion) and a fanfare plays, or the winner's own melody. The drivers of the display's own lanes are tinted. Practice has no winner screen.
 
-Between the heats of a race in heats, a finish screen in the same look shows the heat's result, the standings so far and who drives next (see [The finish screen of a heat](heats.md#the-finish-screen-of-a-heat)). While a race evening is open, the views show its plan in setup (see [Race evenings and tournaments](race-evenings.md)). **Winner screen after heats, races and qualifying** switches all of these off for a display. In a race with a tournament bracket, the views show the bracket between the duels.
+Other screens in the same place:
+
+- **Between the heats** of a race in heats, a finish screen in the same look shows the heat's result, the standings so far and who drives next (see [The finish screen of a heat](heats.md#the-finish-screen-of-a-heat)).
+- **During a race evening**, while it is open, the views show its plan in setup (see [Race evenings and tournaments](race-evenings.md)).
+- **Tournament bracket**: in a race with one, the views show the bracket between the duels.
+
+**Winner screen after heats, races and qualifying** switches the winner screen, the finish screen of a heat and the plan of a race evening off for a display.

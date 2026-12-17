@@ -2,6 +2,10 @@
 
 This page helps you give penalties and take them back, and correct laps the sensor counted wrong, during a run and afterwards.
 
+- Penalties: [kinds](#kinds-of-penalty), [giving one](#giving-a-penalty-during-a-run), [stop and go](#stop-and-go), [automatic penalties](#automatic-penalties), [taking one back](#taking-a-penalty-back), [settings](#penalty-settings).
+- [Lap corrections](#lap-corrections) for missed or extra passes.
+- [After the run](#after-the-run-saved-results): changing a saved result.
+
 Both are for race control. Each penalty and correction is logged in the run's event log and in the race control log (see [Logs](../operations/logs.md)).
 
 ## Kinds of penalty
@@ -28,13 +32,22 @@ Once a run has started, the **Race** page shows **Penalties** below the standing
 
 A disqualification asks first. The penalty is announced with the driver's name.
 
-The standings show what a driver has: added time ("+… penalty"), laps deducted ("−1 lap"), a stop and go to serve, or **DSQ**. The list below the form shows every penalty of the run with the lap it was given in, where it came from if automatic, and its status: **in force**, **to serve**, **served**, **not served, time added** or **taken back**.
+The standings show what a driver has:
+
+- added time ("+… penalty");
+- laps deducted ("−1 lap");
+- a stop and go to serve;
+- or **DSQ**.
+
+The list below the form shows every penalty of the run with the lap it was given in, where it came from if automatic, and its status: **in force**, **to serve**, **served**, **not served, time added** or **taken back**.
 
 ![The penalties panel with a button per catalog penalty, the form for a free penalty and a time penalty given, with its button to take it back.](../images/race-control/penalties-panel.png)
 
 ## Stop and go
 
-A stop and go must be served within a number of laps by standing at the penalty point for a set time. The penalty point is the lane's refuel point if it is apart from start/finish, else start/finish.
+A stop and go must be served within a number of laps by standing at the penalty point for a set time.
+
+The penalty point is the lane's refuel point if it is apart from start/finish, else start/finish.
 
 - Every new arrival at the penalty point starts the stand again. Refuelling goes on meanwhile.
 - The standings count down: "Stop & Go · 2 laps left", "Stop & Go · this lap", then "Stop & Go · standing 3 s" while the car stands.
@@ -52,7 +65,7 @@ Some penalties are given by SlotPilot itself, marked in the list with where they
 - **automatic: pit stops**: for pit stops beyond the most allowed, or for each required stop missing (see [Fuel and pit stops](fuel-and-pit-stops.md)).
 - **automatic: driver changes**: for a rule of team driver changes broken (see [Drivers, cars and teams](drivers-cars-teams.md)).
 
-Laps on an empty tank, worn tires or the wrong tires for the weather may also cost time, as the race profile says (see [Fuel and pit stops](fuel-and-pit-stops.md)). That time adds to the driver's penalty time in the standings but is not a penalty in the list.
+> **Note:** Laps on an empty tank, worn tires or the wrong tires for the weather may also cost time, as the race profile says (see [Fuel and pit stops](fuel-and-pit-stops.md)). That time adds to the driver's penalty time in the standings but is not a penalty in the list.
 
 ## Taking a penalty back
 
@@ -60,7 +73,11 @@ Click **Take back** beside the penalty in the list and confirm. It stays in the 
 
 ## Penalties in races in heats
 
-A penalty goes to the heat on show: the heat under way, or between heats the heat just driven. It changes that heat's result and the overall standings, but never seeds the final again. In a tournament bracket it changes no pairing (see [Tournament brackets](brackets.md)).
+A penalty goes to the heat on show: the heat under way, or between heats the heat just driven.
+
+- It changes that heat's result and the overall standings.
+- It never seeds the final again.
+- In a tournament bracket it changes no pairing (see [Tournament brackets](brackets.md)).
 
 ## Penalty settings
 
@@ -77,7 +94,9 @@ The race profile's **Penalties** tab sets (see [Race profiles](race-profiles.md)
 
 ## Lap corrections
 
-A lap correction fixes laps the sensor counted wrong, e.g. after a missed pass. You can correct laps in races, mini races, heats and qualifying, during the run and afterwards. Practice has none.
+A lap correction fixes laps the sensor counted wrong, e.g. after a missed pass.
+
+You can correct laps in races, mini races, heats and qualifying, during the run and afterwards. Practice has none.
 
 | Correction | What it does |
 |---|---|
@@ -101,13 +120,19 @@ What else to know:
 
 - **Only the latest** correction of a driver can be taken back: click **Take back** beside it and confirm.
 - **Fuel and stop and go** go by the laps really driven, not by the corrected ones.
-- **Finishing**: a correction that reaches the goal finishes the driver at their last pass. A finished driver stays finished. With **After the leader: finish at the next pass**, a correction finishes a driver only as a pass would, so correcting a lap of a driver still racing never ends their race early.
+- **Finishing**: a correction that reaches the goal finishes the driver at their last pass. A finished driver stays finished.
+  - With **After the leader: finish at the next pass**, a correction finishes a driver only as a pass would, so correcting a lap of a driver still racing never ends their race early.
 - **Laps set by hand**: on the same laps, a driver whose laps were all set by hand comes after the drivers who completed theirs.
 - **Qualifying**: corrections change the laps and the best lap. A lap struck must be driven again; a lap split off counts.
 
 ## After the run: saved results
 
-While the run is still on the **Race** page, also once it is over, give and take back penalties and corrections there. After **Set up next** or a new run, do it on the result's page under **Results**: penalties and corrections there change the saved result, its places and everything worked out from it. See [Results and analysis](results-and-analysis.md).
+Where you give and take back penalties and corrections depends on where the run is:
+
+| The run | Where |
+|---|---|
+| Still on the **Race** page, also once it is over | On the **Race** page. |
+| After **Set up next** or a new run | On the result's page under **Results**. Penalties and corrections there change the saved result, its places and everything worked out from it. See [Results and analysis](results-and-analysis.md). |
 
 In a saved result:
 

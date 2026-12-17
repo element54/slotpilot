@@ -2,17 +2,37 @@
 
 This page helps you find the results of past runs, print and export them, read a run's event log and lap time analysis, and play a saved run again on the displays.
 
+- [The results page](#the-results-page): the list, a result and its buttons
+- [Consistency rating](#consistency-rating) and [exports](#exports)
+- [Event log of a run](#event-log-of-a-run), [lap time analysis](#lap-time-analysis) and [sector times and top speeds](#sector-times-and-top-speeds)
+- [Replays](#replays) on the displays
+
 ## Saved results
 
-SlotPilot saves every run that ends with a result: practice, qualifying, races and mini races, and in a race in heats each heat and the overall result. A run that race control discards leaves no result. When race control clicks **End with result**, the run is saved as it stands.
+SlotPilot saves every run that ends with a result: practice, qualifying, races and mini races, and in a race in heats each heat and the overall result.
 
-A saved result keeps all lap times, the penalties and lap corrections, pit stops, tires and rain where the race profile used them, sector times and top speeds where the track measures them, and the event log of the run. Results are public: everyone can read, print and export them without a login.
+- When race control clicks **End with result**, the run is saved as it stands.
+- A run that race control discards leaves no result.
+
+A saved result keeps:
+
+- all lap times;
+- the penalties and lap corrections;
+- pit stops, tires and rain, where the race profile used them;
+- sector times and top speeds, where the track measures them;
+- the event log of the run.
+
+Results are public: everyone can read, print and export them without a login.
 
 Records, statistics, race series and race evenings are all worked out from the saved results (see [Records, statistics and certificates](records-statistics-certificates.md)). So a penalty given afterwards or a result deleted counts there at once.
 
 ## The results page
 
-Open **Public** → **Results**. The list shows every saved result, newest first, with the columns **Driven**, **Run**, **Track**, **Race profile**, **Winner** and **Entries**. The results of one run stay together, e.g. the heats of a race in heats and its overall result. Type into the search field to find a driver, a track or a race profile, and click a column heading to sort by it.
+Open **Public** → **Results**. The list shows every saved result, newest first, with the columns **Driven**, **Run**, **Track**, **Race profile**, **Winner** and **Entries**.
+
+- The results of one run stay together, e.g. the heats of a race in heats and its overall result.
+- Type into the search field to find a driver, a track or a race profile.
+- Click a column heading to sort by it.
 
 ![The results list with a race in heats at the top: its overall result, the final and the two heats, each with the track, the race profile, the winner and the entries.](../images/race-control/results-list.png)
 
@@ -58,17 +78,29 @@ The overall result of a race in heats has no **Analysis** and **Event log** of i
 
 ### Assigning a result to a series
 
-Race control assigns a race, the overall result of a race in heats or a qualifying to a race series right on its result: choose the series in **Assign to series**, the **Round** (or **Next open round**) and click **Assign**. The cross beside a series under **Series** at the top (**Take out of the series**) takes it out again. Results go there by themselves when a series was chosen in setup. See [Assigning results](series.md#assigning-results).
+Race control assigns a race, the overall result of a race in heats or a qualifying to a race series right on its result:
+
+1. Choose the series in **Assign to series**.
+2. Choose the **Round** (or **Next open round**).
+3. Click **Assign**.
+
+The cross beside a series under **Series** at the top (**Take out of the series**) takes it out again.
+
+Results go there by themselves when a series was chosen in setup. See [Assigning results](series.md#assigning-results).
 
 ## Consistency rating
 
-Every result rates how evenly each driver lapped: the standard deviation of the lap times, in seconds. Smaller is more even. The rating leaves out:
+Every result rates how evenly each driver lapped: the standard deviation of the lap times, in seconds. Smaller is more even.
+
+The rating leaves out:
 
 - the first lap;
 - laps with a pit stop, a pause, chaos or a lost connection;
 - outliers: laps more than 50 % slower than the driver's median lap (the threshold is a setting, see below).
 
-A driver is rated from 5 laps counted. The column says how many laps were left out. The lap time analysis names the most consistent driver of the run, and the statistics show each driver's consistency over time.
+A driver is rated from 5 laps counted. The column says how many laps were left out.
+
+The lap time analysis names the most consistent driver of the run, and the statistics show each driver's consistency over time.
 
 In a consistency race the drivers are placed by a spread of their own, shown in **Spread (ranking)**. It leaves out only each run's first lap and adds time penalties. Set it up in the [race profile](race-profiles.md).
 
@@ -119,13 +151,17 @@ Narrow the list down with the filters:
 - **Only passes not counted**: finds missed or bouncing laps quickly.
 - **Lane**, and **Device** when the run used several devices. Events from a device name it after the text, e.g. "connection lost · Relay board".
 
-The columns are **Race clock**, **Lap**, **Lane**, **Event**, **Details** and **By**. **By** names who gave a command, a penalty or a correction; these names are public like the result itself. A saved run's log has the buttons **Analysis** and **Event log as CSV**.
+The columns are **Race clock**, **Lap**, **Lane**, **Event**, **Details** and **By**. **By** names who gave a command, a penalty or a correction; these names are public like the result itself.
+
+A saved run's log has the buttons **Analysis** and **Event log as CSV**.
 
 Race control's commands of every run, also of runs thrown away and results deleted, are kept in a separate log for race control and administrators (see [Race control log](../operations/logs.md#race-control-log)).
 
 ## Lap time analysis
 
-The analysis shows a saved run as charts and figures. It is a page of its own, not a race view. Open it with **Analysis** on a result or in a saved run's event log, or with **View run** on the **Records** page.
+The analysis shows a saved run as charts and figures. It is a page of its own, not a race view.
+
+Open it with **Analysis** on a result or in a saved run's event log, or with **View run** on the **Records** page.
 
 ![The analysis of a race on four lanes, with the lap time chart of each lane and the most consistent driver below it.](../images/race-control/results-analysis.png)
 
@@ -160,15 +196,27 @@ You find them:
 
 ## Replays
 
-A saved run plays again in the race views as it was driven: its laps, pauses, start lights, fuel and tires, announcements and the winner screen at the end. The overall result of a race in heats plays its heats one after the other with the finish screen of each heat between them.
+A saved run plays again in the race views as it was driven: its laps, pauses, start lights, fuel and tires, announcements and the winner screen at the end.
+
+The overall result of a race in heats plays its heats one after the other with the finish screen of each heat between them.
 
 ![The TV big screen during a replay at twice the speed, with "Replay · 2×" at the top and the replay bar with pause, position and speed buttons at the bottom.](../images/race-control/results-replay.png)
 
 On a result:
 
-- **Play on all displays** (race control): every open race view plays the run. It works only while no run is under way ("A replay on all displays is only possible while no run is under way."). A start, or the start lights, ends it at once.
-- **Play in a race view**: choose the design in the list beside it and click the button. The replay opens in a new tab on this display only, also while a run is under way. Copy its link to play it on another display; the link remembers where the replay stands, so a reload goes on there.
+- **Play on all displays** (race control): every open race view plays the run.
+  - It works only while no run is under way ("A replay on all displays is only possible while no run is under way.").
+  - A start, or the start lights, ends it at once.
+- **Play in a race view**: choose the design in the list beside it and click the button. The replay opens in a new tab on this display only, also while a run is under way.
+  - Copy its link to play it on another display. The link remembers where the replay stands, so a reload goes on there.
 
-While a replay plays, the race views say "Replay · 1×" (or the speed) at the top. The replay bar at the bottom has **Play** or **Pause**, a slider to jump, the speeds 1×, 2×, 4× and 8×, and **End replay**. A replay on all displays is steered from the bar in race control, on the **Race** page and on the **Results** page; on the displays, the bar shows for race control while the mouse moves or the replay is paused.
+While a replay plays, the race views say "Replay · 1×" (or the speed) at the top. The replay bar at the bottom has:
 
-During a replay the views show no race control buttons and no slide show, and the chaos and pause buttons call nothing. Announcements and tones play only at 1×.
+- **Play** or **Pause**;
+- a slider to jump;
+- the speeds 1×, 2×, 4× and 8×;
+- **End replay**.
+
+A replay on all displays is steered from the bar in race control, on the **Race** page and on the **Results** page. On the displays, the bar shows for race control while the mouse moves or the replay is paused.
+
+> **Note:** During a replay the views show no race control buttons and no slide show, and the chaos and pause buttons call nothing. Announcements and tones play only at 1×.
