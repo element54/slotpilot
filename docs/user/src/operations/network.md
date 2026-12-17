@@ -56,7 +56,7 @@ Administrators set it under **Admin** → **Settings** → **Network**, in **Add
 - **Automatic** (the default): the service works out its address on the local network. It looks again each time, so a changed network shows at once.
 - **Fixed address**: always used. Enter it in **Address**, e.g. `http://192.168.1.20:8080`, or a host name in your home network such as `http://slotpilot.local:8080`.
 
-<!-- screenshot: Admin → Settings → Network, Automatic chosen with the line "Worked out right now: …" -->
+![The network settings page with Automatic chosen, the line "Worked out right now: http://192.168.1.20:8080" below it, Fixed address as the other choice and the Save button](../images/operations/network-settings.png)
 
 How **Automatic** works out the address: from the address the service listens on and the computer's network interfaces. It prefers the interface it uses towards other networks and leaves out those of virtual machines, containers and VPNs.
 

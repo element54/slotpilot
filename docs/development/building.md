@@ -65,7 +65,7 @@ The service page, its log, the automatic backups and a new API token show the da
 
 The OSRP shots, `operations/osrp-*.png` (`pnpm screenshots osrp` takes only those), need the OSC firmware's simulator `osc_sim`, built from the `host/` folder of [firmware-osc](https://github.com/element54/firmware-osc) (see [testing.md](testing.md#tests-that-only-run-by-hand)); `SLOTPILOT_SCREENSHOT_OSC_SIM` names the program, and without it they are skipped. The script starts it on port 7350 (another one if that is taken) and moves its pins itself: first the connector test of it as a new device (two pins made outputs, a few passes, an output switched), then a track profile "Club track with OSC" with it as the main device, chosen, for the test of the track profile (a car standing on lane 2's sensor), the OSRP devices page and the device's Settings tab (a Wi-Fi network typed in, not saved) and Firmware tab (no update started); at the end it chooses the club track again and stops the simulator. The pictures show the device at `192.168.1.50:7350` in place of `127.0.0.1`, and the serial number of any USB port of the computer as an invented one.
 
-These pages look for OSRP devices by mDNS, which asks the whole network, so the script takes the OSRP shots only on a computer with no network interface but loopback, and skips them elsewhere. On Linux, run it in a network namespace of its own, which needs no root; nothing in the run needs the network once the dependencies are installed:
+These pages look for OSRP devices by mDNS, which asks the whole network, so the script takes the OSRP shots only on a computer with no network interface but loopback (and, on Linux, dummy interfaces), and skips them elsewhere. On Linux, run it in a network namespace of its own, which needs no root; nothing in the run needs the network once the dependencies are installed:
 
 ```sh
 cd ui
@@ -74,6 +74,15 @@ unshare --user --map-root-user --net sh -c 'ip link set lo up &&
 ```
 
 No page of these starts a search over Bluetooth LE by itself, and the script never clicks **Bluetooth search**.
+
+The network settings with an address worked out, `operations/network-settings.png` (`pnpm screenshots network` takes only that one), need a network that the service can work its address out from, which must show nothing of the computer. The tour's service listens on `127.0.0.1` only and has a fixed address for displays, so for this shot the script starts a second service with a fresh data folder on `0.0.0.0:8080` (another port if that is taken, shown as 8080), creates its administrator and takes the page with **Automatic** chosen. It does so only where nothing can leave the computer and its one network is a dummy interface at `192.168.1.20`, the invented address the other pictures show; a dummy interface sends nothing anywhere. On Linux, give the namespace such an interface (it needs no root either; the OSRP shots work in it too, so one run can take both):
+
+```sh
+cd ui
+unshare --user --map-root-user --net sh -c 'ip link set lo up &&
+  ip link add eth0 type dummy && ip addr add 192.168.1.20/24 dev eth0 && ip link set eth0 up &&
+  pnpm screenshots network'
+```
 
 Look at every new picture before using it, and leave out one that shows anything of the computer it was taken on (a path, a host name, an address of its network) or anything else broken or misleading. A picture the handbook uses takes its marker's place as a Markdown image with a path relative to the page, such as `![The TV big screen during a race …](../images/race-control/race-views-tv.png)`, so it works in mdBook, on GitHub and under `/docs`; the alt text says in one sentence what the picture shows. Markers without a picture stay as the list of what is still missing. Commit only the pictures used, shrunk losslessly first with `optipng -o2 -strip all <files>`.
 

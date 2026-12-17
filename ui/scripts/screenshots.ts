@@ -18,10 +18,13 @@
 // and deletes the folder. It never changes a real installation; it only
 // reads the Piper voice that `SLOTPILOT_SCREENSHOT_VOICE` names, if any, for
 // the speech settings, and runs the OSC firmware's simulator that
-// `SLOTPILOT_SCREENSHOT_OSC_SIM` names, if any, for the OSRP shots (only on
-// a computer without a network but loopback, see `osrpShots`). Where a page
-// shows the data folder or the address, it shows those of a system service
-// instead (see `Camera.swaps`).
+// `SLOTPILOT_SCREENSHOT_OSC_SIM` names, if any, for the OSRP shots (only
+// where nothing can leave the computer, see `osrpShots`). For the
+// network settings it starts a second service that listens on every
+// address, only where the computer's one network is a dummy interface with
+// an invented address (see `networkSettings`). Where a page shows the data
+// folder or the address, it shows those of a system service instead (see
+// `Camera.swaps`).
 //
 // `pnpm screenshots <text>` takes only the shots whose file name contains
 // the text (`pnpm screenshots readme`: the README's); the service is seeded
@@ -30,8 +33,6 @@
 // TODO, markers without a shot yet:
 // - Outside the browser: the tray menu on Linux, the macOS menu bar, the
 //   Windows installer.
-// - The network settings with an address worked out: the service here
-//   listens on this computer only, so there is none.
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import {
@@ -160,19 +161,43 @@ function buildServer(): string {
   return binary;
 }
 
+/** A new data folder for a service of the script, in the system's
+ * temporary folder. */
+const newDataDir = () => mkdtempSync(join(tmpdir(), 'slotpilot-screenshots-'));
+
+/** Deletes `dir`, and only ever a folder that `newDataDir` made. */
+function removeDataDir(dir: string) {
+  if (dir.startsWith(tmpdir() + sep) && dir.includes('slotpilot-screenshots-')) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Stops `server` and waits until it has ended. */
+async function stopServer(server: ChildProcess) {
+  if (server.exitCode !== null || server.signalCode !== null) return;
+  const ended = new Promise((done) => server.once('exit', done));
+  server.kill();
+  await ended;
+}
+
 /** The service's last console lines, shown if it ends too soon. */
 const serverOutput: string[] = [];
 
-/** Starts the service on `port` with `dataDir`, serving the built UI;
- * `-v`, so its log page has a few lines to show. */
-function startServer(binary: string, port: number, dataDir: string): ChildProcess {
+/** Starts the service on `port` of `host` with `dataDir`, serving the
+ * built UI; `-v`, so its log page has a few lines to show. */
+function startServer(
+  binary: string,
+  port: number,
+  dataDir: string,
+  host = '127.0.0.1',
+): ChildProcess {
   const env = { ...process.env };
   delete env.RUST_LOG;
   const server = spawn(binary, ['--no-browser', '-v'], {
     cwd: repoDir,
     env: {
       ...env,
-      SLOTPILOT_ADDR: `127.0.0.1:${port}`,
+      SLOTPILOT_ADDR: `${host}:${port}`,
       SLOTPILOT_DATA_DIR: dataDir,
       SLOTPILOT_UI_DIR: join(uiDir, 'dist'),
     },
@@ -860,7 +885,7 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
   );
   await camera.intro(page, 'race-control', {
     window: { width: 1000, height: 800 },
-    around: ['nav.controls', 'main > table'],
+    around: ['nav.controls', 'main > .standings > table'],
   });
   await command(api, { type: 'discard' });
   await watch.until('setup', (s) => s.state === 'setup');
@@ -1509,7 +1534,11 @@ async function wetAndDry(camera: Camera, seeded: Seeded): Promise<number> {
           // them, and the first two lanes whole: their penalties for
           // slicks in the rain, the fuel and the tire bars.
           window: { width: 1300, height: 1000 },
-          around: ['.state-badge.weather', 'nav.controls', 'main > table tbody tr:nth-child(2)'],
+          around: [
+            '.state-badge.weather',
+            'nav.controls',
+            'main > .standings > table tbody tr:nth-child(2)',
+          ],
         });
       }
     },
@@ -1847,13 +1876,25 @@ const osrpFiles = [
   'operations/osrp-connector-test.png',
 ];
 
-/** Whether this computer has no network interface but loopback, as in a
- * network namespace of its own (`unshare --net`): then nothing the service
- * or the browser sends, mDNS included, can leave it. */
-function onlyLoopback(): boolean {
-  return Object.values(networkInterfaces())
-    .flat()
-    .every((address) => address === undefined || address.internal);
+/** Whether nothing the service or the browser sends, mDNS included, can
+ * leave this computer: it has no network interface with an address but
+ * loopback, as in a network namespace of its own (`unshare --net`), and,
+ * on Linux, dummy interfaces, which send nowhere (`ip link add … type
+ * dummy`, see `networkSettings`). */
+function sealedOff(): boolean {
+  const outside = Object.entries(networkInterfaces())
+    .filter(([, addresses]) => addresses?.some((address) => !address.internal))
+    .map(([name]) => name);
+  if (outside.length === 0) return true;
+  if (process.platform !== 'linux') return false;
+  const links = spawnSync('ip', ['-details', '-json', 'link', 'show'], { encoding: 'utf8' });
+  if (links.status !== 0) return false;
+  const dummies = new Set(
+    (JSON.parse(links.stdout) as { ifname: string; linkinfo?: { info_kind?: string } }[])
+      .filter((link) => link.linkinfo?.info_kind === 'dummy')
+      .map((link) => link.ifname),
+  );
+  return outside.every((name) => dummies.has(name));
 }
 
 /** The OSC firmware's simulator, `osc_sim`, listening on `port`; typing
@@ -1903,7 +1944,7 @@ class OscSim {
  * as the track profile's device, its Settings and Firmware tabs (no
  * update started), the test of the track profile and the connector test.
  *
- * Taken only where nothing can leave this computer (`onlyLoopback`): the
+ * Taken only where nothing can leave this computer (`sealedOff`): the
  * list of devices starts the search by mDNS, which would ask the whole
  * network. Nothing here starts a search over Bluetooth LE. The serial
  * numbers of USB ports plugged in here are swapped for invented ones. */
@@ -1916,7 +1957,7 @@ async function osrpShots(camera: Camera, api: APIRequestContext, page: Page) {
   }
   if (!existsSync(binary))
     fail(`SLOTPILOT_SCREENSHOT_OSC_SIM names ${binary}, which does not exist.`);
-  if (!onlyLoopback()) {
+  if (!sealedOff()) {
     console.log(
       '- operations/osrp-*.png: this computer is on a network, which the search for OSRP\n' +
         '  devices by mDNS would reach; not taken. Run the script in a network namespace of\n' +
@@ -2060,6 +2101,70 @@ async function osrpShots(camera: Camera, api: APIRequestContext, page: Page) {
   }
 }
 
+/** The network settings with the address for displays left to the
+ * service, which shows the address it works out (Automatic, "Worked out
+ * right now: …"). The tour's service listens on `127.0.0.1` only and has a
+ * fixed address, so it has none to show; a second service with a fresh
+ * data folder listens on every address of the computer instead, on port
+ * 8080 where free, and works out the address of its one network.
+ *
+ * Taken only where nothing can leave this computer (`sealedOff`) and that
+ * network is a dummy interface with the invented address of the club's
+ * network that the other pictures show (`displayAddress`), so the page
+ * shows nothing of this computer: in a network namespace of its own (see
+ * "Screenshots" in `docs/development/building.md`). */
+async function networkSettings(browser: Browser, binary: string, camera: Camera) {
+  const file = 'operations/network-settings.png';
+  if (!file.includes(filter)) return;
+  const invented = new URL(displayAddress).hostname;
+  const skip = (why: string) =>
+    console.log(
+      `- ${file}: ${why}; not taken. Run the script in a network namespace of its own\n` +
+        `  with a dummy interface at ${invented} (see "Screenshots" in docs/development/building.md).`,
+    );
+  if (!sealedOff()) return skip('this computer is on a network');
+  const addresses = Object.values(networkInterfaces()).flat();
+  const outside = addresses.filter((address) => address !== undefined && !address.internal);
+  if (!outside.some((address) => address?.address === invented)) {
+    return skip(`no network interface at ${invented}`);
+  }
+  const port = (await portFree(8080)) ? 8080 : await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  const dataDir = newDataDir();
+  const server = startServer(binary, port, dataDir, '0.0.0.0');
+  const swaps = camera.swaps;
+  try {
+    await waitForServer(base, server);
+    const { context, api, page } = await openContext(browser, base);
+    await call(api, 'POST', '/api/setup', { name: adminName, password });
+    const settings = await call<{ fixed: string | null; automatic: { address: string | null } }>(
+      api,
+      'GET',
+      '/api/settings/display-address',
+    );
+    const workedOut = `http://${invented}:${port}`;
+    if (settings.fixed !== null || settings.automatic.address !== workedOut) {
+      await context.close();
+      return skip(`the service works out ${settings.automatic.address}, not ${workedOut}`);
+    }
+    // The port of a real installation, if 8080 was taken here.
+    camera.swaps = [[workedOut, displayAddress]];
+    await open(page, '/network-settings');
+    await page.getByText('Worked out right now:').waitFor();
+    await camera.shot(
+      page,
+      file,
+      'Admin → Settings → Network, Automatic chosen with the line "Worked out right now: …"',
+      { retouch: true },
+    );
+    await context.close();
+  } finally {
+    camera.swaps = swaps;
+    await stopServer(server);
+    removeDataDir(dataDir);
+  }
+}
+
 /** A poster for the slide show: a title and a line on a gradient. */
 const poster = (from: string, to: string, title: string, line: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
@@ -2149,7 +2254,7 @@ async function main() {
   const binary = buildServer();
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
-  const dataDir = mkdtempSync(join(tmpdir(), 'slotpilot-screenshots-'));
+  const dataDir = newDataDir();
   let server: ChildProcess | null = null;
   let browser: Browser | null = null;
   const markers = findMarkers();
@@ -2164,12 +2269,7 @@ async function main() {
     [realpathSync(dataDir), realInstallation],
     [dataDir, realInstallation],
   ];
-  /** Deletes the data folder, and only ever the one made above. */
-  const removeData = () => {
-    if (dataDir.startsWith(tmpdir() + sep) && dataDir.includes('slotpilot-screenshots-')) {
-      rmSync(dataDir, { recursive: true, force: true });
-    }
-  };
+  const removeData = () => removeDataDir(dataDir);
   process.once('SIGINT', () => {
     server?.kill();
     removeData();
@@ -2181,12 +2281,10 @@ async function main() {
     await waitForServer(base, server);
     browser = await chromium.launch({ executablePath });
     await tour(browser, base, camera);
+    await networkSettings(browser, binary, camera);
   } finally {
     await browser?.close();
-    if (server !== null && server.exitCode === null) {
-      server.kill();
-      await new Promise((done) => server?.once('exit', done));
-    }
+    if (server !== null) await stopServer(server);
     removeData();
   }
 
