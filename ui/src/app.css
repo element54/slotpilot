@@ -811,6 +811,15 @@ ul.warning {
   max-width: 100%;
 }
 
+/* Selects in the cells show every choice whole (a device's On failure, a
+   kind of penalty, a pin's level): a form's select is as wide as its cell,
+   and a width in percent leaves the table free to squeeze the column below
+   the text, so the frame scrolls instead. Only for short choices; a long
+   one would make the table needlessly wide. */
+.table-frame.whole-choices td select {
+  min-width: max-content;
+}
+
 @media print {
   .table-frame {
     overflow: visible;

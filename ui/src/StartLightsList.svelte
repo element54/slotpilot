@@ -156,7 +156,7 @@
           label={title}
         />
       {:else}
-        <div class="table-frame fit">
+        <div class="table-frame fit whole-choices">
           <table class="pin-table">
             <caption class="visually-hidden">{t('profiles.lights.lamps', { number })}</caption>
             <thead>

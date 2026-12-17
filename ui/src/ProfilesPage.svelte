@@ -1241,7 +1241,7 @@
           {@render laneTable()}
         {:else if trackTab === 'chaos'}
           {#if track.chaosButtons.length > 0}
-            <div class="table-frame">
+            <div class="table-frame whole-choices">
               <table class="pin-table">
                 <thead>
                   <tr>
@@ -2305,7 +2305,7 @@
 
             <h4>{t('penalties.catalog')}</h4>
             {#if race.penaltyCatalog.length > 0}
-              <div class="table-frame">
+              <div class="table-frame whole-choices">
                 <table class="rule-table">
                   <thead>
                     <tr>
@@ -2381,7 +2381,7 @@
                 text={t('profiles.penalty_automatic_hint')}
               />
             </h4>
-            <div class="table-frame fit">
+            <div class="table-frame fit whole-choices">
               <table class="rule-table">
                 <thead>
                   <tr>
@@ -2495,7 +2495,7 @@
                 </label>
               {/if}
             </div>
-            <div class="table-frame fit">
+            <div class="table-frame fit whole-choices">
               <table class="rule-table">
                 <thead>
                   <tr>
@@ -2614,6 +2614,17 @@
 
   .lane-table td.chaos-kind {
     min-width: 8em;
+  }
+
+  /* How a lane refuels and measures its top speed: as wide as the choice
+     made, so it is never cut off, but no wider than that (the longest
+     choice would make the table needlessly wide); browsers that cannot
+     size a select to its choice keep the cell's width. */
+  @supports (field-sizing: content) {
+    .lane-table td.choice select {
+      field-sizing: content;
+      min-width: max-content;
+    }
   }
 
   .lane-head {
