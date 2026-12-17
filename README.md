@@ -11,6 +11,14 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/element54/slotpilot/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/element54/slotpilot/ci.yml?branch=main&label=CI" alt="CI status of main"></a>
+  <a href="https://github.com/element54/slotpilot/releases"><img src="https://img.shields.io/github/v/release/element54/slotpilot?sort=semver&label=release" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+  <a href="https://element54.github.io/slotpilot/"><img src="https://img.shields.io/badge/docs-handbook-blue" alt="Handbook online"></a>
+  <a href="#get-it"><img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Raspberry%20Pi-blue" alt="Platforms: Windows, macOS, Linux, Raspberry Pi"></a>
+</p>
+
+<p align="center">
   <img src="assets/screenshots/readme-hero.png" alt="The sports gauges of four lanes during a race, half in the light and half in the dark look, with the phone view of two lanes in front" width="100%">
 </p>
 
