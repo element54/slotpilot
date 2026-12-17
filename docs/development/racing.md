@@ -1,6 +1,6 @@
 # Racing
 
-What runs and how a run goes: race formats, sector times, pit stops, tires and rain, start lights, track power and chaos buttons, penalties, lap corrections and the event log of a run. The race logic is in `slotpilot-core`, configured by the race profile; the server's `session.rs` runs it, and race control and the race views in `ui/src/` show it.
+What runs and how a run goes: race formats, sector times, pit stops, tires and rain, start lights, reaction times, track power and chaos buttons, penalties, lap corrections and the event log of a run. The race logic is in `slotpilot-core`, configured by the race profile; the server's `session.rs` runs it, and race control and the race views in `ui/src/` show it.
 
 - [Overview](#overview)
 - [What runs](#what-runs): mini races, lanes without a driver, race events, fuel events.
@@ -15,6 +15,7 @@ What runs and how a run goes: race formats, sector times, pit stops, tires and r
 - [Pursuit races](#pursuit-races)
 - [Event log of a run](#event-log-of-a-run), with [sensor bounce](#sensor-bounce).
 - [Start lights](#start-lights)
+- [Reaction times](#reaction-times)
 - [Track power and chaos buttons](#track-power-and-chaos-buttons)
 - [Lane off at the finish](#lane-off-at-the-finish)
 - [Penalties](#penalties)
@@ -823,6 +824,21 @@ They become the connector's `StartLightOutputs` in `WiringConfig.start_lights` o
 `App::switch_lights` sends it when it changes, after every publish and every 10 ms from a task in `main.rs`, so the start shows at once (the USB box shows output changes with a short delay).
 
 The simulator keeps the last `lights()` for tests.
+
+## Reaction times
+
+A driver's reaction time is how long they take from the green to their first pass at start/finish or a timing point. So far only the core has it; the session does not use it yet.
+
+Core's `reaction.rs` (pure, no clock) tracks one start: `Reactions::new(rows)`, one row per lane or driver.
+
+- `go(row, at)` gives a row its green, each row its own, so a [pursuit start](#pursuit-races) can give every lane its own green. A second green starts the row over.
+- `pass(row, at)` records a pass. The first pass at or after the row's green sets its reaction (`at` minus the green) and returns it; passes before the green, of a row without a green and after the reaction give `None`.
+- `reaction(row)` is the row's reaction once it has one.
+- `best()` is the shortest reaction with every row on exactly that time, in ascending order (a tie names them all); `None` until a row has reacted.
+- `complete(participants)` is true once every row taking part has its reaction (also for none); a row without a green has none.
+- Rows outside the tracker are ignored.
+
+Which passes reach it is for the caller: passes at start/finish and at timing points alike, and only after starts through a start mode (races, heats, qualifying with its single runs, mini races), never on a resume. Without timing points and with a grid behind the line, the reaction is in effect lap 1.
 
 ## Track power and chaos buttons
 
