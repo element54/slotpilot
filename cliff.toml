@@ -2,6 +2,10 @@
 # Makes CHANGELOG.md in the Keep a Changelog format from the Conventional Commits:
 #
 #   git-cliff -o CHANGELOG.md
+#
+# The first release has no list of commits but the summary in the body below; every later
+# version lists its commits. The release workflow publishes a version's section as the notes
+# of its GitHub release (packaging/release-notes.sh).
 
 [changelog]
 header = """
@@ -13,9 +17,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 It is generated from the commit messages with [git-cliff](https://git-cliff.org) (`git-cliff -o CHANGELOG.md`).
 
-> Until the first release, 0.1.0, this lists every commit. The entries before 0.1.0
-> will be summarized by hand for that release.
-
 """
 # Groups are named "<!-- n -->Name" to keep the Keep a Changelog order; striptags removes the prefix.
 body = """
@@ -25,6 +26,56 @@ body = """
 {% else -%}
 ## [Unreleased]
 {% endif -%}
+{% if not previous or not previous.version -%}
+{# The first release (and Unreleased before it): a summary instead of every commit before it. #}
+First release. SlotPilot is an open-source race management system for slot-car tracks: one \
+local service counts the laps, and race control, the displays and the drivers' phones open it \
+in a browser on the same network, with no cloud.
+
+### Racing
+
+- Practice, qualifying, lap and time races, mini, knock-out and consistency races, races in \
+heats with lane rotation, and tournament brackets.
+- Race control in the browser: start lights as in Formula 1 with false starts, pauses, chaos, \
+track power, penalties and lap corrections.
+- Fuel and pit stops, tire wear and rain; drivers, cars and teams that hand their car over.
+
+### Race views
+
+- A TV big screen, a timing tower, driver cockpits, three analog designs (sports gauges, \
+chronograph, vintage board), a phone view and a chaos button, light or dark, opened by link \
+or QR code without a login.
+- A winner screen, presets for each display, and spoken announcements and tones with voices \
+made offline.
+
+### Results and statistics
+
+- Every run is saved with all its lap times, to print, export as JSON or CSV, analyse and \
+replay; a run survives a crash of the service.
+- Track records, statistics per driver, certificates in five designs, race series with points \
+and race evenings from a template.
+
+### Guests and users
+
+- Guests sign themselves up by QR code on their own phone; race control accepts them.
+- Spectators and drivers need no account; users log in as race control or administrator. \
+API tokens give other programs the HTTP and WebSocket API.
+
+### Hardware
+
+- 1 to 16 lanes on the Legacy USB-Box, the Legacy Arduino Due, OSRP devices over USB, the \
+network or Bluetooth LE, or a Raspberry Pi's own pins; LED start lights over Adalight; a \
+simulator for trying it all without a track.
+
+### Operations and platforms
+
+- Installers and packages for Windows, macOS, Debian, Ubuntu, Raspberry Pi OS, AppImage and \
+Arch Linux, and archives; a tray on the desktop or a system service without one.
+- Backup and restore, also automatic; the browser UI in English and German, with the \
+handbook built in.
+
+The [handbook](https://element54.github.io/slotpilot/) describes it all.
+{% else -%}
 {% for group, commits in commits | group_by(attribute="group") %}
 ### {{ group | striptags | trim }}
 {% for commit in commits %}
@@ -36,7 +87,8 @@ body = """
 {{ "  " }}- {{ commit.breaking_description | split(pat="\n\n") | first | replace(from="\n", to=" ") | trim | upper_first }}\
 {% endif %}
 {%- endfor %}
-{% endfor %}\n
+{% endfor %}\
+{% endif %}\n
 """
 # git-cliff strips the leading spaces of template lines, hence {{ "  " }} for the nested list above.
 footer = """
@@ -67,18 +119,19 @@ commit_preprocessors = [
   { pattern = '(?im)^co-authored-by:.*$', replace = "" },
 ]
 # The first parser that matches decides. Types: feat, fix, docs, refactor, perf, test, build,
-# ci, chore, style (see CLAUDE.md); breaking changes of the noisy types are kept under Changed.
+# ci, chore, style (see CLAUDE.md). The changelog is for the people who use SlotPilot: only
+# perf of the other types is listed (under Changed); the rest are left out unless breaking,
+# and a breaking change of any type is kept under Changed.
 commit_parsers = [
   { message = "^Merge ", skip = true },
   { message = '^(fix|build)(\(.*\))?!?: .*(advisor|vulnerab|CVE-|RUSTSEC|security)', group = "<!-- 5 -->Security" },
   { message = '^(feat|refactor)(\(.*\))?!: (remove|drop|delete) ', group = "<!-- 3 -->Removed" },
   { message = '^feat', group = "<!-- 0 -->Added" },
   { message = '^fix', group = "<!-- 4 -->Fixed" },
-  { message = '^(perf|refactor|build)', group = "<!-- 1 -->Changed" },
-  { message = '^docs', group = "<!-- 6 -->Documentation" },
-  { message = '^(test|ci|chore|style)(\(.*\))?!:', group = "<!-- 1 -->Changed" },
+  { message = '^perf', group = "<!-- 1 -->Changed" },
+  { message = '^(docs|refactor|build|test|ci|chore|style)(\(.*\))?!:', group = "<!-- 1 -->Changed" },
   { body = 'BREAKING[ -]CHANGE', group = "<!-- 1 -->Changed" },
-  { message = '^(test|ci|chore|style)', skip = true },
+  { message = '^(docs|refactor|build|test|ci|chore|style)', skip = true },
   { message = '.*', group = "<!-- 1 -->Changed" },
 ]
 # Never let a parser skip a breaking change.
@@ -86,6 +139,11 @@ protect_breaking_commits = true
 filter_commits = false
 # Versions are the tags v*, e.g. v0.1.0.
 tag_pattern = "v[0-9].*"
+# Pre-release tags (v1.3.0-rc.1) get no section once they exist: their commits go into the
+# next version, so a release's section lists everything since the previous release, and
+# a pre-release of 0.1.0 does not take the summary from it. Before a pre-release is tagged,
+# `git-cliff --tag v1.3.0-rc.1` still gives it a section, for its release notes.
+ignore_tags = "^v[0-9]+\\.[0-9]+\\.[0-9]+-"
 topo_order = false
 sort_commits = "oldest"
 
