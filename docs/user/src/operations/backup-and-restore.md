@@ -2,7 +2,11 @@
 
 This page helps you keep a copy of everything SlotPilot holds, have the service back up by itself, and bring a backup back, also on another computer.
 
-Everything is on **Admin** → **Tools** → **Backup**, for administrators. It has three tabs: **Automatic backups**, **Back up** and **Restore**.
+Everything is on **Admin** → **Tools** → **Backup**, for administrators. It has three tabs:
+
+- **Automatic backups**: see [Automatic backups](#automatic-backups);
+- **Back up**: see [Backing up by hand](#backing-up-by-hand);
+- **Restore**: see [Restoring a backup](#restoring-a-backup).
 
 ## What a backup holds
 
@@ -14,7 +18,12 @@ A backup is one ZIP file with everything in the [data folder](installation.md#wh
 - the winner melodies of drivers and teams;
 - the speech voices (automatic backups only if you choose so, see below).
 
-It does not hold the log files, the tray's own settings (which logs it writes), files the speech output prepared ahead (made anew when needed) or the backups themselves.
+It does not hold:
+
+- the log files;
+- the tray's own settings (which logs it writes);
+- files the speech output prepared ahead (made anew when needed);
+- the backups themselves.
 
 ## Backing up by hand
 
@@ -29,7 +38,13 @@ The service also backs up by itself into a folder. By default it does so every d
 
 ![The tab Automatic backups: where the backups go, the last backup and Back up now, and the settings When, Time, after each race, with the speech voices and the folder.](../images/operations/backup-automatic.png)
 
-The **Automatic backups** tab shows where the backups go, when the last one was written ("Last backup: …") and, if one failed, when and why ("Last failure: …"). **Back up now** writes one at once, outside a run.
+The **Automatic backups** tab shows:
+
+- where the backups go;
+- when the last one was written ("Last backup: …");
+- if one failed, when and why ("Last failure: …").
+
+**Back up now** writes one at once, outside a run.
 
 Under **Settings** on that tab:
 
@@ -47,10 +62,14 @@ How automatic backups behave:
 
 - **Never during a run**: a backup that falls due during a run, a pause or the start lights' countdown waits until the run is over.
 - **Catching up**: a backup missed while the computer was off follows at the next start.
-- **Names and cleaning up**: the files are named `slotpilot-auto-<time>.zip` (the time in UTC). Beyond the number to keep, the service deletes its oldest automatic backups, and nothing else in the folder.
+- **Names**: the files are named `slotpilot-auto-<time>.zip` (the time in UTC).
+- **Cleaning up**: beyond the number to keep, the service deletes its oldest automatic backups, and nothing else in the folder.
 - **After a failure**: it tries again 15 minutes later at the earliest.
 
-Race control shows a notice when the last automatic backup failed ("The last automatic backup failed."), for example because the USB stick was not plugged in, or when the last backup is more than 7 days old while a schedule is set ("The last backup is more than 7 days old."). Administrators find a link to the backup page in it.
+Race control shows a notice in two cases. Administrators find a link to the backup page in it.
+
+- The last automatic backup failed, for example because the USB stick was not plugged in: "The last automatic backup failed."
+- The last backup is more than 7 days old while a schedule is set: "The last backup is more than 7 days old."
 
 > **Note:** The system service on Linux may write only to its data folder. To back up into another folder, allow it with `sudo systemctl edit slotpilot` and these lines, then restart the service:
 >
@@ -72,15 +91,21 @@ To restore a file you have:
 3. Tick **I understand that everything here will be replaced.**
 4. Click **Restore** and confirm.
 
-To restore one of the service's own backups, find it in the list **Backups** on the same tab and click **Restore** in its row. The list shows the automatic backups (kind **Automatic**) and the copies made before earlier restores (kind **Before a restore**). **Download** saves a copy of one.
+To restore one of the service's own backups, find it in the list **Backups** on the same tab and click **Restore** in its row. The list shows:
+
+- the automatic backups (kind **Automatic**);
+- the copies made before earlier restores (kind **Before a restore**).
+
+**Download** saves a copy of one.
 
 What happens:
 
-- The service checks the whole backup before it changes anything. A file that is no SlotPilot backup, is damaged or holds no usable track and race profile is refused, and so is a backup made by a newer SlotPilot. Backups of older versions are taken over. A backup may be up to 2 GiB.
-- Before replacing anything, the service saves the current state as `backups/before-restore-<time>.zip` in the data folder. These copies are never deleted by the service; delete old ones yourself.
-- Afterwards the page says which backup was restored and where the previous state is kept.
-- Users and logins come from the backup. If your login is not part of it, the page asks you to log in again (**Log in**).
-- A backup without voices keeps the voices that are installed.
+1. The service checks the whole backup before it changes anything. It refuses a file that is no SlotPilot backup, is damaged or holds no usable track and race profile, and a backup made by a newer SlotPilot. Backups of older versions are taken over. A backup may be up to 2 GiB.
+2. Before replacing anything, the service saves the current state as `backups/before-restore-<time>.zip` in the data folder. These copies are never deleted by the service; delete old ones yourself.
+3. Afterwards the page says which backup was restored and where the previous state is kept.
+4. Users and logins come from the backup. If your login is not part of it, the page asks you to log in again (**Log in**).
+
+A backup without voices keeps the voices that are installed.
 
 > **Note:** API tokens come from the backup too. Check the token list afterwards, see [Revoking and expiry](users-and-tokens.md#revoking-and-expiry).
 
@@ -94,6 +119,8 @@ To move SlotPilot to another computer, or from the desktop to the system service
 
 ## An interrupted restore
 
-If the computer crashes or loses power in the middle of a restore, the service finishes that restore at its next start, before it opens anything else. Its log then says "completed the restore of a backup that was cut off". If it cannot finish it, the service does not start and says why. The state from before the restore is still in the `backups` folder as `before-restore-<time>.zip`.
+If the computer crashes or loses power in the middle of a restore, the service finishes that restore at its next start, before it opens anything else. Its log then says "completed the restore of a backup that was cut off".
+
+If it cannot finish it, the service does not start and says why. The state from before the restore is still in the `backups` folder as `before-restore-<time>.zip`.
 
 Leftovers of backups and restores that were cut off are cleaned up at the start as well.

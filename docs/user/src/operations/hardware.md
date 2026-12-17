@@ -1,6 +1,11 @@
 # Hardware
 
-This chapter helps you connect your track to SlotPilot: which controllers it supports, how you choose one in a track profile, which rights the service needs, and how you test the wiring before the first race.
+This chapter helps you connect your track to SlotPilot.
+
+- [Supported devices](#supported-devices): what you can connect, and how far each is tested
+- [Choosing a device in a track profile](#choosing-a-device-in-a-track-profile)
+- [Access to the controller on Linux](#access-to-the-controller-on-linux): the rights the service needs
+- [Testing the wiring](#testing-the-wiring) before the first race
 
 ## Supported devices
 
@@ -38,7 +43,7 @@ Only administrators edit track profiles.
 1. Open **Admin** → **Track profiles** and open the track profile.
 2. Go to the **Devices** tab.
 3. Under **Add device**, choose the **Kind of the new device**, type a **Name of the new device** (e.g. `Due` or `Relays`) and click **Add device**.
-4. Click the settings button of the device's row (**Show the settings of …**) and fill in its connection: the port, the box number, the network address or the uid, as its kind asks.
+4. Click the settings button of the device's row (**Show the settings of …**). Fill in its connection: the port, the box number, the network address or the uid, as its kind asks.
 5. Mark one device as the **Main device** and choose what happens **On failure**.
 6. Wire the lanes in the **Lanes** tab: every sensor, relay and button names the device it is on and its pin. The pin fields offer the pins the device has.
 7. Click **Save**.
@@ -49,25 +54,40 @@ The [Track profiles](../race-control/track-profiles.md) page explains the lanes,
 
 ### Serial ports
 
-The **Port** field lets you type a port or pick one from the ports the service finds. On Linux it offers each USB port under its kernel name (e.g. `/dev/ttyACM0`) and, right below it, under its link in `/dev/serial/by-id` (e.g. `/dev/serial/by-id/usb-Raspberry_Pi_Pico_E6614103E7-if00`). The kernel name can change when boards are plugged in again or in another order; the by-id name stays the same, so it is the better choice for a track profile. On Windows a port is called e.g. `COM3`.
+The **Port** field lets you type a port or pick one from the ports the service finds.
+
+- **Linux**: it offers each USB port twice, under its kernel name (e.g. `/dev/ttyACM0`) and, right below it, under its link in `/dev/serial/by-id` (e.g. `/dev/serial/by-id/usb-Raspberry_Pi_Pico_E6614103E7-if00`). Choose the by-id name for a track profile: it stays the same, while the kernel name can change when boards are plugged in again or in another order.
+- **Windows**: a port is called e.g. `COM3`.
 
 ## Access to the controller on Linux
 
-The service needs the rights to open the controller. For the Legacy Arduino Due, an OSRP device on a serial port or an LED start light, add the user that runs the service to the `dialout` group (`uucp` on Arch Linux), e.g. `sudo usermod -aG dialout $USER`, and log in again.
+The service needs the rights to open the controller.
 
-The Legacy USB-Box needs a udev rule. The Debian and Arch packages bring it, and set up the rights of the [system service](installation/linux.md#as-a-system-service-without-a-desktop). Otherwise install it yourself, e.g. as `/etc/udev/rules.d/70-slotpilot.rules`:
+**Legacy Arduino Due, an OSRP device on a serial port or an LED start light**: add the user that runs the service to the `dialout` group (`uucp` on Arch Linux), e.g. `sudo usermod -aG dialout $USER`, and log in again.
 
-```
-SUBSYSTEM=="usb", ATTR{idVendor}=="04d8", ATTR{idProduct}=="0f01", MODE="0660", GROUP="plugdev", TAG+="uaccess"
-```
+**Legacy USB-Box**: it needs a udev rule. The Debian and Arch packages bring it, and set up the rights of the [system service](installation/linux.md#as-a-system-service-without-a-desktop). Otherwise install it yourself:
 
-Then run `sudo udevadm control --reload` and plug the box in again. `TAG+="uaccess"` lets the user logged in at the computer open it; a service that runs as another user, e.g. on a Raspberry Pi without a desktop, needs to be in the group the rule names (`plugdev` on Debian and Raspberry Pi OS; elsewhere pick a group that user belongs to). Without the rule, race control says that the service may not open the device.
+1. Save this rule, e.g. as `/etc/udev/rules.d/70-slotpilot.rules`:
+
+   ```
+   SUBSYSTEM=="usb", ATTR{idVendor}=="04d8", ATTR{idProduct}=="0f01", MODE="0660", GROUP="plugdev", TAG+="uaccess"
+   ```
+
+2. Run `sudo udevadm control --reload`.
+3. Plug the box in again.
+
+`TAG+="uaccess"` lets the user logged in at the computer open it. A service that runs as another user, e.g. on a Raspberry Pi without a desktop, needs to be in the group the rule names: `plugdev` on Debian and Raspberry Pi OS; elsewhere pick a group that user belongs to.
+
+Without the rule, race control says that the service may not open the device.
 
 The Raspberry Pi's pins and Bluetooth LE need groups of their own: see [Raspberry Pi GPIO](hardware/raspberry-pi-gpio.md) and [OSRP devices](hardware/osrp.md#osrp-devices-over-bluetooth-le). Which groups the system service is in is listed under [Rights](installation/linux.md#rights).
 
 ## Testing the wiring
 
-Two pages under **Admin** → **Tools** let administrators check the hardware before a race: **Test track profile** shows the wiring of the chosen track profile live, and **Test connector** connects a single device by hand.
+Two pages under **Admin** → **Tools** let administrators check the hardware before a race:
+
+- **Test track profile** shows the wiring of the chosen track profile live.
+- **Test connector** connects a single device by hand.
 
 ### Test track profile
 
@@ -78,7 +98,9 @@ Each device section shows:
 - whether the device is connected, its kind, board and firmware, and **Can do**: what it can switch and report (track power, start lights, timing points, refuel points, chaos buttons and so on);
 - its **Device clock** and how closely it is matched to the main device's (see [Several devices per track profile](hardware/several-devices.md#clock-matching));
 - **Pin use**: each pin the track profile uses, what for, and its **Level**;
-- **Inputs** and **Outputs** with their levels: H is high, L is low. A blue border marks a pin the track profile uses (hover over it to see what for); a red border marks one it does not use that changed anyway. Such inputs are also listed; **Reset** clears the list.
+- **Inputs** and **Outputs** with their levels: H is high, L is low.
+
+In **Inputs** and **Outputs**, a blue border marks a pin the track profile uses (hover over it to see what for). A red border marks one it does not use that changed anyway. Such inputs are also listed; **Reset** clears the list.
 
 Below the devices, each lane shows its **Start/finish sensor** (occupied or free), its **Chaos button** (pressed or not), its refuel inputs, timing points and speed trap, and its **Track power relay**.
 
@@ -86,27 +108,42 @@ To test a relay, click **Switch on** or **Switch off** beside it. This works onl
 
 **Start lights** lists the lamps wired to outputs and whether each is on. An LED start light has buttons to light each lamp alone: see [Adalight start lights](hardware/adalight.md#testing-a-lamp).
 
-**Time until a pass shows** measures, for each open display, how long a pass takes from the controller to the screen. Tick **Measuring on** and drive or, with the simulator, press 1–8 in race control. At most 200 ms are allowed. Measuring is off again after a restart of the service.
+**Time until a pass shows** measures, for each open display, how long a pass takes from the controller to the screen:
+
+1. Tick **Measuring on**.
+2. Drive or, with the simulator, press 1–8 in race control.
+
+At most 200 ms are allowed. Measuring is off again after a restart of the service.
 
 <!-- screenshot: Test track profile, one device section open with inputs and outputs, the lanes below -->
 
 ### Test connector
 
-This page connects one device with settings you type in and logs every change of level with the controller's time. Use it to find out which input a sensor is on before you write the track profile, or to check a new device. It works in setup only. Passes and chaos buttons are tested on **Test track profile**, since this page knows no lanes.
+This page connects one device with settings you type in and logs every change of level with the controller's time. Use it to find out which input a sensor is on before you write the track profile, or to check a new device.
 
-1. Open **Admin** → **Tools** → **Test connector**, or click the test button (**Test …**) in a device's row on the track profile's **Devices** tab, which opens the page in a new tab with that device's settings.
+It works in setup only. Passes and chaos buttons are tested on **Test track profile**, since this page knows no lanes.
+
+1. Open **Admin** → **Tools** → **Test connector**. Or click the test button (**Test …**) in a device's row on the track profile's **Devices** tab: it opens the page in a new tab with that device's settings.
 2. Choose the **Connector** and fill in its fields.
 3. Tick **Log raw bytes** if you want the bytes in the log too.
 4. Click **Connect**.
 
 Once connected, the page shows the board, its inputs and outputs and its clock, and the **Pins** table with each pin's **Level**:
 
-- Click **Toggle** to switch an output. While you set outputs directly, the test sets all of them; **Hand outputs back** ends that.
-- The pins of an OSRP device and of the Raspberry Pi can each be set up as an **Input** (with a **Pull resistor**: **None**, **Pull-up** or **Pull-down**), an **Output** or **Off**. Click **Apply setup**; the test reconnects briefly for that. A legacy controller's pins are fixed.
+- **Switching outputs**: click **Toggle** to switch an output. While you set outputs directly, the test sets all of them; **Hand outputs back** ends that.
+- **Setting up pins**: the pins of an OSRP device and of the Raspberry Pi can each be set up as an **Input** (with a **Pull resistor**: **None**, **Pull-up** or **Pull-down**), an **Output** or **Off**. Click **Apply setup**; the test reconnects briefly for that. A legacy controller's pins are fixed.
 
-The **Log** lists every input change, the outputs set and, if ticked, the raw bytes. **Follow** keeps the newest line in view, **Clear** empties it, and **Download log** saves it as a text file. Click **Disconnect** when you are done.
+The **Log** lists every input change, the outputs set and, if ticked, the raw bytes. **Follow** keeps the newest line in view, **Clear** empties it, and **Download log** saves it as a text file.
 
-> **Warning:** A test of a device the chosen track profile uses takes that device away from the race: the service drops its own connection and connects again after the test. Race control shows the device as under test, and no run starts while the main device or a device that pauses the run is tested. A test that no page asks about for 30 seconds ends by itself.
+Click **Disconnect** when you are done.
+
+> **Warning:** A test of a device the chosen track profile uses takes that device away from the race:
+>
+> - The service drops its own connection and connects again after the test.
+> - Race control shows the device as under test.
+> - No run starts while the main device or a device that pauses the run is tested.
+>
+> A test that no page asks about for 30 seconds ends by itself.
 
 An LED start light has no inputs or outputs, so it cannot be tested here.
 

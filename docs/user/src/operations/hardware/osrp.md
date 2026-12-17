@@ -1,9 +1,11 @@
 # OSRP devices
 
-OSRP (Open Slot Racing Protocol) is an open protocol between race software and the controller at the track. This page shows how you connect an OSRP device over USB, the network or Bluetooth LE. How you set it up on the **OSRP devices** page and update its firmware from SlotPilot is on [The OSRP devices page](osrp-devices-page.md).
+This page shows how you connect an OSRP device over USB, the network or Bluetooth LE, and what SlotPilot does with it. How you set a device up on the **OSRP devices** page and update its firmware from SlotPilot is on [The OSRP devices page](osrp-devices-page.md).
 
-- The protocol is specified at [github.com/element54/osrp](https://github.com/element54/osrp). SlotPilot speaks the specification as of its commit `94d7838`.
-- OSC (Open Slot Central) is an open firmware for it, for ESP32-C3 and ESP32-S3 boards (also the Waveshare ESP32-S3-ETH-8DI-8RO with Ethernet), the Raspberry Pi Pico 2 and Pico 2 W, and the Arduino Due: [github.com/element54/firmware-osc](https://github.com/element54/firmware-osc). See also [Firmware OSC](../../reference/firmware-osc.md).
+OSRP (Open Slot Racing Protocol) is an open protocol between race software and the controller at the track.
+
+- **The protocol** is specified at [github.com/element54/osrp](https://github.com/element54/osrp). SlotPilot speaks the specification as of its commit `94d7838`.
+- **OSC** (Open Slot Central) is an open firmware for it: [github.com/element54/firmware-osc](https://github.com/element54/firmware-osc). It runs on ESP32-C3 and ESP32-S3 boards (also the Waveshare ESP32-S3-ETH-8DI-8RO with Ethernet), the Raspberry Pi Pico 2 and Pico 2 W, and the Arduino Due. See also [Firmware OSC](../../reference/firmware-osc.md).
 
 ## Connections
 
@@ -17,7 +19,7 @@ Choose one of three kinds for the device on the track profile's **Devices** tab 
 
 The uid is the device's fixed id. A track profile always knows the device by it, so renaming the device or giving it another address changes nothing in the track profile.
 
-An OSRP device names its pins itself, e.g. `DI1`. Once the device has been connected (with the track profile or on **Test connector**), the pin fields of the track profile editor list its pins with their names, and you can type a pin's number or its name. Until then, type the numbers.
+An OSRP device names its pins itself, e.g. `DI1`. Once the device has been connected (with the track profile or on **Test connector**), the pin fields of the track profile editor list its pins with their names. You can then type a pin's number or its name. Until then, type the numbers.
 
 ## Over USB
 
@@ -27,13 +29,21 @@ An OSRP device names its pins itself, e.g. `DI1`. Once the device has been conne
 
 ## Over the network
 
-The device has to be on your network first. With the OSC firmware, plug it in over USB, open it on the [OSRP devices page](osrp-devices-page.md) and enter your Wi-Fi in its **Settings** tab (see [Settings on the device](osrp-devices-page.md#settings-on-the-device)). A board with a network cable needs nothing for a router that hands out addresses.
+The device has to be on your network first:
+
+- **With the OSC firmware**: plug it in over USB, open it on the [OSRP devices page](osrp-devices-page.md) and enter your Wi-Fi in its **Settings** tab (see [Settings on the device](osrp-devices-page.md#settings-on-the-device)).
+- **A board with a network cable** needs nothing for a router that hands out addresses.
+
+Then:
 
 1. Choose **OSRP (network)**.
-2. Under **Find the device**, keep **On the network by its uid (recommended)**. Open the list of the **uid** field: it shows the devices found on the network as name · uid · board, with their address and firmware below. Pick yours.
-3. Click **Save**.
+2. Under **Find the device**, keep **On the network by its uid (recommended)**.
+3. Open the list of the **uid** field. It shows the devices found on the network as name · uid · board, with their address and firmware below. Pick yours.
+4. Click **Save**.
 
-SlotPilot finds the device by its uid wherever it is on the network, also when its address changes. Choose **At a fixed address** only if the device cannot be found that way, e.g. in another network; the **Address** list offers the devices found as well, e.g. `osrp-7c1f0a93d2e4.local` or `192.168.1.20`.
+SlotPilot finds the device by its uid wherever it is on the network, also when its address changes.
+
+> **Note:** Choose **At a fixed address** only if the device cannot be found by its uid, e.g. in another network. The **Address** list offers the devices found as well, e.g. `osrp-7c1f0a93d2e4.local` or `192.168.1.20`.
 
 ## OSRP devices over Bluetooth LE
 
@@ -58,12 +68,14 @@ Before pairing, open the device's pairing window as its firmware documents (e.g.
   quit
   ```
 
-  The service talks to BlueZ over D-Bus; a service running as a user without a desktop session needs to be in the `bluetooth` group (Debian, Raspberry Pi OS; see [Rights](../installation/linux.md#rights)). `bluetoothctl info <address>` shows `Paired: yes` and `Bonded: yes` once it worked.
+  `bluetoothctl info <address>` shows `Paired: yes` and `Bonded: yes` once it worked.
+
+  The service talks to BlueZ over D-Bus. A service running as a user without a desktop session needs to be in the `bluetooth` group (Debian, Raspberry Pi OS; see [Rights](../installation/linux.md#rights)).
 - **Linux with a desktop**: the Bluetooth settings, "add device", then the `OSRP …` entry.
 - **Windows**: Settings → Bluetooth & devices → Add device → Bluetooth, then the `OSRP …` entry.
-- **macOS**: the first connection asks for Bluetooth permission for the program (or the terminal it runs in); allow it under System Settings → Privacy & Security → Bluetooth. Bluetooth LE devices like this one often do not show in the Bluetooth settings; macOS then asks to pair when SlotPilot first connects, which needs the pairing window open at the device.
+- **macOS**: the first connection asks for Bluetooth permission for the program (or the terminal it runs in); allow it under System Settings → Privacy & Security → Bluetooth. Bluetooth LE devices like this one often do not show in the Bluetooth settings. macOS then asks to pair when SlotPilot first connects, which needs the pairing window open at the device.
 
-When the device's bond was cleared at the device (e.g. by holding a button, as its firmware documents), remove the device in the operating system too (`bluetoothctl remove <address>`, "Remove device" on Windows, "Forget this device" on macOS) and pair it again.
+> **Note:** When the device's bond was cleared at the device (e.g. by holding a button, as its firmware documents), remove the device in the operating system too and pair it again: `bluetoothctl remove <address>`, "Remove device" on Windows, "Forget this device" on macOS.
 
 ### Choosing the device
 
@@ -72,17 +84,25 @@ When the device's bond was cleared at the device (e.g. by holding a button, as i
 3. Pick your device from **Devices nearby (Bluetooth LE)**, or type its uid.
 4. Click **Save**.
 
-The search runs only when you ask for it, never during a run, and connects to no device: it reads each device's uid from what the device advertises. A device that SlotPilot reached before is also known by what it answered then. A device that advertises no uid is listed below the field but cannot be chosen.
+About the search:
+
+- It runs only when you ask for it, never during a run.
+- It connects to no device: it reads each device's uid from what the device advertises. A device that SlotPilot reached before is also known by what it answered then.
+- A device that advertises no uid is listed below the field but cannot be chosen.
 
 The service then finds the device by its uid alone, never by its name or address. After a short break it reconnects without the race noticing; otherwise it tries again every few seconds.
 
 ## What SlotPilot does with the device
 
-- **Connecting**: SlotPilot greets the device, checks that it is the one the track profile names, and sets it up with the track profile's wiring: its pins, the outputs' off levels from the track profile, and its chaos inputs, which switch the outputs off in the device itself. Before the race begins, it switches every output off.
-- **Reconnecting**: the device keeps its outputs and its setup when the connection breaks, so after a short break (a Wi-Fi drop, a moment out of Bluetooth range), after a crash of the service, or when another connection of SlotPilot's own took over, SlotPilot reconnects and the race goes on without noticing. It sets the device up anew only when its setup differs.
-- **Another setup found**: if the device held the setup of another program, or SlotPilot's setup for other wiring, SlotPilot replaces it and race control says so. Check whether another program is meant to use the device, or whether the track profile fits how the device is wired.
-- **Stopping**: when SlotPilot stops in order or restarts, or the device is not in the track profile chosen next, SlotPilot ends the connection with `BYE` while its own setup is in force: the device switches its outputs off, ends the setup and goes back to its own operation. SlotPilot sets it up anew when it is back.
-- **Losing SlotPilot**: if SlotPilot is gone without stopping (a crash, or the connection gone for good), the device keeps its outputs as they are. A chaos button wired to the device switches them off in the device itself, so wire the chaos buttons of a lane to the same device as its track power.
+| When | What SlotPilot does |
+| --- | --- |
+| **Connecting** | It greets the device, checks that it is the one the track profile names, and sets it up with the track profile's wiring: its pins, the outputs' off levels from the track profile, and its chaos inputs, which switch the outputs off in the device itself. Before the race begins, it switches every output off. |
+| **Reconnecting** | The device keeps its outputs and its setup when the connection breaks. So after a short break (a Wi-Fi drop, a moment out of Bluetooth range), after a crash of the service, or when another connection of SlotPilot's own took over, SlotPilot reconnects and the race goes on without noticing. It sets the device up anew only when its setup differs. |
+| **Another setup found** | If the device held the setup of another program, or SlotPilot's setup for other wiring, SlotPilot replaces it and race control says so. Check whether another program is meant to use the device, or whether the track profile fits how the device is wired. |
+| **Stopping** | When SlotPilot stops in order or restarts, or the device is not in the track profile chosen next, SlotPilot ends the connection with `BYE` while its own setup is in force. The device switches its outputs off, ends the setup and goes back to its own operation. SlotPilot sets it up anew when it is back. |
+| **Losing SlotPilot** | If SlotPilot is gone without stopping (a crash, or the connection gone for good), the device keeps its outputs as they are. A chaos button wired to the device switches them off in the device itself. |
+
+> **Warning:** Wire the chaos buttons of a lane to the same device as its track power, so that they can switch it off when SlotPilot is gone.
 
 ## When it does not connect
 

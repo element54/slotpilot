@@ -2,6 +2,8 @@
 
 A track can be wired to more than one device: for example a controller with the lap sensors, a relay board for the track power and an LED start light. This page shows how SlotPilot works with several devices, how it keeps their times in step, and what happens when one fails.
 
+In short: one device is the **Main device** and keeps the race clock; for each other device you choose whether its failure pauses the run or only warns.
+
 ## How it works
 
 Every device in the track profile is connected on its own, and race control shows the state of each one. Every sensor, relay, button and lamp in the track profile names the device it is on.
@@ -14,7 +16,9 @@ Every device in the track profile is connected on its own, and race control show
 
 ## Wiring across devices
 
-In the track profile editor every pin field is a device · pin field: type e.g. `Due · 4` or `Due · DI1`, or pick from the list, which holds the pins of every device. A pin typed alone stays on the field's device. With a single device it is a plain pin field.
+In the track profile editor every pin field is a device · pin field. Type e.g. `Due · 4` or `Due · DI1`, or pick from the list, which holds the pins of every device.
+
+A pin typed alone stays on the field's device. With a single device it is a plain pin field.
 
 - Sensors that time laps (start/finish, refuel points, timing points, speed traps) may be on any device, e.g. each timing point of a lane on another one.
 - A speed trap's two sensors must be on one device, and so must a refuel zone's entry and exit.
@@ -31,11 +35,18 @@ On the **Devices** tab, mark the **Main device** and choose for every other devi
 | **Pause the run** | The run pauses, as it does when the main device fails. It cannot be resumed until the device is back. |
 | **Only warn** | The run goes on without the device. The loss is written to the run's event log, naming the device. |
 
-When the main device fails, the run always pauses. A device that switches lane power must pause the run. A new device starts with **Pause the run**, an LED start light with **Only warn**. **Only warn** suits a device that carries only timing points, speed trap sensors or start lamps: the race stays fair without them, and the start lights on screen go on. The editor warns when a device with chaos inputs only warns.
+Which to choose:
+
+- When the main device fails, the run always pauses.
+- A device that switches lane power must pause the run.
+- **Only warn** suits a device that carries only timing points, speed trap sensors or start lamps: the race stays fair without them, and the start lights on screen go on.
+- A new device starts with **Pause the run**, an LED start light with **Only warn**.
+
+The editor warns when a device with chaos inputs only warns.
 
 ## Clock matching
 
-Every device has its own clock. SlotPilot matches every other device's clock to the main device's and puts their times on the race clock, so a timing point on one device and the start/finish sensor on another give exact sector times.
+Every device has its own clock. SlotPilot matches every other device's clock to the main device's and puts their times on the race clock. So a timing point on one device and the start/finish sensor on another give exact sector times.
 
 What you see in race control and on **Test track profile**, per device:
 
@@ -43,9 +54,16 @@ What you see in race control and on **Test track profile**, per device:
 - **Clock matched**, with how closely, e.g. ±2 ms. Above ±5 ms race control warns that the device's times are only that exact.
 - **Clock not matched**: the device or the main device gives no samples to match with. Its times count as they arrive. This does not hold back the start.
 
-How closely a clock is matched depends on the device: exactly for the simulator, continuously for the Legacy Arduino Due, at least once a second for an OSRP device. A Legacy USB-Box that is not the main device is matched only to about ±30 ms, which the track profile editor warns of.
+How closely a clock is matched depends on the device:
 
-A timing point reported only after the car's next pass at start/finish is not counted.
+| Device | Matched |
+| --- | --- |
+| Simulator | exactly |
+| Legacy Arduino Due | continuously |
+| OSRP device | at least once a second |
+| Legacy USB-Box that is not the main device | only to about ±30 ms, which the track profile editor warns of |
+
+> **Note:** A timing point reported only after the car's next pass at start/finish is not counted.
 
 ## In race control
 
@@ -56,7 +74,9 @@ A run starts only while:
 - the main device and every device that pauses the run are connected and not under test;
 - no connected device with timing inputs is still matching its clock.
 
-Otherwise race control names the devices it waits for: "A run cannot start until these devices are connected: …". Devices that only warn and are not connected are named too ("Not connected, the run goes on without them: …"), but they do not hold the start.
+Otherwise race control names the devices it waits for: "A run cannot start until these devices are connected: …".
+
+Devices that only warn and are not connected are named too ("Not connected, the run goes on without them: …"), but they do not hold the start.
 
 ## When a device fails during a run
 
@@ -65,7 +85,11 @@ Otherwise race control names the devices it waits for: "A run cannot start until
 - A chaos switch on a lost device stays on, holding the start, until the device is back.
 - An OSRP device's short break that SlotPilot bridges is not a lost connection; the race does not notice it.
 
-> **Warning:** No device switches its outputs off on its own when its connection is lost. A legacy relay board keeps its relays as they were, an OSRP device keeps its outputs until a chaos input wired to it fires, and the Raspberry Pi's pins keep their levels if SlotPilot is killed. Keep a way to cut the track power by hand.
+> **Warning:** No device switches its outputs off on its own when its connection is lost. Keep a way to cut the track power by hand.
+>
+> - A legacy relay board keeps its relays as they were.
+> - An OSRP device keeps its outputs until a chaos input wired to it fires.
+> - The Raspberry Pi's pins keep their levels if SlotPilot is killed.
 
 ## Changing the track profile
 

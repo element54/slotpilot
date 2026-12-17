@@ -1,10 +1,15 @@
 # Users, roles and API tokens
 
-This page helps you decide who may do what in SlotPilot: create the first administrator, manage users and their roles, set how logins work, help with a forgotten password, and give other programs access with API tokens.
+This page helps you decide who may do what in SlotPilot. Spectators, drivers and guests need no account; only the people who run races and look after SlotPilot log in.
+
+- [Roles](#roles) and [the first administrator](#the-first-administrator)
+- [Logging in and out](#logging-in-and-out), [managing users](#managing-users) and [login settings](#login-settings)
+- [Forgotten password](#forgotten-password)
+- [API tokens](#api-tokens) for other programs
 
 ## Roles
 
-Spectators, drivers and guests need no account. Only the people who run races and look after SlotPilot log in. Every user has one of two roles:
+Every user has one of two roles, **Race control** or **Administrator**:
 
 | Who | What they may do |
 |---|---|
@@ -32,9 +37,17 @@ You are logged in, and the page you asked for opens.
 
 Click **Log in** at the bottom of the menu, enter **User name** and **Password**, and click **Log in**. Your name and role then show at the bottom of the menu, with **Log out** beside them.
 
-A login lasts 12 hours by default (see [Login settings](#login-settings)). After three wrong passwords from one device, SlotPilot makes that device wait before the next attempt, a little longer each time, up to a minute ("Too many failed attempts. Try again in … s.").
+A login lasts 12 hours by default (see [Login settings](#login-settings)).
 
-To change your own password, click your name at the bottom of the menu. On **Change password**, enter the **Current password**, the **New password** (at least 8 characters) and **Repeat password**, then click **Change password**. Your logins on other devices end.
+After three wrong passwords from one device, SlotPilot makes that device wait before the next attempt ("Too many failed attempts. Try again in … s."). The wait grows a little each time, up to a minute.
+
+To change your own password:
+
+1. Click your name at the bottom of the menu.
+2. On **Change password**, enter the **Current password**, the **New password** (at least 8 characters) and **Repeat password**.
+3. Click **Change password**.
+
+Your logins on other devices end.
 
 SlotPilot keeps no password itself, only a hash of it made with Argon2id.
 
@@ -44,12 +57,14 @@ Administrators manage users under **Admin** → **Users**.
 
 ![The Users page listing an administrator and a race control user, each with a role selection, and for the other user the buttons to set a new password and to delete.](../images/operations/users.png)
 
-- **Create a user**: click **Create user**, enter **User name**, **Password** and **Role**, and click **Save**. User names are unique.
-- **Change a role**: choose another **Role** in the user's row. It applies at once.
-- **Set a password**: click **Set password** in the user's row, enter the new password and click **Save**. You don't need the old one. The user's logins end, so they log in again with the new password.
-- **Delete a user**: click **Delete** in the user's row and confirm.
+| To … | Do this |
+|---|---|
+| **Create a user** | Click **Create user**, enter **User name**, **Password** and **Role**, and click **Save**. User names are unique. |
+| **Change a role** | Choose another **Role** in the user's row. It applies at once. |
+| **Set a password** | Click **Set password** in the user's row, enter the new password and click **Save**. You don't need the old one. The user's logins end, so they log in again with the new password. |
+| **Delete a user** | Click **Delete** in the user's row and confirm. |
 
-You cannot delete your own account, and the last administrator can be neither deleted nor made race control. To change your own password, use **Change password** (see above).
+> **Note:** You cannot delete your own account, and the last administrator can be neither deleted nor made race control. To change your own password, use **Change password** (see above).
 
 ## Login settings
 
@@ -64,7 +79,11 @@ Click **Save** to keep them.
 
 > **Warning:** With **Open race control without a login**, everyone who reaches the service – every device in the network, also programs using the API without a token – can control races and change penalties, results, race profiles, drivers and cars. Switch it on only where everyone at the track may run races anyway.
 
-While race control is open, the admin area stays protected. **Log in** still works, and a login keeps its own role. Commands given without a login show as "without a login" in the logs.
+While race control is open:
+
+- the admin area stays protected;
+- **Log in** still works, and a login keeps its own role;
+- commands given without a login show as "without a login" in the logs.
 
 ## Forgotten password
 
@@ -76,7 +95,11 @@ If no administrator can log in any more, reset a password on the computer the se
 slotpilot-server reset-password <user>
 ```
 
-It prints a new random password and ends all logins of that user. Log in with it, then change it under **Change password**. It works whether the service runs or not, and it does not start the service. It uses the same data folder as the service: set `SLOTPILOT_DATA_DIR` if the service uses another one.
+It prints a new random password and ends all logins of that user. Log in with it, then change it under **Change password**.
+
+- It works whether the service runs or not, and it does not start the service.
+- It uses the same data folder as the service: set `SLOTPILOT_DATA_DIR` if the service uses another one.
+- If the user name is wrong, the program lists the users there are.
 
 Where the program is:
 
@@ -86,11 +109,11 @@ Where the program is:
 - **Windows**: `slotpilot-server.exe` in the program folder (normally `%LOCALAPPDATA%\Programs\SlotPilot`), beside `slotpilot-tray.exe`.
 - **macOS**: `/Applications/SlotPilot.app/Contents/MacOS/slotpilot-server`
 
-If the user name is wrong, the program lists the users there are.
-
 ## API tokens
 
-Other programs, such as a stream overlay, a scoreboard or your own scripts, log in with an API token instead of a user name and password. A token has a role, like a user, and counts with that role for every call of the [API](../reference/api.md) and for commands over its live connection.
+Other programs, such as a stream overlay, a scoreboard or your own scripts, log in with an API token instead of a user name and password.
+
+A token has a role, like a user. It counts with that role for every call of the [API](../reference/api.md) and for commands over its live connection.
 
 ### Creating a token
 
@@ -100,7 +123,9 @@ Other programs, such as a stream overlay, a scoreboard or your own scripts, log 
 4. Choose when it **Expires**: **never** (the default), or after 7, 30, 90 or 365 days.
 5. Click **Save**.
 
-The token appears above the list, with **Copy** and an example call. Copy it now: it is shown only once. The service keeps only a hash of it. If it gets lost, revoke it and create a new one.
+The token appears above the list, with **Copy** and an example call. Copy it now: it is shown only once.
+
+The service keeps only a hash of it. If it gets lost, revoke it and create a new one.
 
 > **Note:** Over plain HTTP from another device, the browser may not let the page copy to the clipboard. The token is then selected, so you can copy it by hand.
 
@@ -120,9 +145,17 @@ For example from the command line:
 curl -H "Authorization: Bearer <token>" http://192.168.1.20:8080/api/me
 ```
 
-Programs that use the live connection (WebSocket) send the same header when they open it. The API, with examples, is described in [API](../reference/api.md). A running service also shows its description at `/api/docs` (**Description of the API** on the API tokens page), where **Authorize** takes a token for trying calls.
+Programs that use the live connection (WebSocket) send the same header when they open it.
 
-Some things only a user who logged in may do, never a program with a token: change a password, create or revoke tokens, and change the [allowed web addresses](network.md#other-programs-and-web-pages). Commands given with a token show in the race control log with the token's name.
+The API, with examples, is described in [API](../reference/api.md). A running service also shows its description at `/api/docs` (**Description of the API** on the API tokens page), where **Authorize** takes a token for trying calls.
+
+Some things only a user who logged in may do, never a program with a token:
+
+- change a password;
+- create or revoke tokens;
+- change the [allowed web addresses](network.md#other-programs-and-web-pages).
+
+Commands given with a token show in the race control log with the token's name.
 
 ### Revoking and expiry
 
@@ -131,4 +164,4 @@ The list shows each token's **Name**, **Role**, when it was **Created** and by w
 - **Revoke** removes a token. Programs that use it are refused at once.
 - An expired token no longer counts. It stays in the list, marked **expired**, until you revoke it.
 
-A backup holds the tokens. After a [restore](backup-and-restore.md), the tokens of the backup count again: tokens created since then no longer work, and tokens revoked since then work again. Check the list after a restore.
+> **Note:** A backup holds the tokens. After a [restore](backup-and-restore.md), the tokens of the backup count again: tokens created since then no longer work, and tokens revoked since then work again. Check the list after a restore.

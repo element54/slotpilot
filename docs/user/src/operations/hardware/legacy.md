@@ -9,14 +9,16 @@ SlotPilot works with two legacy controllers as they are, with their original fir
 | **Legacy Arduino Due** | USB serial port | 32 inputs and 15 outputs, or 47 inputs without outputs |
 | **Legacy USB-Box** | USB | 8 inputs and 8 outputs, 12 inputs and 4 relays, 16 inputs, or 16 outputs |
 
-The controller reports its variant when SlotPilot connects. Its pins are numbered from 1 and have no names. Once a controller has been connected (with the track profile or on **Test connector**), the device's settings in the track profile editor say how many inputs and outputs it had then, and the pin fields offer those numbers.
+The controller reports its variant when SlotPilot connects. Its pins are numbered from 1 and have no names.
+
+Once a controller has been connected (with the track profile or on **Test connector**), the track profile editor knows it: the device's settings say how many inputs and outputs it had then, and the pin fields offer those numbers.
 
 ## Setting one up in a track profile
 
 1. Add a device of the kind **Legacy Arduino Due** or **Legacy USB-Box** on the track profile's **Devices** tab, as [Hardware](../hardware.md#choosing-a-device-in-a-track-profile) describes.
 2. Fill in its connection:
    - **Legacy Arduino Due**: the **Port**, e.g. `/dev/ttyACM0` or `COM3`. On Linux, prefer the name under `/dev/serial/by-id` (see [Serial ports](../hardware.md#serial-ports)).
-   - **Legacy USB-Box**: the **Box number**. Leave it empty (**automatic**) to take the only box plugged in, whatever its number. Only several boxes need it; box numbers go from 1 to 255.
+   - **Legacy USB-Box**: the **Box number**. Leave it empty (**automatic**) to take the only box plugged in, whatever its number. Only several boxes need it. Box numbers go from 1 to 255.
 3. Wire the lanes to its inputs and outputs and click **Save**.
 
 ## Access rights
@@ -31,14 +33,18 @@ The legacy controllers do everything their inputs and outputs are wired for:
 
 - start/finish sensors, refuel sensors and refuel zones, timing points and speed traps;
 - track power relays per lane;
-- chaos buttons and chaos switches, with or without a lane, which count once they have held their level for 30 ms, so a bouncing contact calls chaos only once;
+- chaos buttons and chaos switches, with or without a lane;
 - start light lamps at their outputs.
 
-Lap times come from the controller's own clock. Test the wiring with **Test track profile** and **Test connector** (see [Testing the wiring](../hardware.md#testing-the-wiring)); on **Test connector** a legacy controller's pins are fixed.
+A chaos button or switch counts once it has held its level for 30 ms, so a bouncing contact calls chaos only once.
+
+Lap times come from the controller's own clock.
+
+Test the wiring with **Test track profile** and **Test connector** (see [Testing the wiring](../hardware.md#testing-the-wiring)). On **Test connector** a legacy controller's pins are fixed.
 
 ## Known limits
 
-- **A Legacy USB-Box that is not the main device** is matched to the main device's clock only to about ±30 ms. As the main device it keeps the race clock itself, so this does not apply. The track profile editor warns when you put timing inputs on a box that is not.
+- **A Legacy USB-Box that is not the main device** is matched to the main device's clock only to about ±30 ms. The track profile editor warns when you put timing inputs on such a box. As the main device it keeps the race clock itself, so this does not apply.
 - **Input 12 of the relay card with 12 inputs and 4 relays**: that box switches all its relays off by itself while input 12 is low. Use input 12 there only for a chaos button that is active when low. The editor warns when input 12 of a Legacy USB-Box is used for anything else.
 - **No input or output above 16** on a Legacy USB-Box.
 - **Relays stay as they were** when the connection is lost: a legacy controller does not switch its outputs off on its own. Keep a way to cut the track power by hand.

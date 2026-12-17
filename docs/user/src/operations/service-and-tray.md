@@ -1,6 +1,13 @@
 # Service and tray
 
-This page explains how SlotPilot runs: the service that does the work, the program in the tray that starts it on a desktop, the **Service** page in the browser, and how to start, stop and restart the service.
+This page explains how SlotPilot runs and how you start, stop and restart it.
+
+- [In the desktop's tray](#in-the-desktops-tray) and [start at login](#start-at-login)
+- [Opening a browser after the start](#opening-a-browser-after-the-start)
+- [The Service page](#the-service-page) in the browser
+- [Stopping and restarting the service](#stopping-and-restarting-the-service)
+- [Keeping the computer awake](#keeping-the-computer-awake)
+- [Running the service in a console](#running-the-service-in-a-console)
 
 SlotPilot consists of two programs:
 
@@ -11,7 +18,7 @@ On a computer without a desktop, the service runs alone as a [system service](in
 
 ## In the desktop's tray
 
-The tray is SlotPilot's icon in the desktop's notification area (the menu bar on macOS). It runs the service without a console. It starts the service and ends it when it ends itself, also when you log out.
+The tray is SlotPilot's icon in the desktop's notification area (the menu bar on macOS). It runs the service without a console. It starts the service, and ends it when it ends itself, also when you log out.
 
 <!-- screenshot: tray menu with the service running, on Linux -->
 
@@ -33,11 +40,13 @@ While a run is under way or the start lights count down, **Restart** and **Quit*
 
 What else the tray does:
 
-- **After a crash** it starts the service again once and says so. If the service crashed in the ten minutes before, it leaves it stopped.
-- **When an administrator stops the service** on the [Service page](#the-service-page), the tray stays and offers **Start the service**.
-- **A service that already runs** at the address and was not started by the tray (e.g. the system service) is left alone. The first line says "The service is running, started outside this menu"; the tray opens it in the browser but does not restart or end it.
-- **Starting SlotPilot a second time** opens race control in the browser instead of a second tray.
-- **Settings in the environment**, such as `SLOTPILOT_ADDR` and `SLOTPILOT_DATA_DIR`, are handed on to the service, so they work as without the tray.
+| Situation | What the tray does |
+|---|---|
+| **After a crash** | It starts the service again once and says so. If the service crashed in the ten minutes before, it leaves it stopped. |
+| **When an administrator stops the service** on the [Service page](#the-service-page) | The tray stays and offers **Start the service**. |
+| **A service that already runs** at the address and was not started by the tray (e.g. the system service) | It leaves it alone. The first line says "The service is running, started outside this menu"; the tray opens it in the browser but does not restart or end it. |
+| **Starting SlotPilot a second time** | It opens race control in the browser instead of a second tray. |
+| **Settings in the environment**, such as `SLOTPILOT_ADDR` and `SLOTPILOT_DATA_DIR` | It hands them on to the service, so they work as without the tray. |
 
 `slotpilot-tray --quit` ends the tray that runs, with its service, and waits until it has ended. It ends with exit code 1 if SlotPilot goes on, e.g. because you declined to end a run.
 
@@ -45,7 +54,12 @@ What else the tray does:
 
 ### Desktops without tray icons
 
-On Linux the desktop must show tray icons (StatusNotifierItem), as KDE Plasma does. GNOME needs the extension "AppIndicator and KStatusNotifierItem Support". Without it, the service runs all the same and a notification says so. Race control then works in the browser: starting SlotPilot again opens it, and an administrator can stop the service on the **Service** page.
+On Linux the desktop must show tray icons (StatusNotifierItem), as KDE Plasma does. GNOME needs the extension "AppIndicator and KStatusNotifierItem Support".
+
+Without it, the service runs all the same and a notification says so. Race control then works in the browser:
+
+- starting SlotPilot again opens it;
+- an administrator can stop the service on the **Service** page.
 
 ## Start at login
 
@@ -70,15 +84,22 @@ Once the service has started, it can open race control in a browser on the compu
 
 ![The Browser settings page with the choices Nothing, Start page and Preset for what opens after the service starts.](../images/operations/browser-settings.png)
 
-It opens in the default browser of the computer the service runs on. On a computer without a display this fails and is only logged. A preset that was deleted since opens the start page instead.
+It opens in the default browser of the computer the service runs on.
 
-The tray itself opens nothing when it starts, also at login: the setting decides. Started with the option `--no-browser`, the service opens nothing whatever the setting says; the system service starts it that way.
+> **Note:**
+>
+> - On a computer without a display, opening the browser fails and is only logged.
+> - A preset that was deleted since opens the start page instead.
+> - The tray itself opens nothing when it starts, also at login: the setting decides.
+> - Started with the option `--no-browser`, the service opens nothing whatever the setting says. The system service starts it that way.
 
 ## The Service page
 
 Administrators see how the service runs, read its log and restart or stop it on **Admin** → **Tools** → **Service**.
 
 ![The service page: the status with version, start, running time, address, data folder, system and memory, the Restart and Stop buttons, and the start of the log.](../images/operations/service-page.png)
+
+The page has three parts:
 
 - **Status**: the **Version**, when it **Started**, how long it is **Running for**, the address it **Listens on**, the **Data folder**, the folder of the **Log files** if it writes any, the **System** and the **Memory** it uses. A line says when a run is under way.
 - **Restart and stop**: the buttons **Restart** and **Stop**. Each asks first, and warns more strongly while a run is under way.
@@ -90,7 +111,14 @@ After **Restart**, the page waits until the service is back and says "The servic
 
 ## Stopping and restarting the service
 
-You stop the service with **Quit** in the tray, with **Stop** on the **Service** page, with Ctrl-C in its console, or with `sudo systemctl stop slotpilot` for the system service. Each way stops it gracefully: it takes no new connections, lets answers under way go out and closes the track's devices, so an OSRP device switches its outputs off and is free at once.
+You stop the service in one of these ways:
+
+- **Quit** in the tray;
+- **Stop** on the **Service** page;
+- Ctrl-C in its console;
+- `sudo systemctl stop slotpilot` for the system service.
+
+Each way stops it gracefully: it takes no new connections, lets answers under way go out and closes the track's devices. An OSRP device then switches its outputs off and is free at once.
 
 A run under way is interrupted by a stop or a restart and offered for recovery at the next start.
 
@@ -103,13 +131,20 @@ When the address is still taken while the service starts, e.g. right after a res
 
 ### Your own system unit
 
-If you run the service under a systemd unit or another supervisor of your own, set the environment variable `SLOTPILOT_SUPERVISED=1`. The service then ends with exit code **75** for a restart and leaves the start to the supervisor; restart it on that code, e.g. with `Restart=on-failure` and `RestartForceExitStatus=75` in a systemd unit. A stop always ends with exit code 0. The unit the packages bring, `slotpilot.service`, does all of this already.
+If you run the service under a systemd unit or another supervisor of your own, set the environment variable `SLOTPILOT_SUPERVISED=1`. Then:
+
+- For a restart, the service ends with exit code **75** and leaves the start to the supervisor. Restart it on that code, e.g. with `Restart=on-failure` and `RestartForceExitStatus=75` in a systemd unit.
+- A stop always ends with exit code 0.
+
+The unit the packages bring, `slotpilot.service`, does all of this already.
 
 ## Keeping the computer awake
 
-While a run is under way (from the start lights until race control is back in setup, a pause included), the service keeps the computer it runs on from going to sleep. The display is not kept on by it; race views in a browser keep their own screen awake. Where the system does not allow it, the run goes on and the log says so once.
+While a run is under way, the service keeps the computer it runs on from going to sleep. A run counts as under way from the start lights until race control is back in setup, a pause included.
 
-On Linux, `systemd-inhibit --list` shows the lock while a run is under way.
+The display is not kept on by it; race views in a browser keep their own screen awake.
+
+> **Note:** Where the system does not allow it, the run goes on and the log says so once. On Linux, `systemd-inhibit --list` shows the lock while a run is under way.
 
 ## Running the service in a console
 

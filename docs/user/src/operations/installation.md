@@ -1,6 +1,8 @@
 # Installation per system
 
-This page covers what every installation has in common: the archives that need no installation, where SlotPilot keeps its data, programs that are not signed, and uninstalling. The [installation overview](../getting-started/installation.md) lists what to download for each system; the steps for each system are on its own page:
+This page covers what every installation has in common: the two programs, the archives that need no installation, programs without a signature, where your data is, and uninstalling. What to download for each system is in the [installation overview](../getting-started/installation.md).
+
+The steps for each system are on its own page:
 
 - [Linux](installation/linux.md): Debian, Ubuntu, AppImage, Arch Linux, and the system service without a desktop
 - [Windows](installation/windows.md)
@@ -9,9 +11,12 @@ This page covers what every installation has in common: the archives that need n
 
 ## The two programs
 
-Every package holds two programs: the service `slotpilot-server`, which does the work and serves every page in the browser, and the tray `slotpilot-tray`, which starts and stops the service on a desktop. [Service and tray](service-and-tray.md) explains both.
+Every package holds two programs:
 
-On a desktop you start **SlotPilot** from the menu, which starts the tray. On a computer without a desktop, the service runs by itself as a [system service](installation/linux.md#as-a-system-service-without-a-desktop).
+- **The service** `slotpilot-server` does the work and serves every page in the browser.
+- **The tray** `slotpilot-tray` starts and stops the service on a desktop.
+
+On a desktop you start **SlotPilot** from the menu, which starts the tray. On a computer without a desktop, the service runs by itself as a [system service](installation/linux.md#as-a-system-service-without-a-desktop). [Service and tray](service-and-tray.md) explains both.
 
 ## Archives
 
@@ -21,15 +26,27 @@ The archives (`slotpilot-v….tar.gz`, `.zip` for Windows) hold both programs an
 2. Start `slotpilot-tray` for the tray, or `slotpilot-server` in a console for the service alone.
 3. Open `http://localhost:8080` in a browser, if it does not open by itself.
 
-The browser pages and the handbook are built into the service. On macOS, remove the mark of the download from the folder first, or macOS refuses to start the programs: `xattr -dr com.apple.quarantine <folder>`.
+The browser pages and the handbook are built into the service.
+
+> **Note:** On macOS, remove the mark of the download from the folder first, or macOS refuses to start the programs: `xattr -dr com.apple.quarantine <folder>`.
 
 ## Programs without a signature
 
-The programs are not signed with a paid certificate. That is why Windows and macOS warn at the first start; the pages for [Windows](installation/windows.md) and [macOS](installation/macos.md) say how to open them anyway. Each release has a file `SHA256SUMS` with the checksums of its files, so you can check what you downloaded.
+The programs are not signed with a paid certificate. That is why Windows and macOS warn at the first start. The pages for [Windows](installation/windows.md) and [macOS](installation/macos.md) say how to open them anyway.
+
+Each release has a file `SHA256SUMS` with the checksums of its files, so you can check what you downloaded.
 
 ## Where the data is
 
-SlotPilot keeps everything in one data folder: the database (users, drivers, cars, results, settings), the track and race profiles, photos, melodies and voices, and the [automatic backups](backup-and-restore.md). The tray also writes its log files there, into `logs`. The tray's menu entry **Open data folder** opens it, and the **Service** page in the browser shows it under **Data folder**.
+SlotPilot keeps everything in one data folder:
+
+- the database (users, drivers, cars, results, settings);
+- the track and race profiles;
+- photos, melodies and voices;
+- the [automatic backups](backup-and-restore.md);
+- the tray's log files, in `logs`.
+
+To open it, use **Open data folder** in the tray's menu. The **Service** page in the browser shows it under **Data folder**.
 
 | Installation | Data folder |
 |---|---|
@@ -44,13 +61,18 @@ The environment variable `SLOTPILOT_DATA_DIR` sets another folder. Set it before
 
 ## Uninstalling
 
-Uninstalling keeps the data, so you can install SlotPilot again later and carry on. Only on Windows you are asked whether to delete the data too; the default is to keep it. Elsewhere, delete the [data folder](#where-the-data-is) yourself afterwards if you want it gone.
+Uninstalling keeps the data, so you can install SlotPilot again later and carry on. If you want the data gone, delete the [data folder](#where-the-data-is) yourself afterwards. Only on Windows you are asked whether to delete the data too; the default is to keep it.
 
-- **Windows**: Settings → Apps → Installed apps → SlotPilot → Uninstall. This also switches off the start at login.
-- **macOS**: switch off **Start at login** in the tray's menu, quit SlotPilot and move the app to the trash. If you forgot to switch off the start at login, delete `~/Library/LaunchAgents/io.github.element54.slotpilot.plist`.
-- **Debian, Ubuntu, Raspberry Pi OS**: quit SlotPilot, then run `sudo apt remove slotpilot-desktop slotpilot`. This also stops and switches off the system service. Not even `apt purge` deletes the data: it tells you where the data of the system service is and how to delete it.
-- **Arch Linux**: `sudo pacman -Rns slotpilot-desktop slotpilot`. The data of the system service stays in `/var/lib/slotpilot`.
-- **AppImage**: switch off **Start at login** in the tray's menu, quit SlotPilot and delete the file.
-- **Archives**: switch off **Start at login** in the tray's menu if you switched it on, quit SlotPilot and delete the folder.
+| Installation | How to uninstall |
+|---|---|
+| **Windows** | Settings → Apps → Installed apps → SlotPilot → Uninstall. This also switches off the start at login. |
+| **macOS** | Switch off **Start at login** in the tray's menu, quit SlotPilot and move the app to the trash. |
+| **Debian, Ubuntu, Raspberry Pi OS** | Quit SlotPilot, then run `sudo apt remove slotpilot-desktop slotpilot`. This also stops and switches off the system service. Not even `apt purge` deletes the data: it tells you where the data of the system service is and how to delete it. |
+| **Arch Linux** | `sudo pacman -Rns slotpilot-desktop slotpilot`. The data of the system service stays in `/var/lib/slotpilot`. |
+| **AppImage** | Switch off **Start at login** in the tray's menu, quit SlotPilot and delete the file. |
+| **Archives** | Switch off **Start at login** in the tray's menu if you switched it on, quit SlotPilot and delete the folder. |
 
-On Linux, an entry for the start at login that is left over does nothing once the program is gone. It is `~/.config/autostart/slotpilot-tray.desktop`, if you want to delete it.
+> **Note:** Leftovers of the start at login:
+>
+> - **macOS**: if you forgot to switch off the start at login, delete `~/Library/LaunchAgents/io.github.element54.slotpilot.plist`.
+> - **Linux**: a leftover entry for the start at login does nothing once the program is gone. It is `~/.config/autostart/slotpilot-tray.desktop`, if you want to delete it.
