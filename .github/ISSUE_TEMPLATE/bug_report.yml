@@ -81,7 +81,7 @@ body:
     id: logs
     attributes:
       label: Log excerpt
-      description: The lines around the problem. Where to find the logs is on the handbook's [Logs](https://element54.github.io/slotpilot/dev/operations/logs.html) page. Please remove names, addresses and tokens first.
+      description: The lines around the problem. Where to find the logs is on the handbook's [Logs](https://element54.github.io/slotpilot/latest/operations/logs.html) page. Please remove names, addresses and tokens first.
       render: shell
   - type: textarea
     id: screenshots

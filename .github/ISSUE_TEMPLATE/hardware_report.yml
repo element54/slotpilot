@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you for trying SlotPilot on a real track. Every report helps, also one that says simply that everything worked. The handbook lists [how far each device is tested](https://element54.github.io/slotpilot/dev/operations/hardware.html#how-far-each-device-is-tested) so far.
+        Thank you for trying SlotPilot on a real track. Every report helps, also one that says simply that everything worked. The handbook lists [how far each device is tested](https://element54.github.io/slotpilot/latest/operations/hardware.html#how-far-each-device-is-tested) so far.
 
         If something is broken, a [bug report](https://github.com/element54/slotpilot/issues/new?template=bug_report.yml) is fine too.
   - type: dropdown
@@ -77,7 +77,7 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: The lines around a problem; the connector log helps most with hardware. Where to find the logs is on the handbook's [Logs](https://element54.github.io/slotpilot/dev/operations/logs.html) page. Please remove names, addresses and tokens first.
+      description: The lines around a problem; the connector log helps most with hardware. Where to find the logs is on the handbook's [Logs](https://element54.github.io/slotpilot/latest/operations/logs.html) page. Please remove names, addresses and tokens first.
       render: shell
   - type: textarea
     id: photos
