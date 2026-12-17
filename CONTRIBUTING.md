@@ -74,12 +74,6 @@ Keep the documentation in step with every change, in the same pull request:
 
 The handbook's introduction is the short overview of what SlotPilot does, with pictures and links; the details are on the topic pages. The README shows a few highlights, so keep its claims true to the handbook.
 
-## Naming and legacy hardware
-
-SlotPilot supports controllers of an existing commercial race system through its "legacy" connectors. Nothing in the repository may name or point to that commercial software or its controller hardware: not in code, identifiers, file names, comments, strings, UI texts, tests, docs or commit messages. Call them "legacy" (the connectors are "Legacy Arduino Due" and "Legacy USB-Box"), and describe hardware generically, e.g. "Arduino Due, 32 inputs / 15 outputs".
-
-Do not describe or document the protocols these legacy controllers speak. The connector `slotpilot-cc-legacy` implements them in code, limited to what it needs. Open protocols such as [OSRP](https://github.com/element54/osrp) are documented as usual.
-
 ## Licence
 
 SlotPilot is licensed under the [MIT License](LICENSE). By contributing, you agree that your contributions are licensed under the same licence.

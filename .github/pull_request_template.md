@@ -13,4 +13,3 @@
 - [ ] The handbook, the developer docs and `docs/API.md` are updated where the change affects them.
 - [ ] `pnpm format` is run for UI changes.
 - [ ] `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` are clean.
-- [ ] The change follows the [naming rule](https://github.com/element54/slotpilot/blob/main/CONTRIBUTING.md#naming-and-legacy-hardware) in CONTRIBUTING.md.

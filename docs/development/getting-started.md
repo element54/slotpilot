@@ -200,4 +200,4 @@ When you try it, set `SLOTPILOT_DATA_DIR`, `SLOTPILOT_ADDR` and `XDG_CONFIG_HOME
 - [testing.md](testing.md): the tests and checks to run before a pull request.
 - [building.md](building.md): release builds, the packages and the online docs.
 - [releasing.md](releasing.md): versions, the changelog and releases.
-- [CONTRIBUTING.md](../../CONTRIBUTING.md): commits, tests first, documentation, and the naming rule for the legacy hardware.
+- [CONTRIBUTING.md](../../CONTRIBUTING.md): commits, tests first and documentation.
