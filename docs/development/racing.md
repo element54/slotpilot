@@ -12,6 +12,7 @@ What runs and how a run goes: race formats, sector times, pit stops, tires and r
 - [Consistency](#consistency), with [consistency races](#consistency-races).
 - [Knock-out races](#knock-out-races)
 - [Tournament brackets](#tournament-brackets)
+- [Pursuit races](#pursuit-races)
 - [Event log of a run](#event-log-of-a-run), with [sensor bounce](#sensor-bounce).
 - [Start lights](#start-lights)
 - [Track power and chaos buttons](#track-power-and-chaos-buttons)
@@ -644,6 +645,30 @@ After a disqualification `classify` places again from the stored duels (`result_
 - The results page and its print.
 - `MeetingStandings.svelte` with shared places.
 - Certificates preselecting places 1–4.
+
+## Pursuit races
+
+In a pursuit race every lane gets its green at a time of its own, from the qualifying, and whoever completes the laps first wins. So far only the core has it; the race profile and the session do not use it yet.
+
+### Start gaps
+
+Core's `pursuit.rs` (pure) works out the gaps: `gaps(best, laps, rules)` takes each driver's best qualifying lap (`None` without a time), the laps of the race and `PursuitRules {order, max_gap}`.
+
+- `PursuitOrder::Pursuit`: the fastest first, every other `(own best − best of all) × laps` later.
+- `PursuitOrder::Handicap`: the slowest first, every other `(slowest best − own best) × laps` later, so that everyone arrives at about the same time.
+- No gap is longer than `max_gap`.
+- A driver without a time counts as the slowest: in a pursuit they start last, with the largest gap of those timed (so with the slowest timed driver), in a handicap first.
+- Without any time everyone starts together (all gaps zero).
+
+### The staggered start in the race
+
+`Race::stagger(gaps)`, called before the first pass, gives each lane its gap.
+
+- The gaps count in running time from the start signal: a pause holds a green still to come. `green_in(lane, now)` is the running time left (still during a pause), `green_at(lane)` the moment on the controller's clock as far as known (`None` while the race is paused before it), `start_gap(lane)` the gap.
+- A pass before the lane's green is not counted: `RaceRejection::BeforeGreen`. Whether it is a false start and what follows is for the session to decide; for now it logs such a pass as `not_in_run`.
+- The lane's timer starts at its green (`advance` and every other change start it), so lap 1 is timed from there, by the track's first-pass setting; lap times, best laps and records hold no gap.
+- The race clock runs from the start signal, the first green: the totals and the order by who crossed first include the gaps, so the first across the line after the last lap wins.
+- Without `stagger` every lane is green at the start signal and nothing changes.
 
 ## Event log of a run
 

@@ -5458,6 +5458,8 @@ fn race_pass(pass: RacePass) -> Option<PassLog> {
                 RaceRejection::Disqualified => PassStatus::Disqualified,
                 RaceRejection::WornTires => PassStatus::WornTires,
                 RaceRejection::KnockedOut => PassStatus::KnockedOut,
+                // The session does not stagger starts yet.
+                RaceRejection::BeforeGreen => PassStatus::NotInRun,
             },
             None,
         ),

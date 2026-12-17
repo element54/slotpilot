@@ -708,12 +708,14 @@ fn map_rejection(rejection: RaceRejection) -> QualifyingRejection {
         RaceRejection::Lane(why) => QualifyingRejection::Lane(why),
         RaceRejection::AlreadyFinished => QualifyingRejection::AlreadyFinished,
         RaceRejection::Paused => QualifyingRejection::Paused,
-        // Qualifying runs without fuel, tires and knock-outs, so no tank
-        // is ever empty, no tires are worn and nobody is knocked out.
+        // Qualifying runs without fuel, tires, knock-outs and a staggered
+        // start, so no tank is ever empty, no tires are worn, nobody is
+        // knocked out and every lane is green.
         RaceRejection::Over
         | RaceRejection::EmptyTank
         | RaceRejection::WornTires
-        | RaceRejection::KnockedOut => QualifyingRejection::Over,
+        | RaceRejection::KnockedOut
+        | RaceRejection::BeforeGreen => QualifyingRejection::Over,
         RaceRejection::UnknownLane => QualifyingRejection::LaneNotInRun,
         RaceRejection::Disqualified => QualifyingRejection::Disqualified,
     }

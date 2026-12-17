@@ -200,6 +200,10 @@ pub enum RaceRejection {
     WornTires,
     /// The driver on this lane was knocked out of a knock-out race.
     KnockedOut,
+    /// In a staggered start, the lane's own green had not come yet
+    /// ([`Race::stagger`]). Whether it is a false start is not decided
+    /// here.
+    BeforeGreen,
 }
 
 /// A change of tires in a race.
@@ -351,6 +355,13 @@ struct Lane {
     lap_disturbed: bool,
     /// Nobody drives on the lane, so it takes no part in knock-outs.
     left_out: bool,
+    min_lap: Duration,
+    /// In a staggered start, the running time after the start signal at
+    /// which the lane gets its own green; zero for the start signal.
+    green: Duration,
+    /// Whether the timer runs from the lane's green: from the start for
+    /// a lane without a gap, else once its green has come.
+    green_seen: bool,
 }
 
 impl Lane {
@@ -363,6 +374,7 @@ impl Lane {
 pub struct Race {
     rules: RaceRules,
     start: Timestamp,
+    first_pass: FirstPass,
     lanes: Vec<Lane>,
     /// When the first driver finished.
     first_finish: Option<Timestamp>,
@@ -455,11 +467,15 @@ impl Race {
                     style_best: None,
                     lap_disturbed: false,
                     left_out: false,
+                    min_lap: lane.min_lap,
+                    green: Duration::ZERO,
+                    green_seen: true,
                 }
             })
             .collect();
         Self {
             start,
+            first_pass: track.first_pass,
             lanes,
             first_finish: None,
             paused_since: None,
@@ -483,6 +499,76 @@ impl Race {
         if let Some(state) = self.lanes.get_mut(lane) {
             state.left_out = true;
         }
+    }
+
+    /// A staggered start: each lane gets its own green `gaps` after the
+    /// start signal, in lane order (lanes left out have none), counted in
+    /// running time, so a pause holds a green still to come. The race
+    /// clock runs from the start signal, the first green. Passes before a
+    /// lane's green are not counted ([`RaceRejection::BeforeGreen`]); its
+    /// lap 1 is timed from its green. Call it before the first pass.
+    pub fn stagger(&mut self, gaps: &[Duration]) {
+        for (state, &gap) in self.lanes.iter_mut().zip(gaps) {
+            state.green = gap;
+            state.green_seen = gap.is_zero();
+        }
+    }
+
+    /// How long after the start signal, in running time, `lane` gets its
+    /// green; zero without a staggered start.
+    pub fn start_gap(&self, lane: usize) -> Duration {
+        self.lanes
+            .get(lane)
+            .map_or(Duration::ZERO, |state| state.green)
+    }
+
+    /// When `lane` gets or got its green (controller time), as far as known
+    /// now: a later pause moves a green still to come. `None` while the
+    /// race is paused before it, if the race ended before it and for an
+    /// unknown lane.
+    pub fn green_at(&self, lane: usize) -> Option<Timestamp> {
+        let mut at = self.start + self.lanes.get(lane)?.green;
+        for &(from, to) in &self.pauses {
+            if from < at {
+                at = at + to.since(from).unwrap_or_default();
+            }
+        }
+        if self.paused_since.is_some_and(|since| since < at)
+            || self.ended_at.is_some_and(|ended| ended < at)
+        {
+            return None;
+        }
+        Some(at)
+    }
+
+    /// The running time left at `now` until `lane` gets its green; zero
+    /// once it has, and for an unknown lane. It stands still in a pause.
+    pub fn green_in(&self, lane: usize, now: Timestamp) -> Duration {
+        self.lanes.get(lane).map_or(Duration::ZERO, |state| {
+            state.green.saturating_sub(self.racing_time(now))
+        })
+    }
+
+    /// Starts the timer of every lane whose green has come by `now` from
+    /// its green.
+    fn give_greens(&mut self, now: Timestamp) {
+        for lane in 0..self.lanes.len() {
+            if self.lanes[lane].green_seen {
+                continue;
+            }
+            let Some(green) = self.green_at(lane).filter(|&green| green <= now) else {
+                continue;
+            };
+            let state = &mut self.lanes[lane];
+            state.timer = LaneTimer::started_at(state.min_lap, green, self.first_pass);
+            state.green_seen = true;
+        }
+    }
+
+    /// Whether `lane` gets its green after `at`.
+    fn before_green(&self, lane: usize, at: Timestamp) -> bool {
+        let state = &self.lanes[lane];
+        !state.green.is_zero() && self.green_at(lane).is_none_or(|green| at < green)
     }
 
     /// Whether nobody drives on `lane` (see [`Race::leave_out`]); never
@@ -622,6 +708,7 @@ impl Race {
         if self.is_over() {
             return;
         }
+        self.give_greens(now);
         let clock = self.elapsed(now);
         let mut wet = self.wet();
         let events = match &mut self.weather {
@@ -852,6 +939,9 @@ impl Race {
         }
         if self.knocked_out(lane).is_some() {
             return RacePass::Rejected(RaceRejection::KnockedOut);
+        }
+        if self.before_green(lane, at) {
+            return RacePass::Rejected(RaceRejection::BeforeGreen);
         }
         let state = &mut self.lanes[lane];
         let outcome = state.timer.record(at);
@@ -3629,5 +3719,121 @@ mod tests {
             ]
         );
         assert_close(fuel_level(&race, 0), 55.0);
+    }
+
+    fn staggered(lanes: usize, laps: usize, gaps: &[u64]) -> Race {
+        let mut race = race(lanes, RaceMode::Laps(laps), FinishRule::EachDriver);
+        race.stagger(&gaps.iter().map(|&gap| ms(gap)).collect::<Vec<_>>());
+        race
+    }
+
+    #[test]
+    fn without_a_stagger_every_lane_is_green_at_the_start() {
+        let race = race(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        assert_eq!(race.green_at(1), Some(START));
+        assert_eq!(race.green_in(1, t(0)), Duration::ZERO);
+        assert_eq!(race.start_gap(1), Duration::ZERO);
+        assert_eq!(race.green_at(2), None, "no such lane");
+    }
+
+    #[test]
+    fn passes_before_a_lanes_green_are_not_counted() {
+        let mut race = staggered(2, 10, &[0, 3_000]);
+        assert_eq!(race.start_gap(1), ms(3_000));
+        assert_eq!(
+            race.record(1, t(2_000)),
+            RacePass::Rejected(RaceRejection::BeforeGreen)
+        );
+        assert_eq!(race.record(0, t(4_000)), RacePass::Lap(ms(4_000)));
+        // Reported late, from before the green.
+        assert_eq!(
+            race.record(1, t(2_900)),
+            RacePass::Rejected(RaceRejection::BeforeGreen)
+        );
+        assert_eq!(race.record(1, t(7_000)), RacePass::Lap(ms(4_000)));
+        assert_eq!(race.laps(1), [ms(4_000)]);
+    }
+
+    #[test]
+    fn lap_one_is_timed_from_the_lanes_own_green() {
+        let mut track = track(2);
+        track.first_pass = FirstPass::StartsTiming;
+        let rules = race(2, RaceMode::Laps(10), FinishRule::EachDriver).rules;
+        let mut race = Race::start(track, rules, START);
+        race.stagger(&[ms(0), ms(3_000)]);
+        assert_eq!(
+            race.record(1, t(2_900)),
+            RacePass::Rejected(RaceRejection::BeforeGreen)
+        );
+        assert_eq!(race.record(1, t(3_100)), RacePass::Started);
+        assert_eq!(race.record(1, t(7_100)), RacePass::Lap(ms(4_000)));
+    }
+
+    #[test]
+    fn green_comes_after_the_gap_in_running_time() {
+        let race = staggered(3, 10, &[0, 3_000, 1_500]);
+        assert_eq!(race.green_at(0), Some(t(0)));
+        assert_eq!(race.green_at(1), Some(t(3_000)));
+        assert_eq!(race.green_at(2), Some(t(1_500)));
+        assert_eq!(race.green_in(1, t(1_000)), ms(2_000));
+        assert_eq!(race.green_in(1, t(5_000)), Duration::ZERO);
+        assert_eq!(race.green_in(3, t(0)), Duration::ZERO, "no such lane");
+    }
+
+    #[test]
+    fn a_pause_holds_the_greens_still_to_come() {
+        let mut race = race_with(2, RaceMode::Laps(10), CONTINUE);
+        race.stagger(&[ms(0), ms(5_000)]);
+        race.pause(t(2_000)).unwrap();
+        assert_eq!(race.green_in(1, t(4_000)), ms(3_000));
+        assert_eq!(race.green_at(1), None, "not known during the pause");
+        race.resume(t(6_000)).unwrap();
+        assert_eq!(race.green_at(1), Some(t(9_000)));
+        assert_eq!(race.green_in(1, t(7_000)), ms(2_000));
+        assert_eq!(
+            race.record(1, t(8_500)),
+            RacePass::Rejected(RaceRejection::BeforeGreen)
+        );
+        assert_eq!(race.record(1, t(13_000)), RacePass::Lap(ms(4_000)));
+    }
+
+    #[test]
+    fn a_green_before_a_pause_stays_where_it_was() {
+        let mut race = race_with(2, RaceMode::Laps(10), CONTINUE);
+        race.stagger(&[ms(0), ms(1_000)]);
+        race.pause(t(2_000)).unwrap();
+        race.resume(t(3_000)).unwrap();
+        assert_eq!(race.green_at(1), Some(t(1_000)));
+        // The running lap went on through the pause.
+        assert_eq!(race.record(1, t(5_000)), RacePass::Lap(ms(4_000)));
+    }
+
+    #[test]
+    fn a_restarted_lap_after_a_pause_also_restarts_on_a_staggered_lane() {
+        let restart = PauseRules {
+            running_lap: RunningLapOnPause::Restart,
+            race_clock: RaceClockOnPause::Runs,
+        };
+        let mut race = race_with(2, RaceMode::Laps(10), restart);
+        race.stagger(&[ms(0), ms(1_000)]);
+        race.pause(t(2_000)).unwrap();
+        race.resume(t(3_000)).unwrap();
+        assert_eq!(race.record(1, t(3_500)), RacePass::Started);
+        assert_eq!(race.record(1, t(7_500)), RacePass::Lap(ms(4_000)));
+    }
+
+    #[test]
+    fn the_finish_on_the_race_clock_places_a_staggered_race() {
+        let mut race = staggered(3, 2, &[0, 2_000, 1_000]);
+        lap_times(&mut race, 0, 0, &[4_000, 4_000]); // across at 8 s
+        lap_times(&mut race, 1, 2_000, &[3_500, 3_500]); // at 9 s
+        lap_times(&mut race, 2, 1_000, &[3_000, 3_400]); // at 7.4 s
+        assert!(race.is_over());
+        assert_eq!(order(&race), [2, 0, 1]);
+        assert_eq!(race.total_time(1), Some(ms(9_000)));
+        let slowest = standing(&race, 1);
+        assert_eq!(slowest.best_lap, Some(ms(3_500)));
+        assert_eq!(slowest.gap, Some(Gap::Time(ms(1_600))));
+        assert_eq!(race.laps(2), [ms(3_000), ms(3_400)]);
     }
 }

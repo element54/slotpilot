@@ -99,7 +99,7 @@ The areas:
 - `docs/development/users-and-api.md`: users, logins and roles, the first administrator, the HTTP API and its OpenAPI description, the UI's generated types, API tokens.
 - `docs/development/drivers-cars-teams.md`: drivers, cars, lane assignments, teams and the guests' sign-up by QR code.
 - `docs/development/profiles.md`: track and race profiles as files and their editing.
-- `docs/development/racing.md`: what runs and how a run goes: heats, fuel events, sector times, pit stops, tires and rain, driving style, consistency, knock-out races, brackets, start lights, track power and chaos buttons, penalties, lap corrections, the event log.
+- `docs/development/racing.md`: what runs and how a run goes: heats, fuel events, sector times, pit stops, tires and rain, driving style, consistency, knock-out races, brackets, pursuit races, start lights, track power and chaos buttons, penalties, lap corrections, the event log.
 - `docs/development/results.md`: saved results, replays, records, statistics, race series and race evenings.
 - `docs/development/controllers.md`: connecting the track's devices, what a controller can do, the LED start light, the wiring test and the OSRP devices page.
 - `docs/development/ui.md`: the browser UI: speech, slide show, winner screen, presets, race views, race control's buttons and keys, list pages, help, icons, the about page, shared pieces and UI texts.

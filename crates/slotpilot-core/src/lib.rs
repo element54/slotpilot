@@ -15,6 +15,7 @@ pub mod meeting;
 pub mod penalty;
 pub mod practice;
 pub mod practice_announce;
+pub mod pursuit;
 pub mod qualifying;
 pub mod qualifying_announce;
 pub mod race;
@@ -59,6 +60,7 @@ pub use penalty::{
 };
 pub use practice::{Practice, PracticeEnd, PracticeRanking, PracticeRules, PracticeStanding};
 pub use practice_announce::PracticeAnnouncer;
+pub use pursuit::{PursuitOrder, PursuitRules};
 pub use qualifying::{
     ParticipantId, Qualifying, QualifyingControlError, QualifyingFormat, QualifyingLength,
     QualifyingPass, QualifyingRejection, QualifyingRules, QualifyingSetupError, QualifyingStanding,

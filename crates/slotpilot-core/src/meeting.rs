@@ -1469,6 +1469,8 @@ fn map_rejection(rejection: RaceRejection) -> MeetingRejection {
         RaceRejection::Disqualified => MeetingRejection::Disqualified,
         RaceRejection::WornTires => MeetingRejection::WornTires,
         RaceRejection::KnockedOut => MeetingRejection::KnockedOut,
+        // Heats start every lane together.
+        RaceRejection::BeforeGreen => MeetingRejection::LaneNotInHeat,
     }
 }
 
