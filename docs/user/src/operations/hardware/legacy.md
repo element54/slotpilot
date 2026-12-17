@@ -31,7 +31,7 @@ The legacy controllers do everything their inputs and outputs are wired for:
 
 - start/finish sensors, refuel sensors and refuel zones, timing points and speed traps;
 - track power relays per lane;
-- chaos buttons and chaos switches, with or without a lane;
+- chaos buttons and chaos switches, with or without a lane, which count once they have held their level for 30 ms, so a bouncing contact calls chaos only once;
 - start light lamps at their outputs.
 
 Lap times come from the controller's own clock. Test the wiring with **Test track profile** and **Test connector** (see [Testing the wiring](../hardware.md#testing-the-wiring)); on **Test connector** a legacy controller's pins are fixed.

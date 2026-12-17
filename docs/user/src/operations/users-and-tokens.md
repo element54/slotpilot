@@ -36,6 +36,8 @@ A login lasts 12 hours by default (see [Login settings](#login-settings)). After
 
 To change your own password, click your name at the bottom of the menu. On **Change password**, enter the **Current password**, the **New password** (at least 8 characters) and **Repeat password**, then click **Change password**. Your logins on other devices end.
 
+SlotPilot keeps no password itself, only a hash of it made with Argon2id.
+
 ## Managing users
 
 Administrators manage users under **Admin** → **Users**.

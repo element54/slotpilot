@@ -19,6 +19,18 @@ A track profile lists the devices your track is wired to. Each device has a kind
 
 A track profile can have several devices, for example a controller with the lap sensors and a relay board for the track power. See [Several devices per track profile](hardware/several-devices.md).
 
+Lap times come from the device's own timestamps, to the millisecond, never from when a message reaches the computer or from a browser's clock. Only the Raspberry Pi's own pins are stamped by the Linux kernel, the moment they change.
+
+### How far each device is tested
+
+| Kind | Tested so far |
+| --- | --- |
+| **Legacy Arduino Due** | Against an emulator, not yet on a real track. |
+| **Legacy USB-Box** | On a real box on Linux: the connector test and an evening of races with refuelling and chaos. Windows and macOS are still to come. |
+| **OSRP** | Against the specification's test vectors and fake devices. The earlier OSRP was tested on a real board (the OSC firmware on a Waveshare ESP32-S3-ETH-8DI-8RO, on Linux, over USB, Wi-Fi and Bluetooth LE), the current, simplified one not yet. |
+| **Raspberry Pi GPIO** | With fake pins, not yet on a real Raspberry Pi. |
+| **LED start light** | Not yet on real hardware. |
+
 ## Choosing a device in a track profile
 
 Only administrators edit track profiles.

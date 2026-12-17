@@ -10,7 +10,7 @@ Race control chooses the race profile on the **Race** page under **Race profile*
 
 A fresh installation has the race profiles **10 laps**, **50 laps** and **5 minutes** (see [Your first race with the simulator](../getting-started/first-race.md#the-default-profiles)).
 
-Race profiles are JSON files in the folder `races` of the [data folder](../operations/installation.md#where-the-data-is), one file per profile. You can edit them by hand too; click **Reload profiles** on the **Race** page afterwards.
+Race profiles are JSON files in the folder `races` of the [data folder](../operations/installation.md#where-the-data-is), one file per profile, described by the JSON Schema `schemas/slotpilot.race.v1.schema.json` in SlotPilot's source. You can edit them by hand too; click **Reload profiles** on the **Race** page afterwards.
 
 ## Managing race profiles
 

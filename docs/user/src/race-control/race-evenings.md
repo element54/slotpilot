@@ -78,7 +78,7 @@ Open **Public** → **Race evenings** and click **Show evening** beside an eveni
 - **Pole**: the first of the qualifying before the final race who was not disqualified.
 - **Best lap**: the fastest lap of the evening over every section, practice included, marked as the fastest lap of the evening.
 
-The rows go by place, then best lap, then name. The **Plan** shows the sections with their status. **Print / PDF**, **JSON**, **CSV** and **Certificates** print and export the overview; certificates can name the pole and the fastest lap (see [Records, statistics and certificates](records-statistics-certificates.md)).
+The rows go by place, then best lap, then name. The **Plan** shows the sections with their status. **Print / PDF**, **JSON**, **CSV** and **Certificates** print and export the overview; the JSON follows the schema `schemas/slotpilot.evening.v1.schema.json` in SlotPilot's source. Certificates show the place and can name the pole and the fastest lap, places 1–3 ticked at first (see [Records, statistics and certificates](records-statistics-certificates.md)).
 
 **Delete evening** deletes the evening; the results of its runs stay.
 

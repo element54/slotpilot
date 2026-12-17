@@ -67,7 +67,7 @@ Keep the documentation in step with every change, in the same pull request:
 - the developer documentation (`docs/development/`) for how the code works,
 - `docs/API.md` for the API for other programs.
 
-The handbook's introduction is the detailed overview of what SlotPilot does; the README shows a few highlights of it, so keep the README's claims true to the introduction.
+The handbook's introduction is the short overview of what SlotPilot does, with pictures and links; the details are on the topic pages. The README shows a few highlights, so keep its claims true to the handbook.
 
 ## Naming and legacy hardware
 

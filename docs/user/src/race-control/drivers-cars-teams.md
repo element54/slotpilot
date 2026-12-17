@@ -64,7 +64,7 @@ Drivers and cars move between installations, each in a file of their own. Above 
 - **Export (CSV)** saves them as a table without photos, e.g. for a spreadsheet.
 - **Import…** reads a JSON file exported by SlotPilot. Names that are there already (case and extra spaces do not count) are listed under **Already there**: choose **Skip** or **Replace** for each, or **Skip all** or **Replace all**, then click **Import**. The page then says how many were new, replaced and skipped.
 
-Drivers files of older SlotPilot versions, with one name per driver, are taken over: the last word becomes the last name.
+Drivers files, backups and data of older SlotPilot versions, with one name per driver, are taken over: the last word becomes the last name.
 
 ## Putting drivers on the lanes
 

@@ -90,9 +90,9 @@ A tournament bracket is a race with more drivers than lanes, run as duels in sin
 - **Winner of a duel**: more laps win. Then laps of a run all set by hand lose. Then the shorter sum of the times to each driver's last lap wins, then the better seed. A disqualified driver loses.
 - **Third place**: the losers of the semi-finals drive for third place, before the final.
 - **Places**: drivers out in the same round share their places (5–8, for example).
-- **Fuel and tires** go only from the first run of a duel to the second.
+- **Fuel and tires** go only from the first run of a duel to the second. Penalties and teams work as in heats.
 
-The **Race** page shows the bracket beside the heat plan; in setup, its help button explains the seeding. The race views show the bracket between duels, and there is a race view design of its own for it. The winners of a round are fixed once the next round is planned, so a later penalty changes no pairing.
+The **Race** page shows the bracket beside the heat plan; in setup, its help button explains the seeding. The race views show the bracket between duels, and there is a race view design of its own for it. The winners of a round are fixed once the next round is planned, so a later penalty changes no pairing. The result keeps the bracket.
 
 ![The tournament bracket of six drivers during the quarter-finals: two seeds through without a race, two duels running side by side with their laps and times, the semi-finals, the final and the match for third place still to be decided.](../images/race-control/heats-bracket.png)
 
@@ -152,7 +152,7 @@ In the table, "–" marks a round missed and "DSQ" a disqualification. After a r
 ### Closing, printing and exporting
 
 - **Close series** at the end of the season: a closed series takes no more changes and moves to **Closed** in the list. **Open again** reopens it.
-- **Print / PDF**, **JSON** and **CSV** print and export the table. In the CSV, a dropped result is in parentheses, "-" is a round missed and "DSQ" a disqualification.
+- **Print / PDF**, **JSON** and **CSV** print and export the table. The JSON follows the schema `schemas/slotpilot.series.v1.schema.json` in SlotPilot's source. In the CSV, a dropped result is in parentheses, "-" is a round missed and "DSQ" a disqualification.
 - **Certificates** prints certificates of the table, places 1–3 ticked at first (see [Records, statistics and certificates](records-statistics-certificates.md)).
 - **Delete series** deletes the series; its results stay saved.
 

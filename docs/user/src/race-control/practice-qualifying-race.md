@@ -194,8 +194,10 @@ In a knock-out race, the driver with the fewest laps goes out at the end of each
 
 - **Who goes out**: whoever is last by laps. Laps taken off count. On equal laps, whoever completed their last lap later goes out.
 - **Warning**: the driver in danger is warned 1 lap or 30 seconds before the end of the section ("Danger: …"), and every race view marks them. Set 0 for no warning.
-- **Out**: "Knocked out: …" is announced. Their passes no longer count, and their lane loses its power where it has a relay of its own.
-- **The end**: the last driver left wins. The others are placed in the reverse order of going out; a disqualified driver comes last.
+- **Out**: "Knocked out: …" is announced. Their passes no longer count, and their lane loses its power at once where it has a relay of its own; elsewhere the driver stops by themselves.
+- **The end**: the last driver left wins. The others are placed in the reverse order of going out; a disqualified driver comes last. The result shows the lap and time each driver went out.
+
+Fuel, pit stops, penalties and teams work as in any race.
 
 The **Race** page shows the section and how long until the next knock-out. A knock-out due during a pause comes when you resume. A race in heats can have a knock-out final (see [Heats and series](heats-and-series.md)).
 

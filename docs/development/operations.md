@@ -385,7 +385,7 @@ The root (`index.html`) leads to `latest/`, or to `dev/` while there is no relea
 ### What a folder holds
 
 - The handbook, built with mdBook with the folder as its `site-url` (`/slotpilot/dev/`, …), so `404.html` works at any depth.
-- The files in `docs/user/online/`, added only to these builds by setting `additional-css` and `additional-js` through mdBook's environment variables, never in `book.toml`, so the handbook in the service has none of them:
+- The files in `docs/user/online/`, added only to these builds by setting `additional-css` and `additional-js` through mdBook's environment variables, never in `book.toml`, so the handbook in the service has none of them. The variables replace the lists of `book.toml`, so `additional-css` there names `book.toml`'s own `css/gallery.css` (the picture grids) as well:
   - `online.css` in every folder: shows what is marked `online-only` (hidden elsewhere), such as the link from the API page to `api/`, which does not exist in the service (the link is still in the service's HTML, hidden, so the link check of that build leaves out `api/index.html`, see [Link check](#link-check));
   - `dev-notice.js` in `dev/` only: a notice at the top of every page that this is the development version, with a link to the same page in `latest/` once there is a release.
 - `api/`: Swagger UI with that commit's `schemas/openapi.json`, set up as the service's `/api/docs` (`swagger-initializer.js` in `docs/user/online/`). Its files come from the same crate the service embeds them from (`utoipa-swagger-ui-vendored`, downloaded by `fetch.sh` with the checksum in `Cargo.lock`), with its licence, its notice and the notices in `crates/slotpilot-server/third-party/swagger-ui/`, which must be of the same version.

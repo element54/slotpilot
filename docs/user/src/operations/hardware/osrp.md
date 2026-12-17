@@ -2,7 +2,7 @@
 
 OSRP (Open Slot Racing Protocol) is an open protocol between race software and the controller at the track. This page shows how you connect an OSRP device over USB, the network or Bluetooth LE, how you set it up on the **OSRP devices** page, and how you update its firmware from SlotPilot.
 
-- The protocol is specified at [github.com/element54/osrp](https://github.com/element54/osrp).
+- The protocol is specified at [github.com/element54/osrp](https://github.com/element54/osrp). SlotPilot speaks the specification as of its commit `94d7838`.
 - OSC (Open Slot Central) is an open firmware for it, for ESP32-C3 and ESP32-S3 boards (also the Waveshare ESP32-S3-ETH-8DI-8RO with Ethernet), the Raspberry Pi Pico 2 and Pico 2 W, and the Arduino Due: [github.com/element54/firmware-osc](https://github.com/element54/firmware-osc). See also [Firmware OSC](../../reference/firmware-osc.md).
 
 ## Connections
@@ -78,14 +78,15 @@ The service then finds the device by its uid alone, never by its name or address
 
 ## What SlotPilot does with the device
 
-- **Connecting**: SlotPilot sets the device up with the track profile's wiring. The device keeps that setup, so after a short break (a Wi-Fi drop, a moment out of Bluetooth range) SlotPilot reconnects and the race goes on without a gap.
+- **Connecting**: SlotPilot greets the device, checks that it is the one the track profile names, and sets it up with the track profile's wiring: its pins, the outputs' off levels from the track profile, and its chaos inputs, which switch the outputs off in the device itself. Before the race begins, it switches every output off.
+- **Reconnecting**: the device keeps its outputs and its setup when the connection breaks, so after a short break (a Wi-Fi drop, a moment out of Bluetooth range), after a crash of the service, or when another connection of SlotPilot's own took over, SlotPilot reconnects and the race goes on without noticing. It sets the device up anew only when its setup differs.
 - **Another setup found**: if the device held the setup of another program, or SlotPilot's setup for other wiring, SlotPilot replaces it and race control says so. Check whether another program is meant to use the device, or whether the track profile fits how the device is wired.
-- **Stopping**: when SlotPilot stops or restarts, or the device is not in the track profile chosen next, SlotPilot switches the device's outputs off.
+- **Stopping**: when SlotPilot stops in order or restarts, or the device is not in the track profile chosen next, SlotPilot ends the connection with `BYE` while its own setup is in force: the device switches its outputs off, ends the setup and goes back to its own operation. SlotPilot sets it up anew when it is back.
 - **Losing SlotPilot**: if SlotPilot is gone without stopping (a crash, or the connection gone for good), the device keeps its outputs as they are. A chaos button wired to the device switches them off in the device itself, so wire the chaos buttons of a lane to the same device as its track power.
 
 ## The OSRP devices page
 
-Open **Admin** → **Tools** → **OSRP devices**. The page lists every OSRP device:
+Open **Admin** → **Tools** → **OSRP devices** (`/osrp-devices`, administrators only). The page lists every OSRP device:
 
 1. the chosen track profile's devices first, marked as the track profile's device;
 2. the devices found: USB serial ports, devices on the network and those of the last Bluetooth search (**Bluetooth search** starts one, **Search again** refreshes the list);
@@ -126,15 +127,15 @@ A firmware update goes over USB only. The **Firmware** tab of a device reached o
 
 1. Get the firmware image (`.bin`) for your board, e.g. from the [OSC firmware](https://github.com/element54/firmware-osc).
 2. Open the device on the **OSRP devices** page over USB, in setup, and go to **Firmware**.
-3. Click **Choose firmware image …** and pick the file. The page shows its size, version and the board it is made for, and refuses an image made for another board.
+3. Click **Choose firmware image …** and pick the file. The page shows its size, version and the board it is made for. The image is checked against the device first: an image made for another board, or for a firmware that does not speak this OSRP, is refused.
 4. Click **Update firmware** and confirm.
-5. Wait. The device checks the image, restarts with it and runs it on trial; SlotPilot keeps talking to it until the device keeps the new firmware, about a minute later. Leave it connected and powered; nothing starts meanwhile.
+5. Wait. The page shows the progress; if the connection breaks, the transfer begins again. The device checks the image, restarts with it and runs it on trial; SlotPilot keeps talking to it until the device keeps the new firmware, after a minute of a good connection. Leave it connected and powered; nothing starts meanwhile, and no update runs during a run.
 
-When it is done the page says **Done** with the old and new firmware. If the new firmware does not start, the device goes back to the old one and the page says so. A device still running the last update on trial takes another update only once it kept that one.
+When it is done the page says **Done** with the old and new firmware. If the new firmware does not start, the device goes back to the old one and the page says so: a device that comes back with its old firmware, or restarts during the trial, is reported as rolled back. A device still running the last update on trial takes another update only once it kept that one.
 
 For the Arduino Due, choose the image made for updates (`due_update`); the other image can only be flashed by cable.
 
-> **Note:** A device whose firmware speaks an older OSRP is not supported any more; SlotPilot says so. Update it over USB with the firmware's own tool.
+> **Note:** A device whose firmware speaks an older OSRP (one that still had sessions and keys) is not supported any more; SlotPilot recognises it and says so. Update it over USB with the firmware's own tool. Coming from a SlotPilot of that earlier OSRP, the device keys and sessions it kept are dropped when its database is brought up to date, and every OSRP device needs a firmware of the current OSRP, put on the same way.
 
 <!-- screenshot: OSRP device page, Firmware tab while the device runs the new firmware on trial -->
 

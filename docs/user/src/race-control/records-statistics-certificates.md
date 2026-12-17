@@ -37,6 +37,8 @@ When a lap beats the track record, the race views announce it ("Track record") a
 
 The driver cockpits and the phone view can show a ghost lap in practice and qualifying: a bar fills in the time of a reference lap, which may be the track record or the driver's own best lap on the track from the records. You switch it on per display; see [Ghost lap](race-views.md#ghost-lap).
 
+Other programs get the same laps from `GET /api/records/ghosts?track=<id>`: the track record and each driver's best lap on that track, with their sector times (see [API](../reference/api.md)).
+
 ## Statistics
 
 Open **Public** → **Statistics**. It counts what drivers, cars and saved teams achieved in the saved results.

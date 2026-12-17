@@ -4,8 +4,8 @@
 # MathJax and the Rust playground are off. Other targets set their own base
 # address with MDBOOK_OUTPUT__HTML__SITE_URL. The online handbook on GitHub
 # Pages (packaging/pages.sh) also adds the files in online/ by setting
-# additional-css and additional-js the same way, so keep both unset here or
-# add them there too.
+# additional-css and additional-js the same way, which replaces the lists
+# here: add a file here to the lists there too.
 
 [book]
 title = "SlotPilot Handbook"
@@ -19,6 +19,8 @@ create-missing = false
 [output.html]
 site-url = "/docs/"
 mathjax-support = false
+# The picture grids of the introduction and the race views page.
+additional-css = ["css/gallery.css"]
 
 [output.html.playground]
 runnable = false

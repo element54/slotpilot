@@ -26,7 +26,7 @@ The top of a result shows when it was **Driven**, the **Track**, the **Race prof
 - **Laps**, **Time** and **Best**: laps taken off by a penalty show in brackets beside the laps.
 - **Penalty**: the time penalties added.
 - **Pit stops**: only when a driver made one; the tooltip lists how long each took.
-- **Spread (ranking)** in a consistency race, and **Knocked out** in a knock-out race.
+- **Spread (ranking)** in a consistency race, and **Knocked out** in a knock-out race, with the lap and time each driver went out.
 - **Consistency**: each driver's consistency rating (see [Consistency rating](#consistency-rating)).
 
 Further down, as far as the run has them:

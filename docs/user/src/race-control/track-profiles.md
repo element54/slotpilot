@@ -14,7 +14,7 @@ A track profile holds everything about the track itself, and nothing about the r
 
 A fresh installation has the track profile **2 lanes** on the simulator (see [Your first race with the simulator](../getting-started/first-race.md#the-default-profiles)). With the simulator, keys in race control stand in for the sensors, refuel points, timing points and chaos buttons: see [Drive the simulator](../getting-started/first-race.md#drive-the-simulator). Race control chooses the track profile on the **Race** page under **Track profile**, in setup.
 
-Track profiles are JSON files in the folder `tracks` of the [data folder](../operations/installation.md#where-the-data-is), one file per profile. You can edit them by hand too; click **Reload profiles** on the **Race** page afterwards.
+Track profiles are JSON files in the folder `tracks` of the [data folder](../operations/installation.md#where-the-data-is), one file per profile, described by the JSON Schema `schemas/slotpilot.track.v2.schema.json` in SlotPilot's source. You can edit them by hand too; click **Reload profiles** on the **Race** page afterwards.
 
 ## Managing track profiles
 

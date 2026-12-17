@@ -89,7 +89,7 @@ build_folder() {
   [ "$folder" = dev ] && js='["online/dev-notice.js"]'
   rm -rf "${dest:?}"
   MDBOOK_OUTPUT__HTML__SITE_URL="$base$folder/" \
-    MDBOOK_OUTPUT__HTML__ADDITIONAL_CSS='["online/online.css"]' \
+    MDBOOK_OUTPUT__HTML__ADDITIONAL_CSS='["css/gallery.css", "online/online.css"]' \
     MDBOOK_OUTPUT__HTML__ADDITIONAL_JS="$js" \
     mdbook build "$repo/docs/user" -d "$dest"
   swagger_ui "$dest/api"

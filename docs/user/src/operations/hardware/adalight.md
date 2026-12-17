@@ -18,7 +18,7 @@ The LED start light only shows the lights. It has no inputs, no track power and 
 1. On the track profile's **Devices** tab, add a device of the kind **LED start light (Adalight, WLED)** (see [Choosing a device in a track profile](../hardware.md#choosing-a-device-in-a-track-profile)). Its **On failure** is proposed as **Only warn**: if the light fails, the start lights on screen go on.
 2. In the device's settings, fill in:
    - **Port**: the serial port of the LED controller. On Linux, prefer the name under `/dev/serial/by-id` (see [Serial ports](../hardware.md#serial-ports)); the service needs the `dialout` group (see [Access to the controller on Linux](../hardware.md#access-to-the-controller-on-linux)).
-   - **Speed (baud)**: the speed the LED controller listens at, 115200 by default. WLED listens at 115200 unless its settings say otherwise.
+   - **Speed (baud)**: the speed the LED controller listens at, up to 2 Mbit (2000000 baud), 115200 by default. WLED listens at 115200 unless its settings say otherwise.
    - **Switch WLED to this speed**: tick it for a WLED controller to run it faster. SlotPilot connects at 115200 baud and moves WLED to the speed chosen, also each time it connects again. WLED does not know 250000 and 2000000 baud.
 
    The page shows how long one picture takes to send at that speed; the light comes that much later than on screen.
@@ -45,7 +45,7 @@ A start light has the lamps **Red 1** to **Red 5**, **Green** and **Yellow**. Ea
 1. Choose a lamp under **Lamp to give LEDs to**.
 2. Click or drag over the LEDs it should light. Starting on one of its LEDs takes them away again.
 
-An LED may belong to several lamps; the dots show their colours. **Distribute again** spreads the lamps over the LEDs anew. With fewer than five reds, the last stays on until the start. Untick **Yellow flashes (otherwise steady)** for a steady yellow during a pause.
+At first the five reds share the LEDs in five equal areas, and green and yellow light them all. An LED may belong to several lamps; the dots show their colours. **Distribute again** spreads the lamps over the LEDs anew. With fewer than five reds, the last stays on until the start. Untick **Yellow flashes (otherwise steady)** for a steady yellow during a pause.
 
 ![The Start lights tab with an LED matrix of 8 rows and 40 columns: five round red lamps, Red 1 chosen and its LEDs marked, the dots of the other lamps on their LEDs.](../../images/operations/led-start-light.png)
 
