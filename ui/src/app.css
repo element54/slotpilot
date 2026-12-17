@@ -828,6 +828,22 @@ ul.warning {
   min-width: 9.5em;
 }
 
+/* On a phone the table scrolls anyway, so such a text field grows to its
+   whole value (a long name is never cut off), still at least as wide as
+   above; browsers that cannot size a field to its value keep that width. */
+@media (max-width: 640px) {
+  @supports (field-sizing: content) {
+    .table-frame.whole-fields td:has(> input:is([type='text'], :not([type]))) {
+      min-width: 9.5em;
+    }
+
+    .table-frame.whole-fields td > input:is([type='text'], :not([type])) {
+      field-sizing: content;
+      min-width: max-content;
+    }
+  }
+}
+
 @media print {
   .table-frame {
     overflow: visible;
