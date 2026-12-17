@@ -4,7 +4,7 @@ This page shows how to update SlotPilot to a new version and what happens to you
 
 In short: make a backup, install the new version as you installed the old one, and restart SlotPilot between races.
 
-New versions are on the [releases](https://github.com/element54/slotpilot/releases) page. Download the same kind of file you installed from.
+New versions are on the [releases](https://github.com/element54/slotpilot/releases) page. Download the same kind of file you installed from. On macOS you build the new version yourself.
 
 ## Before you update
 
@@ -23,7 +23,7 @@ During a run, SlotPilot asks before it ends. If you decline, the installer says 
 
 ### macOS
 
-Choose **Quit** in the tray's menu and replace the app in **Applications** with the new one.
+Build the new version and replace the app in **Applications** with it, as the page [macOS](installation/macos.md#updating) shows.
 
 > **Note:** Since the app is not signed with a certificate, macOS may take the new version for another app and ask for the access to the local network and Bluetooth again.
 

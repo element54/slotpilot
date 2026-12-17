@@ -2,7 +2,7 @@
 
 How SlotPilot is tested: tests first, what each layer tests and with which helpers, how to run all of it or one piece, what CI runs, and how to try real hardware by hand. [CONTRIBUTING.md](../../CONTRIBUTING.md) has the short list of checks to run before a pull request; [getting-started.md](getting-started.md) says how to install the tools.
 
-The tests sit beside the code in every crate under `crates/` and beside the UI's modules in `ui/src/lib/`. The shared helpers are the fakes behind each connector's `fake` feature, `app::tests::app()` and `test_support.rs` in `crates/slotpilot-server/src/`, and the vectors of the `osrp/` submodule. CI runs from `.github/workflows/ci.yml` and `ci-macos.yml` (macOS).
+The tests sit beside the code in every crate under `crates/` and beside the UI's modules in `ui/src/lib/`. The shared helpers are the fakes behind each connector's `fake` feature, `app::tests::app()` and `test_support.rs` in `crates/slotpilot-server/src/`, and the vectors of the `osrp/` submodule. CI runs from `.github/workflows/ci.yml`.
 
 - [Tests first](#tests-first)
 - [The layers](#the-layers): race logic, connectors, OSRP, the simulator, the HTTP API, the store, the UI, the OpenAPI file, tests by hand
@@ -234,17 +234,16 @@ Install the tool with `cargo install --locked cargo-deny` (CI uses 0.22.3); the 
 
 ## What CI runs
 
-Two workflows check every push to any branch and every pull request; both also run by hand and when the release workflow calls them. A newer push to the same branch or pull request cancels a run of the same workflow still going.
+`.github/workflows/ci.yml` (CI) checks every push to any branch and every pull request; it also runs by hand and when the release workflow calls it. A newer push to the same branch or pull request cancels a run still going. The README's badge shows it.
 
-- `.github/workflows/ci.yml` (CI) runs the checks on Linux and Windows and the jobs below that need one system only. The README's badge shows it.
-- `.github/workflows/ci-macos.yml` (CI (macOS)) runs the same checks on macOS arm64. It is a workflow of its own because GitHub sometimes has no macOS runner for a while and cancels the job; that should not turn CI and its badge red. A release still needs it to pass ([releasing.md](releasing.md#what-the-release-workflow-does)).
+The steps of the checks are written once, in `.github/workflows/checks.yml`, a reusable workflow that `ci.yml` calls with the runner to use.
 
-The steps of the checks are written once, in `.github/workflows/checks.yml`, a reusable workflow that both call with the runner to use.
+No CI job runs on macOS: GitHub often cancels macOS jobs for want of a runner, which held up releases. The `macos` job compiles and lints the code for macOS on Linux instead, without linking or running it, so nothing on macOS is tested; people build the app themselves (the handbook's [macOS page](../user/src/operations/installation/macos.md)).
 
 | Job | Workflow | Runs on | What it does |
 | --- | --- | --- | --- |
 | Checks (`check`) | `ci.yml` | Linux x86_64 (`ubuntu-24.04`), Linux aarch64 (`ubuntu-24.04-arm`), Windows x86_64 (`windows-2025`) | The UI first, then Rust (steps below). |
-| Checks (`check`) | `ci-macos.yml` | macOS arm64 (`macos-26`) | The same. |
+| macOS code, compiled on Linux (`macos`) | `ci.yml` | Linux | `cargo clippy --workspace --exclude slotpilot-server --exclude slotpilot-store --all-targets --locked --target aarch64-apple-darwin -- -D warnings` with the latest stable. The service and the store are left out: SQLite and ring compile C code for the target, which needs Apple's SDK. SlotPilot's own code for macOS is all in the tray. Locally, add the target first: `rustup target add aarch64-apple-darwin`. |
 | Minimum Rust version (`msrv`) | `ci.yml` | Linux | `cargo check --workspace --all-targets --locked` with the `rust-version` read from `Cargo.toml`. |
 | Advisories and licences (`deny`) | `ci.yml` | Linux | cargo-deny 0.22.3 with the latest stable Rust: `cargo deny --all-features check advisories licenses`. |
 | Handbook (`handbook`) | `ci.yml` | Linux | mdBook 0.5.4, `packaging/check-mdbook.sh`, `mdbook build docs/user`, then lychee 0.24.2 on the docs. |
@@ -262,8 +261,9 @@ The UI is built before the Rust tests on purpose: debug builds of the service se
 
 Two more workflows test what CI does not:
 
-- `.github/workflows/packages.yml` builds the archives, packages and installers for every system and tries them: installs, starts, upgrades and removes them, in containers and on throwaway runners.
+- `.github/workflows/packages.yml` builds the archives, packages and installers for Linux and Windows and tries them: installs, starts, upgrades and removes them, in containers and on throwaway runners.
   - It runs on pushes that change the packaging (the paths are in [Between releases](releasing.md#between-releases)), weekly, and for every release.
+  - Its job "Check the scripts" runs shellcheck on the scripts and `packaging/test/version.sh`, which tries `packaging/version.sh` in throwaway repositories.
   - See [building.md](building.md) and [operations.md](operations.md#tests); the scripts are in `packaging/test/`.
 - `.github/workflows/pages.yml` checks the links of the online docs with lychee before it publishes them ([releasing.md](releasing.md)).
 

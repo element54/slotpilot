@@ -1,34 +1,118 @@
 # macOS
 
-This page shows how to install SlotPilot on macOS 11 and later from its disk image: `SlotPilot-…-macos-apple-silicon.dmg` for Macs with Apple silicon, `…-macos-intel.dmg` for older Macs with an Intel processor.
+This page shows how to build SlotPilot yourself and run it on macOS 11 and later, on Macs with Apple silicon or with an Intel processor. The releases have no ready-made app for macOS.
 
-## Installing
+You need the Terminal, but you don't need to know how to program. Most of the time goes into waiting while the tools and SlotPilot build.
 
-1. Open the disk image and drag **SlotPilot** to **Applications**.
-2. Open SlotPilot in **Applications**. macOS says that it could not verify SlotPilot, since it is not signed with a paid certificate. Choose **Done**.
-3. Open System Settings → Privacy & Security, scroll to the message about SlotPilot, choose **Open Anyway** and confirm.
-4. Allow the access it asks for:
+> **Note:** These steps have not been tried on a Mac yet. If one of them fails, please [report it](https://github.com/element54/slotpilot/issues).
+
+## What you need
+
+Install these tools once, in the Terminal:
+
+1. **Xcode command line tools** (with Git and a C compiler): `xcode-select --install`, then follow the window that opens.
+2. **Rust** 1.100 or newer, with rustup: `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`, and accept the defaults. Then open a new Terminal window; `cargo --version` shows the version.
+3. **Node.js 24.24.0**: the macOS installer from [nodejs.org](https://nodejs.org/dist/v24.24.0/) (`node-v24.24.0.pkg`). Then switch on pnpm, which comes with it, with `sudo corepack enable`. pnpm fetches its right version (12.24.0) by itself.
+4. **mdBook 0.5.4**, for the handbook: `cargo install mdbook --version 0.5.4 --locked`. It must be exactly this version.
+5. **jq**: from macOS 15 on it is there already (`jq --version`). On older macOS, install it, e.g. with [Homebrew](https://brew.sh): `brew install jq`.
+
+## Getting the source
+
+Fetch the source and choose the release you want to build. The [releases](https://github.com/element54/slotpilot/releases) page lists them.
+
+```sh
+git clone --recurse-submodules https://github.com/element54/slotpilot.git
+cd slotpilot
+git checkout v<version>        # the release you want, e.g. v0.2.0
+git submodule update --init
+```
+
+Without `git checkout`, you build the newest development state.
+
+## Building
+
+All commands run in the `slotpilot` folder.
+
+1. Build the browser pages and the handbook:
+
+   ```sh
+   cd ui
+   pnpm install --frozen-lockfile
+   pnpm build
+   cd ..
+   mdbook build docs/user
+   ```
+
+2. Build the programs, for your kind of Mac (Apple menu → **About This Mac** shows an Apple chip or an Intel processor):
+
+   ```sh
+   packaging/build.sh aarch64-apple-darwin    # Apple silicon (M1 and later)
+   packaging/build.sh x86_64-apple-darwin     # Intel
+   ```
+
+   Run only the line for your Mac. The first build takes a while. The programs are then in `dist/stage/aarch64-apple-darwin/` (or `x86_64-apple-darwin/`).
+
+3. Make the app, with the same name as in step 2:
+
+   ```sh
+   packaging/macos/build.sh aarch64-apple-darwin
+   ```
+
+   This makes a disk image in `dist/packages/`.
+
+4. Open that folder with `open dist/packages`, open the disk image (the newest, if there are several) and drag **SlotPilot** to **Applications**.
+
+## First start
+
+1. Open SlotPilot in **Applications**.
+2. Allow the access it asks for:
    - the local network, to reach controllers and start lights in it and to show races on other devices;
    - Bluetooth, the first time a track uses it.
 
-> **Note:** Up to macOS 14, right-click the app and choose **Open** instead of steps 2 and 3. Or remove the mark of the download in the Terminal: `xattr -dr com.apple.quarantine /Applications/SlotPilot.app`.
+An app you built yourself is not signed with a paid certificate, but it carries no mark of a download either. So macOS normally opens it without asking. If macOS says that it could not verify SlotPilot:
+
+1. Choose **Done**.
+2. Open System Settings → Privacy & Security, scroll to the message about SlotPilot, choose **Open Anyway** and confirm.
+
+Up to macOS 14, right-click the app and choose **Open** instead.
 
 SlotPilot then sits in the menu bar (not in the Dock): this is the tray. It runs the service and, by default, opens the start page in the browser. See [Service and tray](../service-and-tray.md).
 
 <!-- screenshot: macOS menu bar with SlotPilot's menu open -->
 
+### Without the app
+
+You can also skip step 3 and 4 of [Building](#building) and start the tray from the Terminal:
+
+```sh
+dist/stage/aarch64-apple-darwin/slotpilot-tray
+```
+
+It runs as long as the Terminal window stays open. macOS then asks for the access on behalf of the Terminal.
+
 ## Start at login
 
-Switch on **Start at login** in the tray's menu.
-
-This works only for the app in **Applications**. Opened right where it was downloaded, macOS runs it from a different place each time, and SlotPilot says "Move SlotPilot to the Applications folder and open it from there first."
+Switch on **Start at login** in the tray's menu. Leave the app in **Applications**: the entry starts it from there.
 
 ## Where the data is
 
 The data is in `~/Library/Application Support/SlotPilot`. **Open data folder** in the tray's menu opens it. See [where the data is](../installation.md#where-the-data-is).
 
-## Updating and uninstalling
+## Updating
 
-To update, replace the app in **Applications** with the new one; see [Updates](../updates.md#macos).
+1. Make a backup first, as described in [Updates](../updates.md#before-you-update).
+2. Fetch the new release in the `slotpilot` folder:
 
-To uninstall, see [Uninstalling](../installation.md#uninstalling).
+   ```sh
+   git fetch --tags
+   git checkout v<version>        # the new release
+   git submodule update --init
+   ```
+
+3. Build again: all the steps of [Building](#building). Before step 4, choose **Quit** in the tray's menu. Then drag the new app to **Applications** and let Finder replace the old one.
+
+The data stays; see [Updates](../updates.md#macos).
+
+## Uninstalling
+
+See [Uninstalling](../installation.md#uninstalling). You can also delete the `slotpilot` folder with the source.

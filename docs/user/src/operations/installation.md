@@ -20,7 +20,7 @@ On a desktop you start **SlotPilot** from the menu, which starts the tray. On a 
 
 ## Archives
 
-The archives (`slotpilot-v….tar.gz`, `.zip` for Windows) hold both programs and need no installation:
+The archives (`slotpilot-v….tar.gz` for Linux, `.zip` for Windows) hold both programs and need no installation:
 
 1. Unpack the archive into a folder where it can stay.
 2. Start `slotpilot-tray` for the tray, or `slotpilot-server` in a console for the service alone.
@@ -28,11 +28,9 @@ The archives (`slotpilot-v….tar.gz`, `.zip` for Windows) hold both programs an
 
 The browser pages and the handbook are built into the service.
 
-> **Note:** On macOS, remove the mark of the download from the folder first, or macOS refuses to start the programs: `xattr -dr com.apple.quarantine <folder>`.
-
 ## Programs without a signature
 
-The programs are not signed with a paid certificate. That is why Windows and macOS warn at the first start. The pages for [Windows](installation/windows.md) and [macOS](installation/macos.md) say how to open them anyway.
+The programs are not signed with a paid certificate. That is why Windows warns at the first start; the page for [Windows](installation/windows.md) says how to open them anyway. On macOS you build SlotPilot yourself; the page for [macOS](installation/macos.md) says what to do if macOS warns all the same.
 
 Each release has a file `SHA256SUMS` with the checksums of its files, so you can check what you downloaded.
 
@@ -66,7 +64,7 @@ Uninstalling keeps the data, so you can install SlotPilot again later and carry 
 | Installation | How to uninstall |
 |---|---|
 | **Windows** | Settings → Apps → Installed apps → SlotPilot → Uninstall. This also switches off the start at login. |
-| **macOS** | Switch off **Start at login** in the tray's menu, quit SlotPilot and move the app to the trash. |
+| **macOS** | Switch off **Start at login** in the tray's menu, quit SlotPilot and move the app to the trash. Delete the folder with the source too, if you like. |
 | **Debian, Ubuntu, Raspberry Pi OS** | Quit SlotPilot, then run `sudo apt remove slotpilot-desktop slotpilot`. This also stops and switches off the system service. Not even `apt purge` deletes the data: it tells you where the data of the system service is and how to delete it. |
 | **Arch Linux** | `sudo pacman -Rns slotpilot-desktop slotpilot`. The data of the system service stays in `/var/lib/slotpilot`. |
 | **AppImage** | Switch off **Start at login** in the tray's menu, quit SlotPilot and delete the file. |

@@ -50,7 +50,7 @@ What else the tray does:
 
 `slotpilot-tray --quit` ends the tray that runs, with its service, and waits until it has ended. It ends with exit code 1 if SlotPilot goes on, e.g. because you declined to end a run.
 
-> **Note:** So far the tray has been tried on KDE Plasma; on Windows and macOS it has been tested by automatic tests only.
+> **Note:** So far the tray has been tried on KDE Plasma; on Windows it has been tested by automatic tests only, and on macOS it is not tested.
 
 ### Desktops without tray icons
 
@@ -68,7 +68,7 @@ Without it, the service runs all the same and a notification says so. Race contr
 At login the tray starts the service as usual, and the service opens the browser as the [browser setting](#opening-a-browser-after-the-start) says. If SlotPilot already runs, nothing happens.
 
 - **AppImage**: put the file where it can stay before you switch this on.
-- **macOS**: this works only for the app in **Applications**.
+- **macOS**: leave the app in **Applications**; the entry starts it from there.
 - **Archives**: the entry starts the program in the folder you unpacked.
 
 ## Opening a browser after the start

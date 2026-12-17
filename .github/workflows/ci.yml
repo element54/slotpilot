@@ -1,12 +1,10 @@
 # Checks every push and pull request on Linux and Windows: formatting,
 # lints and tests of the Rust workspace, and type checks, tests and the
-# build of the browser UI (checks.yml, the same job ci-macos.yml runs on
-# macOS); and the minimum Rust version, the advisories and licences of the
-# dependencies, and that the user handbook builds and its links work. The
-# release workflow (release.yml) runs it too, before it publishes anything.
-# macOS has a workflow of its own so that a run waiting for a macOS runner,
-# or cancelled for want of one, does not turn this one (and the README's
-# badge) red.
+# build of the browser UI (checks.yml); the code for macOS compiled and
+# linted on Linux; and the minimum Rust version, the advisories and licences
+# of the dependencies, and that the user handbook builds and its links work.
+# The release workflow (release.yml) runs it too, before it publishes
+# anything.
 #
 # No system packages are needed: the serial port crate is built without
 # libudev, SQLite and (for Bluetooth LE on Linux) libdbus are compiled from
@@ -109,6 +107,31 @@ jobs:
           args: "'*.md' 'docs/**/*.md' 'docs/user/book/**/*.html'"
           fail: true
           jobSummary: false
+
+  # No macOS runner (GitHub often cancels their jobs for want of one): the
+  # crates are compiled and linted for macOS here instead, without linking
+  # or running anything. Not the service and the store: SQLite and ring
+  # compile C code for the target, which needs Apple's SDK. SlotPilot's own
+  # code for macOS is all in the tray, which needs neither.
+  macos:
+    name: macOS code (compiled on Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+          components: clippy
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Lint for Apple silicon
+        run: >-
+          cargo clippy --workspace --exclude slotpilot-server --exclude slotpilot-store
+          --all-targets --locked --target aarch64-apple-darwin -- -D warnings
 
   msrv:
     name: Minimum Rust version

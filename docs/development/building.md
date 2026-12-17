@@ -127,11 +127,12 @@ Each of these scripts makes its packages from `dist/stage/<target>/`:
 | `packaging/debian/build.sh <target>` | Linux | `slotpilot_<version>_<arch>.deb` (the service) and `slotpilot-desktop_<version>_<arch>.deb` (the tray) | `dpkg-dev`, `rsvg-convert` |
 | `packaging/appimage/build.sh <target>` | Linux | `SlotPilot-<version>-<arch>.AppImage` | `mksquashfs`, `rsvg-convert` |
 | `packaging/windows/build.sh` | Windows (Git Bash) | `SlotPilot-<version>-windows-x86_64-setup.exe` | Inno Setup, downloaded into `dist/tools/` |
-| `packaging/macos/build.sh <target>` | macOS | `SlotPilot-<version>-macos-apple-silicon.dmg` or `-macos-intel.dmg` | the system's `sips`, `iconutil`, `codesign`, `hdiutil` |
 
 On Debian and Ubuntu, the Linux tools come from the packages `dpkg-dev`, `librsvg2-bin` and `squashfs-tools`. The AppImage runtime and Inno Setup are downloaded by `packaging/fetch.sh` in a fixed version and checked against a SHA-256 checksum. The Windows script also runs elsewhere with Wine, which is good enough to try the script; read the head of the script first.
 
-`packaging/version.sh` words the version for each package. A checkout of the release tag gives the plain version; any other commit gives a development version such as `0.1.0-dev.<time>.<commit>`, which sorts before the release it leads to.
+`packaging/version.sh` words the version for each package. A checkout of the release tag gives the plain version; any other commit gives a development version such as `0.1.1-dev.<time>.<commit>` after 0.1.0, which sorts between the release before it and the one it leads to (see [releasing.md](releasing.md#pre-releases-and-development-versions)). It needs the tags: in a shallow clone, every build is worded as before the release.
+
+macOS has no package in the releases, and CI builds none: GitHub often cancels macOS jobs for want of a runner. People build the app themselves on a Mac, as the handbook's [macOS page](../user/src/operations/installation/macos.md) shows: `packaging/build.sh` for the Mac's own target (`aarch64-apple-darwin` or `x86_64-apple-darwin`), then `packaging/macos/build.sh <target>`, which makes `SlotPilot.app` in `dist/macos-apple-silicon/` or `dist/macos-intel/` and the disk image `SlotPilot-<version>-macos-apple-silicon.dmg` or `-macos-intel.dmg`, signed ad hoc. It needs the system's `plutil`, `sips`, `iconutil`, `codesign` and `hdiutil`; `packaging/test/macos.sh` tries the disk image.
 
 The Arch Linux packages are built differently, with `makepkg` from the PKGBUILD in `packaging/arch/`, which runs all the steps above itself:
 
@@ -141,14 +142,13 @@ cd packaging/arch && makepkg -si
 
 ### Building for other systems
 
-Each package is built on the system it is for; the repository has no cross-compiling setup. Two notes from CI:
+Each package is built on the system it is for; the repository has no cross-compiling setup. Linux programs are built on Ubuntu 22.04, so they link against its older glibc and also run on Debian 12 and Raspberry Pi OS (bookworm). A program built on a newer distribution may not start there.
 
-- Linux programs are built on Ubuntu 22.04, so they link against its older glibc and also run on Debian 12 and Raspberry Pi OS (bookworm). A program built on a newer distribution may not start there.
-- The macOS Intel build (`x86_64-apple-darwin`) is cross-compiled on an Apple silicon Mac. Add the target with `rustup target add x86_64-apple-darwin` first.
+On an Apple silicon Mac, the Intel build (`x86_64-apple-darwin`) can be cross-compiled too, after `rustup target add x86_64-apple-darwin`.
 
 ## The tray
 
-The tray (`slotpilot-tray`) is a separate program that starts the service as its child. `packaging/build.sh` builds it together with the service. The archives, the AppImage, the Windows installer and the macOS app carry it; on Debian and Arch Linux it is the package `slotpilot-desktop`. Built by hand, it is `cargo build --release -p slotpilot-tray`; it looks for `slotpilot-server` in its own folder first, else on the `PATH`. Its build script turns `ui/public/icon.png` into the tray's icons and, on Windows, puts the icon and the version into the executable. How it works is in [Desktop tray](operations.md#desktop-tray).
+The tray (`slotpilot-tray`) is a separate program that starts the service as its child. `packaging/build.sh` builds it together with the service. The archives, the AppImage, the Windows installer and the macOS app built by hand carry it; on Debian and Arch Linux it is the package `slotpilot-desktop`. Built by hand, it is `cargo build --release -p slotpilot-tray`; it looks for `slotpilot-server` in its own folder first, else on the `PATH`. Its build script turns `ui/public/icon.png` into the tray's icons and, on Windows, puts the icon and the version into the executable. How it works is in [Desktop tray](operations.md#desktop-tray).
 
 ## The online docs
 

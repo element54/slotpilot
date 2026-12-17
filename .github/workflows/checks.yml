@@ -1,6 +1,6 @@
 # The checks of the UI and the Rust workspace on one system: the job that
-# ci.yml runs on Linux and Windows and ci-macos.yml on macOS, written once
-# here. It runs only when one of them calls it, with the runner to use.
+# ci.yml runs on Linux and Windows, written once here. It runs only when
+# ci.yml calls it, with the runner to use.
 
 name: Checks
 

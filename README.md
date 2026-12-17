@@ -53,15 +53,15 @@ SlotPilot runs the races on your track, whether it is a home layout, a club trac
 
 ## Get it
 
-Download SlotPilot from the [releases](https://github.com/element54/slotpilot/releases) and follow the guide for your system:
+Download SlotPilot from the [releases](https://github.com/element54/slotpilot/releases) and follow the guide for your system. On macOS you build it yourself; the guide shows how.
 
 | System | Guide |
 |---|---|
 | Windows 10 and 11 | [Windows](docs/user/src/operations/installation/windows.md) |
-| macOS 11 and later | [macOS](docs/user/src/operations/installation/macos.md) |
+| macOS 11 and later | [macOS](docs/user/src/operations/installation/macos.md): build it yourself |
 | Debian, Ubuntu, other Linux desktops, Arch Linux | [Linux](docs/user/src/operations/installation/linux.md) |
 | Raspberry Pi OS (64-bit) | [Raspberry Pi](docs/user/src/operations/installation/raspberry-pi.md) |
-| Any of them, without installing | [Archives](docs/user/src/operations/installation.md#archives) |
+| Windows and Linux, without installing | [Archives](docs/user/src/operations/installation.md#archives) |
 
 No track at hand? The built-in simulator stands in for it: [your first race with the simulator](docs/user/src/getting-started/first-race.md).
 

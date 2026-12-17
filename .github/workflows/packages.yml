@@ -1,5 +1,7 @@
-# Builds the archives, packages and installers for every supported system
-# and tries them: installs, starts, upgrades and removes them. The release
+# Builds the archives, packages and installers for Linux and Windows and
+# tries them: installs, starts, upgrades and removes them. Not for macOS:
+# GitHub often cancels macOS jobs for want of a runner, so people build the
+# app themselves (packaging/macos/build.sh, see the handbook's macOS page). The release
 # workflow calls this one and publishes what it built; pushes that change
 # the packaging run it on their own, and so does a weekly run for what
 # changes elsewhere (dependencies, the UI, the service), unless its commit
@@ -92,11 +94,6 @@ jobs:
             os: ubuntu-22.04-arm
           - target: x86_64-pc-windows-msvc
             os: windows-2025
-          - target: aarch64-apple-darwin
-            os: macos-26
-          # Cross-compiled on the arm64 runner, tried on an Intel one below.
-          - target: x86_64-apple-darwin
-            os: macos-26
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -105,6 +102,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
+          # The history and the tags: packaging/version.sh words a
+          # development version from the release before it.
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -155,9 +155,6 @@ jobs:
       - name: Build the installer
         if: runner.os == 'Windows'
         run: packaging/windows/build.sh
-      - name: Build the app and its disk image
-        if: runner.os == 'macOS'
-        run: packaging/macos/build.sh ${{ matrix.target }}
 
       - name: List the packages
         run: ls -l dist/packages
@@ -177,6 +174,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: shellcheck -S warning -x packaging/*.sh packaging/*/*.sh packaging/appimage/AppRun packaging/debian/slotpilot/p*
+      # packaging/version.sh in throwaway repositories.
+      - run: packaging/test/version.sh
 
   debian:
     name: ${{ matrix.image.name }} ${{ matrix.arch }}
@@ -249,6 +248,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
+          # arch.sh clones it, and the PKGBUILD runs packaging/version.sh
+          # in that clone: the history and the tags, as in build.
+          fetch-depth: 0
       - name: Build and install the packages
         # The image base-devel-20261206.0.635019; arch.sh takes its packages
         # from the day after.
@@ -270,28 +272,3 @@ jobs:
       - name: Install, run, upgrade and uninstall
         shell: pwsh
         run: packaging/test/windows.ps1 -Packages dist/packages
-
-  macos:
-    name: macOS app, ${{ matrix.name }}
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Apple silicon
-            target: aarch64-apple-darwin
-            os: macos-26
-          - name: Intel
-            target: x86_64-apple-darwin
-            os: macos-15-intel
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: packages-${{ matrix.target }}
-          path: dist/packages
-      - name: Try the app in the disk image
-        run: packaging/test/macos.sh dist/packages/SlotPilot-*.dmg
-      - name: Try the archive
-        run: packaging/test/archive.sh dist/packages/slotpilot-v*.tar.gz

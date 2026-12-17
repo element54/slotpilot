@@ -389,13 +389,13 @@ From that folder these scripts make their packages:
 - `debian/build.sh`
 - `appimage/build.sh`
 - `windows/build.sh`
-- `macos/build.sh`
+- `macos/build.sh`, by hand on a Mac only: neither CI nor the releases build anything for macOS (GitHub often cancels macOS jobs for want of a runner); the handbook's [macOS page](../user/src/operations/installation/macos.md) walks people through it.
 
 A new notice goes into `build.sh` only.
 
 Helpers:
 
-- `version.sh` words the version for each package. A commit without the version's tag gives `0.1.0-dev.<time>.<commit>`, which sorts before the release.
+- `version.sh` words the version for each package: a development version sorts between the release before it and the one it leads to (e.g. `0.1.1-dev.<time>.<commit>` after 0.1.0); see [releasing.md](releasing.md#pre-releases-and-development-versions).
 - `fetch.sh` downloads tools with a fixed version and checksum only (Inno Setup, the AppImage runtime).
 
 Linux programs are built on Ubuntu 22.04 for its glibc.
@@ -444,7 +444,8 @@ The tests are in `packaging/test/`; read their heads before running them:
 - `arch.sh` in a container;
 - `systemd.sh`;
 - `windows.ps1` on throwaway machines only;
-- `appimage.sh`, `macos.sh` and `archive.sh` with scratch folders;
+- `appimage.sh`, `macos.sh` (by hand on a Mac; not in CI) and `archive.sh` with scratch folders;
+- `version.sh`, which tries `packaging/version.sh` in throwaway repositories;
 - `smoke.sh`, which several of them call, checks the built-in UI and handbook.
 
 With Wine, always set `WINEDLLOVERRIDES=winemenubuilder.exe=d`, else it writes menu entries into the real home folder.

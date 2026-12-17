@@ -35,7 +35,7 @@ mdbook build docs/user
 lychee '*.md' 'docs/**/*.md' 'docs/user/book/**/*.html'
 ```
 
-The last one checks the links and anchors between the docs, offline, with [lychee](https://lychee.cli.rs) 0.24.2 and the options in `lychee.toml`; it needs the handbook built first with mdBook 0.5.4. CI runs `cargo deny`, the handbook build and lychee on Linux only; everything else on Linux, Windows and macOS.
+The last one checks the links and anchors between the docs, offline, with [lychee](https://lychee.cli.rs) 0.24.2 and the options in `lychee.toml`; it needs the handbook built first with mdBook 0.5.4. CI runs `cargo deny`, the handbook build and lychee on Linux only; everything else on Linux and Windows. Nothing runs on macOS: CI only compiles and lints the code for macOS on Linux ([What CI runs](docs/development/testing.md#what-ci-runs)).
 
 From `ui/`:
 

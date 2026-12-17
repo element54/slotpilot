@@ -1,10 +1,10 @@
 # Builds and tries the archives, packages and installers (packages.yml) when
 # a version tag (v1.2.3) is pushed, and publishes them as a GitHub release
 # with the version's section of CHANGELOG.md as its notes.
-# The checks of ci.yml and ci-macos.yml (tests, lints, the API description
-# in step with the code) run alongside; nothing is published unless all of
-# them pass. Once the release is out, pages.yml publishes its handbook and
-# API reference on GitHub Pages.
+# The checks of ci.yml (tests, lints, the API description in step with the
+# code) run alongside; nothing is published unless both pass. Once the
+# release is out, pages.yml publishes its handbook and API reference on
+# GitHub Pages.
 
 name: Release
 
@@ -36,11 +36,6 @@ jobs:
     needs: version
     uses: ./.github/workflows/ci.yml
 
-  ci-macos:
-    name: CI (macOS)
-    needs: version
-    uses: ./.github/workflows/ci-macos.yml
-
   packages:
     name: Packages
     needs: version
@@ -52,7 +47,7 @@ jobs:
 
   release:
     name: Publish release
-    needs: [ci, ci-macos, packages]
+    needs: [ci, packages]
     # Never from anything but a version tag.
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
