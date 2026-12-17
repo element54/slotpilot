@@ -522,7 +522,7 @@ List pages (results, records, statistics, series, drivers, cars, race and track 
 - `loading` says the rows are still being loaded.
 
 - Anything still loading says `state.loading` in a `.muted` paragraph with `role="status"`.
-- Every other table uses the same look: put it in a `.table-frame` (`app.css`; `compact` for long lists, `fit` for narrow tables, `whole-choices` where its cells hold selects with short choices, which then never get cut off: a form's select is as wide as its cell, and a width in percent lets the table squeeze the column below the text). The track profile's lane table instead sizes its selects to the choice made (`field-sizing`), as its longest choices would make it needlessly wide.
+- Every other table uses the same look: put it in a `.table-frame` (`app.css`; `compact` for long lists, `fit` for narrow tables, `whole-fields` where its cells hold selects with short choices or text fields for names, which then never get squeezed: a form's field is as wide as its cell, and a width in percent lets the table squeeze the column below the text; a select keeps the width of its longest choice, a text field right in a cell at least `9.5em`, which still leaves the track profile's device table whole beside the side menu at 1280 px). The track profile's lane table instead sizes its selects to the choice made (`field-sizing`), as its longest choices would make it needlessly wide.
 - Every tab list is `ui/src/Tabs.svelte` (keys in `ui/src/lib/tabs.ts`).
 
 ### Global building blocks

@@ -811,13 +811,21 @@ ul.warning {
   max-width: 100%;
 }
 
-/* Selects in the cells show every choice whole (a device's On failure, a
-   kind of penalty, a pin's level): a form's select is as wide as its cell,
-   and a width in percent leaves the table free to squeeze the column below
-   the text, so the frame scrolls instead. Only for short choices; a long
-   one would make the table needlessly wide. */
-.table-frame.whole-choices td select {
+/* Fields in the cells are never squeezed: a form's field is as wide as its
+   cell, and a width in percent leaves the table free to squeeze the column
+   below the text, so the frame scrolls instead. A select shows every choice
+   whole (a device's On failure, a kind of penalty, a pin's level); only for
+   short choices, as a long one would make the table needlessly wide. A text
+   field, which has no width of its own text, is wide enough for a typical
+   name (a device's, a penalty's), and no wider than leaves the track
+   profile's device table whole beside the side menu at 1280 px; only one
+   right in the cell, so the pin pickers keep their own width. */
+.table-frame.whole-fields td select {
   min-width: max-content;
+}
+
+.table-frame.whole-fields td > input:is([type='text'], :not([type])) {
+  min-width: 9.5em;
 }
 
 @media print {

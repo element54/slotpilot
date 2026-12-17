@@ -1241,7 +1241,7 @@
           {@render laneTable()}
         {:else if trackTab === 'chaos'}
           {#if track.chaosButtons.length > 0}
-            <div class="table-frame whole-choices">
+            <div class="table-frame whole-fields">
               <table class="pin-table">
                 <thead>
                   <tr>
@@ -2305,7 +2305,7 @@
 
             <h4>{t('penalties.catalog')}</h4>
             {#if race.penaltyCatalog.length > 0}
-              <div class="table-frame whole-choices">
+              <div class="table-frame whole-fields">
                 <table class="rule-table">
                   <thead>
                     <tr>
@@ -2381,7 +2381,7 @@
                 text={t('profiles.penalty_automatic_hint')}
               />
             </h4>
-            <div class="table-frame fit whole-choices">
+            <div class="table-frame fit whole-fields">
               <table class="rule-table">
                 <thead>
                   <tr>
@@ -2495,7 +2495,7 @@
                 </label>
               {/if}
             </div>
-            <div class="table-frame fit whole-choices">
+            <div class="table-frame fit whole-fields">
               <table class="rule-table">
                 <thead>
                   <tr>

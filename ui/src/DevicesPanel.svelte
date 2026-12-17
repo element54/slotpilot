@@ -123,7 +123,7 @@
   }
 </script>
 
-<div class="table-frame whole-choices">
+<div class="table-frame whole-fields">
   <table>
     <thead>
       <tr>
