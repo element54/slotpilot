@@ -42,9 +42,9 @@ The console keeps its own level from `-v` and `RUST_LOG`. The **Service** page s
 
 For the system service on Linux, the folder must be below `/var/lib/slotpilot`, e.g. `SLOTPILOT_OPTIONS=--log-dir /var/lib/slotpilot/logs`.
 
-## Controller log
+## Connector log
 
-The controller log records everything said with the track's devices, e.g. to find out why one misbehaves. Start the service with `--controller-log <folder>`. Each start writes a new file there, `controller-<time>.log` with the start time in UTC.
+The connector log records everything said with the track's devices, e.g. to find out why one misbehaves. Start the service with `--controller-log <folder>`. Each start writes a new file there, `controller-<time>.log` with the start time in UTC.
 
 Each line holds three parts, separated by tabs:
 
@@ -61,7 +61,7 @@ The file grows by several megabytes per hour. The simulator writes nothing. The 
 When you use SlotPilot with the tray, its menu chooses what the service writes to the folder `logs` in the data folder. **Open log folder** in the menu opens it.
 
 - **Server log** (on at first): what the service does, as with [`--log-dir`](#log-files).
-- **Connector log** (off at first): everything said with the track's devices, as with [`--controller-log`](#controller-log). Switch it on to find out why a device misbehaves. It takes several megabytes per hour; the simulator writes nothing. Files older than 30 days are deleted, so copy a recording you want to keep to another folder.
+- **Connector log** (off at first): everything said with the track's devices, as with [`--controller-log`](#connector-log). Switch it on to find out why a device misbehaves. It takes several megabytes per hour; the simulator writes nothing. Files older than 30 days are deleted, so copy a recording you want to keep to another folder.
 
 Both switch at once, also during a race: the service goes on and the devices stay connected. The choice is kept for the next start, in `tray/settings.json` in the data folder; it belongs to this computer and is not in a backup. The check mark shows whether the service really writes the log. If it cannot, e.g. because the disk is full, a message says so ("The server log cannot be written" or "The connector log cannot be written") and SlotPilot goes on without that log. Switch it on again once the cause is gone. The entries are greyed out while a service runs that the tray did not start.
 

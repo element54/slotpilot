@@ -15,7 +15,7 @@
 - [Guest sign-up by QR code](race-control/guest-sign-up.md)
 - [Practice, qualifying and race](race-control/practice-qualifying-race.md)
 - [Heats and series](race-control/heats-and-series.md)
-- [Race nights and tournaments](race-control/race-nights.md)
+- [Race evenings and tournaments](race-control/race-evenings.md)
 - [Penalties and corrections](race-control/penalties-and-corrections.md)
 - [Fuel and pit stops](race-control/fuel-and-pit-stops.md)
 - [Results and analysis](race-control/results-and-analysis.md)

@@ -23,7 +23,7 @@ Race views, the phone view and the chaos button open by link or QR code, without
 To open a view on a display or phone:
 
 1. Open **Displays** → **Set up a display** in the menu.
-2. Choose lanes and a design, or a saved view.
+2. Choose lanes and a design, or a preset.
 3. Open the link on the display, or scan its QR code with the phone.
 
 A line on that page says which address its links and QR codes use, and warns when phones cannot reach them.

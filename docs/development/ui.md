@@ -1,6 +1,6 @@
 # Browser UI
 
-How the browser UI works: race views and view presets, the slide show and the winner screen, speech, race control's command buttons and keys, list pages, help, icons, the about page, shared pieces and texts.
+How the browser UI works: race views and presets, the slide show and the winner screen, speech, race control's command buttons and keys, list pages, help, icons, the about page, shared pieces and texts.
 
 ## Overview
 
@@ -193,7 +193,7 @@ The link turns it off with `own_sounds=off` (preset field `own_sounds`, missing 
 
 When the winner screen appears, a burst of confetti falls over it, trickling on, for 15 s (`ui/src/views/Confetti.svelte`): a canvas clicks go through, in the winner's lane colour and the screen's gold, accent and fastest colours, so the vintage design has its own. It is not on a heat's finish screen, has no setting of its own, and shows nothing with `prefers-reduced-motion`.
 
-## View presets
+## Presets
 
 A preset stores the settings of a race view in the service so a display opens it by link or QR code.
 
@@ -207,7 +207,7 @@ A preset stores the settings of a race view in the service so a display opens it
 
 The view chooser (`ui/src/views/ViewChooser.svelte`) is a page of the app with the side menu like any other (`/view`, the first entry of the menu's views section), not a race view. It has two tabs (`ui/src/lib/views/chooser.ts`).
 
-The saved views are shown first unless there are none or they cannot be loaded. Each row has open, QR code, and with `manage_presets`:
+The presets tab is shown first unless there are none or they cannot be loaded. Each row has open, QR code, and with `manage_presets`:
 
 - edit, which loads it into the other tab to change and save again;
 - rename, which keeps its settings;
@@ -557,4 +557,4 @@ Dates, numbers, sizes and times are written by `ui/src/lib/format.ts`, nowhere e
 
 ## UI texts
 
-UI texts live in `ui/src/lib/i18n/de.ts` and `en.ts` (the English catalogue must have every German key; TypeScript checks it). Theme colours are CSS variables in `ui/src/app.css`; components use only those. The app's pages take text sizes from the scale there too (`--text-2xs` … `--text-3xl`); the race views scale with the screen and keep their own.
+UI texts live in `ui/src/lib/i18n/de.ts` and `en.ts` (the English catalogue must have every German key; TypeScript checks it). Each thing has one name per language: in German e.g. Lauf (a run and a heat; Wertungslauf for a round of a series), Einrichtung, Auto, Streckenrekord, Fehlstart, Rufname, Login/einloggen (Anmeldung only for the guests' sign-up), Ereignisprotokoll (a run's events; Log for technical logs), Tanken and Tankinhalt, Geisterauto, Messpunkt, Sektor and Sektorzeit; in English, Preset. A test in `i18n.test.ts` fails when `de.ts` uses a dropped synonym again (Heat, Fahrzeug, Bahnrekord, Setup, …); the handbook's glossary lists the German term of each. Theme colours are CSS variables in `ui/src/app.css`; components use only those. The app's pages take text sizes from the scale there too (`--text-2xs` … `--text-3xl`); the race views scale with the screen and keep their own.

@@ -6,7 +6,7 @@ This page gives you an overview of race profiles: what they hold, how you manage
 
 A race profile holds the rules your runs are driven under, and nothing about the track (that is in the [track profile](track-profiles.md)): what kind of race, how long, fuel and tires, rain, start lights, penalties, races with more drivers than lanes, and driver changes in teams. One race profile covers all kinds of run: its practice and qualifying settings apply when race control runs a practice or qualifying under it.
 
-Race control chooses the race profile on the **Race** page under **Race profile**, in setup, beside the **Kind** of run (**Practice**, **Qualifying**, **Race**). A **Mini race** needs no race profile: it is set up in a few fields right there (see [Practice, qualifying and race](practice-qualifying-race.md)). The sections of a race evening each name a race profile (see [Race nights and tournaments](race-nights.md)).
+Race control chooses the race profile on the **Race** page under **Race profile**, in setup, beside the **Kind** of run (**Practice**, **Qualifying**, **Race**). A **Mini race** needs no race profile: it is set up in a few fields right there (see [Practice, qualifying and race](practice-qualifying-race.md)). The sections of a race evening each name a race profile (see [Race evenings and tournaments](race-evenings.md)).
 
 A fresh installation has the race profiles **10 laps**, **50 laps** and **5 minutes** (see [Your first race with the simulator](../getting-started/first-race.md#the-default-profiles)).
 

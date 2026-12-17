@@ -25,3 +25,7 @@ runnable = false
 
 [output.html.search]
 enable = true
+
+# Pages that moved, so old links still land.
+[output.html.redirect]
+"/race-control/race-nights.html" = "race-evenings.html"

@@ -1,6 +1,6 @@
 # Race views, presets and announcements
 
-This page helps you put the race on screens and phones: choose a design and its lanes, save the setup as a view preset with a link and QR code, and decide what each display shows, says and plays, from the start lights to the winner screen and the slide show between races.
+This page helps you put the race on screens and phones: choose a design and its lanes, save the setup as a preset with a link and QR code, and decide what each display shows, says and plays, from the start lights to the winner screen and the slide show between races.
 
 Race views need no login. Any browser on the same network opens them by link or QR code: a TV for the audience, a tablet beside the track, the drivers' phones. They follow the race live and show nothing secret. To make links and QR codes work on phones, the service needs an address they can reach (see [Network and display address](../operations/network.md)).
 
@@ -34,7 +34,7 @@ On a race view:
 
 ## Setting up a display
 
-Open **Displays** → **Set up a display**. The page has two tabs, **Saved views** (see [View presets](#view-presets)) and **Set up a view**. A line at the top says which address the links and QR codes use, or warns when phones cannot reach them, with a link to the network settings.
+Open **Displays** → **Set up a display**. The page has two tabs, **Presets** (see [Presets](#presets)) and **Set up a view**. A line at the top says which address the links and QR codes use, or warns when phones cannot reach them, with a link to the network settings.
 
 ![The tab Set up a view on the page Set up a display, with the design tiles on the left and the column with the open button, the link and its QR code on the right.](../images/race-control/race-views-chooser.png)
 
@@ -80,9 +80,9 @@ A line below says when this display will not speak: the service has no voice for
 
 A browser plays sound only after a click on the page. So a display with sound asks first: click **Turn sound on**, or **Without sound**. A button at the corner then switches it (**Sound off**, **Sound on**).
 
-## View presets
+## Presets
 
-A view preset saves a display's settings in the service under a name, so a display opens it by a short link or QR code. Anyone can open presets; race control saves and changes them.
+A preset saves a display's settings in the service under a name, so a display opens it by a short link or QR code. Anyone can open presets; race control saves and changes them.
 
 ### Saving a preset
 
@@ -90,11 +90,11 @@ A view preset saves a display's settings in the service under a name, so a displ
 2. Set up the view on the **Set up a view** tab.
 3. Under **Presets**, click **Save as preset …**, enter the **Preset name** and save.
 
-The preset's own link and QR code then show. To change a preset, click **Edit** on the **Saved views** tab, change the settings and click **Update “…”**, or **Save as new preset …** to keep both.
+The preset's own link and QR code then show. To change a preset, click **Edit** on the **Presets** tab, change the settings and click **Update “…”**, or **Save as new preset …** to keep both.
 
-### Saved views
+### The Presets tab
 
-The **Saved views** tab lists every preset, for everyone without a login. Each row has:
+The **Presets** tab lists every preset, for everyone without a login. Each row has:
 
 - **Open**: opens the preset on this screen.
 - **QR code**: shows its QR code.
@@ -157,7 +157,7 @@ Once a race, a mini race, a qualifying or a race in heats is over, every race vi
 
 Confetti falls for 15 seconds (not on devices set to reduce motion) and a fanfare plays, or the winner's own melody. The drivers of the display's own lanes are tinted. Practice has no winner screen.
 
-Between the heats of a race in heats, a finish screen in the same look shows the heat's result, the standings so far and who drives next (see [Heats and series](heats-and-series.md)). While a race evening is open, the views show its plan in setup (see [Race nights and tournaments](race-nights.md)). **Winner screen after heats, races and qualifying** switches all of these off for a display. In a race with a tournament bracket, the views show the bracket between the duels.
+Between the heats of a race in heats, a finish screen in the same look shows the heat's result, the standings so far and who drives next (see [Heats and series](heats-and-series.md)). While a race evening is open, the views show its plan in setup (see [Race evenings and tournaments](race-evenings.md)). **Winner screen after heats, races and qualifying** switches all of these off for a display. In a race with a tournament bracket, the views show the bracket between the duels.
 
 ## Slide show while idle
 

@@ -29,8 +29,8 @@ describe('prepareItems', () => {
     expect(de).toContain('Anna: letzte Runde');
     expect(de).toContain('Rennen beendet. Sieger: Max');
     expect(de).toContain('Max im Ziel, Platz 2');
-    expect(de).toContain('Anna: Tank bei 20 %');
-    expect(de).toContain('Anna: Tank bei 5 %');
+    expect(de).toContain('Anna: Tankinhalt 20 %');
+    expect(de).toContain('Anna: Tankinhalt 5 %');
     expect(de.some((text) => text.includes('Spur 3'))).toBe(false);
     expect(items.some((item) => item.text.includes('Berg'))).toBe(false);
     expect(de.some((text) => /\d,\d/.test(text))).toBe(false);
@@ -73,7 +73,7 @@ describe('prepareItems', () => {
     expect(de).toContain('Max schnellste Runde');
     expect(de).toContain('Max im Ziel');
     expect(de.filter((text) => text.startsWith('Anna: Tank'))).toEqual([
-      'Anna: Tank niedrig',
+      'Anna: Tankinhalt niedrig',
       'Anna: Tank leer',
     ]);
     expect(de).not.toContain('Max im Ziel, Platz 2');

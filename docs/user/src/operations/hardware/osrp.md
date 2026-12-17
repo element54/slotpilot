@@ -155,4 +155,4 @@ Race control shows a notice for each device that is not connected, with one of t
 | the controller runs a firmware of an older OSRP … | Update it over USB with the firmware's own tool. |
 | the wiring in the track profile does not fit the controller. | The track profile uses a pin the device does not have, or uses it in a way the pin cannot. |
 
-The [controller log](../logs.md#controller-log) records everything said with the device, if you need to look closer.
+The [connector log](../logs.md#connector-log) records everything said with the device, if you need to look closer.

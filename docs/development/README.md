@@ -18,5 +18,5 @@ These files describe how the code works, one area each, for people working on Sl
 - [racing.md](racing.md): What runs and how a run goes: heats, fuel events, sector times, pit stops, tires and rain, driving style, consistency, knock-out races, brackets, start lights, track power and chaos buttons, penalties, lap corrections, the event log.
 - [results.md](results.md): Saved results, replays, records, statistics, race series and race evenings.
 - [controllers.md](controllers.md): Connecting the track's devices, what a controller can do, the LED start light, the wiring test and the OSRP devices page.
-- [ui.md](ui.md): The browser UI: speech, slide show, winner screen, view presets, race views, race control's buttons and keys, list pages, help, icons, the about page, shared pieces and UI texts.
+- [ui.md](ui.md): The browser UI: speech, slide show, winner screen, presets, race views, race control's buttons and keys, list pages, help, icons, the about page, shared pieces and UI texts.
 - [operations.md](operations.md): Backup and restore, automatic backups, the service page and shutdown, logging, the browser after the start, the address for displays, the desktop tray, the packages, the online docs and the link check of the docs.

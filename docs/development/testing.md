@@ -199,7 +199,7 @@ How to use them is in the handbook, [Testing the wiring](../user/src/operations/
 
 Two more aids for a device that misbehaves:
 
-- Start the service with `--controller-log <folder>` to write everything said with the devices to a file per start (see the handbook's [Controller log](../user/src/operations/logs.md#controller-log)). `-vv` prints every track event on the console.
+- Start the service with `--controller-log <folder>` to write everything said with the devices to a file per start (see the handbook's [Connector log](../user/src/operations/logs.md#connector-log)). `-vv` prints every track event on the console.
 - For OSRP devices, the OSC firmware's simulator `osc_sim` stands in for a real board on the network; the ignored test above uses it.
 
 Without any hardware, race on the simulator: see [Drive the simulator](getting-started.md#drive-the-simulator).

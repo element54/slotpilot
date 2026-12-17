@@ -933,10 +933,10 @@ const en: Record<keyof typeof de, Message> = {
   'browser_settings.on_start': 'Open on this machine after the service starts',
   'browser_settings.open_off': 'Nothing',
   'browser_settings.open_home': 'Start page',
-  'browser_settings.open_preset': 'Saved view',
-  'browser_settings.preset': 'View',
+  'browser_settings.open_preset': 'Preset',
+  'browser_settings.preset': 'Preset',
   'browser_settings.no_presets':
-    'There is no saved view yet. Views are saved under “Set up a display”.',
+    'There is no preset yet. Presets are saved under “Set up a display”.',
   'browser_settings.hint':
     'By default the start page opens. The default browser of the machine the service runs on opens. Starting with --no-browser opens nothing.',
   'network_settings.title': 'Network',
@@ -1720,7 +1720,7 @@ const en: Record<keyof typeof de, Message> = {
   'view.presets_hint':
     'A preset saves these settings in the service. Displays open it by link or QR code without a login.',
   'view.presets_login': 'Log in to race control first to save presets.',
-  'view.presets_none': 'No saved views yet. They are saved under “Set up a view”.',
+  'view.presets_none': 'No presets yet. They are saved under “Set up a view”.',
   'view.preset_name': 'Preset name',
   'view.summary.all_lanes': 'All lanes',
   'view.summary.lanes': { one: 'Lane {lanes}', other: 'Lanes {lanes}' },
@@ -1737,7 +1737,7 @@ const en: Record<keyof typeof de, Message> = {
   'view.preset_save': 'Save as new preset …',
   'view.preset_update': 'Update “{name}”',
   'view.tabs': 'Parts of the page',
-  'view.tab.saved': 'Saved views',
+  'view.tab.saved': 'Presets',
   'view.tab.setup': 'Set up a view',
   'view.preset_edit': 'Edit',
   'view.preset_qr': 'QR code',

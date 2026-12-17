@@ -1,4 +1,4 @@
-# Race nights and tournaments
+# Race evenings and tournaments
 
 This page helps you run a whole race evening or a tournament as a plan of sections, one after the other, and see an overview of the evening per driver.
 

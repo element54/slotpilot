@@ -120,7 +120,7 @@ pub const GERMAN: Texts = Texts {
     data: "Datenordner öffnen",
     server_log: "Server-Log",
     controller_log: "Connector-Log",
-    autostart: "Beim Anmelden starten",
+    autostart: "Beim Einloggen starten",
     restart: "Neu starten",
     start: "Dienst starten",
     quit: "Beenden",
@@ -140,7 +140,7 @@ pub const GERMAN: Texts = Texts {
     controller_log_failed: "Das Connector-Log kann nicht geschrieben werden",
     log_failed_hint: "SlotPilot läuft ohne dieses Log weiter. Sobald die Ursache behoben ist, schalte es im Tray-Menü wieder ein.",
     logs_not_kept: "Die Auswahl der Logs ließ sich nicht speichern und gilt nur bis zum Beenden von SlotPilot",
-    autostart_failed: "Der Start beim Anmelden ließ sich nicht ändern",
+    autostart_failed: "Der Start beim Einloggen ließ sich nicht ändern",
     autostart_moved_app: "Verschiebe SlotPilot zuerst in den Ordner „Programme“ und öffne es von dort.",
 };
 

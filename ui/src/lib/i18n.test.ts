@@ -74,8 +74,32 @@ describe('translate', () => {
       `Add drivers under “${translate('en', 'roster.drivers')}” and cars under “${translate('en', 'roster.cars')}”.`,
     );
     expect(translate('de', 'setup.no_drivers_yet')).toBe(
-      `Fahrer legst du unter „${translate('de', 'roster.drivers')}“ an, Fahrzeuge unter „${translate('de', 'roster.cars')}“.`,
+      `Fahrer legst du unter „${translate('de', 'roster.drivers')}“ an, Autos unter „${translate('de', 'roster.cars')}“.`,
     );
+  });
+
+  it('keeps to the German terms, not their dropped synonyms', () => {
+    const dropped = [
+      'Heat',
+      'Frühstart',
+      'Fahrzeug',
+      'Ansagename',
+      'Zwischenzeit',
+      'Nachtanken',
+      'Konstan',
+      'Geisterfahrer',
+      'Bahnrekord',
+      'Sensor Start/Ziel',
+      'Streckenprofil',
+      'Vorbereitung',
+      'Setup',
+    ];
+    for (const [key, value] of Object.entries(de)) {
+      const text = typeof value === 'string' ? value : Object.values(value).join(' ');
+      for (const word of dropped) {
+        expect(text, `de ${key}`).not.toContain(word);
+      }
+    }
   });
 
   it('states the rule of a uid as validUid checks it', () => {

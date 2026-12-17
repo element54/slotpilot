@@ -121,4 +121,4 @@ Race control can change them, e.g. to the name of a club evening. The changes ar
 
 ### Certificates of series and race evenings
 
-A race series prints certificates of its table, with place, points, wins and rounds, and a race evening prints certificates with the place, pole and fastest lap. See [Heats and series](heats-and-series.md) and [Race nights and tournaments](race-nights.md).
+A race series prints certificates of its table, with place, points, wins and rounds, and a race evening prints certificates with the place, pole and fastest lap. See [Heats and series](heats-and-series.md) and [Race evenings and tournaments](race-evenings.md).

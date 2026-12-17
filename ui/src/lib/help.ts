@@ -21,7 +21,7 @@ export const handbookPages: Record<HelpPlace, string> = {
   records: 'race-control/records-statistics-certificates.html',
   statistics: 'race-control/records-statistics-certificates.html',
   series: 'race-control/heats-and-series.html',
-  evenings: 'race-control/race-nights.html',
+  evenings: 'race-control/race-evenings.html',
   log: 'race-control/results-and-analysis.html',
   analysis: 'race-control/results-and-analysis.html',
   drivers: 'race-control/drivers-cars-teams.html',

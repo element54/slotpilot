@@ -8,7 +8,7 @@ Everything is on **Admin** → **Tools** → **Backup**, for administrators. It 
 
 A backup is one ZIP file with everything in the [data folder](installation.md#where-the-data-is) that belongs to your track:
 
-- the database: users, drivers, cars, teams, results, race series and race evenings, settings, view presets, API tokens and the allowed web addresses;
+- the database: users, drivers, cars, teams, results, race series and race evenings, settings, presets, API tokens and the allowed web addresses;
 - the track profiles with their logos, and the race profiles;
 - the driver photos, car images and the slide show's own images;
 - the winner melodies of drivers and teams;

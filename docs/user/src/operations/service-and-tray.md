@@ -65,12 +65,12 @@ Once the service has started, it can open race control in a browser on the compu
 2. Under **Open on this machine after the service starts**, choose:
    - **Nothing**,
    - **Start page** (the default), or
-   - **Saved view**, and then the **View**. Views are saved under **Set up a display**.
+   - **Preset**, and then which one under **Preset**. Presets are saved under **Set up a display**.
 3. Click **Save**.
 
-![The Browser settings page with the choices Nothing, Start page and Saved view for what opens after the service starts.](../images/operations/browser-settings.png)
+![The Browser settings page with the choices Nothing, Start page and Preset for what opens after the service starts.](../images/operations/browser-settings.png)
 
-It opens in the default browser of the computer the service runs on. On a computer without a display this fails and is only logged. A saved view that was deleted since opens the start page instead.
+It opens in the default browser of the computer the service runs on. On a computer without a display this fails and is only logged. A preset that was deleted since opens the start page instead.
 
 The tray itself opens nothing when it starts, also at login: the setting decides. Started with the option `--no-browser`, the service opens nothing whatever the setting says; the system service starts it that way.
 
@@ -128,7 +128,7 @@ It prints the address it listens on; open it in a browser. Ctrl-C stops it.
 | `-v`, `-vv`, `-vvv` | Logs more on the console. See [Logs](logs.md). |
 | `--log-dir <folder>` | Also writes the log into a file per day in that folder. See [Log files](logs.md#log-files). |
 | `--log-level <level>` | What the log files get. See [Log files](logs.md#log-files). |
-| `--controller-log <folder>` | Writes everything said with the track's devices to a new file in that folder. See [Controller log](logs.md#controller-log). |
+| `--controller-log <folder>` | Writes everything said with the track's devices to a new file in that folder. See [Connector log](logs.md#connector-log). |
 | `--no-browser` | Opens no browser after the start, whatever the [browser settings](#opening-a-browser-after-the-start) say. |
 
 | Environment variable | What it does | Default |

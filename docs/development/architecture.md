@@ -29,8 +29,8 @@ Planned Rust workspace crates:
 | `slotpilot-cc-rpigpio` | Connector for the GPIO pins of the Raspberry Pi the service runs on, through the Linux GPIO character device (uAPI v2, crate `gpiocdev`), the header's chip found by its label (`pinctrl-bcm2835`, `pinctrl-bcm2711`, `pinctrl-rp1`), edges with the kernel's time (CLOCK_MONOTONIC, also its `now()`), lost ones noticed by their sequence numbers and the inputs read again; part of every build, but opening says `NotAvailable` on other machines and systems. The hardware is behind the trait `Header`, faked by `fake::FakePi` (feature `fake`) | cc, cc-wiring |
 | `slotpilot-cc-adalight` | Connector for LED start lights over Adalight on a serial port (`picture`: the frame, colours, brightness): only `set_lights`, no inputs and no clock; a thread of its own sends the newest picture, at least once a second, and a dark one on closing; `wled` moves WLED to a faster rate with its serial commands; `fake` feature for tests (`FakePort`) | cc, cc-wiring |
 | `slotpilot-cc-carrera-cu` | Planned: connector for the Carrera Digital 124/132 Control Unit, one protocol over two transports: serial (USB-TTL cable, track profile `carrera_cu_serial`) or Bluetooth LE (AppConnect, `carrera_cu_ble`). Each car id is a lane; SlotPilot runs the race, fuel and start lights, the Control Unit reports passes (with its own timestamps) and status | cc |
-| `slotpilot-store` | Track and race profiles as JSON files; SQLite for drivers, cars, users, races, laps, view presets; JSON (versioned, with JSON Schema) and CSV export | core |
-| `slotpilot-server` | axum/tokio web server, auth and roles, WebSocket live data, offline generation of announcements, view presets, race orchestration | core, cc, cc-sim, cc-legacy, cc-osrp, cc-rpigpio, cc-adalight, cc-carrera-cu (planned), store, control |
+| `slotpilot-store` | Track and race profiles as JSON files; SQLite for drivers, cars, users, races, laps, presets; JSON (versioned, with JSON Schema) and CSV export | core |
+| `slotpilot-server` | axum/tokio web server, auth and roles, WebSocket live data, offline generation of announcements, presets, race orchestration | core, cc, cc-sim, cc-legacy, cc-osrp, cc-rpigpio, cc-adalight, cc-carrera-cu (planned), store, control |
 | `slotpilot-control` | What the service and the program that starts it agree on: the control channel's lines, environment variables and exit code, the default address and data folder, opening the browser and folders | – |
 | `slotpilot-tray` | Desktop tray program that starts, shows and ends the service; the service itself stays free of GUI dependencies | control |
 | `slotpilot-ui` | TypeScript browser UI | server (HTTP/WS) |
@@ -138,7 +138,7 @@ German and English from the start, more languages addable without code changes. 
 
 ### Light and dark mode
 
-Every race view design must work in both themes; use theme variables, not hard-coded colors. Theme and language are part of a view preset.
+Every race view design must work in both themes; use theme variables, not hard-coded colors. Theme and language are part of a preset.
 
 ### Track profile vs race profile
 
