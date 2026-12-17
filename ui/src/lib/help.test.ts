@@ -13,6 +13,51 @@ function bookPages(toc: string): Set<string> {
   return new Set(links.map((link) => link.replace(/^\.\//, '').replace(/\.md$/, '.html')));
 }
 
+/** The Markdown of every handbook page, by its built path:
+ * `race-control/track-profiles.md` under `race-control/track-profiles.html`. */
+const markdown: Record<string, string> = Object.fromEntries(
+  Object.entries(
+    import.meta.glob<string>('../../../docs/user/src/**/*.md', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }),
+  ).map(([path, text]) => [
+    path.replace('../../../docs/user/src/', '').replace(/\.md$/, '.html'),
+    text,
+  ]),
+);
+
+/** The anchor mdBook gives a heading: its text without Markdown, in lower
+ * case, spaces as `-`, only letters, digits, `-` and `_` kept. */
+function headingAnchor(heading: string): string {
+  const text = heading
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[`*]/g, '')
+    .trim();
+  return [...text.toLowerCase()]
+    .map((ch) => (/\s/.test(ch) ? '-' : ch))
+    .filter((ch) => /[\p{L}\p{N}_-]/u.test(ch))
+    .join('');
+}
+
+/** The anchors of a page's headings, outside code blocks; a repeated one
+ * gets `-1`, `-2`, … as mdBook does. */
+function headingAnchors(page: string): Set<string> {
+  const anchors = new Set<string>();
+  let inCode = false;
+  for (const line of page.split('\n')) {
+    if (line.startsWith('```')) inCode = !inCode;
+    const heading = !inCode && /^#{1,6}\s+(.*)$/.exec(line);
+    if (!heading) continue;
+    const anchor = headingAnchor(heading[1]);
+    let unique = anchor;
+    for (let n = 1; anchors.has(unique); n++) unique = `${anchor}-${n}`;
+    anchors.add(unique);
+  }
+  return anchors;
+}
+
 /** What each kind of route of `main.ts` shows: the places with a "?" link,
  * or `none` for a race view on a display and the guests' sign-up page,
  * which have no link. Typed by every kind of route, so a new one has to be
@@ -45,9 +90,38 @@ describe('handbook links', () => {
 
   it('maps only to pages the handbook has', () => {
     const found = bookPages(summary);
-    for (const [place, page] of Object.entries(handbookPages)) {
+    for (const [place, link] of Object.entries(handbookPages)) {
+      const page = link.split('#')[0];
       expect(found.has(page), `${place} → ${page}`).toBe(true);
     }
+  });
+
+  it('derives the anchors of headings as mdBook does', () => {
+    expect(headingAnchor("Race control's buttons")).toBe('race-controls-buttons');
+    expect(headingAnchor('Start/finish and **the** `grid`')).toBe('startfinish-and-the-grid');
+    expect(headingAnchor('[Track power](x.md) relays')).toBe('track-power-relays');
+    expect([...headingAnchors('# A\n## B\n```\n# not a heading\n```\n## B')]).toEqual([
+      'a',
+      'b',
+      'b-1',
+    ]);
+  });
+
+  it('links only to sections the handbook pages have', () => {
+    const withSection = Object.entries(handbookPages).filter(([, link]) => link.includes('#'));
+    expect(withSection.length).toBeGreaterThan(0);
+    for (const [place, link] of withSection) {
+      const [page, anchor] = link.split('#');
+      expect(markdown[page], `${place} → ${page}`).toBeDefined();
+      expect([...headingAnchors(markdown[page])], `${place} → ${link}`).toContain(anchor);
+    }
+  });
+
+  it('links the pages that share a handbook page to their sections', () => {
+    expect(handbookUrl('log')).toBe(
+      '/docs/race-control/results-and-analysis.html#event-log-of-a-run',
+    );
+    expect(handbookUrl('connector_test')).toBe('/docs/operations/hardware.html#test-connector');
   });
 
   it('gives no handbook page to the race views and the guest sign-up', () => {
