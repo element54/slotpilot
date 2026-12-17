@@ -735,7 +735,6 @@ const en: Record<keyof typeof de, Message> = {
     'Made from the name when the device is added and kept afterwards; the pins refer to it.',
   'profiles.devices.kind': 'Kind',
   'profiles.devices.connection': 'Connection',
-  'profiles.devices.connection_none': '–',
   'profiles.devices.box': 'Box {number}',
   'profiles.devices.gpio_pins': 'GPIO 2–27',
   'profiles.devices.main': 'Main device',

@@ -1,10 +1,11 @@
 <script lang="ts">
   // The devices tab of the track profile editor: a table of the track's
-  // devices (name, id, kind, connection, main device, what happens when it
-  // fails, status, test and remove), the settings of one device below it
-  // (its connection fields and what only a track profile sets), and adding
-  // a device. The id is made from the name when a device is added and never
-  // changes. Logic in lib/devices.ts and lib/devicesPanel.ts.
+  // devices (name, id, kind with the connection below it, main device,
+  // what happens when it fails, status, test and remove), the settings of
+  // one device below it (its connection fields and what only a track
+  // profile sets), and adding a device. The id is made from the name when
+  // a device is added and never changes. Logic in lib/devices.ts and
+  // lib/devicesPanel.ts.
   import ControllerConnectionFields from './ControllerConnectionFields.svelte';
   import HelpTip from './HelpTip.svelte';
   import StatusDot from './StatusDot.svelte';
@@ -102,9 +103,11 @@
   const kindName = (kind: ConnectionKind) => t(`profiles.controller.${kind}`);
   const nameOf = (device: DeviceForm) => device.name.trim() || device.id;
 
-  function connectionText(device: DeviceForm): string {
+  /** The device's connection for its row, below its kind; `null` when
+   * there is none to show (the simulator, fields still empty). */
+  function connectionText(device: DeviceForm): string | null {
     const summary = connectionSummary(device);
-    if (summary === null) return t('profiles.devices.connection_none');
+    if (summary === null) return null;
     return 'text' in summary ? summary.text : t(summary.key, summary.params);
   }
 
@@ -135,7 +138,6 @@
             text={t('profiles.devices.id_hint')}
           />
         </th>
-        <th scope="col">{t('profiles.devices.kind')}</th>
         <th scope="col">{t('profiles.devices.connection')}</th>
         <th scope="col">
           {t('profiles.devices.main')}<HelpTip
@@ -161,6 +163,7 @@
       {#each track.devices as device (device.id)}
         {@const name = nameOf(device)}
         {@const reported = status?.[device.id]}
+        {@const connection = connectionText(device)}
         <tr class:shown={device.id === shownId}>
           <td>
             <input
@@ -170,8 +173,12 @@
             />
           </td>
           <td><code>{device.id}</code></td>
-          <td>{kindName(device.kind)}</td>
-          <td><span class="mono">{connectionText(device)}</span></td>
+          <td>
+            {kindName(device.kind)}
+            {#if connection !== null}
+              <span class="cell-detail mono">{connection}</span>
+            {/if}
+          </td>
           <td>
             <input
               type="radio"

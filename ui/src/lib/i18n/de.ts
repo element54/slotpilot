@@ -745,7 +745,6 @@ const de = {
     'Entsteht beim Anlegen aus dem Namen und bleibt danach gleich; die Pins verweisen darauf.',
   'profiles.devices.kind': 'Art',
   'profiles.devices.connection': 'Anschluss',
-  'profiles.devices.connection_none': '–',
   'profiles.devices.box': 'Box {number}',
   'profiles.devices.gpio_pins': 'GPIO 2–27',
   'profiles.devices.main': 'Hauptgerät',

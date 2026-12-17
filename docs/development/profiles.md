@@ -193,7 +193,7 @@ A tab the track no longer has, e.g. after the last such device is removed, falls
 
 The devices tab (`DevicesPanel.svelte`, `ui/src/lib/devicesPanel.ts`):
 
-- A table of the devices with kind, connection, main, on failure and, for the chosen track, the status dot. Each row has its settings, Test and remove (not the last).
+- A table of the devices with name, id, the kind with the connection below it (one column, so the table stays whole at 1280 px), main, on failure and, for the chosen track, the status dot. Each row has its settings, Test and remove (not the last).
 - The chosen device's settings below the table.
 - Adding a device below (`canAddDevice`).
   - A new one is proposed to pause the run on failure, an LED start light only to warn (`addProposedDevice`, `proposedOnFailure`).

@@ -797,6 +797,17 @@ ul.warning {
   border-bottom: 1px solid var(--border);
 }
 
+/* A second line in a cell, below its main value (a device's connection
+   below its kind): smaller and muted, as a second line of a list entry.
+   It may break anywhere, so a long address wraps instead of widening the
+   table. */
+.table-frame td .cell-detail {
+  display: block;
+  color: var(--muted);
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
 /* Denser rows, for long lists such as lap times and events. */
 .table-frame.compact th,
 .table-frame.compact td,
@@ -818,8 +829,9 @@ ul.warning {
    short choices, as a long one would make the table needlessly wide. A text
    field, which has no width of its own text, is wide enough for a typical
    name (a device's, a penalty's), and no wider than leaves the track
-   profile's device table whole beside the side menu at 1280 px; only one
-   right in the cell, so the pin pickers keep their own width. */
+   profile's device table (kind and connection in one column) whole beside
+   the side menu at 1280 px; only one right in the cell, so the pin
+   pickers keep their own width. */
 .table-frame.whole-fields td select {
   min-width: max-content;
 }
