@@ -27,7 +27,7 @@ Where you find the console:
 
 Administrators see the last 200 lines of the console on **Admin** → **Tools** → **Service**, under **Log**. With **Follow** ticked (the default), the box keeps the newest line in view, and **Download log** saves the lines as a text file. It shows what the console shows, so start the service with `-v` to see more there. See [The Service page](service-and-tray.md#the-service-page) for the rest of the page.
 
-<!-- screenshot: Admin → Tools → Service, the Log box with a few lines -->
+![The Log box on the service page with Follow and Download log, showing the last lines of the console.](../images/operations/logs-service-log.png)
 
 ## Log files
 

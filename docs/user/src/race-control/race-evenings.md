@@ -20,7 +20,7 @@ A race section may use any race format of its race profile: laps, time, heats an
 
 **Change template** and **Delete template** change or delete a template later. Evenings begun from it stay as they were begun.
 
-<!-- screenshot: Race evenings page, template editor with three sections -->
+![The template editor of a race evening with three sections, practice, qualifying and race, each with its race profile, and the buttons to move or remove a section.](../images/race-control/race-evenings-template.png)
 
 ## Tournaments
 
@@ -54,7 +54,7 @@ Race control may still choose something else in setup. A run counts for the sect
 
 While an evening is open, the race views show its plan and what comes next while race control is in setup, in place of the slide show. Each display can switch this off with its winner screen. See [Race views, presets and announcements](race-views.md).
 
-<!-- screenshot: Race page with the evening plan above the setup -->
+![The race page in setup with the evening's plan above it: the practice driven, the qualifying next and the race still to drive, with Finish evening below.](../images/race-control/race-evenings-plan.png)
 
 ### Skipping, repeating and finishing
 
@@ -82,7 +82,7 @@ The rows go by place, then best lap, then name. The **Plan** shows the sections 
 
 **Delete evening** deletes the evening; the results of its runs stay.
 
-<!-- screenshot: evening overview with place, section columns, pole and best lap -->
+![The overview of a finished race evening: a row per driver with the place, the best lap and a column per section, the pole marked under the winner's name, and the plan below.](../images/race-control/race-evenings-overview.png)
 
 ## Evenings and series
 

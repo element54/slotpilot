@@ -33,7 +33,7 @@ Only administrators edit track profiles.
 
 The [Track profiles](../race-control/track-profiles.md) page explains the lanes, sensors and relays in detail.
 
-<!-- screenshot: track profile editor, Devices tab with two devices, the settings of one shown below the table -->
+![The Devices tab of a track profile with two devices, an OSRP device on USB as the main device and an LED start light, and the settings of the first below the table.](../images/operations/hardware-devices.png)
 
 ### Serial ports
 

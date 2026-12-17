@@ -78,7 +78,7 @@ The tray itself opens nothing when it starts, also at login: the setting decides
 
 Administrators see how the service runs, read its log and restart or stop it on **Admin** → **Tools** → **Service**.
 
-<!-- screenshot: Service page with status, the restart and stop buttons and the log -->
+![The service page: the status with version, start, running time, address, data folder, system and memory, the Restart and Stop buttons, and the start of the log.](../images/operations/service-page.png)
 
 - **Status**: the **Version**, when it **Started**, how long it is **Running for**, the address it **Listens on**, the **Data folder**, the folder of the **Log files** if it writes any, the **System** and the **Memory** it uses. A line says when a run is under way.
 - **Restart and stop**: the buttons **Restart** and **Stop**. Each asks first, and warns more strongly while a run is under way.

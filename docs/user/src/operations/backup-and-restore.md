@@ -27,7 +27,7 @@ The browser saves the file, named after when it was made, e.g. `slotpilot-backup
 
 The service also backs up by itself into a folder. By default it does so every day at 03:00 and after each race that ended, into the folder `backups` in the data folder.
 
-<!-- screenshot: Admin → Tools → Backup, tab Automatic backups, with the status lines and the settings -->
+![The tab Automatic backups: where the backups go, the last backup and Back up now, and the settings When, Time, after each race, with the speech voices and the folder.](../images/operations/backup-automatic.png)
 
 The **Automatic backups** tab shows where the backups go, when the last one was written ("Last backup: …") and, if one failed, when and why ("Last failure: …"). **Back up now** writes one at once, outside a run.
 

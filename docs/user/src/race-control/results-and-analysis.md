@@ -14,7 +14,7 @@ Records, statistics, race series and race evenings are all worked out from the s
 
 Open **Public** → **Results**. The list shows every saved result, newest first, with the columns **Driven**, **Run**, **Track**, **Race profile**, **Winner** and **Entries**. The results of one run stay together, e.g. the heats of a race in heats and its overall result. Type into the search field to find a driver, a track or a race profile, and click a column heading to sort by it.
 
-<!-- screenshot: Public → Results, the list with a race in heats and its overall result -->
+![The results list with a race in heats at the top: its overall result, the final and the two heats, each with the track, the race profile, the winner and the entries.](../images/race-control/results-list.png)
 
 Click the name of a run to open its result. Each row also has an icon to open the [certificates](records-statistics-certificates.md) and, for race control, one to delete the result.
 

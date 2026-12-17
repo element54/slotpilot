@@ -102,7 +102,7 @@ The token appears above the list, with **Copy** and an example call. Copy it now
 
 > **Note:** Over plain HTTP from another device, the browser may not let the page copy to the clipboard. The token is then selected, so you can copy it by hand.
 
-<!-- screenshot: Admin → API tokens, right after creating a token, with the token shown once and the example call -->
+![The API tokens page right after creating a token: the token shown once with Copy, an example call with curl, and the list of tokens below.](../images/operations/api-token-created.png)
 
 ### Using a token
 

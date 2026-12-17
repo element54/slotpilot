@@ -100,7 +100,7 @@ To call the weather yourself while a race or practice runs or is paused, click *
 
 The **Race** page and the race views show the weather on top: **Rain**, "Rain in 30 s" or "Dry in 30 s". Rain is announced as it comes ("Rain in 30 seconds", "Rain: the track is wet") and goes ("Rain ends in 30 seconds", "Rain over: the track is dry"), and many race view designs show rain falling. See [Race views, presets and announcements](race-views.md).
 
-<!-- screenshot: Race page during rain, with the weather banner, the Dry button and the tire column -->
+![The race page while it rains: Rain beside the race clock, the Dry button in the command bar, and the tire column beside the fuel, with time penalties for laps on slicks.](../images/race-control/fuel-rain.png)
 
 ## Consumption by driving style
 

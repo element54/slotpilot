@@ -47,7 +47,7 @@ A start light has the lamps **Red 1** to **Red 5**, **Green** and **Yellow**. Ea
 
 An LED may belong to several lamps; the dots show their colours. **Distribute again** spreads the lamps over the LEDs anew. With fewer than five reds, the last stays on until the start. Untick **Yellow flashes (otherwise steady)** for a steady yellow during a pause.
 
-<!-- screenshot: track profile editor, Start lights tab with an LED matrix and the red lamps given their LEDs -->
+![The Start lights tab with an LED matrix of 8 rows and 40 columns: five round red lamps, Red 1 chosen and its LEDs marked, the dots of the other lamps on their LEDs.](../../images/operations/led-start-light.png)
 
 ## Testing a lamp
 

@@ -35,7 +35,7 @@ When the race profile has heats, the **Race** page shows **Drivers in the race**
 
 A saved team enters a race in heats like a driver: choose it from the teams in the list. See [Drivers, cars and teams](drivers-cars-teams.md).
 
-<!-- screenshot: Race page in setup of a race in heats, with Drivers in the race, start order and heat plan -->
+![The race page in setup of a race in heats: six drivers in the race, each with a car, the start order by hand and the plan of two heats on three lanes.](../images/race-control/heats-setup.png)
 
 ### The heat plan
 
@@ -94,7 +94,7 @@ A tournament bracket is a race with more drivers than lanes, run as duels in sin
 
 The **Race** page shows the bracket beside the heat plan; in setup, its help button explains the seeding. The race views show the bracket between duels, and there is a race view design of its own for it. The winners of a round are fixed once the next round is planned, so a later penalty changes no pairing.
 
-<!-- screenshot: Race page with the tournament bracket panel during a duel -->
+![The tournament bracket of six drivers during the quarter-finals: two seeds through without a race, two duels running side by side with their laps and times, the semi-finals, the final and the match for third place still to be decided.](../images/race-control/heats-bracket.png)
 
 ## Race series
 
@@ -147,7 +147,7 @@ The series' page shows the **Standings**, with the rounds as columns and the **P
 
 In the table, "–" marks a round missed and "DSQ" a disqualification. After a race, the winner screen in the race views shows the new series standing.
 
-<!-- screenshot: Series page with standings and calendar -->
+![A driver series with its points scheme, the standings with a column per round and the dropped results struck through, and the calendar with four rounds driven and two still open.](../images/race-control/heats-series.png)
 
 ### Closing, printing and exporting
 

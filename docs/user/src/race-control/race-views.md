@@ -165,7 +165,7 @@ While race control is in setup and nothing is under way, the race views show a s
 
 Race control sets it up on **Race control** → **Slide show**:
 
-<!-- screenshot: Race control → Slide show with the slides, the times and two own images -->
+![The slide show page with the slides ticked and their order buttons, the two times and Save, and below two own images and Add image.](../images/race-control/race-views-slideshow.png)
 
 1. Tick the slides to show, and put them in order with the arrows (**Earlier**, **Later**):
    - **Records of the track**: the track record and the best lap per lane;
@@ -195,7 +195,7 @@ The voices are made offline by the service with Piper or eSpeak NG, or by the di
 
 Administrators set the speech output for every display under **Admin** → **Settings** → **Speech output**. Its tabs are **General**, **Events**, **Piper**, **Pronunciation**, **Install voices** and **Test**. Click **Save** to keep changes on the first four.
 
-<!-- screenshot: Admin → Settings → Speech output, General tab -->
+![The General tab of the speech output settings: who speaks the announcements, the cache with the announcements kept and prepared ahead, and Piper and eSpeak NG found by the service.](../images/race-control/speech-settings.png)
 
 On the **General** tab, **Who speaks the announcements?** applies to every display:
 
