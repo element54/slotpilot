@@ -5,7 +5,7 @@ This page shows how you connect an OSRP device over USB, the network or Bluetoot
 OSRP (Open Slot Racing Protocol) is an open protocol between race software and the controller at the track.
 
 - **The protocol** is specified at [github.com/element54/osrp](https://github.com/element54/osrp). SlotPilot speaks the specification as of its commit `94d7838`.
-- **OSC** (Open Slot Central) is an open firmware for it: [github.com/element54/firmware-osc](https://github.com/element54/firmware-osc). It runs on ESP32-C3 and ESP32-S3 boards (also the Waveshare ESP32-S3-ETH-8DI-8RO with Ethernet), the Raspberry Pi Pico 2 and Pico 2 W, and the Arduino Due. See also [Firmware OSC](../../reference/firmware-osc.md).
+- **OSC** (Open Slot Central) is an open firmware for it: [github.com/element54/firmware-osc](https://github.com/element54/firmware-osc). The boards it runs on, how to flash it and its pins are in its handbook: see [Firmware OSC](../../reference/firmware-osc.md).
 
 ## Connections
 
