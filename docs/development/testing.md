@@ -2,6 +2,15 @@
 
 How SlotPilot is tested: tests first, what each layer tests and with which helpers, how to run all of it or one piece, what CI runs, and how to try real hardware by hand. [CONTRIBUTING.md](../../CONTRIBUTING.md) has the short list of checks to run before a pull request; [getting-started.md](getting-started.md) says how to install the tools.
 
+The tests sit beside the code in every crate under `crates/` and beside the UI's modules in `ui/src/lib/`. The shared helpers are the fakes behind each connector's `fake` feature, `app::tests::app()` and `test_support.rs` in `crates/slotpilot-server/src/`, and the vectors of the `osrp/` submodule. CI runs from `.github/workflows/ci.yml`.
+
+- [Tests first](#tests-first)
+- [The layers](#the-layers): race logic, connectors, OSRP, the simulator, the HTTP API, the store, the UI, the OpenAPI file, tests by hand
+- [Running the tests](#running-the-tests)
+- [The other checks](#the-other-checks): formatting, lints, the docs, the dependencies
+- [What CI runs](#what-ci-runs)
+- [Trying real hardware](#trying-real-hardware)
+
 ## Tests first
 
 The project is built test-driven wherever that works:
@@ -12,7 +21,10 @@ The project is built test-driven wherever that works:
 
 Every feature and every fix comes with the tests that drove it. For a fix, the failing test is the one that shows the bug.
 
-Tests sit next to the code they test. In Rust that is a `#[cfg(test)] mod tests` at the end of each file; a few crates also have integration tests in `tests/`. In the UI each module in `ui/src/lib/` has a `<name>.test.ts` beside it.
+Tests sit next to the code they test:
+
+- In Rust that is a `#[cfg(test)] mod tests` at the end of each file; a few crates also have integration tests in `tests/`.
+- In the UI each module in `ui/src/lib/` has a `<name>.test.ts` beside it.
 
 TDD is skipped only where it does not work well, such as the visual look of the race views. Logic in the UI (state, lane filtering, presets, translations) is still tested, so keep it out of the `.svelte` files and in `.ts` (or `.svelte.ts`) modules.
 
@@ -20,7 +32,11 @@ TDD is skipped only where it does not work well, such as the visual look of the 
 
 ### Race logic: `slotpilot-core`
 
-`slotpilot-core` has no hardware, network, file or logging code. Every pass arrives with a timestamp from the controller's clock (`Timestamp::from_millis`, `Timestamp::from_duration`), never from the computer's clock. So a test builds a race, feeds it passes at chosen times and checks the standings, without waiting and without flaky timing. All race logic is built this way, test first.
+`slotpilot-core` has no hardware, network, file or logging code.
+
+Every pass arrives with a timestamp from the controller's clock (`Timestamp::from_millis`, `Timestamp::from_duration`), never from the computer's clock. So a test builds a race, feeds it passes at chosen times and checks the standings, without waiting and without flaky timing.
+
+All race logic is built this way, test first.
 
 ### Connectors: byte streams instead of hardware
 
@@ -35,22 +51,38 @@ For the tests of other crates, each hardware connector has a fake device behind 
 | `slotpilot-cc-adalight` | `fake` | `FakePort` with a `Board`: a plain Adalight board or one running WLED |
 | `slotpilot-cc-rpigpio` | `fake` | `FakePi`: pins for tests without a Raspberry Pi |
 
-The server switches these features on in its `[dev-dependencies]` only, so no fake ends up in a release build. Its `connector.rs` tests have openers that hand out fakes instead of real ports (`fake_legacy_due_opener`, `fake_legacy_usb_box_opener`, `fake_osrp_opener`, `fake_led_opener`). The fakes are for tests only; to try SlotPilot without hardware, use the simulator (below).
+The server switches these features on in its `[dev-dependencies]` only, so no fake ends up in a release build.
+
+Its `connector.rs` tests have openers that hand out fakes instead of real ports (`fake_legacy_due_opener`, `fake_legacy_usb_box_opener`, `fake_osrp_opener`, `fake_led_opener`).
+
+The fakes are for tests only; to try SlotPilot without hardware, use the simulator (below).
 
 ### OSRP: test vectors and conversations
 
 The OSRP specification lives in the submodule `osrp/` (see [getting-started.md](getting-started.md) for cloning with it). Its `osrp/test-vectors/` are shared by every host and device that speaks OSRP, including the OSC firmware:
 
-- `crc.tsv` and `lines.tsv`: checksums, and lines that must be read or dropped. `line.rs` in `slotpilot-cc-osrp` reads both (`checksums_match_the_test_vectors`, `lines_are_read_as_the_test_vectors_say`); `cfg.rs` tests against the `cfg` ids of the specification and the vectors.
-- `sessions/`: whole conversations between a host and a device. `crates/slotpilot-cc-osrp/src/sessions.rs` plays every conversation meant for hosts to the host's state machine, with the test playing the device on a simulated clock (`every_host_vector_plays`). `OSRP_TRACE=1` prints the lines on the wire.
+- `crc.tsv` and `lines.tsv`: checksums, and lines that must be read or dropped.
+  - `line.rs` in `slotpilot-cc-osrp` reads both (`checksums_match_the_test_vectors`, `lines_are_read_as_the_test_vectors_say`).
+  - `cfg.rs` tests against the `cfg` ids of the specification and the vectors.
+- `sessions/`: whole conversations between a host and a device.
+  - `crates/slotpilot-cc-osrp/src/sessions.rs` plays every conversation meant for hosts to the host's state machine, with the test playing the device on a simulated clock (`every_host_vector_plays`).
+  - `OSRP_TRACE=1` prints the lines on the wire.
 
-The specification decides; when a vector disagrees with it, the vector is wrong. The connector is tested against the specification, not against a device. A change to the specification or the vectors is made in the `osrp` repository first; then the new submodule commit is committed here together with the connector change (scope `osrp`).
+The specification decides; when a vector disagrees with it, the vector is wrong. The connector is tested against the specification, not against a device.
+
+A change to the specification or the vectors is made in the `osrp` repository first; then the new submodule commit is committed here together with the connector change (scope `osrp`).
 
 ### The simulator end to end
 
 `slotpilot-cc-sim` is a connector for a track that does not exist. A test (or a key in race control) calls `Simulator::pass`, `sector`, `speed_trap`, `chaos` and so on, and the simulator stamps the events with its own clock. Behind it runs the real server: session, race logic, store and WebSocket.
 
-The server's tests build their app with `app::tests::app()` in `crates/slotpilot-server/src/app.rs`: an `App` on a fresh temporary profile folder with the default profiles, an in-memory database and the simulator, with the start lights of the default race profiles switched off so a start starts at once. Commands such as `{"type": "sim_pass", "lane": 0}` then drive a race the way the keyboard does in the browser.
+The server's tests build their app with `app::tests::app()` in `crates/slotpilot-server/src/app.rs`. It is an `App` on:
+
+- a fresh temporary profile folder with the default profiles,
+- an in-memory database,
+- and the simulator,
+
+with the start lights of the default race profiles switched off so a start starts at once. Commands such as `{"type": "sim_pass", "lane": 0}` then drive a race the way the keyboard does in the browser.
 
 `crates/slotpilot-server/tests/control.rs` goes one step further: it starts the built `slotpilot-server` binary with `--no-browser` and talks to it over standard input and output, as the desktop tray does.
 
@@ -59,8 +91,10 @@ The server's tests build their app with `app::tests::app()` in `crates/slotpilot
 Tests of the HTTP API send requests and read answers through `crates/slotpilot-server/src/test_support.rs`, not through helpers of their own:
 
 - `call(&service, method, path, login, body)`: sends a request with an optional JSON body and returns the status and the JSON answer (`null` when empty). Most tests need only this.
-- `request(method, path, login)`: a request builder with the service's `Host` header and the login, for headers or bodies of your own; `send(&service, request)` sends it and returns a `Reply` (status, headers, bytes, `json()`).
-- `Login`: `None`, `Cookie(token)` (a browser's session) or `Bearer(token)` (an API token). An `Option<&str>` turns into a cookie login, so `Some(&token)` and `None` work directly.
+- `request(method, path, login)`: a request builder with the service's `Host` header and the login, for headers or bodies of your own.
+  - `send(&service, request)` sends it and returns a `Reply` (status, headers, bytes, `json()`).
+- `Login`: `None`, `Cookie(token)` (a browser's session) or `Bearer(token)` (an API token).
+  - An `Option<&str>` turns into a cookie login, so `Some(&token)` and `None` work directly.
 - `body_bytes(body)`: all bytes of a body.
 - `HOST` and `ORIGIN`: the address the test service answers at and the origin of its own pages, for the same-origin checks.
 
@@ -73,13 +107,17 @@ The server's tests carry a small UI and a fake handbook of their own (`crates/sl
 `slotpilot-store` has integration tests in `crates/slotpilot-store/tests/`:
 
 - `schema.rs` keeps the JSON Schemas in `schemas/` and the profile parser in step: every sample is accepted by both or refused by both.
-- `installed.rs` reads profiles, an exported result and a database as an installed version wrote them (`tests/data/<commit>/`). SlotPilot is already installed and gets updated, so a change to the database or a file format must migrate what is there; these tests prove it.
+- `installed.rs` reads profiles, an exported result and a database as an installed version wrote them (`tests/data/<commit>/`).
+  - SlotPilot is already installed and gets updated, so a change to the database or a file format must migrate what is there; these tests prove it.
 
 ### UI: Vitest and type tests
 
 The UI's logic is tested with [Vitest](https://vitest.dev) in Node: `ui/src/lib/*.test.ts`, plus a few elsewhere (`ui/src/certificates/`, `ui/build/`). `ui/src/lib/testDrivers.ts` makes drivers as the snapshot gives them.
 
-The UI's types of the HTTP API and the WebSocket are generated from the OpenAPI description, never written by hand. Type tests in `ui/src/lib/protocol.test.ts` use `expectTypeOf` to hold the names the UI uses (`ClientMessage`, `ServerMessage`, `RaceCommand`, …) to the generated components. `pnpm check` type-checks the test files too, so a type test that no longer holds fails there.
+The UI's types of the HTTP API and the WebSocket are generated from the OpenAPI description, never written by hand:
+
+- Type tests in `ui/src/lib/protocol.test.ts` use `expectTypeOf` to hold the names the UI uses (`ClientMessage`, `ServerMessage`, `RaceCommand`, …) to the generated components.
+- `pnpm check` type-checks the test files too, so a type test that no longer holds fails there.
 
 ### The OpenAPI file and the generated types
 
@@ -103,14 +141,22 @@ Two checks keep the API description and the UI's types in step with the code:
 
 A few tests need something CI does not have. They are marked `#[ignore]` and run only with `--ignored`:
 
-- `talks_to_the_firmware_simulator` in `slotpilot-cc-osrp` (`net.rs`) talks to the real core of the OSC firmware. Build its simulator `osc_sim` from the `host/` folder of [firmware-osc](https://github.com/element54/firmware-osc), start it with cars passing pin 4, then:
+| Test | Crate (file) | Needs |
+| --- | --- | --- |
+| `talks_to_the_firmware_simulator` | `slotpilot-cc-osrp` (`net.rs`) | the OSC firmware's simulator `osc_sim` |
+| `finds_a_device_announced_on_this_machine` | `slotpilot-cc-osrp` (`discovery.rs`) | a network interface with multicast |
+| `piper_speaks_a_wav_file` | `slotpilot-server` (`speech.rs`) | Piper and a voices folder with a German voice in `SLOTPILOT_TEST_PIPER_VOICES` |
+
+How to run each:
+
+- `talks_to_the_firmware_simulator` talks to the real core of the OSC firmware. Build its simulator `osc_sim` from the `host/` folder of [firmware-osc](https://github.com/element54/firmware-osc), start it with cars passing pin 4, then:
 
   ```sh
   OSRP_SIM=127.0.0.1:7350 cargo test -p slotpilot-cc-osrp -- --ignored
   ```
 
-- `finds_a_device_announced_on_this_machine` in `slotpilot-cc-osrp` (`discovery.rs`) needs a network interface with multicast. The command above runs it too; `cargo test -p slotpilot-cc-osrp finds_a_device -- --ignored` runs it alone, without the simulator.
-- `piper_speaks_a_wav_file` in `slotpilot-server` (`speech.rs`) needs Piper and a voices folder with a German voice in `SLOTPILOT_TEST_PIPER_VOICES`:
+- `finds_a_device_announced_on_this_machine`: the command above runs it too; `cargo test -p slotpilot-cc-osrp finds_a_device -- --ignored` runs it alone, without the simulator.
+- `piper_speaks_a_wav_file`:
 
   ```sh
   SLOTPILOT_TEST_PIPER_VOICES=<voices-folder> cargo test -p slotpilot-server piper_speaks -- --ignored
@@ -144,7 +190,10 @@ pnpm check                   # svelte-check and tsc, test files included
 
 Tests are one part. CI also checks formatting, lints, the docs and the dependencies, and so should you before a pull request. The full list is in [CONTRIBUTING.md](../../CONTRIBUTING.md#before-you-open-a-pull-request); what each one is for:
 
-- `cargo fmt --check` and `pnpm format:check`: formatting (rustfmt; Prettier with `prettier-plugin-svelte` and `ui/.prettierrc.json`: single quotes, 100 columns). `cargo fmt` and `pnpm format` fix it. Commits that only reformat in bulk are listed in `.git-blame-ignore-revs`, so `git blame` skips them after `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
+- `cargo fmt --check` and `pnpm format:check`: formatting.
+  - rustfmt; Prettier with `prettier-plugin-svelte` and `ui/.prettierrc.json`: single quotes, 100 columns.
+  - `cargo fmt` and `pnpm format` fix it.
+  - Commits that only reformat in bulk are listed in `.git-blame-ignore-revs`, so `git blame` skips them after `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 - `cargo clippy --all-targets -- -D warnings`: lints, tests included. Any warning fails CI.
 - `pnpm check`: the types of the UI.
 - `pnpm build`: the UI builds.
@@ -158,7 +207,13 @@ mdbook build docs/user
 lychee '*.md' 'docs/**/*.md' 'docs/user/book/**/*.html'
 ```
 
-lychee takes its options from `lychee.toml` in the folder it runs in: it checks offline, so only links between the files and their anchors, never links to other sites (those break without a change here). The globs include the built handbook, so build it first. To check a few files while you write, give lychee only those, e.g. `lychee 'docs/development/*.md'`. [operations.md](operations.md#link-check) has the details.
+lychee takes its options from `lychee.toml` in the folder it runs in:
+
+- It checks offline, so only links between the files and their anchors, never links to other sites (those break without a change here).
+- The globs include the built handbook, so build it first.
+- To check a few files while you write, give lychee only those, e.g. `lychee 'docs/development/*.md'`.
+
+[operations.md](operations.md#link-check) has the details.
 
 ### Dependencies: `cargo deny`
 
@@ -166,7 +221,16 @@ lychee takes its options from `lychee.toml` in the folder it runs in: it checks 
 cargo deny check advisories licenses
 ```
 
-It fails on known vulnerabilities and on unsound or unmaintained crates in `Cargo.lock`, and on any crate whose licence `deny.toml` does not allow. `deny.toml` lists the licences allowed; MPL-2.0 is allowed only for the crates named there. A new advisory can fail CI without any change in the repository. Then update the crate, or, if the advisory does not affect SlotPilot, add its id to `ignore` in `deny.toml` with the reason. Install the tool with `cargo install --locked cargo-deny`; the advisory check downloads the advisory database.
+It fails:
+
+- on known vulnerabilities and on unsound or unmaintained crates in `Cargo.lock`,
+- and on any crate whose licence `deny.toml` does not allow.
+
+`deny.toml` lists the licences allowed; MPL-2.0 is allowed only for the crates named there.
+
+A new advisory can fail CI without any change in the repository. Then update the crate, or, if the advisory does not affect SlotPilot, add its id to `ignore` in `deny.toml` with the reason.
+
+Install the tool with `cargo install --locked cargo-deny`; the advisory check downloads the advisory database.
 
 ## What CI runs
 
@@ -174,10 +238,15 @@ It fails on known vulnerabilities and on unsound or unmaintained crates in `Carg
 
 | Job | Runs on | What it does |
 | --- | --- | --- |
-| Checks (`check`) | Linux x86_64, Linux aarch64, Windows x86_64, macOS arm64 | The UI first: `pnpm install --frozen-lockfile`, `pnpm gen:api` with the diff check, `format:check`, `check`, `test`, `build`. Then Rust with the latest stable: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`. |
+| Checks (`check`) | Linux x86_64, Linux aarch64, Windows x86_64, macOS arm64 | The UI first, then Rust (steps below). |
 | Minimum Rust version (`msrv`) | Linux | `cargo check --workspace --all-targets --locked` with the `rust-version` read from `Cargo.toml`. |
 | Advisories and licences (`deny`) | Linux | `cargo deny check advisories licenses`. |
 | Handbook (`handbook`) | Linux | mdBook 0.5.4, `packaging/check-mdbook.sh`, `mdbook build docs/user`, then lychee 0.24.2 on the docs. |
+
+The steps of Checks (`check`):
+
+1. The UI: `pnpm install --frozen-lockfile`, `pnpm gen:api` with the diff check, `format:check`, `check`, `test`, `build`.
+2. Then Rust with the latest stable: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`.
 
 `--locked` means `Cargo.lock` must already be up to date: commit it with every change to a `Cargo.toml`.
 
@@ -185,14 +254,19 @@ The UI is built before the Rust tests on purpose: debug builds of the service se
 
 Two more workflows test what CI does not:
 
-- `.github/workflows/packages.yml` builds the archives, packages and installers for every system and tries them: installs, starts, upgrades and removes them, in containers and on throwaway runners. It runs on pushes that change the packaging (the paths are in [Between releases](releasing.md#between-releases)), weekly, and for every release. See [building.md](building.md) and [operations.md](operations.md#tests); the scripts are in `packaging/test/`.
+- `.github/workflows/packages.yml` builds the archives, packages and installers for every system and tries them: installs, starts, upgrades and removes them, in containers and on throwaway runners.
+  - It runs on pushes that change the packaging (the paths are in [Between releases](releasing.md#between-releases)), weekly, and for every release.
+  - See [building.md](building.md) and [operations.md](operations.md#tests); the scripts are in `packaging/test/`.
 - `.github/workflows/pages.yml` checks the links of the online docs with lychee before it publishes them ([releasing.md](releasing.md)).
 
 ## Trying real hardware
 
 Automated tests never touch real hardware. To check a controller, a sensor or a new firmware, use the service's own tools, logged in as an administrator, in setup:
 
-- **Test connector** (Admin → Tools) connects one device with settings you type in: Legacy Arduino Due, Legacy USB-Box, an OSRP device on a port, the network or Bluetooth LE, the Raspberry Pi's GPIO pins, or a simulator. It logs every input change with the device's time, and the raw bytes if you want them, and lets you switch outputs and set up pins. Use it to find out which input a sensor is on before you write a track profile.
+- **Test connector** (Admin → Tools) connects one device with settings you type in: Legacy Arduino Due, Legacy USB-Box, an OSRP device on a port, the network or Bluetooth LE, the Raspberry Pi's GPIO pins, or a simulator.
+  - It logs every input change with the device's time, and the raw bytes if you want them.
+  - It lets you switch outputs and set up pins.
+  - Use it to find out which input a sensor is on before you write a track profile.
 - **Test track profile** (Admin → Tools) shows the chosen track profile's wiring live, device by device and lane by lane, switches the relays by hand and measures how long a pass takes to reach each display.
 
 How to use them is in the handbook, [Testing the wiring](../user/src/operations/hardware.md#testing-the-wiring); how they work is in [controllers.md](controllers.md#testing-the-wiring).
