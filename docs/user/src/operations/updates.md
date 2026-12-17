@@ -1,6 +1,6 @@
 # Updates
 
-This page shows how to update SlotPilot to a new version, what happens to your data on the way, and how to go back if you need to.
+This page shows how to update SlotPilot to a new version and what happens to your data on the way.
 
 In short: make a backup, install the new version as you installed the old one, and restart SlotPilot between races.
 
@@ -11,7 +11,7 @@ New versions are on the [releases](https://github.com/element54/slotpilot/releas
 1. **Pick a moment between races.** No package ends a race under way, but the new version only starts with the next start of the service.
 2. **Make a backup.** On **Admin** → **Tools** → **Backup**, click **Back up now** on the **Automatic backups** tab, or **Download backup** on the **Back up** tab. See [Backup and restore](backup-and-restore.md).
 
-> **Note:** SlotPilot does not back up by itself before an update. Only with this backup can you go back to the old version later.
+> **Note:** SlotPilot does not back up by itself before an update. Make one, so your data is safe if something goes wrong on the way.
 
 ## Updating
 
@@ -81,16 +81,3 @@ You don't need to do anything for your data. When the new version starts, it tak
 - **The system service's settings** in `/etc/default/slotpilot` stay. Overrides made with `systemctl edit slotpilot` stay too.
 
 > **Note:** If both you and the new version changed `/etc/default/slotpilot`, `apt` asks which to keep. On Arch Linux the new one is saved beside it as `/etc/default/slotpilot.pacnew`.
-
-## Going back to an older version
-
-Once the new version has started, an older version does not open the data any more. The service does not start and says that the database is newer than it knows. A backup made by a newer version cannot be restored into an older one either.
-
-To go back, use the backup you made [before the update](#before-you-update):
-
-1. Quit SlotPilot, or stop the system service.
-2. Move the [data folder](installation.md#where-the-data-is) aside, e.g. rename it.
-3. Install the older version and start it. With an empty data folder, it shows the page that creates the [first administrator](users-and-tokens.md#the-first-administrator).
-4. Create the first administrator.
-5. Restore your backup on the **Restore** tab of **Admin** → **Tools** → **Backup** (see [Restoring a backup](backup-and-restore.md#restoring-a-backup)).
-6. Log in with the users of the backup.

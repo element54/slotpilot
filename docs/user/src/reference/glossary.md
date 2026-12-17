@@ -19,7 +19,9 @@ English terms as the handbook and the English UI use them, with the German UI te
 | Term | German UI term | Meaning |
 |---|---|---|
 | **Backup** | Datensicherung | One ZIP file with everything in the data folder: database, profiles, photos, melodies and voices. See [Backup and restore](../operations/backup-and-restore.md). |
+| **Between runs** | Zwischen den Läufen | The state of a run between the drivers' runs of a qualifying one at a time and between heats; **Next run** or **Next heat** starts the next. See [Race control's buttons](../race-control/practice-qualifying-race.md#race-controls-buttons). |
 | **Bouncing sensor** | Prellende Sensoren | A sensor that reports passes sooner than the lane's minimum lap time. Race control is told when it happens too often. See [Sensor bounce](../race-control/practice-qualifying-race.md#sensor-bounce). |
+| **Bye** | Freilos | A way into the next round without a duel, given to the best seeds when a tournament bracket's field is not a power of two. See [How the bracket works](../race-control/brackets.md#how-the-bracket-works). |
 
 ## C
 
@@ -28,7 +30,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Car** | Auto | A car with a name and, if you like, maker, model, scale, class and image, put on a lane before a run. See [Cars](../race-control/drivers-cars-teams.md#cars). |
 | **Certificate** | Urkunde | One A4 page per driver or team of a saved result, in five designs, printed or saved as PDF. See [Certificates](../race-control/records-statistics-certificates.md#certificates). |
 | **Chaos** | Chaos | A pause anyone may call, e.g. after a crash on the track: the track power goes off and only race control resumes. See [Chaos](../race-control/practice-qualifying-race.md#chaos). |
-| **Chaos button** | Chaos-Taster | An input at the track that calls chaos, for a lane or for no lane. Also the race view design that turns a phone into one big chaos button. See [Wiring](../race-control/track-profiles.md#wiring) and [The chaos button](../race-control/race-views.md#the-chaos-button). |
+| **Chaos button** | Chaos-Taster | An input at the track that calls chaos, for a lane or for no lane. Also the race view design that turns a phone into one big chaos button. See [Wiring](../race-control/track-profiles.md#wiring), the track profile's [Chaos](../race-control/track-profiles.md#chaos) tab and [The chaos button](../race-control/race-views.md#the-chaos-button). |
 | **Chaos switch** | Chaos-Schalter | A chaos input of the kind **Switch**: the race stays paused while it is on and goes on once every switch is off again. See [Chaos](../race-control/practice-qualifying-race.md#chaos). |
 | **Clock matching** | Uhr abgeglichen | SlotPilot matches every other device's clock to the main device's, so times from several devices fit together. See [Clock matching](../operations/hardware/several-devices.md#clock-matching). |
 | **Command bar** | — | The bar below the header of the **Race** page with the state of the run, the race clock and race control's buttons. See [Race control's buttons](../race-control/practice-qualifying-race.md#race-controls-buttons). |
@@ -59,14 +61,16 @@ English terms as the handbook and the English UI use them, with the German UI te
 | Term | German UI term | Meaning |
 |---|---|---|
 | **Event log** | Ereignisprotokoll | Everything that happened in a run, with the race clock: passes, commands, start lights, chaos, penalties, race events. Public like the result. See [Event log of a run](../race-control/results-and-analysis.md#event-log-of-a-run). |
+| **Everyone on every lane** | Jeder auf jeder Spur | A format for more drivers than lanes: every driver drives once on every lane, and the result adds up all heats. See [Formats](../race-control/heats.md#formats). |
 
 ## F
 
 | Term | German UI term | Meaning |
 |---|---|---|
-| **False start** | Fehlstart | A pass at start/finish while the start lights are red. The race profile calls the start off or only announces it. See [Start lights and false starts](../race-control/start-lights.md). |
+| **False start** | Fehlstart | A pass at start/finish while the start lights are red. The race profile calls the start off or only announces it. See [False starts](../race-control/start-lights.md#false-starts). |
 | **Final** | Finale | The last heat of the format **Heats and final**, or the last duel of a tournament bracket, which decides the places of those in it. See [Formats](../race-control/heats.md#formats). |
 | **Finish screen** | — | What every race view shows after each heat but the last: the heat's result, who drives next and the standings so far. See [The finish screen of a heat](../race-control/heats.md#the-finish-screen-of-a-heat). |
+| **Firmware update** | Firmware aktualisieren | A new firmware put on an OSRP device over USB from the **OSRP devices** page. The device runs it on trial and goes back to the old one if it does not start. See [Firmware update](../operations/hardware/osrp-devices-page.md#firmware-update). |
 | **Fuel** | Tanken | Each lap uses a share of a full tank; cars refuel standing at their refuel point. In races and practice, not in qualifying. See [Fuel](../race-control/fuel-and-pit-stops.md#fuel). |
 
 ## G
@@ -127,7 +131,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **On failure** | Bei Ausfall | What the loss of a device does during a run: **Pause the run** or **Only warn**. See [Main device and On failure](../operations/hardware/several-devices.md#main-device-and-on-failure). |
 | **OSC** | — | Open Slot Central, an open firmware for OSRP devices on ESP32, Raspberry Pi Pico 2 and Arduino Due boards. See [OSRP devices](../operations/hardware/osrp.md). |
 | **OSRP** | — | The Open Slot Racing Protocol, an open protocol between race software and the controller at the track. See [OSRP devices](../operations/hardware/osrp.md). |
-| **OSRP device** | OSRP-Gerät | A controller that speaks OSRP, connected over USB, the network or Bluetooth LE and managed on the **OSRP devices** page. See [OSRP devices](../operations/hardware/osrp.md). |
+| **OSRP device** | OSRP-Gerät | A controller that speaks OSRP, connected over USB, the network or Bluetooth LE and managed on the **OSRP devices** page. See [OSRP devices](../operations/hardware/osrp.md) and [The OSRP devices page](../operations/hardware/osrp-devices-page.md). |
 | **Overall standings** | Gesamtwertung | The standings over all heats of a race in heats, which decide its result. See [Overall standings](../race-control/heats.md#overall-standings). |
 
 ## P
@@ -137,6 +141,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Penalty** | Strafe | A time penalty, laps deducted, a stop and go or a disqualification, given and taken back by race control during and after a run. See [Penalties and corrections](../race-control/penalties-and-corrections.md). |
 | **Penalty catalog** | Strafenkatalog | The penalties of a race profile, offered to race control as buttons. See [Penalty settings](../race-control/penalties-and-corrections.md#penalty-settings). |
 | **Phone view** | Handy | The race view design **Phone**: a driver's own lanes on a phone, with a **Chaos** button. See [The phone view](../race-control/race-views.md#the-phone-view). |
+| **Piper** | Piper | The offline voices the service speaks announcements with, installed on the **Install voices** tab; without one, eSpeak NG or the display's browser speaks. See [Installing voices](../race-control/announcements.md#installing-voices). |
 | **Pit stop** | Boxenstopp | A stop at the refuel point that lasts long enough, 1 s by default. A race profile can limit pit stops or require them. See [Pit stops](../race-control/fuel-and-pit-stops.md#pit-stops). |
 | **Planned changes** | Geplante Wechsel | The race profile's plan by which the service hands each team car to the next driver every so many minutes, warned and counted down. See [Driver changes in a run](../race-control/drivers-cars-teams.md#driver-changes-in-a-run). |
 | **Points scheme** | Punkteschema | How a race series gives points: by place, plus bonuses for the fastest lap, the pole and taking part. See [Making a series](../race-control/series.md#making-a-series). |
@@ -166,7 +171,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Race view** | Rennansicht | A screen of the race for the audience or the drivers, opened by link or QR code without a login. See [Race views and presets](../race-control/race-views.md). |
 | **Rain** | Regen | Off unless the race profile switches it on: rain comes at random or when race control calls it, announced 30 s before by default. See [Rain](../race-control/fuel-and-pit-stops.md#rain). |
 | **Record** | Rekord | The track record and the best lap of each driver, car and lane on a track, worked out from the saved results. See [Records](../race-control/records-statistics-certificates.md#records). |
-| **Refuel point** | Tankpunkt | Where a lane's cars refuel and change tires: over the start/finish sensor, over a refuel sensor of its own, in a refuel zone, or none. See [Refuel point](../race-control/track-profiles.md#refuel-point). |
+| **Refuel point** | Tankpunkt | Where a lane's cars refuel and change tires, pit stops count and a stop and go is served: over the start/finish sensor, over a refuel sensor of its own, in a refuel zone, or none. See [Where cars refuel](../race-control/fuel-and-pit-stops.md#where-cars-refuel) and, for its sensors, [Refuel point](../race-control/track-profiles.md#refuel-point). |
 | **Refuel zone** | Tankzone | A refuel point between an entry and an exit sensor, where the car stands to refuel. See [Refuel point](../race-control/track-profiles.md#refuel-point). |
 | **Replay** | Replay | A saved run played again in the race views as it was driven. See [Replays](../race-control/results-and-analysis.md#replays). |
 | **Result** | Ergebnis | What SlotPilot saves of every run that ends with a result: all lap times, penalties, corrections and the event log. Public to everyone. See [Saved results](../race-control/results-and-analysis.md#saved-results). |
@@ -182,10 +187,11 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Section** | Abschnitt | A part of a race evening (a practice, qualifying or race under a race profile), or in a knock-out race the laps or minutes at whose end a driver goes out. See [Making a template](../race-control/race-evenings.md#making-a-template) and [Knock-out races](../race-control/race-formats.md#knock-out-races). |
 | **Sector** | Sektor | A part of a lap between two timing points, or between a timing point and start/finish. See [Sector times and top speeds](../race-control/results-and-analysis.md#sector-times-and-top-speeds). |
 | **Service** | Dienst | The program `slotpilot-server`, which counts the laps, talks to the devices and serves every page. Administrators watch, restart and stop it on the **Service** page. See [Service and tray](../operations/service-and-tray.md). |
-| **Setup** | Einrichtung | The state of the **Race** page while nothing runs, where race control chooses what runs, the profiles and the drivers. **Set up next** goes back to it. See [Setting up a run](../race-control/practice-qualifying-race.md#setting-up-a-run). |
+| **Setup** | Einrichtung | The state of the **Race** page while nothing runs, where race control chooses what runs, the profiles and the drivers; the command bar says **Ready to start**. **Set up next** goes back to it. See [Setting up a run](../race-control/practice-qualifying-race.md#setting-up-a-run). |
 | **Short name** | Kürzel | Exactly 3 characters for a driver or team, shown where there is little room. See [Drivers](../race-control/drivers-cars-teams.md#drivers). |
+| **Signal tone** | Töne | A short tone that a display with sound plays for many race events, made by its browser and chosen per display. It needs no voice and stays when speech is off. See [Signal tones](../race-control/announcements.md#signal-tones). |
 | **Simulator** | Simulator (ohne Hardware) | A built-in device without hardware: keys on the **Race** page stand in for the track's sensors, on up to 8 lanes. See [Drive the simulator](../getting-started/first-race.md#drive-the-simulator). |
-| **Slide show** | Diashow | Records, recent races, series tables, highlights and your own images, shown by the race views while race control is in setup. See [Slide show while idle](../race-control/slide-show.md). |
+| **Slide show** | Diashow | Records, the latest races, series tables, highlights, your own images and the sign-up's QR codes, shown by the race views after a minute in setup. See [Slide show](../race-control/slide-show.md). |
 | **Speech output** | Sprachausgabe | The administrators' settings for who speaks the announcements, which events and with which voices. See [Speech output settings](../race-control/announcements.md#speech-output-settings). |
 | **Speed trap** | Speedtrap | Two sensors at a known distance on one device that measure a lane's top speed. See [Timing points and speed trap](../race-control/track-profiles.md#timing-points-and-speed-trap). |
 | **Spoken name** | Rufname | What announcements call a driver or team instead of the first name or name, e.g. a nickname. See [Drivers](../race-control/drivers-cars-teams.md#drivers). |
@@ -212,7 +218,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Top speed** | Top-Speed | The fastest speed on a lane, from a speed trap or a sector of known length. See [Sector times and top speeds](../race-control/results-and-analysis.md#sector-times-and-top-speeds). |
 | **Tournament** | — | A race evening whose plan leads to one deciding race, e.g. practice, qualifying and a race with a tournament bracket. See [Tournaments](../race-control/race-evenings.md#tournaments). |
 | **Tournament bracket** | Turnierbaum | A format for more drivers than lanes: duels in single elimination up to the final, with a race for third place. See [Tournament brackets](../race-control/brackets.md). |
-| **Track logo** | Bahnlogo | A track profile's logo, shown on certificates, in several race view designs and on the winner screen. See [Track logo](../race-control/track-profiles.md#track-logo). |
+| **Track logo** | Bahnlogo | A track profile's logo, shown on certificates, in several race view designs, on the winner screen and on the finish screen of a heat. See [Track logo](../race-control/track-profiles.md#track-logo). |
 | **Track power** | Fahrstrom | The power on the lanes, which SlotPilot switches with relays: off during a pause and once the run is over. See [Track power](../race-control/practice-qualifying-race.md#track-power). |
 | **Track power relay** | Fahrstrom-Relais | The output that switches a lane's power. See [Wiring](../race-control/track-profiles.md#wiring). |
 | **Track profile** | Bahnprofil | Everything about the track: lanes, devices, wiring, refuel points, timing points, start lights and logo. See [Track profiles](../race-control/track-profiles.md). |
