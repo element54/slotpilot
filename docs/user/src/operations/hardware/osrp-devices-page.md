@@ -27,7 +27,7 @@ The track profile's devices are shown through the race's connection. Any other d
 
 > **Note:** Nothing can be changed during a run or while the start lights count down. A device that holds another program's setup is not restarted or updated.
 
-<!-- screenshot: OSRP devices page, the list with a track profile's device and a device found on USB -->
+![The OSRP devices page listing the chosen track profile's device "Track" on the network with its board, firmware and address, the Open button beside it, and the buttons Search again, Bluetooth search and Connect by hand above.](../../images/operations/osrp-devices-list.png)
 
 ## Settings on the device
 
@@ -49,7 +49,7 @@ The OSC firmware offers:
 | **Netmask** | Only used with a fixed IP address. |
 | **Gateway** | Only used with a fixed IP address; empty for none. |
 
-<!-- screenshot: OSRP device page, Settings tab with the radio settings -->
+![The Settings tab of an OSRP device: Wi-Fi and Bluetooth LE ticked under Radios, a Wi-Fi network typed in and the password not set, each taking effect after a restart, and the Save button.](../../images/operations/osrp-device-settings.png)
 
 ## Firmware update
 
@@ -77,4 +77,4 @@ A device still running the last update on trial takes another update only once i
 
 > **Note:** A device whose firmware speaks an older OSRP (one that still had sessions and keys) is not supported any more; SlotPilot recognises it and says so. Update it over USB with the firmware's own tool. Coming from a SlotPilot of that earlier OSRP, the device keys and sessions it kept are dropped when its database is brought up to date, and every OSRP device needs a firmware of the current OSRP, put on the same way.
 
-<!-- screenshot: OSRP device page, Firmware tab while the device runs the new firmware on trial -->
+![The Firmware tab of an OSRP device reached over the network: the firmware it runs and the largest image it takes, and the note to connect it by USB for an update.](../../images/operations/osrp-device-firmware.png)

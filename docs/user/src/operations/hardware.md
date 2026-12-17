@@ -115,7 +115,7 @@ To test a relay, click **Switch on** or **Switch off** beside it. This works onl
 
 At most 200 ms are allowed. Measuring is off again after a restart of the service.
 
-<!-- screenshot: Test track profile, one device section open with inputs and outputs, the lanes below -->
+![Test track profile with the section of its OSRP device open: what it is and can do, its clock, the pins the track profile uses with their levels, and its inputs and outputs; below, the lanes with their sensors, lane 2's occupied, and their track power relays.](../images/operations/osrp-track-test.png)
 
 ### Test connector
 
@@ -147,4 +147,4 @@ Click **Disconnect** when you are done.
 
 An LED start light has no inputs or outputs, so it cannot be tested here.
 
-<!-- screenshot: Test connector, an OSRP device connected, the pins table and the log -->
+![Test connector with an OSRP device on the network connected: the pins table with two pins set up as outputs and their Toggle buttons, and the log with the passes on three inputs and an output switched.](../images/operations/osrp-connector-test.png)

@@ -17,8 +17,11 @@
 // the pictures in a local Chromium or Chrome, and then stops the service
 // and deletes the folder. It never changes a real installation; it only
 // reads the Piper voice that `SLOTPILOT_SCREENSHOT_VOICE` names, if any, for
-// the speech settings. Where a page shows the data folder or the address,
-// it shows those of a system service instead (see `Camera.swaps`).
+// the speech settings, and runs the OSC firmware's simulator that
+// `SLOTPILOT_SCREENSHOT_OSC_SIM` names, if any, for the OSRP shots (only on
+// a computer without a network but loopback, see `osrpShots`). Where a page
+// shows the data folder or the address, it shows those of a system service
+// instead (see `Camera.swaps`).
 //
 // `pnpm screenshots <text>` takes only the shots whose file name contains
 // the text (`pnpm screenshots readme`: the README's); the service is seeded
@@ -27,9 +30,6 @@
 // TODO, markers without a shot yet:
 // - Outside the browser: the tray menu on Linux, the macOS menu bar, the
 //   Windows installer.
-// - Need a device: the OSRP devices page and a device's Settings and
-//   Firmware tabs, the connector test with an OSRP device (the firmware's
-//   `osc_sim` could stand in), the track profile test.
 // - The network settings with an address worked out: the service here
 //   listens on this computer only, so there is none.
 
@@ -46,7 +46,7 @@ import {
 } from 'node:fs';
 import { createServer } from 'node:net';
 import { randomUUID } from 'node:crypto';
-import { tmpdir } from 'node:os';
+import { networkInterfaces, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type APIRequestContext, type Browser, type Page } from 'playwright';
@@ -128,6 +128,15 @@ function freePort(): Promise<number> {
       const port = typeof address === 'object' && address !== null ? address.port : 0;
       server.close(() => done(port));
     });
+  });
+}
+
+/** Whether nobody listens on `port` of `127.0.0.1` right now. */
+function portFree(port: number): Promise<boolean> {
+  return new Promise((done) => {
+    const server = createServer();
+    server.on('error', () => done(false));
+    server.listen(port, '127.0.0.1', () => server.close(() => done(true)));
   });
 }
 
@@ -1281,6 +1290,8 @@ async function endurance(
         phone ? { width: 390, height: 780 } : designSize,
         { phone, colorScheme: theme },
       );
+      // The chaos button opens on its "Tap to arm" screen.
+      if (design === 'chaos') await display.page.locator('.arm-screen button').click();
       designs.push({ file: `race-control/design-${design}-${theme}.png`, display });
     }
   }
@@ -1494,15 +1505,11 @@ async function wetAndDry(camera: Camera, seeded: Seeded): Promise<number> {
           { width: 1600, height: 1000 },
         );
         await camera.intro(page, 'fuel-rain', {
-          // The Dry button and the columns from the gap (penalties for
-          // slicks in the rain) to the tires, from the first lane on.
+          // The rain badge, all of race control's buttons with Dry among
+          // them, and the first two lanes whole: their penalties for
+          // slicks in the rain, the fuel and the tire bars.
           window: { width: 1300, height: 1000 },
-          around: [
-            'nav.controls button:has-text("Dry")',
-            'main > table th:nth-child(6)',
-            'main > table tbody tr:first-child td:last-child',
-          ],
-          pad: 8,
+          around: ['.state-badge.weather', 'nav.controls', 'main > table tbody tr:nth-child(2)'],
         });
       }
     },
@@ -1721,6 +1728,10 @@ async function adminPages(camera: Camera, api: APIRequestContext, page: Page) {
     "Admin → Tools → Backup, tab Restore, with a file chosen and the list of the service's own backups",
   );
 
+  // After the service page and its log, which would show the device's
+  // connection.
+  await osrpShots(camera, api, page);
+
   // After the backups, which would carry the voice.
   await speechSettings(camera, api, page);
 
@@ -1825,6 +1836,228 @@ async function ledLight(camera: Camera, api: APIRequestContext, page: Page) {
     'track profile editor, Start lights tab with an LED matrix and the red lamps given their LEDs',
     { height: 1000 },
   );
+}
+
+/** The OSRP shots, each file's name with "osrp" in it. */
+const osrpFiles = [
+  'operations/osrp-devices-list.png',
+  'operations/osrp-device-settings.png',
+  'operations/osrp-device-firmware.png',
+  'operations/osrp-track-test.png',
+  'operations/osrp-connector-test.png',
+];
+
+/** Whether this computer has no network interface but loopback, as in a
+ * network namespace of its own (`unshare --net`): then nothing the service
+ * or the browser sends, mDNS included, can leave it. */
+function onlyLoopback(): boolean {
+  return Object.values(networkInterfaces())
+    .flat()
+    .every((address) => address === undefined || address.internal);
+}
+
+/** The OSC firmware's simulator, `osc_sim`, listening on `port`; typing
+ * into it moves its pins (`p <pin>` a car passing, `l`/`h <pin>` a pin
+ * low or high). */
+class OscSim {
+  readonly #process: ChildProcess;
+  readonly #output: string[] = [];
+
+  constructor(binary: string, port: number) {
+    this.#process = spawn(binary, [String(port)], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const keep = (chunk: Buffer) => {
+      this.#output.push(...chunk.toString().split('\n'));
+      this.#output.splice(0, Math.max(0, this.#output.length - 40));
+    };
+    this.#process.stdout?.on('data', keep);
+    this.#process.stderr?.on('data', keep);
+  }
+
+  /** Waits until it listens. */
+  async ready() {
+    for (let i = 0; i < 100; i++) {
+      if (this.#process.exitCode !== null) {
+        fail(`osc_sim ended at once:\n${this.#output.join('\n')}`);
+      }
+      if (this.#output.some((line) => line.startsWith('osc_sim: OSRP on TCP port'))) return;
+      await sleep(100);
+    }
+    fail('osc_sim did not start within 10 s.');
+  }
+
+  type(line: string) {
+    this.#process.stdin?.write(`${line}\n`);
+  }
+
+  async stop() {
+    if (this.#process.exitCode !== null) return;
+    this.type('q');
+    const ended = new Promise((done) => this.#process.once('exit', done));
+    await Promise.race([ended, sleep(2000)]);
+    if (this.#process.exitCode === null) this.#process.kill();
+  }
+}
+
+/** An OSRP device on the network, played by the OSC firmware's simulator
+ * that `SLOTPILOT_SCREENSHOT_OSC_SIM` names: the OSRP devices page with it
+ * as the track profile's device, its Settings and Firmware tabs (no
+ * update started), the test of the track profile and the connector test.
+ *
+ * Taken only where nothing can leave this computer (`onlyLoopback`): the
+ * list of devices starts the search by mDNS, which would ask the whole
+ * network. Nothing here starts a search over Bluetooth LE. The serial
+ * numbers of USB ports plugged in here are swapped for invented ones. */
+async function osrpShots(camera: Camera, api: APIRequestContext, page: Page) {
+  if (!osrpFiles.some((file) => file.includes(filter))) return;
+  const binary = process.env.SLOTPILOT_SCREENSHOT_OSC_SIM;
+  if (!binary) {
+    console.log('- operations/osrp-*.png: no SLOTPILOT_SCREENSHOT_OSC_SIM, not taken');
+    return;
+  }
+  if (!existsSync(binary))
+    fail(`SLOTPILOT_SCREENSHOT_OSC_SIM names ${binary}, which does not exist.`);
+  if (!onlyLoopback()) {
+    console.log(
+      '- operations/osrp-*.png: this computer is on a network, which the search for OSRP\n' +
+        '  devices by mDNS would reach; not taken. Run the script in a network namespace of\n' +
+        '  its own (see "Screenshots" in docs/development/building.md).',
+    );
+    return;
+  }
+  // The firmware's own port, as a real device has it, unless taken.
+  const port = (await portFree(7350)) ? 7350 : await freePort();
+  const sim = new OscSim(binary, port);
+  const swaps = camera.swaps;
+  try {
+    await sim.ready();
+    // The device as if on the club's network, beside the service.
+    camera.swaps = [
+      [`127.0.0.1:${port}`, '192.168.1.50:7350'],
+      ['127.0.0.1', '192.168.1.50'],
+      ...swaps,
+    ];
+    const ports = await call<{ device: { serial_number: string | null } | null }[]>(
+      api,
+      'GET',
+      '/api/diagnostics/ports',
+    );
+    for (const [i, found] of ports.entries()) {
+      const serial = found.device?.serial_number;
+      if (serial) camera.swaps.unshift([serial, `E66141${String(i).padStart(4, '0')}`]);
+    }
+
+    // First the connector test of a new device, while the chosen track
+    // profile uses none: two pins made outputs, a few passes, an output
+    // switched.
+    await open(page, '/connector-test');
+    await page
+      .getByRole('combobox', { name: 'Connector', exact: true })
+      .selectOption({ label: 'OSRP device (network)' });
+    await page
+      .getByRole('combobox', { name: 'Find the device', exact: true })
+      .selectOption({ label: 'At a fixed address' });
+    await page.getByLabel('Address', { exact: true }).fill('127.0.0.1');
+    await page.getByLabel('TCP port', { exact: true }).fill(String(port));
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
+    const pins = page.locator('table tbody tr');
+    await pins.first().waitFor();
+    for (const row of [4, 5]) {
+      await pins.nth(row).getByRole('combobox').first().selectOption({ label: 'Output' });
+    }
+    await page.getByRole('button', { name: 'Apply setup' }).click();
+    await page.getByRole('button', { name: 'Toggle' }).first().waitFor();
+    await sleep(500);
+    for (const pin of [1, 2, 1, 3, 2]) {
+      sim.type(`p ${pin}`);
+      await sleep(700);
+    }
+    await page.getByRole('button', { name: 'Toggle' }).first().click();
+    await sleep(1000);
+    await camera.shot(
+      page,
+      'operations/osrp-connector-test.png',
+      'Test connector, an OSRP device connected, the pins table and the log',
+      { height: 1880, retouch: true },
+    );
+    await page.getByRole('button', { name: 'Disconnect' }).click();
+    await settle(page);
+
+    // Then a track profile with the device on four lanes, chosen.
+    const track = await call<{ id: string }>(api, 'POST', '/api/tracks', {
+      ...fourLanes,
+      name: 'Club track with OSC',
+      devices: [
+        {
+          id: 'track',
+          name: 'Track',
+          main: true,
+          connection: { kind: 'osrp_tcp', host: '127.0.0.1', port },
+        },
+      ],
+      lanes: fourLanes.lanes.map((lane, i) => ({
+        ...lane,
+        sensor: { device: 'track', input: i + 1, active: 'low' },
+        power: { device: 'track', output: i + 9, on: 'high' },
+      })),
+    });
+    await command(api, { type: 'select_track', id: track.id });
+    for (let i = 0; ; i++) {
+      const diagnostics = await call<{ devices: { device: { state: string } }[] }>(
+        api,
+        'GET',
+        '/api/diagnostics/track',
+      );
+      if (diagnostics.devices.every(({ device }) => device.state === 'connected')) break;
+      if (i > 150) fail('The service did not connect to osc_sim within 15 s.');
+      await sleep(100);
+    }
+
+    // A car standing on lane 2's sensor.
+    sim.type('l 2');
+    await open(page, '/track-test');
+    await page.getByText('Connected', { exact: true }).first().waitFor();
+    await sleep(1000);
+    await camera.shot(
+      page,
+      'operations/osrp-track-test.png',
+      'Test track profile, one device section open with inputs and outputs, the lanes below',
+      { height: 1530, retouch: true },
+    );
+    sim.type('h 2');
+
+    await open(page, '/osrp-devices');
+    await page.getByRole('button', { name: 'Open' }).first().waitFor();
+    await camera.shot(
+      page,
+      'operations/osrp-devices-list.png',
+      "OSRP devices page, the list with a track profile's device",
+      { retouch: true },
+    );
+    await page.getByRole('button', { name: 'Open' }).first().click();
+    await page.getByRole('tab', { name: 'Settings' }).click();
+    await settle(page);
+    // Typed in, not saved.
+    await page.getByRole('textbox', { name: 'Wi-Fi network' }).fill('Club Racing');
+    await camera.shot(
+      page,
+      'operations/osrp-device-settings.png',
+      'OSRP device page, Settings tab with the radio settings',
+      { retouch: true },
+    );
+    await page.getByRole('tab', { name: 'Firmware' }).click();
+    await settle(page);
+    await camera.shot(
+      page,
+      'operations/osrp-device-firmware.png',
+      'OSRP device page, Firmware tab of a device on the network',
+      { retouch: true },
+    );
+    await open(page, '/osrp-devices');
+    await command(api, { type: 'select_track', id: await clubTrack(api) });
+  } finally {
+    camera.swaps = swaps;
+    await sim.stop();
+  }
 }
 
 /** A poster for the slide show: a title and a line on a gradient. */
