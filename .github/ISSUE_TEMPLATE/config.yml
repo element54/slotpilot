@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Handbook
+    url: https://element54.github.io/slotpilot/
+    about: Installing, running and using SlotPilot.
+  - name: Security vulnerability
+    url: https://github.com/element54/slotpilot/security/advisories/new
+    about: Please report it privately here, not in a public issue.

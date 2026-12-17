@@ -1,0 +1,42 @@
+name: Feature request
+description: An idea for something SlotPilot should do or do better.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea. Telling what you want to achieve helps more than a finished solution: there may be more than one way to get there.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What you want to do on your track, and what stands in the way today.
+      placeholder: e.g. At our club evenings we race in teams of two and ...
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How SlotPilot could help with it.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other ways you thought of or tried, also outside SlotPilot.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Where in SlotPilot it belongs.
+      options:
+        - Racing
+        - Race views
+        - Results and statistics
+        - Drivers, teams and guests
+        - Hardware
+        - Installation and operation
+        - Handbook
+        - Other

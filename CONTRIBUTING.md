@@ -10,6 +10,11 @@ SlotPilot is an open-source race management system for slot-car tracks, running 
 - [API for other programs](docs/API.md) (`docs/API.md`)
 - [OSRP](https://github.com/element54/osrp), the Open Slot Racing Protocol: specification and test vectors, included here as the submodule `osrp/`
 - [OSC firmware](https://github.com/element54/firmware-osc) for OSRP devices: a repository of its own
+- GitHub's templates in `.github/`: the issue forms (`ISSUE_TEMPLATE/`) and the pull request template (`pull_request_template.md`); the security policy is [SECURITY.md](SECURITY.md)
+
+## Issues and questions
+
+[Open an issue](https://github.com/element54/slotpilot/issues/new/choose) with one of its forms: a bug report, a feature request, a hardware report if you tried SlotPilot on a real track, or a question if the handbook does not answer it. Report a security vulnerability privately instead, as [SECURITY.md](SECURITY.md) describes.
 
 ## Building and running
 

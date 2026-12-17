@@ -1,0 +1,90 @@
+name: Bug report
+description: Something in SlotPilot does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. The more of the fields below you fill in, the sooner it can be found and fixed.
+
+        A security vulnerability does not belong here: please report it privately, as [SECURITY.md](https://github.com/element54/slotpilot/blob/main/SECURITY.md) describes.
+  - type: input
+    id: version
+    attributes:
+      label: SlotPilot version
+      description: Shown on **About SlotPilot**, the last entry of the menu, and in the first line the service prints when it starts.
+      placeholder: e.g. 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      description: Where the service runs and how you installed it.
+      options:
+        - Windows
+        - macOS
+        - "Linux: Debian or Ubuntu package (.deb)"
+        - "Linux: AppImage"
+        - "Linux: Arch Linux package"
+        - "Linux: archive (.tar.gz)"
+        - Raspberry Pi OS
+        - Built from source
+    validations:
+      required: true
+  - type: dropdown
+    id: hardware
+    attributes:
+      label: Track hardware
+      description: The devices in the track profile you used. Pick all that apply.
+      multiple: true
+      options:
+        - Simulator (no hardware)
+        - Legacy USB-Box
+        - Legacy Arduino Due
+        - OSRP (serial)
+        - OSRP (network)
+        - OSRP (Bluetooth LE)
+        - Raspberry Pi GPIO
+        - LED start light (Adalight, WLED)
+        - No track hardware involved
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and display device
+      description: Where you saw the problem, if it shows in the browser.
+      placeholder: e.g. Firefox 140 on a laptop, Chrome on an Android phone, a TV with a Raspberry Pi
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What went wrong, and any message SlotPilot showed.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What to do to make it happen again.
+      placeholder: |
+        1. Open race control and choose ...
+        2. Start a race with ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What should have happened instead.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log excerpt
+      description: The lines around the problem. Where to find the logs is on the handbook's [Logs](https://element54.github.io/slotpilot/dev/operations/logs.html) page. Please remove names, addresses and tokens first.
+      render: shell
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Drag pictures here if they help to show the problem.

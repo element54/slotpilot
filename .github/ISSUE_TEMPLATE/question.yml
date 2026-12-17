@@ -1,0 +1,40 @@
+name: Question
+description: You want to do something with SlotPilot and do not know how.
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Many answers are in the [handbook](https://element54.github.io/slotpilot/). If it does not help, ask here.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What you want to do
+      description: What you want to achieve with SlotPilot.
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you tried or read
+      description: What you did so far, and the handbook pages you read (links help).
+  - type: input
+    id: version
+    attributes:
+      label: SlotPilot version
+      description: Optional. Shown on **About SlotPilot**, the last entry of the menu.
+      placeholder: e.g. 0.1.0
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      description: Optional. Where the service runs and how you installed it.
+      options:
+        - Windows
+        - macOS
+        - "Linux: Debian or Ubuntu package (.deb)"
+        - "Linux: AppImage"
+        - "Linux: Arch Linux package"
+        - "Linux: archive (.tar.gz)"
+        - Raspberry Pi OS
+        - Built from source

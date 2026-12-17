@@ -1,0 +1,86 @@
+name: Hardware report
+description: You tried SlotPilot on real hardware. Tell how it went, good or bad.
+title: "[Hardware] "
+labels: ["hardware"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for trying SlotPilot on a real track. Every report helps, also one that says simply that everything worked. The handbook lists [how far each device is tested](https://element54.github.io/slotpilot/dev/operations/hardware.html#how-far-each-device-is-tested) so far.
+
+        If something is broken, a [bug report](https://github.com/element54/slotpilot/issues/new?template=bug_report.yml) is fine too.
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device
+      description: The devices you tried. Pick all that apply.
+      multiple: true
+      options:
+        - Legacy USB-Box
+        - Legacy Arduino Due
+        - OSRP (serial)
+        - OSRP (network)
+        - OSRP (Bluetooth LE)
+        - Raspberry Pi GPIO
+        - LED start light (Adalight, WLED)
+        - Other controller
+    validations:
+      required: true
+  - type: input
+    id: connection
+    attributes:
+      label: Board and connection
+      description: The board or controller, its firmware, and how it is connected to the computer.
+      placeholder: e.g. OSC firmware on an ESP32-S3 over Wi-Fi; a Legacy USB-Box on a USB hub
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      description: Where the service runs and how you installed it.
+      options:
+        - Windows
+        - macOS
+        - "Linux: Debian or Ubuntu package (.deb)"
+        - "Linux: AppImage"
+        - "Linux: Arch Linux package"
+        - "Linux: archive (.tar.gz)"
+        - Raspberry Pi OS
+        - Built from source
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: SlotPilot version
+      description: Shown on **About SlotPilot**, the last entry of the menu.
+      placeholder: e.g. 0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you tried
+      description: The connector test, the track test, practice, a race, an evening of races, ...
+      placeholder: e.g. Test connector with all inputs and relays, then three races of 20 laps with refuelling.
+    validations:
+      required: true
+  - type: textarea
+    id: worked
+    attributes:
+      label: What worked
+  - type: textarea
+    id: not-worked
+    attributes:
+      label: What did not work
+      description: Anything that went wrong or felt odd, e.g. missed passes or a lost connection.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The lines around a problem; the connector log helps most with hardware. Where to find the logs is on the handbook's [Logs](https://element54.github.io/slotpilot/dev/operations/logs.html) page. Please remove names, addresses and tokens first.
+      render: shell
+  - type: textarea
+    id: photos
+    attributes:
+      label: Photos of the set-up
+      description: Optional. Drag pictures of the wiring or the track here.
