@@ -58,7 +58,7 @@ The overall result of a race in heats has no **Analysis** and **Event log** of i
 
 ### Assigning a result to a series
 
-Race control assigns a race, the overall result of a race in heats or a qualifying to a race series right on its result: choose the series in **Assign to series**, the **Round** (or **Next open round**) and click **Assign**. The cross beside a series under **Series** at the top (**Take out of the series**) takes it out again. Results go there by themselves when a series was chosen in setup. See [Heats and series](heats-and-series.md).
+Race control assigns a race, the overall result of a race in heats or a qualifying to a race series right on its result: choose the series in **Assign to series**, the **Round** (or **Next open round**) and click **Assign**. The cross beside a series under **Series** at the top (**Take out of the series**) takes it out again. Results go there by themselves when a series was chosen in setup. See [Assigning results](series.md#assigning-results).
 
 ## Consistency rating
 
@@ -86,7 +86,7 @@ Click **Save** to keep it. It applies to every result at once, also to results s
 
 A result downloads in three files:
 
-- **JSON**: the whole result, as SlotPilot keeps it. Another SlotPilot can import it into a race series (see [Heats and series](heats-and-series.md)).
+- **JSON**: the whole result, as SlotPilot keeps it. Another SlotPilot can import it into a race series (see [Importing a result of another installation](series.md#importing-a-result-of-another-installation)).
 - **CSV**: one row per driver, best first, with the place, lane, driver, car, laps, time, best lap, penalties, pit stops, team and its drivers, the consistency rating and one column per lap. Knock-out races, brackets and races with tires add their own columns.
 - **Sectors as CSV**: only when the run measured sector times or top speeds. One row per lap with a column per sector, the top speed in metres per second as the model drove it, and in km/h scaled up by the car's scale.
 

@@ -1,0 +1,79 @@
+# Races in heats
+
+This page helps you race with more drivers than lanes in heats, from the format and the start order to the overall standings.
+
+A race in heats lets more drivers race than the track has lanes. Each heat is a race of its own on the track, and overall standings over all heats decide the result.
+
+## Formats
+
+The race profile's **Heats** tab sets the format under **More drivers than lanes** (see [Race profiles](race-profiles.md)):
+
+| Format | What happens |
+|---|---|
+| **One driver per lane** | No heats: an ordinary race. |
+| **Everyone on every lane** | Every driver drives once on every lane. The result adds up all heats. **Lane changes** sets how drivers move from lane to lane: **in turn** or **alternating**. |
+| **Heats and final** | Drivers drive heats in groups; the best of the heats drive a final, which decides their places. **Groups** are **neighbours in the start order** or **spread out**. Under **Heats**, each group drives once (**each group drives once**) or changes lanes **in turn** or **alternating**. **Fewer finalists than lanes** limits the **Finalists**; without it, there is one finalist per lane. The **Final** is **one heat** or changes lanes as the heats do. |
+| **Tournament bracket** | Duels in single elimination; see [Tournament brackets](brackets.md). |
+
+Each heat is a lap race or a time race as the race profile's **Race** tab says. With **Heats and final**, the final can also be a knock-out race: switch on **Final as a knock-out race**. The heats then go by laps or time as set, the final is one heat, and in it the last driver goes out at the end of each section (see [Knock-out races](race-formats.md#knock-out-races)).
+
+> **Note:** In a time race in heats whose **Clock in a time race** **runs on** during a pause, the drivers of a heat with pauses lose laps against those who did not drive in it. So a new race profile lets the clock stop once you choose heats, until you set it yourself.
+
+## Choosing the drivers and the start order
+
+When the race profile has heats, the **Race** page shows **Drivers in the race** in place of the lane table.
+
+1. In the empty row at the end of the list, choose a driver or a saved team, and a car.
+2. Click **Add**. Repeat for every driver.
+3. Under **Start order**, choose how the order is decided:
+   - **drawn**: at random. Click **Draw again** for a new draw.
+   - **by hand**: move drivers with **Move up** and **Move down**.
+   - **by qualifying**: by the last qualifying. Drivers not in it start last. Without a qualifying yet, the order of the list applies.
+4. **Remove** takes a driver out of the race.
+
+A saved team enters a race in heats like a driver: choose it from the teams in the list. See [Drivers, cars and teams](drivers-cars-teams.md).
+
+![The race page in setup of a race in heats: six drivers in the race, each with a car, the start order by hand and the plan of two heats on three lanes.](../images/race-control/heats-setup.png)
+
+## The heat plan
+
+SlotPilot plans the heats from the drivers and the start order. It puts everyone once on every lane, then has as few drivers as possible drive twice in a row, then lets the same drivers meet as rarely as possible. From twice as many drivers as lanes, nobody drives two heats in a row.
+
+The plan, **Heats**, shows each heat with its drivers on their lanes and whether it is **running**, **next** or **driven**. In setup and between heats it stands above the standings, below the drivers in setup, so adding drivers does not push their list down. While a heat is under way, start lights and pauses included, it moves below the standings.
+
+## Running the heats
+
+1. Click **Start** for the first heat.
+2. After each heat the state is **Between runs**. Click **Next heat** to start the next one.
+
+While a heat runs:
+
+- **End heat** ends it early with a result: its drivers keep the laps they have.
+- **Discard heat** drops it without a result. The same heat is driven again next.
+- **End with result** ends the whole race: the heat under way keeps its result, and heats not driven yet count nothing.
+
+Penalties and lap corrections go to the heat on show (see [Penalties in races in heats](penalties-and-corrections.md#penalties-in-races-in-heats)). Between heats, race views keep the heat just driven until the start lights count down to the next one.
+
+The end of each heat is announced as "Heat … over", the end of the whole race with the overall winner.
+
+## The finish screen of a heat
+
+After each heat but the last, every race view shows the heat's finish screen until the next heat starts: the heat's result on a podium, who drives next, and the standings so far. Each display can switch it off with its winner screen. See [The winner screen](race-views.md#the-winner-screen).
+
+## Overall standings
+
+**Overall standings** below the **Race** page's table list every driver with the heats driven, the laps, the time and the best lap.
+
+- **Places**: by laps over all heats, then by the time: the sum of the race clock at each driver's last lap of every heat. A driver whose laps of a heat were all set by hand comes after those with as many laps driven.
+- **Final**: once the final is seeded, the finalists come first, in the order of the final; everyone else follows in the order of the heats.
+- **Consistency race**: the standings add a **Spread** column and place by it, over the heats driven (the final alone for finalists).
+
+## Fuel and tires between heats
+
+With fuel or tire wear, each driver takes their tank and tires to their next heat, unless the race profile says otherwise; the final starts with full tanks and new tires. See [Fuel between heats](fuel-and-pit-stops.md#fuel-between-heats).
+
+Between heats, the heat plan and the finish screen show the tank each driver of the next heat starts with.
+
+## Results of a race in heats
+
+SlotPilot saves each heat as a result of its own and, at the end, the overall result. A heat result also keeps the standings right after it. See [Results and analysis](results-and-analysis.md), and for later penalties [After the run: saved results](penalties-and-corrections.md#after-the-run-saved-results).

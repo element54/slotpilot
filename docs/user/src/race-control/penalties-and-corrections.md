@@ -60,7 +60,7 @@ Click **Take back** beside the penalty in the list and confirm. It stays in the 
 
 ## Penalties in races in heats
 
-A penalty goes to the heat on show: the heat under way, or between heats the heat just driven. It changes that heat's result and the overall standings, but never seeds the final again. In a tournament bracket it changes no pairing (see [Tournament brackets](heats-and-series.md#tournament-brackets)).
+A penalty goes to the heat on show: the heat under way, or between heats the heat just driven. It changes that heat's result and the overall standings, but never seeds the final again. In a tournament bracket it changes no pairing (see [Tournament brackets](brackets.md)).
 
 ## Penalty settings
 

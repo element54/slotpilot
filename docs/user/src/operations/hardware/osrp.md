@@ -1,6 +1,6 @@
 # OSRP devices
 
-OSRP (Open Slot Racing Protocol) is an open protocol between race software and the controller at the track. This page shows how you connect an OSRP device over USB, the network or Bluetooth LE, how you set it up on the **OSRP devices** page, and how you update its firmware from SlotPilot.
+OSRP (Open Slot Racing Protocol) is an open protocol between race software and the controller at the track. This page shows how you connect an OSRP device over USB, the network or Bluetooth LE. How you set it up on the **OSRP devices** page and update its firmware from SlotPilot is on [The OSRP devices page](osrp-devices-page.md).
 
 - The protocol is specified at [github.com/element54/osrp](https://github.com/element54/osrp). SlotPilot speaks the specification as of its commit `94d7838`.
 - OSC (Open Slot Central) is an open firmware for it, for ESP32-C3 and ESP32-S3 boards (also the Waveshare ESP32-S3-ETH-8DI-8RO with Ethernet), the Raspberry Pi Pico 2 and Pico 2 W, and the Arduino Due: [github.com/element54/firmware-osc](https://github.com/element54/firmware-osc). See also [Firmware OSC](../../reference/firmware-osc.md).
@@ -27,7 +27,7 @@ An OSRP device names its pins itself, e.g. `DI1`. Once the device has been conne
 
 ## Over the network
 
-The device has to be on your network first. With the OSC firmware, plug it in over USB, open it on the [OSRP devices page](#the-osrp-devices-page) and enter your Wi-Fi in its **Settings** tab (see [Settings on the device](#settings-on-the-device)). A board with a network cable needs nothing for a router that hands out addresses.
+The device has to be on your network first. With the OSC firmware, plug it in over USB, open it on the [OSRP devices page](osrp-devices-page.md) and enter your Wi-Fi in its **Settings** tab (see [Settings on the device](osrp-devices-page.md#settings-on-the-device)). A board with a network cable needs nothing for a router that hands out addresses.
 
 1. Choose **OSRP (network)**.
 2. Under **Find the device**, keep **On the network by its uid (recommended)**. Open the list of the **uid** field: it shows the devices found on the network as name · uid · board, with their address and firmware below. Pick yours.
@@ -83,61 +83,6 @@ The service then finds the device by its uid alone, never by its name or address
 - **Another setup found**: if the device held the setup of another program, or SlotPilot's setup for other wiring, SlotPilot replaces it and race control says so. Check whether another program is meant to use the device, or whether the track profile fits how the device is wired.
 - **Stopping**: when SlotPilot stops in order or restarts, or the device is not in the track profile chosen next, SlotPilot ends the connection with `BYE` while its own setup is in force: the device switches its outputs off, ends the setup and goes back to its own operation. SlotPilot sets it up anew when it is back.
 - **Losing SlotPilot**: if SlotPilot is gone without stopping (a crash, or the connection gone for good), the device keeps its outputs as they are. A chaos button wired to the device switches them off in the device itself, so wire the chaos buttons of a lane to the same device as its track power.
-
-## The OSRP devices page
-
-Open **Admin** → **Tools** → **OSRP devices** (`/osrp-devices`, administrators only). The page lists every OSRP device:
-
-1. the chosen track profile's devices first, marked as the track profile's device;
-2. the devices found: USB serial ports, devices on the network and those of the last Bluetooth search (**Bluetooth search** starts one, **Search again** refreshes the list);
-3. devices you entered by hand with **Connect by hand …**, e.g. one in another network. This browser keeps them; **Remove from the list** takes one off the list again.
-
-The list connects to no device. A USB port shows what its USB chip says; whether an OSRP device answers there shows once you open it. Click **Open** to see a device. It has up to three tabs, each only if the device supports it:
-
-- **Overview**: its **Name**, **uid**, **Board**, **Firmware**, **Protocol**, **Connection**, **Configuration** and **Capabilities**. **Rename** gives the device a name (at most 32 bytes, without quotes, backslashes and control characters); it announces itself with it on Wi-Fi and over Bluetooth LE. **Restart the controller** restarts it; SlotPilot then connects again.
-- **Settings**: the settings the device describes, see below.
-- **Firmware**: the firmware update, see below.
-
-The track profile's devices are shown through the race's connection. Any other device gets a connection of its own while the page shows it, and SlotPilot leaves its setup as it is, so you can prepare a spare without touching your track.
-
-> **Note:** Nothing can be changed during a run or while the start lights count down. A device that holds another program's setup is not restarted or updated.
-
-<!-- screenshot: OSRP devices page, the list with a track profile's device and a device found on USB -->
-
-## Settings on the device
-
-The **Settings** tab shows the settings the device describes itself. Those of the OSC firmware are shown in your language, all others with the device's own names and explanations (in English). Change what you need and click **Save**; everything is saved together. Passwords are never shown: leave the field empty to keep the stored one. Some settings take effect only after a restart, which the page tells you.
-
-The OSC firmware offers:
-
-| Setting | What it does |
-| --- | --- |
-| **Radios** | Which radios the device uses: **Wi-Fi**, **Bluetooth LE**. USB always works. |
-| **Wi-Fi network** | The network to join. Empty: the device opens a setup access point of its own. |
-| **Wi-Fi password** | Empty for an open network, else 8 to 63 bytes. |
-| **Fixed IP address** | For a network cable. Empty: the device gets its address from the router, or picks one itself without a router. |
-| **Netmask** | Only used with a fixed IP address. |
-| **Gateway** | Only used with a fixed IP address; empty for none. |
-
-<!-- screenshot: OSRP device page, Settings tab with the radio settings -->
-
-## Firmware update
-
-A firmware update goes over USB only. The **Firmware** tab of a device reached otherwise asks you to connect it by its USB cable and open it on its serial port.
-
-1. Get the firmware image (`.bin`) for your board, e.g. from the [OSC firmware](https://github.com/element54/firmware-osc).
-2. Open the device on the **OSRP devices** page over USB, in setup, and go to **Firmware**.
-3. Click **Choose firmware image …** and pick the file. The page shows its size, version and the board it is made for. The image is checked against the device first: an image made for another board, or for a firmware that does not speak this OSRP, is refused.
-4. Click **Update firmware** and confirm.
-5. Wait. The page shows the progress; if the connection breaks, the transfer begins again. The device checks the image, restarts with it and runs it on trial; SlotPilot keeps talking to it until the device keeps the new firmware, after a minute of a good connection. Leave it connected and powered; nothing starts meanwhile, and no update runs during a run.
-
-When it is done the page says **Done** with the old and new firmware. If the new firmware does not start, the device goes back to the old one and the page says so: a device that comes back with its old firmware, or restarts during the trial, is reported as rolled back. A device still running the last update on trial takes another update only once it kept that one.
-
-For the Arduino Due, choose the image made for updates (`due_update`); the other image can only be flashed by cable.
-
-> **Note:** A device whose firmware speaks an older OSRP (one that still had sessions and keys) is not supported any more; SlotPilot recognises it and says so. Update it over USB with the firmware's own tool. Coming from a SlotPilot of that earlier OSRP, the device keys and sessions it kept are dropped when its database is brought up to date, and every OSRP device needs a firmware of the current OSRP, put on the same way.
-
-<!-- screenshot: OSRP device page, Firmware tab while the device runs the new firmware on trial -->
 
 ## When it does not connect
 

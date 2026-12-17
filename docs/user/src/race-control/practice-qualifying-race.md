@@ -2,6 +2,8 @@
 
 This page shows you how to set up a run on the **Race** page, start it, pause it and end it, and what SlotPilot does with start lights, chaos, track power and an interrupted run.
 
+The start lights and the race formats have pages of their own: see [Start lights and false starts](start-lights.md) and [Race formats](race-formats.md).
+
 A run is one practice session, qualifying, race or mini race, from the start until it is over.
 
 ## The race page
@@ -23,8 +25,8 @@ The header also shows **Track power on** or **Track power off** when the track h
 2. Under **Kind**, choose **Practice**, **Qualifying**, **Race** or **Mini race**.
 3. Choose the **Track profile** (see [Track profiles](track-profiles.md)).
 4. Choose the **Race profile** (see [Race profiles](race-profiles.md)). A mini race has a few fields of its own instead (see [Mini races](#mini-races)).
-5. For a qualifying or a race, choose the **Series** and **Round** the result should count for, or **No series** (see [Heats and series](heats-and-series.md)).
-6. Under **Drivers and cars**, choose a driver and a car for each lane (see [Drivers, cars and teams](drivers-cars-teams.md)). A race in heats has a list of **Drivers in the race** instead (see [Heats and series](heats-and-series.md)).
+5. For a qualifying or a race, choose the **Series** and **Round** the result should count for, or **No series** (see [Race series](series.md)).
+6. Under **Drivers and cars**, choose a driver and a car for each lane (see [Drivers, cars and teams](drivers-cars-teams.md)). A race in heats has a list of **Drivers in the race** instead (see [Races in heats](heats.md)).
 7. Click **Start**.
 
 If you changed a profile file by hand, click **Reload profiles** to read the profiles again.
@@ -62,7 +64,7 @@ The race profile's **Finish** setting says when the others finish:
 - **Everyone completes their own distance**: each driver finishes on reaching the goal.
 - **After the leader: finish at the next pass**: once the leader has finished, everyone else finishes at their next pass.
 
-A race can also be a [knock-out race](#knock-out-races) or a [consistency race](#consistency-races), and it can run in heats or as a tournament bracket when there are more drivers than lanes (see [Heats and series](heats-and-series.md)).
+A race can also be a [knock-out race](race-formats.md#knock-out-races) or a [consistency race](race-formats.md#consistency-races), and it can run in heats or as a tournament bracket when there are more drivers than lanes (see [Races in heats](heats.md) and [Tournament brackets](brackets.md)).
 
 ### Mini races
 
@@ -120,23 +122,6 @@ Ending, discarding and restarting have no shortcut on purpose. With the simulato
 
 Logged in as race control, you can also run the race from a race view, e.g. from the big screen: see [Running the race from a display](race-views.md#running-the-race-from-a-display).
 
-## Start lights and false starts
-
-Start lights count down as in Formula 1: five red lights come on one per second and go out after a random wait of 0.2 to 3 seconds. Lights out is the start. Then they show green for a moment. During a pause they show yellow.
-
-The race profile's **Start lights** tab says when they count down: **Before every race and every heat**, **Before every qualifying run** and **Before resuming after a pause or chaos**. They show on the **Race** page, in every race view with tones, and on lamps at the track if the track profile wires them.
-
-A car that passes start/finish while the lights are red makes a false start. The race profile says what happens:
-
-- **Call off the start**: the countdown stops and "False start: … Start called off" is announced. Click **Start** again.
-- **Only announce it, the start goes ahead**.
-
-The race profile can also give an automatic penalty for a false start (see [Penalties and corrections](penalties-and-corrections.md)).
-
-With **Track power on while the lights count down** (on by default), a driver who leaves too early makes a false start. Switched off, the power comes only with the start. For 2 seconds after a pause began (**Grace time after a pause (s)**), a pass while the lights count down to resume is no false start, since the cars still roll out.
-
-> **Note:** A controller with start lights of its own, such as a digital system, times the countdown itself and judges false starts itself.
-
 ## Pauses and chaos
 
 A pause stops the race. The track power goes off and the start lights show yellow. A run pauses when:
@@ -187,30 +172,6 @@ Single lanes can also lose their power while the others drive, where each lane h
 - **At a driver change**: if the race profile keeps the lane briefly without power (see [Driver changes in a run](drivers-cars-teams.md#driver-changes-in-a-run)).
 
 The standings mark such a lane with **Power off**.
-
-## Knock-out races
-
-In a knock-out race, the driver with the fewest laps goes out at the end of each section, until one is left. Choose **Knock-out race** as the **Race type** in the race profile and set **One knock-out**: **every x laps of the leader** (5 by default) or **every x minutes** (2 by default, pauses not counted).
-
-- **Who goes out**: whoever is last by laps. Laps taken off count. On equal laps, whoever completed their last lap later goes out.
-- **Warning**: the driver in danger is warned 1 lap or 30 seconds before the end of the section ("Danger: …"), and every race view marks them. Set 0 for no warning.
-- **Out**: "Knocked out: …" is announced. Their passes no longer count, and their lane loses its power at once where it has a relay of its own; elsewhere the driver stops by themselves.
-- **The end**: the last driver left wins. The others are placed in the reverse order of going out; a disqualified driver comes last. The result shows the lap and time each driver went out.
-
-Fuel, pit stops, penalties and teams work as in any race.
-
-The **Race** page shows the section and how long until the next knock-out. A knock-out due during a pause comes when you resume. A race in heats can have a knock-out final (see [Heats and series](heats-and-series.md)).
-
-## Consistency races
-
-In a consistency race the most even laps win, not the most laps. Choose **Consistency race: the most even laps win** under **Ranking** in the race profile.
-
-- Drivers are placed by the smallest spread (the standard deviation) of their lap times, leaving out the first lap.
-- A driver is rated from 5 laps. Drivers with fewer laps come after all rated ones, by laps. On a tie, more laps win.
-- Time penalties add to the spread. Laps deducted and disqualification work as usual.
-- The **Race** page and the race views show each driver's spread, and how far the last lap was off the driver's own mean, in place of the gap.
-
-It works for races in heats too, over all heats.
 
 ## Sensor bounce
 

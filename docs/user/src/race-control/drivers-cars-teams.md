@@ -54,7 +54,7 @@ A driver and a saved team may each have a melody of their own. When they win, th
 2. Under **Winner melody**, click **Choose melody** and choose an MP3, OGG or WAV file of at most 2 MB. You can play it in the form.
 3. Click **Save**.
 
-**Remove melody** takes it off again. A team without a melody gets the fanfare, not its starting driver's melody. Each display can switch own sounds off (see [Race views, presets and announcements](race-views.md)).
+**Remove melody** takes it off again. A team without a melody gets the fanfare, not its starting driver's melody. Each display can switch own sounds off (see [Sound on a display](race-views.md#sound-on-a-display)).
 
 ## Export and import
 
@@ -77,7 +77,7 @@ A driver who chose a car when signing up by QR code brings it along: choosing th
 
 A lane may stay empty; how runs treat it is in [Setting up a run](practice-qualifying-race.md#setting-up-a-run).
 
-For a race with more drivers than lanes you choose the drivers and their start order instead: see [Heats and series](heats-and-series.md).
+For a race with more drivers than lanes you choose the drivers and their start order instead: see [Races in heats](heats.md).
 
 ![Drivers and cars on the Race page in setup, with a driver and a car on lanes 1, 3 and 4 and a team of two drivers on lane 2, the starting driver marked.](../images/race-control/drivers-cars-teams-lanes.png)
 

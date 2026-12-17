@@ -1,6 +1,8 @@
-# Race views, presets and announcements
+# Race views and presets
 
 This page helps you put the race on screens and phones: choose a design and its lanes, save the setup as a preset with a link and QR code, and decide what each display shows, says and plays, from the start lights to the winner screen and the slide show between races.
+
+What the displays say and play is set up as described in [Announcements and tones](announcements.md), the slide show in [Slide show](slide-show.md).
 
 Race views need no login. Any browser on the same network opens them by link or QR code: a TV for the audience, a tablet beside the track, the drivers' phones. They follow the race live and show nothing secret. To make links and QR codes work on phones, the service needs an address they can reach (see [Network and display address](../operations/network.md)).
 
@@ -16,7 +18,7 @@ Race views need no login. Any browser on the same network opens them by link or 
 | **Analog: sports gauges** | Lap time dials, fuel gauge | A lap time dial per lane, all on one scale around the fastest lap, with a fuel gauge and the lap count. |
 | **Analog: chronograph** | A stopwatch per lane | A stopwatch per lane that runs with the lap under way. It is for show; the times that count come from the track. |
 | **Analog: vintage board** | Needles and flip digits | An old-style board that compares the last lap with the driver's average of the recent laps. |
-| **Tournament bracket** | Duels up to the final | The bracket of a race with one, with its results and the next pairings (see [Tournament brackets](heats-and-series.md#tournament-brackets)). No lanes, sound or start lights. |
+| **Tournament bracket** | Duels up to the final | The bracket of a race with one, with its results and the next pairings (see [Tournament brackets](brackets.md)). No lanes, sound or start lights. |
 | **Chaos button** | One big button for a phone | The state of the race and one big **Chaos** button (see [The chaos button](#the-chaos-button)). |
 
 Every design shows a driver at the finish with the same chequered-flag mark, and the speeds of the last and best lap where the track profile gives the lane's length. In a consistency race the views show each driver's spread and how far the last lap was off their mean instead of the gap. The [gallery](#gallery-of-the-designs) below shows every design in the light and the dark theme.
@@ -75,7 +77,7 @@ Beside the sections (below them on a narrow screen) are the actions: a summary o
 | **Speed** | The speeds of the last and best lap: **off**, **model** (the model's own) or **scaled up** (by the race profile's scale, else the car's). | **scaled up** |
 | **Winner screen after heats, races and qualifying** | Shows the [winner screen](#the-winner-screen), the finish screen of a heat and the plan of a race evening. | on |
 | **Start lights on the display** | Shows the [start lights](#start-lights-on-the-displays) over the view. | on |
-| **Slide show while idle** | Shows the [slide show](#slide-show-while-idle) between races. Not on the phone. | on |
+| **Slide show while idle** | Shows the [slide show](slide-show.md) between races. Not on the phone. | on |
 | **Rain animation** | Lets it rain over the view while it rains in the race (see [Fuel and pit stops](fuel-and-pit-stops.md)). Not on the phone and the timing tower. | on |
 | **Ghost lap** | In the driver cockpits and the phone: a [ghost lap](#ghost-lap) to drive against, with **Drive against**. | off |
 | **Track logo** | The track profile's logo in the header (TV big screen, timing tower, the analog designs and the bracket) and on the winner screen. | on |
@@ -174,85 +176,4 @@ Once a race, a mini race, a qualifying or a race in heats is over, every race vi
 
 Confetti falls for 15 seconds (not on devices set to reduce motion) and a fanfare plays, or the winner's own melody. The drivers of the display's own lanes are tinted. Practice has no winner screen.
 
-Between the heats of a race in heats, a finish screen in the same look shows the heat's result, the standings so far and who drives next (see [Heats and series](heats-and-series.md)). While a race evening is open, the views show its plan in setup (see [Race evenings and tournaments](race-evenings.md)). **Winner screen after heats, races and qualifying** switches all of these off for a display. In a race with a tournament bracket, the views show the bracket between the duels.
-
-## Slide show while idle
-
-While race control is in setup and nothing is under way, the race views show a slide show after a minute: records, the latest races, series tables, highlights, your own images and the guest sign-up. It goes the moment the start lights begin. A winner screen stays until race control is back in setup, and while a race evening is open, its plan stays on the displays instead. The phone, the chaos button and the bracket have no slide show; each other display can switch it off with **Slide show while idle**.
-
-Race control sets it up on **Race control** → **Slide show**:
-
-![The slide show page with the slides ticked and their order buttons, the two times and Save, and below two own images and Add image.](../images/race-control/race-views-slideshow.png)
-
-1. Tick the slides to show, and put them in order with the arrows (**Earlier**, **Later**):
-   - **Records of the track**: the track record and the best lap per lane;
-   - **The last three races**: each with its podium and the fastest lap;
-   - **The table of each open series**: a slide per series;
-   - **Highlights of the statistics**: most wins and most podiums this year, most laps and the most consistent driver this month;
-   - **Own images**: a slide per image;
-   - **QR codes of the sign-up (only while it is open)**: the two QR codes of the [guest sign-up](guest-sign-up.md).
-2. Set the times (see below) and click **Save**.
-
-| Setting | What it does | Default |
-|---|---|---|
-| **Each slide for (seconds)** | How long each slide shows, 3 to 300 seconds. | 10 |
-| **Begin after (seconds idle)** | How long the views wait in setup before the slide show begins, 0 to 3600 seconds. | 60 |
-
-All slides are on by default. A slide without anything to show is left out. Displays take changes at the end of their round of slides.
-
-Under **Own images**, click **Add image** to add a club logo, sponsors or dates; each image is a slide of its own, in the order added. Remove one with its delete button. There can be at most 50, and they are part of the [backup](../operations/backup-and-restore.md).
-
-## Announcements and tones
-
-A display with sound speaks race events, e.g. "fastest lap", a lead change, the final lap or low fuel, and plays a short tone for many of them. Each event also shows as a short text notice in the views. Announcements call drivers by their spoken name, else by their first name (see [Drivers, cars and teams](drivers-cars-teams.md)).
-
-The voices are made offline by the service with Piper or eSpeak NG, or by the display's browser. When several announcements wait, a newer one drops those it makes needless, such as an older best lap.
-
-### Speech output settings
-
-Administrators set the speech output for every display under **Admin** → **Settings** → **Speech output**. Its tabs are **General**, **Events**, **Piper**, **Pronunciation**, **Install voices** and **Test**. Click **Save** to keep changes on the first four.
-
-![The General tab of the speech output settings: who speaks the announcements, the cache with the announcements kept and prepared ahead, and Piper and eSpeak NG found by the service.](../images/race-control/speech-settings.png)
-
-On the **General** tab, **Who speaks the announcements?** applies to every display:
-
-| Choice | Who speaks |
-|---|---|
-| **Automatic** (default) | The service (Piper or eSpeak NG) if it has a voice for the display's language, else the display's browser. |
-| **Service** | Only the service, offline. Without a voice for the language the display stays silent. |
-| **Browser** | Each display's browser, in its default voice for the language; depending on the browser also over the internet. Spares a weak computer running the service. |
-| **Off** | No display speaks. |
-
-Text notices, signal tones and the start lights' tones stay as each display has them in any case.
-
-Also on the **General** tab:
-
-- **Prepare announcements ahead** (on by default): the service speaks every announcement without a time for the drivers on the lanes in the background, so that hardly an announcement waits during a run. Announcements with lap times are not kept.
-- How many announcements are kept, how far the preparation is, and **Clear the cache**.
-- **Found by the service**: whether Piper and eSpeak NG were found. Set `SLOTPILOT_PIPER` or `SLOTPILOT_ESPEAK` if they are installed but not found (see [Running the service in a console](../operations/service-and-tray.md#running-the-service-in-a-console)).
-
-On the **Events** tab, switch an event's **Spoken** off to mute it on every display, even where a display chose it; its text notice and tone stay. **Short form** speaks only the drivers' names, without times, positions or numbers (e.g. "Max fastest lap"). **All on**, **All off**, **All short** and **All long** change all at once.
-
-On the **Piper** tab, choose the voice for each language. Without a choice, the first Piper voice of the language speaks, else eSpeak NG. These voices apply to the service only; the browser uses its own default voice.
-
-### Installing voices
-
-Piper voices are installed on the **Install voices** tab, and take effect at once:
-
-- **From the internet**: click **Load the voice list**, then **Download** beside a voice. The service downloads it from the official Piper voice collection and checks it, so its computer needs internet for that. You may close the download window with **Continue in the background**. Only the voices of the UI's languages are offered. The environment variable `SLOTPILOT_VOICES_URL` names another source (see [Running the service in a console](../operations/service-and-tray.md#running-the-service-in-a-console)).
-- **Upload**, for a service without internet: click **Choose files …**, choose a voice's model (`<name>.onnx`) and its config (`<name>.onnx.json`) together, and click **Upload voice**. The language comes from the config.
-- **Installed Piper voices** lists them, each with **Delete**.
-
-Voices go into the data folder under `voices/<language>/`; models put there by hand are found without a restart. A voice speaks only once Piper itself is installed.
-
-### Pronunciation
-
-On the **Pronunciation** tab, give words that Piper reads wrong a spelling that sounds right, per language, e.g. "Chaos" written as "Kaos" in German: click **Add a word**, choose the language, enter the **Word** and how it is **Written for Piper**. It applies to whole words in every announcement, names too. The texts on screen stay as they are, and eSpeak NG and the browser speak the original text. German comes with a few words set until you save a list of your own.
-
-### Testing
-
-On the **Test** tab, choose **Who speaks**, then a sample from **Samples** or **Your own text**, and click **Speak** (**Ctrl** + **Enter** in the text field). It speaks in this browser with the choices as they stand, saved or not; changes to the pronunciation apply once saved. For the service it says how long it took.
-
-### Signal tones
-
-Tones are made by each display's browser and need no voice. They are chosen per display, apart from speech, under **Sound** in **Set up a display**. Speech output **Off**, or an event muted on the **Events** tab, silences the speech only, never the tones or the start lights' beeps.
+Between the heats of a race in heats, a finish screen in the same look shows the heat's result, the standings so far and who drives next (see [The finish screen of a heat](heats.md#the-finish-screen-of-a-heat)). While a race evening is open, the views show its plan in setup (see [Race evenings and tournaments](race-evenings.md)). **Winner screen after heats, races and qualifying** switches all of these off for a display. In a race with a tournament bracket, the views show the bracket between the duels.

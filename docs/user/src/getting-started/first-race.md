@@ -96,7 +96,7 @@ Race views are the screens for the audience and the drivers. To see one next to 
 1. Open a second browser window.
 2. In the menu, open **Displays** and choose e.g. **TV big screen**.
 
-Keep pressing the keys in the window with the **Race** page. When the race is over, the race view shows the winner screen with the podium until you click **Set up next** on the **Race** page. More views and how to set up a display: [Race views, presets and announcements](../race-control/race-views.md).
+Keep pressing the keys in the window with the **Race** page. When the race is over, the race view shows the winner screen with the podium until you click **Set up next** on the **Race** page. More views and how to set up a display: [Race views and presets](../race-control/race-views.md).
 
 ## Look at the results
 

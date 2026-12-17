@@ -28,6 +28,16 @@ runnable = false
 [output.html.search]
 enable = true
 
-# Pages that moved, so old links still land.
+# Pages that moved, so old links still land. A section that went to another
+# page than the rest gets a line with its fragment of its own.
 [output.html.redirect]
 "/race-control/race-nights.html" = "race-evenings.html"
+"/race-control/heats-and-series.html" = "heats.html"
+"/race-control/heats-and-series.html#tournament-brackets" = "brackets.html"
+"/race-control/heats-and-series.html#race-series" = "series.html"
+"/race-control/heats-and-series.html#making-a-series" = "series.html#making-a-series"
+"/race-control/heats-and-series.html#planning-rounds" = "series.html#planning-rounds"
+"/race-control/heats-and-series.html#assigning-results" = "series.html#assigning-results"
+"/race-control/heats-and-series.html#the-table" = "series.html#the-table"
+"/race-control/heats-and-series.html#closing-printing-and-exporting" = "series.html#closing-printing-and-exporting"
+"/race-control/heats-and-series.html#importing-a-result-of-another-installation" = "series.html#importing-a-result-of-another-installation"

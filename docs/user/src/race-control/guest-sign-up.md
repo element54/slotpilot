@@ -30,7 +30,7 @@ The page now says **Sign-up open** and until when, and shows:
 - the **Link of the sign-up page**, to copy and send;
 - **Print a notice**: an A4 page with both codes, the network's name and password and until when the sign-up is open. Click **Print**, or **Back** to return.
 
-While the sign-up is open, the slide show of the race views also shows the two codes, unless its slide is switched off (see [Race views, presets and announcements](race-views.md)).
+While the sign-up is open, the slide show of the race views also shows the two codes, unless its slide is switched off (see [Slide show](slide-show.md)).
 
 The sign-up closes by itself when its time is up. **Close** ends it earlier. **Open anew** opens it again with a new key: links and printed notices of the earlier opening stop working, so print the notice again.
 

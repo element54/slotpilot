@@ -30,7 +30,7 @@ A tournament is an evening whose plan leads to one deciding race. For example:
 2. **Qualifying**, which sets the start order;
 3. **Race** under a profile with a **Tournament bracket**, **Heats and final** or a knock-out race.
 
-See [Heats and series](heats-and-series.md) for races with more drivers than lanes and [Practice, qualifying and race](practice-qualifying-race.md#knock-out-races) for knock-out races.
+See [Races in heats](heats.md) and [Tournament brackets](brackets.md) for races with more drivers than lanes and [Race formats](race-formats.md#knock-out-races) for knock-out races.
 
 ## Beginning an evening
 
@@ -52,7 +52,7 @@ The evening's plan stands above the setup on the **Race** page, with each sectio
 
 Race control may still choose something else in setup. A run counts for the section if it is of the section's kind; a mini race never counts.
 
-While an evening is open, the race views show its plan and what comes next while race control is in setup, in place of the slide show. Each display can switch this off with its winner screen. See [Race views, presets and announcements](race-views.md).
+While an evening is open, the race views show its plan and what comes next while race control is in setup, in place of the slide show. Each display can switch this off with its winner screen. See [The winner screen](race-views.md#the-winner-screen).
 
 ![The race page in setup with the evening's plan above it: the practice driven, the qualifying next and the race still to drive, with Finish evening below.](../images/race-control/race-evenings-plan.png)
 
@@ -86,4 +86,4 @@ The rows go by place, then best lap, then name. The **Plan** shows the sections 
 
 ## Evenings and series
 
-Choose the series and round in setup before the evening's races (see [Heats and series](heats-and-series.md#assigning-results)). The evening's runs do not go to the series one by one. Once the final race is decided (its result saved, or the evening finished early), the final race and the qualifying before it go to the chosen round together. After a repeat, the new results replace the earlier ones in that round.
+Choose the series and round in setup before the evening's races (see [Race series](series.md#assigning-results)). The evening's runs do not go to the series one by one. Once the final race is decided (its result saved, or the evening finished early), the final race and the qualifying before it go to the chosen round together. After a repeat, the new results replace the earlier ones in that round.
