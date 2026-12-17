@@ -1,10 +1,39 @@
 # Racing
 
-What runs and how a run goes: race formats, sector times, pit stops, tires and rain, start lights, track power and chaos buttons, penalties, lap corrections and the event log of a run.
+What runs and how a run goes: race formats, sector times, pit stops, tires and rain, start lights, track power and chaos buttons, penalties, lap corrections and the event log of a run. The race logic is in `slotpilot-core`, configured by the race profile; the server's `session.rs` runs it, and race control and the race views in `ui/src/` show it.
+
+- [Overview](#overview)
+- [What runs](#what-runs): mini races, lanes without a driver, race events, fuel events.
+- [Races in heats](#races-in-heats)
+- [Sector times and top speeds](#sector-times-and-top-speeds)
+- [Pit stops](#pit-stops)
+- [Tires and rain](#tires-and-rain), with the [rain overlay](#rain-overlay) of the race views.
+- [Consumption by driving style](#consumption-by-driving-style)
+- [Consistency](#consistency), with [consistency races](#consistency-races).
+- [Knock-out races](#knock-out-races)
+- [Tournament brackets](#tournament-brackets)
+- [Event log of a run](#event-log-of-a-run), with [sensor bounce](#sensor-bounce).
+- [Start lights](#start-lights)
+- [Track power and chaos buttons](#track-power-and-chaos-buttons)
+- [Lane off at the finish](#lane-off-at-the-finish)
+- [Penalties](#penalties)
+- [Lap corrections](#lap-corrections)
 
 ## Overview
 
-Race control chooses in setup what runs: practice, qualifying, a race or a mini race; a race may run in heats or as a tournament bracket. The race logic is in `slotpilot-core` (`Race`, `Qualifying`, `Meeting`, with the rules for start lights, tires, rain, driving style, consistency, knock-outs, brackets, penalties and lap corrections in modules of their own), configured by the race profile, whose sections the store's `profile.rs` reads. The server's `session.rs` runs it: it feeds the track events and race control's commands into the core, journals what a replay needs, keeps the event log of the run (`run_log.rs`), times sectors (`lap_timing.rs`) and counts pit stops (`pit_stops.rs`). After each change the server sends the snapshot and the race events to the browsers, where race control and the race views show them. Finished runs are saved as results, in which penalties and lap corrections can still be given and taken back.
+Race control chooses in setup what runs: practice, qualifying, a race or a mini race; a race may run in heats or as a tournament bracket.
+
+- The race logic is in `slotpilot-core` (`Race`, `Qualifying`, `Meeting`), configured by the race profile, whose sections the store's `profile.rs` reads.
+  - The rules for start lights, tires, rain, driving style, consistency, knock-outs, brackets, penalties and lap corrections are in modules of their own.
+- The server's `session.rs` runs it:
+  - it feeds the track events and race control's commands into the core;
+  - it journals what a replay needs;
+  - it keeps the event log of the run (`run_log.rs`);
+  - it times sectors (`lap_timing.rs`);
+  - it counts pit stops (`pit_stops.rs`).
+- After each change the server sends the snapshot and the race events to the browsers, where race control and the race views show them.
+
+Finished runs are saved as results, in which penalties and lap corrections can still be given and taken back.
 
 ## What runs
 
@@ -19,11 +48,15 @@ A mini race (`SessionKind::Mini`) is a race without a race profile, set up in a 
 - `Session::profile` is the profile the chosen kind runs under, so the race logic, journal (the `Begin` entry carries the mini profile) and recovery need no special case.
 - The chosen race profile stays chosen meanwhile.
 - The settings are kept in the setup choices (`mini`) and sent in the status's `mini`.
-- Its result is a `race` with `mini: true` and an empty race profile. The UI names it with `kind.mini` (`isRace` in `protocol.ts` treats both as a race; `MiniSetup.svelte`, `ui/src/lib/mini.ts`).
+- Its result is a `race` with `mini: true` and an empty race profile.
+  - The UI names it with `kind.mini` (`isRace` in `protocol.ts` treats both as a race; `MiniSetup.svelte`, `ui/src/lib/mini.ts`).
 
 ### Lanes without a driver
 
-A race or mini race ends once every lane with a driver has finished or is disqualified. The session's `begin` leaves each lane without a driver out (`Race::leave_out`); its car may still drive but is not waited for. With no driver on any lane every lane counts (`Race::left_out`).
+A race or mini race ends once every lane with a driver has finished or is disqualified.
+
+- The session's `begin` leaves each lane without a driver out (`Race::leave_out`); its car may still drive but is not waited for.
+- With no driver on any lane every lane counts (`Race::left_out`).
 
 Qualifying likewise: only the lanes with a driver qualify, at once or one after another (`Session::qualifying_format`), every lane if none has a driver.
 
@@ -32,20 +65,30 @@ Qualifying likewise: only the lanes with a driver qualify, at once or one after 
 After each change the server sends the snapshot and then, if any, an `announcements` message with the race events; `ui/src/lib/announcements.ts` turns them into text.
 
 - Races use `Announcer` in core (`final_lap` never for the disqualified or a lane nobody drives, `Race::left_out`).
-- Practice and qualifying announce less. Both announce the start, a restart, pauses, resuming and discarding as a race does; qualifying also the start of every run. No lap times.
+- Practice and qualifying announce less.
+  - Both announce the start, a restart, pauses, resuming and discarding as a race does; qualifying also the start of every run. No lap times.
   - `PracticeAnnouncer`: personal and fastest laps, time up, the end with whoever tops the standings.
-  - `QualifyingAnnouncer`: a new best time of the qualifying, said as provisional pole; the end of each run when drivers go one at a time as `qualifying_run_over`; the end with pole as `race_over`.
+  - `QualifyingAnnouncer`:
+    - a new best time of the qualifying, said as provisional pole;
+    - the end of each run when drivers go one at a time as `qualifying_run_over`;
+    - the end with pole as `race_over`.
 - The very first lap only sets the mark.
 - Qualifying events name participants by the lane whose driver they are, as the qualifying standings do.
 
 ### Fuel events
 
-Fuel runs in races and practice, not in qualifying; the race profile's `fuel` section sets it (on in new profiles, the same for every car). Core's `FuelWatch` (`fuel.rs`) decides what a driver is told:
+Fuel runs in races and practice, not in qualifying. The race profile's `fuel` section sets it (on in new profiles, the same for every car).
 
-- `fuel_low` with the level, when the tank drops to one of the profile's `reminders` (of several passed at once only the lowest; again after refuelling). It is apart from `low_level`, the level from which displays show the tank as low.
-- `fuel_empty` at every lap that ends on an empty tank until the car has refuelled, also for laps that do not count. The `Tank` counts those laps (`EmptyLaps`), so the warning does not depend on when somebody looks; the event log keeps only the one that emptied the tank (`Session::announce`), since the passes after it say themselves that they were on an empty tank.
+Core's `FuelWatch` (`fuel.rs`) decides what a driver is told:
 
-Where a lane refuels (over the start/finish sensor, over a refuel sensor of its own, in a refuel zone between an entry and an exit sensor, or not at all) is set per lane in the track profile.
+- `fuel_low` with the level, when the tank drops to one of the profile's `reminders`.
+  - Of several passed at once only the lowest; again after refuelling.
+  - It is apart from `low_level`, the level from which displays show the tank as low.
+- `fuel_empty` at every lap that ends on an empty tank until the car has refuelled, also for laps that do not count.
+  - The `Tank` counts those laps (`EmptyLaps`), so the warning does not depend on when somebody looks.
+  - The event log keeps only the one that emptied the tank (`Session::announce`), since the passes after it say themselves that they were on an empty tank.
+
+Where a lane refuels is set per lane in the track profile: over the start/finish sensor, over a refuel sensor of its own, in a refuel zone between an entry and an exit sensor, or not at all.
 
 ## Races in heats
 
@@ -53,11 +96,19 @@ A race in heats lets more drivers race than there are lanes: each heat is a race
 
 ### Planning
 
-`slotpilot-core/src/heats.rs` plans the heats: everyone once on every lane, then as few drivers as possible twice in a row, then the same drivers meeting as rarely as possible. Raise `HEAT_PLAN_VERSION` whenever plans change, since crash recovery plans again and drops journals of rotating heats with another version.
+`slotpilot-core/src/heats.rs` plans the heats, aiming in this order for:
+
+1. everyone once on every lane;
+2. then as few drivers as possible twice in a row;
+3. then the same drivers meeting as rarely as possible.
+
+Raise `HEAT_PLAN_VERSION` whenever plans change, since crash recovery plans again and drops journals of rotating heats with another version.
 
 ### Running heats
 
-`session.rs` runs a `Meeting` as `Heat::Meeting`. Between heats the state is `between_runs`. While a heat runs, `track.lanes` and `standings` show that heat, so race views need no special case.
+`session.rs` runs a `Meeting` as `Heat::Meeting`. Between heats the state is `between_runs`.
+
+While a heat runs, `track.lanes` and `standings` show that heat, so race views need no special case.
 
 Between heats they keep the last heat driven until the start lights count down to the next one. From then on (also if the countdown is called off, or the heat discarded) they show the next heat with nothing driven, and the snapshot's `meeting.shown_heat` names the heat shown.
 
@@ -68,11 +119,18 @@ Two notions in `session.rs`, not to be mixed:
 
 ### Finish screen of a heat
 
-While the heat just driven is on show, the snapshot's `heat_podium` (`Session::heat_podium`, from the heat's result as saved, so penalties and corrections change it) has its classification for the finish screen (`ui/src/views/HeatScreen.svelte`, logic in `ui/src/lib/views/heatScreen.ts`). It is a field apart from `podium`, which stays the final result of a run only, so nothing takes a heat for it.
+While the heat just driven is on show, the snapshot's `heat_podium` has its classification for the finish screen (`ui/src/views/HeatScreen.svelte`, logic in `ui/src/lib/views/heatScreen.ts`).
+
+- `heat_podium` comes from `Session::heat_podium`, from the heat's result as saved, so penalties and corrections change it.
+- It is a field apart from `podium`, which stays the final result of a run only, so nothing takes a heat for it.
+
+The screen:
 
 - `resultScreen` says which of the two screens covers a view; both are governed by the display setting `winner`.
 - They share `ResultFrame.svelte` (header, footer, vintage colours, look of the lists) and `ResultPodium.svelte`.
-- The three steps of `ResultPodium.svelte` (2, 1, 3; `podiumSteps`) always stand, gold, silver and bronze by place. The lane's colour is in the stripe on top, the rings of the pictures and the badge of its number. A step without a driver is an empty block with its number and only a hint of the metal, hidden from screen readers.
+- The three steps of `ResultPodium.svelte` (2, 1, 3; `podiumSteps`) always stand, gold, silver and bronze by place.
+  - The lane's colour is in the stripe on top, the rings of the pictures and the badge of its number.
+  - A step without a driver is an empty block with its number and only a hint of the metal, hidden from screen readers.
 - The next heat stands above the standings in every layout and is always whole.
 - The standings are those of the round driven (`meeting.rounds`), shortened to what fits (`sideRows`, `rowsShown`: the drivers of the chosen lanes stay). On a phone everyone shows and the screen scrolls.
 
@@ -80,25 +138,36 @@ While the heat just driven is on show, the snapshot's `heat_podium` (`Session::h
 
 The snapshot's `meeting` carries the plan and overall standings. The standings (also those that seed the final) place by laps, then by the sum of the race clocks at each heat's last lap.
 
-- A driver whose laps of a heat were all set by hand (`MeetingStanding::untimed`) comes after those with as many laps driven, as a lane without a completed lap does in a race. `Meeting::rank_untimed_heats_first` keeps the earlier rule for a run begun before rules version 4.
+- A driver whose laps of a heat were all set by hand (`MeetingStanding::untimed`) comes after those with as many laps driven, as a lane without a completed lap does in a race.
+  - `Meeting::rank_untimed_heats_first` keeps the earlier rule for a run begun before rules version 4.
 - Saved results re-place races and heats the same way by `time_s`, which stays empty without a completed lap.
 
 ### Fuel between heats
 
 Fuel goes with the driver from heat to heat unless the race profile's `fuel.carry_between_heats` is false (missing: true; `FuelRules::carry_between_heats`, always written).
 
-- `Meeting::start_heat` fills each tank with what its driver had left at the end of their last heat (`Race::fuel_left`, worked out anew from the heats driven, so a discarded heat begins again with the same fuel), every heat of the final with a full one.
-- In every race, a tank takes no more fuel from its driver's finish, disqualification or knock-out, a bar on refuelling or the end of the race on, also not when the race resumes with the car standing at its refuel point (`Race::refuels`).
+- `Meeting::start_heat` fills each tank with what its driver had left at the end of their last heat, every heat of the final with a full one.
+  - What is left is `Race::fuel_left`, worked out anew from the heats driven, so a discarded heat begins again with the same fuel.
+- In every race, a tank takes no more fuel from its driver's finish, disqualification or knock-out, a bar on refuelling or the end of the race on (`Race::refuels`).
+  - This holds also when the race resumes with the car standing at its refuel point.
 - A tank low or empty at the start is announced after the first lap, not at the start (`FuelWatch`).
-- Between heats the next heat's seats in the plan carry `fuel` (`Meeting::fuel_at_start`; shown in race control's heat plan and beside the next drivers on the heat's finish screen), and so do the standings once the next heat is on show. The last heat's standings have no tanks.
+- Between heats the next heat's seats in the plan carry `fuel` (`Meeting::fuel_at_start`).
+  - It is shown in race control's heat plan and beside the next drivers on the heat's finish screen.
+  - The standings carry it too once the next heat is on show. The last heat's standings have no tanks.
 
 ### Race control's page
 
-On race control's page (`App.svelte`) the plan (`ui/src/HeatPlan.svelte`) stands above the lane table. In setup it stands between the choice of drivers and the table, so that adding drivers does not push their list down. While a heat is under way, start lights and pauses included, it stands below the table (`heatPlanPlace` in `ui/src/lib/meeting.ts`). The standings (`ui/src/MeetingStandings.svelte`) always stand below.
+On race control's page (`App.svelte`) the plan (`ui/src/HeatPlan.svelte`) stands above the lane table, except:
+
+- In setup it stands between the choice of drivers and the table, so that adding drivers does not push their list down.
+- While a heat is under way, start lights and pauses included, it stands below the table.
+
+`heatPlanPlace` in `ui/src/lib/meeting.ts` decides this. The standings (`ui/src/MeetingStandings.svelte`) always stand below.
 
 ### Announcements
 
-A heat's race ending, also by a penalty or correction (`announce_end_of`), is announced as `heat_over`, the end of the whole race as `meeting_over` with the overall winner, never as `race_over`.
+- A heat's race ending, also by a penalty or correction (`announce_end_of`), is announced as `heat_over`.
+- The end of the whole race is announced as `meeting_over` with the overall winner, never as `race_over`.
 
 ## Sector times and top speeds
 
@@ -106,7 +175,12 @@ Sector times come from the timing points of each lane, top speeds from its speed
 
 ### Timing
 
-The server's `lap_timing.rs` (`LapTiming`, in the session, reset per run) times each sector from the timing points and start/finish, and each speed trap per lap, by driver (lane, the qualifying participant, or heat and lane). A sector across a pause or a state change does not count.
+The server's `lap_timing.rs` (`LapTiming`, in the session, reset per run) times:
+
+- each sector from the timing points and start/finish;
+- each speed trap per lap;
+
+by driver (lane, the qualifying participant, or heat and lane). A sector across a pause or a state change does not count.
 
 ### Events and results
 
@@ -127,7 +201,10 @@ The server's `lap_timing.rs` (`LapTiming`, in the session, reset per run) times 
 
 ### The lap under way
 
-`LapTiming` also keeps each lane's lap under way (`UnderWay`: its pass at start/finish and the timing points passed since; `lap_clock`, cleared by `interrupt`) and whether each driver's last counted lap was timed whole, for the ghost lap of the race views.
+`LapTiming` also keeps, for the ghost lap of the race views:
+
+- each lane's lap under way (`UnderWay`: its pass at start/finish and the timing points passed since; `lap_clock`, cleared by `interrupt`);
+- whether each driver's last counted lap was timed whole.
 
 ## Pit stops
 
@@ -135,11 +212,21 @@ Every stop at a lane's pit long enough to count is a pit stop, in every run; the
 
 ### Counting
 
-The server's `pit_stops.rs` (`PitStops`, reset per run, keyed like sector times) counts every stand at a lane's pit (its refuel sensor or zone, else start/finish: `Session::pits_apart`) that begins while the run runs and lasts the race profile's `pit_stops.min_stand_s` (default 1 s, so driving through never counts). A pause ends a stand.
+The server's `pit_stops.rs` (`PitStops`, reset per run, keyed like sector times) counts every stand at a lane's pit that begins while the run runs and lasts the race profile's `pit_stops.min_stand_s`.
+
+- The pit is its refuel sensor or zone, else start/finish (`Session::pits_apart`).
+- `pit_stops.min_stand_s` defaults to 1 s, so driving through never counts.
+- A pause ends a stand.
 
 ### Limits
 
-The race profile's `pit_stops` section (`PitStopSettings` in the store: `max` with `then` `no_refuel` or a `penalty`, `min` with a `penalty`; races and each heat only) is applied by the session:
+The race profile's `pit_stops` section is applied by the session. It is `PitStopSettings` in the store:
+
+- `max` with `then` `no_refuel` or a `penalty`;
+- `min` with a `penalty`;
+- races and each heat only.
+
+How the session applies it:
 
 - Reaching the most allowed bars refuelling (`Race::bar_refuel`, `Meeting::bar_refuel`); a stop beyond gives the penalty.
 - A driver done (finished, or the race or heat over) with stops missing gets the penalty once per stop (`check_pit_minimum` from `observe`, once per driver).
@@ -165,11 +252,18 @@ Tires wear lap by lap and are changed at the refuel point; rain comes at random 
 
 ### Rules
 
-The race profile's optional `tires` and `rain` sections (`TiresFile`, `RainFile` in the store's `profile.rs`, every field defaulted; missing: off, so older profiles race as before and `RULES_VERSION` stayed) give core's `TireRules` and `RainRules` in `RaceRules` (also `PracticeRules`; never qualifying, and mini races have neither).
+The race profile's optional `tires` and `rain` sections give core's `TireRules` and `RainRules` in `RaceRules` (also `PracticeRules`; never qualifying, and mini races have neither).
+
+- In the store they are `TiresFile` and `RainFile` in `profile.rs`, every field defaulted.
+- Missing means off, so older profiles race as before and `RULES_VERSION` stayed.
 
 ### Wear
 
-Core's `tires.rs` (`Tires` per lane beside the `Tank`, arriving, leaving, pausing and barred with it) wears tires per lap in one place, `TireRules::lap_wear`, as `FuelRules::lap_consumption` is the one place for fuel. Both take the factor of the driving style (see [Consumption by driving style](#consumption-by-driving-style)). Rain tires on a dry track wear `rain_tires_dry_factor` times faster.
+Core's `tires.rs` has `Tires` per lane beside the `Tank`, arriving, leaving, pausing and barred with it.
+
+- It wears tires per lap in one place, `TireRules::lap_wear`, as `FuelRules::lap_consumption` is the one place for fuel.
+- Both take the factor of the driving style (see [Consumption by driving style](#consumption-by-driving-style)).
+- Rain tires on a dry track wear `rain_tires_dry_factor` times faster.
 
 ### Tire changes
 
@@ -183,7 +277,9 @@ A stand at the refuel point of `change_time` changes the tires once per stop to 
 
 A lap is judged on the level it was driven on:
 
-- Below `worn_level` it does not count (`RaceRejection::WornTires`, pass status `worn_tires`; an empty tank's rejection comes first) or costs `worn_penalty` (fixed, or rising linearly from the worn level to 0 %).
+- Below `worn_level` it either:
+  - does not count (`RaceRejection::WornTires`, pass status `worn_tires`; an empty tank's rejection comes first), or
+  - costs `worn_penalty` (fixed, or rising linearly from the worn level to 0 %).
 - On the wrong type for the weather at the lap's end it costs `wrong_type_penalty`.
 
 Both go into `TireTally::penalty`, part of `Race::penalty` (practice ignores it, as it has no total time).
@@ -194,11 +290,17 @@ Core's `weather.rs` (`Weather`) works the rain out on the race clock, so pauses 
 
 - While dry, every `every` a draw from `RainRules::seed` (SplitMix64 per slot, whole ms) brings rain with `chance` percent for `shortest`–`longest`.
 - Each change is announced `warning` before.
-- Race control's `weather` command (`Race::call_weather`, `ClientMessage::Weather`, race control, `CommandAction::Weather`; running or paused practice, races and heats, not qualifying; it leaves start lights counting down to a resume alone) calls rain or dry weather after the warning, lasting until called off. Calling the weather as it is calls off a change coming.
+- Race control's `weather` command calls rain or dry weather after the warning, lasting until called off.
+  - It is `Race::call_weather`, `ClientMessage::Weather` and `CommandAction::Weather`, for race control.
+  - It works in running or paused practice, races and heats, not qualifying.
+  - It leaves start lights counting down to a resume alone.
+  - Calling the weather as it is calls off a change coming.
 
 ### Seed and replay
 
-The session takes the seed from the run's id (`rain_seed`, FNV-1a), which the journal keeps, so a replay draws the same rain, and the tires follow from the replayed passes and commands. Changing the draw or the wear means raising `RULES_VERSION`.
+The session takes the seed from the run's id (`rain_seed`, FNV-1a), which the journal keeps. So a replay draws the same rain, and the tires follow from the replayed passes and commands.
+
+Changing the draw or the wear means raising `RULES_VERSION`.
 
 ### Heats and tracks without a refuel point
 
@@ -216,7 +318,14 @@ The session takes the seed from the run's id (`rain_seed`, FNV-1a), which the jo
 - `rain_coming`/`rain_ending` (`in_ms`);
 - `rain_started`/`rain_stopped`.
 
-The session logs them at their own moment (`Announcement::at`) as `tires_low`, `tires_worn`, `tire_change`, `rain_warning` (`duration_s`, `tires` rain or slick for what comes), `rain_start`, `rain_end`.
+The session logs them at their own moment (`Announcement::at`) as:
+
+- `tires_low`;
+- `tires_worn`;
+- `tire_change`;
+- `rain_warning` (`duration_s`, `tires` rain or slick for what comes);
+- `rain_start`;
+- `rain_end`.
 
 ### Snapshot
 
@@ -227,12 +336,22 @@ The session logs them at their own moment (`Announcement::at`) as `tires_low`, `
 ### Results
 
 - Each entry's `tires` (`ResultTires`: changes with lap, race clock and type, penalty, worn and wrong-type laps) and the result's `rain` phases.
-- With fuel or tires also the result's `gauges` (`ResultGauges`: per lap, low or worn level, reminders, change time, by style) and each entry's `levels` (`ResultLevels`: `start`; `laps` with race clock `at_s`, fuel and tire percent after each lap, counted or not, and the judged pace factor; `refuels` with the fuel taken in piece by piece). They come from the core's `Race::levels` (`LaneLevels`: `Lane::lap_levels`, `Tank::inflows` on the race clock), for the replay's gauges. Older results lack them.
+- With fuel or tires also:
+  - the result's `gauges` (`ResultGauges`: per lap, low or worn level, reminders, change time, by style);
+  - each entry's `levels` (`ResultLevels`):
+    - `start`;
+    - `laps` with race clock `at_s`, fuel and tire percent after each lap, counted or not, and the judged pace factor;
+    - `refuels` with the fuel taken in piece by piece.
+
+  They come from the core's `Race::levels` (`LaneLevels`: `Lane::lap_levels`, `Tank::inflows` on the race clock), for the replay's gauges. Older results lack them.
 - The CSV adds `tire_changes`, `tire_penalty_s`, `worn_tire_laps`, `wrong_tire_laps` when any entry has tires; the events CSV a `tires` column.
 
 ### UI
 
-- `ui/src/TireBar.svelte` (drawn as `FuelBar.svelte`, the same variables, with a sun or rain cloud for the type; logic in `ui/src/lib/tires.ts`) in the TV, tower (in the tank column), phone, cockpit and columns cards (`DriverCards.svelte`, also a weather card), race control's standings and the heat plan; never in sport, chronograph or vintage.
+- `ui/src/TireBar.svelte`, drawn as `FuelBar.svelte` (the same variables, with a sun or rain cloud for the type; logic in `ui/src/lib/tires.ts`):
+  - in the TV, tower (in the tank column), phone, cockpit and columns cards (`DriverCards.svelte`, also a weather card);
+  - in race control's standings and the heat plan;
+  - never in sport, chronograph or vintage.
 - `ui/src/WeatherBanner.svelte` (a `.state-badge`) on top (TV, tower, phone, sport, chronograph). The vintage design says it on a board of its own beside its badge.
 - Rain falling over the TV, cockpit, columns, sport, chronograph and vintage designs while it rains (see [Rain overlay](#rain-overlay)).
 - Race control's rain button in `RaceCommands.svelte` (`weatherCall` in `ui/src/lib/raceControl.ts`).
@@ -285,7 +404,10 @@ Missing, or neither `fuel` nor `tires` on, gives `None`, so older profiles and j
 
 ### The formula
 
-Core's `driving_style.rs` holds the formula (`DrivingStyle::factor`: linear from `fast_factor` at the reference or faster to `slow_factor` from `slow_percent` slower on) and `UseLog` (the last lap and the last `ESTIMATED_FROM_LAPS` (3) judged amounts).
+Core's `driving_style.rs` holds:
+
+- the formula, `DrivingStyle::factor`: linear from `fast_factor` at the reference or faster to `slow_factor` from `slow_percent` slower on;
+- `UseLog`: the last lap and the last `ESTIMATED_FROM_LAPS` (3) judged amounts.
 
 ### Judging laps
 
@@ -329,7 +451,11 @@ The rating of a result, `consistency(runs, outlier_percent)`:
 The store's `consistency.rs` applies it to saved results (`RaceResult::consistency(percent, heats)` → `EntryConsistency` per entry, in entry order):
 
 - Laps as corrected (`book`/`raw_laps` of `result_corrections.rs`; old results without `timed_laps` from `lap_times_s` and `time_s`).
-- Disturbed are the lap a pit stop began in (`ResultPitStop.lap` as index) and every lap whose span holds a `pause`, `chaos` or `connection_lost` event (race/heat: by the race clock of `timed_laps`; practice and qualifying: by the lane's counted pass events, only if their count matches).
+- Disturbed are:
+  - the lap a pit stop began in (`ResultPitStop.lap` as index);
+  - every lap whose span holds a `pause`, `chaos` or `connection_lost` event:
+    - race/heat: by the race clock of `timed_laps`;
+    - practice and qualifying: by the lane's counted pass events, only if their count matches.
 - The overall result of a race in heats is rated over the laps of the driver's heats of its run (`Database::run_results`).
 
 ### Threshold and API
@@ -349,15 +475,28 @@ The rating is worked out when asked, never stored, with the `consistency_outlier
 
 ### Consistency races
 
-The race profile's `ranking` (`consistency`, missing `distance`; `Ranking` in core's `RaceRules`, written only when not the default, so older profiles and journals replay as before without a `RULES_VERSION` change; the editor's race tab) makes a consistency race.
+The race profile's `ranking` makes a consistency race:
 
-- `Race::ranking` places by `RaceSpread::score`: the spread of every lap but each run's first, nothing else left out, plus time penalties. Drivers are rated from 5 laps; those with fewer laps come behind all rated, by laps. On a tie more laps win; the disqualified come last.
+- `consistency` makes it one; missing means `distance`;
+- it is `Ranking` in core's `RaceRules`;
+- it is written only when not the default, so older profiles and journals replay as before without a `RULES_VERSION` change;
+- it is set in the editor's race tab.
+
+In the core:
+
+- `Race::ranking` places by `RaceSpread::score`: the spread of every lap but each run's first, nothing else left out, plus time penalties.
+  - Drivers are rated from 5 laps; those with fewer laps come behind all rated, by laps.
+  - On a tie more laps win; the disqualified come last.
 - The finish after the leader still follows the leader by distance (`distance_ranking`).
 - `Standing::consistency` (`LiveConsistency`: the spread from 2 laps, `last_off_mean_ms`) goes to the snapshot's standings as `consistency` (`ConsistencyDto`, whole ms with penalties, `rated`; left out in other races), and `gap` is null.
 - In heats, `MeetingStanding::spread` over the heats driven (the final's alone for finalists) orders the standings and the overall result; each heat result follows its race's standings (`ranked_standings`).
+
+In results and the UI:
+
 - Saved results carry `ranking: consistency` (re-placed after penalties by `consistency_score` in `result_penalties.rs`).
 - The podium's ranking is `consistency` (no gap to the winner; the views show the time).
-- In the UI `spreadText`/`offMeanText` in `ui/src/lib/views/standings.ts` replace the gap in every race view (tower: spread and deviation in the gap and interval columns; TV, phone, cockpit card, race control's column), and `MeetingStandings.svelte` adds a spread column.
+- In the UI `spreadText`/`offMeanText` in `ui/src/lib/views/standings.ts` replace the gap in every race view (tower: spread and deviation in the gap and interval columns; TV, phone, cockpit card, race control's column).
+- `MeetingStandings.svelte` adds a spread column.
 
 ## Knock-out races
 
@@ -385,7 +524,13 @@ Missing means no knock-outs, so older profiles and journals race as before witho
 - by laps, when the leader's net laps reach `every × section`;
 - by time, at the exact moment of racing time without pauses, whatever `race_clock` says (`racing_time`).
 
-Whoever is last among those still in by net laps goes out (`Knockout`: lane, race clock, laps, section). Laps taken off count. On a tie whoever completed their last lap later goes out, one with laps set by hand alone before; at 0 laps the last lane.
+Who goes out:
+
+- Whoever is last among those still in by net laps goes out (`Knockout`: lane, race clock, laps, section).
+- Laps taken off count.
+- On a tie whoever completed their last lap later goes out, one with laps set by hand alone before; at 0 laps the last lane.
+
+The rules around it:
 
 - The driver is warned before (`KnockoutEvent::Warning`, once per section; `danger()` follows the order live).
 - A knock-out due in a pause comes at the resume.
@@ -396,22 +541,31 @@ Whoever is last among those still in by net laps goes out (`Knockout`: lane, rac
 
 ### Knocked-out lanes
 
-A knocked-out lane's passes are refused (`RaceRejection::KnockedOut`, pass status `knocked_out`). The session cuts its power at once while the race runs or is paused (`cut_knocked_out`, in `power_cut`; only with a relay of its own, as for [a lane off at the finish](#lane-off-at-the-finish)).
+A knocked-out lane's passes are refused (`RaceRejection::KnockedOut`, pass status `knocked_out`).
+
+The session cuts its power at once while the race runs or is paused (`cut_knocked_out`, in `power_cut`). This needs a relay of its own, as for [a lane off at the finish](#lane-off-at-the-finish).
 
 ### Announcements and snapshot
 
 - `Announcer` announces `knockout_warning` and `knocked_out` (logged as such; no `final_lap` or `time_up` in a knock-out race).
-- The snapshot carries `knockout` (`KnockoutDto`: `every`, section, remaining, `laps_left` or `in_ms`; in setup as the race will begin, kept once over; the final while it runs).
+- The snapshot carries `knockout` (`KnockoutDto`: `every`, section, remaining, `laps_left` or `in_ms`).
+  - In setup it is there as the race will begin, kept once over; for the final while it runs.
 - The standings carry `knocked_out` (lap, race clock) and `in_danger`.
 
 ### Results
 
-Results rank `knockout` (`ResultRanking::Knockout`) for the knock-out race and the final's heat result; the overall result of a race in heats keeps distance. Each entry has `knocked_out` (lap, `at_s`, section; CSV columns `knocked_out_lap`, `knocked_out_s`; re-placed after penalties by `classify`) and no `length`.
+- Results rank `knockout` (`ResultRanking::Knockout`) for the knock-out race and the final's heat result.
+- The overall result of a race in heats keeps distance.
+- Each entry has `knocked_out` and no `length`:
+  - lap, `at_s`, section;
+  - CSV columns `knocked_out_lap`, `knocked_out_s`;
+  - re-placed after penalties by `classify`.
 
 ### UI
 
 - The editor offers it as a race format beside laps and time, and a race in heats a knock-out final (`knockoutRace`, `knocksOut`, `raceFormat` in `profiles.ts`).
-- Every race view puts the mark of a driver in danger or out in the place of the finish mark (`FinishMark.svelte` with `mark`, `raceMark` in `ui/src/lib/knockout.ts`); race control shows the same as a pill and a status line (`knockoutStatus`).
+- Every race view puts the mark of a driver in danger or out in the place of the finish mark (`FinishMark.svelte` with `mark`, `raceMark` in `ui/src/lib/knockout.ts`).
+- Race control shows the same as a pill and a status line (`knockoutStatus`).
 - The views leave out the lap target and countdown.
 - The results page and its print add a column (`knockedOutText`).
 
@@ -421,7 +575,10 @@ A tournament bracket is a race with more drivers than lanes run as duels in sing
 
 ### Format
 
-The race profile's `meeting` format `bracket` (`{"format": "bracket"}`, `MeetingFormatFile::Bracket`; needs `ranking` `distance` and no `knockout`) makes core's `MeetingFormat::Bracket`: a `Meeting` whose heats are the runs of duels (`Round::Bracket`). So heats, the journal, penalties, corrections, teams and heat results work as in any race in heats.
+The race profile's `meeting` format `bracket` (`{"format": "bracket"}`, `MeetingFormatFile::Bracket`) makes core's `MeetingFormat::Bracket`.
+
+- It needs `ranking` `distance` and no `knockout`.
+- It is a `Meeting` whose heats are the runs of duels (`Round::Bracket`). So heats, the journal, penalties, corrections, teams and heat results work as in any race in heats.
 
 ### Shape
 
@@ -429,7 +586,12 @@ Core's `bracket.rs` (`Bracket`, pure) is the shape:
 
 - single elimination of the next power of two (`seed_order`: 1 v last, byes to the best seeds);
 - each duel fed by seeds or the winners (losers for the match for third place, last of all, between the semi-final losers; none with three entrants);
-- `places`: final 1 and 2, third-place match 3 and 4, a semi-final loser alone 3rd after a walkover, everyone out in an earlier round sharing its places, those still in sharing the top ones if the race ended early.
+- `places`:
+  - final 1 and 2;
+  - third-place match 3 and 4;
+  - a semi-final loser alone 3rd after a walkover;
+  - everyone out in an earlier round sharing its places;
+  - those still in sharing the top ones if the race ended early.
 
 Participants are in seeding order: the session's start order (qualifying, drawn with the draw button, or by hand).
 
@@ -464,14 +626,21 @@ Fuel and tires go only from a duel's first run to its second (`carried_from`), s
 
 ### Results
 
-The overall result ranks `bracket` (`ResultRanking::Bracket`) with `bracket` (`ResultBracket`: rounds and duels counted from 1, sides by driver id and seed, heat numbers, winner) and each entry's `shared_place` (`{from, to}`, only when shared; `position` stays sequential; CSV columns `place_from`, `place_to`). After a disqualification `classify` places again from the stored duels (`result_bracket.rs`, `bracket_standings`: the disqualified last, the others closing up).
+The overall result ranks `bracket` (`ResultRanking::Bracket`) with:
+
+- `bracket` (`ResultBracket`: rounds and duels counted from 1, sides by driver id and seed, heat numbers, winner);
+- each entry's `shared_place` (`{from, to}`, only when shared; `position` stays sequential; CSV columns `place_from`, `place_to`).
+
+After a disqualification `classify` places again from the stored duels (`result_bracket.rs`, `bracket_standings`: the disqualified last, the others closing up).
 
 ### UI
 
 - `ui/src/lib/bracket.ts`: columns by round, duel status, `placeText`.
 - `BracketTree.svelte` (also on displays, `display`).
 - Race control's `BracketPanel.svelte` beside the heat plan (in setup the seeding behind its help button, and a hint when a lane stays unused).
-- `views/BracketScreen.svelte`, covering every race view between duels (`resultScreen` gives `bracket`) and always shown in the design `bracket` (no lanes, sound or start lights, outside the arrow keys' circle).
+- `views/BracketScreen.svelte`:
+  - covering every race view between duels (`resultScreen` gives `bracket`);
+  - always shown in the design `bracket` (no lanes, sound or start lights, outside the arrow keys' circle).
 - The results page and its print.
 - `MeetingStandings.svelte` with shared places.
 - Certificates preselecting places 1–4.
@@ -492,7 +661,17 @@ The event log records what happened in a run, for the log page, the analysis and
 - lost and restored connections;
 - the race events the analysis lists (best laps, lead changes, time up, finishes, fuel warnings, refuelling stops).
 
-Lost and restored connections, chaos from a device's button or switch (`chaos`, and `chaos_off` when a switch goes off again; a pause a device made becomes its `chaos` or `connection_lost` entry), and passes, leaves, sectors, speed traps and refuel points name their device: `device` `{id, name}` on the result event, `device` on the journal entries; older journals without it still replay. A pause called in a race view, chaos included, names none. The device is shown after the event (e.g. "connection lost · Relay board"), and the log page filters by device when a run names several.
+Some entries name their device:
+
+- lost and restored connections;
+- chaos from a device's button or switch (`chaos`, and `chaos_off` when a switch goes off again; a pause a device made becomes its `chaos` or `connection_lost` entry);
+- passes, leaves, sectors, speed traps and refuel points.
+
+How the device is named and shown:
+
+- `device` `{id, name}` on the result event, `device` on the journal entries; older journals without it still replay.
+- A pause called in a race view, chaos included, names none.
+- The device is shown after the event (e.g. "connection lost · Relay board"), and the log page filters by device when a run names several.
 
 What happens before a start (a countdown, a run thrown away just before, a false start) waits as pending and is placed before the start at a negative time once it comes. Changing the choices in setup forgets it.
 
@@ -500,7 +679,17 @@ Cars reaching and leaving a refuel point apart from start/finish are logged (`re
 
 ### Feeding and replay
 
-The session feeds the log from `say`, from `command_at` (state before and after), from passes, leaves and refuel points, and from `check_power`. A replay of the journal rebuilds it. What a replay cannot rebuild (the start lights, the power they switch, false starts, a restored connection) is journaled as `Logged` entries, held in `pending_journal` while no run is under way and written after `Begin`. Chaos buttons and lost connections are journaled (`Chaos`, `ConnectionLost` entries) so a replay rebuilds the events.
+The session feeds the log from:
+
+- `say`;
+- `command_at` (state before and after);
+- passes, leaves and refuel points;
+- `check_power`.
+
+A replay of the journal rebuilds it.
+
+- What a replay cannot rebuild (the start lights, the power they switch, false starts, a restored connection) is journaled as `Logged` entries, held in `pending_journal` while no run is under way and written after `Begin`.
+- Chaos buttons and lost connections are journaled (`Chaos`, `ConnectionLost` entries) so a replay rebuilds the events.
 
 ### Results and UI
 
@@ -514,10 +703,15 @@ The session feeds the log from `say`, from `command_at` (state before and after)
 
 A bouncing start/finish sensor is noticed and shown to race control.
 
-- Each pass rejected as too soon (`PassStatus::TooSoon`) feeds a `BounceWatch` (core's `bounce.rs`) per driver as sector times go (`lap_timing::Driver`, so per lane and run, heat or qualifying participant; `Session::watch_bounce`, reset in `new_run`).
-- The rule is the track profile's `sensor_bounce` (`BounceRule`: more than `rejections`, default 2, within `laps`, default 5, laps of the lane; written only when not the default).
+- Each pass rejected as too soon (`PassStatus::TooSoon`) feeds a `BounceWatch` (core's `bounce.rs`) per driver as sector times go.
+  - That is `lap_timing::Driver`, so per lane and run, heat or qualifying participant (`Session::watch_bounce`, reset in `new_run`).
+- The rule is the track profile's `sensor_bounce` (`BounceRule`):
+  - more than `rejections`, default 2, within `laps`, default 5, laps of the lane;
+  - written only when not the default.
 - The first time a bout crosses it, it is logged as `sensor_bounce` (lane and lap, group passes on the log page).
-- The snapshot's `sensor_bounce` lists the track lanes in a bout noticed until `laps` laps passed without a rejection (`Session::bouncing_lanes`, empty in setup). Race control shows it as a notice with a tip (`sensorBounceNotices` in `ui/src/lib/raceControl.ts`); it is never announced and nothing shows in the race views.
+- The snapshot's `sensor_bounce` lists the track lanes in a bout noticed until `laps` laps passed without a rejection (`Session::bouncing_lanes`, empty in setup).
+  - Race control shows it as a notice with a tip (`sensorBounceNotices` in `ui/src/lib/raceControl.ts`).
+  - It is never announced and nothing shows in the race views.
 - Races, mini races, qualifying and practice alike. The race profile's `sensor_bounce_notice` (default true, written only when false) turns it off.
 - A replay rebuilds it from the journaled passes, so a run recovered from a journal of an older version may log bounces it did not log before.
 
@@ -527,7 +721,12 @@ Start lights as in Formula 1 count down before a start or a resume, in race cont
 
 ### Timing
 
-`slotpilot-core/src/start_lights.rs` is the timing: five reds one per second, a random hold of 0.2–3 s, lights out = start, then 3 s green.
+`slotpilot-core/src/start_lights.rs` is the timing:
+
+1. five reds one per second;
+2. a random hold of 0.2–3 s;
+3. lights out = start;
+4. then 3 s green.
 
 ### The countdown in the session
 
@@ -539,11 +738,13 @@ Start lights as in Formula 1 count down before a start or a resume, in race cont
 
 ### False starts
 
-A pass during the countdown is a false start (`false_start` announcement), but not in a countdown to resume within the race profile's `start_lights.roll_out_s` (default 2) of the pause, while the cars still roll out.
+A pass during the countdown is a false start (`false_start` announcement).
+
+The exception is a countdown to resume within the race profile's `start_lights.roll_out_s` (default 2) of the pause, while the cars still roll out.
 
 ### Controllers with start lights of their own
 
-A controller with start lights of its own (feature `own_start_lights`, e.g. a digital system; the simulator with `"own_start_lights": true` in the track profile, timed on a thread of its own) times the countdown instead:
+A controller with start lights of its own (feature `own_start_lights`, e.g. a digital system) times the countdown instead. So does the simulator with `"own_start_lights": true` in the track profile, timed on a thread of its own. Then:
 
 - the session's `Countdown` holds a `Sequence` (`Own` timed by `StartLights`, or `Controller`);
 - `set_drive(Countdown)` begins the controller's lights;
@@ -555,7 +756,8 @@ A controller with start lights of its own (feature `own_start_lights`, e.g. a di
 The snapshot's `start_lights` (red count, green, yellow for a pause) drives `ui/src/StartLightsPanel.svelte`:
 
 - In every live race view it is big over the whole screen while counting down and green, small at the top while yellow (`lightsSize` in `ui/src/lib/startLights.ts`).
-- It shows unless the link says `start_lights=off` (preset field `start_lights`, `ViewSettings.startLights`, a checkbox in the view chooser). That hides only the panel: tones, the phone's buttons and the chaos button still follow the countdown.
+- It shows unless the link says `start_lights=off` (preset field `start_lights`, `ViewSettings.startLights`, a checkbox in the view chooser).
+  - That hides only the panel: tones, the phone's buttons and the chaos button still follow the countdown.
 - Displays beep from `ui/src/lib/startLights.ts` and `tones.ts` (Web Audio, offline), switched with the `start_lights` entry in `say.ts`.
 
 ### Lamps at the controller
@@ -569,7 +771,14 @@ A device's `start_lights` in the track profile (`StartLight::Outputs` in the sto
 
 They become the connector's `StartLightOutputs` in `WiringConfig.start_lights` of their device (several per device, all showing the same). `Controller::set_lights` takes `Lights` (red count, green, yellow lit right now; a no-op by default).
 
-`Session::lamps` gives what they show: as the snapshot, but green from the moment the lights go out, and yellow flashing 500 ms on, 500 ms off on the race clock unless steady. `App::switch_lights` sends it when it changes, after every publish and every 10 ms from a task in `main.rs`, so the start shows at once (the USB box shows output changes with a short delay). The simulator keeps the last `lights()` for tests.
+`Session::lamps` gives what they show: as the snapshot, but:
+
+- green from the moment the lights go out;
+- yellow flashing 500 ms on, 500 ms off on the race clock unless steady.
+
+`App::switch_lights` sends it when it changes, after every publish and every 10 ms from a task in `main.rs`, so the start shows at once (the USB box shows output changes with a short delay).
+
+The simulator keeps the last `lights()` for tests.
 
 ## Track power and chaos buttons
 
@@ -579,22 +788,38 @@ The service switches the lanes' power with the state of the run, and chaos butto
 
 The snapshot's `track_power` says whether the lanes get power:
 
-- on in setup and between runs, so cars can drive to the grid;
-- on while a run runs;
-- on during the start lights countdown, unless the race profile's `start_lights.power` is false (default true);
-- off during a pause, after the end and while a recovery is offered.
+| State | Power |
+| --- | --- |
+| setup and between runs | on, so cars can drive to the grid |
+| a run runs | on |
+| the start lights count down | on, unless the race profile's `start_lights.power` is false (default true) |
+| a pause, after the end, while a recovery is offered | off |
 
 `App::publish` switches it through `Controller::set_power` whenever it changes; connectors without relays ignore it.
 
-Apart from it, `Controller::set_drive` gets what the cars should do (`Drive`: `Free`, `Countdown` while the start lights count down, `Halted`; `wanted_drive` in `app.rs`), for controllers that stop all cars at once (feature `halts`, e.g. a digital system). `track.power_relays` is true for either feature.
+Apart from it, `Controller::set_drive` gets what the cars should do, for controllers that stop all cars at once (feature `halts`, e.g. a digital system):
+
+- `Drive`: `Free`, `Countdown` while the start lights count down, `Halted`;
+- worked out by `wanted_drive` in `app.rs`.
+
+`track.power_relays` is true for either feature.
 
 ### Chaos buttons
 
-A chaos button is the track event `TrackEvent::Chaos { lane }` (`lane` is `None` for a button that belongs to no lane). While something runs or counts down, the session pauses it as race control would (journaled as that pause) and announces `chaos_called` with the lane, if any.
+A chaos button is the track event `TrackEvent::Chaos { lane }` (`lane` is `None` for a button that belongs to no lane).
+
+While something runs or counts down, the session pauses it as race control would (journaled as that pause) and announces `chaos_called` with the lane, if any.
 
 ### Chaos switches
 
-Each chaos input in the track profile is a button or a switch (`ChaosInput` with `kind`, default `button`). A switch is the track event `TrackEvent::ChaosSwitch { lane, on }`, reported on and off and, on connecting, for every switch already on (the legacy tracker reports them at its first sample; the connector maps `ChaosButton::switch`).
+Each chaos input in the track profile is a button or a switch (`ChaosInput` with `kind`, default `button`).
+
+A switch is the track event `TrackEvent::ChaosSwitch { lane, on }`:
+
+- reported on and off;
+- on connecting, reported for every switch already on (the legacy tracker reports them at its first sample; the connector maps `ChaosButton::switch`).
+
+What the session does:
 
 - The session keeps the switches that are on (`chaos_switches`, by device, a device's cleared when it connects again, in the snapshot too).
 - Switching one on pauses as a button does.
@@ -613,7 +838,12 @@ The snapshot's track lanes say where each refuels (`refuel`), so the cockpit and
 
 A lane can be switched off shortly after its driver finishes while others still drive.
 
-The race profile's optional `lane_off_at_finish` (`{delay_s}`, 0–60 s, default 2, 0 at once; `RaceProfile::lane_off_at_finish`, `None` by default; in the editor's race tab) switches a lane off that long after its driver's finishing pass. It applies to:
+The race profile's optional `lane_off_at_finish` switches a lane off that long after its driver's finishing pass.
+
+- It is `{delay_s}`, 0–60 s, default 2, 0 at once.
+- In the code it is `RaceProfile::lane_off_at_finish`, `None` by default; in the editor's race tab.
+
+It applies to:
 
 - races;
 - heats (by track lane, not seat);
@@ -622,7 +852,14 @@ The race profile's optional `lane_off_at_finish` (`{delay_s}`, 0–60 s, default
 
 Not to mini races, which have no race profile.
 
-It is worked out, not kept: `Session::cut_at_finish` (from `finished_at` of `Race`, `Practice` and `Qualifying`, so a replay gives the same) adds the lane to the snapshot's `power_cut` while the run runs or is paused (a countdown to resume leaves it off), and `App::tick` switches it as time passes. Once the run is over every lane is as without it.
+It is worked out, not kept:
+
+- `Session::cut_at_finish` works it out from `finished_at` of `Race`, `Practice` and `Qualifying`, so a replay gives the same.
+- It adds the lane to the snapshot's `power_cut` while the run runs or is paused (a countdown to resume leaves it off).
+- `App::tick` switches it as time passes.
+- Once the run is over every lane is as without it.
+
+Limits:
 
 - Only lanes with a relay of their own (`Features::lane_power` and the lane's `power`, or the simulator).
 - `track_power` and the event log's `power_on`/`power_off` stay about the whole track.
@@ -634,7 +871,10 @@ Race control gives penalties (time, laps, stop-and-go, disqualification) and tak
 
 ### Kinds and the book
 
-`slotpilot-core/src/penalty.rs` keeps a run's `PenaltyBook` (`Penalty`: `Time`, `Laps`, `StopAndGo`, `Disqualified`). Ids count from 0 per run, per heat in a race in heats; a revoked penalty keeps its id.
+`slotpilot-core/src/penalty.rs` keeps a run's `PenaltyBook` (`Penalty`: `Time`, `Laps`, `StopAndGo`, `Disqualified`).
+
+- Ids count from 0 per run, per heat in a race in heats.
+- A revoked penalty keeps its id.
 
 `Race`, `Qualifying` and `Meeting` take `penalize` and `revoke_penalty`:
 
@@ -643,7 +883,11 @@ Race control gives penalties (time, laps, stop-and-go, disqualification) and tak
 
 ### Stop-and-go
 
-A stop-and-go is `Pending` for `within_laps` laps and served by standing `stand` at the penalty point: the lane's refuel point if apart from start/finish, else start/finish. Every new arrival starts the stand again; refuelling goes on meanwhile. A lap too many, the finish or the end replaces it by `replacement` time.
+A stop-and-go is `Pending` for `within_laps` laps and served by standing `stand` at the penalty point.
+
+- The penalty point is the lane's refuel point if apart from start/finish, else start/finish.
+- Every new arrival starts the stand again; refuelling goes on meanwhile.
+- A lap too many, the finish or the end replaces it by `replacement` time.
 
 ### Effects
 
@@ -656,7 +900,13 @@ The race profile's `penalties` section (`stop_and_go`, `catalog`, `false_start`,
 
 ### In the session
 
-The session takes `give_penalty`/`revoke_penalty` over the WebSocket (race control; standings row = lane, in qualifying the participant; in heats the heat on show unless `heat` is given). It:
+The session takes `give_penalty`/`revoke_penalty` over the WebSocket:
+
+- from race control;
+- the standings row is the lane, in qualifying the participant;
+- in heats the heat on show unless `heat` is given.
+
+It:
 
 - journals them (`Penalty`, `PenaltyRevoked`) for the replay;
 - logs them with the penalty's id (`penalty`, `penalty_revoked`, `stop_and_go_served`, `stop_and_go_replaced`);
@@ -667,7 +917,12 @@ A false start's penalty waits until lights out; a lane's chaos button gives one 
 
 ### Snapshot
 
-The snapshot carries each standing's `laps_deducted`, `disqualified` and `stop_and_go` (laps left, how long it stands), and the run's `penalties`. The status carries the profile's `penalty_rules`.
+The snapshot carries:
+
+- each standing's `laps_deducted`, `disqualified` and `stop_and_go` (laps left, how long it stands);
+- the run's `penalties`.
+
+The status carries the profile's `penalty_rules`.
 
 ### Saved results
 
@@ -680,7 +935,9 @@ Saved results keep `penalties` (`result_penalties.rs` in the store) and take mor
 ### UI
 
 - `ui/src/lib/penalties.ts`, `PenaltyPanel.svelte` in race control, the results page and the race profile editor.
-- Race control and the results page share the form (`PenaltyForm.svelte`; on the results page the catalog of the result's race profile as it is now) and the list of what was given (`RevocableList.svelte`).
+- Race control and the results page share:
+  - the form (`PenaltyForm.svelte`; on the results page the catalog of the result's race profile as it is now);
+  - the list of what was given (`RevocableList.svelte`).
 
 ## Lap corrections
 
@@ -697,7 +954,9 @@ Corrections are an overlay on the laps as timed (`TimedLap`: time and end), appl
 - Splitting halves the lap on whole milliseconds.
 - Striking a lap puts its time into the next; striking the last makes the lap under way count from the pass before.
 - Setting a lap time moves its pass, and the next lap gets the difference (only the last lap changes the total).
-- `AdjustLaps` adds or takes off laps without times, at most `MAX_LAP_ADJUSTMENT` (10000) at once. The session refuses more as `invalid` before the core's check, which refuses it as `InvalidLaps`, as for saved results. Counts add up saturating.
+- `AdjustLaps` adds or takes off laps without times, at most `MAX_LAP_ADJUSTMENT` (10000) at once.
+  - The session refuses more as `invalid` before the core's check, which refuses it as `InvalidLaps`, as for saved results.
+  - Counts add up saturating.
 - On the same laps, a lane with laps set by hand alone (no lap completed) is placed after the lanes that completed theirs (`Race::crossed_key`).
 
 Only the latest correction of a lane still in force can be taken back (`NotLatest`). Fuel and stop-and-go go by the laps driven, not the corrected ones.
@@ -713,17 +972,31 @@ Only the latest correction of a lane still in force can be taken back (`NotLates
 
 `Race`, `Qualifying` and `Meeting` take `correct` and `revoke_correction`; practice has none.
 
-- `Qualifying`: laps, best lap and, over a number of laps, the finish as in a race. The run's inner `Race` never finishes a driver by laps; the qualifying does by the laps as corrected, so a lap struck must be driven again and a lap split off counts.
+- `Qualifying`: laps, best lap and, over a number of laps, the finish as in a race.
+  - The run's inner `Race` never finishes a driver by laps; the qualifying does by the laps as corrected.
+  - So a lap struck must be driven again and a lap split off counts.
 - `Meeting`: a heat's `HeatResult` follows them in `Meeting::sync` (laps, lap times, last and best lap), so the overall standings and the saved heat result do too.
 
 ### In the session
 
-The session takes `correct`/`revoke_correction` over the WebSocket (race control; the standings row as for penalties). It journals them (`Correction`, `CorrectionRevoked`), logs them with the correction's id (`correction`, `correction_revoked`) and saves the result again. The snapshot carries `corrections`.
+The session takes `correct`/`revoke_correction` over the WebSocket (race control; the standings row as for penalties). It:
+
+- journals them (`Correction`, `CorrectionRevoked`);
+- logs them with the correction's id (`correction`, `correction_revoked`);
+- saves the result again.
+
+The snapshot carries `corrections`.
 
 ### Saved results
 
-Saved results keep `corrections` (`result_corrections.rs` in the store) and each entry its laps as timed (`timed_laps`, race clock at each lap's end; in qualifying from the first pass). So `POST /api/results/{id}/corrections` and `DELETE …/corrections/{correction}` apply the corrections in force again. Results without `timed_laps` get them from their lap times and total.
+Saved results keep `corrections` (`result_corrections.rs` in the store) and each entry its laps as timed (`timed_laps`, race clock at each lap's end; in qualifying from the first pass).
+
+- So `POST /api/results/{id}/corrections` and `DELETE …/corrections/{correction}` apply the corrections in force again.
+- Results without `timed_laps` get them from their lap times and total.
 
 ### UI
 
-`ui/src/lib/corrections.ts`, `CorrectionPanel.svelte` in race control and a section on the results page, both with `CorrectionForm.svelte` (laps to add or take off bounded as the service bounds them, `MAX_LAP_ADJUSTMENT`, marked at the field beyond) and `RevocableList.svelte`.
+- `ui/src/lib/corrections.ts`.
+- `CorrectionPanel.svelte` in race control and a section on the results page, both with:
+  - `CorrectionForm.svelte` (laps to add or take off bounded as the service bounds them, `MAX_LAP_ADJUSTMENT`, marked at the field beyond);
+  - `RevocableList.svelte`.

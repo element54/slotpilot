@@ -1,10 +1,33 @@
 # Results
 
-How finished runs are saved and replayed, and how records, statistics, race series and race evenings are worked out from them.
+How finished runs are saved and replayed, and how records, statistics, race series and race evenings are worked out from them. The store (`slotpilot-store`) keeps the results and works records, statistics, series tables and evening overviews out from them. The server builds replays and serves each area through an API module of its own (`result_api.rs` and others); each area has its page in `ui/src/`.
+
+- [Overview](#overview)
+- [Saved results](#saved-results): saving, storage, CSV exports, certificates.
+- [Replays](#replays): what a replay shows, playing it on every display or on one.
+- [Records](#records): working them out, ghost laps, the records page, the track record during a run.
+- [Statistics](#statistics): facts and figures, rules, API, caching.
+- [Race series](#race-series): storage, assigning results, the table, export, API, import, setup's choice.
+- [Race evenings](#race-evenings): storage, the state machine, the overview, following the session, series, locks, API.
 
 ## Overview
 
-Every finished run (and every heat) is saved as a result in the database by the session's result changes; the store's `results.rs` defines the `slotpilot.result` format and the server's `result_api.rs` serves the results with their exports and certificates. Everything else in this file is worked out from those saved results: replays in the race views (`replay.rs`), lap records (`records.rs`), statistics (`statistics.rs`), the tables of race series (`series.rs`, `series_table.rs`) and the overviews of race evenings (`evening.rs`, `evening_overview.rs`). They are worked out when asked for; the server keeps the statistics' facts and the ghost laps in memory until the results change. Each area has its public API in the server and its page in the UI.
+Every finished run (and every heat) is saved as a result in the database by the session's result changes.
+
+- The store's `results.rs` defines the `slotpilot.result` format.
+- The server's `result_api.rs` serves the results with their exports and certificates.
+
+Everything else in this file is worked out from those saved results:
+
+| What | Where |
+| --- | --- |
+| replays in the race views | `replay.rs` |
+| lap records | `records.rs` |
+| statistics | `statistics.rs` |
+| the tables of race series | `series.rs`, `series_table.rs` |
+| the overviews of race evenings | `evening.rs`, `evening_overview.rs` |
+
+They are worked out when asked for; the server keeps the statistics' facts and the ghost laps in memory until the results change. Each area has its public API in the server and its page in the UI.
 
 ## Saved results
 
@@ -22,25 +45,47 @@ A result that cannot be saved is handed over again at the next publish while its
 
 ### Storage and API
 
-`app.rs` writes the results through `slotpilot-store/src/results.rs`: `RaceResult`, the `slotpilot.result` format with `schemas/slotpilot.result.v1.schema.json`, JSON and CSV export. The amounts of penalties and corrections are in whole milliseconds, `time_ms` and `replacement_ms`, as in the run's commands, the UI turning typed seconds into milliseconds once.
+`app.rs` writes the results through `slotpilot-store/src/results.rs`:
 
-The server's `results.rs` builds results from the core types. `result_api.rs` serves `/api/results`: list, detail, `export.json`, `export.csv` for everyone; delete for race control and admins.
+- `RaceResult`;
+- the `slotpilot.result` format with `schemas/slotpilot.result.v1.schema.json`;
+- JSON and CSV export.
+
+The amounts of penalties and corrections are in whole milliseconds, `time_ms` and `replacement_ms`, as in the run's commands, the UI turning typed seconds into milliseconds once.
+
+The server's `results.rs` builds results from the core types. `result_api.rs` serves `/api/results`:
+
+- list, detail, `export.json`, `export.csv` for everyone;
+- delete for race control and admins.
 
 ### CSV exports
 
-Every CSV export (results, events, timing, drivers, cars, series, evenings) writes its fields through the store's `csv.rs` (`csv_field`, `csv_row`). Fields are quoted per RFC 4180, and a field beginning with `=`, `+`, `-`, `@`, a tab or a carriage return gets a `'` in front unless it is a plain number such as `-1.5`, since names may come from guests without a login.
+Every CSV export (results, events, timing, drivers, cars, series, evenings) writes its fields through the store's `csv.rs` (`csv_field`, `csv_row`).
+
+- Fields are quoted per RFC 4180.
+- A field beginning with `=`, `+`, `-`, `@`, a tab or a carriage return gets a `'` in front unless it is a plain number such as `-1.5`, since names may come from guests without a login.
 
 ### Certificates
 
 Certificates print one A4 page per entry of a result. They live at `/results/<id>/certificates`, the editor action `certificates` of the results page.
 
-- **Files.** `ui/src/CertificatesPage.svelte` on the print view `ui/src/CertificatePrint.svelte` (which a series' certificates share); the designs in `ui/src/certificates/` with `Certificate.svelte` choosing one; the mapping from a result in `ui/src/lib/certificates.ts`; shrink-to-fit in `ui/src/lib/fit.ts`.
+- **Files.**
+  - `ui/src/CertificatesPage.svelte` on the print view `ui/src/CertificatePrint.svelte` (which a series' certificates share);
+  - the designs in `ui/src/certificates/` with `Certificate.svelte` choosing one;
+  - the mapping from a result in `ui/src/lib/certificates.ts`;
+  - shrink-to-fit in `ui/src/lib/fit.ts`.
 - **Printing.** One A4 page per entry, `@page` A4 without margins set only while the view is shown, nothing else printed.
 - **Content.** What a certificate shows depends on the kind of run (`statsOf`). Places 1–3 not disqualified are ticked at first (`preselected`).
-- **Texts.** The texts (event, place, date, signature) are filled in from the result (`defaultTexts`) or come from the store's `certificates.rs`: `CertificateTexts` as JSON in the `certificate` column of `results`, next to the document so that replacing it keeps them. They are given as `certificate` in `GET /api/results/{id}`, and set and forgotten with `PUT`/`DELETE /api/results/{id}/certificate` (race control, at most 200 characters each, also for the run under way).
+- **Texts.** The texts (event, place, date, signature) are filled in from the result (`defaultTexts`) or come from the store's `certificates.rs`.
+  - `CertificateTexts` are kept as JSON in the `certificate` column of `results`, next to the document so that replacing it keeps them.
+  - They are given as `certificate` in `GET /api/results/{id}`.
+  - They are set and forgotten with `PUT`/`DELETE /api/results/{id}/certificate` (race control, at most 200 characters each, also for the run under way).
 - **Design.** The design printed last is the `certificate_design` setting (`CertificateDesign`): `GET /api/settings/certificates` for everyone (in `PUBLIC_READS`), `PUT` for race control (`edit_certificates` in `permissions.ts`).
 - **Look.** The designs use fixed paper colours, not theme variables, and their own fonts (`ui/public/fonts/certificates.css`, linked only by the print view: Noto Serif Display, Tangerine, Roboto, Roboto Condensed, Fraunces and Jost as OFL Latin subsets, plus Inter and JetBrains Mono).
-- **Images.** Every design gets the same props (`props.ts`), the images among them by address: the track's logo (shown by every design), the driver's photo and the car's image (motorsport). They are the current ones, found by the ids in the result and by trying to load them past the browser's cache (`imagesOf`, `CertificatesPage.svelte`), `null` for one that is gone, whose room then stays out.
+- **Images.** Every design gets the same props (`props.ts`), the images among them by address:
+  - the track's logo (shown by every design), the driver's photo and the car's image (motorsport);
+  - they are the current ones, found by the ids in the result and by trying to load them past the browser's cache (`imagesOf`, `CertificatesPage.svelte`);
+  - `null` for one that is gone, whose room then stays out.
 
 ## Replays
 
@@ -48,13 +93,34 @@ A saved run can be played again in the race views, on every display or on one di
 
 ### What a replay shows
 
-The server's `replay.rs` builds, purely from a saved result, what the views would have shown at any moment (`Replay::snapshot(at_ms)`, a `Snapshot` as during the run) and the race events as announcements (`cues`). `Replay::new` takes the chosen `SavedResult`, the run's other results and `Known` lanes, logo, drivers, cars and teams; none of these are looked up for imported results, whose ids are foreign.
+The server's `replay.rs` builds, purely from a saved result:
+
+- what the views would have shown at any moment (`Replay::snapshot(at_ms)`, a `Snapshot` as during the run);
+- the race events as announcements (`cues`).
+
+`Replay::new` takes the chosen `SavedResult`, the run's other results and `Known` lanes, logo, drivers, cars and teams; none of these are looked up for imported results, whose ids are foreign.
 
 - **Laps and holds.** Each entry's laps at their `timed_laps` end times; pauses, chaos and lost connections as holds of the clock; the result as saved (penalties, corrections) and its podium at the end.
-- **Segments.** Runs whose lanes were shared (qualifying one at a time) play one segment after another. The overall result of a race in heats plays its heats in order with the heat's finish screen between (`HEAT_SCREEN_MS`, state `between_runs` with `heat_podium` and `meeting`) and the overall podium at the end (`END_SCREEN_MS`). A heat alone plays as a race.
+- **Segments.**
+  - Runs whose lanes were shared (qualifying one at a time) play one segment after another.
+  - The overall result of a race in heats plays its heats in order with the heat's finish screen between (`HEAT_SCREEN_MS`, state `between_runs` with `heat_podium` and `meeting`) and the overall podium at the end (`END_SCREEN_MS`).
+  - A heat alone plays as a race.
 - **Weather.** The result's `rain` phases on the race clock and its `rain_warning` events (`rain_coming`/`rain_ending` cues) give the snapshot's `weather` (`PartWeather`), dry before the start and between runs.
-- **Start lights.** `split` takes `countdown`, `lights_out`, `countdown_aborted` and events before the start from the event log and hangs them on the start or resume they lead to (`Countdown`: red one per second from its begin, out, green for 3 s; yellow while paused). A stood clock without a `countdown` event counts down the standard 5 s (`STANDARD_COUNTDOWN_MS`). Each segment begins its countdown and a second (`LEAD_MS`, at most `MAX_LEAD_MS`) before its start, the views showing setup until then.
-- **Fuel and tires** (`RowGauges`). They come from the result's `gauges` (the profile's per-lap amounts, low and worn levels, reminders, change time, by driving style) and each entry's `levels` (start, after every lap, fuel taken in) and `tires.changes`. Levels step at each lap's end; fuel rises evenly over each refuel piece (`refuelling` meanwhile); new tires come at the change, with `changing_ms` counted over the change time before it; by driving style, the last lap's use and the laps left from the last three judged laps. `fuel_low`/`tires_low` are announced again with the reminder level. Results without `levels` or `gauges` (saved before) replay without bars.
+- **Start lights.**
+  - `split` takes `countdown`, `lights_out`, `countdown_aborted` and events before the start from the event log and hangs them on the start or resume they lead to.
+  - `Countdown`: red one per second from its begin, out, green for 3 s; yellow while paused.
+  - A stood clock without a `countdown` event counts down the standard 5 s (`STANDARD_COUNTDOWN_MS`).
+  - Each segment begins its countdown and a second (`LEAD_MS`, at most `MAX_LEAD_MS`) before its start, the views showing setup until then.
+- **Fuel and tires** (`RowGauges`).
+  - They come from:
+    - the result's `gauges` (the profile's per-lap amounts, low and worn levels, reminders, change time, by driving style);
+    - each entry's `levels` (start, after every lap, fuel taken in) and `tires.changes`.
+  - Levels step at each lap's end.
+  - Fuel rises evenly over each refuel piece (`refuelling` meanwhile).
+  - New tires come at the change, with `changing_ms` counted over the change time before it.
+  - By driving style, the last lap's use and the laps left from the last three judged laps.
+  - `fuel_low`/`tires_low` are announced again with the reminder level.
+  - Results without `levels` or `gauges` (saved before) replay without bars.
 
 ### Playing
 
@@ -71,22 +137,34 @@ The server's `replay.rs` builds, purely from a saved result, what the views woul
 
 Race control's commands `replay_start` (`result`), `replay_control` (`speed`, `paused`, `at_ms`, each optional) and `replay_stop` steer a replay on every display.
 
-- `App::start_replay` starts one only while `replay_may_run` (no start lights counting down and the state setup or over); else `not_allowed`; `unknown_result` for an unknown result, 404 over HTTP.
+- `App::start_replay` starts one only while `replay_may_run` (no start lights counting down and the state setup or over).
+  - Else `not_allowed`.
+  - `unknown_result` for an unknown result, 404 over HTTP.
 - `App::tick_replay` (from the live loop in `main.rs`, 10 times a second) sends the message `replay`, which a `Feed` also sends on connecting and after lagging.
 - `{"replay": null}` is sent when it ends: played to its end, stopped, or at once when `publish` sees a run under way or the start lights.
 
 ### On one display
 
-`/ws?replay=<id>` (optionally `at_ms`, `speed`, `paused`; `live.rs`, `serve_replay`) serves only the status and that display's own replay (scope `own`) on the socket. It is steered by `replay_control` without a login, every other command refused (`not_allowed`), whatever the race does meanwhile.
+`/ws?replay=<id>` (optionally `at_ms`, `speed`, `paused`; `live.rs`, `serve_replay`) serves only the status and that display's own replay (scope `own`) on the socket.
+
+- It is steered by `replay_control` without a login.
+- Every other command is refused (`not_allowed`).
+- It goes on whatever the race does meanwhile.
 
 `GET /api/results/{id}/replay?at_ms=` (public, experimental) gives one moment.
 
 ### UI
 
-- `ui/src/lib/replay.ts`: link and socket query, `replayMayStart`, `replaySounds`, `replayJumped`, `replayMoved`; `replayLinkQuery`, `replayLinkPosition`, `replayLinkKey`. A display's own replay writes `replay_at`, `replay_speed`, `replay_paused` into its link with `history.replaceState` every 5 s of the replay and at once on pause, play, speed or a jump, and a reload opens the socket there.
-- `Connection.replay` and `onreplayevents`: a replay on every display kept from a lost connection is forgotten with the next socket's first snapshot; a display's own goes on where it stood.
+- `ui/src/lib/replay.ts`: link and socket query, `replayMayStart`, `replaySounds`, `replayJumped`, `replayMoved`; `replayLinkQuery`, `replayLinkPosition`, `replayLinkKey`.
+  - A display's own replay writes `replay_at`, `replay_speed`, `replay_paused` into its link with `history.replaceState` every 5 s of the replay and at once on pause, play, speed or a jump.
+  - A reload opens the socket there.
+- `Connection.replay` and `onreplayevents`:
+  - a replay on every display kept from a lost connection is forgotten with the next socket's first snapshot;
+  - a display's own goes on where it stood.
 - `ui/src/ReplayBar.svelte` (play and pause, slider, speeds, end) is shown in race control on the race page and the results while a replay plays on every display (`replay_all` in `permissions.ts`).
-- The results page offers playing on every display and, with a design chosen (`replayDesigns`), the link `/view/<design>?replay=<id>` (`replayViewUrl`, `viewUrl` with `replay`) for one display.
+- The results page offers:
+  - playing on every display;
+  - with a design chosen (`replayDesigns`), the link `/view/<design>?replay=<id>` (`replayViewUrl`, `viewUrl` with `replay`) for one display.
 - `ViewPage.svelte` shows the replay's snapshot in place of the race:
   - a `Replay · n×` notice at the top in every design and the bar at the bottom (always for its own replay, for race control on every display while the mouse moves or it is paused);
   - it hides race control's buttons and keys and the slide show (the chaos design's button and the phone's chaos and pause buttons call nothing: `chaosButton`/`phoneButtons` with `replay`);
@@ -110,17 +188,30 @@ Lap records are the track record and the best lap of each driver, car and lane p
 
 ### Ghost laps
 
-`ghost_laps` gives per track the track record and each driver's best lap as `GhostLap`s with their sector times (from the entry's `lap_timing`, the lap as driven found by `driven_lap`: the same lap in practice, else the timed lap of the same time; none for a time corrections made). They are served by `GET /api/records/ghosts?track=<id>` (public, experimental, in `PUBLIC_READS`), worked out for every track at once and kept in `ResultState::ghosts` (`GhostCache`) until the results stamp changes.
+`ghost_laps` gives per track the track record and each driver's best lap as `GhostLap`s with their sector times.
+
+- The sector times come from the entry's `lap_timing`, the lap as driven found by `driven_lap`:
+  - the same lap in practice;
+  - else the timed lap of the same time;
+  - none for a time corrections made.
+- They are served by `GET /api/records/ghosts?track=<id>` (public, experimental, in `PUBLIC_READS`).
+- They are worked out for every track at once and kept in `ResultState::ghosts` (`GhostCache`) until the results stamp changes.
 
 ### Records page
 
-`ui/src/RecordsPage.svelte` (`/records`, public, logic in `ui/src/lib/records.ts`) shows the track record and tabs with the best lap per driver, car and lane (plus, where results measured them, the best time of each sector per lane and the highest top speed per driver), each linking to the run's analysis.
+`ui/src/RecordsPage.svelte` (`/records`, public, logic in `ui/src/lib/records.ts`) shows, each linking to the run's analysis:
+
+- the track record;
+- tabs with the best lap per driver, car and lane;
+- plus, where results measured them, the best time of each sector per lane and the highest top speed per driver.
 
 ### The track record during a run
 
 - The session holds the chosen track's record (`set_track_record`; `wants_track_record` asks for it again after a result change or another track). `App::look_up_track_record` reads it from the database in `publish`.
 - After each pass `check_track_record` announces `track_record` when the run's fastest lap beats it (never without a lap saved before) and logs it as a race event (`track_record` in the result's events).
-- The journal's `Begin` keeps the record from before the run (`track_record_ms`, left out without one), and a replay holds the laps against it (no announcements, as always in a replay). So a run continued after a crash has its record in the log and on the winner screen and does not announce it again. A journal without it (written before it was kept) replays no records, as before.
+- The journal's `Begin` keeps the record from before the run (`track_record_ms`, left out without one), and a replay holds the laps against it (no announcements, as always in a replay).
+  - So a run continued after a crash has its record in the log and on the winner screen and does not announce it again.
+  - A journal without it (written before it was kept) replays no records, as before.
 
 ## Statistics
 
@@ -136,7 +227,9 @@ Statistics of drivers, cars and saved teams (races, wins, podiums, laps, best la
    - the drivers of a team (`members`, the starter added if missing), the saved team, the car;
    - the laps and best lap of each driver who drove (`Drove`, by `lap_driver`; none in the overall result, whose heats count; no best laps of the disqualified, as the records);
    - the consistency rating of an entry driven alone.
-2. `overview`, `driver_statistics`, `car_statistics`, `team_statistics` and `duel` count the facts a `StatisticsFilter` lets through (`from`/`to` as UTC instants compared as text with `started_at`, `utc_instant` normalising them; `track`).
+2. `overview`, `driver_statistics`, `car_statistics`, `team_statistics` and `duel` count the facts a `StatisticsFilter` lets through:
+   - `from`/`to` as UTC instants compared as text with `started_at`, `utc_instant` normalising them;
+   - `track`.
 
 ### Rules
 
@@ -147,14 +240,21 @@ Statistics of drivers, cars and saved teams (races, wins, podiums, laps, best la
 - Laps and best laps of every kind of run go to the driver who drove them.
 - A saved team has figures of its own.
 - Names are those of the newest result (else of the roster, for a driver, car or team without results; else `unknown_*`).
-- The best lap's track is chosen in one place (`lap_track`), and the filter in one struct. The filter also places results of other installations (counted, but their best laps under a track of their own: `lap_track` gives the id `foreign:<name>`, `FOREIGN_TRACK`) and holds the series filter (`runs`, the runs of a series' results, `Database::series_runs`).
+- The best lap's track is chosen in one place (`lap_track`), and the filter in one struct. The filter also:
+  - places results of other installations: counted, but their best laps under a track of their own (`lap_track` gives the id `foreign:<name>`, `FOREIGN_TRACK`);
+  - holds the series filter (`runs`, the runs of a series' results, `Database::series_runs`).
 
 ### API
 
 The server's `statistics_api.rs` (tag `statistics`, experimental, public, in `PUBLIC_READS`) serves:
 
 - `GET /api/statistics`: every driver, car and saved team with their `Figures` (the best lap only with a track chosen), and every track with results.
-- `/api/statistics/drivers|cars|teams/{id}`: figures, best lap per track, the best lap of each run and lane as `LapPoint`s, a driver's `SpreadPoint`s of runs driven alone, cars and teams used, or the drivers of a car or team.
+- `/api/statistics/drivers|cars|teams/{id}`:
+  - figures;
+  - best lap per track;
+  - the best lap of each run and lane as `LapPoint`s;
+  - a driver's `SpreadPoint`s of runs driven alone;
+  - cars and teams used, or the drivers of a car or team.
 - `/api/statistics/duel?first&second`.
 
 Each takes `from`, `to`, `track`, `series` (`bad_request` for an instant that is none).
@@ -170,10 +270,17 @@ The server keeps the facts (`StatisticsState`) until the store's `results_stamp`
 
 ### UI
 
-- `ui/src/StatisticsPage.svelte` (`/statistics`, in the public section): tabs drivers with the saved teams below, cars, compare. The filter of period (`periods`: all, this year, last 12 months, from–to as local days, the last day whole), track (an imported result's track marked as another installation's, `trackName`) and series sits above everything, turned into the query by `statisticsRange`.
+- `ui/src/StatisticsPage.svelte` (`/statistics`, in the public section): tabs drivers with the saved teams below, cars, compare.
+  - The filter sits above everything, turned into the query by `statisticsRange`:
+    - period (`periods`: all, this year, last 12 months, from–to as local days, the last day whole);
+    - track (an imported result's track marked as another installation's, `trackName`);
+    - series.
 - A page per driver, car and team as the page's editor (`/statistics/<id>/driver|car|team`, `statisticsUrl`; links open in the page on a plain click, `opensHere`) in `StatisticsDetail.svelte`.
 - `StatisticsCompare.svelte`, the tiles of `StatisticsFigures.svelte`.
-- The development of the best lap in `BestLapDevelopment.svelte` (track and lane picked there; per race day the best lap as a line and the best so far, `runningBest`, as a step line) on `StatisticsChart.svelte` (built as the analysis chart, values over local days, `niceScale` from `analysis.ts` with finer steps).
+- The development of the best lap in `BestLapDevelopment.svelte`:
+  - track and lane picked there;
+  - per race day the best lap as a line and the best so far, `runningBest`, as a step line;
+  - on `StatisticsChart.svelte` (built as the analysis chart, values over local days, `niceScale` from `analysis.ts` with finer steps).
 - Logic in `ui/src/lib/statistics.ts`.
 - The drivers, cars and teams pages link each row to its statistics.
 
@@ -187,7 +294,11 @@ The store's `series.rs` keeps them (tables `points_schemes`, `series`, `series_r
 
 - A `Series` has `kind` drivers or teams, `scheme` (a `PointsScheme` copied into the series), `drop_results`, `tie_break` (`places`/`last_round`/`shared`), `closed`, and `rounds` by date, then as made.
 - A `SeriesRound` has a name (may be empty and shows as round n), a date, an optional track profile id, and one `race` and one `qualifying` result, each `ON DELETE SET NULL`.
-- A `PointsScheme` gives `points` by place, or `linear` (the first gets as many as entries, each next one less), and bonuses `fastest_lap`, `pole`, `participation` (0 none). Built in: `f1`, `linear`, `club`. Schemes are saved as templates (`SchemeTemplate`).
+- A `PointsScheme` gives:
+  - `points` by place, or `linear` (the first gets as many as entries, each next one less);
+  - bonuses `fastest_lap`, `pole`, `participation` (0 none).
+
+  Built in: `f1`, `linear`, `club`. Schemes are saved as templates (`SchemeTemplate`).
 
 ### Assigning results
 
@@ -205,17 +316,25 @@ Every change advances `results_touched`.
 
 `series_table.rs` works the table out, pure (`series_table`, `Database::table_of`, `open_series_tables` for every open series):
 
-- **Places** among those not disqualified. Shared places of a bracket get the average of their points, rounded up, held to the places there are and added up only over the places that score, so a saved result with a shared place far beyond its entries costs nothing.
+- **Places** among those not disqualified.
+  - Shared places of a bracket get the average of their points, rounded up.
+  - That average is held to the places there are and added up only over the places that score, so a saved result with a shared place far beyond its entries costs nothing.
 - **Fastest lap** to the best lap of those not disqualified (on a tie the better placed).
 - **Pole** to the qualifying's first if they drove the race and were not disqualified.
 - **Participation** to every entry not disqualified.
 - **Disqualified**: 0 with no bonus.
 - **Dropped results**: at most `drop_results` and never all rounds driven; missed rounds first, then the fewest points, then the earlier.
-- **Ties** by `tie_break`: more wins, seconds, … then the better place in the last round both drove; that alone; or sharing the place.
+- **Ties** by `tie_break`:
+  - `places`: more wins, seconds, … then the better place in the last round both drove;
+  - `last_round`: that alone;
+  - `shared`: sharing the place.
 
 ### Export
 
-`series_file.rs` exports the `slotpilot.series` file (`schemas/slotpilot.series.v1.schema.json`, held to the code by `tests/schema.rs`) and a CSV (a dropped result in parentheses, `-` missed, `DSQ`).
+`series_file.rs` exports:
+
+- the `slotpilot.series` file (`schemas/slotpilot.series.v1.schema.json`, held to the code by `tests/schema.rs`);
+- a CSV (a dropped result in parentheses, `-` missed, `DSQ`).
 
 ### API
 
@@ -236,10 +355,12 @@ The server's `series_api.rs` (tag `series`, experimental):
 
 The import takes a `slotpilot.result` file of another installation, at most 16 MiB.
 
-- It is checked against the result schema and its places against its entries (`places_fit`: positions and shared places from 1 to the number of entries, which the schema cannot say); `invalid_result_file` else.
-- `result_import.rs` in the store lists its drivers and replaces every id of the file: drivers as chosen, else the driver of the same full name, ignoring case and extra spaces, else a new one; saved teams and cars by name, an unknown team losing its id and an unknown car left out.
-- It is saved with `save_imported_result` under a run id `import-<random>`, its track never a round's track.
-- The new drivers are checked before anything is made; then they are made, the result saved and assigned in one `Database::atomically`, so a refusal on the way leaves no driver behind.
+1. It is checked against the result schema and its places against its entries (`places_fit`: positions and shared places from 1 to the number of entries, which the schema cannot say); `invalid_result_file` else.
+2. `result_import.rs` in the store lists its drivers and replaces every id of the file:
+   - drivers as chosen, else the driver of the same full name, ignoring case and extra spaces, else a new one;
+   - saved teams and cars by name, an unknown team losing its id and an unknown car left out.
+3. It is saved with `save_imported_result` under a run id `import-<random>`, its track never a round's track.
+4. The new drivers are checked before anything is made; then they are made, the result saved and assigned in one `Database::atomically`, so a refusal on the way leaves no driver behind.
 
 ### Setup's choice
 
@@ -251,7 +372,10 @@ Setup's choice is kept in the session and in the setup choices, never journaled,
 
 ### UI
 
-- `ui/src/SeriesPage.svelte` (`/series`, public section; `/series/new`, `/series/<id>/view|edit|certificates`): the list with closed series apart, the form with templates, the page with the table, calendar, exports, print, import.
+- `ui/src/SeriesPage.svelte` (`/series`, public section; `/series/new`, `/series/<id>/view|edit|certificates`):
+  - the list with closed series apart;
+  - the form with templates;
+  - the page with the table, calendar, exports, print, import.
 - `ui/src/SeriesSetup.svelte` in setup (not for practice or mini races).
 - Assigning on the results page.
 - Logic in `ui/src/lib/series.ts`; certificates of places 1–3 from `seriesCertificatesOf` in `ui/src/lib/certificates.ts`; `manage_series` in `permissions.ts`.
@@ -262,7 +386,15 @@ A race evening runs sections (practice, qualifying, races of any format) from a 
 
 ### Storage
 
-The store's `evening.rs` keeps them (tables `evening_templates` and `evenings` from a migration). An evening's sections and where it stands are one JSON document in `state`. JSON that cannot be read is an error, never a default that the next save would write over: `evening`, `open_evening` and `evening_template` fail, the lists leave such a row out and say so in the log at error level, and the server's `load_evening` then has no open evening, so nothing writes over it.
+The store's `evening.rs` keeps them (tables `evening_templates` and `evenings` from a migration). An evening's sections and where it stands are one JSON document in `state`.
+
+JSON that cannot be read is an error, never a default that the next save would write over:
+
+- `evening`, `open_evening` and `evening_template` fail;
+- the lists leave such a row out and say so in the log at error level;
+- the server's `load_evening` then has no open evening, so nothing writes over it.
+
+What is kept:
 
 - **Templates** (`EveningTemplate`): name, `TemplateSection`s of `kind` practice, qualifying or race and a race profile id; 1 to `MAX_EVENING_SECTIONS` 40.
 - **Evenings** (`Evening`):
@@ -303,11 +435,22 @@ It exports the `slotpilot.evening` file (`schemas/slotpilot.evening.v1.schema.js
 
 The server's `evening.rs` follows the session in `App::publish` (`follow_evening`: run begun, results saved, forgotten). It is persisted at once, so after a crash the run recovered still counts for its section.
 
-Back in setup with no run offered for recovery, it sets up the next section (`apply_evening_section`: `select_kind`, `select_race`, and the start order `qualifying` for a race after a qualifying of the evening done). This happens once per section and is kept in memory only, so a restart sets it up again; race control may still choose otherwise.
+Back in setup with no run offered for recovery, it sets up the next section (`apply_evening_section`):
+
+- `select_kind`;
+- `select_race`;
+- the start order `qualifying` for a race after a qualifying of the evening done.
+
+This happens once per section and is kept in memory only, so a restart sets it up again; race control may still choose otherwise.
 
 ### Series
 
-The evening's runs are left out of the generic assignment of setup's series choice (`store_results`). Once the final race is decided (its result saved, or the evening finished early) `Database::assign_evening_series` assigns it and the qualifying before it to the chosen round, the choice moving on (`round: null`), and after a repeat replaces the earlier results in that round.
+The evening's runs are left out of the generic assignment of setup's series choice (`store_results`).
+
+Once the final race is decided (its result saved, or the evening finished early) `Database::assign_evening_series`:
+
+- assigns it and the qualifying before it to the chosen round, the choice moving on (`round: null`);
+- after a repeat replaces the earlier results in that round.
 
 ### Locks and snapshot
 
@@ -329,5 +472,8 @@ The evening's runs are left out of the generic assignment of setup's series choi
 
 - `ui/src/EveningsPage.svelte` (`/evenings`, public section; `/evenings/new`, `/evenings/<template>/edit`, `/evenings/<id>/view|certificates`).
 - Race control's `ui/src/EveningPanel.svelte` above the setup (begin from a template; the plan with skip and repeat, finish).
-- `ui/src/views/EveningScreen.svelte` covers every race view in setup while an evening is open (`resultScreen` gives `evening`, governed by the display's `winner` setting; the slide show stays away while an evening is open, also on a display without it), and the next section on the winner screen.
+- `ui/src/views/EveningScreen.svelte` covers every race view in setup while an evening is open:
+  - `resultScreen` gives `evening`, governed by the display's `winner` setting;
+  - the slide show stays away while an evening is open, also on a display without it.
+- The next section on the winner screen.
 - Logic in `ui/src/lib/evening.ts`; certificates with the stats `pole` and `fastest`; `manage_evenings` in `permissions.ts`.
