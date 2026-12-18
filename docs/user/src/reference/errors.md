@@ -406,6 +406,10 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 **400 Bad Request.** The text to speak is longer than the service accepts.
 
+### theme_unusable
+
+**409 Conflict.** The theme has a problem and cannot be used; `reason` says which, as the list of extensions does.
+
 ### too_large
 
 **413 Content Too Large.** The request body is larger than the service accepts.
@@ -509,6 +513,10 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 ### unknown_team
 
 **404 Not Found.** No team with that id.
+
+### unknown_theme
+
+**404 Not Found.** No theme with that id: neither the standard, nor one built into SlotPilot, nor an extension package of the kind `theme`.
 
 ### unknown_token
 

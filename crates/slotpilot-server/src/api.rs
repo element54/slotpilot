@@ -578,6 +578,12 @@ error_codes! {
     /// The standard theme and the themes built into SlotPilot can be
     /// neither changed nor deleted; copy one to change it.
     BuiltinTheme = (CONFLICT, "Built-in theme"),
+    /// No theme with that id: neither the standard, nor one built into
+    /// SlotPilot, nor an extension package of the kind `theme`.
+    UnknownTheme = (NOT_FOUND, "Unknown theme"),
+    /// The theme has a problem and cannot be used; `reason` says which,
+    /// as the list of extensions does.
+    ThemeUnusable = (CONFLICT, "Theme unusable"),
     /// The request body is larger than the service accepts.
     TooLarge = (PAYLOAD_TOO_LARGE, "Request too large"),
     /// No such endpoint.

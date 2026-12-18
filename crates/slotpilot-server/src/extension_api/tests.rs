@@ -86,7 +86,7 @@ struct Fixture {
 }
 
 fn fixture_with(max_upload_bytes: u64) -> Fixture {
-    let folder = tempfile::tempdir().unwrap();
+    let (app, _events, folder) = crate::app::tests::app();
     let auth = Auth::new(Database::open_in_memory().unwrap());
     let admin = auth.setup("Anna", "anna-password").unwrap().token;
     auth.create_user(Some(&admin), "Bert", "bert-password", Role::RaceControl)
@@ -95,11 +95,11 @@ fn fixture_with(max_upload_bytes: u64) -> Fixture {
         .login("Bert", "bert-password", IpAddr::V4(Ipv4Addr::LOCALHOST))
         .unwrap()
         .token;
-    let extensions = Extensions::new(folder.path());
+    let extensions = app.extensions().clone();
     let service = crate::cors::cross_origins(
         router(ExtensionState {
             auth: auth.clone(),
-            extensions: extensions.clone(),
+            app,
             max_upload_bytes,
         })
         .split_for_parts()

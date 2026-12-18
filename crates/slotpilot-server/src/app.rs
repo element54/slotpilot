@@ -15,10 +15,10 @@ use slotpilot_cc_adalight::Lamp;
 use slotpilot_cc_sim::{SIMULATOR_LANES, SimError, Simulator};
 use slotpilot_core::LockExt;
 use slotpilot_store::{
-    AtomicFile, BACKUPS_FOLDER, BackupError, BackupNotice, CarId, CommandAction, CommandGiver,
-    Content, Database, DatabaseCopy, DevicePin, DriverId, Invalid, JournalWrite, LaneAssignment,
-    LoggedCommand, OnFailure, ProfileDir, Profiles, RecordError, ResultKind, Role, SpeechSettings,
-    StagedRestore, TeamId, db, utc_timestamp,
+    Appearance, AtomicFile, BACKUPS_FOLDER, BackupError, BackupNotice, CarId, CommandAction,
+    CommandGiver, Content, Database, DatabaseCopy, DevicePin, DriverId, Extensions, Invalid,
+    JournalWrite, LaneAssignment, LoggedCommand, OnFailure, ProfileDir, Profiles, RecordError,
+    ResultKind, Role, SpeechSettings, StagedRestore, TeamId, db, utc_timestamp,
 };
 use tokio::sync::broadcast::{self, error::RecvError};
 
@@ -32,9 +32,9 @@ use serde::Serialize;
 use crate::devices::{DeviceEvent, DeviceGroup, DeviceId, device_list, has_timing_inputs};
 use crate::profile_api::track_logo_url;
 use crate::protocol::{
-    CarRef, ClientMessage, ControllerError, DeviceClock, DeviceDto, DeviceState, EntrantInput,
-    ErrorCode, LampDto, PodiumSeriesDto, ProfileRef, RaceStatus, ReplayScope, SeriesChoice,
-    ServerMessage, SignupNotice, Snapshot, SpeechDto, Status,
+    AppearanceNotice, CarRef, ClientMessage, ControllerError, DeviceClock, DeviceDto, DeviceState,
+    EntrantInput, ErrorCode, LampDto, PodiumSeriesDto, ProfileRef, RaceStatus, ReplayScope,
+    SeriesChoice, ServerMessage, SignupNotice, Snapshot, SpeechDto, Status,
 };
 use crate::replay::{Known, KnownLane, Replay, ReplayChange, ReplayPlayer, people_of};
 use crate::roster::{EntrantError, Roster};
@@ -95,6 +95,12 @@ pub struct App {
     backup_notice: Arc<Mutex<Option<BackupNotice>>>,
     /// Guests signing themselves up, as the status tells race control.
     signup_notice: Arc<Mutex<SignupNotice>>,
+    /// The extension packages of the data folder, with what was checked
+    /// of them: one for the whole service.
+    extensions: Extensions,
+    /// The theme chosen per area as the status tells every page, with
+    /// the revision of the look. Held while the choice is changed.
+    appearance: Arc<Mutex<AppearanceNotice>>,
     /// The series table last worked out for the winner screen: of which
     /// run, at which results stamp.
     podium_series: Arc<Mutex<Option<KeptSeries>>>,
@@ -398,6 +404,14 @@ impl Feed {
     }
 }
 
+/// The first revision of the look: the time of the start in milliseconds
+/// since 1970, so that it differs from the last run's.
+fn first_revision(now: SystemTime) -> u64 {
+    now.duration_since(SystemTime::UNIX_EPOCH)
+        .map(|since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX / 2))
+        .unwrap_or_default()
+}
+
 /// How often the race clock of a run under way is written to the journal.
 const JOURNAL_CLOCK_EVERY: Duration = Duration::from_secs(1);
 
@@ -411,6 +425,7 @@ pub struct Chosen {
 impl App {
     pub fn new(session: Session, sim: Simulator, profile_dir: ProfileDir, roster: Roster) -> Self {
         let (updates, _) = broadcast::channel(64);
+        let extensions = Extensions::new(profile_dir.root());
         let app = Self {
             session: Arc::new(Mutex::new(session)),
             publishing: Arc::default(),
@@ -435,12 +450,18 @@ impl App {
             race_ended: Arc::default(),
             backup_notice: Arc::default(),
             signup_notice: Arc::default(),
+            extensions,
+            appearance: Arc::new(Mutex::new(AppearanceNotice {
+                revision: first_revision(SystemTime::now()),
+                ..AppearanceNotice::default()
+            })),
             podium_series: Arc::default(),
             evening: Arc::default(),
             replay: Arc::default(),
         };
         app.read_track_logos(&mut app.session());
         app.load_speech_settings();
+        app.load_appearance();
         app.restore_choices();
         app.refresh_lanes();
         app.find_interrupted_run();
@@ -483,6 +504,88 @@ impl App {
         self.roster.db().set_speech_settings(&settings)?;
         *self.speech.lock_or_recover() = settings;
         self.publish();
+        Ok(())
+    }
+
+    /// The extension packages of the data folder.
+    pub fn extensions(&self) -> &Extensions {
+        &self.extensions
+    }
+
+    /// Reads the theme chosen per area from the database; the look
+    /// changes.
+    fn load_appearance(&self) {
+        let chosen = self.roster.db().appearance().unwrap_or_else(|error| {
+            tracing::error!("cannot read the theme chosen per area: {error}");
+            Appearance::default()
+        });
+        let mut notice = self.appearance.lock_or_recover();
+        notice.display = chosen.display;
+        notice.interface = chosen.interface;
+        notice.revision += 1;
+    }
+
+    /// The theme chosen per area, with the revision of the look.
+    pub fn appearance(&self) -> AppearanceNotice {
+        self.appearance.lock_or_recover().clone()
+    }
+
+    /// Chooses the theme of each area (`None`: the standard), keeps it in
+    /// the database and tells every page. The caller checks that each
+    /// theme is there and usable; `check` runs while the choice is held,
+    /// so no other change of the choice comes between.
+    pub fn set_appearance<E>(
+        &self,
+        chosen: Appearance,
+        check: impl FnOnce(&Appearance) -> Result<(), E>,
+    ) -> Result<AppearanceNotice, E>
+    where
+        E: From<slotpilot_store::DbError>,
+    {
+        let notice = {
+            let mut notice = self.appearance.lock_or_recover();
+            check(&chosen)?;
+            self.roster.db().set_appearance(&chosen)?;
+            notice.display = chosen.display;
+            notice.interface = chosen.interface;
+            notice.revision += 1;
+            notice.clone()
+        };
+        self.publish_status();
+        Ok(notice)
+    }
+
+    /// The look changed through the service: a theme was uploaded or
+    /// changed. Every page loads it again.
+    pub fn themes_changed(&self) {
+        self.appearance.lock_or_recover().revision += 1;
+        self.publish_status();
+    }
+
+    /// The theme `id` was deleted: the areas that use it get the standard,
+    /// and every page loads the look again.
+    pub fn theme_deleted(&self, id: &str) -> Result<(), slotpilot_store::DbError> {
+        {
+            let mut notice = self.appearance.lock_or_recover();
+            let mut chosen = Appearance {
+                display: notice.display.clone(),
+                interface: notice.interface.clone(),
+            };
+            let mut used = false;
+            for area in [&mut chosen.display, &mut chosen.interface] {
+                if area.as_deref() == Some(id) {
+                    *area = None;
+                    used = true;
+                }
+            }
+            if used {
+                self.roster.db().set_appearance(&chosen)?;
+                notice.display = chosen.display;
+                notice.interface = chosen.interface;
+            }
+            notice.revision += 1;
+        }
+        self.publish_status();
         Ok(())
     }
 
@@ -752,6 +855,7 @@ impl App {
             safety
         };
         self.load_speech_settings();
+        self.load_appearance();
         self.restore_choices();
         self.load_evening();
         self.refresh_lanes();
@@ -925,6 +1029,7 @@ impl App {
         let mut status = self.session().status(&links, speech);
         status.backup = *self.backup_notice.lock_or_recover();
         status.signups = *self.signup_notice.lock_or_recover();
+        status.appearance = self.appearance();
         status
     }
 
@@ -3674,6 +3779,66 @@ pub(crate) mod tests {
         before.apply(other.path()).unwrap();
         let old = Database::open(&other.path().join(db::FILE_NAME)).unwrap();
         assert_eq!(old.drivers().unwrap().len(), 2);
+    }
+
+    fn choose(app: &App, display: Option<&str>, interface: Option<&str>) {
+        let chosen = Appearance {
+            display: display.map(str::to_owned),
+            interface: interface.map(str::to_owned),
+        };
+        app.set_appearance(chosen, |_| Ok::<(), slotpilot_store::DbError>(()))
+            .unwrap();
+    }
+
+    #[test]
+    fn a_restored_backup_brings_its_theme_choice_and_a_new_revision() {
+        let folder = tempfile::tempdir().unwrap();
+        let (app, _db) = app_with_db_file(&folder);
+        choose(&app, Some("slotpilot-neon"), None);
+        let zip = backup(&app);
+        choose(&app, Some("slotpilot-scanner"), Some("slotpilot-neon"));
+        let before = status(&app)["appearance"].clone();
+        assert_eq!(before["display"], "slotpilot-scanner");
+
+        let mut updates = app.subscribe();
+        app.restore(stage(&folder, zip), SystemTime::now()).unwrap();
+        let after = status(&app)["appearance"].clone();
+        assert_eq!(after["display"], "slotpilot-neon");
+        assert_eq!(after["interface"], Value::Null);
+        assert_ne!(after["revision"], before["revision"]);
+        let told = sent_status(&mut updates).expect("the browsers hear of it");
+        assert_eq!(told["appearance"], after);
+    }
+
+    /// The last status sent to every browser since the last call.
+    fn sent_status(updates: &mut broadcast::Receiver<String>) -> Option<Value> {
+        std::iter::from_fn(|| updates.try_recv().ok())
+            .map(|text| serde_json::from_str::<Value>(&text).unwrap())
+            .filter(|message| message["type"] == "status")
+            .last()
+    }
+
+    #[test]
+    fn the_revision_starts_at_the_start_and_changes_with_each_change_of_the_look() {
+        let start = SystemTime::UNIX_EPOCH + Duration::from_millis(1_766_000_000_123);
+        assert_eq!(first_revision(start), 1_766_000_000_123);
+        let (app, _events, _folder) = app();
+        let first = app.appearance().revision;
+        app.themes_changed();
+        let second = app.appearance().revision;
+        assert_ne!(second, first);
+        choose(&app, Some("club"), Some("club"));
+        app.theme_deleted("other").unwrap();
+        assert_eq!(app.appearance().display.as_deref(), Some("club"));
+        let third = app.appearance().revision;
+        app.theme_deleted("club").unwrap();
+        let notice = app.appearance();
+        assert_eq!((notice.display, notice.interface), (None, None));
+        assert_ne!(notice.revision, third);
+        assert_eq!(
+            app.roster().db().appearance().unwrap(),
+            Appearance::default()
+        );
     }
 
     #[test]

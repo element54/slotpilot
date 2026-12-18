@@ -1030,6 +1030,81 @@
         ],
         "type": "object"
       },
+      "Appearance": {
+        "description": "The look of every page: the theme of each area as the UI applies it.",
+        "properties": {
+          "chosen": {
+            "$ref": "#/components/schemas/ChosenThemes",
+            "description": "The theme chosen per area as stored: differs from what applies\nwhen the theme chosen is gone or has a problem."
+          },
+          "display": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Theme",
+                "description": "The theme of the display; `null`: the standard, also when the\ntheme chosen is gone or has a problem."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "interface": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Theme",
+                "description": "The theme of the interface, as `display`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "description": "The revision of the look, as the status carries it.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "display",
+          "interface",
+          "chosen",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "AppearanceNotice": {
+        "description": "The theme chosen per area, as the status tells every page.",
+        "properties": {
+          "display": {
+            "description": "The id of the theme chosen for the race views and what covers\nthem; `null`: the standard. As chosen: whether the theme is there\nand usable, `GET /api/appearance` says.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "interface": {
+            "description": "The id of the theme chosen for every other page; `null`: the\nstandard.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "description": "Changes whenever the look changes through the service: a theme\nchosen, uploaded, changed or deleted, a backup restored. It starts\nanew at each start of the service, so compare it for being\ndifferent, not larger.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "display",
+          "interface",
+          "revision"
+        ],
+        "type": "object"
+      },
       "Assignment": {
         "description": "Where a result is assigned.",
         "properties": {
@@ -2041,6 +2116,30 @@
           "min_share"
         ],
         "type": "string"
+      },
+      "ChosenThemes": {
+        "description": "The theme chosen per area, as stored: `null` for the standard.",
+        "properties": {
+          "display": {
+            "description": "The id of the theme of the display: the race views and what covers\nthem.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "interface": {
+            "description": "The id of the theme of the interface: every other page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "display",
+          "interface"
+        ],
+        "type": "object"
       },
       "Command": {
         "description": "A command to the service, as a browser sends it over the WebSocket and\n`POST /api/commands` takes it; each says which role it needs.",
@@ -4625,7 +4724,7 @@
         "type": "object"
       },
       "ErrorCode": {
-        "description": "Why a request was refused: the part of a problem's `type` after `#` (`https://element54.github.io/slotpilot/latest/reference/errors.html#<code>`). Each code comes with one HTTP status:\n\n- `bad_request` (400): The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.\n- `unauthorized` (401): No valid login.\n- `forbidden` (403): The role may not do this, or the request comes from another site.\n- `setup_done` (409): The first administrator exists already.\n- `wrong_credentials` (401): Wrong user name or password.\n- `too_many_attempts` (429): Too many failed logins; `retry_after_s` says when to try again.\n- `invalid_name` (400): The name of a user or API token must not be empty, longer than 40 characters or hold control characters.\n- `password_too_short` (400): The password is shorter than allowed.\n- `password_too_long` (400): The password is longer than allowed.\n- `name_taken` (409): A user of this name exists already.\n- `unknown_user` (404): No user with that id.\n- `last_admin` (409): The last administrator cannot be deleted or demoted.\n- `own_account` (409): Administrators cannot delete their own account.\n- `invalid_lifetime` (400): A login must last from 1 hour to 30 days, in whole hours.\n- `login_only` (403): Only a user's login may do this, not an API token.\n- `invalid_expiry` (400): An API token expires after 1 to 3650 days, or never.\n- `unknown_token` (404): No API token with that id.\n- `invalid_origin` (400): A web address must be `http://` or `https://`, a host and maybe a port, nothing else; at most 32.\n- `invalid_display_address` (400): An address for displays must be `http://` or `https://`, a host and maybe a port, nothing else.\n- `unknown_driver` (404): No driver with that id.\n- `unknown_car` (404): No car with that id.\n- `unknown_team` (404): No team with that id.\n- `driver_twice` (400): A driver is listed twice in a team or on a lane.\n- `empty_name` (400): A name must not be empty.\n- `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.\n- `invalid_scale` (400): A car's scale is 1:1 to 1:1000.\n- `unsupported_photo` (415): Photos must be JPEG, PNG, WebP or SVG.\n- `invalid_svg` (415): An SVG image the service cannot read as SVG or make safe: not well-formed XML, no `svg` drawing, or a document type that declares entities.\n- `photo_too_large` (413): The photo is larger than the service accepts.\n- `unsupported_melody` (415): Winner melodies must be MP3, Ogg or WAV files.\n- `melody_too_large` (413): The melody is larger than the service accepts (2 MiB).\n- `unknown_slide_image` (404): No image of the slide show with that number.\n- `too_many_slide_images` (409): The slide show has as many own images as it may (50).\n- `invalid_slideshow` (400): Slide show settings with a kind of slide twice or a time out of range.\n- `unknown_profile` (404): No track or race profile with that id.\n- `invalid_profile` (400): The profile breaks a rule of its file format.\n- `profile_in_use` (409): The chosen profile cannot be deleted.\n- `last_profile` (409): The last track or race profile cannot be deleted.\n- `name_too_long` (400): A name is longer than allowed.\n- `unknown_preset` (404): No view preset with that slug.\n- `unknown_voice` (404): A voice that cannot speak the language it was chosen for.\n- `unknown_result` (404): No saved result with that id.\n- `unknown_series` (404): No race series with that id.\n- `unknown_round` (404): The series has no round with that id.\n- `unknown_scheme` (404): No saved points scheme with that id.\n- `series_closed` (409): The series is closed: open it again to change it.\n- `not_countable` (409): Practice, a heat or a mini race counts for no series.\n- `wrong_entrants` (409): A race with teams in a driver series, or one not of saved teams in a team series.\n- `invalid_scheme` (400): A points scheme gives points for at most 100 places, at most 10000 points each, bonuses too.\n- `invalid_series` (400): A series drops at most 100 results, and a round's date is `YYYY-MM-DD`.\n- `unknown_evening` (404): No race evening with that id.\n- `unknown_evening_template` (404): No evening template with that id.\n- `unknown_section` (404): The evening has no section with that index.\n- `evening_open` (409): Another race evening is open: finish it first.\n- `evening_finished` (409): The race evening is finished.\n- `evening_run_under_way` (409): A run of the race evening is under way.\n- `invalid_evening` (400): An evening has 1 to 40 sections, each with a race profile.\n- `invalid_result_file` (400): Not a valid `slotpilot.result` file.\n- `no_run` (404): Nothing runs: no live result.\n- `text_too_long` (400): The text to speak is longer than the service accepts.\n- `speech_unavailable` (503): No speech engine is installed.\n- `speech_busy` (503): Too many announcements wait to be spoken; try again later.\n- `not_in_setup` (409): Only in setup, not while a run is under way or offered for recovery.\n- `not_connected` (409): The track controller is not connected.\n- `not_allowed` (409): The command does not fit the state of the race now.\n- `no_profiles` (409): The profile folder has no usable track or race profile.\n- `no_entrants` (409): A race in heats needs at least one driver.\n- `not_simulated` (409): The simulator is not the track's controller.\n- `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.\n- `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.\n- `websocket_only` (400): The command is taken over the WebSocket only.\n- `unknown_lane` (404): The track has no such lane.\n- `no_relay` (409): The lane has no relay in the track profile.\n- `test_running` (409): A connector test runs already.\n- `test_not_running` (409): No connector test runs.\n- `unsupported` (409): The controller, or the connector under test, cannot do this.\n- `unknown_setting` (404): The OSRP device has no setting with that key.\n- `invalid_setting_value` (400): A value the device's setting does not take.\n- `invalid_device_name` (400): A name the OSRP device would not take: longer than 32 bytes, or with a quote, a backslash or a control character.\n- `serial_only` (409): Only over a serial link (USB): a firmware update.\n- `device_refused` (502): The device refused or did not answer.\n- `update_running` (409): A firmware update, or the upload of an image, runs already.\n- `old_firmware` (409): The OSRP device runs a firmware of an older OSRP, which SlotPilot no longer speaks: update it over USB with the firmware's own tool.\n- `foreign_configuration` (409): The OSRP device holds a configuration that is not SlotPilot's, e.g. of another program: it is left as it is.\n- `profile_device` (409): The OSRP device found is the one the chosen track profile uses: manage it as that one, never through a session of its own.\n- `no_osrp_device` (409): No OSRP device answers on the serial port opened: something else is plugged in there, or nothing that speaks OSRP yet.\n- `wrong_board` (409): The firmware image is made for another board.\n- `old_osrp_image` (409): The firmware image is one of an older OSRP, which SlotPilot no longer speaks.\n- `firmware_on_trial` (409): The OSRP device still runs the firmware of its last update on trial: it takes another only once it kept that one (or restarted).\n- `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.\n- `image_too_large` (413): The firmware image is larger than the service or the device takes.\n- `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.\n- `backup_too_new` (409): The backup was made by a newer SlotPilot.\n- `backup_too_large` (413): The backup is larger than the service accepts.\n- `invalid_backup_settings` (400): The settings of automatic backups are not usable: a time that is not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path.\n- `unknown_backup` (404): No backup file of the service has this name.\n- `invalid_roster` (400): The file is not a roster file of drivers and cars, or a broken one.\n- `profile_exists` (409): A profile with this id exists already.\n- `unknown_entry` (404): The result has no such entry to penalise.\n- `unknown_penalty` (404): The result has no such penalty.\n- `penalty_revoked` (409): The penalty was already taken back.\n- `penalty_not_allowed` (409): This kind of penalty does not exist in this kind of result.\n- `unknown_correction` (404): The result has no such correction.\n- `correction_not_allowed` (409): This kind of result takes no corrections: practice and the overall result of a race in heats.\n- `no_such_lap` (409): The entry has no such lap to correct.\n- `invalid_lap_time` (409): The lap time must be above 0 and end before the next lap does.\n- `invalid_laps` (409): Laps to add or take off must not be 0 nor leave fewer than none.\n- `not_latest_correction` (409): Only the latest correction of an entry still in force can be taken back.\n- `run_under_way` (409): The result belongs to the run under way; race control changes it.\n- `catalog_unavailable` (502): The Piper voice catalogue on the internet cannot be read.\n- `voice_exists` (409): A voice of this name is installed already.\n- `download_running` (409): A voice download runs already.\n- `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).\n- `voice_too_large` (413): The voice is larger than the service accepts.\n- `shutting_down` (409): The service stops or restarts already.\n- `signup_closed` (410): Guests cannot sign up now: race control closed the sign-up, or the link is from an earlier opening.\n- `too_many_signups` (429): Too many sign-ups in the last hour, from this device or in all; try again later.\n- `invalid_signup` (400): What a guest entered is not taken: no first name, a name, maker or model over 40 characters (a spoken name over 60), control characters, or a new car without maker and model.\n- `unknown_signup` (404): No sign-up with that id or token (decided ones are kept a week).\n- `signup_decided` (409): The sign-up was accepted, merged or rejected already.\n- `invalid_wifi` (400): The Wi-Fi's name must have 1 to 32 bytes, its password 8 to 63 characters (or none for an open network), without control characters.\n- `invalid_signup_hours` (400): The sign-up opens for 1 to 72 hours.\n- `no_wifi` (404): No Wi-Fi is set for the sign-up.\n- `extension_exists` (409): An extension package with this id is in the data folder already; upload it with `replace` to replace it.\n- `extension_invalid` (400): The extension package breaks a rule of the package format: `reason` says which, `file` the file of the package and `field` the value of the manifest, where known.\n- `extension_kind_unsupported` (400): An extension package of a kind this version of SlotPilot does not load (`layout`, `plugin`, `certificate`).\n- `unknown_extension` (404): No extension package with that id in the data folder.\n- `builtin_theme` (409): The standard theme and the themes built into SlotPilot can be neither changed nor deleted; copy one to change it.\n- `too_large` (413): The request body is larger than the service accepts.\n- `not_found` (404): No such endpoint.\n- `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.\n- `internal` (500): Something went wrong in the service; its log says what.",
+        "description": "Why a request was refused: the part of a problem's `type` after `#` (`https://element54.github.io/slotpilot/latest/reference/errors.html#<code>`). Each code comes with one HTTP status:\n\n- `bad_request` (400): The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.\n- `unauthorized` (401): No valid login.\n- `forbidden` (403): The role may not do this, or the request comes from another site.\n- `setup_done` (409): The first administrator exists already.\n- `wrong_credentials` (401): Wrong user name or password.\n- `too_many_attempts` (429): Too many failed logins; `retry_after_s` says when to try again.\n- `invalid_name` (400): The name of a user or API token must not be empty, longer than 40 characters or hold control characters.\n- `password_too_short` (400): The password is shorter than allowed.\n- `password_too_long` (400): The password is longer than allowed.\n- `name_taken` (409): A user of this name exists already.\n- `unknown_user` (404): No user with that id.\n- `last_admin` (409): The last administrator cannot be deleted or demoted.\n- `own_account` (409): Administrators cannot delete their own account.\n- `invalid_lifetime` (400): A login must last from 1 hour to 30 days, in whole hours.\n- `login_only` (403): Only a user's login may do this, not an API token.\n- `invalid_expiry` (400): An API token expires after 1 to 3650 days, or never.\n- `unknown_token` (404): No API token with that id.\n- `invalid_origin` (400): A web address must be `http://` or `https://`, a host and maybe a port, nothing else; at most 32.\n- `invalid_display_address` (400): An address for displays must be `http://` or `https://`, a host and maybe a port, nothing else.\n- `unknown_driver` (404): No driver with that id.\n- `unknown_car` (404): No car with that id.\n- `unknown_team` (404): No team with that id.\n- `driver_twice` (400): A driver is listed twice in a team or on a lane.\n- `empty_name` (400): A name must not be empty.\n- `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.\n- `invalid_scale` (400): A car's scale is 1:1 to 1:1000.\n- `unsupported_photo` (415): Photos must be JPEG, PNG, WebP or SVG.\n- `invalid_svg` (415): An SVG image the service cannot read as SVG or make safe: not well-formed XML, no `svg` drawing, or a document type that declares entities.\n- `photo_too_large` (413): The photo is larger than the service accepts.\n- `unsupported_melody` (415): Winner melodies must be MP3, Ogg or WAV files.\n- `melody_too_large` (413): The melody is larger than the service accepts (2 MiB).\n- `unknown_slide_image` (404): No image of the slide show with that number.\n- `too_many_slide_images` (409): The slide show has as many own images as it may (50).\n- `invalid_slideshow` (400): Slide show settings with a kind of slide twice or a time out of range.\n- `unknown_profile` (404): No track or race profile with that id.\n- `invalid_profile` (400): The profile breaks a rule of its file format.\n- `profile_in_use` (409): The chosen profile cannot be deleted.\n- `last_profile` (409): The last track or race profile cannot be deleted.\n- `name_too_long` (400): A name is longer than allowed.\n- `unknown_preset` (404): No view preset with that slug.\n- `unknown_voice` (404): A voice that cannot speak the language it was chosen for.\n- `unknown_result` (404): No saved result with that id.\n- `unknown_series` (404): No race series with that id.\n- `unknown_round` (404): The series has no round with that id.\n- `unknown_scheme` (404): No saved points scheme with that id.\n- `series_closed` (409): The series is closed: open it again to change it.\n- `not_countable` (409): Practice, a heat or a mini race counts for no series.\n- `wrong_entrants` (409): A race with teams in a driver series, or one not of saved teams in a team series.\n- `invalid_scheme` (400): A points scheme gives points for at most 100 places, at most 10000 points each, bonuses too.\n- `invalid_series` (400): A series drops at most 100 results, and a round's date is `YYYY-MM-DD`.\n- `unknown_evening` (404): No race evening with that id.\n- `unknown_evening_template` (404): No evening template with that id.\n- `unknown_section` (404): The evening has no section with that index.\n- `evening_open` (409): Another race evening is open: finish it first.\n- `evening_finished` (409): The race evening is finished.\n- `evening_run_under_way` (409): A run of the race evening is under way.\n- `invalid_evening` (400): An evening has 1 to 40 sections, each with a race profile.\n- `invalid_result_file` (400): Not a valid `slotpilot.result` file.\n- `no_run` (404): Nothing runs: no live result.\n- `text_too_long` (400): The text to speak is longer than the service accepts.\n- `speech_unavailable` (503): No speech engine is installed.\n- `speech_busy` (503): Too many announcements wait to be spoken; try again later.\n- `not_in_setup` (409): Only in setup, not while a run is under way or offered for recovery.\n- `not_connected` (409): The track controller is not connected.\n- `not_allowed` (409): The command does not fit the state of the race now.\n- `no_profiles` (409): The profile folder has no usable track or race profile.\n- `no_entrants` (409): A race in heats needs at least one driver.\n- `not_simulated` (409): The simulator is not the track's controller.\n- `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.\n- `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.\n- `websocket_only` (400): The command is taken over the WebSocket only.\n- `unknown_lane` (404): The track has no such lane.\n- `no_relay` (409): The lane has no relay in the track profile.\n- `test_running` (409): A connector test runs already.\n- `test_not_running` (409): No connector test runs.\n- `unsupported` (409): The controller, or the connector under test, cannot do this.\n- `unknown_setting` (404): The OSRP device has no setting with that key.\n- `invalid_setting_value` (400): A value the device's setting does not take.\n- `invalid_device_name` (400): A name the OSRP device would not take: longer than 32 bytes, or with a quote, a backslash or a control character.\n- `serial_only` (409): Only over a serial link (USB): a firmware update.\n- `device_refused` (502): The device refused or did not answer.\n- `update_running` (409): A firmware update, or the upload of an image, runs already.\n- `old_firmware` (409): The OSRP device runs a firmware of an older OSRP, which SlotPilot no longer speaks: update it over USB with the firmware's own tool.\n- `foreign_configuration` (409): The OSRP device holds a configuration that is not SlotPilot's, e.g. of another program: it is left as it is.\n- `profile_device` (409): The OSRP device found is the one the chosen track profile uses: manage it as that one, never through a session of its own.\n- `no_osrp_device` (409): No OSRP device answers on the serial port opened: something else is plugged in there, or nothing that speaks OSRP yet.\n- `wrong_board` (409): The firmware image is made for another board.\n- `old_osrp_image` (409): The firmware image is one of an older OSRP, which SlotPilot no longer speaks.\n- `firmware_on_trial` (409): The OSRP device still runs the firmware of its last update on trial: it takes another only once it kept that one (or restarted).\n- `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.\n- `image_too_large` (413): The firmware image is larger than the service or the device takes.\n- `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.\n- `backup_too_new` (409): The backup was made by a newer SlotPilot.\n- `backup_too_large` (413): The backup is larger than the service accepts.\n- `invalid_backup_settings` (400): The settings of automatic backups are not usable: a time that is not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path.\n- `unknown_backup` (404): No backup file of the service has this name.\n- `invalid_roster` (400): The file is not a roster file of drivers and cars, or a broken one.\n- `profile_exists` (409): A profile with this id exists already.\n- `unknown_entry` (404): The result has no such entry to penalise.\n- `unknown_penalty` (404): The result has no such penalty.\n- `penalty_revoked` (409): The penalty was already taken back.\n- `penalty_not_allowed` (409): This kind of penalty does not exist in this kind of result.\n- `unknown_correction` (404): The result has no such correction.\n- `correction_not_allowed` (409): This kind of result takes no corrections: practice and the overall result of a race in heats.\n- `no_such_lap` (409): The entry has no such lap to correct.\n- `invalid_lap_time` (409): The lap time must be above 0 and end before the next lap does.\n- `invalid_laps` (409): Laps to add or take off must not be 0 nor leave fewer than none.\n- `not_latest_correction` (409): Only the latest correction of an entry still in force can be taken back.\n- `run_under_way` (409): The result belongs to the run under way; race control changes it.\n- `catalog_unavailable` (502): The Piper voice catalogue on the internet cannot be read.\n- `voice_exists` (409): A voice of this name is installed already.\n- `download_running` (409): A voice download runs already.\n- `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).\n- `voice_too_large` (413): The voice is larger than the service accepts.\n- `shutting_down` (409): The service stops or restarts already.\n- `signup_closed` (410): Guests cannot sign up now: race control closed the sign-up, or the link is from an earlier opening.\n- `too_many_signups` (429): Too many sign-ups in the last hour, from this device or in all; try again later.\n- `invalid_signup` (400): What a guest entered is not taken: no first name, a name, maker or model over 40 characters (a spoken name over 60), control characters, or a new car without maker and model.\n- `unknown_signup` (404): No sign-up with that id or token (decided ones are kept a week).\n- `signup_decided` (409): The sign-up was accepted, merged or rejected already.\n- `invalid_wifi` (400): The Wi-Fi's name must have 1 to 32 bytes, its password 8 to 63 characters (or none for an open network), without control characters.\n- `invalid_signup_hours` (400): The sign-up opens for 1 to 72 hours.\n- `no_wifi` (404): No Wi-Fi is set for the sign-up.\n- `extension_exists` (409): An extension package with this id is in the data folder already; upload it with `replace` to replace it.\n- `extension_invalid` (400): The extension package breaks a rule of the package format: `reason` says which, `file` the file of the package and `field` the value of the manifest, where known.\n- `extension_kind_unsupported` (400): An extension package of a kind this version of SlotPilot does not load (`layout`, `plugin`, `certificate`).\n- `unknown_extension` (404): No extension package with that id in the data folder.\n- `builtin_theme` (409): The standard theme and the themes built into SlotPilot can be neither changed nor deleted; copy one to change it.\n- `unknown_theme` (404): No theme with that id: neither the standard, nor one built into SlotPilot, nor an extension package of the kind `theme`.\n- `theme_unusable` (409): The theme has a problem and cannot be used; `reason` says which, as the list of extensions does.\n- `too_large` (413): The request body is larger than the service accepts.\n- `not_found` (404): No such endpoint.\n- `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.\n- `internal` (500): Something went wrong in the service; its log says what.",
         "enum": [
           "bad_request",
           "unauthorized",
@@ -4755,6 +4854,8 @@
           "extension_kind_unsupported",
           "unknown_extension",
           "builtin_theme",
+          "unknown_theme",
+          "theme_unusable",
           "too_large",
           "not_found",
           "method_not_allowed",
@@ -8722,6 +8823,8 @@
               "https://element54.github.io/slotpilot/latest/reference/errors.html#extension_kind_unsupported",
               "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension",
               "https://element54.github.io/slotpilot/latest/reference/errors.html#builtin_theme",
+              "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_theme",
+              "https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable",
               "https://element54.github.io/slotpilot/latest/reference/errors.html#too_large",
               "https://element54.github.io/slotpilot/latest/reference/errors.html#not_found",
               "https://element54.github.io/slotpilot/latest/reference/errors.html#method_not_allowed",
@@ -15141,6 +15244,10 @@
       "Status": {
         "description": "What changes rarely, as the message `status`: sent to every client on\nconnecting, whenever something in it changes, and again to a client\nthat missed messages.",
         "properties": {
+          "appearance": {
+            "$ref": "#/components/schemas/AppearanceNotice",
+            "description": "The theme chosen per area, and the revision of the look: every\npage loads `GET /api/appearance` again when it changes."
+          },
           "backup": {
             "oneOf": [
               {
@@ -15199,7 +15306,8 @@
           "mini",
           "penalty_rules",
           "profiles",
-          "signups"
+          "signups",
+          "appearance"
         ],
         "type": "object"
       },
@@ -15678,6 +15786,244 @@
           "raw",
           "entries",
           "next"
+        ],
+        "type": "object"
+      },
+      "Theme": {
+        "description": "A theme as the UI applies it: its values as checked, its fonts and\nimages with the addresses of their files. The standard sets nothing.",
+        "properties": {
+          "background": {
+            "$ref": "#/components/schemas/ThemeBackground",
+            "description": "The background image of the display area per colour scheme (where\nonly one is given, it is shown in both), and how it fills the\npage."
+          },
+          "builtin": {
+            "description": "The standard or built into SlotPilot: neither changed nor deleted.",
+            "type": "boolean"
+          },
+          "dark": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Colours in the dark colour scheme, as `light`.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "fonts": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ThemeFont"
+            },
+            "description": "Fonts by slot: `text`, `numbers`, `headings`; a slot left out has\nthe standard's font.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "light": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Colours in the light colour scheme by design value (the CSS custom\nproperty without `--`), each in hex (`#rgb`, `#rrggbb`,\n`#rrggbbaa`). What a theme leaves out comes from the standard.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "logo": {
+            "$ref": "#/components/schemas/ThemeImages",
+            "description": "The logo per colour scheme. Where only one is given, it is shown\nin both."
+          },
+          "name": {
+            "description": "The name its manifest gives (`Standard` for the standard); the UI\nshows its own names for the built-in themes.",
+            "type": "string"
+          },
+          "version": {
+            "description": "Its manifest's version; `null` for the standard.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "builtin",
+          "light",
+          "dark",
+          "fonts",
+          "logo",
+          "background"
+        ],
+        "type": "object"
+      },
+      "ThemeBackground": {
+        "allOf": [
+          {
+            "description": "Images of a theme per colour scheme, as addresses\n(`/api/extensions/<id>/files/<path>?v=<hash>`); `null`: none given.",
+            "properties": {
+              "dark": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "light": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "light",
+              "dark"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "fit": {
+                "$ref": "#/components/schemas/ThemeFit",
+                "description": "How it fills the page: `cover` (the default), `contain` or `tile`."
+              }
+            },
+            "required": [
+              "fit"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "The background image of the display area."
+      },
+      "ThemeFit": {
+        "description": "How a background image fills the page.",
+        "enum": [
+          "cover",
+          "contain",
+          "tile"
+        ],
+        "type": "string"
+      },
+      "ThemeFont": {
+        "description": "A font of a theme.",
+        "properties": {
+          "family": {
+            "description": "The family: letters, digits, spaces, `_` and `-`. Without files a\nfont bundled with SlotPilot (`slotpilot.bundled-fonts.json`) or\none every browser has (`system-ui`, `sans-serif`, `serif`,\n`monospace`).",
+            "type": "string"
+          },
+          "files": {
+            "description": "The theme's own files of the family; empty for a bundled or\ngeneric family.",
+            "items": {
+              "$ref": "#/components/schemas/ThemeFontFile"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "family",
+          "files"
+        ],
+        "type": "object"
+      },
+      "ThemeFontFile": {
+        "description": "A file of a theme's own font.",
+        "properties": {
+          "style": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ThemeFontStyle",
+                "description": "`normal` or `italic`; `null`: not given."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "description": "Where it is served: `/api/extensions/<id>/files/<path>?v=<hash>`.",
+            "type": "string"
+          },
+          "weight": {
+            "description": "The weights it covers as CSS writes them, one (`400`) or a range\n(`100 900`); `null`: not given.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "url",
+          "weight",
+          "style"
+        ],
+        "type": "object"
+      },
+      "ThemeFontStyle": {
+        "description": "The style of a font file.",
+        "enum": [
+          "normal",
+          "italic"
+        ],
+        "type": "string"
+      },
+      "ThemeImages": {
+        "description": "Images of a theme per colour scheme, as addresses\n(`/api/extensions/<id>/files/<path>?v=<hash>`); `null`: none given.",
+        "properties": {
+          "dark": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "light": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "light",
+          "dark"
+        ],
+        "type": "object"
+      },
+      "ThemeSummary": {
+        "description": "A theme in the list of themes.",
+        "properties": {
+          "builtin": {
+            "description": "The standard or built into SlotPilot: neither changed nor deleted.",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "description": "The name its manifest gives (`Standard` for the standard, the\nfolder's name if the manifest cannot say it).",
+            "type": "string"
+          },
+          "problem": {
+            "$ref": "#/components/schemas/ExtensionProblem",
+            "description": "Why it cannot be used; missing for one that can."
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "builtin"
         ],
         "type": "object"
       },
@@ -17519,6 +17865,29 @@
           "about"
         ],
         "x-stability": "stable"
+      }
+    },
+    "/api/appearance": {
+      "get": {
+        "description": "The theme of the display (the race views and what covers them) and of\nthe interface (every other page), each with what it sets and the\naddresses of its files, `null` for the standard. A theme chosen that is\ngone or has a problem gives the standard; `chosen` names it still.\nLoad it again when `revision` differs from the status's\n`appearance.revision`.\n\nRole: none.",
+        "operationId": "getAppearance",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Appearance"
+                }
+              }
+            },
+            "description": "The look"
+          }
+        },
+        "summary": "The look of every page",
+        "tags": [
+          "themes"
+        ],
+        "x-stability": "experimental"
       }
     },
     "/api/backup": {
@@ -26181,7 +26550,7 @@
     },
     "/api/extensions/{id}": {
       "delete": {
-        "description": "Also one with a problem. The standard theme and the themes built into\nSlotPilot cannot be deleted.\n\nRole: administrator.",
+        "description": "Also one with a problem. An area whose chosen theme it was gets the\nstandard. The standard theme and the themes built into SlotPilot\ncannot be deleted.\n\nRole: administrator.",
         "operationId": "deleteExtension",
         "parameters": [
           {
@@ -33140,6 +33509,172 @@
         "x-stability": "experimental"
       }
     },
+    "/api/settings/appearance": {
+      "put": {
+        "description": "The theme of the display and of the interface, each an id of\n`GET /api/themes` without a problem; `null` or `standard` for the\nstandard. Every page takes it at once: the revision of the look\nchanges.\n\nRole: administrator.",
+        "operationId": "setAppearance",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChosenThemes"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Appearance"
+                }
+              }
+            },
+            "description": "The look as chosen"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_theme"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such theme (`unknown_theme`, with the area as `field`)"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The theme has a problem (`theme_unusable`, with the area as `field` and `reason`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Choose the theme of each area",
+        "tags": [
+          "themes"
+        ],
+        "x-stability": "experimental"
+      }
+    },
     "/api/settings/browser": {
       "get": {
         "description": "Role: administrator.",
@@ -38835,6 +39370,116 @@
         "x-stability": "experimental"
       }
     },
+    "/api/themes": {
+      "get": {
+        "description": "The themes to choose from: the standard (`standard`) first, then those\nbuilt into SlotPilot and those uploaded, each sorted by id; one\nuploaded with a problem is listed with it and cannot be chosen.\n\nRole: none.",
+        "operationId": "listThemes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ThemeSummary"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The themes"
+          }
+        },
+        "summary": "List the themes",
+        "tags": [
+          "themes"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/themes/{id}": {
+      "get": {
+        "description": "What the theme sets, with the addresses of its files, as the UI\napplies it; the standard (`standard`) sets nothing.\n\nRole: none.",
+        "operationId": "getTheme",
+        "parameters": [
+          {
+            "description": "The theme's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Theme"
+                }
+              }
+            },
+            "description": "The theme"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_theme"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such theme (`unknown_theme`)"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The theme has a problem (`theme_unusable`, with `reason`)"
+          }
+        },
+        "summary": "A theme",
+        "tags": [
+          "themes"
+        ],
+        "x-stability": "experimental"
+      }
+    },
     "/api/tokens": {
       "get": {
         "description": "Every token, the newest first, without secrets; expired ones too, until\nthey are revoked. Not with an API token (`login_only`).\n\nRole: administrator.",
@@ -41226,6 +41871,10 @@
     {
       "description": "Extension packages such as themes: uploaded, listed, exported and deleted, and their files",
       "name": "extensions"
+    },
+    {
+      "description": "Themes, the look of the pages: which there are, what each sets, and the theme chosen for the display and for the interface",
+      "name": "themes"
     },
     {
       "description": "How the service runs, its last log lines, stopping and restarting it",

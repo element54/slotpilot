@@ -4,8 +4,10 @@
 //! standard as a template) and delete one. The files of a package (its
 //! fonts and images) are served to anyone at
 //! `/api/extensions/{id}/files/{*path}`, from the program for a built-in
-//! theme. `ui/src/lib/api.ts` mirrors it; the packages themselves are
-//! `slotpilot_store::extensions`.
+//! theme. Uploading and deleting a package change the revision of the
+//! look in the status, and deleting a theme chosen for an area gives that
+//! area the standard. `ui/src/lib/api.ts` mirrors it; the packages
+//! themselves are `slotpilot_store::extensions`.
 
 use axum::Json;
 use axum::body::Body;
@@ -26,6 +28,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
+use crate::app::App;
 use crate::auth::Auth;
 use crate::openapi::NeedsLogin;
 use crate::roster_api::SVG_POLICY;
@@ -33,19 +36,24 @@ use crate::roster_api::SVG_POLICY;
 #[derive(Clone)]
 pub struct ExtensionState {
     pub auth: Auth,
-    /// The packages, with what was checked of them.
-    pub extensions: Extensions,
+    /// The packages, with what was checked of them (the app's), and the
+    /// theme chosen per area.
+    pub app: App,
     /// The largest archive taken: [`MAX_ARCHIVE_BYTES`] (smaller in tests).
     pub max_upload_bytes: u64,
 }
 
 impl ExtensionState {
-    pub fn new(auth: Auth, extensions: Extensions) -> Self {
+    pub fn new(auth: Auth, app: App) -> Self {
         ExtensionState {
             auth,
-            extensions,
+            app,
             max_upload_bytes: MAX_ARCHIVE_BYTES,
         }
+    }
+
+    fn extensions(&self) -> &Extensions {
+        self.app.extensions()
     }
 }
 
@@ -152,7 +160,7 @@ struct ExtensionEntry {
 
 /// Why a package is not loaded.
 #[derive(Debug, Serialize, ToSchema)]
-struct ExtensionProblem {
+pub(crate) struct ExtensionProblem {
     #[schema(schema_with = reason_schema)]
     code: &'static str,
     /// An English sentence on the case.
@@ -165,6 +173,17 @@ struct ExtensionProblem {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false, nullable = false)]
     field: Option<String>,
+}
+
+impl From<ExtensionInvalid> for ExtensionProblem {
+    fn from(problem: ExtensionInvalid) -> Self {
+        ExtensionProblem {
+            code: problem.reason.code(),
+            detail: problem.detail,
+            file: problem.file,
+            field: problem.field,
+        }
+    }
 }
 
 fn kind_schema() -> Object {
@@ -203,12 +222,7 @@ impl From<Package> for ExtensionEntry {
             version: package.version,
             api: package.api,
             size_bytes: package.size_bytes,
-            problem: package.problem.map(|problem| ExtensionProblem {
-                code: problem.reason.code(),
-                detail: problem.detail,
-                file: problem.file,
-                field: problem.field,
-            }),
+            problem: package.problem.map(ExtensionProblem::from),
         }
     }
 }
@@ -237,7 +251,7 @@ async fn list(
     headers: HeaderMap,
 ) -> ApiResult<Json<ExtensionList>> {
     admin(&state, &headers, |state| {
-        let packages = state.extensions.list().map_err(internal)?;
+        let packages = state.extensions().list().map_err(internal)?;
         Ok(Json(ExtensionList {
             api: EXTENSION_API,
             extensions: packages.into_iter().map(ExtensionEntry::from).collect(),
@@ -309,10 +323,12 @@ async fn upload(
         archive.extend_from_slice(&chunk);
     }
     let package = admin(&state, &headers, move |state| {
-        state
-            .extensions
+        let package = state
+            .extensions()
             .import(&archive, query.replace)
-            .map_err(refusal)
+            .map_err(refusal)?;
+        state.app.themes_changed();
+        Ok(package)
     })
     .await?;
     Ok((StatusCode::CREATED, Json(package.into())))
@@ -349,7 +365,7 @@ async fn export(
     Path(id): Path<String>,
 ) -> ApiResult<Response> {
     admin(&state, &headers, move |state| {
-        let archive = state.extensions.export(&id).map_err(refusal)?;
+        let archive = state.extensions().export(&id).map_err(refusal)?;
         let name = Extensions::export_name(&id);
         let mut response = archive.into_response();
         let headers = response.headers_mut();
@@ -367,8 +383,9 @@ async fn export(
 
 /// Delete an extension package
 ///
-/// Also one with a problem. The standard theme and the themes built into
-/// SlotPilot cannot be deleted.
+/// Also one with a problem. An area whose chosen theme it was gets the
+/// standard. The standard theme and the themes built into SlotPilot
+/// cannot be deleted.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -392,7 +409,8 @@ async fn delete(
     Path(id): Path<String>,
 ) -> ApiResult<StatusCode> {
     admin(&state, &headers, move |state| {
-        state.extensions.delete(&id).map_err(refusal)?;
+        state.extensions().delete(&id).map_err(refusal)?;
+        state.app.theme_deleted(&id).map_err(internal)?;
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -435,7 +453,7 @@ async fn file(
     State(state): State<ExtensionState>,
     Path((id, path)): Path<(String, String)>,
 ) -> Response {
-    let extensions = state.extensions.clone();
+    let extensions = state.extensions().clone();
     match tokio::task::spawn_blocking(move || extensions.package_file(&id, &path)).await {
         Ok(Ok(file)) => file_response(file),
         Ok(Err(error)) => refusal(error).into_response(),

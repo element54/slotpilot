@@ -805,6 +805,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn every_page_hears_of_a_new_theme_choice_with_a_new_revision() {
+        let f = fixture().await;
+        let url = format!("ws://{}/ws?display=tv", f.addr);
+        let (mut client, _) = tokio_tungstenite::connect_async(url).await.unwrap();
+        let first = wait_for(&mut client, "status").await["appearance"].clone();
+        assert_eq!(first["display"], Value::Null);
+        assert_eq!(first["interface"], Value::Null);
+        assert!(first["revision"].is_u64());
+        let chosen = slotpilot_store::Appearance {
+            display: Some("slotpilot-neon".into()),
+            interface: None,
+        };
+        f.app
+            .set_appearance(chosen, |_| Ok::<(), slotpilot_store::DbError>(()))
+            .unwrap();
+        let next = wait_for(&mut client, "status").await["appearance"].clone();
+        assert_eq!(next["display"], "slotpilot-neon");
+        assert_eq!(next["interface"], Value::Null);
+        assert_ne!(next["revision"], first["revision"]);
+    }
+
+    #[tokio::test]
     async fn a_display_replays_the_sample_race_as_result_zero() {
         let f = fixture().await;
         let scene = crate::sample::scenes()[1];

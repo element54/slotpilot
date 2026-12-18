@@ -218,6 +218,8 @@ const knownCodes: Record<ApiErrorCode, true> = {
   extension_kind_unsupported: true,
   unknown_extension: true,
   builtin_theme: true,
+  unknown_theme: true,
+  theme_unusable: true,
   too_large: true,
   not_found: true,
   method_not_allowed: true,
@@ -600,6 +602,22 @@ export function extensionFileUrl(id: string, path: string, version?: string): st
   return version === undefined ? url : `${url}?v=${encodeURIComponent(version)}`;
 }
 
+/** The look of every page: the theme of the display and of the interface
+ * as the UI applies it (`null`: the standard, also when the theme chosen
+ * is gone or has a problem), the choice as stored (`chosen`) and the
+ * revision of the look, which `status.appearance.revision` carries too. */
+export type Appearance = Schemas['Appearance'];
+/** The theme chosen per area as stored; `null`: the standard. */
+export type ChosenThemes = Schemas['ChosenThemes'];
+/** A theme as the UI applies it: colours per colour scheme, fonts and
+ * images with the addresses of their files (`?v=` changes with each
+ * file). The standard sets nothing. */
+export type Theme = Schemas['Theme'];
+export type ThemeFont = Schemas['ThemeFont'];
+/** A theme in the list: the standard, built-in ones and uploaded ones,
+ * these with their `problem` if they cannot be used. */
+export type ThemeSummary = Schemas['ThemeSummary'];
+
 /** How the service runs, for the service page. */
 export type ServiceStatus = Schemas['ServiceStatus'];
 
@@ -908,6 +926,28 @@ export class Api {
    * refused with `builtin_theme`. */
   deleteExtension(id: string): Promise<void> {
     return this.#request('DELETE', `/api/extensions/${encodeURIComponent(id)}`);
+  }
+
+  /** The look of every page (anyone). */
+  appearance(): Promise<Appearance> {
+    return this.#request('GET', '/api/appearance');
+  }
+
+  /** The themes to choose from (anyone). */
+  themes(): Promise<ThemeSummary[]> {
+    return this.#request('GET', '/api/themes');
+  }
+
+  /** The theme `id` as the UI applies it (anyone); `unknown_theme` if
+   * there is none, `theme_unusable` if it has a problem. */
+  theme(id: string): Promise<Theme> {
+    return this.#request('GET', `/api/themes/${encodeURIComponent(id)}`);
+  }
+
+  /** Chooses the theme of each area (administrators); `null` or
+   * `standard` for the standard. */
+  setAppearance(chosen: ChosenThemes): Promise<Appearance> {
+    return this.#request('PUT', '/api/settings/appearance', chosen satisfies ChosenThemes);
   }
 
   /** Automatic backups with the service's backup files (administrators). */

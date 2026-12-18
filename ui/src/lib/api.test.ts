@@ -570,6 +570,35 @@ describe('Api', () => {
     expect(calls[1].init.headers).toEqual({ 'Content-Type': 'application/zip' });
   });
 
+  it('reads themes and chooses one per area', async () => {
+    const { api, calls } = fakeApi(() => json(200, {}));
+    await api.appearance();
+    await api.themes();
+    await api.theme('club colours');
+    await api.setAppearance({ display: 'slotpilot-neon', interface: null });
+    expect(calls.map((call) => `${call.init.method} ${call.url}`)).toEqual([
+      'GET /api/appearance',
+      'GET /api/themes',
+      'GET /api/themes/club%20colours',
+      'PUT /api/settings/appearance',
+    ]);
+    expect(JSON.parse(String(calls[3].init.body))).toEqual({
+      display: 'slotpilot-neon',
+      interface: null,
+    });
+    for (const [status, code] of [
+      [404, 'unknown_theme'],
+      [409, 'theme_unusable'],
+    ] as const) {
+      const refused = fakeApi(() => refusal(status, code, { field: 'display' }));
+      const error = (await refused.api
+        .setAppearance({ display: 'x', interface: null })
+        .catch((e: unknown) => e)) as ApiError;
+      expect(error.code).toBe(code);
+      expect(error.details).toEqual({ field: 'display' });
+    }
+  });
+
   it('keeps the reason, file and field of a refusal', async () => {
     const { api } = fakeApi(() =>
       refusal(400, 'extension_invalid', { reason: 'forbidden_file', file: 'app.js' }),

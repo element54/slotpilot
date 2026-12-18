@@ -98,6 +98,7 @@ mod speech_settings_api;
 mod statistics_api;
 #[cfg(test)]
 mod test_support;
+mod theme_api;
 mod token_api;
 mod ui;
 mod voice_api;
@@ -114,7 +115,7 @@ use std::time::Duration;
 
 use axum::Router;
 use slotpilot_cc_sim::{SIMULATOR_LANES, Simulator};
-use slotpilot_store::{Database, Extensions, Melodies, Photos, ProfileDir, db};
+use slotpilot_store::{Database, Melodies, Photos, ProfileDir, db};
 use utoipa_axum::router::OpenApiRouter;
 
 use crate::app::{App, report_problems};
@@ -145,6 +146,7 @@ use crate::speech::Speech;
 use crate::speech_prepare::Preparer;
 use crate::speech_settings_api::SpeechSettingsState;
 use crate::statistics_api::StatisticsState;
+use crate::theme_api::ThemeState;
 use crate::voice_api::VoiceState;
 use crate::voice_install::VoiceInstaller;
 
@@ -397,15 +399,6 @@ async fn serve(
     let auth = Auth::shared(db.clone());
     let roster = Roster::new(db.clone(), Photos::new(&data_dir), Melodies::new(&data_dir));
     let speech = Speech::detect(&data_dir);
-    let extensions = Extensions::new(&data_dir);
-    let left = extensions.remove_left_behind();
-    if !left.restored.is_empty() || !left.removed.is_empty() {
-        tracing::info!(
-            "extensions: put back {:?}, removed what was left behind: {:?}",
-            left.restored,
-            left.removed
-        );
-    }
     tracing::info!("speech: {}", speech.describe());
     let profile_dir = ProfileDir::new(data_dir);
     let removed = profile_dir.remove_left_behind();
@@ -441,6 +434,14 @@ async fn serve(
         ))
     });
     let app = App::new(session, sim.clone(), profile_dir, roster);
+    let left = app.extensions().remove_left_behind();
+    if !left.restored.is_empty() || !left.removed.is_empty() {
+        tracing::info!(
+            "extensions: put back {:?}, removed what was left behind: {:?}",
+            left.restored,
+            left.removed
+        );
+    }
     speech.pronounce_by({
         let app = app.clone();
         move || app.speech_settings().pronunciations
@@ -674,8 +675,12 @@ async fn serve(
         )))
         .merge(extension_api::router(ExtensionState::new(
             auth.clone(),
-            extensions,
+            app.clone(),
         )))
+        .merge(theme_api::router(ThemeState {
+            auth: auth.clone(),
+            app: app.clone(),
+        }))
         .merge(controller_api::router(
             controller_api::ControllerState::new(
                 auth.clone(),

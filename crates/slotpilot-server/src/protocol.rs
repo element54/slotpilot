@@ -739,6 +739,28 @@ pub struct Status {
     /// Guests signing themselves up: whether the desk is open and how
     /// many sign-ups wait for race control.
     pub signups: SignupNotice,
+    /// The theme chosen per area, and the revision of the look: every
+    /// page loads `GET /api/appearance` again when it changes.
+    pub appearance: AppearanceNotice,
+}
+
+/// The theme chosen per area, as the status tells every page.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ToSchema)]
+pub struct AppearanceNotice {
+    /// The id of the theme chosen for the race views and what covers
+    /// them; `null`: the standard. As chosen: whether the theme is there
+    /// and usable, `GET /api/appearance` says.
+    #[schema(required = true)]
+    pub display: Option<String>,
+    /// The id of the theme chosen for every other page; `null`: the
+    /// standard.
+    #[schema(required = true)]
+    pub interface: Option<String>,
+    /// Changes whenever the look changes through the service: a theme
+    /// chosen, uploaded, changed or deleted, a backup restored. It starts
+    /// anew at each start of the service, so compare it for being
+    /// different, not larger.
+    pub revision: u64,
 }
 
 /// Guests signing themselves up, as race control's notice shows it.
@@ -2780,6 +2802,11 @@ mod tests {
                 open: true,
                 pending: 2,
             },
+            appearance: AppearanceNotice {
+                display: Some("slotpilot-neon".into()),
+                interface: None,
+                revision: 1_766_000_000_000,
+            },
         };
         let value = serde_json::to_value(ServerMessage::Status(Box::new(status))).unwrap();
         assert_message(&value);
@@ -2850,6 +2877,8 @@ mod tests {
                     "races": [{"id": "laps-10", "name": "10 laps"}],
                 },
                 "signups": {"open": true, "pending": 2},
+                "appearance": {"display": "slotpilot-neon", "interface": null,
+                               "revision": 1_766_000_000_000u64},
             })
         );
     }

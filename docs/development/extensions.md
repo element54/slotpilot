@@ -207,6 +207,8 @@ The reasons, as `Reason::code` gives them: `not_a_zip`, `too_many_entries`, `unp
 - `Extensions::export(id)` writes the package's files into a ZIP under one folder named after it, in the order of their paths, without times of their own, so the same package always gives the same archive and imports as it was. `Extensions::export_name(id)` is the id it is exported under.
 - The standard is no package, but `export("standard")` gives a template as `my-theme` ("My theme"): its manifest only, made afresh from `slotpilot.design-values.json` (`theme::standard_theme`), so it is never out of date. It sets every public colour with a base in both colour schemes, written in hex (`rgb(0 0 0 / 60%)` becomes `#00000099` by `theme::hex_color`, `var(--button-danger)` is followed to its value); `leader`, which has no base (the views decide), is left out. Of the fonts it sets only those whose base names the same bundled or generic family first in both areas: `numbers` (JetBrains Mono); `text` differs per area (system-ui in the interface, Inter in the display) and `headings` follows it, so both are left out. It imports without a problem.
 - `Extensions::delete(id)` moves the package aside at once and then removes it. The standard and the built-in themes are refused (`ExtensionError::Builtin`).
+- `CheckedPackage::files` has each file's kind, size and `hash`: the start of the SHA-256 of its content (16 hex digits), worked out when the package is checked and kept with it, so it changes with the content. The theme API puts it into the address of the file as `?v=`.
+- `Extensions::theme(id)` is the theme as `Extensions::themes()` has it (the standard, a built-in one, or a package of the kind `theme` in the data folder with its problem), `None` if there is no such theme.
 - `Extensions::package_file(id, path)` gives a font or an image to serve: only of a package without a problem, only for a path by the rules above, only if no part of the way is a link and the file lies inside the package after `canonicalize`; SVG images sanitised. The manifest and texts are never served.
 
 `read`, `export` and `package_file` take a built-in theme from the program (below); `list` and `get` know only the data folder.
@@ -233,6 +235,7 @@ Everything that writes to `extensions/` (import, replace, delete, and later crea
 - `ExtensionError` maps to the codes as above; `Invalid` gives `extension_invalid` with `reason` (`Reason::code`), `detail`, `file` and `field` (the UI's texts per reason come with the extensions page). `UnknownFile` is `not_found`.
 - The files are public and in `PUBLIC_READS` (`cors.rs`), so pages of other sites may read them: its `matches()` takes a last `{*…}` for the rest of the path, one or more parts, none empty, and the pattern is the path exactly as utoipa writes it into the specification, `/api/extensions/{id}/files/{*path}`. Each answer has the type of the file's content (checked against its extension), `X-Content-Type-Options: nosniff` and `Cache-Control: public, max-age=86400`; the addresses a theme gives carry `?v=<version>`, which the endpoint ignores. An SVG image is sanitised on the way out and gets the policy of photos (`SVG_POLICY`). A package with a problem serves nothing; a path against the rules (`..`, also percent-encoded, which axum decodes before the store sees it), a link on the way or a file outside the package after `canonicalize` is `not_found`.
 - The service calls `Extensions::remove_left_behind()` at the start (`main.rs`), logging what it put back or removed.
+- There is one `Extensions` for the whole service: `App` makes it on the data folder and lends it out (`App::extensions`), so the extension API, the theme API and the status share what was checked. `ExtensionState` holds the `App`. An upload calls `App::themes_changed` and a delete `App::theme_deleted(id)` (below).
 
 `ui/src/lib/api.ts` has `extensions()`, `uploadExtension(file, replace)`, `deleteExtension(id)`, `extensionExportUrl(id)` and `extensionFileUrl(id, path, version?)`; an `ApiError` keeps the problem's `reason`, `file` and `field` in `details`.
 
@@ -267,6 +270,51 @@ Which theme each area shows is the `appearance` setting in the store's `settings
 - **Default.** The standard in both areas until a theme is chosen. A database from before themes has no such setting, so an update changes nothing on screen; nothing is migrated or written for it.
 - **Fallback when reading.** What cannot be read (not JSON, not an object, a field that is not a string or `null`) is the standard in both areas. An area left out, or given an id no package can have (see `is_valid_id`), is the standard in that area alone; so is `standard`, which names the standard itself. Fields the store does not know are ignored.
 - **Not checked here.** The store keeps the ids as given and does not look for the themes. Whoever saves a choice checks the ids first; whoever applies it shows the standard in an area whose theme is missing or has a problem, and keeps the choice, so that it holds again once the theme is back.
+
+### Choosing, the status and the revision
+
+`App` keeps the choice as the status tells it, `AppearanceNotice {display, interface, revision}` (`protocol.rs`), next to the other notices of the status (as `signup_notice`). `Status.appearance` carries it; `Session::status` leaves a default for `App::status` to fill in.
+
+- **The revision** lives only in memory. It starts at the service's start time in milliseconds (`first_revision`) and goes up by one whenever the look changes through the service: a choice (`App::set_appearance`), an upload (`App::themes_changed`), a delete (`App::theme_deleted`), a restored backup (`App::restore` reads the choice again with `load_appearance`), and later changes of a theme. Each change sends the status. Pages compare it for being different, not larger: after a restart it is another number. A theme copied into the data folder by hand changes nothing until the page loads again.
+- **Choosing.** `App::set_appearance(chosen, check)` holds the notice while `check` looks at the themes and the choice is written, so no other change of the choice comes between. The theme API's check is that each id is a theme without a problem. A delete that comes after the check gives the area the standard again, as below.
+- **Deleting a chosen theme.** `App::theme_deleted(id)` gives every area that chose it the standard, in the database and the status.
+- **What applies.** The status names the ids as chosen; `GET /api/appearance` looks for each theme: one that is gone or has a problem gives `null` (the standard), and `chosen` still names it.
+
+### The theme API
+
+`theme_api.rs` (tag `themes`, all `experimental`):
+
+| Endpoint | Role | What it does |
+| --- | --- | --- |
+| `GET /api/appearance` | none | `{display, interface, chosen: {display, interface}, revision}`: `display` and `interface` each a `Theme` or `null` (the standard) |
+| `GET /api/themes` | none | `[{id, name, version, builtin, problem?}]`: `Extensions::themes()`, `problem` as in the list of extensions |
+| `GET /api/themes/{id}` | none | a `Theme`; `standard` sets nothing; `unknown_theme` (404), `theme_unusable` (409, with `reason`) |
+| `PUT /api/settings/appearance` | administrator | `{display, interface}`, each an id or `null` (`standard` is `null`); answers as `GET /api/appearance`. `unknown_theme` or `theme_unusable` with the area as `field` |
+
+The reads are in `PUBLIC_READS` (`cors.rs`). A `Theme` (`ThemeDto`) is what the UI's generator needs, its values checked by the store:
+
+```json
+{
+  "id": "club", "name": "Club colours", "version": "1.0.0", "builtin": false,
+  "light": {"accent": "#0ea5e9"},
+  "dark": {"accent": "#38bdf8", "leader": "#facc15"},
+  "fonts": {
+    "text": {"family": "Club Sans", "files": [
+      {"url": "/api/extensions/club/files/fonts/club-sans.woff2?v=3f1c0a9be2d47c55", "weight": "100 900", "style": "normal"}
+    ]},
+    "numbers": {"family": "JetBrains Mono", "files": []}
+  },
+  "logo": {"light": "/api/extensions/club/files/images/logo.svg?v=8d2e61b09a7c4f13", "dark": null},
+  "background": {"light": null, "dark": "/api/extensions/club/files/images/track.webp?v=c05b7e2a91d4f068", "fit": "cover"}
+}
+```
+
+- `light` and `dark` hold every colour the manifest sets, in hex; which area takes which value (the `areas` of `slotpilot.design-values.json`) is for the generator to decide.
+- `fonts` has only the slots set; `files` is empty for a bundled or generic family. `weight` is CSS's (`400` or `100 900`) or `null`, `style` `normal`, `italic` or `null`.
+- `logo` and `background` give each colour scheme's image as it is in the manifest, `null` where none is given: that the other one stands in is for the generator (it applies to both images). `fit` is `cover` when not given.
+- Every address is `/api/extensions/<id>/files/<path>?v=<hash>`, also for a built-in theme.
+
+`ui/src/lib/api.ts` has `appearance()`, `themes()`, `theme(id)` and `setAppearance({display, interface})` with the types `Appearance`, `ChosenThemes`, `Theme`, `ThemeFont` and `ThemeSummary`; `Status` (`protocol.ts`) has `appearance`.
 
 ## Previews
 

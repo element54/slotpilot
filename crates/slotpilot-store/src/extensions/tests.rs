@@ -1051,6 +1051,60 @@ fn the_themes_are_the_standard_the_built_in_ones_and_the_own() {
 }
 
 #[test]
+fn a_theme_is_found_by_its_id_as_the_list_has_it() {
+    let (_dir, extensions) = data_folder();
+    extensions
+        .import(&zip_of(&theme_files("club")), false)
+        .unwrap();
+    copy_in(
+        &extensions,
+        "board",
+        &with_manifest("board", |m| m["kind"] = json!("layout")),
+    );
+    copy_in(
+        &extensions,
+        "faulty",
+        &with_file(theme_files("faulty"), "app.js", b"x"),
+    );
+    for theme in extensions.themes().unwrap() {
+        assert_eq!(extensions.theme(&theme.id).unwrap(), Some(theme));
+    }
+    assert_eq!(extensions.theme("board").unwrap(), None);
+    assert_eq!(extensions.theme("missing").unwrap(), None);
+    assert_eq!(extensions.theme("../club").unwrap(), None);
+    let standard = extensions.theme("standard").unwrap().unwrap();
+    assert!(standard.builtin && standard.checked.is_none());
+}
+
+#[test]
+fn each_file_of_a_package_carries_a_hash_of_its_content() {
+    let (_dir, extensions) = data_folder();
+    extensions
+        .import(&zip_of(&theme_files("club")), false)
+        .unwrap();
+    let checked = extensions.read("club").unwrap();
+    let logo = &checked.files["images/logo.svg"];
+    assert_eq!(logo.hash.len(), 16);
+    assert!(logo.hash.bytes().all(|b| b.is_ascii_hexdigit()));
+    assert_ne!(logo.hash, checked.files["fonts/club-sans.woff2"].hash);
+    // The same content has the same hash; another content another one.
+    let again = extensions.read("club").unwrap();
+    assert_eq!(again.files["images/logo.svg"].hash, logo.hash);
+    let other = String::from_utf8_lossy(SVG_LOGO).replace("#0ea5e9", "#000");
+    fs::write(extensions.folder().join("club/images/logo.svg"), other).unwrap();
+    let changed = extensions.read("club").unwrap();
+    assert_ne!(changed.files["images/logo.svg"].hash, logo.hash);
+    // Built-in themes have them too.
+    for id in BUILTIN {
+        let checked = extensions.read(id).unwrap();
+        assert!(
+            checked.files.values().all(|file| file.hash.len() == 16),
+            "{id}"
+        );
+    }
+}
+
+#[test]
 fn the_built_in_themes_are_there_without_a_data_folder() {
     let (_dir, extensions) = data_folder();
     let themes = extensions.themes().unwrap();

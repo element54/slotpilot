@@ -50,6 +50,7 @@ use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
 use slotpilot_core::LockExt;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
@@ -968,10 +969,13 @@ impl PackageSource for MemorySource {
 }
 
 /// A file of a checked package.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackageEntry {
     pub kind: FileKind,
     pub size: u64,
+    /// The start of the SHA-256 of its content, 16 hexadecimal digits:
+    /// changes with the content, so it versions the file's address.
+    pub hash: String,
 }
 
 /// A package that keeps every rule.
@@ -1026,6 +1030,34 @@ fn read_head(source: &dyn PackageSource, path: &str, count: u64) -> Result<Vec<u
         .read_to_end(&mut head)
         .map_err(unreadable)?;
     Ok(head)
+}
+
+/// The start of the SHA-256 of the file's content (at most `limit` bytes
+/// read), as 16 hexadecimal digits.
+fn content_hash(source: &dyn PackageSource, path: &str, limit: u64) -> Result<String, Invalid> {
+    let unreadable = |error: io::Error| {
+        path_error(
+            Reason::Unreadable,
+            path,
+            &format!("cannot be read: {error}"),
+        )
+    };
+    let mut file = source.open(path).map_err(unreadable)?.take(limit);
+    let mut hasher = Sha256::new();
+    let mut buffer = [0; 64 * 1024];
+    loop {
+        let read = file.read(&mut buffer).map_err(unreadable)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(hasher
+        .finalize()
+        .iter()
+        .take(8)
+        .map(|byte| format!("{byte:02x}"))
+        .collect())
 }
 
 /// Checks that the file's content fits its kind.
@@ -1166,7 +1198,15 @@ pub fn check_package(
             ));
         }
         check_content(source, path, kind)?;
-        entries.insert(path.clone(), PackageEntry { kind, size: *size });
+        let hash = content_hash(source, path, kind.max_bytes())?;
+        entries.insert(
+            path.clone(),
+            PackageEntry {
+                kind,
+                size: *size,
+                hash,
+            },
+        );
     }
     if let Some(theme) = &manifest.theme {
         for used in theme.files() {
@@ -1235,6 +1275,31 @@ pub struct ThemeEntry {
 }
 
 impl ThemeEntry {
+    /// The standard: no package, the base itself.
+    fn standard() -> ThemeEntry {
+        ThemeEntry {
+            id: STANDARD_THEME.to_owned(),
+            name: STANDARD_THEME_NAME.to_owned(),
+            version: None,
+            builtin: true,
+            problem: None,
+            checked: None,
+        }
+    }
+
+    /// The package in the data folder as a theme; `None` unless it is of
+    /// the kind `theme`.
+    fn of_package(package: Package) -> Option<ThemeEntry> {
+        (package.kind == Some(Kind::Theme)).then(|| ThemeEntry {
+            name: package.name.unwrap_or_else(|| package.id.clone()),
+            id: package.id,
+            version: package.version,
+            builtin: false,
+            problem: package.problem,
+            checked: package.checked,
+        })
+    }
+
     fn of_builtin(theme: &BuiltinTheme) -> ThemeEntry {
         let checked = theme.checked.as_ref().ok();
         ThemeEntry {
@@ -1502,36 +1567,37 @@ impl Extensions {
     /// read and one under the id of a built-in theme are no themes (they are
     /// in [`list`](Self::list)).
     pub fn themes(&self) -> io::Result<Vec<ThemeEntry>> {
-        let mut themes = vec![ThemeEntry {
-            id: STANDARD_THEME.to_owned(),
-            name: STANDARD_THEME_NAME.to_owned(),
-            version: None,
-            builtin: true,
-            problem: None,
-            checked: None,
-        }];
+        let mut themes = vec![ThemeEntry::standard()];
         themes.extend(
             builtin_themes::builtin_themes()
                 .iter()
                 .map(ThemeEntry::of_builtin),
         );
-        for package in self.list()? {
-            if package.kind != Some(Kind::Theme)
-                || package.id == STANDARD_THEME
-                || builtin_themes::is_builtin(&package.id)
-            {
-                continue;
-            }
-            themes.push(ThemeEntry {
-                name: package.name.unwrap_or_else(|| package.id.clone()),
-                id: package.id,
-                version: package.version,
-                builtin: false,
-                problem: package.problem,
-                checked: package.checked,
-            });
-        }
+        themes.extend(
+            self.list()?
+                .into_iter()
+                .filter(|package| {
+                    package.id != STANDARD_THEME && !builtin_themes::is_builtin(&package.id)
+                })
+                .filter_map(ThemeEntry::of_package),
+        );
         Ok(themes)
+    }
+
+    /// The theme `id` as [`themes`](Self::themes) lists it, with its
+    /// problem; `None` if there is no such theme.
+    pub fn theme(&self, id: &str) -> io::Result<Option<ThemeEntry>> {
+        if id == STANDARD_THEME {
+            return Ok(Some(ThemeEntry::standard()));
+        }
+        if let Some(theme) = builtin_themes::builtin_theme(id) {
+            return Ok(Some(ThemeEntry::of_builtin(theme)));
+        }
+        match self.get(id) {
+            Ok(package) => Ok(ThemeEntry::of_package(package)),
+            Err(ExtensionError::Io(error)) => Err(error),
+            Err(_) => Ok(None),
+        }
     }
 
     /// Whether the theme `id` may be changed or deleted: not the standard

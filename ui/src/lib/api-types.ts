@@ -48,6 +48,33 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/appearance': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The look of every page
+     * @description The theme of the display (the race views and what covers them) and of
+     *     the interface (every other page), each with what it sets and the
+     *     addresses of its files, `null` for the standard. A theme chosen that is
+     *     gone or has a problem gives the standard; `chosen` names it still.
+     *     Load it again when `revision` differs from the status's
+     *     `appearance.revision`.
+     *
+     *     Role: none.
+     */
+    get: operations['getAppearance'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/backup': {
     parameters: {
       query?: never;
@@ -1456,8 +1483,9 @@ export interface paths {
     post?: never;
     /**
      * Delete an extension package
-     * @description Also one with a problem. The standard theme and the themes built into
-     *     SlotPilot cannot be deleted.
+     * @description Also one with a problem. An area whose chosen theme it was gets the
+     *     standard. The standard theme and the themes built into SlotPilot
+     *     cannot be deleted.
      *
      *     Role: administrator.
      */
@@ -2670,6 +2698,31 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/settings/appearance': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Choose the theme of each area
+     * @description The theme of the display and of the interface, each an id of
+     *     `GET /api/themes` without a problem; `null` or `standard` for the
+     *     standard. Every page takes it at once: the revision of the look
+     *     changes.
+     *
+     *     Role: administrator.
+     */
+    put: operations['setAppearance'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/settings/browser': {
     parameters: {
       query?: never;
@@ -3661,6 +3714,53 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/themes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the themes
+     * @description The themes to choose from: the standard (`standard`) first, then those
+     *     built into SlotPilot and those uploaded, each sorted by id; one
+     *     uploaded with a problem is listed with it and cannot be chosen.
+     *
+     *     Role: none.
+     */
+    get: operations['listThemes'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/themes/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A theme
+     * @description What the theme sets, with the addresses of its files, as the UI
+     *     applies it; the standard (`standard`) sets nothing.
+     *
+     *     Role: none.
+     */
+    get: operations['getTheme'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/tokens': {
     parameters: {
       query?: never;
@@ -4245,6 +4345,43 @@ export interface components {
       /** @description The role a request with the token has. */
       role: components['schemas']['Role'];
     };
+    /** @description The look of every page: the theme of each area as the UI applies it. */
+    Appearance: {
+      /**
+       * @description The theme chosen per area as stored: differs from what applies
+       *     when the theme chosen is gone or has a problem.
+       */
+      chosen: components['schemas']['ChosenThemes'];
+      display: components['schemas']['Theme'] | null;
+      interface: components['schemas']['Theme'] | null;
+      /**
+       * Format: int64
+       * @description The revision of the look, as the status carries it.
+       */
+      revision: number;
+    };
+    /** @description The theme chosen per area, as the status tells every page. */
+    AppearanceNotice: {
+      /**
+       * @description The id of the theme chosen for the race views and what covers
+       *     them; `null`: the standard. As chosen: whether the theme is there
+       *     and usable, `GET /api/appearance` says.
+       */
+      display: string | null;
+      /**
+       * @description The id of the theme chosen for every other page; `null`: the
+       *     standard.
+       */
+      interface: string | null;
+      /**
+       * Format: int64
+       * @description Changes whenever the look changes through the service: a theme
+       *     chosen, uploaded, changed or deleted, a backup restored. It starts
+       *     anew at each start of the service, so compare it for being
+       *     different, not larger.
+       */
+      revision: number;
+    };
     /** @description Where a result is assigned. */
     Assignment: {
       closed: boolean;
@@ -4650,6 +4787,16 @@ export interface components {
      * @enum {string}
      */
     ChangeRule: 'min_changes' | 'max_stint' | 'min_share';
+    /** @description The theme chosen per area, as stored: `null` for the standard. */
+    ChosenThemes: {
+      /**
+       * @description The id of the theme of the display: the race views and what covers
+       *     them.
+       */
+      display: string | null;
+      /** @description The id of the theme of the interface: every other page. */
+      interface: string | null;
+    };
     /**
      * @description A command to the service, as a browser sends it over the WebSocket and
      *     `POST /api/commands` takes it; each says which role it needs.
@@ -5771,6 +5918,8 @@ export interface components {
      *     - `extension_kind_unsupported` (400): An extension package of a kind this version of SlotPilot does not load (`layout`, `plugin`, `certificate`).
      *     - `unknown_extension` (404): No extension package with that id in the data folder.
      *     - `builtin_theme` (409): The standard theme and the themes built into SlotPilot can be neither changed nor deleted; copy one to change it.
+     *     - `unknown_theme` (404): No theme with that id: neither the standard, nor one built into SlotPilot, nor an extension package of the kind `theme`.
+     *     - `theme_unusable` (409): The theme has a problem and cannot be used; `reason` says which, as the list of extensions does.
      *     - `too_large` (413): The request body is larger than the service accepts.
      *     - `not_found` (404): No such endpoint.
      *     - `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.
@@ -5906,6 +6055,8 @@ export interface components {
       | 'extension_kind_unsupported'
       | 'unknown_extension'
       | 'builtin_theme'
+      | 'unknown_theme'
+      | 'theme_unusable'
       | 'too_large'
       | 'not_found'
       | 'method_not_allowed'
@@ -7599,6 +7750,8 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_kind_unsupported'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#builtin_theme'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_theme'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_large'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_found'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#method_not_allowed'
@@ -10025,6 +10178,11 @@ export interface components {
      *     that missed messages.
      */
     Status: {
+      /**
+       * @description The theme chosen per area, and the revision of the look: every
+       *     page loads `GET /api/appearance` again when it changes.
+       */
+      appearance: components['schemas']['AppearanceNotice'];
       backup: components['schemas']['BackupNotice'] | null;
       /**
        * @description The devices of the chosen track profile, in its order, and how the
@@ -10213,6 +10371,118 @@ export interface components {
       /** @description Whether raw bytes are logged. */
       raw: boolean;
       state: components['schemas']['TestState'];
+    };
+    /**
+     * @description A theme as the UI applies it: its values as checked, its fonts and
+     *     images with the addresses of their files. The standard sets nothing.
+     */
+    Theme: {
+      /**
+       * @description The background image of the display area per colour scheme (where
+       *     only one is given, it is shown in both), and how it fills the
+       *     page.
+       */
+      background: components['schemas']['ThemeBackground'];
+      /** @description The standard or built into SlotPilot: neither changed nor deleted. */
+      builtin: boolean;
+      /** @description Colours in the dark colour scheme, as `light`. */
+      dark: {
+        [key: string]: string;
+      };
+      /**
+       * @description Fonts by slot: `text`, `numbers`, `headings`; a slot left out has
+       *     the standard's font.
+       */
+      fonts: {
+        [key: string]: components['schemas']['ThemeFont'];
+      };
+      id: string;
+      /**
+       * @description Colours in the light colour scheme by design value (the CSS custom
+       *     property without `--`), each in hex (`#rgb`, `#rrggbb`,
+       *     `#rrggbbaa`). What a theme leaves out comes from the standard.
+       */
+      light: {
+        [key: string]: string;
+      };
+      /**
+       * @description The logo per colour scheme. Where only one is given, it is shown
+       *     in both.
+       */
+      logo: components['schemas']['ThemeImages'];
+      /**
+       * @description The name its manifest gives (`Standard` for the standard); the UI
+       *     shows its own names for the built-in themes.
+       */
+      name: string;
+      /** @description Its manifest's version; `null` for the standard. */
+      version: string | null;
+    };
+    /** @description The background image of the display area. */
+    ThemeBackground: {
+      dark: string | null;
+      light: string | null;
+    } & {
+      /** @description How it fills the page: `cover` (the default), `contain` or `tile`. */
+      fit: components['schemas']['ThemeFit'];
+    };
+    /**
+     * @description How a background image fills the page.
+     * @enum {string}
+     */
+    ThemeFit: 'cover' | 'contain' | 'tile';
+    /** @description A font of a theme. */
+    ThemeFont: {
+      /**
+       * @description The family: letters, digits, spaces, `_` and `-`. Without files a
+       *     font bundled with SlotPilot (`slotpilot.bundled-fonts.json`) or
+       *     one every browser has (`system-ui`, `sans-serif`, `serif`,
+       *     `monospace`).
+       */
+      family: string;
+      /**
+       * @description The theme's own files of the family; empty for a bundled or
+       *     generic family.
+       */
+      files: components['schemas']['ThemeFontFile'][];
+    };
+    /** @description A file of a theme's own font. */
+    ThemeFontFile: {
+      style: components['schemas']['ThemeFontStyle'] | null;
+      /** @description Where it is served: `/api/extensions/<id>/files/<path>?v=<hash>`. */
+      url: string;
+      /**
+       * @description The weights it covers as CSS writes them, one (`400`) or a range
+       *     (`100 900`); `null`: not given.
+       */
+      weight: string | null;
+    };
+    /**
+     * @description The style of a font file.
+     * @enum {string}
+     */
+    ThemeFontStyle: 'normal' | 'italic';
+    /**
+     * @description Images of a theme per colour scheme, as addresses
+     *     (`/api/extensions/<id>/files/<path>?v=<hash>`); `null`: none given.
+     */
+    ThemeImages: {
+      dark: string | null;
+      light: string | null;
+    };
+    /** @description A theme in the list of themes. */
+    ThemeSummary: {
+      /** @description The standard or built into SlotPilot: neither changed nor deleted. */
+      builtin: boolean;
+      id: string;
+      /**
+       * @description The name its manifest gives (`Standard` for the standard, the
+       *     folder's name if the manifest cannot say it).
+       */
+      name: string;
+      /** @description Why it cannot be used; missing for one that can. */
+      problem?: components['schemas']['ExtensionProblem'];
+      version: string | null;
     };
     /**
      * @description A lap against the normal amount.
@@ -10824,6 +11094,26 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Licenses'];
+        };
+      };
+    };
+  };
+  getAppearance: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The look */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Appearance'];
         };
       };
     };
@@ -19477,6 +19767,93 @@ export interface operations {
       };
     };
   };
+  setAppearance: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChosenThemes'];
+      };
+    };
+    responses: {
+      /** @description The look as chosen */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Appearance'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such theme (`unknown_theme`, with the area as `field`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_theme';
+          };
+        };
+      };
+      /** @description The theme has a problem (`theme_unusable`, with the area as `field` and `reason`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable';
+          };
+        };
+      };
+    };
+  };
   getBrowserSettings: {
     parameters: {
       query?: never;
@@ -22618,6 +22995,73 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
             type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team';
+          };
+        };
+      };
+    };
+  };
+  listThemes: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The themes */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ThemeSummary'][];
+        };
+      };
+    };
+  };
+  getTheme: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The theme's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The theme */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Theme'];
+        };
+      };
+      /** @description No such theme (`unknown_theme`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_theme';
+          };
+        };
+      };
+      /** @description The theme has a problem (`theme_unusable`, with `reason`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable';
           };
         };
       };
