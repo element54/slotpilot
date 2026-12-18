@@ -1359,11 +1359,24 @@ dialog.modal .buttons {
   justify-content: end;
 }
 
-/* Printing (results): only the page content, no controls. */
+/* Printing (results, race evenings, series, the sign-up poster): only the
+   page content, no controls, on white paper; `.print-only` (the head with
+   the logo, PrintHeader.svelte) shows on paper alone. */
+@media screen {
+  .print-only {
+    display: none !important;
+  }
+}
+
 @media print {
   header,
   .notice,
   .no-print {
     display: none !important;
+  }
+
+  html,
+  body {
+    background: #fff !important;
   }
 }

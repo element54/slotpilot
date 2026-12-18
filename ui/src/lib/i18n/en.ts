@@ -128,6 +128,7 @@ const en: Record<keyof typeof de, Message> = {
   'setup.kind': 'Kind',
   'practice.open': 'Practice · open',
   'practice.limit': 'Practice · {minutes} min',
+  'print.logo': 'Logo',
   'qualifying.time': 'Qualifying · {minutes} min',
   'qualifying.laps': { one: 'Qualifying · {count} lap', other: 'Qualifying · {count} laps' },
   'qualifying.one_at_a_time': 'one at a time on lane {lane}',

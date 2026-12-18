@@ -14,8 +14,11 @@
     type Role,
     type SavedResult,
     type Series,
+    type PrintSettings,
     failureText,
   } from './lib/api';
+  import { loadPrintSettings, printTrackLogo, printoutLogo } from './lib/printLogo';
+  import PrintHeader from './PrintHeader.svelte';
   import { roundLabel, slotOf } from './lib/series';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { laneNumber } from './lib/lanes';
@@ -362,6 +365,15 @@
     else open = null;
   });
 
+  /** Where the logos of printouts are served, read again for every result
+   * shown; `null` while not known. */
+  let printSettings = $state<PrintSettings | null>(null);
+  const shownId = $derived(open?.id ?? null);
+  $effect(() => {
+    if (shownId === null) return;
+    void loadPrintSettings(api).then((settings) => (printSettings = settings));
+  });
+
   async function remove(id: number) {
     if (!(await confirmDialog(t, t('results.confirm_delete'), deleteChoice(t)))) return;
     error = null;
@@ -467,6 +479,7 @@
     </div>
 
     <article class="sheet">
+      <PrintHeader {t} logo={printoutLogo(printSettings, printTrackLogo(printSettings, result))} />
       <h2>{resultTitle(result, t)}</h2>
       <dl class="facts">
         <dt>{t('results.when')}</dt>

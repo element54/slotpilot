@@ -19,6 +19,7 @@
   import Notice from './Notice.svelte';
   import SettingsForm from './SettingsForm.svelte';
   import SignupPoster from './SignupPoster.svelte';
+  import PrintHeader from './PrintHeader.svelte';
   import { EditorForm } from './lib/editorForm.svelte';
   import {
     failureText,
@@ -36,8 +37,9 @@
   import { fail, ok, type Outcome } from './lib/notice';
   import { can } from './lib/permissions';
   import { poll } from './lib/poll';
+  import { loadPrintSettings, printTrackLogo, printoutLogo } from './lib/printLogo';
   import { signupLink } from './lib/signup';
-  import type { DisplayAddress } from './lib/api';
+  import type { DisplayAddress, PrintSettings } from './lib/api';
 
   interface Props {
     api: Api;
@@ -81,6 +83,14 @@
   }
 
   $effect(() => poll(load, 5000));
+
+  /** Where the logos of printouts are served (the chosen track profile's
+   * too), read again whenever the poster shows; `null` while not known. */
+  let printSettings = $state<PrintSettings | null>(null);
+  $effect(() => {
+    if (!printing) return;
+    void loadPrintSettings(api).then((settings) => (printSettings = settings));
+  });
 
   $effect(() => {
     api.displayAddress().then(
@@ -206,6 +216,7 @@
       </button>
     </div>
     <article class="sheet">
+      <PrintHeader {t} logo={printoutLogo(printSettings, printTrackLogo(printSettings))} screen />
       <h1>{t('signup.print.title')}</h1>
       <p class="lead">{t('signup.print.lead')}</p>
       <SignupPoster

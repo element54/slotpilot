@@ -43,6 +43,9 @@
   import type { Column } from './lib/table';
   import type { CertificateTexts } from './lib/api';
   import CertificatePrint from './CertificatePrint.svelte';
+  import PrintHeader from './PrintHeader.svelte';
+  import { loadPrintSettings, printTrackLogo, printoutLogo } from './lib/printLogo';
+  import type { PrintSettings } from './lib/api';
   import DataTable from './DataTable.svelte';
   import IconButton from './IconButton.svelte';
   import DeleteButton from './DeleteButton.svelte';
@@ -101,6 +104,14 @@
 
   /** Everything as the service has it, and what went wrong. */
   const lists = new ListPage(reload, failed);
+
+  /** Where the logos of printouts are served (the chosen track profile's
+   * too), read again whenever another one shows; `null` while not known. */
+  let printSettings = $state<PrintSettings | null>(null);
+  $effect(() => {
+    if (shownId === null) return;
+    void loadPrintSettings(api).then((settings) => (printSettings = settings));
+  });
 
   // The lists, and the series shown, whenever another part of the page
   // shows; what the page said stays (an unknown series closes its editor
@@ -624,6 +635,7 @@
     </div>
 
     <article class="sheet">
+      <PrintHeader {t} logo={printoutLogo(printSettings, printTrackLogo(printSettings))} />
       <h2>
         {shown.name}
         {#if shown.closed}<span class="state-badge">{t('series.closed')}</span>{/if}

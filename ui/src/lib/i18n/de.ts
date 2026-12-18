@@ -127,6 +127,7 @@ const de = {
   'setup.kind': 'Art',
   'practice.open': 'Training · offen',
   'practice.limit': 'Training · {minutes} min',
+  'print.logo': 'Logo',
   'qualifying.time': 'Qualifying · {minutes} min',
   'qualifying.laps': { one: 'Qualifying · {count} Runde', other: 'Qualifying · {count} Runden' },
   'qualifying.one_at_a_time': 'einzeln auf Spur {lane}',
