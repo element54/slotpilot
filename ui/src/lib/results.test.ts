@@ -8,6 +8,9 @@ import {
   resultLength,
   resultTitle,
   markedLapTimes,
+  bestReaction,
+  formatReaction,
+  hasReactions,
 } from './results';
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
@@ -95,5 +98,22 @@ describe('results', () => {
       { lap: 3, time: 4.1, best: false },
     ]);
     expect(markedLapTimes([])).toEqual([]);
+  });
+
+  it('shows the reaction column only when an entry has a reaction', () => {
+    expect(hasReactions([{}, { reaction_s: 0.412 }])).toBe(true);
+    expect(hasReactions([{}, {}])).toBe(false);
+    expect(hasReactions([])).toBe(false);
+  });
+
+  it('writes a reaction time to the millisecond, a dash without', () => {
+    expect(formatReaction(0.412)).toBe('0.412');
+    expect(formatReaction(1.05)).toBe('1.050');
+    expect(formatReaction(undefined)).toBe('–');
+  });
+
+  it('finds the best reaction', () => {
+    expect(bestReaction([{ reaction_s: 0.5 }, {}, { reaction_s: 0.412 }])).toBe(0.412);
+    expect(bestReaction([{}, {}])).toBeNull();
   });
 });

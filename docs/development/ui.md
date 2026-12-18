@@ -372,8 +372,10 @@ The design places it where it covers no value and moves nothing, with its size i
 
 A lane's start mark (`ui/src/views/LaneStartMark.svelte`) stands in the place of the finish mark in every design with lanes, in the same field and size, when the lane has no finish mark.
 
-- `laneStart(start_lights, lane)` in `ui/src/lib/startLights.ts` says what it shows, `null` for nothing: so far `falseStart`, red with "False start" and a red lamp on both sides while the lane is in the snapshot's `start_lights.false_starts` (see [False starts](racing.md#false-starts)).
-- It is the place for what more a lane shows about its start, each a field of `LaneStart`.
+- `laneStart(snapshot, lane)` in `ui/src/lib/startLights.ts` says what it shows (`LaneStart`), `null` for nothing. It reads only `start_lights`, `standings` and `elapsed_ms` (`LaneStartSource`).
+- `falseStart`: red with "False start" and a red lamp on both sides while the lane is in the snapshot's `start_lights.false_starts` (see [False starts](racing.md#false-starts)).
+- `reaction` (`LaneReaction{ms, best}`): the driver's reaction time with "Reaction" and a green lamp on both sides, in the colours of the finish mark, for `REACTION_SHOWN_MS` (5 s) of the race clock from the standing's `reaction_at_ms` (shown while `0 ≤ elapsed_ms − reaction_at_ms < 5000`; see [Reaction times](racing.md#reaction-times)). The best of the start (`best_reaction`) says "Best start" in the colour of the fastest lap. Only the drivers of the latest start have `reaction_at_ms`, and a replay of a saved result has none, so neither shows a reaction.
+- The mark shows one state at a time, a false start before a reaction; each further state of a lane's start becomes a field of `LaneStart` and a branch of `LaneStartMark.svelte` in its place in that order.
 - It shows also with `start_lights=off` and while the big start lights cover the view half-transparently; after a start called off, the start lights hide and only the marks stay for those 3 s.
 
 ### Designs

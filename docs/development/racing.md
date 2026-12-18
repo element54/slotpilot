@@ -700,7 +700,7 @@ The event log records what happened in a run, for the log page, the analysis and
 - each change of the track power;
 - chaos buttons;
 - lost and restored connections;
-- the race events the analysis lists (best laps, lead changes, time up, finishes, fuel warnings, refuelling stops);
+- the race events the analysis lists (best laps, lead changes, time up, finishes, fuel warnings, refuelling stops, reaction times);
 - each driver's reaction to the start (`reaction`, see [Reaction times](#reaction-times)).
 
 Some entries name their device:
@@ -929,6 +929,13 @@ The server's `reaction_times.rs` (`ReactionTimes`) keeps the reactions of the ru
 - Each standing has `reaction_ms` (its driver's, of the heat shown in a race in heats, missing until they reacted), `best_reaction` (the shortest of the standings shown; all on exactly that time) and `reaction_at_ms`, the race clock of `elapsed_ms` when they reacted, only for the drivers of the latest start (the race views show the reaction for a few seconds from then; earlier runs of a qualifying one at a time have none). `with_reactions` adds them; a replay of a saved result shows none.
 - Results: `reaction_s` per entry (`results.rs` takes it from `Measurements::reactions`); the overall result of a race in heats and practice have none.
 - Event log: `reaction` (`lane` counting from 1 as other race events, in qualifying the lane whose driver it is; `time_s` the reaction) at the race clock of the pass.
+
+### In the UI
+
+- The race views show each driver's reaction for 5 s at the lane, the best highlighted, with the lane start mark (`laneStart`, see [Lane start mark](ui.md#lane-start-mark)).
+- The `best_start` announcement is spoken and shown as other race events, without a tone.
+- The results page has a **Reaction** column, printed too, where an entry has `reaction_s` (`hasReactions`, `formatReaction`, the best highlighted with `bestReaction`; `ui/src/lib/results.ts`).
+- The `reaction` event is a race event: the analysis lists it (`RACE_EVENTS` in `ui/src/lib/analysis.ts`), the log page files it under the race group and the printed result lists it, labelled "Reaction time … (0.412)".
 
 Without timing points and with a grid behind the line, the reaction is in effect lap 1.
 

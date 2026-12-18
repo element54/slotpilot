@@ -270,16 +270,61 @@ describe('lightsLabel', () => {
 });
 
 describe('laneStart', () => {
+  type Source = Parameters<typeof laneStart>[0];
+  type Reacted = Partial<NonNullable<Source>['standings'][number]>;
+  const source = (
+    shown: StartLights | null,
+    elapsed_ms = 0,
+    standings: Reacted[] = [],
+  ): Source => ({
+    start_lights: shown,
+    elapsed_ms,
+    standings: standings.map((standing, lane) => ({ lane, ...standing })),
+  });
+
   it('marks the lanes of a false start red', () => {
-    const shown = lights({ counting: true, step: 2, red: 2, false_starts: [0, 2] });
-    expect(laneStart(shown, 0)).toEqual({ falseStart: true });
-    expect(laneStart(shown, 2)).toEqual({ falseStart: true });
+    const shown = source(lights({ counting: true, step: 2, red: 2, false_starts: [0, 2] }));
+    expect(laneStart(shown, 0)).toEqual({ falseStart: true, reaction: null });
+    expect(laneStart(shown, 2)).toEqual({ falseStart: true, reaction: null });
     expect(laneStart(shown, 1)).toBeNull();
   });
 
-  it('marks nothing without start lights or a false start', () => {
+  it('marks nothing without start lights, a false start or a reaction', () => {
     expect(laneStart(null, 0)).toBeNull();
     expect(laneStart(undefined, 0)).toBeNull();
-    expect(laneStart(red(3), 0)).toBeNull();
+    expect(laneStart(source(null), 0)).toBeNull();
+    expect(laneStart(source(red(3)), 0)).toBeNull();
+    // A driver yet to react, or of an earlier start (no time it was shown).
+    expect(laneStart(source(green, 1_000, [{}, { reaction_ms: 412 }]), 0)).toBeNull();
+    expect(laneStart(source(green, 1_000, [{}, { reaction_ms: 412 }]), 1)).toBeNull();
+  });
+
+  it('shows a reaction for 5 s from when the driver reacted', () => {
+    const reacted = [{ reaction_ms: 412, reaction_at_ms: 412 }];
+    const at = (elapsed: number) => laneStart(source(green, elapsed, reacted), 0);
+    expect(at(412)).toEqual({ falseStart: false, reaction: { ms: 412, best: false } });
+    expect(at(5_411)?.reaction).toEqual({ ms: 412, best: false });
+    expect(at(5_412)).toBeNull();
+    expect(at(20_000)).toBeNull();
+    // The race clock of an earlier snapshot, before the reaction.
+    expect(at(300)).toBeNull();
+    // Also once the green has gone out.
+    expect(laneStart(source(null, 2_000, reacted), 0)?.reaction).toEqual({ ms: 412, best: false });
+  });
+
+  it('highlights the best reaction', () => {
+    const reacted = [
+      { reaction_ms: 412, reaction_at_ms: 412, best_reaction: true },
+      { reaction_ms: 530, reaction_at_ms: 530 },
+    ];
+    expect(laneStart(source(green, 1_000, reacted), 0)?.reaction).toEqual({ ms: 412, best: true });
+    expect(laneStart(source(green, 1_000, reacted), 1)?.reaction).toEqual({ ms: 530, best: false });
+  });
+
+  it('shows the false start and the reaction of the same lane together', () => {
+    const shown = lights({ green: true, false_starts: [0] });
+    expect(laneStart(source(shown, 1_000, [{ reaction_ms: 200, reaction_at_ms: 200 }]), 0)).toEqual(
+      { falseStart: true, reaction: { ms: 200, best: false } },
+    );
   });
 });

@@ -3,7 +3,7 @@
 // yellow during a pause, and the lanes of a false start.
 
 import type { MessageKey, Params } from './i18n';
-import type { StartLights } from './protocol';
+import type { Standing, StartLights } from './protocol';
 
 /** Whether the lights count down to a start or resume, also while they
  * are dark (a drag hold, a Le Mans start getting ready). */
@@ -131,13 +131,54 @@ export function lightsLabel(lights: StartLights): { key: MessageKey; params?: Pa
   }
 }
 
-/** What a lane's start mark shows: red for a false start on the lane. */
+/** How long a lane's start mark shows a driver's reaction from when they
+ * reacted, in ms of the race clock. */
+export const REACTION_SHOWN_MS = 5_000;
+
+/** A driver's reaction at the start: its time in ms and whether it is
+ * the best of the standings. */
+export interface LaneReaction {
+  ms: number;
+  best: boolean;
+}
+
+/** What a lane's start mark shows: red for a false start on the lane, and
+ * the driver's reaction for a few seconds after it. The mark shows the
+ * false start first; a further state of a lane's start goes here too. */
 export interface LaneStart {
   falseStart: boolean;
+  reaction: LaneReaction | null;
+}
+
+/** What `laneStart` reads of a snapshot. */
+export interface LaneStartSource {
+  start_lights: StartLights | null;
+  /** The race clock of the run, the heat or the qualifying run. */
+  elapsed_ms: number;
+  standings: readonly Pick<Standing, 'lane' | 'reaction_ms' | 'best_reaction' | 'reaction_at_ms'>[];
+}
+
+/** The reaction of the driver on track lane `lane` (0-based) while it is
+ * shown: from when they reacted for `REACTION_SHOWN_MS` of the race clock.
+ * Only the drivers of the latest start have a time they reacted. */
+function laneReaction(source: LaneStartSource, lane: number): LaneReaction | null {
+  const standing = source.standings.find((entry) => entry.lane === lane);
+  const ms = standing?.reaction_ms;
+  const at = standing?.reaction_at_ms;
+  if (ms === undefined || at === undefined) return null;
+  const since = source.elapsed_ms - at;
+  if (since < 0 || since >= REACTION_SHOWN_MS) return null;
+  return { ms, best: standing?.best_reaction === true };
 }
 
 /** The start mark of the track lane `lane` (0-based), or `null` for none. */
-export function laneStart(lights: StartLights | null | undefined, lane: number): LaneStart | null {
-  if (!lights?.false_starts.includes(lane)) return null;
-  return { falseStart: true };
+export function laneStart(
+  source: LaneStartSource | null | undefined,
+  lane: number,
+): LaneStart | null {
+  if (!source) return null;
+  const falseStart = source.start_lights?.false_starts.includes(lane) ?? false;
+  const reaction = laneReaction(source, lane);
+  if (!falseStart && reaction === null) return null;
+  return { falseStart, reaction };
 }

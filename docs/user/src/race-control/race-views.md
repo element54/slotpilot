@@ -215,7 +215,7 @@ While a run waits to be recovered after a crash, the view links to the **Race** 
 
 When the start lights count down, every race view shows them big over the whole screen, and the green after the start too. During a pause they show small and yellow at the top. They show the light of the start mode: Formula 1 lights, a traffic light, a drag tree, one lamp for a start by race control, and **Ready** before a Le Mans start (see [On the screens](start-lights.md#on-the-screens)). Every display with sound plays their beeps and the loud horn of a Le Mans start (**Start light tones**).
 
-A lane whose driver made a false start is marked red with **False start**, in the place where the view marks a driver at the finish (see [False starts](start-lights.md#false-starts)).
+A lane whose driver made a false start is marked red with **False start**, in the place where the view marks a driver at the finish (see [False starts](start-lights.md#false-starts)). In the same place each driver's reaction time shows for 5 seconds after their first pass from the green, e.g. **Reaction 0.412**; the fastest says **Best start**, highlighted in the colour of the fastest lap (see [Reaction times](start-lights.md#reaction-times)).
 
 **Start lights on the display** off hides only the lights: the tones and the false start marks still show, and the phone and the chaos button still follow the countdown.
 

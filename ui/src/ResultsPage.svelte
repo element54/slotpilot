@@ -29,6 +29,9 @@
   import { formatSpeed } from './lib/views/speed';
   import {
     groupRuns,
+    bestReaction,
+    formatReaction,
+    hasReactions,
     markedLapTimes,
     resultLength,
     resultTitle,
@@ -410,6 +413,8 @@
     {@const rain = result.rain ?? []}
     {@const consistency = open.consistency}
     {@const raceSpread = consistency.some((c) => c.race_spread_s !== null)}
+    {@const reactions = hasReactions(result.entries)}
+    {@const fastestReaction = bestReaction(result.entries)}
     {@const knockout = result.ranking === 'knockout'}
     {@const saved = savedBracket(result, (driver) => {
       const entry = result.entries.find((e) => e.driver?.id === driver);
@@ -551,6 +556,15 @@
               <th class="num">{t('results.column.time')}</th>
               <th class="num">{t('results.column.best')}</th>
               <th class="num">{t('results.column.penalty')}</th>
+              {#if reactions}
+                <th class="num">
+                  {t('results.reaction')}<HelpTip
+                    {t}
+                    topic={t('results.reaction')}
+                    text={t('results.reaction_hint')}
+                  />
+                </th>
+              {/if}
               {#if withPits}<th class="num">{t('results.column.pit_stops')}</th>{/if}
               {#if raceSpread}<th class="num">{t('results.column.race_spread')}</th>{/if}
               {#if knockout}<th class="num">{t('results.knocked_out')}</th>{/if}
@@ -603,6 +617,15 @@
                 <td class="num">{entry.time_s === null ? '–' : formatSeconds(entry.time_s)}</td>
                 <td class="num">{formatSeconds(entry.best_lap_s)}</td>
                 <td class="num">{entry.penalty_s > 0 ? formatSeconds(entry.penalty_s) : ''}</td>
+                {#if reactions}
+                  <td
+                    class="num"
+                    class:best={entry.reaction_s !== undefined &&
+                      entry.reaction_s === fastestReaction}
+                  >
+                    {formatReaction(entry.reaction_s)}
+                  </td>
+                {/if}
                 {#if withPits}
                   <td class="num" title={pitTitle(entry)}>{(entry.pit_stops ?? []).length}</td>
                 {/if}

@@ -106,7 +106,7 @@
       {#each rows as entry (entry.lane)}
         {@const info = snapshot.track.lanes[entry.lane]}
         {@const speeds = lapSpeeds(snapshot, entry.lane, entry, speed)}
-        {@const start = laneStart(snapshot.start_lights, entry.lane)}
+        {@const start = laneStart(snapshot, entry.lane)}
         <div class="row" style:grid-template-columns={columns}>
           <span class="position mono">{ranked ? entry.position : ''}</span>
           <span class="badge" style:--lane-color={info?.color}>{entry.lane + 1}</span>

@@ -101,7 +101,8 @@ For 2 seconds after a pause began (**Grace time after a pause (s)**), a pass whi
 After every start through a start mode, SlotPilot times each driver's reaction: from the green to the car's first pass at start/finish or a timing point. That holds for races, each heat, each qualifying run (one at a time: each driver's own run) and mini races, in every start mode; not for a resume after a pause and not in practice.
 
 - A pause ends it: a driver who had not passed yet gets no reaction time.
+- The race views show each driver's reaction time at their lane for 5 seconds, "Best start" highlighted for the fastest (see [Race views](race-views.md)).
 - "Best start: …" is announced once per start, as soon as every driver has reacted, at the latest 10 seconds after the green; of drivers on exactly the same time, the one on the lower lane.
-- The reaction time is saved with the result (see [Results and analysis](results-and-analysis.md)).
+- The reaction time is saved with the result, in the column **Reaction** and in the event log, also printed and in the CSV (see [Results and analysis](results-and-analysis.md)).
 
 Without timing points and with the grid behind the line, the reaction time is in effect lap 1. With a Le Mans start it includes the run to the controller.

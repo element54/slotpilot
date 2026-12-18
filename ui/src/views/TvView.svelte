@@ -85,7 +85,7 @@
       {@const entry = row(lane)}
       {@const info = snapshot.track.lanes[lane]}
       {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
-      {@const start = laneStart(snapshot.start_lights, lane)}
+      {@const start = laneStart(snapshot, lane)}
       <div class="slot">
         <section class="card" class:pictured style:--lane-color={info.color}>
           {#if entry && raceMark(entry)}<div class="finish">

@@ -46,6 +46,7 @@ The top of a result shows when it was **Driven**, the **Track**, the **Race prof
 - **Pos.**, **Lane**, **Driver** and **Car**: a disqualified driver is marked "(DSQ)", a driver who did not reach the finish of a race "(not finished)". For a team, the laps of each driver show below its name.
 - **Laps**, **Time** and **Best**: laps taken off by a penalty show in brackets beside the laps.
 - **Penalty**: the time penalties added.
+- **Reaction**: only after a start through a start mode, each driver's reaction time at the start, the best highlighted (see [Reaction times](start-lights.md#reaction-times)).
 - **Pit stops**: only when a driver made one; the tooltip lists how long each took.
 - **Spread (ranking)** in a consistency race, and **Knocked out** in a knock-out race, with the lap and time each driver went out.
 - **Consistency**: each driver's consistency rating (see [Consistency rating](#consistency-rating)).
@@ -175,7 +176,7 @@ It shows:
   - **Pit stops** with their total length, where there were any;
   - **Ideal lap**, the best time of each sector (**Best S1**, **Best S2**, …) and the **Top speed** with its lap, where the track measures them;
   - **Sector times per lap**, which opens and closes.
-- **Events**: the race events with their lap, such as best laps, lead changes, pit stops, fuel and tire warnings, rain, penalties and corrections. **Full event log** opens the whole log.
+- **Events**: the race events with their lap, such as best laps, reaction times, lead changes, pit stops, fuel and tire warnings, rain, penalties and corrections. **Full event log** opens the whole log.
 
 ## Sector times and top speeds
 

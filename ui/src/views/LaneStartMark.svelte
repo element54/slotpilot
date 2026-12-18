@@ -1,9 +1,13 @@
 <script lang="ts">
   // The start mark of a lane, the same in every race view and in the place
   // of the finish mark (the shared field `.lane-mark` in app.css): red with
-  // "False start" while the lane's false start shows (`laneStart` in
-  // lib/startLights.ts). The view places it where it covers no value and
-  // sets its text size (--finish-size).
+  // "False start" while the lane's false start shows, else the driver's
+  // reaction time for a few seconds after they reacted, the best of the
+  // start highlighted in the colour of the fastest lap (`laneStart` in
+  // lib/startLights.ts). Each state of a lane's start is one branch here,
+  // in the order they take the field. The view places it where it covers no
+  // value and sets its text size (--finish-size).
+  import { formatLapTime } from '../lib/format';
   import type { LaneStart } from '../lib/startLights';
   import type { ViewProps } from '../lib/views/props';
 
@@ -12,9 +16,18 @@
 
 {#if start.falseStart}
   <div class="lane-mark start-mark false-start" role="status">
-    <span class="lamp" aria-hidden="true"></span>
+    <span class="lamp red" aria-hidden="true"></span>
     <span class="text">{t('lights.lane_false_start')}</span>
-    <span class="lamp" aria-hidden="true"></span>
+    <span class="lamp red" aria-hidden="true"></span>
+  </div>
+{:else if start.reaction}
+  <div class="lane-mark start-mark reaction" class:best={start.reaction.best} role="status">
+    <span class="lamp green" aria-hidden="true"></span>
+    <span class="text">
+      {t(start.reaction.best ? 'lights.lane_best_start' : 'lights.lane_reaction')}
+    </span>
+    <span class="mono">{formatLapTime(start.reaction.ms)}</span>
+    <span class="lamp green" aria-hidden="true"></span>
   </div>
 {/if}
 
@@ -28,7 +41,19 @@
     color: var(--button-danger-fg);
   }
 
-  /* A lit red lamp in its housing on both sides, as on the start lights. */
+  /* The reaction in the colours of the finish mark (the vintage board sets
+     its own), the best one in the colour of the fastest lap. */
+  .reaction {
+    background: var(--finish-bg, var(--fg));
+    color: var(--finish-fg, var(--bg));
+  }
+
+  .reaction.best {
+    background: var(--fastest);
+    color: var(--bg);
+  }
+
+  /* A lit lamp in its housing on both sides, as on the start lights. */
   .lamp {
     box-sizing: border-box;
     flex: none;
@@ -36,6 +61,13 @@
     height: 1em;
     border: 0.15em solid var(--lamp-housing);
     border-radius: 50%;
+  }
+
+  .red {
     background: var(--lamp-red);
+  }
+
+  .green {
+    background: var(--lamp-green);
   }
 </style>

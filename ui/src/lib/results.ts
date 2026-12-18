@@ -1,7 +1,7 @@
 // Logic of the results page: titles, lengths, times and grouping.
 
 import type { EntryConsistency, ResultEntry, ResultLength, ResultSummary } from './api';
-import { formatClock } from './format';
+import { formatClock, formatSeconds } from './format';
 import type { Translate } from './i18n';
 
 /** What a result is of, e.g. "Race in heats: heat 3". */
@@ -86,4 +86,25 @@ export function markedLapTimes(times: number[]): LapTime[] {
     if (isBest) marked = true;
     return { lap: index + 1, time, best: isBest };
   });
+}
+
+/** Whether the result shows the column of reaction times: when an entry
+ * has one, i.e. a start through a start mode timed it. */
+export function hasReactions(entries: readonly Pick<ResultEntry, 'reaction_s'>[]): boolean {
+  return entries.some((entry) => entry.reaction_s !== undefined);
+}
+
+/** The best (shortest) reaction time of the entries, in seconds; `null`
+ * for none. */
+export function bestReaction(entries: readonly Pick<ResultEntry, 'reaction_s'>[]): number | null {
+  const times = entries.flatMap((entry) =>
+    entry.reaction_s === undefined ? [] : [entry.reaction_s],
+  );
+  return times.length === 0 ? null : Math.min(...times);
+}
+
+/** A reaction time in seconds as the result writes it, `0.412`; `–` for
+ * a driver without one. */
+export function formatReaction(seconds: number | undefined): string {
+  return formatSeconds(seconds ?? null);
 }

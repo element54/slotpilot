@@ -184,6 +184,16 @@ describe('printedEvents', () => {
   });
 });
 
+describe('reaction times in the log', () => {
+  it('are race events, printed with the result', () => {
+    const reaction = { ...event('reaction', 0.4, 1), time_s: 0.412 };
+    expect(logGroup('reaction')).toBe('race');
+    expect(printedEvents([pass(0.4, 1, 'started'), reaction])).toEqual([reaction]);
+    // The time is in the label, not in a pass's detail.
+    expect(passDetail(reaction, t)).toBe('');
+  });
+});
+
 describe('logUrl', () => {
   it('opens the run under way or a saved result', () => {
     expect(logUrl(null)).toBe('/log');

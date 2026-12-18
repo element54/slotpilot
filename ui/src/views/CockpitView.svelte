@@ -35,7 +35,7 @@
 <div class="cockpit" style:--columns={grid.columns} style:--rows={grid.rows}>
   {#each lanes as lane (lane)}
     {@const entry = rows.find((row) => row.lane === lane)}
-    {@const start = laneStart(snapshot.start_lights, lane)}
+    {@const start = laneStart(snapshot, lane)}
     {@const own = standing(lane)}
     {@const info = snapshot.track.lanes[lane]}
     {@const delta = own ? lapDelta(own) : null}

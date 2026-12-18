@@ -101,7 +101,7 @@
   <div class="watches" style:--columns={columns}>
     {#each lanes as lane (lane)}
       {@const entry = row(lane)}
-      {@const start = laneStart(snapshot.start_lights, lane)}
+      {@const start = laneStart(snapshot, lane)}
       {@const info = snapshot.track.lanes[lane]}
       {@const best = entry?.best_lap_ms ?? null}
       {@const last = entry?.last_lap_ms ?? null}

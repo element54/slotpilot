@@ -53,7 +53,7 @@ A result that cannot be saved is handed over again at the next publish while its
 
 The amounts of penalties and corrections are in whole milliseconds, `time_ms` and `replacement_ms`, as in the run's commands, the UI turning typed seconds into milliseconds once.
 
-The server's `results.rs` builds results from the core types, with what the session measured besides lap times (`Measurements`: sector times, pit stops, driver changes and the reactions to the start, which give each entry its `reaction_s`; see [Reaction times](racing.md#reaction-times)). Results saved before an entry had `reaction_s` read without it. `result_api.rs` serves `/api/results`:
+The server's `results.rs` builds results from the core types, with what the session measured besides lap times (`Measurements`: sector times, pit stops, driver changes and the reactions to the start, which give each entry its `reaction_s`; see [Reaction times](racing.md#reaction-times)). Results saved before an entry had `reaction_s` read without it; the results page shows its **Reaction** column only where an entry has one (see [Reaction times](racing.md#in-the-ui)). `result_api.rs` serves `/api/results`:
 
 - list, detail, `export.json`, `export.csv` for everyone;
 - delete for race control and admins.

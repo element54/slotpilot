@@ -137,6 +137,11 @@ describe('shownEvents', () => {
     expect(shownEvents([event('chaos', 2, 1)], [1])).toHaveLength(1);
   });
 
+  it('lists the reaction times of the start', () => {
+    expect(shownEvents([{ ...event('reaction', 1, 2), time_s: 0.412 }], [1])).toHaveLength(1);
+    expect(shownEvents([{ ...event('reaction', 1, 2), time_s: 0.412 }], [0])).toHaveLength(0);
+  });
+
   it('lists track records', () => {
     expect(shownEvents([event('track_record', 2, 1)], null)).toHaveLength(1);
   });
@@ -179,6 +184,17 @@ describe('eventText', () => {
     expect(eventText({ ...event('sector', 4, 1), sector: 2 }, name, t)).toBe(
       'Lap 4: Jonas passes timing point 2',
     );
+  });
+
+  it('names the reaction time of the driver', () => {
+    expect(eventText({ ...event('reaction', 1, 2), time_s: 0.412 }, name, t)).toBe(
+      'Lap 1: Reaction time Mia (0.412)',
+    );
+    expect(
+      eventLabel({ ...event('reaction', 1, 1), time_s: 0.53 }, name, (key, params) =>
+        translate('de', key, params),
+      ),
+    ).toBe('Reaktionszeit Jonas (0.530)');
   });
 
   it('names the lane of a chaos button and how long the race stood', () => {

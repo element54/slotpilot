@@ -171,6 +171,8 @@ const en: Record<keyof typeof de, Message> = {
   'lights.ready': 'Ready',
   'lights.false_start': 'False start: red light',
   'lights.lane_false_start': 'False start',
+  'lights.lane_reaction': 'Reaction',
+  'lights.lane_best_start': 'Best start',
   'announce.heat_discarded': 'Heat {heat} discarded',
   'announce.session_paused': '{kind} interrupted',
   'announce.session_discarded': '{kind} abandoned',
@@ -2107,6 +2109,9 @@ const en: Record<keyof typeof de, Message> = {
   'results.consistency_hint':
     'Standard deviation of the lap times without the first lap, pit, pause and chaos laps and outliers; rated from 5 laps.',
   'results.left_out': { one: '{count} lap left out', other: '{count} laps left out' },
+  'results.reaction': 'Reaction',
+  'results.reaction_hint':
+    'Reaction time at the start: from the green to the first pass at start/finish or a timing point.',
   'results.column.run': 'Run',
   'results.column.winner': 'Winner',
   'results.column.entries': 'Entries',

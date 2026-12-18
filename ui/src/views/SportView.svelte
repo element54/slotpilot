@@ -105,7 +105,7 @@
       {@const last = formatLapTime(entry?.last_lap_ms ?? null)}
       {@const digits = lapDigits(entry?.laps ?? 0, target)}
       {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
-      {@const start = laneStart(snapshot.start_lights, lane)}
+      {@const start = laneStart(snapshot, lane)}
       <div class="slot">
         <section class="card" style:--lane-color={info.color}>
           {#if entry && raceMark(entry)}<div class="finish">

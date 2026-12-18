@@ -170,6 +170,8 @@ const de = {
   'lights.ready': 'Bereit',
   'lights.false_start': 'Fehlstart: Ampel rot',
   'lights.lane_false_start': 'Fehlstart',
+  'lights.lane_reaction': 'Reaktion',
+  'lights.lane_best_start': 'Bester Start',
   'announce.heat_discarded': 'Lauf {heat} verworfen',
   'announce.session_paused': '{kind} unterbrochen',
   'announce.session_discarded': '{kind} abgebrochen',
@@ -2131,6 +2133,9 @@ const de = {
   'results.consistency_hint':
     'Standardabweichung der Rundenzeiten ohne erste Runde, Boxen-, Pausen- und Chaos-Runden und Ausreißer; gewertet ab 5 Runden.',
   'results.left_out': { one: '{count} Runde ausgelassen', other: '{count} Runden ausgelassen' },
+  'results.reaction': 'Reaktion',
+  'results.reaction_hint':
+    'Reaktionszeit beim Start: von Grün bis zur ersten Durchfahrt an Start/Ziel oder einem Messpunkt.',
   'results.column.run': 'Lauf',
   'results.column.winner': 'Sieg',
   'results.column.entries': 'Teilnehmer',
