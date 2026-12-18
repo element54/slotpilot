@@ -1,0 +1,364 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SlotPilot extension package manifest, extension interface 1",
+  "description": "extension.json at the top of an extension package: what the package is and, for a theme, what it sets. api is the version of the extension interface (package format and public design values) the package was made for; a SlotPilot loads packages up to its own and brings older ones up to date. This version loads the kind theme; layout, plugin and certificate are recognised but not loaded, so for them only the common part is described. Paths name files in the package: parts of A-Z, a-z, 0-9, ., _ and -, none starting with a dot, at most 4 parts and 120 characters, extensions in lower case. Which files a package may hold, and how large, is described in docs/development/extensions.md.",
+  "type": "object",
+  "required": [
+    "format",
+    "api",
+    "kind",
+    "id",
+    "name",
+    "version"
+  ],
+  "properties": {
+    "format": {
+      "const": "slotpilot.extension"
+    },
+    "api": {
+      "description": "The version of the extension interface the package was made for.",
+      "const": 1
+    },
+    "kind": {
+      "enum": [
+        "theme",
+        "layout",
+        "plugin",
+        "certificate"
+      ]
+    },
+    "id": {
+      "description": "Equal to the name of the package's folder. In the data folder, standard, new, copy, light, dark, the names of the built-in race views and ids starting with slotpilot- are reserved.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+    },
+    "name": {
+      "description": "Shown in lists; not empty.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60,
+      "pattern": "\\S"
+    },
+    "version": {
+      "description": "The package's own version, e.g. 1.0.0.",
+      "type": "string",
+      "pattern": "^[0-9A-Za-z][0-9A-Za-z.+-]{0,39}$"
+    },
+    "author": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "license": {
+      "description": "E.g. an SPDX identifier.",
+      "type": "string",
+      "maxLength": 100
+    },
+    "theme": {
+      "$ref": "#/$defs/theme"
+    }
+  },
+  "if": {
+    "properties": {
+      "kind": {
+        "const": "theme"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "theme"
+    ],
+    "propertyNames": {
+      "enum": [
+        "format",
+        "api",
+        "kind",
+        "id",
+        "name",
+        "version",
+        "author",
+        "description",
+        "license",
+        "theme"
+      ]
+    }
+  },
+  "$defs": {
+    "theme": {
+      "description": "What a theme sets; everything left out comes from the base. Each value is a public design value of schemas/slotpilot.design-values.json.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "light": {
+          "$ref": "#/$defs/colors"
+        },
+        "dark": {
+          "$ref": "#/$defs/colors"
+        },
+        "fonts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "$ref": "#/$defs/font"
+            },
+            "numbers": {
+              "$ref": "#/$defs/font"
+            },
+            "headings": {
+              "$ref": "#/$defs/font"
+            }
+          }
+        },
+        "logo": {
+          "description": "The logo per colour scheme; if only one is given, it is shown in both.",
+          "$ref": "#/$defs/images"
+        },
+        "background": {
+          "description": "The background image of the display area per colour scheme (if only one is given, it is shown in both), and how it fills the page.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "light": {
+              "$ref": "#/$defs/image_path"
+            },
+            "dark": {
+              "$ref": "#/$defs/image_path"
+            },
+            "fit": {
+              "enum": [
+                "cover",
+                "contain",
+                "tile"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "colors": {
+      "description": "Colours of one colour scheme, by design value.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "bg": {
+          "$ref": "#/$defs/color"
+        },
+        "surface": {
+          "$ref": "#/$defs/color"
+        },
+        "fg": {
+          "$ref": "#/$defs/color"
+        },
+        "muted": {
+          "$ref": "#/$defs/color"
+        },
+        "faint": {
+          "$ref": "#/$defs/color"
+        },
+        "border": {
+          "$ref": "#/$defs/color"
+        },
+        "row-hover": {
+          "$ref": "#/$defs/color"
+        },
+        "backdrop": {
+          "$ref": "#/$defs/color"
+        },
+        "accent": {
+          "$ref": "#/$defs/color"
+        },
+        "accent-fg": {
+          "$ref": "#/$defs/color"
+        },
+        "running-bg": {
+          "$ref": "#/$defs/color"
+        },
+        "running-fg": {
+          "$ref": "#/$defs/color"
+        },
+        "running-dot": {
+          "$ref": "#/$defs/color"
+        },
+        "paused-bg": {
+          "$ref": "#/$defs/color"
+        },
+        "paused-fg": {
+          "$ref": "#/$defs/color"
+        },
+        "fastest": {
+          "$ref": "#/$defs/color"
+        },
+        "personal-best": {
+          "$ref": "#/$defs/color"
+        },
+        "slower": {
+          "$ref": "#/$defs/color"
+        },
+        "highlight": {
+          "$ref": "#/$defs/color"
+        },
+        "leader": {
+          "$ref": "#/$defs/color"
+        },
+        "false-start": {
+          "$ref": "#/$defs/color"
+        },
+        "button-danger": {
+          "$ref": "#/$defs/color"
+        },
+        "button-danger-fg": {
+          "$ref": "#/$defs/color"
+        },
+        "button-warning": {
+          "$ref": "#/$defs/color"
+        },
+        "button-warning-fg": {
+          "$ref": "#/$defs/color"
+        },
+        "fuel-ok": {
+          "$ref": "#/$defs/color"
+        },
+        "fuel-low": {
+          "$ref": "#/$defs/color"
+        },
+        "fuel-empty": {
+          "$ref": "#/$defs/color"
+        },
+        "fuel-track": {
+          "$ref": "#/$defs/color"
+        },
+        "background-veil": {
+          "$ref": "#/$defs/color"
+        }
+      }
+    },
+    "color": {
+      "description": "#rgb, #rrggbb or #rrggbbaa.",
+      "type": "string",
+      "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+    },
+    "font": {
+      "description": "A family with files of its own in the package, or without files one of the bundled fonts (schemas/slotpilot.bundled-fonts.json) or a generic family.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "family"
+      ],
+      "properties": {
+        "family": {
+          "type": "string",
+          "pattern": "^[\\p{L}\\p{N} _-]{1,60}$"
+        },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/font_file"
+          }
+        }
+      },
+      "if": {
+        "not": {
+          "required": [
+            "files"
+          ]
+        }
+      },
+      "then": {
+        "properties": {
+          "family": {
+            "enum": [
+              "Inter",
+              "JetBrains Mono",
+              "Noto Serif Display",
+              "Tangerine",
+              "Roboto",
+              "Roboto Condensed",
+              "Fraunces",
+              "Jost",
+              "system-ui",
+              "sans-serif",
+              "serif",
+              "monospace"
+            ]
+          }
+        }
+      }
+    },
+    "font_file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file"
+      ],
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/font_path"
+        },
+        "weight": {
+          "description": "A weight or a range of them, 1 to 1000: 400, \"700\" or \"100 900\".",
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,2}|1000)( ([1-9][0-9]{0,2}|1000))?$"
+            }
+          ]
+        },
+        "style": {
+          "enum": [
+            "normal",
+            "italic"
+          ]
+        }
+      }
+    },
+    "images": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "light": {
+          "$ref": "#/$defs/image_path"
+        },
+        "dark": {
+          "$ref": "#/$defs/image_path"
+        }
+      }
+    },
+    "path": {
+      "type": "string",
+      "maxLength": 120,
+      "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*){0,3}$"
+    },
+    "font_path": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/path"
+        },
+        {
+          "pattern": "\\.(woff2|woff|ttf|otf)$"
+        }
+      ]
+    },
+    "image_path": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/path"
+        },
+        {
+          "pattern": "\\.(png|jpg|jpeg|webp|svg)$"
+        }
+      ]
+    }
+  }
+}

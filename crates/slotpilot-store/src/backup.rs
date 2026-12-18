@@ -28,7 +28,7 @@
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, Write};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
@@ -40,6 +40,7 @@ use crate::db::{self, Database, DbError};
 use crate::melodies::MELODIES_FOLDER;
 use crate::photos::PHOTOS_FOLDER;
 use crate::profile_dir::{ProfileDir, RACES, TRACKS};
+use crate::zip_paths::safe_path;
 
 /// The `format` of a backup's manifest.
 pub const BACKUP_FORMAT: &str = "slotpilot.backup";
@@ -385,7 +386,8 @@ pub fn stage_restore<R: Read + Seek>(
         let shown = entry
             .name()
             .map_or_else(|_| "?".to_owned(), |n| n.into_owned());
-        let path = safe_path(&entry.enclosed_name(), entry.is_symlink(), &shown)?;
+        let path = safe_path(entry.enclosed_name().as_deref(), entry.is_symlink())
+            .ok_or_else(|| BackupError::UnsafePath(shown.clone()))?;
         check_place(&path, entry.is_dir(), &shown)?;
         let target = dir.path().join(&path);
         if entry.is_dir() {
@@ -453,19 +455,6 @@ fn read_manifest<R: Read + Seek>(zip: &mut ZipArchive<R>) -> Result<Manifest, Ba
         return Err(BackupError::UnsupportedVersion(header.version));
     }
     serde_json::from_str(&text).map_err(|_| BackupError::NoManifest)
-}
-
-/// The entry's path, if it stays inside the folder it is unpacked to.
-fn safe_path(enclosed: &Option<PathBuf>, link: bool, shown: &str) -> Result<PathBuf, BackupError> {
-    let unsafe_path = || BackupError::UnsafePath(shown.to_owned());
-    let path = enclosed.as_ref().ok_or_else(unsafe_path)?;
-    let plain = path
-        .components()
-        .all(|component| matches!(component, Component::Normal(_)));
-    if link || !plain || path.as_os_str().is_empty() {
-        return Err(unsafe_path());
-    }
-    Ok(path.clone())
 }
 
 /// Checks that an entry belongs in a backup: the manifest or the database

@@ -16,14 +16,26 @@
 //! decodes to an image of its type and size, that a melody is a sound file
 //! of its type and size, and that a short name stays 3
 //! characters when uppercased.
+//!
+//! For extension manifests, the schema describes every kind, but the
+//! parser loads only themes (a layout, plugin or certificate is refused
+//! as not supported); whether the files a theme names are in the package
+//! and fit their type, only the package's check knows. A font family's
+//! name is checked by the Unicode categories of letters and digits in the
+//! schema, by alphabetic and numeric characters in the parser, which also
+//! take a few combining marks; no sample here relies on that.
 
 use std::fs;
 
 use serde_json::{Value, json};
+use slotpilot_store::extensions::{
+    MAX_AUTHOR_CHARS, MAX_DESCRIPTION_CHARS, MAX_NAME_CHARS, MAX_PATH_CHARS,
+};
 use slotpilot_store::{
-    LED_BAUDS, LED_BRIGHTNESS, MAX_AMBERS, MAX_DEVICES, MAX_INPUT, MAX_LANES, MAX_LEDS, MAX_OUTPUT,
-    MAX_RED_LIGHTS, MAX_START_LIGHTS, MAX_TIMING_POINTS, OSRP_TCP_PORT, ProfileDir, RaceProfile,
-    SIMULATOR_LANES, TrackProfile, WLED_BAUDS,
+    EXTENSION_API, ExtensionKind, ExtensionManifest, LED_BAUDS, LED_BRIGHTNESS, MAX_AMBERS,
+    MAX_DEVICES, MAX_INPUT, MAX_LANES, MAX_LEDS, MAX_OUTPUT, MAX_RED_LIGHTS, MAX_START_LIGHTS,
+    MAX_TIMING_POINTS, OSRP_TCP_PORT, ProfileDir, RaceProfile, SIMULATOR_LANES, TrackProfile,
+    WLED_BAUDS, theme,
 };
 
 const TRACK_SCHEMA: &str = include_str!("../../../schemas/slotpilot.track.v2.schema.json");
@@ -3006,4 +3018,328 @@ fn evening_files_match_the_schema() {
     let mut wrong = json.clone();
     wrong["sections"][0]["kind"] = Value::from("mini");
     assert!(!validator.is_valid(&wrong));
+}
+
+const EXTENSION_SCHEMA: &str = include_str!("../../../schemas/slotpilot.extension.v1.schema.json");
+const EXTENSION_EXAMPLE: &str = include_str!("../../../schemas/examples/extension.v1.full.json");
+
+fn extension() -> Kind {
+    Kind {
+        validator: validator(EXTENSION_SCHEMA),
+        parse: |json| ExtensionManifest::from_json(json).is_ok(),
+    }
+}
+
+/// The examples of manifests in `schemas/examples/`, by name, with whether
+/// they are valid (`extension.v1.invalid-*.json` are not). A validator of
+/// the UI checks the same files.
+fn extension_examples() -> Vec<(String, Value, bool)> {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/examples");
+    let mut examples: Vec<(String, Value, bool)> = fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter_map(|path| {
+            let name = path.file_name()?.to_str()?.to_owned();
+            let rest = name.strip_prefix("extension.v1.")?;
+            let valid = !rest.starts_with("invalid-");
+            let value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+            Some((name, value, valid))
+        })
+        .collect();
+    examples.sort_by(|a, b| a.0.cmp(&b.0));
+    examples
+}
+
+#[test]
+fn the_extension_examples_match_the_schema_and_the_parser() {
+    let examples = extension_examples();
+    assert!(examples.iter().filter(|(_, _, valid)| *valid).count() >= 2);
+    assert!(examples.iter().filter(|(_, _, valid)| !*valid).count() >= 10);
+    let kind = extension();
+    for (name, example, valid) in examples {
+        let by_schema = kind.validator.is_valid(&example);
+        let by_parser = (kind.parse)(&example.to_string());
+        assert_eq!(
+            (by_schema, by_parser),
+            (valid, valid),
+            "(schema, parser) for {name}"
+        );
+    }
+}
+
+#[test]
+fn a_written_manifest_matches_the_schema() {
+    let manifest = ExtensionManifest::from_json(EXTENSION_EXAMPLE).unwrap();
+    let written: Value = serde_json::from_str(&manifest.to_json()).unwrap();
+    extension().agree(&written, true);
+}
+
+#[test]
+fn schema_and_parser_agree_on_extension_manifests() {
+    let full: Value = serde_json::from_str(EXTENSION_EXAMPLE).unwrap();
+    let kind = extension();
+    let font_file = "theme/fonts/text/files/0";
+    for (sample, expected) in [
+        (without(&full, "author"), true),
+        (without(&full, "theme/fonts"), true),
+        (set(&full, "theme", json!({})), true),
+        (set(&full, "api", json!(0)), false),
+        (set(&full, "api", json!("1")), false),
+        (without(&full, "api"), false),
+        (without(&full, "format"), false),
+        (set(&full, "kind", json!("widget")), false),
+        (without(&full, "id"), false),
+        (set(&full, "id", json!("a")), true),
+        (set(&full, "id", json!("9-lives")), true),
+        (set(&full, "id", json!("a".repeat(40))), true),
+        (set(&full, "id", json!("a".repeat(41))), false),
+        (set(&full, "id", json!("-club")), false),
+        (set(&full, "id", json!("club_colours")), false),
+        (set(&full, "name", json!("")), false),
+        (set(&full, "name", json!("   ")), false),
+        (set(&full, "name", json!("x".repeat(60))), true),
+        (set(&full, "name", json!("x".repeat(61))), false),
+        (without(&full, "name"), false),
+        (set(&full, "version", json!("2.1.0-beta.1+7")), true),
+        (set(&full, "version", json!("v 2")), false),
+        (set(&full, "version", json!(".1")), false),
+        (without(&full, "version"), false),
+        (set(&full, "description", json!("x".repeat(500))), true),
+        (set(&full, "description", json!("x".repeat(501))), false),
+        (set(&full, "author", json!(3)), false),
+        (set(&full, "license", json!("x".repeat(101))), false),
+        (set(&full, "theme", json!([])), false),
+        (set(&full, "theme/colors", json!({})), false),
+        (set(&full, "theme/light/accent", json!("#ABC")), true),
+        (set(&full, "theme/light/accent", json!("#aabbcc80")), true),
+        (set(&full, "theme/light/accent", json!("#aabbc")), false),
+        (set(&full, "theme/light/accent", json!("red")), false),
+        (set(&full, "theme/light/accent", json!("#abcd")), false),
+        (
+            set(&full, "theme/light/background-veil", json!("#00000080")),
+            true,
+        ),
+        (set(&full, "theme/light/on-lane", json!("#000000")), false),
+        (set(&full, "theme/light/font-text", json!("#000000")), false),
+        (
+            set(&full, "theme/fonts/mono", json!({"family": "serif"})),
+            false,
+        ),
+        (
+            set(&full, "theme/fonts/text/family", json!("Überschrift 2_b-c")),
+            true,
+        ),
+        (
+            set(&full, "theme/fonts/text/family", json!("x".repeat(60))),
+            true,
+        ),
+        (
+            set(&full, "theme/fonts/text/family", json!("x".repeat(61))),
+            false,
+        ),
+        (
+            set(&full, "theme/fonts/text/family", json!("Club, serif")),
+            false,
+        ),
+        (set(&full, "theme/fonts/text/family", json!("")), false),
+        (
+            set(&full, "theme/fonts/headings/family", json!("Tangerine")),
+            true,
+        ),
+        (
+            set(&full, "theme/fonts/headings/family", json!("monospace")),
+            true,
+        ),
+        (
+            set(&full, "theme/fonts/headings/family", json!("Arial")),
+            false,
+        ),
+        (set(&full, "theme/fonts/text/files", json!([])), false),
+        (set(&full, "theme/fonts/text/size", json!(3)), false),
+        (without(&full, &format!("{font_file}/weight")), true),
+        (without(&full, &format!("{font_file}/style")), true),
+        (
+            set(&full, &format!("{font_file}/weight"), json!(1000)),
+            true,
+        ),
+        (
+            set(&full, &format!("{font_file}/weight"), json!(1001)),
+            false,
+        ),
+        (set(&full, &format!("{font_file}/weight"), json!(0)), false),
+        (
+            set(&full, &format!("{font_file}/weight"), json!("700")),
+            true,
+        ),
+        (
+            set(&full, &format!("{font_file}/weight"), json!("1 1000")),
+            true,
+        ),
+        (
+            set(&full, &format!("{font_file}/weight"), json!("0700")),
+            false,
+        ),
+        (
+            set(&full, &format!("{font_file}/weight"), json!("bold")),
+            false,
+        ),
+        (
+            set(&full, &format!("{font_file}/weight"), json!("100  900")),
+            false,
+        ),
+        (
+            set(&full, &format!("{font_file}/style"), json!("oblique")),
+            false,
+        ),
+        (
+            set(&full, &format!("{font_file}/file"), json!("club.otf")),
+            true,
+        ),
+        (
+            set(
+                &full,
+                &format!("{font_file}/file"),
+                json!("fonts/club.WOFF2"),
+            ),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!("{font_file}/file"),
+                json!("images/logo.svg"),
+            ),
+            false,
+        ),
+        (without(&full, &format!("{font_file}/file")), false),
+        (set(&full, &format!("{font_file}/extra"), json!(1)), false),
+        (
+            set(&full, "theme/logo/light", json!("a/b/c/logo.png")),
+            true,
+        ),
+        (
+            set(&full, "theme/logo/light", json!("a/b/c/d/logo.png")),
+            false,
+        ),
+        (set(&full, "theme/logo/light", json!("logo.jpeg")), true),
+        (set(&full, "theme/logo/light", json!("logo.webp")), true),
+        (set(&full, "theme/logo/light", json!("logo.gif")), false),
+        (set(&full, "theme/logo/light", json!("/logo.png")), false),
+        (set(&full, "theme/logo/light", json!("../logo.png")), false),
+        (
+            set(&full, "theme/logo/light", json!("images/.logo.png")),
+            false,
+        ),
+        (
+            set(&full, "theme/logo/light", json!("images//logo.png")),
+            false,
+        ),
+        (
+            set(&full, "theme/logo/light", json!("images\\logo.png")),
+            false,
+        ),
+        (set(&full, "theme/logo/light", json!("bild ä.png")), false),
+        (
+            set(
+                &full,
+                "theme/logo/light",
+                json!(format!("{}.png", "a".repeat(116))),
+            ),
+            true,
+        ),
+        (
+            set(
+                &full,
+                "theme/logo/light",
+                json!(format!("{}.png", "a".repeat(117))),
+            ),
+            false,
+        ),
+        (set(&full, "theme/logo/print", json!("logo.png")), false),
+        (without(&full, "theme/logo/dark"), true),
+        (set(&full, "theme/background/fit", json!("tile")), true),
+        (set(&full, "theme/background/fit", json!("contain")), true),
+        (set(&full, "theme/background/fit", json!("stretch")), false),
+        (without(&full, "theme/background/fit"), true),
+        (without(&full, "theme"), false),
+        (set(&full, "homepage", json!("https://example.org")), false),
+    ] {
+        kind.agree(&sample, expected);
+    }
+}
+
+#[test]
+fn the_extension_schema_states_the_public_design_values() {
+    let schema: Value = serde_json::from_str(EXTENSION_SCHEMA).unwrap();
+    let colors: Vec<&str> = schema["$defs"]["colors"]["properties"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    let mut public: Vec<&str> = theme::public_colors().collect();
+    let mut stated = colors.clone();
+    public.sort();
+    stated.sort();
+    assert_eq!(stated, public);
+    let fonts: Vec<&str> = schema["$defs"]["theme"]["properties"]["fonts"]["properties"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    let mut slots: Vec<&str> = theme::font_slots().collect();
+    let mut stated = fonts.clone();
+    slots.sort();
+    stated.sort();
+    assert_eq!(stated, slots);
+    assert_eq!(schema["properties"]["api"]["const"], EXTENSION_API);
+}
+
+#[test]
+fn the_extension_schema_states_the_bundled_and_generic_families() {
+    let schema: Value = serde_json::from_str(EXTENSION_SCHEMA).unwrap();
+    let stated: Vec<&str> = schema["$defs"]["font"]["then"]["properties"]["family"]["enum"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|family| family.as_str().unwrap())
+        .collect();
+    let known: Vec<&str> = theme::bundled_families()
+        .iter()
+        .map(String::as_str)
+        .chain(theme::GENERIC_FAMILIES)
+        .collect();
+    assert_eq!(stated, known);
+}
+
+#[test]
+fn the_extension_schema_states_the_parsers_limits() {
+    let schema: Value = serde_json::from_str(EXTENSION_SCHEMA).unwrap();
+    let defs = &schema["$defs"];
+    assert_eq!(defs["path"]["maxLength"], MAX_PATH_CHARS);
+    assert_eq!(schema["properties"]["name"]["maxLength"], MAX_NAME_CHARS);
+    assert_eq!(
+        schema["properties"]["author"]["maxLength"],
+        MAX_AUTHOR_CHARS
+    );
+    assert_eq!(
+        schema["properties"]["license"]["maxLength"],
+        MAX_AUTHOR_CHARS
+    );
+    assert_eq!(
+        schema["properties"]["description"]["maxLength"],
+        MAX_DESCRIPTION_CHARS
+    );
+    assert_eq!(
+        defs["font"]["properties"]["files"]["maxItems"],
+        theme::MAX_FONT_FILES
+    );
+    let kinds: Vec<&str> = schema["properties"]["kind"]["enum"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|kind| kind.as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ExtensionKind::ALL.map(|kind| kind.as_str()).to_vec());
 }

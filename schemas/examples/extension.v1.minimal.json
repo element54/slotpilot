@@ -1,0 +1,9 @@
+{
+  "format": "slotpilot.extension",
+  "api": 1,
+  "kind": "theme",
+  "id": "plain",
+  "name": "Plain",
+  "version": "1",
+  "theme": {}
+}

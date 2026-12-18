@@ -1,0 +1,47 @@
+{
+  "format": "slotpilot.extension",
+  "api": 1,
+  "kind": "theme",
+  "id": "club-colours",
+  "name": "Club colours",
+  "version": "1.0.0",
+  "author": "The club",
+  "description": "The club's colours, its own font and logo.",
+  "license": "CC-BY-4.0",
+  "theme": {
+    "light": {
+      "accent": "#0ea5e9"
+    },
+    "dark": {
+      "bg": "#05070a",
+      "accent": "#38bdf8",
+      "leader": "#facc15"
+    },
+    "fonts": {
+      "text": {
+        "family": "Club Sans",
+        "files": [
+          {
+            "file": "fonts/club-sans.woff2",
+            "weight": "100 900",
+            "style": "normal"
+          }
+        ]
+      },
+      "numbers": {
+        "family": "JetBrains Mono"
+      },
+      "headings": {
+        "family": "Jost"
+      }
+    },
+    "logo": {
+      "light": "../logo.svg",
+      "dark": "images/logo-white.svg"
+    },
+    "background": {
+      "dark": "images/track.jpg",
+      "fit": "cover"
+    }
+  }
+}

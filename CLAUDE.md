@@ -103,7 +103,7 @@ The areas:
 - `docs/development/results.md`: saved results, replays, records, statistics, race series and race evenings.
 - `docs/development/controllers.md`: connecting the track's devices, what a controller can do, the LED start light, the wiring test and the OSRP devices page.
 - `docs/development/ui.md`: the browser UI: speech, slide show, winner screen, presets, race views, race control's buttons and keys, list pages, help, icons, the about page, shared pieces and UI texts.
-- `docs/development/extensions.md`: design values, themes and extension packages: the named colours, fonts and images of the UI with their base values per colour scheme and area, public and internal values, the bundled fonts.
+- `docs/development/extensions.md`: design values, themes and extension packages: the named colours, fonts and images of the UI with their base values per colour scheme and area, public and internal values, the bundled fonts; the package format and manifest, the `extensions/` folder, the rules and limits a package keeps, import, export and the write lock.
 - `docs/development/operations.md`: backup and restore, automatic backups, the service page and shutdown, logging, the browser after the start, the address for displays, the desktop tray, the packages, the online docs on GitHub Pages, the link check of the docs.
 
 Before changing code, read the file of the area the task touches. **Every change updates, where it is affected, the matching file in `docs/development/`, the handbook (`docs/user/`) and `docs/API.md`, together with the code.**

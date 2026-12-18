@@ -1,0 +1,11 @@
+{
+  "format": "slotpilot.extension",
+  "api": 1,
+  "kind": "theme",
+  "id": "club-colours",
+  "name": "Club colours",
+  "version": "1.0.0",
+  "author": "The club",
+  "description": "The club's colours, its own font and logo.",
+  "license": "CC-BY-4.0"
+}

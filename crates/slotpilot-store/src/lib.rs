@@ -32,6 +32,8 @@
 //!   ([`LoggedCommand`]);
 //! - the journal of the run under way, to rebuild it after a crash
 //!   ([`Database::write_journal`]);
+//! - extension packages in `extensions/`, such as themes, imported from
+//!   and exported to ZIP archives ([`extensions`], [`theme`]);
 //! - a backup of all of it in one ZIP file, and restoring one ([`backup`]),
 //!   also made by the service itself on a schedule ([`auto_backup`]).
 
@@ -49,6 +51,7 @@ pub mod device_pins;
 pub mod drivers;
 pub mod evening;
 pub mod evening_overview;
+pub mod extensions;
 pub mod journal;
 pub mod lanes;
 pub mod melodies;
@@ -75,7 +78,9 @@ pub mod slideshow;
 pub mod statistics;
 pub mod svg;
 pub mod teams;
+pub mod theme;
 pub mod users;
+mod zip_paths;
 
 pub use api_tokens::{ApiToken, NewApiToken};
 pub use atomic_file::{AtomicFile, CommitError, write_atomic, write_atomic_new};
@@ -108,6 +113,12 @@ pub use evening::{
 pub use evening_overview::{
     EVENING_FORMAT, EVENING_VERSION, EveningFile, EveningOverview, OverviewCell,
     OverviewCompetitor, OverviewRow, OverviewSection, evening_csv, evening_overview,
+};
+pub use extensions::{
+    BUILTIN_PREFIX, CheckedPackage, EXTENSION_API, EXTENSION_FORMAT, EXTENSIONS_FOLDER,
+    ExtensionError, Extensions, FileKind, FontType, Invalid as ExtensionInvalid,
+    Kind as ExtensionKind, LeftBehind, Manifest as ExtensionManifest, Package, PackageFile,
+    RESERVED_IDS, Reason as ExtensionReason, is_reserved_id, is_valid_id,
 };
 pub use journal::JournalWrite;
 pub use lanes::LaneAssignment;
@@ -187,4 +198,5 @@ pub use statistics::{
 };
 pub use svg::SvgError;
 pub use teams::{Team, TeamId, TeamInput};
+pub use theme::ThemeFile;
 pub use users::{Role, User, UserError};
