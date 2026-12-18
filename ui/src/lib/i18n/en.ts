@@ -2689,6 +2689,8 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.unknown_certificate_design': 'This certificate design does not exist (any more).',
   'api_error.certificate_design_unusable':
     'This certificate design has a problem and cannot be used.',
+  'api_error.certificate_design_invalid':
+    'A value, the name or a file of the certificate design is not taken.',
   'api_error.run_under_way':
     'The run is still in race control; give penalties and correct laps there.',
   'service.title': 'Service',

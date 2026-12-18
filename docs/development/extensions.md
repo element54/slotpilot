@@ -492,12 +492,16 @@ Administrators make and change designs of their own through the store's `extensi
 
 ### Certificate designs in the service
 
-`certificate_api.rs` (tag `certificates`, all `experimental`) serves the designs of one's own to anyone, since anyone may print certificates; both reads are in `PUBLIC_READS` (`cors.rs`). The five designs built into the UI are no packages and are not served: the UI knows them.
+`certificate_api.rs` (tag `certificates`, all `experimental`) serves the designs of one's own to anyone, since anyone may print certificates; both reads are in `PUBLIC_READS` (`cors.rs`). Administrators make and change them there too, by the store's functions above (`same_origin_only`, not in `PUBLIC_READS`). The five designs built into the UI are no packages and are not served: the UI knows them.
 
 | Endpoint | Role | What it does |
 | --- | --- | --- |
 | `GET /api/certificate-designs` | none | `[{id, name, version, page?, problem?}]` (`CertificateDesignSummary`): `Extensions::certificate_designs()`; `page` is missing for a design with a problem, `problem` as in the list of extensions |
 | `GET /api/certificate-designs/{id}` | none | a `CertificateDesignDetail`; `unknown_certificate_design` (404, also for a theme's id or a built-in design's name), `certificate_design_unusable` (409, with `reason`) |
+| `POST /api/certificate-designs` | administrator | `{name, copy_of?}` (`NewCertificateDesign`): `create_certificate_design`; 201 with the `CertificateDesignDetail` |
+| `PUT /api/certificate-designs/{id}` | administrator | `{name, design}` (`CertificateDesignChange`): `update_certificate_design`; 200 with the detail |
+| `PUT /api/certificate-designs/{id}/files/{*path}` | administrator | the body is the file: `put_certificate_file`; 200 with the detail |
+| `DELETE /api/certificate-designs/{id}/files/{*path}` | administrator | `delete_certificate_file`; 200 with the detail |
 
 A `CertificateDesignDetail` (`DetailDto`) is `{id, name, version, design, files}`:
 
@@ -505,7 +509,15 @@ A `CertificateDesignDetail` (`DetailDto`) is `{id, name, version, design, files}
 - Files stay paths in `design`; `files` gives the address of each file the design names (`CertificateFile::files()`) by its path, `/api/extensions/<id>/files/<path>?v=<hash>` as for themes (`theme_api::file_url`). So a path in the design leads to its address, and an editor can put its own (`blob:`) addresses beside the paths of files not yet saved.
 - `certificate_api::usable_design(extensions, id)` is the check the certificate settings use too ([results.md](results.md#certificates)).
 
-`ui/src/lib/api.ts` has `certificateDesigns()` and `certificateDesign(id)` with the types `CertificateDesignSummary`, `CertificateDesignDetail`, `CertificateLayout`, `CertificateField`, `CertificateFieldKind`, `CertificatePage`, `CertificateFont` and `CertificateTextStyle`.
+Making and changing over the API:
+
+- **The body of a change** is `{name, design}`, `design` a `CertificateLayout` as read (a value with a default may be left out); what else it has is ignored, so a `CertificateDesignDetail` read can be sent back with its name and design changed. `design` goes to the store as JSON (`CertificateChange.design`), not through a typed DTO, so every refusal has its field and reason from `CertificateFile::from_value` rather than serde's `bad_request`.
+- **Refusals.** `ExtensionError::Invalid` becomes `certificate_design_invalid` (400) with `reason`, `file` and `field`; the store names a field as in the manifest (`certificate.fields[3].x`), the service as in the body (`certificate_api::body_field`: `design.fields[3].x`, `design` for a design that is not an object; `name` stays). `Unknown` is `unknown_certificate_design` (also a theme's id or a built-in design's name, to change or to copy), `Unusable` is `certificate_design_unusable` with `reason`.
+- **Files** go by their path in the package (`{*path}`, e.g. `images/frame.svg`): the type comes from the first bytes and the path's extension, the store's rules hold. The route takes a body of up to 10 MiB, the largest image (`DefaultBodyLimit`, as the theme's file route); a font over 5 MiB (`FileKind::max_bytes` for the path's kind) is refused with `too_large` (413) before the store sees it.
+- **Answers.** Each answers the design as `GET /api/certificate-designs/{id}` gives it (`detail_dto`), with a new `?v=` for each file whose content changed. A file put but not yet named by the design is not in its `files`; the editor shows it from its own `blob:` address until the design that names it is saved.
+- **Nothing is told** to other pages: no revision changes, unlike a theme's change (`App::themes_changed()`). The print view and the extensions page read the designs when they open; no page shows them live. Uploading or deleting a package through `extension_api.rs` still raises the revision of the look, whatever its kind.
+
+`ui/src/lib/api.ts` has `certificateDesigns()` and `certificateDesign(id)`, and for administrators `createCertificateDesign(name, copyOf?)`, `updateCertificateDesign(id, {name, design})`, `putCertificateFile(id, path, file)` and `deleteCertificateFile(id, path)`, each answering the detail, with the types `CertificateDesignSummary`, `CertificateDesignDetail`, `CertificateLayout`, `CertificateField`, `CertificateFieldKind`, `CertificatePage`, `CertificateFont`, `CertificateTextStyle`, `NewCertificateDesign` and `CertificateDesignChange`.
 
 ## Applying a theme
 

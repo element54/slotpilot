@@ -691,6 +691,7 @@ async fn serve(
             app: app.clone(),
         }))
         .merge(certificate_api::router(CertificateState {
+            auth: auth.clone(),
             app: app.clone(),
         }))
         .merge(controller_api::router(

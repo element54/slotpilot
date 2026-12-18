@@ -44,11 +44,18 @@ Everything else needs a login with a sufficient role, unless an administrator ha
 
 - **Read**, without a login and for pages of other sites too: `GET /api/certificate-designs` lists the designs of one's own (`[{id, name, version, page, problem?}]`, sorted by id; `page` is `portrait` or `landscape`, missing for one with a `problem`); the built-in ones are not listed. `GET /api/certificate-designs/{id}` gives one as it is drawn: `{id, name, version, design, files}`, where `design` is the manifest's `certificate` with every default filled in (files as paths in the package) and `files` the address of each file by its path (`/api/extensions/club-frame/files/images/frame.svg?v=…`). An unknown id is `unknown_certificate_design`, one with a problem `certificate_design_unusable`.
 - **Choose:** `GET /api/settings/certificates` gives the design that applies, `{"design": "retro"}`; a design of one's own chosen that is gone or has a problem gives `classic`, but stays chosen. With a login, `PUT /api/settings/certificates` with `{"design": "club-frame"}` chooses: a built-in name, or the id of a design of one's own without a problem (`unknown_certificate_design`, `certificate_design_unusable`; anything else of a form neither name nor id is `bad_request`). `design` used to be one of the five names only and is now a text; clients that send a built-in name go on working as before.
+- **Make and change:** administrators make designs of their own and change them; each answers the design as `GET /api/certificate-designs/{id}` gives it (the files' `?v=` changes with their content).
+  - `POST /api/certificate-designs` with `{"name": "Club frame"}` makes one with the starter layout, with `"copy_of": "<id>"` a copy of another design of one's own with its files (201). The id comes from the name (`club-frame`, then `club-frame-2`; never a built-in name: `Classic` gives `classic-2`).
+  - `PUT /api/certificate-designs/{id}` with `{"name": …, "design": …}` replaces the name and the whole design (a design as read may be sent back changed); the files it no longer names are removed.
+  - `PUT /api/certificate-designs/{id}/files/<path>` with the file as the body puts an image (PNG, JPEG, WebP, SVG, up to 10 MiB) or a font (WOFF2, WOFF, TTF, OTF, up to 5 MiB) at a path such as `images/frame.svg`, its content fitting the extension; name it in the design after. `DELETE` on the same address takes out a file the design no longer names.
+  - What is not taken is `certificate_design_invalid` with `reason` and `field` as in the body (`name`, `design.fields[3].x`) or `file`; `unknown_certificate_design`, `certificate_design_unusable`, `too_large`. Delete a design with `DELETE /api/extensions/{id}`.
 
 ```sh
 curl http://localhost:8080/api/certificate-designs
 curl -X PUT -H "Authorization: Bearer $SLOTPILOT_TOKEN" -H 'Content-Type: application/json' \
   -d '{"design": "club-frame"}' http://localhost:8080/api/settings/certificates
+curl -X PUT -H "Authorization: Bearer $SLOTPILOT_TOKEN" --data-binary @frame.svg \
+  http://localhost:8080/api/certificate-designs/club-frame/files/images/frame.svg
 ```
 
 **Themes.** Each page has a look: the theme of the display (the race views and what covers them) or of the interface (every other page). All of this is experimental.

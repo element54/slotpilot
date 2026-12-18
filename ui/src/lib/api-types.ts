@@ -397,7 +397,19 @@ export interface paths {
      */
     get: operations['listCertificateDesigns'];
     put?: never;
-    post?: never;
+    /**
+     * Make a certificate design
+     * @description A design of one's own: the starter layout (upright, with a title, the
+     *     place, the name, the drivers, the car, the values, the event, place and
+     *     date, a signature and the logo), or a copy of another design of one's
+     *     own with its design and files. Its id comes from the name: letters and
+     *     digits in lower case, the rest `-`, at most 40 characters, `-2`, `-3`,
+     *     … where it is taken, never one reserved and never the name of a design
+     *     built into the UI (`Classic` gives `classic-2`).
+     *
+     *     Role: administrator.
+     */
+    post: operations['createCertificateDesign'];
     delete?: never;
     options?: never;
     head?: never;
@@ -420,9 +432,58 @@ export interface paths {
      *     Role: none.
      */
     get: operations['getCertificateDesign'];
-    put?: never;
+    /**
+     * Change a certificate design
+     * @description Its name and the whole design at once: page, paper, background, logo,
+     *     fonts and fields; a value with a default left out gets it. The design
+     *     names files by their path in the package, so put a file first
+     *     (`PUT /api/certificate-designs/{id}/files/{*path}`) and name it here.
+     *     The files the design named and names no longer are removed. Its
+     *     version, author, description and licence stay.
+     *
+     *     Role: administrator.
+     */
+    put: operations['updateCertificateDesign'];
     post?: never;
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/certificate-designs/{id}/files/{*path}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Put a file into a certificate design
+     * @description The request body is the file, its type told by its first bytes, which
+     *     must fit the extension of the path: an image (`.png`, `.jpg`, `.jpeg`,
+     *     `.webp`, `.svg`; at most 10 MiB and 8192 pixels a side; an SVG image is
+     *     kept with only its harmless parts) or a font (`.woff2`, `.woff`,
+     *     `.ttf`, `.otf`; at most 5 MiB). A file at the path is replaced. The
+     *     design is not changed: name the file with
+     *     `PUT /api/certificate-designs/{id}` after; until then the answer does
+     *     not list it. Paths such as `images/background.svg`,
+     *     `images/logo.png` and `fonts/club-serif-0.woff2` are suggested.
+     *
+     *     Role: administrator.
+     */
+    put: operations['putCertificateDesignFile'];
+    post?: never;
+    /**
+     * Take a file out of a certificate design
+     * @description The file at the path, an image or a font, is removed; one the design
+     *     still names is refused, so change the design first. A path with no
+     *     file changes nothing.
+     *
+     *     Role: administrator.
+     */
+    delete: operations['deleteCertificateDesignFile'];
     options?: never;
     head?: never;
     patch?: never;
@@ -4947,6 +5008,20 @@ export interface components {
       file: string;
     };
     /**
+     * @description What a certificate design's name and design become. The shape of a
+     *     `CertificateDesignDetail` is taken as it is (`id`, `version` and
+     *     `files` are ignored), so a design read can be sent back changed.
+     */
+    CertificateDesignChange: {
+      /**
+       * @description The whole design, as `GET` gives it; a value with a default may be
+       *     left out. Files are paths in the package, put there first.
+       */
+      design: components['schemas']['CertificateLayout'];
+      /** @description 1 to 60 characters. */
+      name: string;
+    };
+    /**
      * @description A certificate design of one's own as the UI draws it: the design as its
      *     manifest holds it, every default filled in, and the address of each
      *     file it names.
@@ -6336,6 +6411,7 @@ export interface components {
      *     - `theme_invalid` (400): A value of the theme, its name or a file put into it is not taken: `field` names it (`dark.accent`, `name`, `logo.light`) and `reason` says why, as for `extension_invalid`.
      *     - `unknown_certificate_design` (404): No certificate design of one's own with that id: no extension package of the kind `certificate` (the designs built into the UI are no packages).
      *     - `certificate_design_unusable` (409): The certificate design has a problem and can be neither chosen nor printed; `reason` says which, as the list of extensions does.
+     *     - `certificate_design_invalid` (400): The certificate design, its name or a file put into it is not taken: `field` names the value in the body (`design.fields[3].x`, `name`), `file` the file, and `reason` says why, as for `extension_invalid`.
      *     - `too_large` (413): The request body is larger than the service accepts.
      *     - `not_found` (404): No such endpoint.
      *     - `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.
@@ -6476,6 +6552,7 @@ export interface components {
       | 'theme_invalid'
       | 'unknown_certificate_design'
       | 'certificate_design_unusable'
+      | 'certificate_design_invalid'
       | 'too_large'
       | 'not_found'
       | 'method_not_allowed'
@@ -7643,6 +7720,17 @@ export interface components {
       secret: string;
       token: components['schemas']['ApiToken'];
     };
+    /** @description A certificate design to make. */
+    NewCertificateDesign: {
+      /**
+       * @description The id of a design of one's own to copy, with its design and files:
+       *     one of `GET /api/certificate-designs` without a problem. Left out:
+       *     the starter layout.
+       */
+      copy_of?: string;
+      /** @description Its name, 1 to 60 characters; its id is made from it. */
+      name: string;
+    };
     /** @description A theme to make. */
     NewTheme: {
       /**
@@ -8198,6 +8286,7 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_invalid'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_certificate_design'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_unusable'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_invalid'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_large'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_found'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#method_not_allowed'
@@ -12729,6 +12818,95 @@ export interface operations {
       };
     };
   };
+  createCertificateDesign: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NewCertificateDesign'];
+      };
+    };
+    responses: {
+      /** @description The design made */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CertificateDesignDetail'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), or a name that is blank or too long (`certificate_design_invalid`, with `field` `name`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_invalid';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No design of one's own to copy with that id (`unknown_certificate_design`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_certificate_design';
+          };
+        };
+      };
+      /** @description The design to copy has a problem (`certificate_design_unusable`, with `reason`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_unusable';
+          };
+        };
+      };
+    };
+  };
   getCertificateDesign: {
     parameters: {
       query?: never;
@@ -12751,6 +12929,298 @@ export interface operations {
         };
       };
       /** @description No such design (`unknown_certificate_design`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_certificate_design';
+          };
+        };
+      };
+      /** @description The design has a problem (`certificate_design_unusable`, with `reason`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_unusable';
+          };
+        };
+      };
+    };
+  };
+  updateCertificateDesign: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The design's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CertificateDesignChange'];
+      };
+    };
+    responses: {
+      /** @description The design as changed */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CertificateDesignDetail'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), or a value against the rules (`certificate_design_invalid`, with `field`, e.g. `design.fields[3].x` or `name`, and `reason`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_invalid';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such design of one's own (`unknown_certificate_design`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_certificate_design';
+          };
+        };
+      };
+      /** @description The design has a problem (`certificate_design_unusable`, with `reason`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_unusable';
+          };
+        };
+      };
+    };
+  };
+  putCertificateDesignFile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The design's id */
+        id: string;
+        /** @description The file's path in the package, e.g. `images/frame.svg`: letters, digits, `.`, `_` and `-` in each part, no part starting with `.` */
+        path: string;
+      };
+      cookie?: never;
+    };
+    /** @description The file */
+    requestBody?: {
+      content: {
+        'font/otf': unknown;
+        'font/ttf': unknown;
+        'font/woff': unknown;
+        'font/woff2': unknown;
+        'image/jpeg': unknown;
+        'image/png': unknown;
+        'image/svg+xml': unknown;
+        'image/webp': unknown;
+      };
+    };
+    responses: {
+      /** @description The design; its `files` have the file's new address once the design names it */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CertificateDesignDetail'];
+        };
+      };
+      /** @description A path against the rules, not of an image or a font, content that does not fit its extension, or an image too large in pixels (`certificate_design_invalid`, with `file` and `reason`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_invalid';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such design of one's own (`unknown_certificate_design`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_certificate_design';
+          };
+        };
+      };
+      /** @description The design has a problem (`certificate_design_unusable`, with `reason`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_unusable';
+          };
+        };
+      };
+      /** @description An image over 10 MiB or a font over 5 MiB (`too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_large';
+          };
+        };
+      };
+    };
+  };
+  deleteCertificateDesignFile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The design's id */
+        id: string;
+        /** @description The file's path in the package */
+        path: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The design without the file */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CertificateDesignDetail'];
+        };
+      };
+      /** @description A path against the rules or not of an image or a font, or a file the design still names (`certificate_design_invalid`, with `file`, `reason` and, for one named, `missing_file` with the `field` that names it) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_invalid';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such design of one's own (`unknown_certificate_design`) */
       404: {
         headers: {
           [name: string]: unknown;

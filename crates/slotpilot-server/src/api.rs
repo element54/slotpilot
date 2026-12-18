@@ -595,6 +595,11 @@ error_codes! {
     /// The certificate design has a problem and can be neither chosen nor
     /// printed; `reason` says which, as the list of extensions does.
     CertificateDesignUnusable = (CONFLICT, "Certificate design unusable"),
+    /// The certificate design, its name or a file put into it is not
+    /// taken: `field` names the value in the body (`design.fields[3].x`,
+    /// `name`), `file` the file, and `reason` says why, as for
+    /// `extension_invalid`.
+    CertificateDesignInvalid = (BAD_REQUEST, "Invalid certificate design"),
     /// The request body is larger than the service accepts.
     TooLarge = (PAYLOAD_TOO_LARGE, "Request too large"),
     /// No such endpoint.

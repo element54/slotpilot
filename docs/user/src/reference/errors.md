@@ -47,6 +47,10 @@ Each code with its HTTP status and what it means, in alphabetical order. Each op
 
 **502 Bad Gateway.** The Piper voice catalogue on the internet cannot be read.
 
+### certificate_design_invalid
+
+**400 Bad Request.** A certificate design, its name or a file put into it is not taken. `field` names the value in the body of the change (`name`, `design.paper`, `design.fields[3].x`, `design.background.file`), `file` the file, and `reason` says why, with the reasons of [extension_invalid](#extension_invalid): mostly `bad_value`, `bad_color`, `unknown_value`, `bad_family`, `unknown_family`, `bad_manifest` (a design that is not an object), `missing_file` (a file named that was not put into the design first, or a file taken out that the design still names), `wrong_file_kind`, `forbidden_file` (a path that is no image or font), `bad_path`, `unsafe_path`, `type_mismatch` (content that does not fit the path's extension) and `image_too_large`.
+
 ### certificate_design_unusable
 
 **409 Conflict.** The certificate design has a problem and can be neither chosen nor printed; `reason` says which, as the list of extensions does.

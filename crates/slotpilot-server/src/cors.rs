@@ -560,6 +560,10 @@ mod tests {
         assert!(!read(Method::PUT, "/api/settings/certificates"));
         assert!(!read(Method::POST, "/api/certificate-designs"));
         assert!(!read(Method::PUT, "/api/certificate-designs/club-frame"));
+        let file = "/api/certificate-designs/club-frame/files/images/frame.svg";
+        assert!(!read(Method::GET, file));
+        assert!(!read(Method::PUT, file));
+        assert!(!read(Method::DELETE, file));
     }
 
     #[test]

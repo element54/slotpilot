@@ -233,6 +233,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   theme_unusable: true,
   theme_invalid: true,
   unknown_certificate_design: true,
+  certificate_design_invalid: true,
   certificate_design_unusable: true,
   too_large: true,
   not_found: true,
@@ -584,6 +585,12 @@ export type CertificateFieldKind = CertificateField['kind'];
 export type CertificatePage = Schemas['CertificatePage'];
 export type CertificateFont = Schemas['CertificateFont'];
 export type CertificateTextStyle = Schemas['CertificateTextStyle'];
+/** A certificate design to make: its name, maybe the id of a design of
+ * one's own to copy (left out: the starter layout). */
+export type NewCertificateDesign = Schemas['NewCertificateDesign'];
+/** What a certificate design's name and design become, all at once; a
+ * `CertificateDesignDetail` read is taken as it is. */
+export type CertificateDesignChange = Schemas['CertificateDesignChange'];
 
 /** Where a result downloads as a file. */
 export function resultExportUrl(id: number, format: 'json' | 'csv'): string {
@@ -624,6 +631,13 @@ export type ExtensionProblem = Schemas['ExtensionProblem'];
  * a built-in theme, and `standard` as a template). */
 export function extensionExportUrl(id: string): string {
   return `/api/extensions/${encodeURIComponent(id)}/export.zip`;
+}
+
+/** Where administrators put or delete the file `path` of the
+ * certificate design `id`. */
+function certificateFilePath(id: string, path: string): string {
+  const parts = path.split('/').map(encodeURIComponent).join('/');
+  return `/api/certificate-designs/${encodeURIComponent(id)}/files/${parts}`;
 }
 
 /** Where anyone reads the file `path` (e.g. `images/logo.svg`) of the
@@ -1509,6 +1523,50 @@ export class Api {
    * `certificate_design_unusable` if it has a problem. */
   certificateDesign(id: string): Promise<CertificateDesignDetail> {
     return this.#request('GET', `/api/certificate-designs/${encodeURIComponent(id)}`);
+  }
+
+  /** Makes a certificate design named `name` (administrators): the
+   * starter layout, or a copy of the design of one's own `copyOf` with its
+   * design and files (`unknown_certificate_design` if there is none,
+   * `certificate_design_unusable` if it has a problem); its id comes from
+   * the name. */
+  createCertificateDesign(name: string, copyOf?: string | null): Promise<CertificateDesignDetail> {
+    const body: NewCertificateDesign = copyOf ? { name, copy_of: copyOf } : { name };
+    return this.#request('POST', '/api/certificate-designs', body);
+  }
+
+  /** Replaces the name and the whole design of the certificate design `id`
+   * (administrators); the files it no longer names are removed.
+   * `certificate_design_invalid` with `details.field` (`name`,
+   * `design.fields[3].x`) for a value against the rules. */
+  updateCertificateDesign(
+    id: string,
+    change: CertificateDesignChange,
+  ): Promise<CertificateDesignDetail> {
+    return this.#request(
+      'PUT',
+      `/api/certificate-designs/${encodeURIComponent(id)}`,
+      change satisfies CertificateDesignChange,
+    );
+  }
+
+  /** Puts `file` into the certificate design `id` at `path`
+   * (administrators), e.g. `images/frame.svg` or `fonts/club-0.woff2`: an
+   * image or a font whose content fits the extension. The design names it
+   * with `updateCertificateDesign` after; until then the answer's `files`
+   * do not list it. */
+  putCertificateFile(id: string, path: string, file: Blob): Promise<CertificateDesignDetail> {
+    return this.#send('PUT', certificateFilePath(id, path), {
+      headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      body: file,
+    });
+  }
+
+  /** Takes the file at `path` out of the certificate design `id`
+   * (administrators); one the design still names is refused with
+   * `certificate_design_invalid`, `reason` `missing_file`. */
+  deleteCertificateFile(id: string, path: string): Promise<CertificateDesignDetail> {
+    return this.#request('DELETE', certificateFilePath(id, path));
   }
 
   /** The service's version and source; needs no login. */

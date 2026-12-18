@@ -1,10 +1,11 @@
 use std::fs;
+use std::io::Cursor;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::{Method, StatusCode};
+use axum::http::{Method, StatusCode, header};
 use serde_json::{Value, json};
 use slotpilot_store::certificates::CertificateChoice;
 use slotpilot_store::{Database, Role};
@@ -113,19 +114,22 @@ fn fixture() -> Fixture {
         .login("Bert", "bert-password", "127.0.0.1".parse().unwrap())
         .unwrap()
         .token;
-    let routes = router(CertificateState { app: app.clone() })
-        .merge(crate::result_api::router(ResultState {
-            auth: auth.clone(),
-            db: db.clone(),
-            run_under_way: Arc::new(|| None),
-            replays: Arc::new(|_| Err(crate::protocol::ErrorCode::UnknownResult)),
-            ghosts: GhostCache::default(),
-            extensions: app.extensions().clone(),
-        }))
-        .merge(crate::extension_api::router(ExtensionState::new(
-            auth.clone(),
-            app.clone(),
-        )));
+    let routes = router(CertificateState {
+        auth: auth.clone(),
+        app: app.clone(),
+    })
+    .merge(crate::result_api::router(ResultState {
+        auth: auth.clone(),
+        db: db.clone(),
+        run_under_way: Arc::new(|| None),
+        replays: Arc::new(|_| Err(crate::protocol::ErrorCode::UnknownResult)),
+        ghosts: GhostCache::default(),
+        extensions: app.extensions().clone(),
+    }))
+    .merge(crate::extension_api::router(ExtensionState::new(
+        auth.clone(),
+        app.clone(),
+    )));
     let service = crate::cors::cross_origins(routes.split_for_parts().0, auth);
     Fixture {
         service,
@@ -464,4 +468,501 @@ async fn a_restored_backup_brings_its_designs_and_its_choice() {
     assert_eq!(f.chosen().await, "classic");
     assert_eq!(f.kept(), CertificateChoice::Own("club-frame".into()));
     assert_eq!(f.public("/api/certificate-designs").await.json(), json!([]));
+}
+
+impl Fixture {
+    async fn create(&self, body: Value) -> Reply {
+        self.call(
+            Method::POST,
+            "/api/certificate-designs",
+            Login::Cookie(&self.admin),
+            Some(body),
+        )
+        .await
+    }
+
+    /// The design made from `body`, checked against its schema.
+    async fn created(&self, body: Value) -> Value {
+        let reply = self.create(body).await;
+        assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.json());
+        detail(&reply)
+    }
+
+    async fn update(&self, id: &str, body: Value) -> Reply {
+        self.call(
+            Method::PUT,
+            &format!("/api/certificate-designs/{id}"),
+            Login::Cookie(&self.admin),
+            Some(body),
+        )
+        .await
+    }
+
+    async fn put_file(&self, path: &str, login: Login<'_>, bytes: Vec<u8>) -> Reply {
+        let sent = request(Method::PUT, path, login)
+            .header("content-type", "application/octet-stream")
+            .body(Body::from(bytes))
+            .unwrap();
+        send(&self.service, sent).await
+    }
+
+    async fn delete_file(&self, path: &str) -> Reply {
+        self.call(Method::DELETE, path, Login::Cookie(&self.admin), None)
+            .await
+    }
+
+    fn has_file(&self, id: &str, path: &str) -> bool {
+        self.app.extensions().folder().join(id).join(path).exists()
+    }
+}
+
+/// The design `reply` gives, checked against its schema.
+fn detail(reply: &Reply) -> Value {
+    assert!(reply.status.is_success(), "{}", reply.json());
+    let body = reply.json();
+    crate::openapi::assert_matches(
+        json!({"$ref": "#/components/schemas/CertificateDesignDetail"}),
+        &body,
+    );
+    body
+}
+
+/// The hash of the address of the file `path` in the design `body`.
+fn hash_of<'a>(body: &'a Value, path: &str) -> &'a str {
+    let url = body["files"][path]
+        .as_str()
+        .unwrap_or_else(|| panic!("{path} in {body}"));
+    url.split("?v=").nth(1).unwrap()
+}
+
+#[tokio::test]
+async fn only_administrators_on_the_same_site_make_and_change_designs() {
+    let f = fixture();
+    f.copy_in("club-frame", &design_files("club-frame"));
+    let design = f.public("/api/certificate-designs/club-frame").await.json();
+    let file = "/api/certificate-designs/club-frame/files/images/extra.svg";
+    for login in [Login::None, Login::Cookie(&f.race_control)] {
+        let expected = if matches!(login, Login::None) {
+            ErrorCode::Unauthorized
+        } else {
+            ErrorCode::Forbidden
+        };
+        let reply = f
+            .call(
+                Method::POST,
+                "/api/certificate-designs",
+                login,
+                Some(json!({"name": "Mine"})),
+            )
+            .await;
+        assert_problem(&reply, expected);
+        let reply = f
+            .call(
+                Method::PUT,
+                "/api/certificate-designs/club-frame",
+                login,
+                Some(json!({"name": "Mine", "design": design["design"]})),
+            )
+            .await;
+        assert_problem(&reply, expected);
+        let reply = f.put_file(file, login, SVG.to_vec()).await;
+        assert_problem(&reply, expected);
+        let reply = f
+            .call(
+                Method::DELETE,
+                "/api/certificate-designs/club-frame/files/images/frame.svg",
+                login,
+                None,
+            )
+            .await;
+        assert_problem(&reply, expected);
+    }
+    // Not from a page of another site, with the cookie.
+    let sent = request(
+        Method::POST,
+        "/api/certificate-designs",
+        Login::Cookie(&f.admin),
+    )
+    .header(header::ORIGIN, "http://evil.example")
+    .header("content-type", "application/json")
+    .body(Body::from(json!({"name": "Mine"}).to_string()))
+    .unwrap();
+    assert_problem(&send(&f.service, sent).await, ErrorCode::Forbidden);
+    let sent = request(Method::PUT, file, Login::Cookie(&f.admin))
+        .header(header::ORIGIN, "http://evil.example")
+        .body(Body::from(SVG.to_vec()))
+        .unwrap();
+    assert_problem(&send(&f.service, sent).await, ErrorCode::Forbidden);
+
+    // Nothing changed.
+    let ids: Vec<Value> = f
+        .public("/api/certificate-designs")
+        .await
+        .json()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|design| design["id"].clone())
+        .collect();
+    assert_eq!(ids, [json!("club-frame")]);
+    assert_eq!(
+        f.public("/api/certificate-designs/club-frame").await.json(),
+        design
+    );
+    assert!(!f.has_file("club-frame", "images/extra.svg"));
+}
+
+#[tokio::test]
+async fn a_new_design_has_the_starter_layout_and_a_copy_has_the_files() {
+    let f = fixture();
+    let made = f.created(json!({"name": "Club frame"})).await;
+    assert_eq!(made["id"], "club-frame");
+    assert_eq!(made["name"], "Club frame");
+    assert_eq!(made["version"], "1.0.0");
+    let mut starter =
+        serde_json::to_value(slotpilot_store::certificate_file::starter_design()).unwrap();
+    // The answer lists the fonts also when there are none.
+    starter["fonts"] = json!([]);
+    assert_eq!(made["design"], starter);
+    assert_eq!(made["design"]["page"], "portrait");
+    assert_eq!(made["files"], json!({}));
+    assert_eq!(
+        f.public("/api/certificate-designs/club-frame").await.json(),
+        made
+    );
+
+    // Ids told apart, never one of a design built into the UI.
+    assert_eq!(
+        f.created(json!({"name": "Club frame"})).await["id"],
+        "club-frame-2"
+    );
+    assert_eq!(
+        f.created(json!({"name": "Classic"})).await["id"],
+        "classic-2"
+    );
+
+    // A copy, with its design and files.
+    f.copy_in("gala", &design_files("gala"));
+    let original = f.public("/api/certificate-designs/gala").await.json();
+    let copy = f
+        .created(json!({"name": "Gala copy", "copy_of": "gala"}))
+        .await;
+    assert_eq!(copy["id"], "gala-copy");
+    assert_eq!(copy["name"], "Gala copy");
+    assert_eq!(copy["design"], original["design"]);
+    let paths = |body: &Value| -> Vec<String> {
+        body["files"].as_object().unwrap().keys().cloned().collect()
+    };
+    assert_eq!(paths(&copy), paths(&original));
+    for path in paths(&copy) {
+        let theirs = f.public(original["files"][&path].as_str().unwrap()).await;
+        let ours = f.public(copy["files"][&path].as_str().unwrap()).await;
+        assert_eq!(ours.bytes, theirs.bytes, "{path}");
+        assert!(
+            copy["files"][&path]
+                .as_str()
+                .unwrap()
+                .starts_with("/api/extensions/gala-copy/files/"),
+        );
+    }
+
+    // Nothing to copy: unknown, a built-in design, a theme; or a problem.
+    for unknown in ["missing", "classic"] {
+        let reply = f.create(json!({"name": "Copy", "copy_of": unknown})).await;
+        assert_problem(&reply, ErrorCode::UnknownCertificateDesign);
+    }
+    let mut faulty = design_files("faulty");
+    faulty.push(("app.js".into(), b"alert(1)".to_vec()));
+    f.copy_in("faulty", &faulty);
+    let reply = f.create(json!({"name": "Copy", "copy_of": "faulty"})).await;
+    assert_problem(&reply, ErrorCode::CertificateDesignUnusable);
+    assert_eq!(reply.json()["reason"], "forbidden_file");
+
+    // A name that is blank or too long; not the expected JSON.
+    for name in ["", "  ", &"x".repeat(61)] {
+        let reply = f.create(json!({"name": name})).await;
+        assert_problem(&reply, ErrorCode::CertificateDesignInvalid);
+        assert_eq!(reply.json()["field"], "name");
+        assert_eq!(reply.json()["reason"], "bad_value");
+    }
+    let reply = f.create(json!({"title": "x"})).await;
+    assert_problem(&reply, ErrorCode::BadRequest);
+}
+
+#[tokio::test]
+async fn a_design_is_changed_whole_and_refused_with_its_field() {
+    let f = fixture();
+    let id = f.created(json!({"name": "Club"})).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // The design read, sent back changed: what else it has is ignored.
+    let mut body = f
+        .public(&format!("/api/certificate-designs/{id}"))
+        .await
+        .json();
+    body["name"] = json!("Club certificate");
+    body["design"]["page"] = json!("landscape");
+    body["design"]["paper"] = json!("#fffdf5");
+    body["design"]["fields"] = json!([
+        {"kind": "name", "x": 30, "y": 80.5, "width": 237, "height": 20, "size": 36},
+        {"kind": "logo", "x": 20, "y": 160, "width": 40, "height": 30},
+    ]);
+    let reply = f.update(&id, body).await;
+    let changed = detail(&reply);
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(changed["id"], id.as_str());
+    assert_eq!(changed["name"], "Club certificate");
+    assert_eq!(changed["version"], "1.0.0");
+    assert_eq!(changed["design"]["page"], "landscape");
+    assert_eq!(changed["design"]["paper"], "#fffdf5");
+    let fields = changed["design"]["fields"].as_array().unwrap();
+    assert_eq!(fields.len(), 2);
+    // With every default filled in.
+    assert_eq!(fields[0]["y"], 80.5);
+    assert_eq!(fields[0]["min_size"], 18);
+    assert_eq!(fields[0]["align"], "center");
+    assert_eq!(fields[1]["fit"], "contain");
+    assert_eq!(
+        f.public(&format!("/api/certificate-designs/{id}"))
+            .await
+            .json(),
+        changed
+    );
+
+    // Refused, each with its reason and its field in the body.
+    let design = changed["design"].clone();
+    let with = |path: &[&str], value: Value| {
+        let mut design = design.clone();
+        let mut at = &mut design;
+        for key in path {
+            at = match key.parse::<usize>() {
+                Ok(index) => &mut at[index],
+                Err(_) => &mut at[*key],
+            };
+        }
+        *at = value;
+        design
+    };
+    for (design, reason, field) in [
+        (
+            with(&["fields", "1", "x"], json!(-1)),
+            "bad_value",
+            "design.fields[1].x",
+        ),
+        (
+            with(&["paper"], json!("white")),
+            "bad_color",
+            "design.paper",
+        ),
+        (with(&["page"], json!("a5")), "bad_value", "design.page"),
+        (
+            with(&["fields", "0", "font", "family"], json!("Club Serif")),
+            "unknown_family",
+            "design.fields[0].font.family",
+        ),
+        (
+            with(&["fields", "1", "shadow"], json!(true)),
+            "unknown_value",
+            "design.fields[1].shadow",
+        ),
+        (
+            with(&["background"], json!({"file": "images/frame.svg"})),
+            "missing_file",
+            "design.background.file",
+        ),
+        (json!([]), "bad_manifest", "design"),
+    ] {
+        let reply = f
+            .update(&id, json!({"name": "Club", "design": design}))
+            .await;
+        assert_problem(&reply, ErrorCode::CertificateDesignInvalid);
+        let problem = reply.json();
+        assert_eq!(
+            (problem["reason"].as_str(), problem["field"].as_str()),
+            (Some(reason), Some(field)),
+            "{problem}"
+        );
+    }
+    let reply = f
+        .update(&id, json!({"name": " ", "design": design.clone()}))
+        .await;
+    assert_problem(&reply, ErrorCode::CertificateDesignInvalid);
+    assert_eq!(reply.json()["field"], "name");
+    let reply = f.update(&id, json!({"name": "Club"})).await;
+    assert_problem(&reply, ErrorCode::BadRequest);
+    assert_eq!(
+        f.public(&format!("/api/certificate-designs/{id}"))
+            .await
+            .json(),
+        changed
+    );
+
+    // No design of one's own with that id.
+    for unknown in ["missing", "classic"] {
+        let reply = f
+            .update(unknown, json!({"name": "Club", "design": design.clone()}))
+            .await;
+        assert_problem(&reply, ErrorCode::UnknownCertificateDesign);
+    }
+}
+
+#[tokio::test]
+async fn files_are_put_and_taken_out_by_their_path() {
+    let f = fixture();
+    let id = f.created(json!({"name": "Club"})).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let admin = Login::Cookie(&f.admin);
+    let file = |path: &str| format!("/api/certificate-designs/{id}/files/{path}");
+
+    // Put first: there, not yet named.
+    let reply = f
+        .put_file(&file("images/frame.svg"), admin, SVG.to_vec())
+        .await;
+    assert_eq!(detail(&reply)["files"], json!({}));
+    assert!(f.has_file(&id, "images/frame.svg"));
+    let reply = f
+        .put_file(&file("fonts/club-serif.woff2"), admin, woff2())
+        .await;
+    detail(&reply);
+
+    // Then named by the design: the answer has their addresses.
+    let mut body = f
+        .public(&format!("/api/certificate-designs/{id}"))
+        .await
+        .json();
+    body["design"]["background"] = json!({"file": "images/frame.svg"});
+    body["design"]["fonts"] = json!([
+        {"family": "Club Serif", "files": [{"file": "fonts/club-serif.woff2", "weight": 700}]}
+    ]);
+    let named = detail(&f.update(&id, body.clone()).await);
+    assert_eq!(named["design"]["fonts"][0]["files"][0]["weight"], "700");
+    let first = hash_of(&named, "images/frame.svg").to_owned();
+    hash_of(&named, "fonts/club-serif.woff2");
+
+    // Replaced: a new address, the new content.
+    let other = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle r="4" fill="#f00"/></svg>"##;
+    let replaced = detail(
+        &f.put_file(&file("images/frame.svg"), admin, other.to_vec())
+            .await,
+    );
+    assert_ne!(hash_of(&replaced, "images/frame.svg"), first);
+    let served = f
+        .public(replaced["files"]["images/frame.svg"].as_str().unwrap())
+        .await;
+    assert!(String::from_utf8_lossy(&served.bytes).contains("<circle"));
+
+    // Refused: content that does not fit, a path against the rules, too
+    // large.
+    for (path, bytes, reason) in [
+        ("images/a.svg", png(2, 2), "type_mismatch"),
+        ("images/a.png", b"just text".to_vec(), "type_mismatch"),
+        ("fonts/a.woff2", png(2, 2), "type_mismatch"),
+        ("app.js", b"alert(1)".to_vec(), "forbidden_file"),
+        ("LICENSE.txt", b"MIT".to_vec(), "forbidden_file"),
+        ("images/.a.png", png(2, 2), "bad_path"),
+        ("images/a.png", png(9000, 2), "image_too_large"),
+    ] {
+        let reply = f.put_file(&file(path), admin, bytes).await;
+        assert_problem(&reply, ErrorCode::CertificateDesignInvalid);
+        let problem = reply.json();
+        assert_eq!(problem["reason"], reason, "{path}: {problem}");
+        assert_eq!(problem["file"], path, "{path}: {problem}");
+    }
+    let mut large = png(2, 2);
+    large.resize(10 * 1024 * 1024 + 1, 0);
+    let reply = f.put_file(&file("images/large.png"), admin, large).await;
+    assert_problem(&reply, ErrorCode::TooLarge);
+    let mut large = woff2();
+    large.resize(5 * 1024 * 1024 + 1, 0);
+    let reply = f.put_file(&file("fonts/large.woff2"), admin, large).await;
+    assert_problem(&reply, ErrorCode::TooLarge);
+    for unknown in ["missing", "classic"] {
+        let path = format!("/api/certificate-designs/{unknown}/files/images/a.svg");
+        let reply = f.put_file(&path, admin, SVG.to_vec()).await;
+        assert_problem(&reply, ErrorCode::UnknownCertificateDesign);
+        let reply = f.delete_file(&path).await;
+        assert_problem(&reply, ErrorCode::UnknownCertificateDesign);
+    }
+
+    // Taken out: not while named; one no longer named goes with the change.
+    let reply = f.delete_file(&file("images/frame.svg")).await;
+    assert_problem(&reply, ErrorCode::CertificateDesignInvalid);
+    let problem = reply.json();
+    assert_eq!(problem["reason"], "missing_file");
+    assert_eq!(problem["field"], "design.background.file");
+    assert_eq!(problem["file"], "images/frame.svg");
+    assert!(f.has_file(&id, "images/frame.svg"));
+    body["design"].as_object_mut().unwrap().remove("background");
+    let unnamed = detail(&f.update(&id, body).await);
+    assert!(unnamed["files"].get("images/frame.svg").is_none());
+    assert!(!f.has_file(&id, "images/frame.svg"));
+
+    // One put and never named; one not there.
+    detail(
+        &f.put_file(&file("images/sponsor.png"), admin, png(4, 2))
+            .await,
+    );
+    assert!(f.has_file(&id, "images/sponsor.png"));
+    let reply = f.delete_file(&file("images/sponsor.png")).await;
+    assert_eq!(detail(&reply), unnamed);
+    assert!(!f.has_file(&id, "images/sponsor.png"));
+    let reply = f.delete_file(&file("images/sponsor.png")).await;
+    assert_eq!(detail(&reply), unnamed);
+}
+
+#[tokio::test]
+async fn an_export_has_the_changes() {
+    let f = fixture();
+    let id = f.created(json!({"name": "Club"})).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let admin = Login::Cookie(&f.admin);
+    let reply = f
+        .put_file(
+            &format!("/api/certificate-designs/{id}/files/images/sponsor.png"),
+            admin,
+            png(6, 6),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK);
+    let mut body = f
+        .public(&format!("/api/certificate-designs/{id}"))
+        .await
+        .json();
+    body["name"] = json!("Club certificate");
+    body["design"]["fields"] = json!([
+        {"kind": "image", "file": "images/sponsor.png", "x": 10, "y": 10, "width": 50, "height": 25},
+    ]);
+    assert_eq!(f.update(&id, body).await.status, StatusCode::OK);
+
+    let reply = f
+        .call(
+            Method::GET,
+            &format!("/api/extensions/{id}/export.zip"),
+            admin,
+            None,
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK);
+    let mut zip = zip::ZipArchive::new(Cursor::new(reply.bytes.to_vec())).unwrap();
+    let manifest: Value =
+        serde_json::from_reader(zip.by_name(&format!("{id}/extension.json")).unwrap()).unwrap();
+    assert_eq!(manifest["kind"], "certificate");
+    assert_eq!(manifest["name"], "Club certificate");
+    assert_eq!(
+        manifest["certificate"]["fields"][0]["file"],
+        "images/sponsor.png"
+    );
+    let mut image = Vec::new();
+    std::io::Read::read_to_end(
+        &mut zip.by_name(&format!("{id}/images/sponsor.png")).unwrap(),
+        &mut image,
+    )
+    .unwrap();
+    assert_eq!(image, png(6, 6));
 }

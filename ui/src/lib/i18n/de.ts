@@ -2727,6 +2727,8 @@ const de = {
   'api_error.unknown_certificate_design': 'Dieses Urkunden-Design gibt es nicht (mehr).',
   'api_error.certificate_design_unusable':
     'Dieses Urkunden-Design hat ein Problem und lässt sich nicht verwenden.',
+  'api_error.certificate_design_invalid':
+    'Ein Wert, der Name oder eine Datei des Urkunden-Designs wird nicht angenommen.',
   'api_error.run_under_way': 'Der Lauf ist noch in der Rennleitung; Strafen und Korrekturen dort.',
   'service.title': 'Dienst',
   'service.status': 'Status',
