@@ -72,6 +72,7 @@ mod pit_stops;
 mod podium;
 mod preset_api;
 mod preview_api;
+mod print_api;
 mod profile_api;
 mod pronunciation;
 mod protocol;
@@ -134,6 +135,7 @@ use crate::evening_api::EveningState;
 use crate::extension_api::ExtensionState;
 use crate::logs::Logs;
 use crate::preset_api::PresetState;
+use crate::print_api::PrintState;
 use crate::profile_api::ProfileState;
 use crate::result_api::{GhostCache, ResultState};
 use crate::roster::Roster;
@@ -633,6 +635,10 @@ async fn serve(
             app: app.clone(),
         }))
         .merge(profile_api::router(ProfileState {
+            auth: auth.clone(),
+            app: app.clone(),
+        }))
+        .merge(print_api::router(PrintState {
             auth: auth.clone(),
             app: app.clone(),
         }))

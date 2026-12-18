@@ -7,6 +7,7 @@ import {
   extensionExportUrl,
   extensionFileUrl,
   failureText,
+  printLogoUrl,
   problemCode,
   qrUrl,
   resultExportUrl,
@@ -505,6 +506,24 @@ describe('Api', () => {
     ]);
     expect(calls[0].init.body).toBe(logo);
     expect(calls[0].init.headers).toEqual({ 'Content-Type': 'image/svg+xml' });
+  });
+
+  it('reads, uploads and removes the logo for printouts', async () => {
+    const settings = { logo: '/api/print-logo?v=12', track_logo: null };
+    const { api, calls } = fakeApi(() => json(200, settings));
+    expect(await api.printSettings()).toEqual(settings);
+    const logo = new Blob(['<svg/>'], { type: 'image/svg+xml' });
+    expect(await api.putPrintLogo(logo)).toEqual(settings);
+    expect(await api.deletePrintLogo()).toEqual(settings);
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
+      'GET /api/settings/print',
+      'PUT /api/print-logo',
+      'DELETE /api/print-logo',
+    ]);
+    expect(calls[1].init.body).toBe(logo);
+    expect(calls[1].init.headers).toEqual({ 'Content-Type': 'image/svg+xml' });
+    expect(printLogoUrl()).toBe('/api/print-logo');
+    expect(printLogoUrl('12 3')).toBe('/api/print-logo?v=12%203');
   });
 
   it('knows why a profile cannot be deleted', async () => {

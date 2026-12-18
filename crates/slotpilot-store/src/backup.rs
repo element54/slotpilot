@@ -1138,6 +1138,39 @@ mod tests {
     }
 
     #[test]
+    fn the_logo_for_printouts_is_backed_up_and_an_older_backup_removes_it() {
+        use crate::photos::{Photos, PrintLogo};
+
+        let (source, db) = data_folder("Anna");
+        let logo = Photos::print_logo(source.path());
+        logo.save(PrintLogo, &crate::photos::tests::png()).unwrap();
+        let zip = backup_of(source.path(), &db);
+        assert!(names(&zip).contains(&"photos/print-logo.png".to_owned()));
+        // As a backup made before there was a logo for printouts.
+        logo.remove(PrintLogo).unwrap();
+        let older = backup_of(source.path(), &db);
+        assert!(!names(&older).iter().any(|n| n.contains("print-logo")));
+
+        let (target, target_db) = data_folder("Bert");
+        drop(target_db);
+        let restored = Photos::print_logo(target.path());
+        stage(target.path(), &zip)
+            .unwrap()
+            .apply(target.path())
+            .unwrap();
+        assert_eq!(
+            restored.read(PrintLogo).unwrap().unwrap().bytes,
+            crate::photos::tests::png()
+        );
+        stage(target.path(), &older)
+            .unwrap()
+            .apply(target.path())
+            .unwrap();
+        assert_eq!(restored.find(PrintLogo).unwrap(), None);
+        assert!(target.path().join("photos/1.png").is_file());
+    }
+
+    #[test]
     fn a_stale_database_journal_does_not_meet_the_restored_database() {
         let (source, db) = data_folder("Anna");
         let zip = backup_of(source.path(), &db);

@@ -754,6 +754,14 @@ impl App {
         self.publish();
     }
 
+    /// Where the logo of the chosen track profile is served, with its
+    /// version, as the snapshot's `track.logo` gives it; `None` without
+    /// one.
+    pub fn chosen_track_logo(&self) -> Option<String> {
+        let track = self.session().chosen_profiles().0.to_owned();
+        track_logo_url(&self.profile_dir, &track)
+    }
+
     /// The data folder: profiles, database, photos and voices.
     pub fn data_dir(&self) -> &Path {
         self.profile_dir.root()

@@ -5,6 +5,9 @@
 //! `<data dir>/tracks/`, named `<profile id>.logo.<extension>`. The own
 //! images of the slide show of idle race views are numbered files in
 //! `<data dir>/photos/slides/`, so a backup of the photos holds them too.
+//! The logo for printouts is one file of its own in the photo folder,
+//! `<data dir>/photos/print-logo.<extension>`; driver photos are found by
+//! their id, so nothing mistakes it for one.
 
 use std::fmt;
 use std::fs;
@@ -71,6 +74,18 @@ impl PhotoOwner for TrackLogo {
     }
 }
 
+/// The logo for printouts as the owner of its file: one for the whole
+/// installation, `print-logo.<extension>` in the photo folder (so a backup
+/// of the photos holds it too).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PrintLogo;
+
+impl PhotoOwner for PrintLogo {
+    fn photo_key(&self) -> String {
+        "print-logo".to_owned()
+    }
+}
+
 /// One of the slide show's own images (a club logo, a sponsor, dates), by
 /// its number: 1 for the first ever added, each new one after the last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -97,6 +112,9 @@ pub type TrackLogos = Photos<TrackLogo>;
 
 /// The slide show's own images in a data folder.
 pub type SlideImages = Photos<SlideImageId>;
+
+/// The logo for printouts in a data folder.
+pub type PrintLogos = Photos<PrintLogo>;
 
 /// The image types accepted for photos, told apart by their first bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -197,6 +215,16 @@ impl Photos<DriverId> {
     pub fn track_logos(data_dir: &Path) -> TrackLogos {
         Photos {
             folder: data_dir.join(TRACKS),
+            owner: PhantomData,
+        }
+    }
+
+    /// The logo for printouts, `<data_dir>/photos/print-logo.<extension>`
+    /// (so a backup of the photo folder holds it too). The folder is
+    /// created when the logo is first saved.
+    pub fn print_logo(data_dir: &Path) -> PrintLogos {
+        Photos {
+            folder: data_dir.join(PHOTOS_FOLDER),
             owner: PhantomData,
         }
     }
@@ -716,6 +744,52 @@ pub(crate) mod tests {
         slides.add(SVG).unwrap();
         let svg = slides.read(SlideImageId(1)).unwrap().unwrap();
         assert!(!String::from_utf8(svg.bytes).unwrap().contains("script"));
+    }
+
+    #[test]
+    fn the_logo_for_printouts_is_one_file_in_the_photo_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let drivers = Photos::new(dir.path());
+        let logo = Photos::print_logo(dir.path());
+        assert_eq!(logo.find(PrintLogo).unwrap(), None);
+        drivers.save(DriverId(1), &png()).unwrap();
+        assert_eq!(logo.save(PrintLogo, &png()).unwrap(), ImageType::Png);
+        assert_eq!(
+            logo.find(PrintLogo).unwrap().unwrap().path,
+            dir.path().join("photos").join("print-logo.png")
+        );
+        assert_eq!(logo.read(PrintLogo).unwrap().unwrap().bytes, png());
+        // Another type replaces it.
+        assert_eq!(logo.save(PrintLogo, &jpeg()).unwrap(), ImageType::Jpeg);
+        assert_eq!(files(&drivers), ["1.png", "print-logo.jpg"]);
+        // A drawing keeps only what draws.
+        assert_eq!(logo.save(PrintLogo, SVG).unwrap(), ImageType::Svg);
+        assert_eq!(files(&drivers), ["1.png", "print-logo.svg"]);
+        assert!(
+            !String::from_utf8(logo.read(PrintLogo).unwrap().unwrap().bytes)
+                .unwrap()
+                .contains("script")
+        );
+        logo.remove(PrintLogo).unwrap();
+        assert_eq!(logo.find(PrintLogo).unwrap(), None);
+        assert_eq!(files(&drivers), ["1.png"]);
+        assert!(drivers.find(DriverId(1)).unwrap().is_some());
+    }
+
+    #[test]
+    fn a_large_logo_for_printouts_is_stored_scaled_down() {
+        let dir = tempfile::tempdir().unwrap();
+        let logo = Photos::print_logo(dir.path());
+        let big = image_bytes(3000, 1500, ImageFormat::Png);
+        logo.save(PrintLogo, &big).unwrap();
+        let stored = logo.read(PrintLogo).unwrap().unwrap();
+        let image = image::load_from_memory(&stored.bytes).unwrap();
+        assert_eq!((image.width(), image.height()), (1024, 512));
+        assert!(matches!(
+            logo.save(PrintLogo, b"GIF89a"),
+            Err(PhotoError::UnsupportedType)
+        ));
+        assert!(logo.find(PrintLogo).unwrap().is_some(), "the old one stays");
     }
 
     #[test]

@@ -78,6 +78,8 @@ const PUBLIC_READS: &[&str] = &[
     "/api/signup/wifi-qr",
     "/api/display-address",
     "/api/settings/certificates",
+    "/api/settings/print",
+    "/api/print-logo",
     "/api/presets",
     "/api/presets/{slug}",
     "/api/preview/sample",
@@ -522,6 +524,22 @@ mod tests {
         assert!(!read(Method::DELETE, "/api/tracks/home/logo"));
         assert!(!read(Method::GET, "/api/tracks/home"));
         assert!(!read(Method::GET, "/api/tracks/home/export.json"));
+    }
+
+    #[test]
+    fn the_logo_for_printouts_is_public_but_not_changing_it() {
+        let read = |method: Method, path: &str| {
+            let request = Request::builder()
+                .method(method)
+                .uri(path)
+                .body(Body::empty())
+                .unwrap();
+            is_public_read(&request)
+        };
+        assert!(read(Method::GET, "/api/settings/print"));
+        assert!(read(Method::GET, "/api/print-logo?v=1"));
+        assert!(!read(Method::PUT, "/api/print-logo"));
+        assert!(!read(Method::DELETE, "/api/print-logo"));
     }
 
     #[test]

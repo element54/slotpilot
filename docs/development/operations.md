@@ -33,7 +33,7 @@ Administrators save everything in one ZIP file and restore it later.
 - `manifest.json` with format `slotpilot.backup` and version;
 - the database, copied with `VACUUM INTO`;
 - `tracks/`, `races/`;
-- `photos/` (with `cars/`);
+- `photos/` (with `cars/`, `slides/` of the slide show, `signups/` and the logo for printouts, `print-logo.<ext>`);
 - `melodies/` (with `teams/`);
 - `extensions/`, without the folders the service works in there (names starting with a dot, see `extensions.md`, "The extensions folder");
 - `voices/`.

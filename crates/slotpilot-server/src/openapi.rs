@@ -176,8 +176,8 @@ pub const DOCS_PATH: &str = "/api/docs";
         (name = "settings", description = "Settings of the service: logins, the browser \
                                            opened at the start, the address for \
                                            displays, speech output, the design \
-                                           of certificates, how long the log of commands is \
-                                           kept"),
+                                           of certificates, the logo for printouts, how \
+                                           long the log of commands is kept"),
     )
 )]
 struct ApiDoc;
@@ -500,6 +500,7 @@ pub fn specification() -> serde_json::Value {
         crate::command_api::routes().into_openapi(),
         crate::roster_api::routes().into_openapi(),
         crate::profile_api::routes().into_openapi(),
+        crate::print_api::routes().into_openapi(),
         crate::preset_api::routes().into_openapi(),
         crate::qr::router().into_openapi(),
         crate::preview_api::router().into_openapi(),

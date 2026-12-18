@@ -90,6 +90,17 @@ Certificates print one A4 page per entry of a result. They live at `/results/<id
   - they are the current ones, found by the ids in the result and by trying to load them past the browser's cache (`imagesOf`, `CertificatesPage.svelte`);
   - `null` for one that is gone, whose room then stays out.
 
+### Printouts
+
+Printouts of a result, a race evening or a series and the guests' sign-up poster show a logo at the top. The logo for printouts comes first; without one the track profile's logo is used, without that none.
+
+- **File.** The logo for printouts is one image for the whole installation: `photos/print-logo.<ext>` (`PrintLogo` in the store's `photos.rs`, `Photos::print_logo`), stored as track logos are (scaled to at most 1024 pixels, SVG made safe). Lying in `photos/`, it is in every backup. A backup made before it existed removes it on restore; an older SlotPilot leaves the file alone.
+- **API** (`slotpilot-server/src/print_api.rs`, tag `settings`):
+  - `GET /api/settings/print` for everyone (in `PUBLIC_READS`): `PrintSettings {logo, track_logo}`, each the address with a version (the file's modification time, as for photos) or `null`. `track_logo` is the logo of the chosen track profile (`App::chosen_track_logo`), as the snapshot's `track.logo`.
+  - `GET /api/print-logo` for everyone (in `PUBLIC_READS`): the image as `photo_response` serves photos (`nosniff`, cached, `SVG_POLICY` for SVG); 404 `unknown_profile` without one, as for a track profile without a logo.
+  - `PUT /api/print-logo` (administrators, the raw image up to 25 MiB, `unsupported_photo`, `invalid_svg`, `photo_too_large`) and `DELETE /api/print-logo` (administrators; none is no error) both answer `PrintSettings`.
+- **UI.** `api.printSettings()`, `api.putPrintLogo(file)`, `api.deletePrintLogo()` and `printLogoUrl(version?)` in `ui/src/lib/api.ts`.
+
 ## Replays
 
 A saved run can be played again in the race views, on every display or on one display alone. This is not the journal's replay for crash recovery.

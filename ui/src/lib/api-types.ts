@@ -1729,6 +1729,43 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/print-logo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The logo for printouts
+     * @description For everyone, as track logos. The address `GET /api/settings/print`
+     *     gives carries a version, so it may be cached.
+     *
+     *     Role: none.
+     */
+    get: operations['getPrintLogo'];
+    /**
+     * Replace the logo for printouts
+     * @description The request body is the image, as for a track profile's logo: JPEG,
+     *     PNG, WebP or SVG, up to 25 MiB, stored upright, without metadata and at
+     *     most 1024 pixels wide and high, or as SVG with only what draws.
+     *
+     *     Role: administrator.
+     */
+    put: operations['uploadPrintLogo'];
+    post?: never;
+    /**
+     * Delete the logo for printouts
+     * @description Printouts then show the track's logo again, if it has one.
+     *
+     *     Role: administrator.
+     */
+    delete: operations['deletePrintLogo'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/qr': {
     parameters: {
       query?: never;
@@ -2859,6 +2896,30 @@ export interface paths {
      *     Role: administrator.
      */
     put: operations['setDisplayAddressSettings'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/settings/print': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The logos of printouts
+     * @description Where the logo for printouts and the logo of the chosen track profile
+     *     are served, each with a version, or `null`. Printouts show the logo for
+     *     printouts, else the track's logo, else none.
+     *
+     *     Role: none.
+     */
+    get: operations['getPrintSettings'];
+    put?: never;
     post?: never;
     delete?: never;
     options?: never;
@@ -7664,6 +7725,19 @@ export interface components {
      * @enum {string}
      */
     PreviewSceneKind: 'start_lights' | 'racing' | 'paused' | 'finished';
+    /** @description Where the logos of printouts are served. */
+    PrintSettings: {
+      /**
+       * @description Where the logo for printouts is served, with a version that changes
+       *     with every new logo; `null` without one.
+       */
+      logo: string | null;
+      /**
+       * @description Where the logo of the chosen track profile is served, as the
+       *     snapshot's `track.logo` gives it; `null` without one.
+       */
+      track_logo: string | null;
+    };
     /**
      * @description The body of every error answer of the API: Problem Details for HTTP
      *     APIs (RFC 9457), sent as `application/problem+json`.
@@ -16754,6 +16828,184 @@ export interface operations {
       };
     };
   };
+  getPrintLogo: {
+    parameters: {
+      query?: {
+        /** @description The logo's version, as `GET /api/settings/print` gives it; ignored */
+        v?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The logo; an SVG image with a `Content-Security-Policy` that keeps it from running or loading anything */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'image/jpeg': unknown;
+          'image/png': unknown;
+          'image/svg+xml': unknown;
+          'image/webp': unknown;
+        };
+      };
+      /** @description No logo for printouts (`unknown_profile`, as for a track profile without a logo) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_profile';
+          };
+        };
+      };
+    };
+  };
+  uploadPrintLogo: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The image */
+    requestBody?: {
+      content: {
+        'image/jpeg': unknown;
+        'image/png': unknown;
+        'image/svg+xml': unknown;
+        'image/webp': unknown;
+      };
+    };
+    responses: {
+      /** @description The logos with the new one */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PrintSettings'];
+        };
+      };
+      /** @description No body (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description Larger than 25 MiB (`photo_too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#photo_too_large';
+          };
+        };
+      };
+      /** @description No JPEG, PNG, WebP or SVG image the service can read (`unsupported_photo`), or an SVG image it cannot make safe (`invalid_svg`) */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported_photo'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_svg';
+          };
+        };
+      };
+    };
+  };
+  deletePrintLogo: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The logos without it; also when there was none */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PrintSettings'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+    };
+  };
   getQrCode: {
     parameters: {
       query: {
@@ -20517,6 +20769,26 @@ export interface operations {
             /** @enum {string} */
             type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
+        };
+      };
+    };
+  };
+  getPrintSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Where the logos are served */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PrintSettings'];
         };
       };
     };

@@ -52,6 +52,17 @@ export type Settings = Required<Schemas['LoginSettings']>;
 export type BrowserSettings = Required<Schemas['BrowserSettings']>;
 /** How saved results are worked out when shown. */
 export type ResultSettings = Schemas['ResultSettings'];
+/** Where the logos of printouts are served, each with a version, or
+ * `null`: the logo for printouts (`logo`) and that of the chosen track
+ * profile (`track_logo`, as the snapshot's `track.logo`). */
+export type PrintSettings = Schemas['PrintSettings'];
+
+/** Where anyone reads the logo for printouts; `version` (from
+ * `PrintSettings.logo`) makes the address change with the file. */
+export function printLogoUrl(version?: string): string {
+  const url = '/api/print-logo';
+  return version === undefined ? url : `${url}?v=${encodeURIComponent(version)}`;
+}
 /** The range of the threshold for outliers of the consistency rating, in
  * percent slower than the driver's median lap. */
 export const MIN_OUTLIER_PERCENT = 1;
@@ -1627,6 +1638,27 @@ export class Api {
       '/api/settings/results',
       settings satisfies Schemas['ResultSettings'],
     );
+  }
+
+  /** Where the logo for printouts and that of the chosen track profile
+   * are served (anyone). */
+  printSettings(): Promise<PrintSettings> {
+    return this.#request('GET', '/api/settings/print');
+  }
+
+  /** Replaces the logo for printouts with the image `file`, sent as it is
+   * (administrators only). */
+  putPrintLogo(file: Blob): Promise<PrintSettings> {
+    return this.#send('PUT', '/api/print-logo', {
+      headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      body: file,
+    });
+  }
+
+  /** Deletes the logo for printouts; none is no error (administrators
+   * only). */
+  deletePrintLogo(): Promise<PrintSettings> {
+    return this.#request('DELETE', '/api/print-logo');
   }
 
   /** What opens in a browser after the service starts (administrators

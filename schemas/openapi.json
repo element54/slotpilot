@@ -8675,6 +8675,30 @@
         ],
         "type": "string"
       },
+      "PrintSettings": {
+        "description": "Where the logos of printouts are served.",
+        "properties": {
+          "logo": {
+            "description": "Where the logo for printouts is served, with a version that changes\nwith every new logo; `null` without one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "track_logo": {
+            "description": "Where the logo of the chosen track profile is served, as the\nsnapshot's `track.logo` gives it; `null` without one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "logo",
+          "track_logo"
+        ],
+        "type": "object"
+      },
       "Problem": {
         "description": "The body of every error answer of the API: Problem Details for HTTP\nAPIs (RFC 9457), sent as `application/problem+json`.",
         "properties": {
@@ -27886,6 +27910,307 @@
         "x-stability": "experimental"
       }
     },
+    "/api/print-logo": {
+      "delete": {
+        "description": "Printouts then show the track's logo again, if it has one.\n\nRole: administrator.",
+        "operationId": "deletePrintLogo",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintSettings"
+                }
+              }
+            },
+            "description": "The logos without it; also when there was none"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete the logo for printouts",
+        "tags": [
+          "settings"
+        ],
+        "x-stability": "experimental"
+      },
+      "get": {
+        "description": "For everyone, as track logos. The address `GET /api/settings/print`\ngives carries a version, so it may be cached.\n\nRole: none.",
+        "operationId": "getPrintLogo",
+        "parameters": [
+          {
+            "description": "The logo's version, as `GET /api/settings/print` gives it; ignored",
+            "in": "query",
+            "name": "v",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {},
+              "image/png": {},
+              "image/svg+xml": {},
+              "image/webp": {}
+            },
+            "description": "The logo; an SVG image with a `Content-Security-Policy` that keeps it from running or loading anything"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_profile"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No logo for printouts (`unknown_profile`, as for a track profile without a logo)"
+          }
+        },
+        "summary": "The logo for printouts",
+        "tags": [
+          "settings"
+        ],
+        "x-stability": "experimental"
+      },
+      "put": {
+        "description": "The request body is the image, as for a track profile's logo: JPEG,\nPNG, WebP or SVG, up to 25 MiB, stored upright, without metadata and at\nmost 1024 pixels wide and high, or as SVG with only what draws.\n\nRole: administrator.",
+        "operationId": "uploadPrintLogo",
+        "requestBody": {
+          "content": {
+            "image/jpeg": {},
+            "image/png": {},
+            "image/svg+xml": {},
+            "image/webp": {}
+          },
+          "description": "The image"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintSettings"
+                }
+              }
+            },
+            "description": "The logos with the new one"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No body (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#photo_too_large"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Larger than 25 MiB (`photo_too_large`)"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported_photo",
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_svg"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No JPEG, PNG, WebP or SVG image the service can read (`unsupported_photo`), or an SVG image it cannot make safe (`invalid_svg`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Replace the logo for printouts",
+        "tags": [
+          "settings"
+        ],
+        "x-stability": "experimental"
+      }
+    },
     "/api/qr": {
       "get": {
         "description": "The text as a QR code in SVG, black on white with a quiet zone, so a\nphone opens a race view by scanning the screen; made by the service,\nwithout any online service.\n\nRole: none.",
@@ -34752,6 +35077,29 @@
           }
         ],
         "summary": "Change the address for displays",
+        "tags": [
+          "settings"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/settings/print": {
+      "get": {
+        "description": "Where the logo for printouts and the logo of the chosen track profile\nare served, each with a version, or `null`. Printouts show the logo for\nprintouts, else the track's logo, else none.\n\nRole: none.",
+        "operationId": "getPrintSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintSettings"
+                }
+              }
+            },
+            "description": "Where the logos are served"
+          }
+        },
+        "summary": "The logos of printouts",
         "tags": [
           "settings"
         ],
@@ -42754,7 +43102,7 @@
       "name": "service"
     },
     {
-      "description": "Settings of the service: logins, the browser opened at the start, the address for displays, speech output, the design of certificates, how long the log of commands is kept",
+      "description": "Settings of the service: logins, the browser opened at the start, the address for displays, speech output, the design of certificates, the logo for printouts, how long the log of commands is kept",
       "name": "settings"
     }
   ]
