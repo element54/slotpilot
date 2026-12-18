@@ -6,17 +6,17 @@ import {
   type CertificateField,
   type CertificateLayout,
 } from './api';
+import { MAX_FIELDS, fieldKinds } from './certificateDesign/validate';
 import { translate, type Language, type MessageKey, type Params } from './i18n';
 import {
-  FIELD_KINDS,
   HANDLES,
-  MAX_FIELDS,
   addField,
   addFontFile,
   canAddField,
   designChange,
   dragFrame,
   draftDetail,
+  draftProblems,
   draftFrom,
   draftUrls,
   fileSteps,
@@ -27,7 +27,6 @@ import {
   namedPaths,
   newField,
   nudgeFrame,
-  pageSize,
   pxToMm,
   refusalPlace,
   removeField,
@@ -319,7 +318,7 @@ describe('files of a draft', () => {
 
 describe('fields', () => {
   it('knows every kind, texts first', () => {
-    expect(FIELD_KINDS).toEqual([
+    expect(fieldKinds).toEqual([
       'text',
       'place',
       'name',
@@ -377,7 +376,7 @@ describe('fields', () => {
       file: 'images/x.png',
       fit: 'contain',
     });
-    for (const kind of FIELD_KINDS) {
+    for (const kind of fieldKinds) {
       const field = newField(kind, 'portrait');
       expect(field.kind).toBe(kind);
       expect(field.x + field.width).toBeLessThanOrEqual(210);
@@ -434,11 +433,6 @@ describe('fields', () => {
 
 describe('the geometry of a field', () => {
   const frame: Frame = { x: 20, y: 30, width: 50, height: 20 };
-
-  it('knows the size of each page', () => {
-    expect(pageSize('portrait')).toEqual({ width: 210, height: 297 });
-    expect(pageSize('landscape')).toEqual({ width: 297, height: 210 });
-  });
 
   it('turns pixels into mm and back at a scale', () => {
     expect(pxToMm(150, 3)).toBe(50);
@@ -681,6 +675,31 @@ describe('saving', () => {
       refusal,
     );
     expect(api.deleteCertificateFile).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('checks before saving', () => {
+  it('finds none in a design read or started', () => {
+    expect(draftProblems(draftFrom(clubFrame(), 'Club frame'))).toEqual([]);
+    expect(draftProblems(starterDraft('Club', t))).toEqual([]);
+  });
+
+  it('wants a name of 1 to 60 characters, not blank, without control characters', () => {
+    const named = (name: string) => draftProblems(draftFrom(clubFrame(), name));
+    expect(named(' ')).toEqual([{ place: { area: 'name' }, reason: 'bad_value' }]);
+    expect(named('x'.repeat(61))).toHaveLength(1);
+    expect(named('Club\tframe')).toHaveLength(1);
+    expect(named('x'.repeat(60))).toEqual([]);
+  });
+
+  it('finds what the service would refuse, at its place', () => {
+    const draft = draftFrom(clubFrame(), 'Club');
+    draft.design.paper = 'white';
+    draft.design.fields = [...draft.design.fields, newField('image', 'landscape')];
+    expect(draftProblems(draft)).toEqual([
+      { place: { area: 'design', key: 'paper' }, reason: 'bad_color' },
+      { place: { area: 'field', index: 3, key: 'file' }, reason: 'bad_path' },
+    ]);
   });
 });
 

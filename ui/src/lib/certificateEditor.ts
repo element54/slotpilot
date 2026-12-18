@@ -30,23 +30,20 @@ import { statsOf, seriesCertificatesOf, type Certificate } from './certificates'
 import { eveningCertificatesOf, sectionTitle } from './evening';
 import { reasonOnlyText } from './extensions';
 import { formatDate } from './format';
+import type { Reason } from './appearance/validate';
+import {
+  MAX_FIELDS,
+  MIN_FIELD_EDGE,
+  certificateProblems,
+  defaultMinSize,
+  isTextKind,
+  pageSize,
+} from './certificateDesign/validate';
 import type { Language, Translate } from './i18n';
 import { resultTitle } from './results';
 
-/** The most fields of a design. */
-export const MAX_FIELDS = 60;
-
-/** The most font families of a design's own. */
-export const MAX_FONTS = 8;
-
-/** The most files of a font family. */
-export const MAX_FONT_FILES = 16;
-
 /** The longest name of a design. */
 export const MAX_NAME = 60;
-
-/** The smallest width and height of a field, in mm. */
-export const MIN_EDGE = 1;
 
 /** A file chosen in the editor and not saved yet. */
 export interface AddedFile {
@@ -74,11 +71,6 @@ export interface Frame {
   height: number;
 }
 
-/** The size of a page in mm. */
-export function pageSize(page: CertificatePage): { width: number; height: number } {
-  return page === 'portrait' ? { width: 210, height: 297 } : { width: 297, height: 210 };
-}
-
 // ---- the draft ----
 
 /** A deep copy of plain data (also of a Svelte state's). */
@@ -103,15 +95,11 @@ function textStyle(
   return {
     font: { family, weight, style: 'normal' },
     size,
-    min_size: halfSize(size),
+    min_size: defaultMinSize(size),
     color,
     align: 'center',
   };
 }
-
-/** Half of a size, to a tenth below, as the minimum size the service
- * fills in; at least 4 pt. */
-const halfSize = (size: number) => Math.max(4, Math.floor(Math.round(size * 10) / 2) / 10);
 
 /** The design a new one starts on, as the service makes it: the logo, the
  * title `title`, event, place, name, drivers, car, values, location and
@@ -389,30 +377,7 @@ export function removeFont(draft: CertificateDraft, family: string): Certificate
 
 // ---- fields ----
 
-/** Every kind of field, the texts first, as the editor offers them. */
-export const FIELD_KINDS = [
-  'text',
-  'place',
-  'name',
-  'drivers',
-  'car',
-  'run',
-  'event',
-  'location',
-  'date',
-  'signature',
-  'values',
-  'logo',
-  'driver_photo',
-  'car_image',
-  'image',
-] as const satisfies readonly CertificateFieldKind[];
-
 type ImageKind = 'logo' | 'driver_photo' | 'car_image' | 'image';
-
-/** Whether a field of `kind` shows a text (else an image). */
-export const isTextKind = (kind: CertificateFieldKind) =>
-  kind !== 'logo' && kind !== 'driver_photo' && kind !== 'car_image' && kind !== 'image';
 
 /** The size of a new field of each kind in mm, and of its text in pt. */
 const NEW_FIELD: Record<CertificateFieldKind, { width: number; height: number; size?: number }> = {
@@ -473,7 +438,7 @@ function fieldOf(
         ...frame,
         ...style,
         layout: 'row',
-        label_size: halfSize(style.size),
+        label_size: defaultMinSize(style.size),
         label_color: style.color,
       };
     default:
@@ -600,7 +565,7 @@ export function resizeFrame(
   free = false,
 ): Frame {
   const size = pageSize(page);
-  const edge = tenths(MIN_EDGE);
+  const edge = tenths(MIN_FIELD_EDGE);
   let left = tenths(frame.x);
   let top = tenths(frame.y);
   let right = left + tenths(frame.width);
@@ -952,4 +917,31 @@ export function refusalPlace(
         : null;
   if (place === null) return null;
   return { place, text: reasonOnlyText(t, reason) ?? apiErrorText(error, t) };
+}
+
+/** A problem the editor finds before saving, at its place. */
+export interface DraftProblem {
+  place: DesignPlace;
+  reason: Reason;
+}
+
+/** What keeps the draft from being saved by the rules the service checks
+ * (`certificateProblems` at `design`, the API's names), each at its place:
+ * the name (1 to 60 characters, not blank, no control characters), then
+ * the design's values and fields. */
+export function draftProblems(draft: CertificateDraft): DraftProblem[] {
+  const problems: DraftProblem[] = [];
+  const name = draft.name;
+  if (
+    name.trim() === '' ||
+    [...name].length > MAX_NAME ||
+    /[\u0000-\u001f\u007f-\u009f]/.test(name)
+  ) {
+    problems.push({ place: { area: 'name' }, reason: 'bad_value' });
+  }
+  for (const problem of certificateProblems(draft.design, 'design')) {
+    const place = fieldPlace(problem.field);
+    if (place !== null) problems.push({ place, reason: problem.reason });
+  }
+  return problems;
 }
