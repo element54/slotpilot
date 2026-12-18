@@ -2679,13 +2679,16 @@ const en: Record<keyof typeof de, Message> = {
     'A package with this id is there already. Replace it, or delete it first.',
   'api_error.extension_invalid': 'The package breaks a rule of the package format.',
   'api_error.extension_kind_unsupported':
-    'This version of SlotPilot cannot load packages of this kind; only themes.',
+    'This version of SlotPilot cannot load packages of this kind; only themes and certificate designs.',
   'api_error.unknown_extension': 'This package does not exist (any more).',
   'api_error.builtin_theme':
     'Built-in themes can be neither changed nor deleted. Copy one to change it.',
   'api_error.unknown_theme': 'This theme does not exist (any more).',
   'api_error.theme_unusable': 'This theme has a problem and cannot be used.',
   'api_error.theme_invalid': 'A value, the name or a file of the theme is not taken.',
+  'api_error.unknown_certificate_design': 'This certificate design does not exist (any more).',
+  'api_error.certificate_design_unusable':
+    'This certificate design has a problem and cannot be used.',
   'api_error.run_under_way':
     'The run is still in race control; give penalties and correct laps there.',
   'service.title': 'Service',

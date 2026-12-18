@@ -35,6 +35,7 @@ mod auto_backup;
 mod backup_api;
 mod browser;
 mod bytes;
+mod certificate_api;
 mod cli;
 mod clock_sync;
 mod command_api;
@@ -123,6 +124,7 @@ use crate::app::{App, report_problems};
 use crate::auth::{Auth, AuthError};
 use crate::backup_api::BackupState;
 use crate::browser::BrowserState;
+use crate::certificate_api::CertificateState;
 use crate::cli::Command;
 use crate::command_api::CommandState;
 use crate::command_log_api::CommandLogState;
@@ -602,6 +604,7 @@ async fn serve(
                 Arc::new(move |id| app.replay_of(id))
             },
             ghosts: GhostCache::default(),
+            extensions: app.extensions().clone(),
         }))
         .merge(statistics_api::router(statistics.clone()))
         .merge(slideshow_api::router(SlideshowState {
@@ -685,6 +688,9 @@ async fn serve(
         )))
         .merge(theme_api::router(ThemeState {
             auth: auth.clone(),
+            app: app.clone(),
+        }))
+        .merge(certificate_api::router(CertificateState {
             app: app.clone(),
         }))
         .merge(controller_api::router(

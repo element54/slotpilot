@@ -232,6 +232,8 @@ const knownCodes: Record<ApiErrorCode, true> = {
   unknown_theme: true,
   theme_unusable: true,
   theme_invalid: true,
+  unknown_certificate_design: true,
+  certificate_design_unusable: true,
   too_large: true,
   not_found: true,
   method_not_allowed: true,
@@ -559,11 +561,29 @@ export type EntryConsistency = Schemas['EntryConsistency'];
  * under the signature. */
 export type CertificateTexts = Schemas['CertificateTexts'];
 
-/** The look of a certificate. */
-export type CertificateDesign = Schemas['CertificateDesign'];
-
-/** How certificates are printed: the design printed last. */
+/** How certificates are printed: the design chosen last, the name of a
+ * design built into the UI or the id of a design of one's own. Read, it
+ * is the design that applies: `classic` for a design of one's own that is
+ * gone or has a problem. */
 export type CertificateSettings = Schemas['CertificateSettings'];
+
+/** A certificate design of one's own in the list: its page, or its
+ * `problem` if it cannot be used. */
+export type CertificateDesignSummary = Schemas['CertificateDesignSummary'];
+/** A certificate design of one's own as the UI draws it: the design as its
+ * manifest holds it (`design`, every default filled in, files as paths in
+ * the package) and the address of each file by its path (`files`, `?v=`
+ * changes with each file). */
+export type CertificateDesignDetail = Schemas['CertificateDesignDetail'];
+/** What a certificate design shows: page, paper, background, logo, fonts
+ * and fields. */
+export type CertificateLayout = Schemas['CertificateLayout'];
+/** A field of a certificate design, told apart by `kind`. */
+export type CertificateField = Schemas['CertificateField'];
+export type CertificateFieldKind = CertificateField['kind'];
+export type CertificatePage = Schemas['CertificatePage'];
+export type CertificateFont = Schemas['CertificateFont'];
+export type CertificateTextStyle = Schemas['CertificateTextStyle'];
 
 /** Where a result downloads as a file. */
 export function resultExportUrl(id: number, format: 'json' | 'csv'): string {
@@ -1470,9 +1490,25 @@ export class Api {
     return this.#request('GET', '/api/settings/certificates');
   }
 
-  /** Remembers the design chosen (race control and administrators). */
+  /** Remembers the design chosen (race control and administrators): a
+   * design built in by its name, or one of one's own by its id
+   * (`unknown_certificate_design` if there is none,
+   * `certificate_design_unusable` if it has a problem). */
   setCertificateSettings(settings: CertificateSettings): Promise<CertificateSettings> {
     return this.#request('PUT', '/api/settings/certificates', settings);
+  }
+
+  /** The certificate designs of one's own (anyone), sorted by id, those
+   * with a problem too; the designs built into the UI are not listed. */
+  certificateDesigns(): Promise<CertificateDesignSummary[]> {
+    return this.#request('GET', '/api/certificate-designs');
+  }
+
+  /** The certificate design of one's own `id` as the UI draws it (anyone);
+   * `unknown_certificate_design` if there is none,
+   * `certificate_design_unusable` if it has a problem. */
+  certificateDesign(id: string): Promise<CertificateDesignDetail> {
+    return this.#request('GET', `/api/certificate-designs/${encodeURIComponent(id)}`);
   }
 
   /** The service's version and source; needs no login. */

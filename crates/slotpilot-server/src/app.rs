@@ -3710,7 +3710,7 @@ pub(crate) mod tests {
     }
 
     /// An app whose database is a file in `folder`, as in the service.
-    fn app_with_db_file(folder: &TempDir) -> (App, Arc<Mutex<Database>>) {
+    pub(crate) fn app_with_db_file(folder: &TempDir) -> (App, Arc<Mutex<Database>>) {
         let path = folder.path().join(db::FILE_NAME);
         let db = Arc::new(Mutex::new(Database::open(&path).unwrap()));
         let (app, _events) = app_on(folder, db.clone());
@@ -3725,7 +3725,7 @@ pub(crate) mod tests {
             .collect()
     }
 
-    fn stage(folder: &TempDir, zip: Vec<u8>) -> StagedRestore {
+    pub(crate) fn stage(folder: &TempDir, zip: Vec<u8>) -> StagedRestore {
         slotpilot_store::stage_restore(
             folder.path(),
             std::io::Cursor::new(zip),
@@ -3734,7 +3734,7 @@ pub(crate) mod tests {
         .unwrap()
     }
 
-    fn backup(app: &App) -> Vec<u8> {
+    pub(crate) fn backup(app: &App) -> Vec<u8> {
         app.write_backup(std::io::Cursor::new(Vec::new()), SystemTime::now())
             .unwrap()
             .into_inner()

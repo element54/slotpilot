@@ -2717,13 +2717,16 @@ const de = {
     'Ein Paket mit dieser Kennung ist schon da. Ersetze es oder lösche es zuerst.',
   'api_error.extension_invalid': 'Das Paket hält eine Regel des Paketformats nicht ein.',
   'api_error.extension_kind_unsupported':
-    'Pakete dieser Art kann diese SlotPilot-Version nicht laden; nur Themes.',
+    'Pakete dieser Art kann diese SlotPilot-Version nicht laden; nur Themes und Urkunden-Designs.',
   'api_error.unknown_extension': 'Dieses Paket gibt es nicht (mehr).',
   'api_error.builtin_theme':
     'Eingebaute Themes lassen sich weder ändern noch löschen. Kopiere eines, um es zu ändern.',
   'api_error.unknown_theme': 'Dieses Theme gibt es nicht (mehr).',
   'api_error.theme_unusable': 'Dieses Theme hat ein Problem und lässt sich nicht verwenden.',
   'api_error.theme_invalid': 'Ein Wert, der Name oder eine Datei des Themes wird nicht angenommen.',
+  'api_error.unknown_certificate_design': 'Dieses Urkunden-Design gibt es nicht (mehr).',
+  'api_error.certificate_design_unusable':
+    'Dieses Urkunden-Design hat ein Problem und lässt sich nicht verwenden.',
   'api_error.run_under_way': 'Der Lauf ist noch in der Rennleitung; Strafen und Korrekturen dort.',
   'service.title': 'Dienst',
   'service.status': 'Status',

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PrintSettings, RaceResult, ResultEntry, SavedResult } from './api';
 import { translate, type Language } from './i18n';
 import {
+  builtinDesign,
   certificatesOf,
   defaultTexts,
   designs,
@@ -60,6 +61,14 @@ const result = (patch: Partial<RaceResult>): RaceResult => ({
 describe('certificates', () => {
   it('offers five designs', () => {
     expect(designs).toEqual(['classic', 'motorsport', 'minimal', 'retro', 'kids']);
+  });
+
+  it('reads the design chosen as one built in, else the classic one', () => {
+    for (const name of designs) expect(builtinDesign(name)).toBe(name);
+    // A design of one's own is drawn as the classic one until the print
+    // view knows designs of one's own.
+    expect(builtinDesign('club-frame')).toBe('classic');
+    expect(builtinDesign('')).toBe('classic');
   });
 
   it('shows laps, total time, best lap and lane for races', () => {

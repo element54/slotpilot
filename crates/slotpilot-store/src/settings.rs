@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use slotpilot_core::DEFAULT_OUTLIER_PERCENT;
 
-use crate::certificates::{CertificateChoice, CertificateDesign};
+use crate::certificates::CertificateChoice;
 use crate::db::{Database, DbError};
 use crate::extensions::{STANDARD_THEME, is_valid_id};
 
@@ -288,19 +288,6 @@ impl Database {
         self.set_setting(CORS_ORIGINS_KEY, &json)
     }
 
-    /// The design of certificates printed last, offered first; classic
-    /// until one was printed or if the one kept is unknown.
-    pub fn certificate_design(&self) -> Result<CertificateDesign, DbError> {
-        Ok(self
-            .setting(CERTIFICATE_DESIGN_KEY)?
-            .and_then(|value| CertificateDesign::from_str(&value))
-            .unwrap_or_default())
-    }
-
-    pub fn set_certificate_design(&mut self, design: CertificateDesign) -> Result<(), DbError> {
-        self.set_setting(CERTIFICATE_DESIGN_KEY, design.as_str())
-    }
-
     /// The design of certificates chosen last, offered first: one built
     /// in or one of one's own. The classic design until one is chosen,
     /// also for a database from before designs of one's own, or if what is
@@ -404,6 +391,7 @@ impl Database {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::certificates::CertificateDesign;
 
     #[test]
     fn the_session_lifetime_defaults_to_12_hours_and_can_change() {
@@ -420,16 +408,6 @@ mod tests {
         assert_eq!(db.session_lifetime().unwrap(), DEFAULT_SESSION_LIFETIME);
         db.set_setting(SESSION_LIFETIME_KEY, "0").unwrap();
         assert_eq!(db.session_lifetime().unwrap(), DEFAULT_SESSION_LIFETIME);
-    }
-
-    #[test]
-    fn the_certificate_design_is_classic_until_one_is_chosen() {
-        let mut db = Database::open_in_memory().unwrap();
-        assert_eq!(db.certificate_design().unwrap(), CertificateDesign::Classic);
-        db.set_certificate_design(CertificateDesign::Retro).unwrap();
-        assert_eq!(db.certificate_design().unwrap(), CertificateDesign::Retro);
-        db.set_setting(CERTIFICATE_DESIGN_KEY, "baroque").unwrap();
-        assert_eq!(db.certificate_design().unwrap(), CertificateDesign::Classic);
     }
 
     #[test]
@@ -456,32 +434,36 @@ mod tests {
         }
     }
 
+    /// How older versions read the setting: the name of a design they
+    /// know, else the classic one.
+    fn read_by_older_versions(db: &Database) -> CertificateDesign {
+        db.setting(CERTIFICATE_DESIGN_KEY)
+            .unwrap()
+            .and_then(|value| CertificateDesign::from_str(&value))
+            .unwrap_or_default()
+    }
+
     #[test]
     fn a_design_kept_the_old_way_is_the_choice_built_in() {
         let mut db = Database::open_in_memory().unwrap();
-        db.set_certificate_design(CertificateDesign::Minimal)
-            .unwrap();
+        db.set_setting(CERTIFICATE_DESIGN_KEY, "minimal").unwrap();
         assert_eq!(
             db.certificate_choice().unwrap(),
             CertificateChoice::Builtin(CertificateDesign::Minimal)
         );
         db.set_certificate_choice(&CertificateDesign::Motorsport.into())
             .unwrap();
-        assert_eq!(
-            db.certificate_design().unwrap(),
-            CertificateDesign::Motorsport
-        );
+        assert_eq!(read_by_older_versions(&db), CertificateDesign::Motorsport);
     }
 
-    /// What older versions do, whose code reads the setting as
-    /// `certificate_design` does: a design of one's own is one they do not
-    /// know, so they offer the classic one; the value kept stays.
+    /// A design of one's own is one older versions do not know, so they
+    /// offer the classic one; the value kept stays.
     #[test]
     fn a_design_of_ones_own_is_classic_to_older_versions() {
         let mut db = Database::open_in_memory().unwrap();
         let own = CertificateChoice::Own("club-frame".to_owned());
         db.set_certificate_choice(&own).unwrap();
-        assert_eq!(db.certificate_design().unwrap(), CertificateDesign::Classic);
+        assert_eq!(read_by_older_versions(&db), CertificateDesign::Classic);
         assert_eq!(db.certificate_choice().unwrap(), own);
     }
 

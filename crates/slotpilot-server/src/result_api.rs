@@ -20,12 +20,12 @@ use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use slotpilot_core::LockExt;
+use slotpilot_store::certificates::CertificateChoice;
 use slotpilot_store::{
-    Assignment, CertificateDesign, CertificateTexts, CommandGiver, Database, EntryConsistency,
-    GhostLaps, OUTLIER_PERCENTS, PenaltyTarget, RaceResult, ResultCorrectionError,
-    ResultCorrectionKind, ResultDriver, ResultHeat, ResultId, ResultKind, ResultLength,
-    ResultPenaltyError, ResultPenaltyKind, ResultProfile, Role, SavedResult, TrackRecords,
-    ghost_laps, track_records,
+    Assignment, CertificateTexts, CommandGiver, Database, EntryConsistency, Extensions, GhostLaps,
+    OUTLIER_PERCENTS, PenaltyTarget, RaceResult, ResultCorrectionError, ResultCorrectionKind,
+    ResultDriver, ResultHeat, ResultId, ResultKind, ResultLength, ResultPenaltyError,
+    ResultPenaltyKind, ResultProfile, Role, SavedResult, TrackRecords, ghost_laps, track_records,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -50,6 +50,9 @@ pub struct ResultState {
     /// The ghosts' laps of every track, kept until the saved results
     /// change.
     pub ghosts: GhostCache,
+    /// The extension packages (the app's): the certificate designs of
+    /// one's own the certificate settings may name.
+    pub extensions: Extensions,
 }
 
 /// The laps to drive against of every track, with the results stamp they
@@ -948,16 +951,40 @@ async fn forget_certificate(
 }
 
 /// How certificates are printed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct CertificateSettings {
-    /// The design printed last, offered first.
-    design: CertificateDesign,
+    /// The design chosen last, offered first: the name of a design built
+    /// into the UI (`classic`, `motorsport`, `minimal`, `retro`, `kids`)
+    /// or the id of a certificate design of one's own
+    /// (`GET /api/certificate-designs`).
+    #[schema(pattern = "^[a-z0-9][a-z0-9-]{0,39}$")]
+    design: String,
+}
+
+/// The design that applies with `choice`: a design of one's own that is
+/// gone or has a problem gives the classic one.
+fn applying(
+    choice: CertificateChoice,
+    extensions: &Extensions,
+) -> Result<CertificateChoice, ApiError> {
+    if let CertificateChoice::Own(id) = &choice {
+        let usable = extensions
+            .certificate_design(id)
+            .map_err(internal)?
+            .is_some_and(|entry| entry.problem.is_none());
+        if !usable {
+            return Ok(CertificateChoice::default());
+        }
+    }
+    Ok(choice)
 }
 
 /// Read the certificate settings
 ///
-/// For everyone: anyone may print certificates.
+/// For everyone: anyone may print certificates. `design` is the design
+/// that applies: a design of one's own chosen that is gone or has a
+/// problem gives `classic` (the choice stays kept until the next).
 ///
 /// Role: none.
 #[utoipa::path(
@@ -972,17 +999,25 @@ async fn certificate_settings(
     State(state): State<ResultState>,
     headers: HeaderMap,
 ) -> ApiResult<Json<CertificateSettings>> {
-    with_db(&state, &headers, false, |db| {
-        let design = db.certificate_design().map_err(internal)?;
-        Ok(Json(CertificateSettings { design }))
+    let extensions = state.extensions.clone();
+    let chosen = with_db(&state, &headers, false, |db| {
+        db.certificate_choice().map_err(internal)
     })
-    .await
+    .await?;
+    // The packages are read without holding the database.
+    let applying = tokio::task::spawn_blocking(move || applying(chosen, &extensions))
+        .await
+        .unwrap_or_else(|error| Err(internal(error)))?;
+    Ok(Json(CertificateSettings {
+        design: applying.as_setting().to_owned(),
+    }))
 }
 
 /// Change the certificate settings
 ///
 /// The print view sends the design chosen, so it is offered first next
-/// time.
+/// time: a design built in by its name, or a design of one's own without
+/// a problem by its id.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -994,8 +1029,12 @@ async fn certificate_settings(
     request_body = CertificateSettings,
     responses(
         (status = OK, description = "The settings now", body = CertificateSettings),
-        (status = BAD_REQUEST, description = "Not the expected JSON, e.g. an unknown design \
-                                              (`bad_request`)"),
+        (status = BAD_REQUEST, description = "Not the expected JSON, e.g. a design that is \
+                                              neither a name nor an id (`bad_request`)"),
+        (status = NOT_FOUND, description = "No design of one's own with that id \
+                                            (`unknown_certificate_design`)"),
+        (status = CONFLICT, description = "The design has a problem \
+                                           (`certificate_design_unusable`, with `reason`)"),
         NeedsLogin,
     )
 )]
@@ -1009,12 +1048,25 @@ async fn set_certificate_settings(
     };
     let db = state.db.clone();
     let auth = state.auth.clone();
+    let extensions = state.extensions.clone();
     let token = credential(&headers);
     let result = tokio::task::spawn_blocking(move || {
         auth.require(token.as_deref())?;
-        let mut db = db.lock_or_recover();
-        db.set_certificate_design(body.design).map_err(internal)?;
-        Ok(Json(body))
+        let choice = CertificateChoice::parse(&body.design).ok_or_else(|| {
+            ApiError::Code(ErrorCode::BadRequest).with_detail(format!(
+                "{:?} is neither a design built in nor the id of one of one's own",
+                body.design
+            ))
+        })?;
+        if let CertificateChoice::Own(id) = &choice {
+            crate::certificate_api::usable_design(&extensions, id)?;
+        }
+        db.lock_or_recover()
+            .set_certificate_choice(&choice)
+            .map_err(internal)?;
+        Ok(Json(CertificateSettings {
+            design: choice.as_setting().to_owned(),
+        }))
     })
     .await;
     result.unwrap_or_else(|error| Err(internal(error)))
@@ -1166,9 +1218,11 @@ mod tests {
         service: Router,
         token: String,
         db: Arc<Mutex<Database>>,
+        _folder: tempfile::TempDir,
     }
 
     fn fixture() -> Fixture {
+        let folder = tempfile::tempdir().unwrap();
         let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
         let auth = Auth::shared(db.clone());
         let token = auth.setup("Anna", "anna-password").unwrap().token;
@@ -1190,11 +1244,13 @@ mod tests {
                     })
                 },
                 ghosts: GhostCache::default(),
+                extensions: Extensions::new(folder.path()),
             })
             .split_for_parts()
             .0,
             token,
             db,
+            _folder: folder,
         }
     }
 
@@ -1384,6 +1440,7 @@ mod tests {
                 Arc::new(move |id| app.replay_of(id))
             },
             ghosts: GhostCache::default(),
+            extensions: app.extensions().clone(),
         })
         .split_for_parts()
         .0;
@@ -1989,10 +2046,22 @@ mod tests {
         assert_eq!(reply.json(), retro);
         assert_eq!(f.call(Method::GET, path, false).await.json(), retro);
 
+        // Neither a name nor an id; an id of a design nobody has.
+        for design in ["Baroque!", "", "-retro"] {
+            let reply = f
+                .send(Method::PUT, path, true, Some(json!({"design": design})))
+                .await;
+            assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{design:?}");
+            assert_eq!(test_support::code_of(&reply.json()), "bad_request");
+        }
         let reply = f
             .send(Method::PUT, path, true, Some(json!({"design": "baroque"})))
             .await;
-        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+        assert_eq!(
+            test_support::code_of(&reply.json()),
+            "unknown_certificate_design"
+        );
         assert_eq!(f.call(Method::GET, path, false).await.json(), retro);
     }
 }

@@ -571,7 +571,7 @@ error_codes! {
     /// the manifest, where known.
     ExtensionInvalid = (BAD_REQUEST, "Invalid extension"),
     /// An extension package of a kind this version of SlotPilot does not
-    /// load (`layout`, `plugin`, `certificate`).
+    /// load (`layout`, `plugin`).
     ExtensionKindUnsupported = (BAD_REQUEST, "Extension kind unsupported"),
     /// No extension package with that id in the data folder.
     UnknownExtension = (NOT_FOUND, "Unknown extension"),
@@ -588,6 +588,13 @@ error_codes! {
     /// `field` names it (`dark.accent`, `name`, `logo.light`) and `reason`
     /// says why, as for `extension_invalid`.
     ThemeInvalid = (BAD_REQUEST, "Invalid theme"),
+    /// No certificate design of one's own with that id: no extension
+    /// package of the kind `certificate` (the designs built into the UI
+    /// are no packages).
+    UnknownCertificateDesign = (NOT_FOUND, "Unknown certificate design"),
+    /// The certificate design has a problem and can be neither chosen nor
+    /// printed; `reason` says which, as the list of extensions does.
+    CertificateDesignUnusable = (CONFLICT, "Certificate design unusable"),
     /// The request body is larger than the service accepts.
     TooLarge = (PAYLOAD_TOO_LARGE, "Request too large"),
     /// No such endpoint.

@@ -47,6 +47,10 @@ Each code with its HTTP status and what it means, in alphabetical order. Each op
 
 **502 Bad Gateway.** The Piper voice catalogue on the internet cannot be read.
 
+### certificate_design_unusable
+
+**409 Conflict.** The certificate design has a problem and can be neither chosen nor printed; `reason` says which, as the list of extensions does.
+
 ### chaos_switch_on
 
 **409 Conflict.** A chaos switch is on: nothing starts or resumes until it is off.
@@ -100,7 +104,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### extension_kind_unsupported
 
-**400 Bad Request.** An extension package of a kind this version of SlotPilot does not load (`layout`, `plugin`, `certificate`).
+**400 Bad Request.** An extension package of a kind this version of SlotPilot does not load (`layout`, `plugin`).
 
 ### firmware_on_trial
 
@@ -441,6 +445,10 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 ### unknown_car
 
 **404 Not Found.** No car with that id.
+
+### unknown_certificate_design
+
+**404 Not Found.** No certificate design of one's own with that id: no extension package of the kind `certificate`. The five designs built into SlotPilot are no packages.
 
 ### unknown_correction
 

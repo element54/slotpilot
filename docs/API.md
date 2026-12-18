@@ -11,7 +11,7 @@ Everything the browser UI does goes through an HTTP API under `/api/` and a WebS
 - the run under way, results and their exports, records, statistics, race series and race evenings and their exports;
 - what the slide show of the race views shows (`GET /api/slideshow`) and its images;
 - driver photos, car images, winner melodies and track profile logos;
-- presets, and the certificate settings (`GET /api/settings/certificates`);
+- presets, the certificate settings (`GET /api/settings/certificates`) and the certificate designs of one's own (`GET /api/certificate-designs`, `GET /api/certificate-designs/{id}`);
 - the logos of printouts (`GET /api/settings/print`) and the logo for printouts (`GET /api/print-logo`);
 - the fonts and images of extension packages such as themes (`GET /api/extensions/{id}/files/{*path}`);
 - the themes and the look of each area (`GET /api/appearance`, `GET /api/themes`, `GET /api/themes/{id}`);
@@ -39,6 +39,17 @@ Everything else needs a login with a sufficient role, unless an administrator ha
 **Extension packages.** Administrators manage packages such as themes under `/api/extensions` (experimental): `GET` lists those in the data folder, each with its `problem` if it is not loaded; `POST` takes a package as a ZIP archive (`Content-Type: application/zip`, at most 20 MiB) and answers 201, or `extension_exists` unless `?replace=true`, `extension_invalid` with a `reason` (and `file` or `field`), `extension_kind_unsupported` or `too_large`; `GET /api/extensions/{id}/export.zip` downloads one, also a built-in theme (`/api/extensions/slotpilot-neon/export.zip` gives `neon.zip`, with the id `neon`) and `standard` (`my-theme.zip`, a template with every value of the standard); `DELETE /api/extensions/{id}` deletes one (`builtin_theme` for a built-in theme). Their fonts and images are public at `/api/extensions/{id}/files/<path in the package>`, for pages of other sites too. Uploading or deleting a package changes the revision of the look (below); deleting a theme chosen for an area gives that area the standard.
 
 **Logo for printouts.** Printouts of results, race evenings and series and the guests' sign-up poster show a logo at the top: the logo for printouts if an administrator set one, else the track profile's logo, else none. `GET /api/settings/print` (experimental, no login) gives where each is served with a version that changes with every new file, or `null`: `{"logo": "/api/print-logo?v=…", "track_logo": "/api/tracks/home/logo?v=…"}`, where `track_logo` is the logo of the chosen track profile, as the snapshot's `track.logo`. `GET /api/print-logo` serves the image (`unknown_profile` without one). Administrators replace it with `PUT /api/print-logo`, the image as the body (JPEG, PNG, WebP or SVG, up to 25 MiB, stored as a track logo is), and delete it with `DELETE /api/print-logo`; both answer as `GET /api/settings/print`.
+
+**Certificate designs.** Certificates are printed in one of the five designs built into SlotPilot (`classic`, `motorsport`, `minimal`, `retro`, `kids`) or in a design of the club's own, an extension package of the kind `certificate` (format on the handbook's page [Certificate format](https://element54.github.io/slotpilot/dev/reference/certificate-format.html)). All of this is experimental.
+
+- **Read**, without a login and for pages of other sites too: `GET /api/certificate-designs` lists the designs of one's own (`[{id, name, version, page, problem?}]`, sorted by id; `page` is `portrait` or `landscape`, missing for one with a `problem`); the built-in ones are not listed. `GET /api/certificate-designs/{id}` gives one as it is drawn: `{id, name, version, design, files}`, where `design` is the manifest's `certificate` with every default filled in (files as paths in the package) and `files` the address of each file by its path (`/api/extensions/club-frame/files/images/frame.svg?v=…`). An unknown id is `unknown_certificate_design`, one with a problem `certificate_design_unusable`.
+- **Choose:** `GET /api/settings/certificates` gives the design that applies, `{"design": "retro"}`; a design of one's own chosen that is gone or has a problem gives `classic`, but stays chosen. With a login, `PUT /api/settings/certificates` with `{"design": "club-frame"}` chooses: a built-in name, or the id of a design of one's own without a problem (`unknown_certificate_design`, `certificate_design_unusable`; anything else of a form neither name nor id is `bad_request`). `design` used to be one of the five names only and is now a text; clients that send a built-in name go on working as before.
+
+```sh
+curl http://localhost:8080/api/certificate-designs
+curl -X PUT -H "Authorization: Bearer $SLOTPILOT_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"design": "club-frame"}' http://localhost:8080/api/settings/certificates
+```
 
 **Themes.** Each page has a look: the theme of the display (the race views and what covers them) or of the interface (every other page). All of this is experimental.
 

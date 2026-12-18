@@ -195,7 +195,7 @@ pub enum ThemeFitDto {
 
 /// Where the file `path` of the package `id` is served, with the start of
 /// the hash of its content.
-fn file_url(id: &str, path: &str, checked: &CheckedPackage) -> String {
+pub(crate) fn file_url(id: &str, path: &str, checked: &CheckedPackage) -> String {
     let hash = checked
         .files
         .get(path)
@@ -214,7 +214,7 @@ fn images_dto(id: &str, images: &Images, checked: &CheckedPackage) -> ThemeImage
     }
 }
 
-fn weight_text(weight: Weight) -> String {
+pub(crate) fn weight_text(weight: Weight) -> String {
     match weight {
         Weight::One(weight) => weight.to_string(),
         Weight::Range(from, to) => format!("{from} {to}"),

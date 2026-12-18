@@ -87,6 +87,8 @@ const PUBLIC_READS: &[&str] = &[
     "/api/appearance",
     "/api/themes",
     "/api/themes/{id}",
+    "/api/certificate-designs",
+    "/api/certificate-designs/{id}",
 ];
 
 /// How many web addresses may be allowed.
@@ -540,6 +542,24 @@ mod tests {
         assert!(read(Method::GET, "/api/print-logo?v=1"));
         assert!(!read(Method::PUT, "/api/print-logo"));
         assert!(!read(Method::DELETE, "/api/print-logo"));
+    }
+
+    #[test]
+    fn certificate_designs_and_their_choice_are_public_but_not_choosing() {
+        let read = |method: Method, path: &str| {
+            let request = Request::builder()
+                .method(method)
+                .uri(path)
+                .body(Body::empty())
+                .unwrap();
+            is_public_read(&request)
+        };
+        assert!(read(Method::GET, "/api/certificate-designs"));
+        assert!(read(Method::GET, "/api/certificate-designs/club-frame"));
+        assert!(read(Method::GET, "/api/settings/certificates"));
+        assert!(!read(Method::PUT, "/api/settings/certificates"));
+        assert!(!read(Method::POST, "/api/certificate-designs"));
+        assert!(!read(Method::PUT, "/api/certificate-designs/club-frame"));
     }
 
     #[test]

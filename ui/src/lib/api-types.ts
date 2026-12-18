@@ -378,6 +378,56 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/certificate-designs': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the certificate designs
+     * @description The certificate designs of one's own: the packages of the kind
+     *     `certificate` in the data folder, sorted by id, each with its page; one
+     *     with a problem is listed with it and without its page, and can be
+     *     neither chosen nor printed. The five designs built into the UI
+     *     (`classic`, `motorsport`, `minimal`, `retro`, `kids`) are not listed.
+     *
+     *     Role: none.
+     */
+    get: operations['listCertificateDesigns'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/certificate-designs/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A certificate design
+     * @description The design of one's own as the UI draws it: its page, paper,
+     *     background, logo, fonts and fields as the manifest holds them, every
+     *     default filled in, and the address of each file it names.
+     *
+     *     Role: none.
+     */
+    get: operations['getCertificateDesign'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/command-log': {
     parameters: {
       query?: never;
@@ -2795,7 +2845,9 @@ export interface paths {
     };
     /**
      * Read the certificate settings
-     * @description For everyone: anyone may print certificates.
+     * @description For everyone: anyone may print certificates. `design` is the design
+     *     that applies: a design of one's own chosen that is gone or has a
+     *     problem gives `classic` (the choice stays kept until the next).
      *
      *     Role: none.
      */
@@ -2803,7 +2855,8 @@ export interface paths {
     /**
      * Change the certificate settings
      * @description The print view sends the design chosen, so it is offered first next
-     *     time.
+     *     time: a design built in by its name, or a design of one's own without
+     *     a problem by its id.
      *
      *     Role: race control.
      */
@@ -4884,14 +4937,246 @@ export interface components {
       speakers: number;
     };
     /**
-     * @description The look of a certificate.
+     * @description How a text sits in its field across; down, it is always in the middle.
      * @enum {string}
      */
-    CertificateDesign: 'classic' | 'motorsport' | 'minimal' | 'retro' | 'kids';
+    CertificateAlign: 'left' | 'center' | 'right';
+    /** @description The background image of a certificate design. */
+    CertificateBackground: {
+      /** @description The path in the package. */
+      file: string;
+    };
+    /**
+     * @description A certificate design of one's own as the UI draws it: the design as its
+     *     manifest holds it, every default filled in, and the address of each
+     *     file it names.
+     */
+    CertificateDesignDetail: {
+      design: components['schemas']['CertificateLayout'];
+      /**
+       * @description Where each file the design names is served, by its path in the
+       *     package: `/api/extensions/<id>/files/<path>?v=<hash>`.
+       */
+      files: {
+        [key: string]: string;
+      };
+      id: string;
+      /** @description The name its manifest gives. */
+      name: string;
+      /** @description Its manifest's version. */
+      version: string;
+    };
+    /** @description A certificate design in the list of designs. */
+    CertificateDesignSummary: {
+      id: string;
+      /**
+       * @description The name its manifest gives (the folder's name if the manifest
+       *     cannot say it).
+       */
+      name: string;
+      /** @description Its page; missing for a design with a problem. */
+      page?: components['schemas']['CertificatePage'];
+      /** @description Why it cannot be used; missing for one that can. */
+      problem?: components['schemas']['ExtensionProblem'];
+      version: string | null;
+    };
+    /**
+     * @description A field placed on the page, told apart by `kind`: a text (`text`, a
+     *     free text, and what the certificate says) or an image.
+     */
+    CertificateField:
+      | (components['schemas']['CertificateFieldFrame'] &
+          components['schemas']['CertificateTextStyle'] & {
+            text: string;
+          } & {
+            /** @enum {string} */
+            kind: 'text';
+          })
+      | (components['schemas']['CertificateFieldFrame'] &
+          components['schemas']['CertificateTextStyle'] & {
+            /** @enum {string} */
+            kind: 'place';
+          })
+      | (components['schemas']['CertificateFieldFrame'] &
+          components['schemas']['CertificateTextStyle'] & {
+            /** @enum {string} */
+            kind: 'name';
+          })
+      | (components['schemas']['CertificateFieldFrame'] &
+          components['schemas']['CertificateTextStyle'] & {
+            /** @enum {string} */
+            kind: 'drivers';
+          })
+      | (components['schemas']['CertificateFieldFrame'] &
+          components['schemas']['CertificateTextStyle'] & {
+            /** @enum {string} */
+            kind: 'car';
+          })
+      | (components['schemas']['CertificateFieldFrame'] &
+          components['schemas']['CertificateTextStyle'] & {
+            /** @enum {string} */
+            kind: 'run';
+          })
+      | (components['schemas']['CertificateFieldFrame'] &
+          components['schemas']['CertificateTextStyle'] & {
+            /** @enum {string} */
+            kind: 'event';
+          })
+      | (components['schemas']['CertificateFieldFrame'] &
+          components['schemas']['CertificateTextStyle'] & {
+            /** @enum {string} */
+            kind: 'location';
+          })
+      | (components['schemas']['CertificateFieldFrame'] &
+          components['schemas']['CertificateTextStyle'] & {
+            /** @enum {string} */
+            kind: 'date';
+          })
+      | (components['schemas']['CertificateFieldFrame'] &
+          components['schemas']['CertificateTextStyle'] & {
+            /** @description The line's colour, in hex. */
+            line_color: string;
+          } & {
+            /** @enum {string} */
+            kind: 'signature';
+          })
+      | (components['schemas']['CertificateFieldFrame'] &
+          components['schemas']['CertificateTextStyle'] & {
+            /** @description In hex. */
+            label_color: string;
+            /**
+             * Format: double
+             * @description In pt, to a tenth.
+             */
+            label_size: number;
+            layout: components['schemas']['CertificateValuesLayout'];
+          } & {
+            /** @enum {string} */
+            kind: 'values';
+          })
+      | (components['schemas']['CertificateFieldFrame'] & {
+          fit: components['schemas']['CertificateImageFit'];
+        } & {
+          /** @enum {string} */
+          kind: 'logo';
+        })
+      | (components['schemas']['CertificateFieldFrame'] & {
+          fit: components['schemas']['CertificateImageFit'];
+        } & {
+          /** @enum {string} */
+          kind: 'driver_photo';
+        })
+      | (components['schemas']['CertificateFieldFrame'] & {
+          fit: components['schemas']['CertificateImageFit'];
+        } & {
+          /** @enum {string} */
+          kind: 'car_image';
+        })
+      | (components['schemas']['CertificateFieldFrame'] & {
+          /** @description The path in the package. */
+          file: string;
+          fit: components['schemas']['CertificateImageFit'];
+        } & {
+          /** @enum {string} */
+          kind: 'image';
+        });
+    /**
+     * @description A text field's font: a bundled or generic family or one of the
+     *     design's `fonts`.
+     */
+    CertificateFieldFont: {
+      family: string;
+      style: components['schemas']['ThemeFontStyle'];
+      /** Format: int32 */
+      weight: number;
+    };
+    /** @description Where a field is, in mm from the page's top left corner, to a tenth. */
+    CertificateFieldFrame: {
+      /** Format: double */
+      height: number;
+      /** Format: double */
+      width: number;
+      /** Format: double */
+      x: number;
+      /** Format: double */
+      y: number;
+    };
+    /** @description A font family of a certificate design's own. */
+    CertificateFont: {
+      family: string;
+      files: components['schemas']['CertificateFontFile'][];
+    };
+    /** @description A file of a certificate design's own font. */
+    CertificateFontFile: {
+      /** @description The path in the package. */
+      file: string;
+      /** @description Missing: not given. */
+      style?: components['schemas']['ThemeFontStyle'];
+      /**
+       * @description The weights it covers as CSS writes them, one (`400`) or a range
+       *     (`100 900`); missing: not given.
+       */
+      weight?: string;
+    };
+    /**
+     * @description How an image fills its field: all of it as large as fits (`contain`),
+     *     or the whole field, cut where it sticks out (`cover`).
+     * @enum {string}
+     */
+    CertificateImageFit: 'contain' | 'cover';
+    /**
+     * @description What a certificate design shows, as the manifest's `certificate` holds
+     *     it, with every default filled in; files are paths in the package (their
+     *     addresses are in the design's `files`).
+     */
+    CertificateLayout: {
+      /** @description An image that covers the whole page; missing for none. */
+      background?: components['schemas']['CertificateBackground'];
+      /** @description The fields in the order they are drawn. */
+      fields: components['schemas']['CertificateField'][];
+      /** @description Font families of the design's own, each with its files. */
+      fonts: components['schemas']['CertificateFont'][];
+      /**
+       * @description The design's own logo, an image; missing for none, when the field
+       *     `logo` shows the logo for printouts or the track's.
+       */
+      logo?: string;
+      page: components['schemas']['CertificatePage'];
+      /** @description The colour under the background, in hex. */
+      paper: string;
+    };
+    /**
+     * @description The page of a certificate design: A4, upright (210 × 297 mm) or on its
+     *     side (297 × 210 mm).
+     * @enum {string}
+     */
+    CertificatePage: 'portrait' | 'landscape';
     /** @description How certificates are printed. */
     CertificateSettings: {
-      /** @description The design printed last, offered first. */
-      design: components['schemas']['CertificateDesign'];
+      /**
+       * @description The design chosen last, offered first: the name of a design built
+       *     into the UI (`classic`, `motorsport`, `minimal`, `retro`, `kids`)
+       *     or the id of a certificate design of one's own
+       *     (`GET /api/certificate-designs`).
+       */
+      design: string;
+    };
+    /** @description How a text field's text looks. */
+    CertificateTextStyle: {
+      align: components['schemas']['CertificateAlign'];
+      /** @description In hex. */
+      color: string;
+      font: components['schemas']['CertificateFieldFont'];
+      /**
+       * Format: double
+       * @description In pt, to a tenth: how small the text may get before it is wrapped.
+       */
+      min_size: number;
+      /**
+       * Format: double
+       * @description In pt, to a tenth.
+       */
+      size: number;
     };
     /** @description The texts on the certificates of a result, as race control set them. */
     CertificateTexts: {
@@ -4904,6 +5189,12 @@ export interface components {
       /** @description Under the signature line, e.g. "Race control". */
       signature: string;
     };
+    /**
+     * @description How the values block lays out its values: side by side, each value
+     *     over its label (`row`), or a line each, "label: value" (`column`).
+     * @enum {string}
+     */
+    CertificateValuesLayout: 'row' | 'column';
     /**
      * @description A rule of driver changes in the race profile.
      * @enum {string}
@@ -6037,12 +6328,14 @@ export interface components {
      *     - `no_wifi` (404): No Wi-Fi is set for the sign-up.
      *     - `extension_exists` (409): An extension package with this id is in the data folder already; upload it with `replace` to replace it.
      *     - `extension_invalid` (400): The extension package breaks a rule of the package format: `reason` says which, `file` the file of the package and `field` the value of the manifest, where known.
-     *     - `extension_kind_unsupported` (400): An extension package of a kind this version of SlotPilot does not load (`layout`, `plugin`, `certificate`).
+     *     - `extension_kind_unsupported` (400): An extension package of a kind this version of SlotPilot does not load (`layout`, `plugin`).
      *     - `unknown_extension` (404): No extension package with that id in the data folder.
      *     - `builtin_theme` (409): The standard theme and the themes built into SlotPilot can be neither changed nor deleted; copy one to change it.
      *     - `unknown_theme` (404): No theme with that id: neither the standard, nor one built into SlotPilot, nor an extension package of the kind `theme`.
      *     - `theme_unusable` (409): The theme has a problem and cannot be used; `reason` says which, as the list of extensions does.
      *     - `theme_invalid` (400): A value of the theme, its name or a file put into it is not taken: `field` names it (`dark.accent`, `name`, `logo.light`) and `reason` says why, as for `extension_invalid`.
+     *     - `unknown_certificate_design` (404): No certificate design of one's own with that id: no extension package of the kind `certificate` (the designs built into the UI are no packages).
+     *     - `certificate_design_unusable` (409): The certificate design has a problem and can be neither chosen nor printed; `reason` says which, as the list of extensions does.
      *     - `too_large` (413): The request body is larger than the service accepts.
      *     - `not_found` (404): No such endpoint.
      *     - `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.
@@ -6181,6 +6474,8 @@ export interface components {
       | 'unknown_theme'
       | 'theme_unusable'
       | 'theme_invalid'
+      | 'unknown_certificate_design'
+      | 'certificate_design_unusable'
       | 'too_large'
       | 'not_found'
       | 'method_not_allowed'
@@ -6366,7 +6661,7 @@ export interface components {
       /** @description The name of its folder, which is its id if it has no problem. */
       id: string;
       /**
-       * @description What the package holds; only `theme` is loaded by this version
+       * @description What the package holds; `theme` and `certificate` are loaded by this version
        * @enum {string|null}
        */
       kind: 'theme' | 'layout' | 'plugin' | 'certificate' | null;
@@ -7901,6 +8196,8 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_theme'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_invalid'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_certificate_design'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_unusable'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_large'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_found'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#method_not_allowed'
@@ -12407,6 +12704,73 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
             type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_car';
+          };
+        };
+      };
+    };
+  };
+  listCertificateDesigns: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The designs of one's own */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CertificateDesignSummary'][];
+        };
+      };
+    };
+  };
+  getCertificateDesign: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The design's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The design */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CertificateDesignDetail'];
+        };
+      };
+      /** @description No such design (`unknown_certificate_design`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_certificate_design';
+          };
+        };
+      };
+      /** @description The design has a problem (`certificate_design_unusable`, with `reason`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_unusable';
           };
         };
       };
@@ -20400,7 +20764,7 @@ export interface operations {
           'application/json': components['schemas']['CertificateSettings'];
         };
       };
-      /** @description Not the expected JSON, e.g. an unknown design (`bad_request`) */
+      /** @description Not the expected JSON, e.g. a design that is neither a name nor an id (`bad_request`) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -20436,6 +20800,30 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
             type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No design of one's own with that id (`unknown_certificate_design`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_certificate_design';
+          };
+        };
+      };
+      /** @description The design has a problem (`certificate_design_unusable`, with `reason`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_unusable';
           };
         };
       };

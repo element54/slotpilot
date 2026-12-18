@@ -5,13 +5,15 @@
   // through the browser; only the pages are printed. The logo is the logo
   // for printouts, else the track profile's, else none (`lib/printLogo.ts`).
 
-  import type { Api, CertificateDesign, CertificateTexts, PrintSettings, Role } from './lib/api';
+  import type { Api, CertificateTexts, PrintSettings, Role } from './lib/api';
   import {
+    builtinDesign,
     carImageUrl,
     designs,
     driverPhotoUrl,
     freshImageUrl,
     imagesOf,
+    type BuiltinCertificateDesign,
     type Certificate,
   } from './lib/certificates';
   import type { Language, MessageKey, Params } from './lib/i18n';
@@ -73,18 +75,18 @@
 
   const mayEdit = $derived(can(role, 'edit_certificates'));
 
-  let design = $state<CertificateDesign>('classic');
+  let design = $state<BuiltinCertificateDesign>('classic');
   // The design printed last, as the service remembers it.
   $effect(() => {
     api
       .certificateSettings()
-      .then((settings) => (design = settings.design))
+      .then((settings) => (design = builtinDesign(settings.design)))
       .catch(() => {
         // Keep the classic design.
       });
   });
 
-  function choose(next: CertificateDesign) {
+  function choose(next: BuiltinCertificateDesign) {
     design = next;
     if (mayEdit) api.setCertificateSettings({ design: next }).catch(onfailed);
   }

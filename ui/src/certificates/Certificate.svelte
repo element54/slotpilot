@@ -1,7 +1,7 @@
 <script lang="ts">
   // One certificate, an A4 page, in the design chosen.
 
-  import type { CertificateDesign } from '../lib/api';
+  import type { BuiltinCertificateDesign } from '../lib/certificates';
   import Classic from './Classic.svelte';
   import Kids from './Kids.svelte';
   import Minimal from './Minimal.svelte';
@@ -10,7 +10,7 @@
   import type { DesignProps } from './props';
 
   interface Props extends DesignProps {
-    design: CertificateDesign;
+    design: BuiltinCertificateDesign;
   }
 
   let { design, certificate, texts, subtitle, photo, carImage, logo, language, t }: Props =
@@ -22,7 +22,7 @@
     minimal: Minimal,
     retro: Retro,
     kids: Kids,
-  } satisfies Record<CertificateDesign, unknown>;
+  } satisfies Record<BuiltinCertificateDesign, unknown>;
   const Design = $derived(designs[design] ?? Classic);
 </script>
 

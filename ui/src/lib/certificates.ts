@@ -3,28 +3,31 @@
 // print; the designs are in `src/certificates/`, the print view is
 // `src/CertificatesPage.svelte`.
 
-import type {
-  CertificateDesign,
-  CertificateTexts,
-  RaceResult,
-  ResultEntry,
-  SavedResult,
-  SeriesDetail,
-} from './api';
+import type { CertificateTexts, RaceResult, ResultEntry, SavedResult, SeriesDetail } from './api';
 import type { Language, Translate } from './i18n';
 import { laneNumber } from './lanes';
 import { formatDate, formatNumber, formatSeconds, localDecimal } from './format';
 import { raceProfileName, resultTitle } from './results';
 import { entryName } from './teams';
 
+/** A design built into the UI, by its name as the certificate settings
+ * keep it; a design of one's own is named by its id instead. */
+export type BuiltinCertificateDesign = 'classic' | 'motorsport' | 'minimal' | 'retro' | 'kids';
+
 /** Every design, in the order the print view offers them. */
-export const designs: readonly CertificateDesign[] = [
+export const designs: readonly BuiltinCertificateDesign[] = [
   'classic',
   'motorsport',
   'minimal',
   'retro',
   'kids',
 ];
+
+/** The design built in that `design` (as the certificate settings give it)
+ * names; the classic one for any other, such as a design of one's own. */
+export function builtinDesign(design: string): BuiltinCertificateDesign {
+  return designs.find((name) => name === design) ?? 'classic';
+}
 
 /** A value printed on a certificate, e.g. the laps. */
 export interface Stat {

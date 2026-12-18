@@ -171,6 +171,19 @@ describe('Api', () => {
     expect(JSON.parse(String(calls[3].init.body))).toEqual({ design: 'kids' });
   });
 
+  it('reads the certificate designs and chooses one of them', async () => {
+    const { api, calls } = fakeApi(() => json(200, []));
+    await api.certificateDesigns();
+    await api.certificateDesign('club frame');
+    await api.setCertificateSettings({ design: 'club-frame' });
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
+      'GET /api/certificate-designs',
+      'GET /api/certificate-designs/club%20frame',
+      'PUT /api/settings/certificates',
+    ]);
+    expect(JSON.parse(String(calls[2].init.body))).toEqual({ design: 'club-frame' });
+  });
+
   it('reads the run under way', async () => {
     const { api, calls } = fakeApi(() => refusal(404, 'no_run'));
     await expect(api.run()).rejects.toMatchObject({ code: 'no_run' });

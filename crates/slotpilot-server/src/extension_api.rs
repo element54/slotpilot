@@ -199,7 +199,7 @@ fn kind_schema() -> Object {
         .schema_type(SchemaType::from_iter([Type::String, Type::Null]))
         .enum_values(Some(kinds))
         .description(Some(
-            "What the package holds; only `theme` is loaded by this version",
+            "What the package holds; `theme` and `certificate` are loaded by this version",
         ))
         .build()
 }

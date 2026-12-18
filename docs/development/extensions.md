@@ -276,7 +276,7 @@ Reading takes no lock, so a reader may meet a package while it is written: a rep
 - Each file's answer has the type of the file's content (checked against its extension), `X-Content-Type-Options: nosniff` and `Cache-Control: public, max-age=86400`. The addresses a theme gives carry `?v=<version>`, which the endpoint ignores. An SVG image is sanitised on the way out and gets the policy of photos (`SVG_POLICY`).
 - A package with a problem serves nothing. A path against the rules (`..`, also percent-encoded, which axum decodes before the store sees it), a link on the way or a file outside the package after `canonicalize` is `not_found`.
 - The service calls `Extensions::remove_left_behind()` at the start (`main.rs`), logging what it put back or removed.
-- There is one `Extensions` for the whole service: `App` makes it on the data folder and lends it out (`App::extensions`), so the extension API, the theme API and the status share what was checked. `ExtensionState` holds the `App`. An upload calls `App::themes_changed` and a delete `App::theme_deleted(id)` (below).
+- There is one `Extensions` for the whole service: `App` makes it on the data folder and lends it out (`App::extensions`), so the extension API, the theme API, the certificate design API and the status share what was checked. `ExtensionState` holds the `App`. An upload calls `App::themes_changed` and a delete `App::theme_deleted(id)` (below).
 
 `ui/src/lib/api.ts` has `extensions()`, `uploadExtension(file, replace)`, `deleteExtension(id)`, `extensionExportUrl(id)` and `extensionFileUrl(id, path, version?)`; an `ApiError` keeps the problem's `reason`, `file` and `field` in `details`.
 
@@ -489,6 +489,23 @@ Administrators make and change designs of their own through the store's `extensi
   - **Deleting** a file the design still names is refused as `missing_file` with the field that names it (`certificate.background.file`) and the path as `file`; a file not there changes nothing. Folders left empty go with it.
   - A file put and never named (a save that failed, an editor closed) stays until it is deleted; a change of the design removes only files it named before.
 - **How a change is written** is the theme editor's way: the write lock, the package as it will be checked by every rule first, new files by way of `.incoming-<random>/`, the manifest replaced, then the files no longer named removed, so a listing never sees half a package; every write forgets what was checked of it. Two changes at once run one after the other and lose nothing.
+
+### Certificate designs in the service
+
+`certificate_api.rs` (tag `certificates`, all `experimental`) serves the designs of one's own to anyone, since anyone may print certificates; both reads are in `PUBLIC_READS` (`cors.rs`). The five designs built into the UI are no packages and are not served: the UI knows them.
+
+| Endpoint | Role | What it does |
+| --- | --- | --- |
+| `GET /api/certificate-designs` | none | `[{id, name, version, page?, problem?}]` (`CertificateDesignSummary`): `Extensions::certificate_designs()`; `page` is missing for a design with a problem, `problem` as in the list of extensions |
+| `GET /api/certificate-designs/{id}` | none | a `CertificateDesignDetail`; `unknown_certificate_design` (404, also for a theme's id or a built-in design's name), `certificate_design_unusable` (409, with `reason`) |
+
+A `CertificateDesignDetail` (`DetailDto`) is `{id, name, version, design, files}`:
+
+- `design` (`CertificateLayout`) is the design as the manifest's `certificate` holds it, every default filled in: `page`, `paper`, `background` (`{file}`, missing for none), `logo` (missing for none), `fonts` (`[{family, files: [{file, weight?, style?}]}]`, `weight` as CSS writes it, `400` or `400 700`) and `fields`. Each field (`CertificateField`) is told apart by `kind`, with its place (`CertificateFieldFrame`), a text's look (`CertificateTextStyle`) and what its kind adds, as in the manifest. Lengths and sizes are numbers to a tenth. The store reads `design` back as it is (`CertificateFile::from_value`, a test holds it), so the editor can send it back changed.
+- Files stay paths in `design`; `files` gives the address of each file the design names (`CertificateFile::files()`) by its path, `/api/extensions/<id>/files/<path>?v=<hash>` as for themes (`theme_api::file_url`). So a path in the design leads to its address, and an editor can put its own (`blob:`) addresses beside the paths of files not yet saved.
+- `certificate_api::usable_design(extensions, id)` is the check the certificate settings use too ([results.md](results.md#certificates)).
+
+`ui/src/lib/api.ts` has `certificateDesigns()` and `certificateDesign(id)` with the types `CertificateDesignSummary`, `CertificateDesignDetail`, `CertificateLayout`, `CertificateField`, `CertificateFieldKind`, `CertificatePage`, `CertificateFont` and `CertificateTextStyle`.
 
 ## Applying a theme
 
