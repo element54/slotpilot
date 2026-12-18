@@ -1,0 +1,1405 @@
+{
+  "format": "slotpilot.result",
+  "version": 1,
+  "kind": "race",
+  "heat": null,
+  "started_at": "2026-06-13T18:00:00Z",
+  "ended_at": "2026-06-13T18:00:48Z",
+  "track": {
+    "id": "sample",
+    "name": "Sample track"
+  },
+  "race_profile": {
+    "id": "sample",
+    "name": "Sample race"
+  },
+  "length": {
+    "kind": "laps",
+    "laps": 8
+  },
+  "entries": [
+    {
+      "position": 1,
+      "lane": 2,
+      "driver": {
+        "id": 2,
+        "name": "Jonas Vale",
+        "short_name": "VAL"
+      },
+      "car": {
+        "id": 2,
+        "name": "Red Roadster"
+      },
+      "laps": 8,
+      "time_s": 38.202,
+      "best_lap_s": 3.95,
+      "reaction_s": 4.572,
+      "penalty_s": 0.0,
+      "finished": true,
+      "heats": null,
+      "lap_times_s": [
+        4.572,
+        4.39,
+        8.74,
+        4.12,
+        4.37,
+        4.03,
+        3.95,
+        4.03
+      ],
+      "timed_laps": [
+        {
+          "time_s": 4.572,
+          "end_s": 4.572
+        },
+        {
+          "time_s": 4.39,
+          "end_s": 8.962
+        },
+        {
+          "time_s": 8.74,
+          "end_s": 17.702
+        },
+        {
+          "time_s": 4.12,
+          "end_s": 21.822
+        },
+        {
+          "time_s": 4.37,
+          "end_s": 26.192
+        },
+        {
+          "time_s": 4.03,
+          "end_s": 30.222
+        },
+        {
+          "time_s": 3.95,
+          "end_s": 34.172
+        },
+        {
+          "time_s": 4.03,
+          "end_s": 38.202
+        }
+      ],
+      "scale": 32,
+      "levels": {
+        "start": {
+          "fuel": 100.0
+        },
+        "laps": [
+          {
+            "at_s": 4.572,
+            "fuel": 89.0
+          },
+          {
+            "at_s": 8.962,
+            "fuel": 78.0
+          },
+          {
+            "at_s": 17.702,
+            "fuel": 67.0
+          },
+          {
+            "at_s": 21.822,
+            "fuel": 56.0
+          },
+          {
+            "at_s": 26.192,
+            "fuel": 45.0
+          },
+          {
+            "at_s": 30.222,
+            "fuel": 34.0
+          },
+          {
+            "at_s": 34.172,
+            "fuel": 23.0
+          },
+          {
+            "at_s": 38.202,
+            "fuel": 12.0
+          }
+        ]
+      }
+    },
+    {
+      "position": 2,
+      "lane": 4,
+      "driver": {
+        "id": 4,
+        "name": "Emil Hartwig",
+        "short_name": "HAR"
+      },
+      "car": {
+        "id": 4,
+        "name": "Yellow Speedster"
+      },
+      "laps": 8,
+      "time_s": 41.072,
+      "best_lap_s": 4.28,
+      "reaction_s": 5.112,
+      "penalty_s": 0.0,
+      "finished": true,
+      "heats": null,
+      "lap_times_s": [
+        5.112,
+        4.37,
+        9.17,
+        4.64,
+        4.44,
+        4.28,
+        4.55,
+        4.51
+      ],
+      "timed_laps": [
+        {
+          "time_s": 5.112,
+          "end_s": 5.112
+        },
+        {
+          "time_s": 4.37,
+          "end_s": 9.482
+        },
+        {
+          "time_s": 9.17,
+          "end_s": 18.652
+        },
+        {
+          "time_s": 4.64,
+          "end_s": 23.292
+        },
+        {
+          "time_s": 4.44,
+          "end_s": 27.732
+        },
+        {
+          "time_s": 4.28,
+          "end_s": 32.012
+        },
+        {
+          "time_s": 4.55,
+          "end_s": 36.562
+        },
+        {
+          "time_s": 4.51,
+          "end_s": 41.072
+        }
+      ],
+      "scale": 32,
+      "levels": {
+        "start": {
+          "fuel": 100.0
+        },
+        "laps": [
+          {
+            "at_s": 5.112,
+            "fuel": 89.0
+          },
+          {
+            "at_s": 9.482,
+            "fuel": 78.0
+          },
+          {
+            "at_s": 18.652,
+            "fuel": 67.0
+          },
+          {
+            "at_s": 23.292,
+            "fuel": 56.0
+          },
+          {
+            "at_s": 27.732,
+            "fuel": 45.0
+          },
+          {
+            "at_s": 32.012,
+            "fuel": 34.0
+          },
+          {
+            "at_s": 36.562,
+            "fuel": 23.0
+          },
+          {
+            "at_s": 41.072,
+            "fuel": 12.0
+          }
+        ]
+      }
+    },
+    {
+      "position": 3,
+      "lane": 1,
+      "driver": {
+        "id": 1,
+        "name": "Tilda Brenner",
+        "short_name": "BRE"
+      },
+      "car": {
+        "id": 1,
+        "name": "Blue Coupé"
+      },
+      "laps": 8,
+      "time_s": 41.642,
+      "best_lap_s": 3.81,
+      "reaction_s": 4.302,
+      "penalty_s": 5.0,
+      "finished": true,
+      "heats": null,
+      "lap_times_s": [
+        4.302,
+        4.17,
+        3.95,
+        8.58,
+        4.02,
+        3.86,
+        3.95,
+        3.81
+      ],
+      "timed_laps": [
+        {
+          "time_s": 4.302,
+          "end_s": 4.302
+        },
+        {
+          "time_s": 4.17,
+          "end_s": 8.472
+        },
+        {
+          "time_s": 3.95,
+          "end_s": 12.422
+        },
+        {
+          "time_s": 8.58,
+          "end_s": 21.002
+        },
+        {
+          "time_s": 4.02,
+          "end_s": 25.022
+        },
+        {
+          "time_s": 3.86,
+          "end_s": 28.882
+        },
+        {
+          "time_s": 3.95,
+          "end_s": 32.832
+        },
+        {
+          "time_s": 3.81,
+          "end_s": 36.642
+        }
+      ],
+      "scale": 32,
+      "levels": {
+        "start": {
+          "fuel": 100.0
+        },
+        "laps": [
+          {
+            "at_s": 4.302,
+            "fuel": 89.0
+          },
+          {
+            "at_s": 8.472,
+            "fuel": 78.0
+          },
+          {
+            "at_s": 12.422,
+            "fuel": 67.0
+          },
+          {
+            "at_s": 21.002,
+            "fuel": 56.0
+          },
+          {
+            "at_s": 25.022,
+            "fuel": 45.0
+          },
+          {
+            "at_s": 28.882,
+            "fuel": 34.0
+          },
+          {
+            "at_s": 32.832,
+            "fuel": 23.0
+          },
+          {
+            "at_s": 36.642,
+            "fuel": 12.0
+          }
+        ]
+      }
+    },
+    {
+      "position": 4,
+      "lane": 3,
+      "driver": {
+        "id": 3,
+        "name": "Rosa Quint",
+        "short_name": "QUI"
+      },
+      "car": {
+        "id": 3,
+        "name": "Green Prototype"
+      },
+      "laps": 8,
+      "time_s": 43.362,
+      "best_lap_s": 4.24,
+      "reaction_s": 4.842,
+      "penalty_s": 0.0,
+      "finished": true,
+      "heats": null,
+      "lap_times_s": [
+        4.842,
+        4.55,
+        8.8,
+        4.24,
+        7.86,
+        4.28,
+        4.46,
+        4.33
+      ],
+      "timed_laps": [
+        {
+          "time_s": 4.842,
+          "end_s": 4.842
+        },
+        {
+          "time_s": 4.55,
+          "end_s": 9.392
+        },
+        {
+          "time_s": 8.8,
+          "end_s": 18.192
+        },
+        {
+          "time_s": 4.24,
+          "end_s": 22.432
+        },
+        {
+          "time_s": 7.86,
+          "end_s": 30.292
+        },
+        {
+          "time_s": 4.28,
+          "end_s": 34.572
+        },
+        {
+          "time_s": 4.46,
+          "end_s": 39.032
+        },
+        {
+          "time_s": 4.33,
+          "end_s": 43.362
+        }
+      ],
+      "scale": 32,
+      "pit_stops": [
+        {
+          "lap": 4,
+          "at_s": 22.432,
+          "stood_s": 3.5
+        }
+      ],
+      "levels": {
+        "start": {
+          "fuel": 100.0
+        },
+        "laps": [
+          {
+            "at_s": 4.842,
+            "fuel": 89.0
+          },
+          {
+            "at_s": 9.392,
+            "fuel": 78.0
+          },
+          {
+            "at_s": 18.192,
+            "fuel": 67.0
+          },
+          {
+            "at_s": 22.432,
+            "fuel": 56.0
+          },
+          {
+            "at_s": 30.292,
+            "fuel": 67.5
+          },
+          {
+            "at_s": 34.572,
+            "fuel": 56.5
+          },
+          {
+            "at_s": 39.032,
+            "fuel": 45.5
+          },
+          {
+            "at_s": 43.362,
+            "fuel": 34.5
+          }
+        ],
+        "refuels": [
+          {
+            "from_s": 24.432,
+            "to_s": 25.932,
+            "from": 56.0,
+            "to": 78.5
+          }
+        ]
+      }
+    }
+  ],
+  "events": [
+    {
+      "kind": "countdown",
+      "at_s": -5.217,
+      "lap": 0,
+      "lane": null,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "lights_out",
+      "at_s": 0.0,
+      "lap": 0,
+      "lane": null,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "start",
+      "at_s": 0.0,
+      "lap": 1,
+      "lane": null,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 4.302,
+      "lap": 1,
+      "lane": 1,
+      "time_s": 4.302,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "reaction",
+      "at_s": 4.302,
+      "lap": 1,
+      "lane": 1,
+      "time_s": 4.302,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 4.572,
+      "lap": 1,
+      "lane": 2,
+      "time_s": 4.572,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "reaction",
+      "at_s": 4.572,
+      "lap": 1,
+      "lane": 2,
+      "time_s": 4.572,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 4.842,
+      "lap": 1,
+      "lane": 3,
+      "time_s": 4.842,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "reaction",
+      "at_s": 4.842,
+      "lap": 1,
+      "lane": 3,
+      "time_s": 4.842,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 5.112,
+      "lap": 1,
+      "lane": 4,
+      "time_s": 5.112,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "reaction",
+      "at_s": 5.112,
+      "lap": 1,
+      "lane": 4,
+      "time_s": 5.112,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "penalty",
+      "at_s": 6.002,
+      "lap": 2,
+      "lane": 1,
+      "time_s": null,
+      "duration_s": null,
+      "position": null,
+      "penalty": 0
+    },
+    {
+      "kind": "lead_change",
+      "at_s": 6.002,
+      "lap": 1,
+      "lane": 2,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 8.472,
+      "lap": 2,
+      "lane": 1,
+      "time_s": 4.17,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "personal_best",
+      "at_s": 8.472,
+      "lap": 2,
+      "lane": 1,
+      "time_s": 4.17,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "fastest_lap",
+      "at_s": 8.472,
+      "lap": 2,
+      "lane": 1,
+      "time_s": 4.17,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "lead_change",
+      "at_s": 8.472,
+      "lap": 2,
+      "lane": 1,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 8.962,
+      "lap": 2,
+      "lane": 2,
+      "time_s": 4.39,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "personal_best",
+      "at_s": 8.962,
+      "lap": 2,
+      "lane": 2,
+      "time_s": 4.39,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "lead_change",
+      "at_s": 8.962,
+      "lap": 2,
+      "lane": 2,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 9.392,
+      "lap": 2,
+      "lane": 3,
+      "time_s": 4.55,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "personal_best",
+      "at_s": 9.392,
+      "lap": 2,
+      "lane": 3,
+      "time_s": 4.55,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 9.482,
+      "lap": 2,
+      "lane": 4,
+      "time_s": 4.37,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "personal_best",
+      "at_s": 9.482,
+      "lap": 2,
+      "lane": 4,
+      "time_s": 4.37,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 12.422,
+      "lap": 3,
+      "lane": 1,
+      "time_s": 3.95,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "personal_best",
+      "at_s": 12.422,
+      "lap": 3,
+      "lane": 1,
+      "time_s": 3.95,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "fastest_lap",
+      "at_s": 12.422,
+      "lap": 3,
+      "lane": 1,
+      "time_s": 3.95,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "lead_change",
+      "at_s": 12.422,
+      "lap": 3,
+      "lane": 1,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pause",
+      "at_s": 13.002,
+      "lap": 4,
+      "lane": null,
+      "time_s": null,
+      "duration_s": 4.5,
+      "position": null
+    },
+    {
+      "kind": "power_off",
+      "at_s": 13.002,
+      "lap": 4,
+      "lane": null,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "resume",
+      "at_s": 17.502,
+      "lap": 4,
+      "lane": null,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "power_on",
+      "at_s": 17.502,
+      "lap": 4,
+      "lane": null,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 17.702,
+      "lap": 3,
+      "lane": 2,
+      "time_s": 8.74,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "pass",
+      "at_s": 18.192,
+      "lap": 3,
+      "lane": 3,
+      "time_s": 8.8,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "pass",
+      "at_s": 18.652,
+      "lap": 3,
+      "lane": 4,
+      "time_s": 9.17,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "pass",
+      "at_s": 21.002,
+      "lap": 4,
+      "lane": 1,
+      "time_s": 8.58,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "pass",
+      "at_s": 21.822,
+      "lap": 4,
+      "lane": 2,
+      "time_s": 4.12,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "personal_best",
+      "at_s": 21.822,
+      "lap": 4,
+      "lane": 2,
+      "time_s": 4.12,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "lead_change",
+      "at_s": 21.822,
+      "lap": 4,
+      "lane": 2,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 22.432,
+      "lap": 4,
+      "lane": 3,
+      "time_s": 4.24,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "personal_best",
+      "at_s": 22.432,
+      "lap": 4,
+      "lane": 3,
+      "time_s": 4.24,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pit_stop",
+      "at_s": 22.432,
+      "lap": 4,
+      "lane": 3,
+      "time_s": null,
+      "duration_s": 3.5,
+      "position": null,
+      "place": "start_finish"
+    },
+    {
+      "kind": "refuel",
+      "at_s": 22.432,
+      "lap": 4,
+      "lane": 3,
+      "time_s": null,
+      "duration_s": 3.5,
+      "position": null,
+      "place": "start_finish"
+    },
+    {
+      "kind": "pass",
+      "at_s": 23.292,
+      "lap": 4,
+      "lane": 4,
+      "time_s": 4.64,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "pass",
+      "at_s": 25.022,
+      "lap": 5,
+      "lane": 1,
+      "time_s": 4.02,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "lead_change",
+      "at_s": 25.022,
+      "lap": 5,
+      "lane": 1,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 26.192,
+      "lap": 5,
+      "lane": 2,
+      "time_s": 4.37,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "lead_change",
+      "at_s": 26.192,
+      "lap": 5,
+      "lane": 2,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 27.732,
+      "lap": 5,
+      "lane": 4,
+      "time_s": 4.44,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "pass",
+      "at_s": 28.882,
+      "lap": 6,
+      "lane": 1,
+      "time_s": 3.86,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "personal_best",
+      "at_s": 28.882,
+      "lap": 6,
+      "lane": 1,
+      "time_s": 3.86,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "fastest_lap",
+      "at_s": 28.882,
+      "lap": 6,
+      "lane": 1,
+      "time_s": 3.86,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "lead_change",
+      "at_s": 28.882,
+      "lap": 6,
+      "lane": 1,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 30.222,
+      "lap": 6,
+      "lane": 2,
+      "time_s": 4.03,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "personal_best",
+      "at_s": 30.222,
+      "lap": 6,
+      "lane": 2,
+      "time_s": 4.03,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "lead_change",
+      "at_s": 30.222,
+      "lap": 6,
+      "lane": 2,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 30.292,
+      "lap": 5,
+      "lane": 3,
+      "time_s": 7.86,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "pass",
+      "at_s": 32.012,
+      "lap": 6,
+      "lane": 4,
+      "time_s": 4.28,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "personal_best",
+      "at_s": 32.012,
+      "lap": 6,
+      "lane": 4,
+      "time_s": 4.28,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 32.832,
+      "lap": 7,
+      "lane": 1,
+      "time_s": 3.95,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "lead_change",
+      "at_s": 32.832,
+      "lap": 7,
+      "lane": 1,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "final_lap",
+      "at_s": 32.832,
+      "lap": 8,
+      "lane": 1,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 34.172,
+      "lap": 7,
+      "lane": 2,
+      "time_s": 3.95,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "personal_best",
+      "at_s": 34.172,
+      "lap": 7,
+      "lane": 2,
+      "time_s": 3.95,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "lead_change",
+      "at_s": 34.172,
+      "lap": 7,
+      "lane": 2,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "final_lap",
+      "at_s": 34.172,
+      "lap": 8,
+      "lane": 2,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 34.572,
+      "lap": 6,
+      "lane": 3,
+      "time_s": 4.28,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "pass",
+      "at_s": 36.562,
+      "lap": 7,
+      "lane": 4,
+      "time_s": 4.55,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "final_lap",
+      "at_s": 36.562,
+      "lap": 8,
+      "lane": 4,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 36.642,
+      "lap": 8,
+      "lane": 1,
+      "time_s": 3.81,
+      "duration_s": null,
+      "position": null,
+      "pass": "finished",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "personal_best",
+      "at_s": 36.642,
+      "lap": 8,
+      "lane": 1,
+      "time_s": 3.81,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "fastest_lap",
+      "at_s": 36.642,
+      "lap": 8,
+      "lane": 1,
+      "time_s": 3.81,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "lead_change",
+      "at_s": 36.642,
+      "lap": 8,
+      "lane": 1,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "finished",
+      "at_s": 36.642,
+      "lap": 8,
+      "lane": 1,
+      "time_s": null,
+      "duration_s": null,
+      "position": 1
+    },
+    {
+      "kind": "pass",
+      "at_s": 38.202,
+      "lap": 8,
+      "lane": 2,
+      "time_s": 4.03,
+      "duration_s": null,
+      "position": null,
+      "pass": "finished",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "lead_change",
+      "at_s": 38.202,
+      "lap": 8,
+      "lane": 2,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "finished",
+      "at_s": 38.202,
+      "lap": 8,
+      "lane": 2,
+      "time_s": null,
+      "duration_s": null,
+      "position": 1
+    },
+    {
+      "kind": "pass",
+      "at_s": 39.032,
+      "lap": 7,
+      "lane": 3,
+      "time_s": 4.46,
+      "duration_s": null,
+      "position": null,
+      "pass": "lap",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "final_lap",
+      "at_s": 39.032,
+      "lap": 8,
+      "lane": 3,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    },
+    {
+      "kind": "pass",
+      "at_s": 41.072,
+      "lap": 8,
+      "lane": 4,
+      "time_s": 4.51,
+      "duration_s": null,
+      "position": null,
+      "pass": "finished",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "finished",
+      "at_s": 41.072,
+      "lap": 8,
+      "lane": 4,
+      "time_s": null,
+      "duration_s": null,
+      "position": 2
+    },
+    {
+      "kind": "pass",
+      "at_s": 43.362,
+      "lap": 8,
+      "lane": 3,
+      "time_s": 4.33,
+      "duration_s": null,
+      "position": null,
+      "pass": "finished",
+      "device": {
+        "id": "simulator",
+        "name": "Simulator"
+      }
+    },
+    {
+      "kind": "finished",
+      "at_s": 43.362,
+      "lap": 8,
+      "lane": 3,
+      "time_s": null,
+      "duration_s": null,
+      "position": 4
+    },
+    {
+      "kind": "power_off",
+      "at_s": 43.362,
+      "lap": 9,
+      "lane": null,
+      "time_s": null,
+      "duration_s": null,
+      "position": null
+    }
+  ],
+  "penalties": [
+    {
+      "id": 0,
+      "lane": 1,
+      "driver": {
+        "id": 1,
+        "name": "Tilda Brenner",
+        "short_name": "BRE"
+      },
+      "penalty": {
+        "kind": "time",
+        "time_ms": 5000
+      },
+      "status": "active",
+      "lap": 1,
+      "at_s": 6.002,
+      "name": "Pushing",
+      "source": "race_control"
+    }
+  ],
+  "gauges": {
+    "fuel": {
+      "per_lap": 11.0,
+      "low_level": 20.0,
+      "reminders": [
+        20,
+        10,
+        5
+      ]
+    }
+  }
+}

@@ -325,6 +325,12 @@ export type SignupDecision = Schemas['SignupDecision'];
  * writes them. */
 export type Preset = Schemas['Preset'];
 
+/** The sample race built into the service, which a display replays for
+ * itself as result 0 (`replay=0`), and its scenes with where its replay
+ * shows them. */
+export type PreviewSample = Schemas['PreviewSample'];
+export type PreviewScene = Schemas['PreviewScene'];
+
 /** A voice of the service's speech output; `language` `null`: every
  * language. */
 export type Voice = Schemas['Voice'];
@@ -983,6 +989,12 @@ export class Api {
 
   deletePreset(slug: string): Promise<void> {
     return this.#request('DELETE', `/api/presets/${encodeURIComponent(slug)}`);
+  }
+
+  /** The sample race to preview race views with and its scenes; needs no
+   * login. */
+  previewSample(): Promise<PreviewSample> {
+    return this.#request('GET', '/api/preview/sample');
   }
 
   /** Every saved result, newest first; needs no login. */

@@ -76,7 +76,8 @@ pub fn router(app: App, auth: Auth, timing: Timing) -> Router {
 struct Params {
     /// How the client names itself, e.g. `control` or `sport 1,2`.
     display: Option<String>,
-    /// A saved result this display replays for itself instead of the race.
+    /// A saved result this display replays for itself instead of the race;
+    /// 0 for the sample race.
     replay: Option<i64>,
     /// Where its replay begins, how fast and whether paused, e.g. when
     /// connecting anew.
@@ -202,7 +203,8 @@ struct Client {
     open_counts: bool,
     address: SocketAddr,
     display: Option<String>,
-    /// The saved result this display replays for itself, if it asked.
+    /// The saved result (or 0, the sample race) this display replays for
+    /// itself, if it asked.
     own_replay: Option<OwnReplay>,
     /// The pings not answered yet, the oldest first: number and when sent.
     unanswered: VecDeque<(u64, Instant)>,
@@ -267,7 +269,8 @@ impl Client {
         }
     }
 
-    /// Serves a display that replays a saved result for itself: the
+    /// Serves a display that replays a saved result (or the sample race)
+    /// for itself: the
     /// status (and its changes), then its own replay ten times a second
     /// while it plays, with its announcements, and whenever the display
     /// steers it. Nothing of the race; no other command is taken.
@@ -275,13 +278,12 @@ impl Client {
         let app = self.service.app.clone();
         let mut feed = feed_of(&app).await;
         self.send(Message::Text(app.status_json().into())).await?;
-        let built = tokio::task::spawn_blocking(move || app.replay_of(own.result))
+        let built = tokio::task::spawn_blocking(move || app.own_replay(own.result))
             .await
             .unwrap_or(Err(ErrorCode::NotAllowed));
         let mut player = match built {
             Ok(replay) => {
-                let mut player =
-                    ReplayPlayer::new(std::sync::Arc::new(replay), Instant::now().into_std());
+                let mut player = ReplayPlayer::new(replay, Instant::now().into_std());
                 let _ = player.change(own.change, Instant::now().into_std());
                 Some(player)
             }
@@ -799,6 +801,43 @@ mod tests {
         assert_eq!(
             wait_for(&mut client, "error").await["code"],
             "unknown_result"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_display_replays_the_sample_race_as_result_zero() {
+        let f = fixture().await;
+        let scene = crate::sample::scenes()[1];
+        let url = format!(
+            "ws://{}/ws?display=preview&replay=0&at_ms={}&paused=true",
+            f.addr, scene.at_ms
+        );
+        let (mut client, _) = tokio_tungstenite::connect_async(url).await.unwrap();
+        wait_for(&mut client, "status").await;
+        let replay = wait_for(&mut client, "replay").await;
+        assert_eq!(replay["replay"]["scope"], "own");
+        assert_eq!(replay["replay"]["result"], 0);
+        assert_eq!(replay["replay"]["at_ms"], scene.at_ms);
+        assert_eq!(replay["replay"]["paused"], true);
+        assert_eq!(
+            replay["replay"]["snapshot"]["standings"]
+                .as_array()
+                .unwrap()
+                .len(),
+            4
+        );
+        crate::openapi::assert_matches(
+            json!({"$ref": "#/components/schemas/ServerMessage"}),
+            &replay,
+        );
+        // Neither race control's replay nor the results know it.
+        let start = json!({"type": "replay_start", "result": 0});
+        assert_eq!(
+            f.app.command(
+                serde_json::from_value(start).unwrap(),
+                Some(Role::RaceControl)
+            ),
+            Err(crate::protocol::ErrorCode::UnknownResult)
         );
     }
 

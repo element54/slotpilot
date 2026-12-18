@@ -1561,6 +1561,35 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/preview/sample': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The sample race to preview race views with
+     * @description A short race built into the service: four lanes with fuel, F1 start
+     *     lights, a pause, a time penalty and a refuelling stop, with invented
+     *     drivers and cars. A display plays it for itself over the WebSocket
+     *     opened with `?replay=0`, `at_ms` set to a scene's and `paused=true` to
+     *     show that moment. It is replayed like an imported result: the lane
+     *     colours are the replay's own, without a track logo, photos or
+     *     melodies. It is no saved result: `GET /api/results/0/replay` and the
+     *     command `replay_start` answer `unknown_result`.
+     *
+     *     Role: none.
+     */
+    get: operations['getPreviewSample'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/qr': {
     parameters: {
       query?: never;
@@ -7178,6 +7207,39 @@ export interface components {
         [key: string]: unknown;
       };
     };
+    /** @description The sample race built into the service and its scenes. */
+    PreviewSample: {
+      /**
+       * Format: int64
+       * @description How long its replay lasts with the winner screen, in ms.
+       */
+      length_ms: number;
+      /**
+       * Format: int64
+       * @description The result id a display replays it as: always 0, which no saved
+       *     result has (`/ws?replay=0`).
+       */
+      result: number;
+      /**
+       * @description The moments worth showing, in the order the replay shows them:
+       *     `start_lights`, `paused`, `racing` and `finished`.
+       */
+      scenes: components['schemas']['PreviewScene'][];
+    };
+    /** @description A scene of the sample race and where its replay shows it. */
+    PreviewScene: {
+      /**
+       * Format: int64
+       * @description Where the replay shows it, in ms from its beginning.
+       */
+      at_ms: number;
+      scene: components['schemas']['PreviewSceneKind'];
+    };
+    /**
+     * @description A moment of the sample race worth showing.
+     * @enum {string}
+     */
+    PreviewSceneKind: 'start_lights' | 'racing' | 'paused' | 'finished';
     /**
      * @description The body of every error answer of the API: Problem Details for HTTP
      *     APIs (RFC 9457), sent as `application/problem+json`.
@@ -8340,7 +8402,8 @@ export interface components {
       paused: boolean;
       /**
        * Format: int64
-       * @description The saved result played back.
+       * @description The saved result played back; 0 for the sample race, which only a
+       *     display replays for itself (`GET /api/preview/sample`).
        */
       result: number;
       scope: components['schemas']['ReplayScope'];
@@ -15717,6 +15780,26 @@ export interface operations {
             /** @enum {string} */
             type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_preset';
           };
+        };
+      };
+    };
+  };
+  getPreviewSample: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The sample race and its scenes */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreviewSample'];
         };
       };
     };

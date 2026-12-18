@@ -343,6 +343,8 @@ The race views show a race on displays and phones in ten designs, without a logi
 - a preset (`/preset/<slug>`);
 - or else the app of race control, which also has the view chooser (`/view`, also for an unknown design: the page `view_chooser` in `menu.ts`, `chooserDraft` reading the link's settings before the address loses its query).
 
+A view's link with `replay=<result id>` replays that result on this display alone, `replay=0` the sample race built into the service, at `replay_at` and `replay_paused=on` to show one of its scenes ([results.md](results.md#the-sample-race)).
+
 `theme=dark|light` is the colour scheme; without it a view takes this browser's. Before mounting, `main.ts` names the page's area (a view and a preset are the display, every other page the interface) and its colour scheme on `<html>` ([extensions.md](extensions.md#naming-the-area)).
 
 Views live in `ui/src/views/`, their logic in `ui/src/lib/views/`.

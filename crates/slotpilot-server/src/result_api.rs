@@ -1363,6 +1363,49 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_sample_race_is_no_saved_result() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let (app, _events) = crate::app::tests::app_on(&folder, db.clone());
+        let saved = db
+            .lock()
+            .unwrap()
+            .save_result("run-a", &sample())
+            .unwrap()
+            .0;
+        assert!(saved > crate::sample::SAMPLE_RESULT);
+        // Wired as the service does.
+        let service = router(ResultState {
+            auth: Auth::shared(db.clone()),
+            db: db.clone(),
+            run_under_way: Arc::new(|| None),
+            replays: {
+                let app = app.clone();
+                Arc::new(move |id| app.replay_of(id))
+            },
+            ghosts: GhostCache::default(),
+        })
+        .split_for_parts()
+        .0;
+        let request = test_support::request(Method::GET, "/api/results/0/replay", None);
+        let reply = test_support::send(&service, request.body(Body::empty()).unwrap()).await;
+        test_support::assert_problem(&reply, ErrorCode::UnknownResult);
+        let (status, list) =
+            test_support::call(&service, Method::GET, "/api/results", None, None).await;
+        assert_eq!(status, StatusCode::OK);
+        let ids: Vec<&Value> = list.as_array().unwrap().iter().map(|r| &r["id"]).collect();
+        assert_eq!(ids, [&json!(saved)]);
+        // Only a display's own replay knows it.
+        assert_eq!(app.own_replay(0).unwrap().result(), 0);
+        let start = json!({"type": "replay_start", "result": 0});
+        let staff = Some(slotpilot_store::Role::RaceControl);
+        assert_eq!(
+            app.command(serde_json::from_value(start).unwrap(), staff),
+            Err(protocol::ErrorCode::UnknownResult)
+        );
+    }
+
+    #[tokio::test]
     async fn answers_match_the_specification() {
         let f = fixture();
         let id = f.save("run-a");

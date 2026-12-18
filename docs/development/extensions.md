@@ -245,3 +245,11 @@ Which theme each area shows is the `appearance` setting in the store's `settings
 - **Default.** The standard in both areas until a theme is chosen. A database from before themes has no such setting, so an update changes nothing on screen; nothing is migrated or written for it.
 - **Fallback when reading.** What cannot be read (not JSON, not an object, a field that is not a string or `null`) is the standard in both areas. An area left out, or given an id no package can have (see `is_valid_id`), is the standard in that area alone; so is `standard`, which names the standard itself. Fields the store does not know are ignored.
 - **Not checked here.** The store keeps the ids as given and does not look for the themes. Whoever saves a choice checks the ids first; whoever applies it shows the standard in an area whose theme is missing or has a problem, and keeps the choice, so that it holds again once the theme is back.
+
+## Previews
+
+A theme (and later a layout or a certificate) is shown on the race views without a race of one's own by the sample race built into the service ([results.md](results.md#the-sample-race)): a short race on four lanes with fuel, F1 start lights, a pause and a penalty, replayed as result 0.
+
+- `GET /api/preview/sample` (public, experimental) names its scenes with where its replay shows them: `start_lights`, `paused`, `racing` and `finished` (the winner screen), each with its `at_ms`.
+- A view shows a scene with `/view/<design>?replay=0&replay_at=<at_ms>&replay_paused=on`: the display replays the sample for itself over `/ws?replay=0`, paused at that moment.
+- The sample names nobody of the database and shows no track logo; its lanes have the replay's own colours (`LANE_COLORS` in `replay.rs`), so a preview looks the same on every installation.

@@ -70,6 +70,7 @@ mod osrp_net;
 mod pit_stops;
 mod podium;
 mod preset_api;
+mod preview_api;
 mod profile_api;
 mod pronunciation;
 mod protocol;
@@ -82,6 +83,7 @@ mod roster;
 mod roster_api;
 mod run_api;
 mod run_log;
+mod sample;
 mod series_api;
 mod service_api;
 mod session;
@@ -640,6 +642,7 @@ async fn serve(
         }))
         .merge(speech_api::router(speech))
         .merge(qr::router())
+        .merge(preview_api::router())
         .merge(cors::router(auth.clone()))
         .merge(browser::router(BrowserState {
             auth: auth.clone(),

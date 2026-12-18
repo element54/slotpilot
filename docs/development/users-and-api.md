@@ -318,6 +318,7 @@ The WebSocket's messages are components too (`ServerMessage`, `Snapshot`, `Statu
 - driver photos, car images, winner melodies of drivers and teams and track profile logos;
 - speech and voices, QR codes, the address for displays;
 - the presets and a preset by slug;
+- the sample race of the previews;
 - a guest's sign-up form, status and Wi-Fi QR code.
 
 **Allowed origins.** Besides, administrators allow web addresses (origins) whose pages may call every endpoint under `/api/` with any method.

@@ -4,7 +4,7 @@ How finished runs are saved and replayed, and how records, statistics, race seri
 
 - [Overview](#overview)
 - [Saved results](#saved-results): saving, storage, CSV exports, certificates.
-- [Replays](#replays): what a replay shows, playing it on every display or on one.
+- [Replays](#replays): what a replay shows, playing it on every display or on one, the sample race.
 - [Records](#records): working them out, ghost laps, the records page, the track record during a run.
 - [Statistics](#statistics): facts and figures, rules, API, caching.
 - [Race series](#race-series): storage, assigning results, the table, export, API, import, setup's choice.
@@ -22,6 +22,7 @@ Everything else in this file is worked out from those saved results:
 | What | Where |
 | --- | --- |
 | replays in the race views | `replay.rs` |
+| the sample race of the previews | `sample.rs`, `preview_api.rs` |
 | lap records | `records.rs` |
 | statistics | `statistics.rs` |
 | the tables of race series | `series.rs`, `series_table.rs` |
@@ -154,6 +155,20 @@ Race control's commands `replay_start` (`result`), `replay_control` (`speed`, `p
 - It goes on whatever the race does meanwhile.
 
 `GET /api/results/{id}/replay?at_ms=` (public, experimental) gives one moment.
+
+### The sample race
+
+Result 0, which no saved result has (SQLite gives ids from 1), is a sample race built into the service (`sample.rs`), for previews of the race views without a race of one's own.
+
+- **The file.** `crates/slotpilot-server/assets/sample-result.json` is a `slotpilot.result` v1 file embedded with `include_str!`: a race of 8 laps on four lanes with fuel, F1 start lights, a pause, a time penalty on lane 1 and a refuelling stop on lane 3, with invented drivers and cars. It was driven on the simulator ([testing.md](testing.md#the-sample-race) says how to make it anew). Reading it migrates it like any result file.
+- **Its replay.** It is replayed like an imported result: `Known::default()`, so no drivers, cars or teams from the database, no `run_results`, the lane colours of `LANE_COLORS` and no track logo. It is built once (`sample::replay()`, an `Arc<Replay>`); `ReplayDto.result` is 0, `pursuit_preview` empty as in every replay.
+- **Only a display's own replay.** `App::own_replay(id)` gives the sample for 0 and `replay_of` for anything else; only `/ws?replay=<id>` (`live.rs`) uses it. `replay_start` with `result: 0` and `GET /api/results/0/replay` go through `replay_of` and answer `unknown_result`; the result lists never have it.
+- **Scenes** (`sample::scenes()`, `SceneKind`), worked out once from the replay of its events, searched every 100 ms (`SCAN_MS`):
+  - `start_lights`: the first moment the countdown shows three reds;
+  - `paused`: the middle of the pause;
+  - `racing`: the last moment of the running race at least 1.5 s before the first driver finishes, so every lane races with its fuel and the penalty;
+  - `finished`: 2 s after the winner screen begins.
+- `GET /api/preview/sample` (`preview_api.rs`, public, experimental) gives `{result: 0, length_ms, scenes: [{scene, at_ms}]}` in the order the replay shows them; a view shows a scene with `/view/<design>?replay=0&replay_at=<at_ms>&replay_paused=on`.
 
 ### UI
 

@@ -497,7 +497,8 @@ pub enum ReplayScope {
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 #[schema(as = Replay)]
 pub struct ReplayDto {
-    /// The saved result played back.
+    /// The saved result played back; 0 for the sample race, which only a
+    /// display replays for itself (`GET /api/preview/sample`).
     pub result: i64,
     pub scope: ReplayScope,
     /// Where the replay stands, in ms from its beginning.

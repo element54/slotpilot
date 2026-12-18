@@ -92,7 +92,8 @@ pub const DOCS_PATH: &str = "/api/docs";
                        ignore those you do not know. Every client gets the same messages; \
                        reading needs no login. A display that replays a saved result for \
                        itself opens `/ws?replay=<result id>` (with `at_ms`, `speed` and \
-                       `paused` to begin elsewhere): it gets the status and its own `replay`, \
+                       `paused` to begin elsewhere; result 0 is the sample race of \
+                       `GET /api/preview/sample`): it gets the status and its own `replay`, \
                        nothing of the race, and steers it with \
                        `replay_control` without a login; other commands are refused there. A client sends commands, the schema `Command`, \
                        as `POST /api/commands` takes them. A command that changes something \
@@ -155,6 +156,8 @@ pub const DOCS_PATH: &str = "/api/docs";
                                            imported and deleted"),
         (name = "presets", description = "Saved presets of race views, opened by link or QR \
                                           code"),
+        (name = "preview", description = "What previews of the race views show: the sample \
+                                          race built into the service"),
         (name = "speech", description = "Announcements spoken by the service for the displays"),
         (name = "diagnostics", description = "Testing the wiring of the track and a connector \
                                               by hand"),
@@ -492,6 +495,7 @@ pub fn specification() -> serde_json::Value {
         crate::profile_api::routes().into_openapi(),
         crate::preset_api::routes().into_openapi(),
         crate::qr::router().into_openapi(),
+        crate::preview_api::router().into_openapi(),
         crate::speech_api::routes().into_openapi(),
         crate::speech_settings_api::routes().into_openapi(),
         crate::voice_api::routes().into_openapi(),

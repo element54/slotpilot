@@ -66,6 +66,17 @@ describe('Api', () => {
     expect(calls[2].init.body).toBe(JSON.stringify({ name: 'TV', settings: { design: 'tower' } }));
   });
 
+  it('reads the sample race of the previews', async () => {
+    const sample = {
+      result: 0,
+      length_ms: 69_000,
+      scenes: [{ scene: 'start_lights', at_ms: 3000 }],
+    };
+    const { api, calls } = fakeApi(() => json(200, sample));
+    expect(await api.previewSample()).toEqual(sample);
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual(['GET /api/preview/sample']);
+  });
+
   it('uses the service endpoints, whose stop and restart answer without a body', async () => {
     const { api, calls } = fakeApi((url) =>
       url.endsWith('/log')

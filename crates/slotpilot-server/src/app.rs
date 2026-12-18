@@ -38,6 +38,7 @@ use crate::protocol::{
 };
 use crate::replay::{Known, KnownLane, Replay, ReplayChange, ReplayPlayer, people_of};
 use crate::roster::{EntrantError, Roster};
+use crate::sample;
 use crate::session::{Command, ResultChange, Session, SessionError, SetupChoices};
 
 #[derive(Clone)]
@@ -1654,6 +1655,16 @@ impl App {
             vec![chosen.clone()]
         };
         Ok(Replay::new(&chosen, &run, known))
+    }
+
+    /// What a display replays for itself as result `id`: the sample race
+    /// for 0 ([`sample::SAMPLE_RESULT`], which no saved result has), else
+    /// the saved result ([`App::replay_of`]).
+    pub fn own_replay(&self, id: i64) -> Result<Arc<Replay>, ErrorCode> {
+        if id == sample::SAMPLE_RESULT {
+            return Ok(sample::replay());
+        }
+        self.replay_of(id).map(Arc::new)
     }
 
     /// Plays saved result `id` on every display from its beginning, while

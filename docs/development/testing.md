@@ -86,6 +86,16 @@ with the start lights of the default race profiles switched off so a start start
 
 `crates/slotpilot-server/tests/control.rs` goes one step further: it starts the built `slotpilot-server` binary with `--no-browser` and talks to it over standard input and output, as the desktop tray does.
 
+### The sample race
+
+The sample race that previews of the race views show (`crates/slotpilot-server/assets/sample-result.json`, [results.md](results.md#the-sample-race)) is driven on the simulator by the test `the_sample_race_is_driven_on_the_simulator` in `crates/slotpilot-server/src/sample.rs`. It builds an `App` like `app::tests::app()`, but with the simulator's clock moved by hand (`Simulator::with_clock`) and the start lights on, so the race takes no real time: a four-lane track and an 8-lap race with fuel, four invented drivers with their cars, the F1 countdown, laps with a seeded wobble, a time penalty, a pause and a refuelling stop. It takes the saved result with fixed start and end times. Every test run drives it and checks that the result still has all the sample needs and is a valid result file; the checked-in file is only written anew on request:
+
+```sh
+UPDATE_SAMPLE=1 cargo test -p slotpilot-server the_sample_race_is_driven_on_the_simulator
+```
+
+Do so when the result format gains something the previews should show, or when the race should look different (change the drive in the test). Then run `cargo test -p slotpilot-server sample` again: `each_scene_shows_what_it_is_named_after` checks that every scene still shows what it is named after (the countdown with three reds, the pause, four lanes racing with fuel and the penalty, the winner screen). Look at the views with the new file before committing it (`/view/tv?replay=0`). Its lap times and the start lights' hold differ a little from run to run.
+
 ### HTTP API: `test_support.rs`
 
 Tests of the HTTP API send requests and read answers through `crates/slotpilot-server/src/test_support.rs`, not through helpers of their own:

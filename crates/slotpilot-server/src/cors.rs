@@ -79,6 +79,7 @@ const PUBLIC_READS: &[&str] = &[
     "/api/settings/certificates",
     "/api/presets",
     "/api/presets/{slug}",
+    "/api/preview/sample",
 ];
 
 /// How many web addresses may be allowed.
