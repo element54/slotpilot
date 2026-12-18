@@ -108,3 +108,15 @@ export function bestReaction(entries: readonly Pick<ResultEntry, 'reaction_s'>[]
 export function formatReaction(seconds: number | undefined): string {
   return formatSeconds(seconds ?? null);
 }
+
+/** Whether the result shows the column of start gaps: when an entry has
+ * one, i.e. in a pursuit race. */
+export function hasStartGaps(entries: readonly Pick<ResultEntry, 'start_gap_s'>[]): boolean {
+  return entries.some((entry) => entry.start_gap_s !== undefined);
+}
+
+/** A start gap in seconds as the result writes it, `4.200`; `–` for an
+ * entry without one. */
+export function formatStartGap(seconds: number | undefined): string {
+  return formatSeconds(seconds ?? null);
+}

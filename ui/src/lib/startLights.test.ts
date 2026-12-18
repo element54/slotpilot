@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatGreenIn,
   isCountingDown,
   lampsShown,
+  laneCountdownTones,
   laneStart,
   lightsLabel,
   lightsTone,
   lightsSize,
+  type LaneCountdownSource,
 } from './startLights';
 import type { StartLights } from './protocol';
 
@@ -276,16 +279,18 @@ describe('laneStart', () => {
     shown: StartLights | null,
     elapsed_ms = 0,
     standings: Reacted[] = [],
+    greenIn: (number | undefined)[] = [],
   ): Source => ({
     start_lights: shown,
     elapsed_ms,
     standings: standings.map((standing, lane) => ({ lane, ...standing })),
+    track: { lanes: greenIn.map((green_in_ms) => ({ green_in_ms })) },
   });
 
   it('marks the lanes of a false start red', () => {
     const shown = source(lights({ counting: true, step: 2, red: 2, false_starts: [0, 2] }));
-    expect(laneStart(shown, 0)).toEqual({ falseStart: true, reaction: null });
-    expect(laneStart(shown, 2)).toEqual({ falseStart: true, reaction: null });
+    expect(laneStart(shown, 0)).toEqual({ falseStart: true, greenInMs: null, reaction: null });
+    expect(laneStart(shown, 2)).toEqual({ falseStart: true, greenInMs: null, reaction: null });
     expect(laneStart(shown, 1)).toBeNull();
   });
 
@@ -302,7 +307,11 @@ describe('laneStart', () => {
   it('shows a reaction for 5 s from when the driver reacted', () => {
     const reacted = [{ reaction_ms: 412, reaction_at_ms: 412 }];
     const at = (elapsed: number) => laneStart(source(green, elapsed, reacted), 0);
-    expect(at(412)).toEqual({ falseStart: false, reaction: { ms: 412, best: false } });
+    expect(at(412)).toEqual({
+      falseStart: false,
+      greenInMs: null,
+      reaction: { ms: 412, best: false },
+    });
     expect(at(5_411)?.reaction).toEqual({ ms: 412, best: false });
     expect(at(5_412)).toBeNull();
     expect(at(20_000)).toBeNull();
@@ -324,7 +333,117 @@ describe('laneStart', () => {
   it('shows the false start and the reaction of the same lane together', () => {
     const shown = lights({ green: true, false_starts: [0] });
     expect(laneStart(source(shown, 1_000, [{ reaction_ms: 200, reaction_at_ms: 200 }]), 0)).toEqual(
-      { falseStart: true, reaction: { ms: 200, best: false } },
+      { falseStart: true, greenInMs: null, reaction: { ms: 200, best: false } },
     );
+  });
+
+  it('counts down to the own green of a lane in a pursuit race', () => {
+    const waiting = source(green, 1_000, [], [undefined, 3_200, undefined]);
+    expect(laneStart(waiting, 1)).toEqual({ falseStart: false, greenInMs: 3_200, reaction: null });
+    // Lanes that started with the first green, and lanes beyond the track.
+    expect(laneStart(waiting, 0)).toBeNull();
+    expect(laneStart(waiting, 2)).toBeNull();
+    expect(laneStart(waiting, 5)).toBeNull();
+    // Held during a pause, with the yellow of the pause.
+    expect(laneStart(source(yellow, 1_000, [], [undefined, 3_200]), 1)?.greenInMs).toBe(3_200);
+  });
+
+  it('shows a false start before the countdown of the same lane', () => {
+    const shown = lights({ green: true, false_starts: [1] });
+    expect(laneStart(source(shown, 1_000, [], [undefined, 2_000]), 1)).toEqual({
+      falseStart: true,
+      greenInMs: 2_000,
+      reaction: null,
+    });
+  });
+});
+
+describe('formatGreenIn', () => {
+  it('writes the time left to a green in tenths, rounded up', () => {
+    expect(formatGreenIn(3_200)).toBe('3.2');
+    expect(formatGreenIn(3_201)).toBe('3.3');
+    expect(formatGreenIn(1)).toBe('0.1');
+    expect(formatGreenIn(25_000)).toBe('25.0');
+    expect(formatGreenIn(59_950)).toBe('1:00.0');
+    expect(formatGreenIn(65_300)).toBe('1:05.3');
+  });
+});
+
+describe('laneCountdownTones', () => {
+  const at = (
+    greenIn: (number | undefined)[],
+    state: LaneCountdownSource['state'] = 'running',
+  ): LaneCountdownSource => ({
+    state,
+    track: { lanes: greenIn.map((green_in_ms) => ({ green_in_ms })) },
+  });
+  const all = [0, 1, 2];
+
+  it('beeps once a second in the last 3 s of a lane', () => {
+    expect(laneCountdownTones(at([undefined, 4_100]), at([undefined, 4_000]), all)).toEqual([]);
+    // At 3 s left, 2 s and 1 s.
+    expect(laneCountdownTones(at([undefined, 3_100]), at([undefined, 3_000]), all)).toEqual([
+      'step',
+    ]);
+    expect(laneCountdownTones(at([undefined, 3_000]), at([undefined, 2_900]), all)).toEqual([]);
+    expect(laneCountdownTones(at([undefined, 3_050]), at([undefined, 2_950]), all)).toEqual([
+      'step',
+    ]);
+    expect(laneCountdownTones(at([undefined, 2_950]), at([undefined, 2_850]), all)).toEqual([]);
+    expect(laneCountdownTones(at([undefined, 2_050]), at([undefined, 1_950]), all)).toEqual([
+      'step',
+    ]);
+    expect(laneCountdownTones(at([undefined, 1_050]), at([undefined, 950]), all)).toEqual(['step']);
+    expect(laneCountdownTones(at([undefined, 950]), at([undefined, 850]), all)).toEqual([]);
+  });
+
+  it('sounds the start of a lane at its own green', () => {
+    expect(laneCountdownTones(at([undefined, 50]), at([]), all)).toEqual(['go']);
+    // Not when the run ends or is thrown away before it.
+    expect(laneCountdownTones(at([undefined, 50]), at([], 'over'), all)).toEqual([]);
+    expect(laneCountdownTones(at([undefined, 50]), at([], 'setup'), all)).toEqual([]);
+    // Not for a countdown far from its end, gone with a run thrown away.
+    expect(laneCountdownTones(at([undefined, 20_000]), at([]), all)).toEqual([]);
+  });
+
+  it('holds still during a pause and goes on after it', () => {
+    expect(
+      laneCountdownTones(at([undefined, 2_500]), at([undefined, 2_500], 'paused'), all),
+    ).toEqual([]);
+    expect(
+      laneCountdownTones(at([undefined, 2_500], 'paused'), at([undefined, 2_500], 'paused'), all),
+    ).toEqual([]);
+    expect(
+      laneCountdownTones(at([undefined, 2_500], 'paused'), at([undefined, 2_400]), all),
+    ).toEqual([]);
+    expect(
+      laneCountdownTones(at([undefined, 2_050], 'paused'), at([undefined, 1_950]), all),
+    ).toEqual(['step']);
+  });
+
+  it('beeps a lane that starts its countdown within its last 3 s', () => {
+    // The first green, with a lane 2.5 s behind.
+    expect(laneCountdownTones(at([]), at([undefined, 2_500]), all)).toEqual(['step']);
+    expect(laneCountdownTones(at([]), at([undefined, 3_500]), all)).toEqual([]);
+  });
+
+  it('beeps once for a missed snapshot, never for a countdown going up', () => {
+    expect(laneCountdownTones(at([undefined, 2_950]), at([undefined, 1_000]), all)).toEqual([
+      'step',
+    ]);
+    expect(laneCountdownTones(at([undefined, 500]), at([undefined, 2_500]), all)).toEqual([]);
+  });
+
+  it('beeps for each lane shown, only for those', () => {
+    const before = at([3_050, 2_050, 8_000]);
+    const now = at([2_950, 1_950, 7_900]);
+    expect(laneCountdownTones(before, now, all)).toEqual(['step', 'step']);
+    expect(laneCountdownTones(before, now, [1, 2])).toEqual(['step']);
+    expect(laneCountdownTones(before, now, [2])).toEqual([]);
+    expect(laneCountdownTones(at([50, 1_050]), at([undefined, 950]), all)).toEqual(['go', 'step']);
+  });
+
+  it('stays silent without a snapshot before', () => {
+    expect(laneCountdownTones(null, at([undefined, 2_500]), all)).toEqual([]);
   });
 });

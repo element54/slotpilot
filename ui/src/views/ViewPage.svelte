@@ -41,7 +41,14 @@
     type QueuedClip,
     unlockBrowserSpeech,
   } from '../lib/speech';
-  import { isCountingDown, lampsShown, lightsSize, lightsTone } from '../lib/startLights';
+  import {
+    isCountingDown,
+    lampsShown,
+    laneCountdownTones,
+    lightsSize,
+    lightsTone,
+    type LaneCountdownSource,
+  } from '../lib/startLights';
   import { alertTone, lightsBeep, toneClip, unlockAudio } from '../lib/tones';
   import {
     ALARM_VIBRATION,
@@ -598,21 +605,22 @@
   }
 
   // A beep for each step of the countdown and for the start, if this
-  // display plays the tones of the start lights. Nothing for the first
-  // snapshot: a display that joins while green shows stays silent.
+  // display plays the tones of the start lights; in a pursuit race also
+  // for the last 3 s of each shown lane's own countdown and its green.
+  // Nothing for the first snapshot: a display that joins while green shows
+  // stays silent. Tones alike at the same time sound once.
   let lastLights: StartLights | null | undefined = undefined;
+  let lastLanes: LaneCountdownSource | null = null;
   $effect(() => {
     if (!snapshot) return;
     const lights = snapshot.start_lights ?? null;
     const tone = lastLights === undefined ? null : lightsTone(lastLights, lights);
+    const laneTones = laneCountdownTones(lastLanes, snapshot, lanes);
     lastLights = lights;
-    if (
-      tone !== null &&
-      soundOn === true &&
-      replaySounds(replay) &&
-      settings.tones.includes('start_lights')
-    ) {
-      lightsBeep(tone);
+    lastLanes = snapshot;
+    const tones = new Set([...(tone === null ? [] : [tone]), ...laneTones]);
+    if (soundOn === true && replaySounds(replay) && settings.tones.includes('start_lights')) {
+      for (const each of tones) lightsBeep(each);
     }
   });
 

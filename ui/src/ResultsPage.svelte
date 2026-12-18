@@ -31,7 +31,9 @@
     groupRuns,
     bestReaction,
     formatReaction,
+    formatStartGap,
     hasReactions,
+    hasStartGaps,
     markedLapTimes,
     resultLength,
     resultTitle,
@@ -413,6 +415,7 @@
     {@const rain = result.rain ?? []}
     {@const consistency = open.consistency}
     {@const raceSpread = consistency.some((c) => c.race_spread_s !== null)}
+    {@const startGaps = hasStartGaps(result.entries)}
     {@const reactions = hasReactions(result.entries)}
     {@const fastestReaction = bestReaction(result.entries)}
     {@const knockout = result.ranking === 'knockout'}
@@ -556,6 +559,15 @@
               <th class="num">{t('results.column.time')}</th>
               <th class="num">{t('results.column.best')}</th>
               <th class="num">{t('results.column.penalty')}</th>
+              {#if startGaps}
+                <th class="num">
+                  {t('results.start_gap')}<HelpTip
+                    {t}
+                    topic={t('results.start_gap')}
+                    text={t('results.start_gap_hint')}
+                  />
+                </th>
+              {/if}
               {#if reactions}
                 <th class="num">
                   {t('results.reaction')}<HelpTip
@@ -617,6 +629,9 @@
                 <td class="num">{entry.time_s === null ? '–' : formatSeconds(entry.time_s)}</td>
                 <td class="num">{formatSeconds(entry.best_lap_s)}</td>
                 <td class="num">{entry.penalty_s > 0 ? formatSeconds(entry.penalty_s) : ''}</td>
+                {#if startGaps}
+                  <td class="num">{formatStartGap(entry.start_gap_s)}</td>
+                {/if}
                 {#if reactions}
                   <td
                     class="num"

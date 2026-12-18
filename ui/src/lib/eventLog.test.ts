@@ -91,6 +91,7 @@ describe('isCounted', () => {
     );
     expect(isCounted('too_soon')).toBe(false);
     expect(isCounted('paused')).toBe(false);
+    expect(isCounted('before_green')).toBe(false);
   });
 });
 
@@ -167,6 +168,10 @@ describe('passDetail', () => {
     expect(passDetail(pass(4, 1, 'lap', 4.321), t)).toBe('counted · 4.321');
     expect(passDetail(pass(4.1, 1, 'too_soon'), t)).toBe('not counted: under the minimum lap time');
     expect(passDetail(event('start', 0), t)).toBe('');
+  });
+
+  it('says a pass of a pursuit race came before the own green of its lane', () => {
+    expect(passDetail(pass(2.4, 2, 'before_green'), t)).toBe('not counted: before its own green');
   });
 
   it('says a timing point was ignored, reported late by its device', () => {

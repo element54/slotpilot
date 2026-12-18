@@ -174,6 +174,7 @@ const en: Record<keyof typeof de, Message> = {
   'lights.lane_false_start': 'False start',
   'lights.lane_reaction': 'Reaction',
   'lights.lane_best_start': 'Best start',
+  'lights.lane_green_in': 'Start in',
   'announce.heat_discarded': 'Heat {heat} discarded',
   'announce.session_paused': '{kind} interrupted',
   'announce.session_discarded': '{kind} abandoned',
@@ -2120,6 +2121,9 @@ const en: Record<keyof typeof de, Message> = {
   'results.reaction': 'Reaction',
   'results.reaction_hint':
     'Reaction time at the start: from the green to the first pass at start/finish or a timing point.',
+  'results.start_gap': 'Start gap',
+  'results.start_gap_hint':
+    'Pursuit start: how long after the first green the driver got their own, pauses not counted. The time counts from the first green and includes it, the lap times do not.',
   'results.column.run': 'Run',
   'results.column.winner': 'Winner',
   'results.column.entries': 'Entries',

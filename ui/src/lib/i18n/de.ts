@@ -173,6 +173,7 @@ const de = {
   'lights.lane_false_start': 'Fehlstart',
   'lights.lane_reaction': 'Reaktion',
   'lights.lane_best_start': 'Bester Start',
+  'lights.lane_green_in': 'Start in',
   'announce.heat_discarded': 'Lauf {heat} verworfen',
   'announce.session_paused': '{kind} unterbrochen',
   'announce.session_discarded': '{kind} abgebrochen',
@@ -2144,6 +2145,9 @@ const de = {
   'results.reaction': 'Reaktion',
   'results.reaction_hint':
     'Reaktionszeit beim Start: von Grün bis zur ersten Durchfahrt an Start/Ziel oder einem Messpunkt.',
+  'results.start_gap': 'Startabstand',
+  'results.start_gap_hint':
+    'Verfolgungsstart: wie lange nach dem ersten Grün der Fahrer sein eigenes bekam, ohne Pausen. Die Zeit zählt ab dem ersten Grün und enthält ihn, die Rundenzeiten nicht.',
   'results.column.run': 'Lauf',
   'results.column.winner': 'Sieg',
   'results.column.entries': 'Teilnehmer',

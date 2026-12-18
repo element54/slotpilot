@@ -118,7 +118,7 @@ Each display plays its own announcements and tones on its own speakers. Under **
 - **Announcements** and **Tones**: how many are on, with **all on**, **all off** and **Defaults** for all events at once.
 - The events in groups that open and close: **Start & course**, **Heats & knock-outs**, **Laps & best times**, **Pit, fuel & tires**, **Weather**, **Driver changes**, **Penalties** and **Technical**. Each group has **all on** and **all off**, and each event a tick for **Speech** and one for **Tone**, where it has one.
 
-By default every event is announced except **Every lap time**, and every tone plays except the click of each lap. **Start light tones** are the beeps of the start lights and the horn of a Le Mans start.
+By default every event is announced except **Every lap time**, and every tone plays except the click of each lap. **Start light tones** are the beeps of the start lights and the horn of a Le Mans start, and in a pursuit race the beeps of each lane's own countdown.
 
 A line below says when this display will not speak: the service has no voice for its language, the browser cannot speak, or the speech output is off.
 
@@ -213,9 +213,9 @@ While a run waits to be recovered after a crash, the view links to the **Race** 
 
 ## Start lights on the displays
 
-When the start lights count down, every race view shows them big over the whole screen, and the green after the start too. During a pause they show small and yellow at the top. They show the light of the start mode: Formula 1 lights, a traffic light, a drag tree, one lamp for a start by race control, and **Ready** before a Le Mans start (see [On the screens](start-lights.md#on-the-screens)). Every display with sound plays their beeps and the loud horn of a Le Mans start (**Start light tones**).
+When the start lights count down, every race view shows them big over the whole screen, and the green after the start too. During a pause they show small and yellow at the top. They show the light of the start mode: Formula 1 lights, a traffic light, a drag tree, one lamp for a start by race control, and **Ready** before a Le Mans start (see [On the screens](start-lights.md#on-the-screens)). Every display with sound plays their beeps and the loud horn of a Le Mans start (**Start light tones**); in a pursuit race also a beep at 3, 2 and 1 seconds before each shown lane's own green and the start beep at its green.
 
-A lane whose driver made a false start is marked red with **False start**, in the place where the view marks a driver at the finish (see [False starts](start-lights.md#false-starts)). In the same place each driver's reaction time shows for 5 seconds after their first pass from the green, e.g. **Reaction 0.412**; the fastest says **Best start**, highlighted in the colour of the fastest lap (see [Reaction times](start-lights.md#reaction-times)).
+A lane whose driver made a false start is marked red with **False start**, in the place where the view marks a driver at the finish (see [False starts](start-lights.md#false-starts)). In the same place each driver's reaction time shows for 5 seconds after their first pass from the green, e.g. **Reaction 0.412**; the fastest says **Best start**, highlighted in the colour of the fastest lap (see [Reaction times](start-lights.md#reaction-times)). In a [pursuit race](race-formats.md#racing-it) a lane still waiting for its own green counts down there, e.g. **Start in 3.2**, standing still during a pause.
 
 **Start lights on the display** off hides only the lights: the tones and the false start marks still show, and the phone and the chaos button still follow the countdown.
 

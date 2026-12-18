@@ -1,14 +1,15 @@
 <script lang="ts">
   // The start mark of a lane, the same in every race view and in the place
   // of the finish mark (the shared field `.lane-mark` in app.css): red with
-  // "False start" while the lane's false start shows, else the driver's
+  // "False start" while the lane's false start shows, else in a pursuit
+  // race the time left until the lane's own green, else the driver's
   // reaction time for a few seconds after they reacted, the best of the
   // start highlighted in the colour of the fastest lap (`laneStart` in
   // lib/startLights.ts). Each state of a lane's start is one branch here,
   // in the order they take the field. The view places it where it covers no
   // value and sets its text size (--finish-size).
   import { formatLapTime } from '../lib/format';
-  import type { LaneStart } from '../lib/startLights';
+  import { formatGreenIn, type LaneStart } from '../lib/startLights';
   import type { ViewProps } from '../lib/views/props';
 
   let { start, t }: Pick<ViewProps, 't'> & { start: LaneStart } = $props();
@@ -19,6 +20,13 @@
     <span class="lamp red" aria-hidden="true"></span>
     <span class="text">{t('lights.lane_false_start')}</span>
     <span class="lamp red" aria-hidden="true"></span>
+  </div>
+{:else if start.greenInMs !== null}
+  <div class="lane-mark start-mark green-in" role="timer">
+    <span class="lamp yellow" aria-hidden="true"></span>
+    <span class="text">{t('lights.lane_green_in')}</span>
+    <span class="mono">{formatGreenIn(start.greenInMs)}</span>
+    <span class="lamp yellow" aria-hidden="true"></span>
   </div>
 {:else if start.reaction}
   <div class="lane-mark start-mark reaction" class:best={start.reaction.best} role="status">
@@ -41,8 +49,10 @@
     color: var(--button-danger-fg);
   }
 
-  /* The reaction in the colours of the finish mark (the vintage board sets
-     its own), the best one in the colour of the fastest lap. */
+  /* The countdown to the own green and the reaction in the colours of the
+     finish mark (the vintage board sets its own), the best reaction in the
+     colour of the fastest lap. */
+  .green-in,
   .reaction {
     background: var(--finish-bg, var(--fg));
     color: var(--finish-fg, var(--bg));
@@ -65,6 +75,10 @@
 
   .red {
     background: var(--lamp-red);
+  }
+
+  .yellow {
+    background: var(--lamp-yellow);
   }
 
   .green {

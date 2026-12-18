@@ -11,6 +11,8 @@ import {
   bestReaction,
   formatReaction,
   hasReactions,
+  formatStartGap,
+  hasStartGaps,
 } from './results';
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
@@ -110,6 +112,19 @@ describe('results', () => {
     expect(formatReaction(0.412)).toBe('0.412');
     expect(formatReaction(1.05)).toBe('1.050');
     expect(formatReaction(undefined)).toBe('–');
+  });
+
+  it('shows the start gap column only in a pursuit race', () => {
+    expect(hasStartGaps([{ start_gap_s: 0 }, { start_gap_s: 4.2 }])).toBe(true);
+    expect(hasStartGaps([{}, {}])).toBe(false);
+    expect(hasStartGaps([])).toBe(false);
+  });
+
+  it('writes a start gap like other seconds, a dash without', () => {
+    expect(formatStartGap(4.2)).toBe('4.200');
+    expect(formatStartGap(65.3)).toBe('1:05.300');
+    expect(formatStartGap(0)).toBe('0.000');
+    expect(formatStartGap(undefined)).toBe('–');
   });
 
   it('finds the best reaction', () => {

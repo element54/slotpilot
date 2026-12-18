@@ -152,6 +152,7 @@ Signal tones (Web Audio, made in `ui/src/lib/tones.ts`) are chosen per event apa
   - Link parameter `tones`, preset field `tones`; all but the lap click by default; `say` holds only announcements.
 - A tone and the speech of an event play as one clip in the speech queue, the tone first.
 - The start lights' tones stay the `start_lights` entry of `say`: a beep per step of the countdown, a beep for the start and the horn of a Le Mans start (`lightsTone` in `ui/src/lib/startLights.ts`, `lightsBeep` in `tones.ts`; see [In the browser](racing.md#in-the-browser)). They play at once, outside the speech queue.
+- In a pursuit race the same choice plays the beeps of each shown lane's own countdown (`laneCountdownTones`, see [Pursuit races](racing.md#pursuit-races)): a `step` beep at 3, 2 and 1 s left and the `go` beep at its green. `ViewPage.svelte` plays the tones of one snapshot once each, so lanes and lights at the same moment beep once.
 
 ## Slide show
 
@@ -372,10 +373,11 @@ The design places it where it covers no value and moves nothing, with its size i
 
 A lane's start mark (`ui/src/views/LaneStartMark.svelte`) stands in the place of the finish mark in every design with lanes, in the same field and size, when the lane has no finish mark.
 
-- `laneStart(snapshot, lane)` in `ui/src/lib/startLights.ts` says what it shows (`LaneStart`), `null` for nothing. It reads only `start_lights`, `standings` and `elapsed_ms` (`LaneStartSource`).
+- `laneStart(snapshot, lane)` in `ui/src/lib/startLights.ts` says what it shows (`LaneStart`), `null` for nothing. It reads only `start_lights`, `standings`, `elapsed_ms` and the lanes' `green_in_ms` in `track.lanes` (`LaneStartSource`).
 - `falseStart`: red with "False start" and a red lamp on both sides while the lane is in the snapshot's `start_lights.false_starts` (see [False starts](racing.md#false-starts)).
+- `greenInMs`: in a pursuit race, the running time left until the lane's own green (`green_in_ms` of the snapshot's lane, held during a pause), with "Start in" and a yellow lamp on both sides in the colours of the finish mark, e.g. "Start in 3.2": tenths rounded up, from a minute `1:05.3` (`formatGreenIn`), not localised like the other marks' numbers (see [Pursuit races](racing.md#pursuit-races)).
 - `reaction` (`LaneReaction{ms, best}`): the driver's reaction time with "Reaction" and a green lamp on both sides, in the colours of the finish mark, for `REACTION_SHOWN_MS` (5 s) of the race clock from the standing's `reaction_at_ms` (shown while `0 ≤ elapsed_ms − reaction_at_ms < 5000`; see [Reaction times](racing.md#reaction-times)). The best of the start (`best_reaction`) says "Best start" in the colour of the fastest lap. Only the drivers of the latest start have `reaction_at_ms`, and a replay of a saved result has none, so neither shows a reaction.
-- The mark shows one state at a time, a false start before a reaction; each further state of a lane's start becomes a field of `LaneStart` and a branch of `LaneStartMark.svelte` in its place in that order.
+- The mark shows one state at a time, a false start before the countdown, the countdown before a reaction; each further state of a lane's start becomes a field of `LaneStart` and a branch of `LaneStartMark.svelte` in its place in that order.
 - It shows also with `start_lights=off` and while the big start lights cover the view half-transparently; after a start called off, the start lights hide and only the marks stay for those 3 s.
 
 ### Designs

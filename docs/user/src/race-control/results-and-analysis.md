@@ -46,6 +46,7 @@ The top of a result shows when it was **Driven**, the **Track**, the **Race prof
 - **Pos.**, **Lane**, **Driver** and **Car**: a disqualified driver is marked "(DSQ)", a driver who did not reach the finish of a race "(not finished)". For a team, the laps of each driver show below its name.
 - **Laps**, **Time** and **Best**: laps taken off by a penalty show in brackets beside the laps.
 - **Penalty**: the time penalties added.
+- **Start gap**: only in a [pursuit race](race-formats.md#racing-it), how long after the first green each driver got their own, pauses not counted. The **Time** counts from the first green, so it includes the gap.
 - **Reaction**: only after a start through a start mode, each driver's reaction time at the start, the best highlighted (see [Reaction times](start-lights.md#reaction-times)).
 - **Pit stops**: only when a driver made one; the tooltip lists how long each took.
 - **Spread (ranking)** in a consistency race, and **Knocked out** in a knock-out race, with the lap and time each driver went out.
@@ -132,7 +133,7 @@ The event log of a run downloads as CSV on its own page (see [Event log of a run
 
 The event log lists everything that happened in a run, with the race clock, the lap and the lane:
 
-- every pass at start/finish and what became of it: counted, or not counted and why (under the minimum lap time, paused, already finished, tank empty, …);
+- every pass at start/finish and what became of it: counted, or not counted and why (under the minimum lap time, paused, already finished, tank empty, before the own green in a pursuit race, …);
 - race control's commands: start, pause, resume, end, discard, restart, and who gave them;
 - the start lights, the track power, chaos buttons and switches, lost and restored connections to the track's devices;
 - penalties and lap corrections given and taken back, and who did it;

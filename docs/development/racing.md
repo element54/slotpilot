@@ -699,7 +699,14 @@ Core's `pursuit.rs` (pure) works out the gaps: `gaps(best, laps, rules)` takes e
 
 The race tab of the race profile editor has a **Pursuit start** switch with the order and the largest gap (`pursuit`, `pursuitOrder`, `pursuitMaxGapS` of `RaceForm` in `ui/src/lib/profiles.ts`). `pursuitAllowed` shows it only for a lap race without heats or knock-out and ranked by distance, the profiles the parser takes; under any other format the switch is kept in the form but not written, like a knock-out final under a rotation. `pursuitProblems` holds the cap to the parser's range.
 
-Race control shows `race.pursuit_without_qualifying` as a notice while the snapshot's `pursuit_without_qualifying` is set. The announcement `lane_go` is in the start group of the sound settings (`say.ts`, `soundGroups.ts`; no tone in `signals.ts`), its text names the lane number and the driver (`announce.lane_go`), and it is prepared for speech per lane (`prepare.ts`). The event log puts `lane_green` with the start lights (`eventLog.ts`) and names a pass `before_green` (`log.pass.before_green`).
+Race control shows `race.pursuit_without_qualifying` as a notice while the snapshot's `pursuit_without_qualifying` is set. The announcement `lane_go` is in the start group of the sound settings (`say.ts`, `soundGroups.ts`; no tone in `signals.ts`, its beep comes with the start lights' tones below), its text names the lane number and the driver (`announce.lane_go`), and it is prepared for speech per lane (`prepare.ts`). The event log puts `lane_green` with the start lights (`eventLog.ts`) and names a pass `before_green` (`log.pass.before_green`, not counted by `isCounted`).
+
+In the race views, each lane waiting for its own green counts down at the lane, from the snapshot's `green_in_ms` of the lane:
+
+- **The mark.** `laneStart` gives `greenInMs`, and the lane start mark shows "Start in 3.2" in the place of the finish mark in every design, after a false start of the lane and before a reaction (see [Lane start mark](ui.md#lane-start-mark)). It holds still in a pause, as the snapshot's value does, and is gone with the green.
+- **The beeps.** `laneCountdownTones(before, now, lanes)` in `ui/src/lib/startLights.ts` compares two snapshots for the lanes a view shows: a `step` beep when a lane's countdown, rounded up to whole seconds, reaches 3, 2 or 1 (also one that begins there, once for a missed snapshot, never while it holds or goes up), and the `go` beep when a lane at 3 s or less got its green while the run is `running` (not when the run ended or was thrown away). `ViewPage.svelte` plays them with the start lights' tones (`lightsBeep`, the `start_lights` tone choice), each tone once per snapshot, nothing for its first snapshot and in a replay only as the replay's sounds allow.
+
+The results page shows a **Start gap** column (`start_gap_s`, `hasStartGaps` and `formatStartGap` in `ui/src/lib/results.ts`, written like the other seconds) where an entry has one, printed too.
 
 ## Event log of a run
 

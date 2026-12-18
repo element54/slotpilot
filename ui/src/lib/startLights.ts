@@ -3,7 +3,7 @@
 // yellow during a pause, and the lanes of a false start.
 
 import type { MessageKey, Params } from './i18n';
-import type { Standing, StartLights } from './protocol';
+import type { Lane, Snapshot, Standing, StartLights } from './protocol';
 
 /** Whether the lights count down to a start or resume, also while they
  * are dark (a drag hold, a Le Mans start getting ready). */
@@ -142,20 +142,47 @@ export interface LaneReaction {
   best: boolean;
 }
 
-/** What a lane's start mark shows: red for a false start on the lane, and
- * the driver's reaction for a few seconds after it. The mark shows the
- * false start first; a further state of a lane's start goes here too. */
+/** What a lane's start mark shows: red for a false start on the lane, in
+ * a pursuit race the running time left until the lane's own green (in
+ * ms), and the driver's reaction for a few seconds after it. The mark
+ * shows them in this order, one at a time; a further state of a lane's
+ * start goes here too. */
 export interface LaneStart {
   falseStart: boolean;
+  greenInMs: number | null;
   reaction: LaneReaction | null;
 }
 
+/** The lanes of the track as `laneStart` and `laneCountdownTones` read
+ * them: by track lane, counting from 0. */
+interface LaneCountdowns {
+  track: { lanes: readonly Pick<Lane, 'green_in_ms'>[] };
+}
+
 /** What `laneStart` reads of a snapshot. */
-export interface LaneStartSource {
+export interface LaneStartSource extends LaneCountdowns {
   start_lights: StartLights | null;
   /** The race clock of the run, the heat or the qualifying run. */
   elapsed_ms: number;
   standings: readonly Pick<Standing, 'lane' | 'reaction_ms' | 'best_reaction' | 'reaction_at_ms'>[];
+}
+
+/** The running time left until the own green of track lane `lane` in a
+ * pursuit race, in ms; `null` for a lane that has it, started with the
+ * first green or races in any other run. */
+function greenIn(source: LaneCountdowns, lane: number): number | null {
+  return source.track.lanes[lane]?.green_in_ms ?? null;
+}
+
+/** The time left until a lane's own green as its start mark writes it:
+ * seconds with tenths, rounded up so it never shows 0.0 before the green,
+ * `3.2`; from a minute with the minutes, `1:05.3`. */
+export function formatGreenIn(ms: number): string {
+  const tenths = Math.ceil(ms / 100);
+  const minutes = Math.floor(tenths / 600);
+  const seconds = (tenths % 600) / 10;
+  if (minutes === 0) return seconds.toFixed(1);
+  return `${minutes}:${seconds.toFixed(1).padStart(4, '0')}`;
 }
 
 /** The reaction of the driver on track lane `lane` (0-based) while it is
@@ -178,7 +205,40 @@ export function laneStart(
 ): LaneStart | null {
   if (!source) return null;
   const falseStart = source.start_lights?.false_starts.includes(lane) ?? false;
+  const greenInMs = greenIn(source, lane);
   const reaction = laneReaction(source, lane);
-  if (!falseStart && reaction === null) return null;
-  return { falseStart, reaction };
+  if (!falseStart && greenInMs === null && reaction === null) return null;
+  return { falseStart, greenInMs, reaction };
+}
+
+/** The last seconds of a lane's countdown to its own green that beep. */
+const BEEPED_SECONDS = 3;
+
+/** What `laneCountdownTones` reads of a snapshot. */
+export type LaneCountdownSource = Pick<Snapshot, 'state'> & LaneCountdowns;
+
+/** The tones of the lanes' own countdowns in a pursuit race when the
+ * snapshot changes from `before` to `now`, for the track lanes `lanes`
+ * (counting from 0) a view shows: `step` when a lane's countdown reaches
+ * one of its last 3 s (shown rounded up: 3, 2, 1), once per second and
+ * lane, also for a countdown that starts within them; `go` when a lane in
+ * its last seconds got its green while the run goes on. A pause holds the
+ * countdowns, so it beeps nothing; nothing without a snapshot before, as
+ * for a view that joins. In lane order, one tone per lane. */
+export function laneCountdownTones(
+  before: LaneCountdownSource | null,
+  now: LaneCountdownSource,
+  lanes: readonly number[],
+): LightsTone[] {
+  if (before === null) return [];
+  const second = (ms: number | null) => (ms === null ? null : Math.ceil(ms / 1_000));
+  return lanes.flatMap((lane): LightsTone[] => {
+    const was = second(greenIn(before, lane));
+    const is = second(greenIn(now, lane));
+    if (is === null) {
+      const green = was !== null && was <= BEEPED_SECONDS && now.state === 'running';
+      return green ? ['go'] : [];
+    }
+    return is <= BEEPED_SECONDS && (was === null || is < was) ? ['step'] : [];
+  });
 }
