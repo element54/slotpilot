@@ -7,9 +7,9 @@
 //!
 //! Every package is checked by the same rules wherever it comes from
 //! ([`check_package`]): a ZIP archive imported, a folder copied in by hand
-//! or, later, one built into the program. A package that breaks one is
-//! listed with its problem ([`Invalid`], a machine-readable [`Reason`]) and
-//! not loaded. The rules:
+//! or one built into the program ([`crate::builtin_themes`]). A package that
+//! breaks one is listed with its problem ([`Invalid`], a machine-readable
+//! [`Reason`]) and not loaded. The rules:
 //!
 //! - at most [`MAX_FILES`] files, [`MAX_UNPACKED_BYTES`] together;
 //! - paths of at most [`MAX_PATH_DEPTH`] parts and [`MAX_PATH_CHARS`]
@@ -33,6 +33,12 @@
 //!
 //! Everything that writes to `extensions/` holds one lock
 //! ([`write_lock`]), so writes run one after the other.
+//!
+//! The themes a user can choose ([`Extensions::themes`]) are the standard
+//! ([`STANDARD_THEME`], no package: the base itself), those built into the
+//! program and those in the data folder. Reading, exporting and serving
+//! the files of a theme take a built-in one from the program; one can be
+//! neither changed nor deleted ([`Extensions::check_changeable`]).
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -49,6 +55,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
 use crate::backup::{STALE_AFTER, remove_left_behind};
+use crate::builtin_themes::{self, BuiltinTheme};
 use crate::photos::ImageType;
 use crate::theme::{self, ThemeFile};
 use crate::zip_paths::safe_path;
@@ -126,6 +133,13 @@ pub const RESERVED_IDS: [&str; 15] = [
 /// package in the data folder may have, so that a later version can bring
 /// a new one without meeting a club's package.
 pub const BUILTIN_PREFIX: &str = "slotpilot-";
+
+/// The id of the standard theme: no package, but the base every theme
+/// builds on, as the UI's stylesheet defines it.
+pub const STANDARD_THEME: &str = "standard";
+
+/// The name the theme list gives the standard theme (the UI shows its own).
+pub const STANDARD_THEME_NAME: &str = "Standard";
 
 const INCOMING_PREFIX: &str = ".incoming-";
 const OLD_PREFIX: &str = ".old-";
@@ -360,6 +374,9 @@ pub enum ExtensionError {
     Exists(String),
     /// No package with this id in the data folder.
     Unknown(String),
+    /// The theme (named) is the standard or built into the program, which
+    /// can be neither changed nor deleted.
+    Builtin(String),
     /// No such file in the package, or not one that is served (a package
     /// with a problem serves none).
     UnknownFile,
@@ -380,6 +397,10 @@ impl fmt::Display for ExtensionError {
             }
             ExtensionError::Exists(id) => write!(f, "a package {id:?} is there already"),
             ExtensionError::Unknown(id) => write!(f, "no package {id:?}"),
+            ExtensionError::Builtin(id) => write!(
+                f,
+                "the theme {id:?} is built into SlotPilot and cannot be changed or deleted"
+            ),
             ExtensionError::UnknownFile => write!(f, "no such file"),
             ExtensionError::Io(error) => write!(f, "{error}"),
         }
@@ -1194,6 +1215,111 @@ pub struct PackageFile {
     pub bytes: Vec<u8>,
 }
 
+/// A theme as the list of themes has it: the standard, one built into the
+/// program or one in the data folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThemeEntry {
+    pub id: String,
+    /// Its manifest's name (the folder's name if it has none it can read),
+    /// [`STANDARD_THEME_NAME`] for the standard.
+    pub name: String,
+    pub version: Option<String>,
+    /// The standard or built into the program: can be neither changed nor
+    /// deleted.
+    pub builtin: bool,
+    /// Why it is not loaded; `None` for a theme that is.
+    pub problem: Option<Invalid>,
+    /// The checked package; `None` for the standard and for a theme with a
+    /// problem.
+    pub checked: Option<CheckedPackage>,
+}
+
+impl ThemeEntry {
+    fn of_builtin(theme: &BuiltinTheme) -> ThemeEntry {
+        let checked = theme.checked.as_ref().ok();
+        ThemeEntry {
+            id: theme.id.clone(),
+            name: checked.map_or_else(|| theme.id.clone(), |c| c.manifest.name.clone()),
+            version: checked.map(|c| c.manifest.version.clone()),
+            builtin: true,
+            problem: theme.checked.as_ref().err().cloned(),
+            checked: checked.cloned(),
+        }
+    }
+}
+
+/// The id a built-in theme is exported under: without [`BUILTIN_PREFIX`],
+/// so that the package imports as a theme of the user's own.
+fn export_id(id: &str) -> String {
+    let free = id.strip_prefix(BUILTIN_PREFIX).unwrap_or(id);
+    if is_valid_id(free) && !is_reserved_id(free) {
+        free.to_owned()
+    } else {
+        "my-theme".to_owned()
+    }
+}
+
+/// The files of a package as a ZIP archive under the folder `folder`: in
+/// the order given, with no times of their own, fonts and raster images
+/// stored as they are, everything else compressed.
+fn zip_files<'a>(
+    folder: &str,
+    files: impl IntoIterator<Item = (String, Box<dyn Read + 'a>)>,
+) -> io::Result<Vec<u8>> {
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, mut content) in files {
+        let packed = matches!(
+            kind_of(&name),
+            Some(
+                FileKind::Font(_)
+                    | FileKind::Image(ImageType::Png | ImageType::Jpeg | ImageType::Webp)
+            )
+        );
+        let options = SimpleFileOptions::default()
+            .compression_method(if packed {
+                CompressionMethod::Stored
+            } else {
+                CompressionMethod::Deflated
+            })
+            .last_modified_time(DateTime::default())
+            .unix_permissions(0o644);
+        zip.start_file(format!("{folder}/{name}"), options)
+            .map_err(zip_to_io)?;
+        io::copy(&mut content, &mut zip)?;
+    }
+    Ok(zip.finish().map_err(zip_to_io)?.into_inner())
+}
+
+/// The bytes of a file to serve, if they fit its kind: at most its
+/// largest size, beginning as its type does; an SVG image written again
+/// with only its harmless parts.
+fn served(kind: FileKind, mut bytes: Vec<u8>) -> Result<PackageFile, ExtensionError> {
+    if bytes.len() as u64 > kind.max_bytes() {
+        return Err(ExtensionError::UnknownFile);
+    }
+    let fits = match kind {
+        FileKind::Font(font) => font.fits(&bytes),
+        FileKind::Image(image) => ImageType::detect(&bytes) == Some(image),
+        FileKind::Manifest | FileKind::Text => false,
+    };
+    if !fits {
+        return Err(ExtensionError::UnknownFile);
+    }
+    if kind == FileKind::Image(ImageType::Svg) {
+        bytes = crate::svg::sanitize(&bytes).map_err(|_| ExtensionError::UnknownFile)?;
+    }
+    Ok(PackageFile { kind, bytes })
+}
+
+/// The kind of a file a package may serve at `path`: a font or an image,
+/// by the path rules.
+fn servable(path: &str) -> Result<FileKind, ExtensionError> {
+    check_path(path).map_err(|_| ExtensionError::UnknownFile)?;
+    kind_of(path)
+        .filter(|kind| kind.content_type().is_some())
+        .ok_or(ExtensionError::UnknownFile)
+}
+
 /// What [`Extensions::remove_left_behind`] did.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct LeftBehind {
@@ -1283,6 +1409,54 @@ impl Extensions {
         Ok(packages)
     }
 
+    /// The themes to choose from: the standard first, then those built into
+    /// the program and those in the data folder (with their problems), each
+    /// sorted by id. A package of another kind, one whose manifest cannot be
+    /// read and one under the id of a built-in theme are no themes (they are
+    /// in [`list`](Self::list)).
+    pub fn themes(&self) -> io::Result<Vec<ThemeEntry>> {
+        let mut themes = vec![ThemeEntry {
+            id: STANDARD_THEME.to_owned(),
+            name: STANDARD_THEME_NAME.to_owned(),
+            version: None,
+            builtin: true,
+            problem: None,
+            checked: None,
+        }];
+        themes.extend(
+            builtin_themes::builtin_themes()
+                .iter()
+                .map(ThemeEntry::of_builtin),
+        );
+        for package in self.list()? {
+            if package.kind != Some(Kind::Theme)
+                || package.id == STANDARD_THEME
+                || builtin_themes::is_builtin(&package.id)
+            {
+                continue;
+            }
+            themes.push(ThemeEntry {
+                name: package.name.unwrap_or_else(|| package.id.clone()),
+                id: package.id,
+                version: package.version,
+                builtin: false,
+                problem: package.problem,
+                checked: package.checked,
+            });
+        }
+        Ok(themes)
+    }
+
+    /// Whether the theme `id` may be changed or deleted: not the standard
+    /// and not one built into the program ([`ExtensionError::Builtin`]).
+    pub fn check_changeable(id: &str) -> Result<(), ExtensionError> {
+        if id == STANDARD_THEME || builtin_themes::is_builtin(id) {
+            Err(ExtensionError::Builtin(id.to_owned()))
+        } else {
+            Ok(())
+        }
+    }
+
     /// The package `id` as [`list`](Self::list) has it.
     pub fn get(&self, id: &str) -> Result<Package, ExtensionError> {
         let path = self.package_folder(id)?;
@@ -1296,8 +1470,12 @@ impl Extensions {
     }
 
     /// The package `id`, checked; one with a problem is
-    /// [`ExtensionError::Invalid`] (or `KindUnsupported`).
+    /// [`ExtensionError::Invalid`] (or `KindUnsupported`). A theme built into
+    /// the program comes from there.
     pub fn read(&self, id: &str) -> Result<CheckedPackage, ExtensionError> {
+        if let Some(theme) = builtin_themes::builtin_theme(id) {
+            return theme.checked.clone().map_err(ExtensionError::Invalid);
+        }
         let path = self.package_folder(id)?;
         match path.symlink_metadata() {
             Ok(metadata) if metadata.is_dir() => {
@@ -1524,40 +1702,33 @@ impl Extensions {
     /// after it, in the order of their paths, with no times of their own, so
     /// the same package always gives the same archive. Works for packages
     /// with a problem too; links and hidden files are left out.
+    ///
+    /// A theme built into the program comes from there, under its id
+    /// without [`BUILTIN_PREFIX`] (in its manifest and as the folder), so
+    /// that it imports as a theme of the user's own.
     pub fn export(&self, id: &str) -> Result<Vec<u8>, ExtensionError> {
+        if let Some(theme) = builtin_themes::builtin_theme(id) {
+            return Ok(export_builtin(theme)?);
+        }
         let path = self.package_folder(id)?;
         if !path.symlink_metadata().is_ok_and(|m| m.is_dir()) {
             return Err(ExtensionError::Unknown(id.to_owned()));
         }
         let mut files = Vec::new();
         plain_files(&path, "", &mut files)?;
-        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        let mut opened = Vec::new();
         for (name, file) in files {
-            let packed = matches!(
-                kind_of(&name),
-                Some(
-                    FileKind::Font(_)
-                        | FileKind::Image(ImageType::Png | ImageType::Jpeg | ImageType::Webp)
-                )
-            );
-            let options = SimpleFileOptions::default()
-                .compression_method(if packed {
-                    CompressionMethod::Stored
-                } else {
-                    CompressionMethod::Deflated
-                })
-                .last_modified_time(DateTime::default())
-                .unix_permissions(0o644);
-            zip.start_file(format!("{id}/{name}"), options)
-                .map_err(zip_to_io)?;
-            io::copy(&mut File::open(file)?, &mut zip)?;
+            opened.push((name, Box::new(File::open(file)?) as Box<dyn Read>));
         }
-        Ok(zip.finish().map_err(zip_to_io)?.into_inner())
+        Ok(zip_files(id, opened)?)
     }
 
     /// Deletes the package `id`, with or without a problem: moved aside
     /// at once, then removed.
+    /// The standard and themes built into the program are refused
+    /// ([`ExtensionError::Builtin`]).
     pub fn delete(&self, id: &str) -> Result<(), ExtensionError> {
+        Extensions::check_changeable(id)?;
         let path = self.package_folder(id)?;
         let _writing = write_lock();
         let metadata = match path.symlink_metadata() {
@@ -1580,16 +1751,29 @@ impl Extensions {
 
     /// The font or image `path` of the package `id`, for serving: only of
     /// a package without a problem, only by the path rules, only if no
-    /// part of the way is a link and it lies inside the package.
+    /// part of the way is a link and it lies inside the package. A theme
+    /// built into the program serves its files from there, by the same
+    /// rules.
     pub fn package_file(&self, id: &str, path: &str) -> Result<PackageFile, ExtensionError> {
+        if let Some(theme) = builtin_themes::builtin_theme(id) {
+            let kind = servable(path)?;
+            let checked = theme
+                .checked
+                .as_ref()
+                .map_err(|_| ExtensionError::UnknownFile)?;
+            let bytes = theme
+                .source
+                .files
+                .get(path)
+                .filter(|_| checked.files.contains_key(path))
+                .ok_or(ExtensionError::UnknownFile)?;
+            return served(kind, bytes.clone());
+        }
         let root = self.package_folder(id)?;
         if !root.symlink_metadata().is_ok_and(|m| m.is_dir()) {
             return Err(ExtensionError::Unknown(id.to_owned()));
         }
-        check_path(path).map_err(|_| ExtensionError::UnknownFile)?;
-        let kind = kind_of(path)
-            .filter(|kind| kind.content_type().is_some())
-            .ok_or(ExtensionError::UnknownFile)?;
+        let kind = servable(path)?;
         let checked = check_package(&FolderSource::new(&root), Some(id), false)
             .map_err(|_| ExtensionError::UnknownFile)?;
         if !checked.files.contains_key(path) {
@@ -1616,21 +1800,7 @@ impl Extensions {
         File::open(&file)?
             .take(kind.max_bytes() + 1)
             .read_to_end(&mut bytes)?;
-        if bytes.len() as u64 > kind.max_bytes() {
-            return Err(ExtensionError::UnknownFile);
-        }
-        let fits = match kind {
-            FileKind::Font(font) => font.fits(&bytes),
-            FileKind::Image(image) => ImageType::detect(&bytes) == Some(image),
-            FileKind::Manifest | FileKind::Text => false,
-        };
-        if !fits {
-            return Err(ExtensionError::UnknownFile);
-        }
-        if kind == FileKind::Image(ImageType::Svg) {
-            bytes = crate::svg::sanitize(&bytes).map_err(|_| ExtensionError::UnknownFile)?;
-        }
-        Ok(PackageFile { kind, bytes })
+        served(kind, bytes)
     }
 
     /// At the start: removes the hidden folders an import, a replace or a
@@ -1679,6 +1849,25 @@ impl Extensions {
         );
         left
     }
+}
+
+/// A built-in theme as a ZIP archive under its id for export
+/// ([`export_id`]), with its manifest written for that id.
+fn export_builtin(theme: &BuiltinTheme) -> io::Result<Vec<u8>> {
+    let id = export_id(&theme.id);
+    let manifest = theme.checked.as_ref().ok().map(|checked| {
+        let mut manifest = checked.manifest.clone();
+        manifest.id.clone_from(&id);
+        manifest.to_json().into_bytes()
+    });
+    let files = theme.source.files.iter().map(|(name, bytes)| {
+        let content: &[u8] = match &manifest {
+            Some(manifest) if name == MANIFEST_FILE => manifest,
+            _ => bytes,
+        };
+        (name.clone(), Box::new(content) as Box<dyn Read + '_>)
+    });
+    zip_files(&id, files)
 }
 
 fn too_much_unpacked() -> Invalid {

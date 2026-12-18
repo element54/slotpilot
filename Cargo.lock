@@ -3594,6 +3594,7 @@ dependencies = [
  "jsonschema",
  "roxmltree",
  "rusqlite",
+ "rust-embed",
  "serde",
  "serde_json",
  "slotpilot-core",

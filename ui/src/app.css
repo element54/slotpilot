@@ -61,8 +61,6 @@
   --gauge-label: #334155;
   --gauge-good: #16a34a;
   --gauge-bad: #dc2626;
-  --flip-bg: #1e293b;
-  --flip-fg: #f8fafc;
   /* The vintage board: paper, brass and ink. */
   --vintage-bg: #e9dfc8;
   --vintage-panel: #f3ecdb;
@@ -130,8 +128,6 @@
   --gauge-label: #cbd5e1;
   --gauge-good: #16a34a;
   --gauge-bad: #dc2626;
-  --flip-bg: #f1f5f9;
-  --flip-fg: #0b0d10;
   --vintage-bg: #16110c;
   --vintage-panel: #211a13;
   --vintage-meter: #2b2219;
@@ -166,8 +162,6 @@
      view chooser's action bar. */
   --shadow: rgb(0 0 0 / 0.3);
   --shadow-soft: rgb(0 0 0 / 0.15);
-  /* The darker lower half of the sport view's flip digits. */
-  --flip-shade: rgb(0 0 0 / 8%);
   /* The split of the vintage board's flip cards: its dark line and the
      light lower half. */
   --vintage-split: rgb(0 0 0 / 55%);
@@ -215,12 +209,18 @@
   --font-view: var(--font-text);
   --background-image: none;
   --background-veil: #ffffffb3;
+  /* The sport view's flip digits, with their darker lower half. */
+  --flip-bg: #1e293b;
+  --flip-fg: #f8fafc;
+  --flip-shade: rgb(0 0 0 / 8%);
 }
 
 /* No more specific than the rule above, so that a theme's rules for an
    area and a colour scheme win. */
 :root[data-area='display']:where([data-theme='dark']) {
   --background-veil: #000000b3;
+  --flip-bg: #f1f5f9;
+  --flip-fg: #0b0d10;
 }
 
 /* Headings of the interface in its heading font. Only where a page names

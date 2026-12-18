@@ -17,6 +17,7 @@ roxmltree.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 rusqlite.workspace = true
+rust-embed.workspace = true
 tempfile.workspace = true
 zip.workspace = true
 base64.workspace = true

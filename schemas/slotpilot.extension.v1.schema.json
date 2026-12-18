@@ -234,6 +234,30 @@
         },
         "background-veil": {
           "$ref": "#/$defs/color"
+        },
+        "gauge-face": {
+          "$ref": "#/$defs/color"
+        },
+        "gauge-ring": {
+          "$ref": "#/$defs/color"
+        },
+        "gauge-label": {
+          "$ref": "#/$defs/color"
+        },
+        "gauge-good": {
+          "$ref": "#/$defs/color"
+        },
+        "gauge-bad": {
+          "$ref": "#/$defs/color"
+        },
+        "flip-bg": {
+          "$ref": "#/$defs/color"
+        },
+        "flip-fg": {
+          "$ref": "#/$defs/color"
+        },
+        "flip-shade": {
+          "$ref": "#/$defs/color"
         }
       }
     },

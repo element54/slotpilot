@@ -263,6 +263,14 @@ describe('the design values', () => {
       'font-numbers',
       'font-headings',
       'logo-image',
+      'gauge-face',
+      'gauge-ring',
+      'gauge-label',
+      'gauge-good',
+      'gauge-bad',
+      'flip-bg',
+      'flip-fg',
+      'flip-shade',
     ]);
     expect(designValueGroups).toContain('base');
     expect(areas).toEqual(['display', 'interface']);

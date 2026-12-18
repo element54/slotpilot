@@ -1,0 +1,113 @@
+{
+  "format": "slotpilot.extension",
+  "api": 1,
+  "kind": "theme",
+  "id": "slotpilot-scanner",
+  "name": "Scanner",
+  "version": "1.0.0",
+  "author": "The SlotPilot contributors",
+  "description": "Deep black with a red scanner light, amber LED accents, chrome greys and condensed type; the light version in silver grey.",
+  "license": "MIT",
+  "theme": {
+    "light": {
+      "bg": "#e8e9eb",
+      "surface": "#f9f9fa",
+      "fg": "#111214",
+      "muted": "#474b52",
+      "faint": "#8b9097",
+      "border": "#c3c6cb",
+      "row-hover": "#dedfe2",
+      "backdrop": "#11121473",
+      "accent": "#c20000",
+      "accent-fg": "#ffffff",
+      "running-bg": "#d5f3de",
+      "running-fg": "#0b5a22",
+      "running-dot": "#12a33c",
+      "paused-bg": "#ffeec4",
+      "paused-fg": "#774600",
+      "fastest": "#7317b8",
+      "personal-best": "#0a7230",
+      "slower": "#a63a12",
+      "highlight": "#8f5300",
+      "leader": "#c20000",
+      "false-start": "#c20000",
+      "button-danger": "#b00000",
+      "button-danger-fg": "#ffffff",
+      "button-warning": "#ffb000",
+      "button-warning-fg": "#140c00",
+      "fuel-ok": "#12a33c",
+      "fuel-low": "#d98a00",
+      "fuel-empty": "#c20000",
+      "fuel-track": "#d2d4d8",
+      "background-veil": "#e8e9eb99",
+      "gauge-face": "#f9f9fa",
+      "gauge-ring": "#b4b8be",
+      "gauge-label": "#2a2d32",
+      "gauge-good": "#12a33c",
+      "gauge-bad": "#c20000",
+      "flip-bg": "#111214",
+      "flip-fg": "#ffb000",
+      "flip-shade": "#00000033"
+    },
+    "dark": {
+      "bg": "#050505",
+      "surface": "#111214",
+      "fg": "#f2f3f5",
+      "muted": "#a4a9b0",
+      "faint": "#62676e",
+      "border": "#2e3136",
+      "row-hover": "#1b1c1f",
+      "backdrop": "#000000c2",
+      "accent": "#ff2020",
+      "accent-fg": "#0a0000",
+      "running-bg": "#08301a",
+      "running-fg": "#7dffa0",
+      "running-dot": "#2bff66",
+      "paused-bg": "#3b2400",
+      "paused-fg": "#ffc247",
+      "fastest": "#d79bff",
+      "personal-best": "#4dff7d",
+      "slower": "#ff9e80",
+      "highlight": "#ffb000",
+      "leader": "#ff3b30",
+      "false-start": "#d10000",
+      "button-danger": "#d10000",
+      "button-danger-fg": "#ffffff",
+      "button-warning": "#ffb000",
+      "button-warning-fg": "#140c00",
+      "fuel-ok": "#2ee65f",
+      "fuel-low": "#ffb000",
+      "fuel-empty": "#ff2020",
+      "fuel-track": "#1d1e21",
+      "background-veil": "#0505058c",
+      "gauge-face": "#030303",
+      "gauge-ring": "#3a3d42",
+      "gauge-label": "#d6d9de",
+      "gauge-good": "#2ee65f",
+      "gauge-bad": "#ff2020",
+      "flip-bg": "#111214",
+      "flip-fg": "#ffb000",
+      "flip-shade": "#00000059"
+    },
+    "fonts": {
+      "text": {
+        "family": "Roboto Condensed"
+      },
+      "numbers": {
+        "family": "JetBrains Mono"
+      },
+      "headings": {
+        "family": "Roboto Condensed"
+      }
+    },
+    "logo": {
+      "light": "images/logo-light.svg",
+      "dark": "images/logo-dark.svg"
+    },
+    "background": {
+      "light": "images/background-light.webp",
+      "dark": "images/background-dark.webp",
+      "fit": "cover"
+    }
+  }
+}

@@ -500,7 +500,7 @@ fn reserved_ids_and_the_builtin_prefix_are_refused() {
     for id in RESERVED_IDS
         .iter()
         .map(|id| id.to_string())
-        .chain(["slotpilot-night-race".to_owned(), "slotpilot-x".to_owned()])
+        .chain(["slotpilot-neon".to_owned(), "slotpilot-x".to_owned()])
     {
         for replace in [false, true] {
             let (_dir, extensions) = data_folder();
@@ -948,11 +948,11 @@ fn a_package_serves_nothing_through_a_link() {
 #[test]
 fn a_package_in_memory_is_checked_by_the_same_rules() {
     let mut source = MemorySource::default();
-    for (name, content) in theme_files("slotpilot-night-race") {
+    for (name, content) in theme_files("slotpilot-club") {
         source.files.insert(name, content);
     }
     let checked = check_package(&source, None, true).unwrap();
-    assert_eq!(checked.manifest.id, "slotpilot-night-race");
+    assert_eq!(checked.manifest.id, "slotpilot-club");
     assert_eq!(
         check_package(&source, None, false).unwrap_err().reason,
         Reason::ReservedId
@@ -962,6 +962,241 @@ fn a_package_in_memory_is_checked_by_the_same_rules() {
         check_package(&source, None, true).unwrap_err().reason,
         Reason::ForbiddenFile
     );
+}
+
+const BUILTIN: [&str; 3] = [
+    "slotpilot-masters-of-the-circuit",
+    "slotpilot-neon",
+    "slotpilot-scanner",
+];
+
+#[test]
+fn the_themes_are_the_standard_the_built_in_ones_and_the_own() {
+    let (_dir, extensions) = data_folder();
+    extensions
+        .import(&zip_of(&theme_files("club")), false)
+        .unwrap();
+    // Not a theme, and one whose manifest cannot be read: not listed.
+    copy_in(
+        &extensions,
+        "board",
+        &with_manifest("board", |m| m["kind"] = json!("layout")),
+    );
+    copy_in(
+        &extensions,
+        "broken",
+        &[(MANIFEST_FILE.into(), b"{".to_vec())],
+    );
+    // A theme with a problem is, with it.
+    copy_in(
+        &extensions,
+        "faulty",
+        &with_file(theme_files("faulty"), "app.js", b"x"),
+    );
+    // One copied in by hand under a built-in's id is not: it is no theme
+    // but a package with a problem.
+    copy_in(
+        &extensions,
+        "slotpilot-neon",
+        &theme_files("slotpilot-neon"),
+    );
+
+    let themes = extensions.themes().unwrap();
+    let ids: Vec<&str> = themes.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "standard", BUILTIN[0], BUILTIN[1], BUILTIN[2], "club", "faulty"
+        ]
+    );
+    let builtin: Vec<bool> = themes.iter().map(|t| t.builtin).collect();
+    assert_eq!(builtin, [true, true, true, true, false, false]);
+    assert_eq!(themes[0].name, "Standard");
+    assert!(themes[0].checked.is_none() && themes[0].problem.is_none());
+    assert_eq!(themes[2].name, "Neon");
+    assert_eq!(themes[3].name, "Scanner");
+    assert_eq!(themes[1].name, "Masters of the Circuit");
+    for theme in &themes[1..4] {
+        assert!(theme.problem.is_none(), "{}", theme.id);
+        assert!(theme.checked.is_some(), "{}", theme.id);
+        assert_eq!(theme.version.as_deref(), Some("1.0.0"));
+    }
+    assert_eq!(themes[4].name, "Club colours");
+    assert!(themes[4].checked.is_some());
+    assert_eq!(
+        themes[5].problem.as_ref().map(|p| p.reason),
+        Some(Reason::ForbiddenFile)
+    );
+
+    // The packages of the data folder are only those there.
+    let listed: Vec<String> = extensions
+        .list()
+        .unwrap()
+        .into_iter()
+        .map(|p| p.id)
+        .collect();
+    assert_eq!(
+        listed,
+        ["board", "broken", "club", "faulty", "slotpilot-neon"]
+    );
+    assert_eq!(
+        extensions
+            .get("slotpilot-neon")
+            .unwrap()
+            .problem
+            .unwrap()
+            .reason,
+        Reason::ReservedId
+    );
+}
+
+#[test]
+fn the_built_in_themes_are_there_without_a_data_folder() {
+    let (_dir, extensions) = data_folder();
+    let themes = extensions.themes().unwrap();
+    assert_eq!(themes.len(), 1 + BUILTIN.len());
+    assert!(extensions.list().unwrap().is_empty());
+    for id in BUILTIN {
+        assert!(matches!(
+            extensions.get(id),
+            Err(ExtensionError::Unknown(_))
+        ));
+        let checked = extensions.read(id).unwrap();
+        assert_eq!(checked.manifest.id, id);
+    }
+    assert!(!extensions.folder().exists(), "nothing written");
+}
+
+#[test]
+fn built_in_themes_are_neither_changed_nor_deleted() {
+    let (_dir, extensions) = data_folder();
+    for id in BUILTIN.iter().chain(&["standard"]) {
+        assert!(
+            matches!(extensions.delete(id), Err(ExtensionError::Builtin(ref named)) if named == id),
+            "{id}"
+        );
+        assert!(
+            matches!(
+                Extensions::check_changeable(id),
+                Err(ExtensionError::Builtin(_))
+            ),
+            "{id}"
+        );
+    }
+    assert!(Extensions::check_changeable("club").is_ok());
+    // An import under a built-in's id is refused, also to replace it.
+    for id in BUILTIN {
+        let theme = crate::builtin_themes::builtin_theme(id).unwrap();
+        let files: Vec<(String, Vec<u8>)> = theme
+            .source
+            .files
+            .iter()
+            .map(|(path, bytes)| (path.clone(), bytes.clone()))
+            .collect();
+        for replace in [false, true] {
+            let refused = invalid(extensions.import(&zip_of(&files), replace));
+            assert_eq!(refused.reason, Reason::ReservedId, "{id}");
+            assert_eq!(refused.field.as_deref(), Some("id"));
+        }
+    }
+    assert!(extensions.themes().unwrap().len() == 1 + BUILTIN.len());
+    // A package copied in by hand under a built-in's id can still go.
+    copy_in(&extensions, "slotpilot-x", &theme_files("slotpilot-x"));
+    extensions.delete("slotpilot-x").unwrap();
+}
+
+#[test]
+fn a_built_in_theme_exports_as_a_package_that_imports_under_a_free_id() {
+    let (_dir, extensions) = data_folder();
+    for id in BUILTIN {
+        let exported = extensions.export(id).unwrap();
+        assert_eq!(extensions.export(id).unwrap(), exported, "always the same");
+        let free = id.strip_prefix(BUILTIN_PREFIX).unwrap();
+        let mut zip = ZipArchive::new(Cursor::new(&exported)).unwrap();
+        let names: Vec<String> = zip
+            .file_names()
+            .map(|name| name.unwrap().into_owned())
+            .collect();
+        let mut sorted = names.clone();
+        sorted.sort();
+        assert_eq!(names, sorted, "in the order of their paths");
+        assert!(
+            names
+                .iter()
+                .all(|name| name.starts_with(&format!("{free}/")))
+        );
+        let mut manifest = String::new();
+        zip.by_name(&format!("{free}/{MANIFEST_FILE}"))
+            .unwrap()
+            .read_to_string(&mut manifest)
+            .unwrap();
+        let manifest = Manifest::from_json(&manifest).unwrap();
+        let builtin = extensions.read(id).unwrap();
+        assert_eq!(manifest.id, free);
+        assert_eq!(manifest.name, builtin.manifest.name);
+        assert_eq!(manifest.theme, builtin.manifest.theme);
+
+        let imported = extensions.import(&exported, false).unwrap();
+        assert_eq!(imported.id, free);
+        assert!(imported.problem.is_none(), "{:?}", imported.problem);
+        // The files but the manifest are as built in (SVG images are
+        // stored sanitised, as on every import).
+        let theme = crate::builtin_themes::builtin_theme(id).unwrap();
+        for (path, bytes) in contents(&extensions.folder().join(free)) {
+            if path.ends_with(".webp") || path == "LICENSE" {
+                assert_eq!(bytes, theme.source.files[&path], "{path}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_built_in_theme_serves_its_files_by_the_same_rules() {
+    let (_dir, extensions) = data_folder();
+    for id in BUILTIN {
+        let theme = crate::builtin_themes::builtin_theme(id).unwrap();
+        let file = theme
+            .checked
+            .as_ref()
+            .unwrap()
+            .manifest
+            .theme
+            .clone()
+            .unwrap();
+        for (path, content_type) in [
+            (file.logo.light.unwrap(), "image/svg+xml"),
+            (file.logo.dark.unwrap(), "image/svg+xml"),
+            (file.background.images.light.unwrap(), "image/webp"),
+            (file.background.images.dark.unwrap(), "image/webp"),
+        ] {
+            let served = extensions.package_file(id, &path).unwrap();
+            assert_eq!(served.kind.content_type(), Some(content_type), "{path}");
+            if content_type == "image/svg+xml" {
+                assert_eq!(
+                    served.bytes,
+                    crate::svg::sanitize(&theme.source.files[&path]).unwrap()
+                );
+            } else {
+                assert_eq!(served.bytes, theme.source.files[&path]);
+            }
+        }
+        for path in [
+            "extension.json",
+            "LICENSE",
+            "../slotpilot-neon/images/logo-dark.svg",
+            "images/none.webp",
+            "images",
+            "",
+        ] {
+            assert!(
+                matches!(
+                    extensions.package_file(id, path),
+                    Err(ExtensionError::UnknownFile)
+                ),
+                "{id} {path}"
+            );
+        }
+    }
 }
 
 #[test]

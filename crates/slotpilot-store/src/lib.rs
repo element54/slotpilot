@@ -33,7 +33,8 @@
 //! - the journal of the run under way, to rebuild it after a crash
 //!   ([`Database::write_journal`]);
 //! - extension packages in `extensions/`, such as themes, imported from
-//!   and exported to ZIP archives ([`extensions`], [`theme`]);
+//!   and exported to ZIP archives ([`extensions`], [`theme`]), beside the
+//!   themes built into the program ([`builtin_themes`]);
 //! - a backup of all of it in one ZIP file, and restoring one ([`backup`]),
 //!   also made by the service itself on a schedule ([`auto_backup`]).
 
@@ -41,6 +42,7 @@ pub mod api_tokens;
 pub mod atomic_file;
 pub mod auto_backup;
 pub mod backup;
+pub mod builtin_themes;
 pub mod cars;
 pub mod certificates;
 pub mod command_log;
@@ -118,7 +120,8 @@ pub use extensions::{
     BUILTIN_PREFIX, CheckedPackage, EXTENSION_API, EXTENSION_FORMAT, EXTENSIONS_FOLDER,
     ExtensionError, Extensions, FileKind, FontType, Invalid as ExtensionInvalid,
     Kind as ExtensionKind, LeftBehind, Manifest as ExtensionManifest, Package, PackageFile,
-    RESERVED_IDS, Reason as ExtensionReason, is_reserved_id, is_valid_id,
+    RESERVED_IDS, Reason as ExtensionReason, STANDARD_THEME, STANDARD_THEME_NAME, ThemeEntry,
+    is_reserved_id, is_valid_id,
 };
 pub use journal::JournalWrite;
 pub use lanes::LaneAssignment;

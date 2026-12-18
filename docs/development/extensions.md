@@ -9,7 +9,8 @@ Where it lives:
 - `ui/src/app.css`: the base values themselves, the stylesheet every page loads;
 - `ui/src/lib/designValues.ts` and `ui/src/lib/bundledFonts.ts`: both lists for the UI, typed, with a check of each file; their tests hold the lists, `app.css`, the font stylesheets and the font files in step;
 - `schemas/slotpilot.extension.v1.schema.json`: the manifest of an extension package, with valid and invalid examples in `schemas/examples/extension.v1.*.json`;
-- `crates/slotpilot-store/src/extensions.rs`: the packages in the data folder (checking, listing, import, export, delete, serving their files); `theme.rs` beside it: what a theme sets and the rules of its values.
+- `crates/slotpilot-store/src/extensions.rs`: the packages in the data folder (checking, listing, import, export, delete, serving their files) and the list of themes; `theme.rs` beside it: what a theme sets and the rules of its values;
+- `examples/extensions/<id>/`: the themes built into the program, which `crates/slotpilot-store/src/builtin_themes.rs` carries inside it.
 
 Both lists are JSON, so that the service can read them too (to check a theme) and the UI imports them (for an editor and for the CSS a theme makes).
 
@@ -26,7 +27,7 @@ Each entry of `slotpilot.design-values.json`:
 - `kind`: `color`, `font` (a font stack), `image` (`url()` or `none`) or `size` (the text sizes of the app's pages).
 - `group`: one of the file's `groups`, which also give the order an editor shows them in.
 - `public`: whether a theme may set it (below).
-- `areas`: the areas it is defined in and may be set for (below). Only the background image and its veil are of the display alone.
+- `areas`: the areas it is defined in and may be set for (below). Only the background image with its veil and the sport view's flip digits are of the display alone.
 - `base`: what `app.css` defines, per colour scheme, as written there; `base_display` where the display has another base (the text font, and `font-view`, which follows it there). `null`: no base, the view decides (below).
 
 The file's `api` is the version of the extension interface the public values belong to: a new public value raises it, as a theme that sets it would not work with an older SlotPilot.
@@ -45,9 +46,13 @@ Public values, each per colour scheme:
 - fuel: `fuel-ok`, `fuel-low`, `fuel-empty`, `fuel-track`;
 - background, in the display only: `background-image` (base `none`) and `background-veil` over it, which keeps the view readable (light `#ffffffb3`, dark `#000000b3`);
 - fonts: `font-text`, `font-numbers` (digits of equal width, as `.num`), `font-headings` (base `var(--font-text)`);
-- logo: `logo-image` (base `none`, the SlotPilot logo).
+- logo: `logo-image` (base `none`, the SlotPilot logo);
+- gauge, the dials of the sport and chrono views and their sketch on the view chooser's tile: `gauge-face` (the dial), `gauge-ring` (its rim, the hub, the fuel gauge's track and the line under the lap count), `gauge-label` (the chrono view's numbers, the fuel gauge's ticks), `gauge-good` and `gauge-bad` (the bands for faster and slower laps, the fuel gauge's reserve);
+- flip, in the display only: the sport view's flip digits of the lap count, `flip-bg`, `flip-fg` and `flip-shade` (their darker lower half, base `rgb(0 0 0 / 8%)`).
 
-Internal values keep what `app.css` has; they may be made public later without changing the format: `on-lane` (text on a lane's colour), `page-bg` (a race view's background, base `var(--bg)`), `shadow` and `shadow-soft`, `font-view` (the race views' font) and `font-mono` (code, ids and addresses), the start lights' `lamp-*`, the sport dials' `gauge-*`, the flip digits' `flip-*` (with `flip-shade`, their darker lower half), the vintage board's `vintage-*` (with `vintage-split` and `vintage-split-light`, the split of its flip cards), `rain-*` and `lightning-*`, the podium's `medal-*`, and the text sizes `text-*`.
+None of the gauge and flip values is made of another, and none is made of them, so a theme that sets them at the root reaches every place that reads them (see "Values made of other values").
+
+Internal values keep what `app.css` has; they may be made public later without changing the format: `on-lane` (text on a lane's colour), `page-bg` (a race view's background, base `var(--bg)`), `shadow` and `shadow-soft`, `font-view` (the race views' font) and `font-mono` (code, ids and addresses), the start lights' `lamp-*`, the vintage board's `vintage-*` (with `vintage-split` and `vintage-split-light`, the split of its flip cards), `rain-*` and `lightning-*`, the podium's `medal-*`, and the text sizes `text-*`.
 
 Lane colours are no design value: they belong to the track profile.
 
@@ -131,7 +136,7 @@ The manifest, as `slotpilot.extension.v1.schema.json` describes it:
 ```
 
 - `api` is the version of the extension interface (`EXTENSION_API`, also the `api` of `slotpilot.design-values.json`): the package format, the public design values and later what views and plugins build on. A package for a newer one is not loaded (`api_too_new`). One for an older one is brought up to date as it is read (`theme::migrate`; at version 1 there is nothing to do). Each new public design value raises it.
-- `id`: 1 to 40 of `a-z 0-9 -`, not starting with `-`, and equal to the folder's name (`id_mismatch` otherwise). Packages in the data folder may not take the ids `standard`, `new`, `copy`, `light`, `dark`, the names of the built-in race views (`tv`, `tower`, `cockpit`, `columns`, `phone`, `sport`, `chrono`, `vintage`, `bracket`, `chaos`), or any starting with `slotpilot-`, which belongs to the themes built into the program (`RESERVED_IDS`, `BUILTIN_PREFIX`, `reserved_id`).
+- `id`: 1 to 40 of `a-z 0-9 -`, not starting with `-`, and equal to the folder's name (`id_mismatch` otherwise). Packages in the data folder may not take the ids `standard`, `new`, `copy`, `light`, `dark`, the names of the built-in race views (`tv`, `tower`, `cockpit`, `columns`, `phone`, `sport`, `chrono`, `vintage`, `bracket`, `chaos`), or any starting with `slotpilot-`, which belongs to the themes built into the program (`RESERVED_IDS`, `BUILTIN_PREFIX`, `reserved_id`; see "Built-in themes").
 - `name` (1 to 60 characters, not blank) and `version` (`A-Z a-z 0-9 . + -`, up to 40) are required; `author`, `description` and `license` are free texts.
 - `theme`, for the kind `theme`, holds what it sets; what it leaves out comes from the base:
   - `light`, `dark`: colours by public design value of the kind `color` (the list comes from `slotpilot.design-values.json`, never written out in code), only in hex: `#rgb`, `#rrggbb` or `#rrggbbaa`. Hex is safe to put into CSS as it is and covers transparency.
@@ -174,11 +179,37 @@ The reasons, as `Reason::code` gives them: `not_a_zip`, `too_many_entries`, `unp
 
 - `Extensions::import(archive, replace)` unpacks into `.incoming-<random>/`, reading the manifest first (so a package of an unsupported kind is told so, `ExtensionError::KindUnsupported`, whatever it holds), checks everything, then renames the folder into place. A package with the same id is replaced only with `replace` (`ExtensionError::Exists` otherwise): moved aside to `.old-<id>-<random>/`, the new one moved in, the old one removed; if moving in fails, the old one goes back. A refused import changes nothing.
 - `Extensions::export(id)` writes the package's files into a ZIP under one folder named after it, in the order of their paths, without times of their own, so the same package always gives the same archive and imports as it was.
-- `Extensions::delete(id)` moves the package aside at once and then removes it.
+- `Extensions::delete(id)` moves the package aside at once and then removes it. The standard and the built-in themes are refused (`ExtensionError::Builtin`).
 - `Extensions::package_file(id, path)` gives a font or an image to serve: only of a package without a problem, only for a path by the rules above, only if no part of the way is a link and the file lies inside the package after `canonicalize`; SVG images sanitised. The manifest and texts are never served.
 
-The errors (`ExtensionError`) map to the API's: `Invalid` (with its reason, file and field) to `extension_invalid`, `KindUnsupported` to `extension_kind_unsupported`, `Unknown` to `unknown_extension`, `Exists` to `extension_exists`, `TooLarge` to `too_large`.
+`read`, `export` and `package_file` take a built-in theme from the program (below); `list` and `get` know only the data folder.
+
+The errors (`ExtensionError`) map to the API's: `Invalid` (with its reason, file and field) to `extension_invalid`, `KindUnsupported` to `extension_kind_unsupported`, `Unknown` to `unknown_extension`, `Exists` to `extension_exists`, `Builtin` to `builtin_theme`, `TooLarge` to `too_large`.
 
 ### The write lock
 
 Everything that writes to `extensions/` (import, replace, delete, and later creating and changing themes) holds one lock for the whole folder (`extensions::write_lock`), so two writes run one after the other and never mix. Writes are rare, so a lock per package would only add work. The lock is not reentrant: code that holds it must not call another function that takes it. Reading takes no lock: a write moves whole folders by renaming, so a reader sees a package before or after it.
+
+## Built-in themes
+
+Besides the standard, three themes come with the program, each a package like one in the data folder:
+
+| id | Name | Look |
+| --- | --- | --- |
+| `slotpilot-neon` | Neon | near-black blue with glowing cyan and magenta, a grid of light and light trails |
+| `slotpilot-scanner` | Scanner | deep black with a red scanner light, amber LED accents, chrome greys and condensed type |
+| `slotpilot-masters-of-the-circuit` | Masters of the Circuit | a dusky violet night with gold and orange glow, a rock fortress shaped like a skull, serif headings |
+
+Each sets every public colour in both colour schemes (the gauges and flip digits too), takes only bundled fonts, and has a logo (SVG) and a background (WebP, 1920 × 1080) per colour scheme, with the licence of the repository.
+
+- **Where they live.** In the repository under `examples/extensions/<id>/`. `crates/slotpilot-store/src/builtin_themes.rs` carries that folder inside the program with `rust-embed`: a release build embeds the files (the store's `build.rs` rebuilds it when the folder changes), a debug build reads them from the folder. They are read once, when first needed, and never written to the data folder, so they are not in a backup either.
+- **Checked like every package.** Each folder is a package checked by `check_package` with its reserved id allowed, and its id must start with `slotpilot-` (`bad_id` otherwise). A built-in theme with a problem would be listed with it and not loaded; the tests make sure none has one.
+- **The list of themes.** `Extensions::themes()` gives the standard first (`standard`, no package, `checked` empty), then the built-in themes, then the themes in the data folder with their problems, each marked `builtin` or not. Packages of other kinds, those whose manifest cannot be read and one copied in by hand under the id of a built-in theme are no themes there; `Extensions::list()` (the data folder) still has them.
+- **Chosen, copied and exported, never changed or deleted.** `Extensions::check_changeable(id)` refuses the standard and the built-in themes (`ExtensionError::Builtin`); `delete` calls it, and everything that changes a theme must too. An import under a built-in theme's id is refused with `reserved_id`, also to replace one. The export of a built-in theme is its package under the id without `slotpilot-` (`neon`, in its manifest and as the folder in the ZIP), so it imports as a theme of the user's own beside the built-in one.
+- **Their files** are served by the same rules as a package's in the data folder, from the program.
+
+To add one:
+
+1. Make the folder `examples/extensions/slotpilot-<name>/` with `extension.json` (id `slotpilot-<name>`, `version`, `author` "The SlotPilot contributors", `license` `MIT`, a description of the look without the names of other works or brands), the images it names and a copy of `LICENSE`.
+2. Use bundled fonts only. Ship backgrounds as WebP or JPEG at 1920 × 1080, well under 300 KB each, not as SVG with blur filters, which are slow on a small display (a Raspberry Pi); render such an SVG to WebP in a browser. Logos may stay SVG: check that what `svg::sanitize` leaves still looks right.
+3. Add its id to the lists in the tests of `builtin_themes.rs` and `extensions/tests.rs`, and run `cargo test -p slotpilot-store` (also with `--release`, which reads the embedded copy).
