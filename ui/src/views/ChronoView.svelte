@@ -111,7 +111,9 @@
       {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
       <section class="slot" style:--lane-color={info?.color}>
         <div class="who">
-          {#if ranked && entry}<span class="position mono">P{entry.position}</span>{/if}
+          {#if ranked && entry}<span class="position mono" class:leader={entry.position === 1}>
+              P{entry.position}
+            </span>{/if}
           <span class="name"><DriverName name={laneViewName(snapshot, lane, t)} {hold} /></span>
           <span class="details">
             {#if info?.driver}{laneName(snapshot.track.lanes, lane, t)} ·{/if}
@@ -234,7 +236,7 @@
     flex-direction: column;
     gap: calc(16 * var(--v));
     font-family: var(--font-view);
-    background: var(--bg);
+    background: var(--page-bg);
     color: var(--fg);
     overflow: hidden;
   }
@@ -307,6 +309,11 @@
     font-size: calc(28 * var(--u));
     font-weight: 800;
     color: var(--muted);
+  }
+
+  /* The leader, in the colour a theme may give position 1. */
+  .position.leader {
+    color: var(--leader, var(--muted));
   }
 
   .name {

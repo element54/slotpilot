@@ -93,7 +93,9 @@
           <LaneStartMark {start} {t} />
         </div>{/if}
       <div class="top">
-        <div class="position mono">{ranked ? `P${entry.position}` : entry.lane + 1}</div>
+        <div class="position mono" class:leader={ranked && entry.position === 1}>
+          {ranked ? `P${entry.position}` : entry.lane + 1}
+        </div>
         <div class="who">
           <div class="name"><DriverName name={laneViewName(snapshot, entry.lane, t)} /></div>
           <div class="detail">
@@ -225,7 +227,7 @@
     flex-direction: column;
     gap: 14px;
     font-family: var(--font-view);
-    background: var(--bg);
+    background: var(--page-bg);
     color: var(--fg);
   }
 
@@ -242,6 +244,7 @@
   }
 
   .session {
+    font-family: var(--font-headings);
     font-size: 13px;
   }
 
@@ -302,6 +305,11 @@
     color: var(--lane-color, var(--fg));
   }
 
+  /* The leader, in the colour a theme may give position 1. */
+  .position.leader {
+    color: var(--leader, var(--lane-color, var(--fg)));
+  }
+
   .who {
     flex-grow: 1;
     min-width: 0;
@@ -352,7 +360,7 @@
 
   .speed {
     margin-top: 2px;
-    font-family: var(--font-mono);
+    font-family: var(--font-numbers);
     font-variant-numeric: tabular-nums;
     font-size: 14px;
     color: var(--muted);

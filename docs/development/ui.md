@@ -386,6 +386,8 @@ A lane's start mark (`ui/src/views/LaneStartMark.svelte`) stands in the place of
 
 ### Designs
 
+Every design reads the theme's fonts, the leader's colour and the page background the same way: text in `--font-view`, times, laps and positions in `--font-numbers` (`.mono`), titles in `--font-headings`, position 1 in `var(--leader, <the view's own colour>)`, the root on `--page-bg`. Without a theme each of them is what the view showed before. Which view reads which value: [extensions.md](extensions.md#what-the-race-views-read).
+
 - `columns` (`ColumnsView.svelte`) shows the cockpit's values in one column per lane side by side, with the recent laps newest first and the track power once in a bar below.
   - It uses the cockpit's helpers and cards (`DriverCards.svelte`, `LapCompare.svelte`; the view sets their sizes through CSS variables).
 - `sport` dials share one lap time scale around the fastest lap (`ui/src/lib/views/sport.ts`, SVG helpers in `dial.ts`).

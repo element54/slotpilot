@@ -274,7 +274,9 @@
     display: flex;
     gap: calc(24 * var(--v));
     font-family: var(--font-view);
-    background: var(--vintage-bg);
+    /* The board keeps its paper, also where a background image is chosen. */
+    --page-bg: var(--vintage-bg);
+    background: var(--page-bg);
     color: var(--vintage-ink);
     overflow: hidden;
   }
@@ -324,6 +326,10 @@
 
   .status {
     color: var(--vintage-board-fg);
+  }
+
+  .session {
+    font-family: var(--font-headings);
   }
 
   /* The weather on a board of its own beside the badge, ringed in brass

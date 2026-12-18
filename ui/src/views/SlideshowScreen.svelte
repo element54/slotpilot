@@ -289,6 +289,7 @@
 
   .card h2 {
     margin: 0;
+    font-family: var(--font-headings);
     font-size: calc(30 * var(--v));
     font-weight: 800;
   }

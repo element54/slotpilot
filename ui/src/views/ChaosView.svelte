@@ -123,6 +123,7 @@
     flex-direction: column;
     gap: 12px;
     font-family: var(--font-view);
+    background: var(--page-bg);
     touch-action: manipulation;
     user-select: none;
     -webkit-user-select: none;

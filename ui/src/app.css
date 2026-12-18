@@ -740,6 +740,13 @@ code {
   font-variant-numeric: tabular-nums;
 }
 
+/* In the race views the values are times, laps and positions: in the
+   numbers' font, which a theme may set. Without more specificity than the
+   rule above, so that a view's own font for a value still goes first. */
+:where(:root[data-area='display']) .mono {
+  font-family: var(--font-numbers);
+}
+
 .form {
   display: flex;
   flex-direction: column;
@@ -1149,6 +1156,7 @@ img.thumb,
   font-family: var(--font-view);
   font-size: 28px;
   color: var(--muted);
+  background: var(--page-bg);
 }
 
 /* A message with a way out below it, e.g. a button to choose lanes. */
@@ -1236,6 +1244,7 @@ dl.facts .state-badge {
 }
 
 .view-head .session {
+  font-family: var(--font-headings);
   font-size: calc(20 * var(--v));
   color: var(--muted);
   white-space: nowrap;

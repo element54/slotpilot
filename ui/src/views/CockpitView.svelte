@@ -55,7 +55,7 @@
             {entry?.laps ?? 0}{#if target !== null}<span class="total">&nbsp;/ {target}</span>{/if}
           </div>
           {#if ranked && entry}
-            <div class="position mono">P{entry.position}</div>
+            <div class="position mono" class:leader={entry.position === 1}>P{entry.position}</div>
           {/if}
         </header>
 
@@ -122,7 +122,7 @@
     grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
     gap: min(2vw, 2vh);
     font-family: var(--font-view);
-    background: var(--bg);
+    background: var(--page-bg);
     color: var(--fg);
   }
 
@@ -191,6 +191,11 @@
     border-radius: calc(12 * var(--u));
     background: var(--on-lane);
     color: var(--lane-color, var(--accent));
+  }
+
+  /* The leader, in the colour a theme may give position 1. */
+  .position.leader {
+    color: var(--leader, var(--lane-color, var(--accent)));
   }
 
   .body {

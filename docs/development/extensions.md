@@ -83,8 +83,30 @@ From then on the pages keep `data-theme` current as before: race control (`App.s
 
 - The interface's text font is `system-ui`, and the page takes it (`font-family: var(--font-text)`).
 - The display's is Inter. The page's own font stays `system-ui` there, as the views set theirs through `--font-view`, which follows the display's text font.
-- Numbers are JetBrains Mono in both (`.num` reads `--font-numbers`, `.mono` and `code` read `--font-mono`).
+- Numbers are JetBrains Mono in both (`.num` reads `--font-numbers`, `.mono` and `code` read `--font-mono`; in the display `.mono` reads `--font-numbers`, as there it holds times, laps and positions).
 - Headings of the interface read `--font-headings`, only where a page names its area as the interface (so the display's headings keep the view's font), and without specificity, so a heading with a font of its own keeps it (the certificates' titles take the sheet's font, `<h4 class="mono">` on the about page the mono font). With no theme the heading font is the text font, so headings look as the text around them.
+- The race views name their titles themselves (below).
+
+### What the race views read
+
+Every race view and every screen that covers one (`ui/src/views/*View.svelte`, `ResultFrame.svelte` with the winner, heat, slide show, evening and bracket screens on it, `ChaosView.svelte`) reads:
+
+- `--font-view` for its text (it follows `--font-text` in the display);
+- `--font-numbers` for times, laps and positions, through `.mono` (and the phone's speeds);
+- `--font-headings` for its titles: the session's title in the view's head (`.view-head .session` in `app.css`, the tower's, the phone's and the vintage board's), the result screens' heading and the headings of their lists and cards;
+- `--page-bg` for the background of its root, and `.view-message` (what a view shows in place of the race) as well. Under a background image a theme makes it transparent. The vintage board (`VintageView.svelte`, and `.screen.vintage` in `ResultFrame.svelte`) sets `--page-bg` to its paper for itself, so it shows no background image. The chaos button's arm screen (`ArmScreen.svelte`) lies over everything and keeps `--bg`, so that nothing below shows through.
+- `--leader` for position 1, as `var(--leader, <its colour>)`:
+
+| View | Position 1 without a theme |
+|---|---|
+| TV, sport | `var(--lane-color)` |
+| phone | `var(--lane-color, var(--fg))` |
+| cockpit, columns | `var(--lane-color, var(--accent))` |
+| chronograph | `var(--muted)` |
+| tower | `var(--fg)` (the row's text) |
+| vintage | its own palette; does not read `--leader` |
+
+A position is the leader's only while the view ranks the drivers (`class:leader`). The winner screen's large `P1` keeps its own colour.
 
 ## Values made of other values
 
@@ -93,6 +115,8 @@ A custom property whose value uses `var()` is worked out on the element that dec
 ## Fixed colours in the race views
 
 A second test in `designValues.test.ts` finds every hex, `rgb()` and `hsl()` colour in `ui/src/views/` and compares them with a short list of the ones allowed, each with its reason: the sketches of the view chooser's tiles (`DesignPreview.svelte`) and the white core of a lightning bolt and the canvas mask of the rain (`RainOverlay.svelte`). Any other colour in a view is a design value.
+
+Three more tests there hold what the views read: the root of every race view and covering screen (the class of the element its markup opens with) has `background: var(--page-bg)` and no `var(--bg)`, the arm screen excepted; every rule in a view that sets `--bg` for itself also sets `--page-bg`, and the vintage board's root sets `--page-bg: var(--vintage-bg)`; `--leader` stands only as `var(--leader, <fallback>)`, in each view that ranks the drivers, and never in the vintage board.
 
 ## Bundled fonts
 

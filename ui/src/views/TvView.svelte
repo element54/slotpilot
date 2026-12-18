@@ -117,7 +117,7 @@
               </div>
             </div>
             {#if ranked && entry}
-              <div class="position mono">P{entry.position}</div>
+              <div class="position mono" class:leader={entry.position === 1}>P{entry.position}</div>
             {/if}
           </div>
 
@@ -232,7 +232,7 @@
     flex-direction: column;
     gap: calc(24 * var(--v));
     font-family: var(--font-view);
-    background: var(--bg);
+    background: var(--page-bg);
     color: var(--fg);
   }
 
@@ -369,6 +369,11 @@
     font-weight: 800;
     line-height: 0.9;
     color: var(--lane-color);
+  }
+
+  /* The leader, in the colour a theme may give position 1. */
+  .position.leader {
+    color: var(--leader, var(--lane-color));
   }
 
   .numbers {

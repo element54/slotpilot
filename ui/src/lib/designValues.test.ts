@@ -307,3 +307,96 @@ describe('the race views', () => {
     expect(found).toEqual(allowed);
   });
 });
+
+/** A component's own style: what stands in its `<style>`. */
+function styleOf(source: string): string {
+  return /<style>([\s\S]*?)<\/style>/.exec(source)?.[1] ?? '';
+}
+
+/** Every rule of a style with the declarations in its own body, also
+ * those within `@media` and the like. */
+function allRules(css: string): { selector: string; body: string }[] {
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  return [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => ({
+    selector: match[1].trim(),
+    body: match[2].replace(/\s+/g, ' '),
+  }));
+}
+
+/** The class of the element a component's markup opens with, `null` when
+ * it opens with another component (the result screens: their frame). */
+function rootClass(source: string): string | null {
+  const markup = source
+    .slice(source.indexOf('</script>') + '</script>'.length)
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<svelte:window[^>]*>/g, '')
+    .trimStart();
+  const tag = /^<([a-z][a-z0-9]*)\b[^>]*>/.exec(markup);
+  if (!tag) return null;
+  return /\bclass="([\w-]+)/.exec(tag[0])?.[1] ?? null;
+}
+
+const fileName = (path: string) => path.split('/').pop()!;
+
+/** The race views and the screens that cover them; the view page and the
+ * preset page only host them (their messages are `.view-message`). */
+const screens = Object.entries(views).filter(
+  ([path]) =>
+    /(View|Screen|Frame)\.svelte$/.test(path) &&
+    !['ViewPage.svelte', 'PresetView.svelte'].includes(fileName(path)),
+);
+
+// The chaos button's arm screen lies over everything: in the page's own
+// colour, which a background image does not make transparent.
+const opaque = ['ArmScreen.svelte'];
+
+describe('the race views', () => {
+  it('lay their root on the page background', () => {
+    const wrong: string[] = [];
+    let checked = 0;
+    for (const [path, source] of screens) {
+      const name = fileName(path);
+      const root = rootClass(source);
+      if (root === null || opaque.includes(name)) continue;
+      checked += 1;
+      const rule = allRules(styleOf(source)).find(({ selector }) =>
+        selector.split(',').some((part) => part.trim() === `.${root}`),
+      );
+      if (!rule) wrong.push(`${name}: no rule for .${root}`);
+      else if (!rule.body.includes('background: var(--page-bg)') || rule.body.includes('var(--bg)'))
+        wrong.push(`${name}: .${root} {${rule.body}}`);
+    }
+    expect(checked).toBeGreaterThanOrEqual(10);
+    expect(wrong).toEqual([]);
+    expect(appCss).toMatch(/\.view-message \{[^}]*background: var\(--page-bg\)/);
+  });
+
+  it('set the page background where they set their own', () => {
+    const wrong: string[] = [];
+    for (const [path, source] of Object.entries(views)) {
+      for (const { selector, body } of allRules(styleOf(source))) {
+        if (/--bg:/.test(body) && !/--page-bg:/.test(body)) {
+          wrong.push(`${fileName(path)}: ${selector}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+    // The vintage board keeps its paper, also under a background image.
+    const vintage = views['../views/VintageView.svelte'];
+    const root = allRules(styleOf(vintage)).find(({ selector }) => selector === '.vintage');
+    expect(root?.body).toContain('--page-bg: var(--vintage-bg)');
+  });
+
+  it('read the leader colour only with their own as the fallback', () => {
+    for (const [path, source] of Object.entries(views)) {
+      const read = source.match(/--leader\b/g)?.length ?? 0;
+      const withFallback = source.match(/var\(--leader, /g)?.length ?? 0;
+      expect(withFallback, fileName(path)).toBe(read);
+    }
+    for (const name of ['Tv', 'Sport', 'Phone', 'Cockpit', 'Columns', 'Chrono', 'Tower']) {
+      expect(views[`../views/${name}View.svelte`]).toContain('var(--leader, ');
+    }
+    // The vintage board has its own palette.
+    expect(views['../views/VintageView.svelte']).not.toContain('--leader');
+  });
+});

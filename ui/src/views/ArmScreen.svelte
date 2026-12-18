@@ -23,7 +23,9 @@
 </div>
 
 <style>
-  /* As the chaos button itself, over everything, the menu too. */
+  /* As the chaos button itself, over everything, the menu too: in the
+     page's colour, not --page-bg, which a background image makes
+     transparent: what lies below must not show through. */
   .arm-screen {
     position: fixed;
     inset: 0;

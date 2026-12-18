@@ -48,7 +48,9 @@
             <div class="head-top">
               <div class="lane">{laneName(snapshot.track.lanes, lane, t)}</div>
               {#if ranked && entry}
-                <div class="position mono">P{entry.position}</div>
+                <div class="position mono" class:leader={entry.position === 1}>
+                  P{entry.position}
+                </div>
               {/if}
             </div>
             <div class="name">
@@ -126,7 +128,7 @@
     flex-direction: column;
     gap: min(1.5vw, 2vh);
     font-family: var(--font-view);
-    background: var(--bg);
+    background: var(--page-bg);
     color: var(--fg);
   }
 
@@ -193,6 +195,11 @@
     border-radius: calc(10 * var(--u));
     background: var(--on-lane);
     color: var(--lane-color, var(--accent));
+  }
+
+  /* The leader, in the colour a theme may give position 1. */
+  .position.leader {
+    color: var(--leader, var(--lane-color, var(--accent)));
   }
 
   .name {

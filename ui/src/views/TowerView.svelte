@@ -108,7 +108,9 @@
         {@const speeds = lapSpeeds(snapshot, entry.lane, entry, speed)}
         {@const start = laneStart(snapshot, entry.lane)}
         <div class="row" style:grid-template-columns={columns}>
-          <span class="position mono">{ranked ? entry.position : ''}</span>
+          <span class="position mono" class:leader={ranked && entry.position === 1}>
+            {ranked ? entry.position : ''}
+          </span>
           <span class="badge" style:--lane-color={info?.color}>{entry.lane + 1}</span>
           <span class="name">
             <span class="label">
@@ -247,7 +249,7 @@
     display: flex;
     gap: calc(24 * var(--v));
     font-family: var(--font-view);
-    background: var(--bg);
+    background: var(--page-bg);
     color: var(--fg);
   }
 
@@ -278,6 +280,7 @@
   }
 
   .session {
+    font-family: var(--font-headings);
     font-size: calc(26 * var(--v));
     font-weight: 800;
     white-space: nowrap;
@@ -394,6 +397,11 @@
   .position {
     font-size: calc(28 * var(--v));
     font-weight: 700;
+  }
+
+  /* The leader, in the colour a theme may give position 1. */
+  .position.leader {
+    color: var(--leader, var(--fg));
   }
 
   .badge {

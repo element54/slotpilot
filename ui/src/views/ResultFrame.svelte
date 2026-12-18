@@ -90,13 +90,16 @@
     gap: calc(24 * var(--v));
     overflow: hidden;
     font-family: var(--font-view);
-    background: var(--bg);
+    background: var(--page-bg);
     color: var(--fg);
   }
 
-  /* The vintage board's paper, ink and brass. */
+  /* The vintage board's paper, ink and brass. The page's background too:
+     the one worked out at the root follows the root's --bg, not this one,
+     and the vintage board shows no background image. */
   .screen.vintage {
     --bg: var(--vintage-bg);
+    --page-bg: var(--vintage-bg);
     --surface: var(--vintage-panel);
     --fg: var(--vintage-ink);
     --muted: var(--vintage-muted);
@@ -114,6 +117,7 @@
 
   h1 {
     margin: 0;
+    font-family: var(--font-headings);
     font-size: calc(40 * var(--v));
     font-weight: 800;
     white-space: nowrap;
@@ -196,6 +200,7 @@
 
   :where(.screen) :global(.list h2) {
     margin: 0;
+    font-family: var(--font-headings);
     font-size: calc(28 * var(--v));
     font-weight: 800;
   }
