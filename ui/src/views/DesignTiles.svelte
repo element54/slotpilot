@@ -5,8 +5,7 @@
   // tiles are one group of radio buttons, so the arrow keys move the
   // choice; the chosen tile has the accent's border.
   import type { Translate } from '../lib/i18n';
-  import { viewGroups } from '../lib/views/directory';
-  import type { Design } from '../lib/views/route';
+  import { viewGroups, type ViewId } from '../lib/views/directory';
   import DesignPreview from './DesignPreview.svelte';
 
   let {
@@ -17,7 +16,7 @@
     t: Translate;
     /** The section's heading. */
     legend: string;
-    design: Design;
+    design: ViewId;
   } = $props();
 
   const id = $props.id();
@@ -30,13 +29,12 @@
       <span class="group-name" id={`${id}-${group.id}`}>{t(`view.design_group.${group.id}`)}</span>
       <div class="tiles">
         {#each group.entries as entry (entry.id)}
-          {@const option = entry.id as Design}
           <label class="tile">
             <input
               class="visually-hidden"
               type="radio"
               name={`${id}-design`}
-              value={option}
+              value={entry.id}
               bind:group={design}
             />
             <DesignPreview view={entry.id} />

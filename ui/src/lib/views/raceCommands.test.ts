@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Snapshot } from '../protocol';
 import { keyCommand, showsRaceCommands } from './raceCommands';
-import { designs } from './route';
+import { viewEntries } from './directory';
 
 const snapshot = (state: string, red = 0) =>
   ({
@@ -29,8 +29,9 @@ describe('showsRaceCommands', () => {
   });
 
   it('shows them on every design before the start', () => {
-    const shown = designs.filter((design) => showsRaceCommands(design, snapshot('setup'), 'admin'));
-    expect(shown).toEqual(designs);
+    const ids = viewEntries().map((entry) => entry.id);
+    const shown = ids.filter((id) => showsRaceCommands(id, snapshot('setup'), 'admin'));
+    expect(shown).toEqual(ids);
   });
 
   it('shows them in place of the chaos button while nothing runs', () => {

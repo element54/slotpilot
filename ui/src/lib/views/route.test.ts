@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   canonicalViewAddress,
   chooserDraft,
-  designs,
   formatLanes,
   parseLanes,
   parseRoute,
@@ -16,7 +15,10 @@ import {
   replayViewUrl,
   type ViewSettings,
 } from './route';
-import { replayEntries, viewEntries } from './directory';
+import { defaultView, replayEntries, viewEntries } from './directory';
+
+/** The ids of the views of the directory, in its order. */
+const viewIds = viewEntries().map((entry) => entry.id);
 import { builtinViewId, builtinViewNames } from './viewIds';
 import { defaultSay } from './say';
 import { defaultTones } from './signals';
@@ -188,8 +190,8 @@ describe('parseRoute', () => {
   });
 
   it('offers the analysis neither in the chooser nor in presets', () => {
-    expect(designs).not.toContain('analysis');
-    expect(viewFromPreset({ design: 'analysis' }).design).toBe(designs[0]);
+    expect(viewIds).not.toContain('analysis');
+    expect(viewFromPreset({ design: 'analysis' }).design).toBe(defaultView().id);
   });
 
   it("reads the sound and announced events; the voice is the service's", () => {
@@ -764,7 +766,7 @@ describe('views without own settings', () => {
 
 describe('showsTrackLogo', () => {
   it('holds without a winner screen for the designs with room for it in their header', () => {
-    expect(designs.filter((design) => showsTrackLogo(design, false))).toEqual([
+    expect(viewIds.filter((id) => showsTrackLogo(id, false))).toEqual([
       'slotpilot-tv',
       'slotpilot-tower',
       'slotpilot-sport',
@@ -775,7 +777,7 @@ describe('showsTrackLogo', () => {
   });
 
   it('holds with a winner screen for every design it covers, so all but the chaos button', () => {
-    expect(designs.filter((design) => !showsTrackLogo(design, true))).toEqual(['slotpilot-chaos']);
+    expect(viewIds.filter((id) => !showsTrackLogo(id, true))).toEqual(['slotpilot-chaos']);
   });
 });
 

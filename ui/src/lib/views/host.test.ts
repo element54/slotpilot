@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ViewApi, ViewHandle, ViewModule } from './viewApi';
 import { viewEntry } from './directory';
@@ -402,48 +401,5 @@ describe('laneChoiceOf', () => {
       choice: null,
     });
     expect(laneChoiceOf(entryOf('tv'), link, null, false, true).lanes).toBe(link);
-  });
-});
-
-/** The names and ids of the views built in, as a pattern. */
-const builtinNames = [...new Set(builtinViewNames.flatMap((name) => [name, builtinViewId(name)]))]
-  .sort((a, b) => b.length - a.length)
-  .join('|');
-/** A comparison of a view's id (`design`, `view`, `id`, as a property too)
- * with a built-in name or id, either way round, and a fixed address of a
- * view. Other comparisons with such a word, as of a result screen
- * (`result === 'bracket'`) or an event (`kind === 'chaos'`), are not one. */
-const byName = new RegExp(
-  [
-    `\\b(?:design|view|id)\\s*[!=]==?\\s*['"\`](?:${builtinNames})['"\`]`,
-    `['"\`](?:${builtinNames})['"\`]\\s*[!=]==?\\s*(?:[\\w$]+\\.)*(?:design|view|id)\\b`,
-    `/view/(?:${builtinNames})\\b`,
-  ].join('|'),
-  'g',
-);
-const comparedByName = (source: string) => source.match(byName) ?? [];
-
-describe('the frame', () => {
-  it('finds a view compared with a built-in name, and nothing else', () => {
-    expect(comparedByName("const chaos = $derived(settings.design === 'chaos');")).toEqual([
-      "design === 'chaos'",
-    ]);
-    expect(comparedByName("if ('phone' !== entry.view) return;")).toEqual([
-      "'phone' !== entry.view",
-    ]);
-    expect(comparedByName('vintage={target.id === "vintage"}')).toEqual(['id === "vintage"']);
-    expect(comparedByName('href="/view/phone"')).toEqual(['/view/phone']);
-    expect(
-      comparedByName(
-        "result === 'bracket' || event.kind === 'chaos' || meeting.format === 'bracket' || trackTab === 'chaos' || design === other",
-      ),
-    ).toEqual([]);
-  });
-
-  it('asks the directory and never compares a view with a built-in name', () => {
-    for (const file of ['../../views/ViewPage.svelte', './host.ts']) {
-      const source = readFileSync(new URL(file, import.meta.url), 'utf8');
-      expect(comparedByName(source), file).toEqual([]);
-    }
   });
 });

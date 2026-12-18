@@ -343,7 +343,7 @@ The race views show a race on displays and phones in ten designs, without a logi
 
 `ui/src/main.ts` picks by path (`parseRoute` in `ui/src/lib/views/route.ts`):
 
-- a view: `/view/slotpilot-tv|slotpilot-tower|…|slotpilot-chaos?lanes=1,3&mode=dark|light&theme=<id>&lang=de|en`, the path the view's id, these ten being `designs`, built by `viewUrl`;
+- a view: `/view/slotpilot-tv|slotpilot-tower|…|slotpilot-chaos?lanes=1,3&mode=dark|light&theme=<id>&lang=de|en`, the path the id of a view of the directory ([views.md](views.md#the-directory)), built by `viewUrl`;
   - a link by a view's older name, its id before the prefix (`/view/tv`, also `/view/tv/`), opens the same view; the view then puts the address by its id into the address bar, the query as it was (`canonicalViewAddress`, not in a preview, [views.md](views.md#ids-and-aliases));
   - lanes are 1-based, all lanes if left out;
   - the view's own settings, if its entry has any, come last as `o.<key>=<value>` ([views.md](views.md#own-settings-in-links-and-presets));

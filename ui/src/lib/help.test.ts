@@ -3,7 +3,8 @@ import summary from '../../../docs/user/src/SUMMARY.md?raw';
 import { HANDBOOK_URL, handbookUrl, handbookPages, type HelpPlace } from './help';
 import { translate } from './i18n';
 import { pages } from './menu';
-import { designs, type Route } from './views/route';
+import { viewEntries } from './views/directory';
+import type { Route } from './views/route';
 
 /** The pages of the built handbook, from the links of its table of
  * contents: `race-control/track-profiles.md` is built to
@@ -135,7 +136,8 @@ describe('handbook links', () => {
       'view',
     ]);
     for (const [route] of without) expect(places).not.toContain(route);
-    for (const design of designs) expect(places).not.toContain(design);
+    for (const entry of viewEntries())
+      for (const name of [entry.id, ...entry.aliases]) expect(places).not.toContain(name);
   });
 
   it("keeps the link on race control's sign-up desk", () => {

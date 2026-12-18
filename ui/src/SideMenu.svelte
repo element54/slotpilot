@@ -20,9 +20,8 @@
     type Page,
   } from './lib/menu';
   import type { ColorScheme } from './lib/theme';
-  import type { Design } from './lib/views/route';
   import { pageIcons } from './lib/icons';
-  import { viewEntry } from './lib/views/directory';
+  import { viewEntry, type ViewId } from './lib/views/directory';
   import { HANDBOOK_URL } from './lib/help';
   import BookOpen from '@lucide/svelte/icons/book-open';
   import LogOut from '@lucide/svelte/icons/log-out';
@@ -50,15 +49,15 @@
     me: Me | null;
     role: Role | null;
     /** The page or view shown. */
-    current: { page: Page } | { view: Design };
+    current: { page: Page } | { view: ViewId };
     /** Whether the menu always lies over the page; else only on narrow
      * screens. */
     overlay?: boolean;
     /** The link of a race view (`viewPath`, or one with the view's
      * settings). */
-    viewHref: (view: Design) => string;
+    viewHref: (view: ViewId) => string;
     onpage?: (page: Page) => void;
-    onview?: (view: Design) => void;
+    onview?: (view: ViewId) => void;
     onclose: () => void;
     onlogout: () => void;
     language: Language;
@@ -150,7 +149,7 @@
   }
 
   const pageHandler = (page: Page) => (onpage ? () => onpage(page) : null);
-  const viewHandler = (view: Design) => (onview ? () => onview(view) : null);
+  const viewHandler = (view: ViewId) => (onview ? () => onview(view) : null);
 </script>
 
 {#snippet link(entry: Entry)}

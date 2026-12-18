@@ -2,8 +2,7 @@
 // on a phone. The views follow one another in a circle, those of the
 // directory's `rotationOf` (all but the chaos button and the bracket).
 
-import { rotationOf } from './directory';
-import type { Design } from './route';
+import { rotationOf, type ViewId } from './directory';
 
 /** A step through the designs: forward or back. */
 export type Step = 1 | -1;
@@ -13,12 +12,11 @@ const SWIPE_MIN_PX = 60;
 
 /** The design `step` away from `design`, round in a circle; a design
  * outside the circle (the chaos button, the bracket) stays. */
-export function stepDesign(design: Design, step: Step): Design {
+export function stepDesign(design: ViewId, step: Step): ViewId {
   const rotation = rotationOf();
   const index = rotation.indexOf(design);
   if (index < 0) return design;
-  // The directory holds only the views built in.
-  return rotation[(index + step + rotation.length) % rotation.length] as Design;
+  return rotation[(index + step + rotation.length) % rotation.length];
 }
 
 /** The step of an arrow key: right forward, left back. */

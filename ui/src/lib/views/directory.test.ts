@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { FormDescription } from '../form/described';
 import de from '../i18n/de';
@@ -11,7 +11,7 @@ import { alarmAudible, warnsOfLostConnection } from './connectionAlarm';
 import { hasGhost } from './ghost';
 import { keyCommand, showsRaceCommands } from './raceCommands';
 import { hasRainEffect } from './rain';
-import { designs, showsLanes, showsTrackLogo } from './route';
+import { showsLanes, showsTrackLogo } from './route';
 import { hasSlideshow } from './slideshow';
 import { stepDesign } from './switch';
 import {
@@ -128,7 +128,7 @@ const sizes = {
 
 describe('the built-in views as they behave', () => {
   it('are the ten of the table, in the order of the arrow keys and the menu', () => {
-    expect([...designs]).toEqual(ids(rows.map(([name]) => name)));
+    expect(viewEntries().map((entry) => entry.id)).toEqual(ids(rows.map(([name]) => name)));
   });
 
   it.each(rows)('%s answers every question by its capabilities', (short, view) => {
@@ -320,5 +320,86 @@ describe('viewIds', () => {
     for (const name of builtinViewNames) expect(shortName(builtinViewId(name))).toBe(name);
     expect(shortName('slotpilot-tv')).toBe('tv');
     expect(shortName('club-board')).toBe('club-board');
+  });
+});
+
+/** The names and ids of the views built in, as a pattern. */
+const builtinNames = [...new Set(builtinViewNames.flatMap((name) => [name, builtinViewId(name)]))]
+  .sort((a, b) => b.length - a.length)
+  .join('|');
+/** A comparison of a view's id (`design`, `view`, `id`, as a property too,
+ * as `settings.design` or `entry.id`) with a built-in name or id, either way
+ * round, and a fixed address of a view. Other comparisons with such a word,
+ * as of a result screen (`result === 'bracket'`) or an event
+ * (`kind === 'chaos'`), are not one. */
+const byName = new RegExp(
+  [
+    `\\b(?:design|view|id)\\s*[!=]==?\\s*['"\`](?:${builtinNames})['"\`]`,
+    `['"\`](?:${builtinNames})['"\`]\\s*[!=]==?\\s*(?:[\\w$]+\\.)*(?:design|view|id)\\b`,
+    `/view/(?:${builtinNames})\\b`,
+  ].join('|'),
+  'g',
+);
+/** Where `source` compares a view with a built-in name, outside the lines
+ * of comments, which may show an address as an example. */
+const comparedByName = (source: string) =>
+  source
+    .split('\n')
+    .filter((line) => !/^\s*(?:\/\/|\/?\*|<!--)/.test(line))
+    .flatMap((line) => line.match(byName) ?? []);
+
+/** The folder of the UI's sources, `ui/src/`. */
+const sourceDir = new URL('../../', import.meta.url);
+/** The sources that may name the built-in views, each with its reason. */
+const namingViews: Record<string, string> = {
+  'lib/views/viewIds.ts': 'gives the built-in views their names and ids',
+  'lib/views/directory.ts': 'gives each built-in view its entry',
+  'views/builtinViews.ts': 'mounts each built-in view through its adapter',
+  'views/DesignPreview.svelte': 'draws the sketch of each built-in view',
+};
+/** The UI's sources, as paths from `ui/src/`, but its tests. */
+const sources = (readdirSync(sourceDir, { recursive: true }) as string[])
+  .map((path) => path.split('\\').join('/'))
+  .filter((path) => /\.(?:ts|svelte)$/.test(path) && !/\.test\.ts$/.test(path))
+  .sort();
+
+describe('the views of the UI', () => {
+  it('finds a view compared with a built-in name, and nothing else', () => {
+    expect(comparedByName("const chaos = $derived(settings.design === 'chaos');")).toEqual([
+      "design === 'chaos'",
+    ]);
+    expect(comparedByName("if ('phone' !== entry.view) return;")).toEqual([
+      "'phone' !== entry.view",
+    ]);
+    expect(comparedByName('vintage={target.id === "vintage"}')).toEqual(['id === "vintage"']);
+    expect(comparedByName("entry.id === 'slotpilot-tv'")).toEqual(["id === 'slotpilot-tv'"]);
+    expect(comparedByName('href="/view/phone"')).toEqual(['/view/phone']);
+    expect(comparedByName('href="/view/slotpilot-phone?lanes=1"')).toEqual([
+      '/view/slotpilot-phone',
+    ]);
+    expect(comparedByName('// e.g. `/view/tv`\n/** or `/view/tv/` */\n * `/view/phone`')).toEqual(
+      [],
+    );
+    expect(
+      comparedByName(
+        "result === 'bracket' || event.kind === 'chaos' || race.meeting === 'bracket' || " +
+          "trackTab === 'chaos' || meeting.format === 'bracket' || result.ranking === 'bracket' || " +
+          'design === other || `/view/${id}`',
+      ),
+    ).toEqual([]);
+  });
+
+  it('reads all sources of the UI, those that name the views among them', () => {
+    expect(sources.length).toBeGreaterThan(100);
+    for (const path of [...Object.keys(namingViews), 'views/ViewPage.svelte', 'lib/views/host.ts'])
+      expect(sources).toContain(path);
+  });
+
+  it('reach their views only through the directory, never by a built-in name', () => {
+    for (const path of sources) {
+      if (path in namingViews) continue;
+      const source = readFileSync(new URL(path, sourceDir), 'utf8');
+      expect(comparedByName(source), path).toEqual([]);
+    }
   });
 });

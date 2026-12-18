@@ -29,7 +29,6 @@ const BUILTIN_PREFIX = 'slotpilot-';
  * alias that links and presets saved before still name it by
  * (`directory.ts`). */
 export const builtinViewId = (name: BuiltinViewName) => `${BUILTIN_PREFIX}${name}` as const;
-export type BuiltinViewId = ReturnType<typeof builtinViewId>;
 
 /** The short name of a built-in view's id, as picture file names and i18n
  * keys use it: the id without `slotpilot-` (`slotpilot-tv` and `tv` give

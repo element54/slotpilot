@@ -88,7 +88,7 @@
     type ViewSoundMakers,
   } from '../lib/views/announce';
   import { PHONE_LANES_KEY, lanesToPick, rememberedLanes } from '../lib/views/phone';
-  import { toggleLane, viewUrl, type Design, type ViewSettings } from '../lib/views/route';
+  import { toggleLane, viewUrl, type ViewSettings } from '../lib/views/route';
   import { giveCommand } from '../lib/raceControl';
   import { resultScreen } from '../lib/views/heatScreen';
   import { runSlideshow, sleep, type Slide } from '../lib/views/slideshow';
@@ -99,7 +99,7 @@
   import { supersedes } from '../lib/views/supersede';
   import { shownLanes } from '../lib/views/standings';
   import { stepDesign, swipesFrom } from '../lib/views/switch';
-  import { defaultView, viewEntry } from '../lib/views/directory';
+  import { defaultView, viewEntry, type ViewId } from '../lib/views/directory';
   import { heardLog, laneChoiceOf, shownScreen, viewSource } from '../lib/views/host';
   import { ViewContext } from '../lib/views/viewContext.svelte';
   import { usesKey } from '../lib/shortcuts';
@@ -172,7 +172,7 @@
   const opened = openedLink(preview, window.location.pathname, window.location.search);
   if (opened !== null) history.replaceState(null, '', opened);
 
-  function showDesign(design: Design) {
+  function showDesign(design: ViewId) {
     menuOpen = false;
     if (design !== settings.design) change({ design });
   }

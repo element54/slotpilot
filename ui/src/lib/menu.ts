@@ -4,8 +4,8 @@
 
 import type { Role } from './api';
 import { can, type Action } from './permissions';
-import { viewEntries } from './views/directory';
-import { CHOOSER_URL, type Design } from './views/route';
+import { viewEntries, type ViewId } from './views/directory';
+import { CHOOSER_URL } from './views/route';
 
 /** The pages of the race control app. */
 export const pages = [
@@ -54,7 +54,7 @@ type Group = 'settings' | 'tools';
 export type Fold = Section | Group;
 
 /** A menu entry: a page of the app or a race view, by its id. */
-export type Entry = { page: Page } | { view: Design };
+export type Entry = { page: Page } | { view: ViewId };
 
 /** An item of a section: an entry, or a group of entries. */
 export type Item = Entry | { group: Group; entries: Entry[] };
@@ -115,10 +115,7 @@ const layout: MenuSection[] = [
   {
     section: 'views',
     // The directory holds only the views built in.
-    items: [
-      { page: 'view_chooser' },
-      ...viewEntries().map((entry) => ({ view: entry.id as Design })),
-    ],
+    items: [{ page: 'view_chooser' }, ...viewEntries().map((entry) => ({ view: entry.id }))],
   },
   {
     section: 'race_control',

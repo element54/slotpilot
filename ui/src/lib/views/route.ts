@@ -18,28 +18,8 @@ import { defaultTones, formatTones, parseTones, tonesFrom, type ToneKind } from 
 import { defaultSpeed, speedFrom, type SpeedMode } from './speed';
 import { replayLink, replayLinkQuery, type ReplayPosition } from '../replay';
 import { ghostFrom, type GhostMode } from './ghost';
-import {
-  defaultView,
-  resolveViewId,
-  rotationOf,
-  viewEntries,
-  viewEntry,
-  type ViewId,
-} from './directory';
+import { defaultView, resolveViewId, viewEntry, type ViewId } from './directory';
 import { linkOptions, optionsQuery, presetOptions, writtenOptions } from './options';
-import type { BuiltinViewId } from './viewIds';
-
-/** The designs of the run under way, offered in the chooser and in
- * presets, in the order the arrow keys step through them: the views of the
- * directory (`directory.ts`). `chaos`, a chaos button over the whole screen
- * with the race's state above it, and `bracket`, the tournament bracket of
- * a race with one, are not stepped to or from (`rotation`). */
-export type Design = BuiltinViewId;
-// The directory holds only the views built in.
-export const designs: readonly Design[] = viewEntries().map((entry) => entry.id as Design);
-
-/** The designs the arrow keys and swipes step through, in a circle. */
-export const rotation: readonly Design[] = rotationOf() as readonly Design[];
 
 /** Whether a view shows lanes, and so has lanes, speeds, sound, the start
  * lights and the winner screen to choose; the chaos button shows only the
@@ -60,7 +40,8 @@ export function showsTrackLogo(view: ViewId, winner: boolean): boolean {
 export { MAX_LANES };
 
 export interface ViewSettings {
-  design: Design;
+  /** The view shown, by its id (`directory.ts`). */
+  design: ViewId;
   /** Lane indices counted from 0, ascending; `null`: all lanes of the track. */
   lanes: number[] | null;
   /** The colour scheme; `null`: the one saved in the browser, else the
@@ -107,7 +88,7 @@ export interface ViewSettings {
 }
 
 /** View settings while they are being chosen: the design may be missing. */
-export type ViewDraft = Omit<ViewSettings, 'design'> & { design: Design | null };
+export type ViewDraft = Omit<ViewSettings, 'design'> & { design: ViewId | null };
 
 export type Route =
   | { page: 'control' }
@@ -145,8 +126,8 @@ export function formatLanes(lanes: number[]): string {
 }
 
 /** The view a link or preset names by its id or an older name, `null` if
- * none; the directory holds only views built in. */
-const designOf = (value: string | null): Design | null => resolveViewId(value) as Design | null;
+ * the directory has none of that name. */
+const designOf = (value: string | null): ViewId | null => resolveViewId(value);
 const isLanguage = (value: string | null): value is Language =>
   (languages as readonly (string | null)[]).includes(value);
 const isScheme = (value: string | null): value is ColorScheme =>
@@ -373,7 +354,7 @@ export function viewFromPreset(stored: unknown): ViewSettings {
       ].sort((a, b) => a - b)
     : null;
   return {
-    design: design ?? (defaultView().id as Design),
+    design: design ?? defaultView().id,
     lanes,
     mode: isScheme(mode) ? mode : oldScheme ? theme : null,
     theme: oldScheme ? null : themeId(theme),

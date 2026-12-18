@@ -41,4 +41,14 @@ describe('the view interface', () => {
     expect(source).not.toMatch(/^import\s+'/m);
     expect(source).not.toMatch(/\bimport\s*\(/);
   });
+
+  it('gives a view no commands: those are only for the views built in', () => {
+    const source = readFileSync(new URL('./viewApi.ts', import.meta.url), 'utf8');
+    const code = source
+      .split('\n')
+      .filter((line) => !/^\s*(?:\/\/|\/?\*)/.test(line))
+      .join('\n');
+    expect(code).toMatch(/^export interface ViewApi \{/m);
+    expect(code).not.toMatch(/command|raceControl|giveCommand/i);
+  });
 });

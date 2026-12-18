@@ -61,12 +61,11 @@
     toggleLane,
     viewFromPreset,
     viewUrl,
-    type Design,
     type ViewDraft,
     type ViewSettings,
   } from '../lib/views/route';
   import type { SayKind } from '../lib/views/say';
-  import { defaultView, viewEntry } from '../lib/views/directory';
+  import { defaultView, viewEntry, type ViewId } from '../lib/views/directory';
   import { formOptions, hasOwnSettings, viewOptions } from '../lib/views/options';
   import type { FormValues } from '../lib/form/described';
   import { defaultGhostSource, ghostModes, type GhostSource } from '../lib/views/ghost';
@@ -107,7 +106,7 @@
   const start = untrack(() => $state.snapshot(initial));
   let lanes = $state<number[] | null>(start.lanes);
   // The directory holds only the views built in.
-  let design = $state<Design>(start.design ?? (defaultView().id as Design));
+  let design = $state<ViewId>(start.design ?? defaultView().id);
   let mode = $state<ColorScheme | null>(start.mode);
   let theme = $state<string | null>(start.theme);
   let language = $state<Language | null>(start.language);
@@ -135,7 +134,7 @@
   const ownSettings = $derived(hasOwnSettings(entry.settings));
 
   /** Chooses view `next`, keeping what the form held for the one before. */
-  function chooseDesign(next: Design) {
+  function chooseDesign(next: ViewId) {
     options = formOptions(entry.settings, optionForm, options);
     design = next;
     optionForm = viewOptions(entry.settings, options);

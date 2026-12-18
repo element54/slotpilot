@@ -78,6 +78,21 @@ const designSize = { width: 1280, height: 720 };
 /** The path of the built-in race view `name`: by its id, which its links
  * name it by. Pictures are named after the short name. */
 const viewPath = (name: BuiltinViewName) => `/view/${builtinViewId(name)}`;
+/** The race views of the handbook's gallery
+ * (`race-control/design-<name>-<mode>.png`), each with the rest of its
+ * query, but the bracket, which shows a race of its own (`heatsAndBracket`).
+ * A view built in later joins one of them (`scripts/screenshots.test.ts`). */
+const galleryViews = [
+  ['tv', ''],
+  ['tower', ''],
+  ['cockpit', '&lanes=1'],
+  ['columns', ''],
+  ['sport', ''],
+  ['chrono', ''],
+  ['vintage', ''],
+  ['phone', '&lanes=1,2'],
+  ['chaos', '&lanes=2'],
+] as const satisfies readonly (readonly [BuiltinViewName, string])[];
 const adminName = 'admin';
 /** The password of both users; made anew each time, since the service
  * listens only for the few minutes the script runs. */
@@ -1171,17 +1186,7 @@ async function endurance(
   // dark colour scheme, the phone-sized ones on a phone, all taken at one moment;
   // and the start lights on the TV big screen.
   const designs: { file: string; display: Awaited<ReturnType<typeof openDisplay>> }[] = [];
-  for (const [design, query] of [
-    ['tv', ''],
-    ['tower', ''],
-    ['cockpit', '&lanes=1'],
-    ['columns', ''],
-    ['sport', ''],
-    ['chrono', ''],
-    ['vintage', ''],
-    ['phone', '&lanes=1,2'],
-    ['chaos', '&lanes=2'],
-  ] as const) {
+  for (const [design, query] of galleryViews) {
     const phone = design === 'phone' || design === 'chaos';
     for (const mode of ['light', 'dark'] as const) {
       const display = await openDisplay(

@@ -77,7 +77,7 @@ Own settings may only have fields of the kinds `text`, `number`, `choice` and `c
 
 They are synchronous, and the lists are made once, so they cost nothing on a display. A link with an unknown id opens the chooser, a preset with one shows the first entry.
 
-The functions that asked by name before keep their names and read the directory: `showsLanes`, `showsTrackLogo` (`route.ts`), `hasGhost` (`ghost.ts`), `hasRainEffect` (`rain.ts`), `hasSlideshow` (`slideshow.ts`), `warnsOfLostConnection` and `alarmAudible` (`connectionAlarm.ts`), `showsRaceCommands` and `keyCommand` (`raceCommands.ts`), `stepDesign` (`switch.ts`) and `previewSize` (`lib/preview.ts`). `designs` and `rotation` in `route.ts` are lists made from the directory, and `Design` is the type of the ids of the views built in (`BuiltinViewId`).
+The functions that asked by name before keep their names and read the directory: `showsLanes`, `showsTrackLogo` (`route.ts`), `hasGhost` (`ghost.ts`), `hasRainEffect` (`rain.ts`), `hasSlideshow` (`slideshow.ts`), `warnsOfLostConnection` and `alarmAudible` (`connectionAlarm.ts`), `showsRaceCommands` and `keyCommand` (`raceCommands.ts`), `stepDesign` (`switch.ts`) and `previewSize` (`lib/preview.ts`). Nothing else lists the views or has a type of the ids of those built in: a view is passed as a `ViewId`, a string, and the directory says whether it knows it.
 
 ### Who reads the directory
 
@@ -97,6 +97,18 @@ The functions that asked by name before keep their names and read the directory:
 ### Ids and packages
 
 Every id and every alias is reserved for packages: no package in the data folder may take one (`RESERVED_IDS` and `BUILTIN_PREFIX` in `crates/slotpilot-store/src/extensions.rs`, mirrored in `ui/src/lib/appearance/validate.ts`). The ids share their prefix with the themes built in (`builtin/extensions/slotpilot-*`); a test holds that no theme built in has the id of a view. The tests hold the directory to the mirror (each id starts with `BUILTIN_PREFIX` and passes `isValidId` and `isReservedId`; each alias is in `RESERVED_IDS`, none is an id, none comes twice), and `validate.test.ts` holds the mirror to the service by reading `extensions.rs` as text. The five names of the certificate designs built in are reserved only for certificate designs (`is_reserved_for`), not in the mirror.
+
+### Adding a built-in view
+
+A new view built in is one more name and one more entry; nothing else asks for it by name. The compiler and the tests point at each place that is left out:
+
+1. **The name**: its short name in `builtinViewNames` (`viewIds.ts`), at its place in the order of the arrow keys and the menu. Its id is `slotpilot-<name>`, which the prefix already reserves for packages.
+2. **The entry** (`directory.ts`): its group and tile in `groupTiles`, its capabilities and Lucide icon in `builtins`, and the row of the table in `directory.test.ts`. It gets **no alias**: an alias is a view's id from before the prefix, and only the ten first views had one, so the alias each entry gets from its short name (`aliases: [name]`) is for those ten alone; the test that holds every alias in `RESERVED_IDS` fails until the new view has none.
+3. **The texts**: `view.design.<name>`, `view.design_tile.<name>` and `view.design_note.<name>` in `ui/src/lib/i18n/en.ts` and `de.ts`, and its `hint` there if it has one.
+4. **The sketch** of its tile in `DesignPreview.svelte`.
+5. **The adapter**: its module in `builtinModules` (`ui/src/views/builtinViews.ts`), from its design component and the props it reads (`svelteView`, `getters`), with a test in `builtinViews.test.ts`.
+6. **The pictures**: its place in the handbook's gallery, `galleryViews` in `ui/scripts/screenshots.ts` (a test holds the gallery to every name), then `pnpm screenshots design-<name>`; and its size and lanes in `ui/scripts/viewshots-lib.ts` if they differ from the TV big screen's, so that `pnpm viewshots` takes it as its own. A comparison then reports its pictures as `NEW`.
+7. **The handbook**: its row in "The designs" and its pair in the gallery of `docs/user/src/race-control/race-views.md`, and wherever it acts unlike the others.
 
 ## What the frame keeps
 
@@ -118,7 +130,7 @@ Which screen fills the frame is `shownScreen` in `ui/src/lib/views/host.ts`, a p
 
 Race control's commands lie over the view and over the message about the lanes (`overlay`) for views whose `controls` are `overlay` or `phone`; the result screens and the slide show have them in their footer, the bracket in its own and the chaos button in place of its button. `host.test.ts` holds `shownScreen` and `laneChoiceOf` to the frame's choice by the views' names from before the directory, for every view in every state.
 
-A guard test in `host.test.ts` reads `ViewPage.svelte` and `host.ts` and fails on a comparison of a view's id (`design`, `view`, `id`, also as a property) with the name or id of a view built in, either way round, and on a fixed address `/view/<name>`. Comparisons of other things with such a word, as of a result screen (`result === 'bracket'`) or an event (`kind === 'chaos'`), are no such comparison.
+A guard test in `directory.test.ts` reads every source of the UI (`ui/src/**/*.ts` and `*.svelte`, its tests apart) and fails on a comparison of a view's id (`design`, `view`, `id`, also as a property such as `settings.design` or `entry.id`) with the name or id of a view built in, either way round, and on a fixed address `/view/<name>`. Comparisons of other things with such a word, as of a result screen (`result === 'bracket'`), an event (`kind === 'chaos'`) or a race's format (`meeting.format === 'bracket'`), are no such comparison, and lines of comments may show an address as an example. Only four sources may name the views built in, each listed in the test with its reason: `viewIds.ts` and `directory.ts`, which give them their names and entries, `builtinViews.ts`, which mounts each through its adapter, and `DesignPreview.svelte`, which draws each one's sketch.
 
 ## The view interface
 
@@ -204,5 +216,5 @@ Views of packages will run as ES modules in the page's own window, mounted the s
 
 - A view can do all that the person logged in may: it can call the API with their cookie (as an administrator: settings, users, backups), send commands over the WebSocket, and read and change the page.
 - The permissions of packages only bind code in the service. For code in the browser, the administrator's installing it is the decision to trust it.
-- That a view only shows is therefore a rule of the interface, not a security boundary. The interface has no commands, and a guard test (`viewApi.test.ts`) holds `viewApi.ts` to `import type` from the texts, forms, protocol, ghost and speed, with the version as its one value import.
+- That a view only shows is therefore a rule of the interface, not a security boundary. The interface has no commands, and guard tests (`viewApi.test.ts`) hold `viewApi.ts` to that and to `import type` from the texts, forms, protocol, ghost and speed, with the version as its one value import.
 - The service serves no JavaScript from packages today and sets no content security policy for the UI.
