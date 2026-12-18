@@ -375,19 +375,28 @@ fn the_logs_are_switched_during_a_race_without_touching_the_connection() {
         admin.get("/api/run").matches(&kind).count()
     };
     until("the race runs", || (happened("start") == 1).then_some(()));
-    let pass = || {
-        let mut fake = fake.lock().unwrap();
-        fake.set_input(1, Level::Low);
-        fake.set_input(1, Level::High);
+    // A pass is written to the controller log on its way to the race, so
+    // each is waited for in the race too: else the next step may begin
+    // before it got there (a busy machine).
+    let pass = |count: usize| {
+        {
+            let mut fake = fake.lock().unwrap();
+            fake.set_input(1, Level::Low);
+            fake.set_input(1, Level::High);
+        }
+        until("the pass counts", || {
+            (happened("pass") == count).then_some(())
+        });
     };
     let greeted = || fake.lock().unwrap().received_starting("HELLO").len();
+    let asked_the_clock = || fake.lock().unwrap().received_starting("PING").len();
     let before = greeted();
-    pass();
+    pass(1);
     assert_eq!(controller_logs(&logs), []);
 
     service.order(switch(Log::Controller, true));
     assert_eq!(service.log(Log::Controller), (true, None));
-    pass();
+    pass(2);
     until("the pass is in the log", || {
         let text = &controller_logs(&logs)[0].1;
         (text.contains("[relays] pass, lane 1") && text.contains("← ")).then_some(())
@@ -397,14 +406,24 @@ fn the_logs_are_switched_during_a_race_without_touching_the_connection() {
     let first = controller_logs(&logs);
     assert_eq!(first.len(), 1);
     assert!(first[0].1.contains("[relays] connected already: "));
-    pass();
-    // The device is asked for its clock all the time.
-    std::thread::sleep(Duration::from_millis(1500));
+    assert_eq!(
+        first[0].1.matches("pass, lane 1").count(),
+        1,
+        "{}",
+        first[0].1
+    );
+    pass(3);
+    // The device is asked for its clock all the time; twice more is
+    // enough to have written a clock sample if the log were on.
+    let asked = asked_the_clock();
+    until("the clock is asked twice more", || {
+        (asked_the_clock() >= asked + 2).then_some(())
+    });
     assert_eq!(controller_logs(&logs), first);
 
     service.order(switch(Log::Controller, true));
     assert_eq!(service.log(Log::Controller), (true, None));
-    pass();
+    pass(4);
     until("the second log has the pass", || {
         let files = controller_logs(&logs);
         assert_eq!(files.len(), 2);
