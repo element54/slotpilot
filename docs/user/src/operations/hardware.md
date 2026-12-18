@@ -106,7 +106,7 @@ Below the devices, each lane shows its **Start/finish sensor** (occupied or free
 
 To test a relay, click **Switch on** or **Switch off** beside it. This works only in setup and while the relay's device is connected; the start hands the track power back to the race.
 
-**Start lights** lists the lamps wired to outputs and whether each is on. An LED start light has buttons to light each lamp alone: see [Adalight start lights](hardware/adalight.md#testing-a-lamp).
+**Start lights** lists the lamps wired to outputs and whether each is on, in the order of the light's type: Formula 1 lights red 1 to 5, green, yellow; a traffic light red, yellow, green; a drag tree amber 1 to 3, green, red. An LED start light has a button for each lamp of its type to light it alone: see [Adalight start lights](hardware/adalight.md#testing-a-lamp).
 
 **Time until a pass shows** measures, for each open display, how long a pass takes from the controller to the screen:
 

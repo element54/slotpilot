@@ -1685,6 +1685,9 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.start_mode.drag_pro': 'Drag tree Pro',
   'profiles.start_mode.race_control': 'Start by race control',
   'profiles.start_mode.le_mans': 'Le Mans start',
+  'profiles.light_hint.light': 'start light {number} ({type}, {device})',
+  'profiles.light_hint.shown': 'Shown by: {lights}.',
+  'profiles.light_hint.dark': 'Stays dark: {lights}.',
   'profiles.problem.finalists': 'The number of finalists must be between 1 and {max}.',
   'view.sound': 'Sound',
   'view.sound_on_display': 'Play announcements and tones on the display',
@@ -2545,6 +2548,7 @@ const en: Record<keyof typeof de, Message> = {
   'race.devices.other_wiring':
     '{device}: it held SlotPilot’s configuration for other wiring, which SlotPilot replaced. Check that the track profile fits how it is wired.',
   'race.devices.missing': 'Not connected, the run goes on without them: {devices}.',
+  'race.lights_dark.notice': 'At the next start ({mode}) these start lights stay dark: {lights}.',
   'announce.driver_change': 'Driver change: {name} takes over',
   'view.say.driver_change': 'Driver change',
   'analysis.event.driver_change': 'Driver change {name}: {driver}',

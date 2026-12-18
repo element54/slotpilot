@@ -1705,6 +1705,9 @@ const de = {
   'profiles.start_mode.drag_pro': 'Drag-Baum Pro',
   'profiles.start_mode.race_control': 'Start durch die Rennleitung',
   'profiles.start_mode.le_mans': 'Le-Mans-Start',
+  'profiles.light_hint.light': 'Startampel {number} ({type}, {device})',
+  'profiles.light_hint.shown': 'Zeigen: {lights}.',
+  'profiles.light_hint.dark': 'Bleiben dunkel: {lights}.',
   'view.sound': 'Ton',
   'view.sound_on_display': 'Ansagen und Töne auf der Anzeige abspielen',
   'view.sound_says': 'Ansagen',
@@ -2579,6 +2582,8 @@ const de = {
   'race.devices.other_wiring':
     '{device}: Es hatte eine Konfiguration von SlotPilot für eine andere Verdrahtung, die SlotPilot ersetzt hat. Prüfen, ob das Bahnprofil zur Verdrahtung passt.',
   'race.devices.missing': 'Nicht verbunden, der Lauf geht ohne sie weiter: {devices}.',
+  'race.lights_dark.notice':
+    'Beim nächsten Start ({mode}) bleiben diese Startampeln dunkel: {lights}.',
   'announce.driver_change': 'Fahrerwechsel: {name} übernimmt',
   'view.say.driver_change': 'Fahrerwechsel',
   'analysis.event.driver_change': 'Fahrerwechsel {name}: {driver}',

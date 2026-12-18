@@ -14,6 +14,9 @@ import type {
   TrackForm,
 } from './profiles';
 import { validBoxNumber } from './controllerConnection';
+import type { MessageKey, Params } from './i18n';
+import { lampSlots } from './lamps';
+import { purposeText } from './occupancy';
 import { isOsrp, validUid } from './osrp';
 
 type Schemas = components['schemas'];
@@ -51,7 +54,8 @@ export function featureList(features: ControllerFeatures): Feature[] {
 /** What a pin is for: a lane's sensor, chaos button, relay, refuel
  * sensor or refuel zone entry or exit (`lane` counting from 0), a chaos
  * button of no lane, or a lamp of a start light (`light`: which start
- * light over all devices, `lamp`: which red, both counting from 1). */
+ * light over all devices, `lamp`: which red or amber, both counting from
+ * 1; `null` for the one red of a traffic light or a drag tree). */
 export type PinUse =
   | { kind: 'sensor' | 'power' | RefuelInput | TrapInput; lane: number }
   | { kind: 'timing_point'; lane: number; point: number }
@@ -59,10 +63,11 @@ export type PinUse =
   | { kind: LightKind; light: number; lamp: number | null; lane: null };
 
 /** A lamp of the start lights on the controller. */
-export type LightKind = 'light_red' | 'light_green' | 'light_yellow';
+export type LightKind = 'light_red' | 'light_amber' | 'light_green' | 'light_yellow';
 
 /** A lamp of a start light: which start light over all devices and which
- * red (both counting from 1; `null` for green and yellow). */
+ * red or amber (both counting from 1; `null` for green, yellow and the one
+ * red of a traffic light or a drag tree). */
 interface Lamp {
   kind: LightKind;
   light: number;
@@ -70,24 +75,44 @@ interface Lamp {
   pin: LampFile;
 }
 
-/** The lamps of the start lights on the device `device`, in order: the
- * reds, green, yellow of each light, the lights numbered over all devices
- * in the file's order. */
+/** The lamps of the start lights on the device `device`, in order: those
+ * of each light in the order of its type's lamps (`lampSlots`), the lights
+ * numbered over all devices in the file's order. */
 function lamps(track: TrackFile, device: string): Lamp[] {
   let light = 0;
   return track.devices.flatMap((each) =>
     (each.start_lights ?? []).flatMap((lights) => {
       light += 1;
       if (each.id !== device || lights.kind !== 'outputs') return [];
-      const lamp = (kind: LightKind, lamp: number | null, pin: LampFile | undefined): Lamp[] =>
-        pin ? [{ kind, light, lamp, pin }] : [];
-      return [
-        ...(lights.red ?? []).flatMap((pin, index) => lamp('light_red', index + 1, pin)),
-        ...lamp('light_green', null, lights.green),
-        ...lamp('light_yellow', null, lights.yellow),
-      ];
+      const type = lights.type ?? 'f1';
+      return lampSlots(type).flatMap((slot): Lamp[] => {
+        const [kind, lamp, pin]: [LightKind, number | null, LampFile | undefined] =
+          slot.color === 'red'
+            ? ['light_red', type === 'f1' ? slot.index + 1 : null, lights.red?.[slot.index]]
+            : slot.color === 'amber'
+              ? ['light_amber', slot.index + 1, lights.ambers?.[slot.index]]
+              : [`light_${slot.color}`, null, lights[slot.color]];
+        return pin ? [{ kind, light, lamp, pin }] : [];
+      });
     }),
   );
+}
+
+/** How the pages name the lamp of a start light a pin is for, as a text of
+ * the catalogue, as the track profile's pins name it (`purposeText`):
+ * "Start light 1: red 3", "Start light 2: red", "Start light 1: amber 2". */
+export function lampUseText(use: { kind: LightKind; light: number; lamp: number | null }): {
+  key: MessageKey;
+  params: Params;
+} {
+  switch (use.kind) {
+    case 'light_red':
+      return purposeText({ kind: 'light_red', light: use.light, lamp: use.lamp });
+    case 'light_amber':
+      return purposeText({ kind: 'light_amber', light: use.light, lamp: use.lamp ?? 1 });
+    default:
+      return purposeText({ kind: use.kind, light: use.light });
+  }
 }
 
 /** Each lamp of the start lights on `device` with its output and whether

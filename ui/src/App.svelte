@@ -73,6 +73,8 @@
   import Trash from '@lucide/svelte/icons/trash';
   import X from '@lucide/svelte/icons/x';
   import { isCountingDown, lampsShown } from './lib/startLights';
+  import { darkLightsNotice, nextStartMode, nextStartOccasion } from './lib/startModes';
+  import type { RaceFile } from './lib/profiles';
   import StartLightsPanel from './StartLightsPanel.svelte';
   import { Connection, serviceUrl } from './lib/connection.svelte';
   import { formatLapTime, formatRaceClock, formatWhen } from './lib/format';
@@ -369,6 +371,52 @@
   /** Why the series could not be chosen in setup, until chosen again. */
   let seriesNotice = $state<string | null>(null);
   const switchNotice = $derived(chaosSwitchNotice(snapshot?.chaos_switches ?? [], lane, t));
+  /** The next start race control is told of before it: a race or heat, a
+   * qualifying run or a mini race. */
+  const nextOccasion = $derived(
+    snapshot && can(role, 'control_race') ? nextStartOccasion(snapshot) : null,
+  );
+  /** The race profile whose start mode the next start has, read again on
+   * every page change, as it may just have been edited. */
+  const nextRaceId = $derived(
+    nextOccasion === 'race' || nextOccasion === 'qualifying'
+      ? (snapshot?.race_profile.id ?? null)
+      : null,
+  );
+  let nextRace = $state<{ id: string; file: RaceFile } | null>(null);
+  const nextRaceRequests = new Latest();
+  $effect(() => {
+    const id = nextRaceId;
+    void page;
+    if (id === null) {
+      nextRaceRequests.drop();
+      return;
+    }
+    const current = nextRaceRequests.begin();
+    api.race(id).then(
+      (profile) => {
+        if (current()) nextRace = { id, file: profile.profile };
+      },
+      () => {
+        // Without it race control is just not told which lights stay dark.
+        if (current()) nextRace = null;
+      },
+    );
+  });
+  /** Which start lights at the track stay dark at the next start. */
+  const darkNotice = $derived(
+    nextOccasion === null || !status
+      ? null
+      : darkLightsNotice(
+          nextStartMode(
+            nextOccasion,
+            nextRace !== null && nextRace.id === nextRaceId ? nextRace.file : null,
+            status.mini,
+          ),
+          devices,
+          t,
+        ),
+  );
   /** Lanes whose start/finish sensor bounces, for race control only. */
   const bounceNotices = $derived(sensorBounceNotices(snapshot?.sensor_bounce ?? [], t));
   /** Simulated passes and chaos buttons, only while the simulator is the
@@ -651,6 +699,9 @@
       {/if}
       {#if deviceNotices.missing}
         <p class="notice" role="status">{deviceNotices.missing}</p>
+      {/if}
+      {#if darkNotice}
+        <p class="notice" role="status">{darkNotice}</p>
       {/if}
       {#each deviceClockNotices as clockNotice (clockNotice)}
         <p class="notice" role="status">{clockNotice}</p>

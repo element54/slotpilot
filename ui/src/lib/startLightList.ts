@@ -7,7 +7,7 @@
 
 import type { TestLamp } from './api';
 import { deviceChoices, type DeviceChoice } from './devices';
-import type { F1Slot, LampSlot, LightType } from './lamps';
+import { lampSlots, type LampSlot, type LightType } from './lamps';
 import { withLedType, type LedLightForm } from './ledLight';
 import {
   MAX_START_LIGHTS,
@@ -148,10 +148,24 @@ export function setYellowBlinks(
     : updateStartLight(form, device, index, (light) => ({ ...light, yellowBlinks }));
 }
 
-/** The lamp `slot` of Formula 1 lights as the service names it in a
- * test. */
-export function testLamp(slot: F1Slot): TestLamp {
-  return slot.color === 'red' ? (`red_${slot.index + 1}` as TestLamp) : slot.color;
+/** The lamp `slot` as the service names it in a test: `red_1` to `red_5`
+ * (the one red of a traffic light or a drag tree is `red_1`), `amber_1` to
+ * `amber_3`, `green`, `yellow`. */
+export function testLamp(slot: LampSlot): TestLamp {
+  switch (slot.color) {
+    case 'red':
+      return `red_${slot.index + 1}` as TestLamp;
+    case 'amber':
+      return `amber_${slot.index + 1}` as TestLamp;
+    default:
+      return slot.color;
+  }
+}
+
+/** The lamps of a light of `type` to test one at a time, in the order the
+ * pages list them, each with its name for the service. */
+export function testLamps(type: LightType): { slot: LampSlot; lamp: TestLamp }[] {
+  return lampSlots(type).map((slot) => ({ slot, lamp: testLamp(slot) }));
 }
 
 /** Whether a problem is about start lights, so the list shows it at its

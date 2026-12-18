@@ -24,13 +24,14 @@
   import { pinOptionText } from './lib/pinChoice';
   import { trackFormFrom, trackLights, type SeenDevicePins, type TrackFile } from './lib/profiles';
   import { poll } from './lib/poll';
-  import { LAMP_SLOTS, testLamp, type LampSlot } from './lib/startLightList';
+  import { lampText, testLamps } from './lib/startLightList';
   import {
     changedInputs,
     featureList,
     ioLabels,
     pinCells,
     pinText,
+    lampUseText,
     laneStates,
     lightStates,
     refuelStates,
@@ -166,21 +167,16 @@
       : [],
   );
 
-  /** The LED start lights with their numbers among all start lights. */
+  /** The LED start lights with their numbers among all start lights and
+   * their types, whose lamps they have. */
   const ledLights = $derived(
     track
       ? trackLights(trackFormFrom(track)).flatMap(({ device, number, light }) => {
           const entry = devices.find((each) => each.device.id === device.id);
-          return light === null && entry ? [{ entry, number }] : [];
+          return light === null && entry ? [{ entry, number, type: device.ledLight.type }] : [];
         })
       : [],
   );
-
-  function slotName(slot: LampSlot): string {
-    return slot.color === 'red'
-      ? t('profiles.light_red', { number: slot.index + 1 })
-      : t(slot.color === 'green' ? 'profiles.light_green' : 'profiles.light_yellow');
-  }
 
   async function lightLamp(device: string, lamp: TestLamp | null) {
     try {
@@ -192,10 +188,8 @@
   }
 
   function lampName(lamp: { kind: LightKind; light: number; lamp: number | null }) {
-    return t(`profiles.occupancy.${lamp.kind}`, {
-      light: lamp.light,
-      lamp: lamp.lamp ?? 1,
-    });
+    const text = lampUseText(lamp);
+    return t(text.key, text.params);
   }
 
   function useText(use: PinUse): string {
@@ -524,21 +518,21 @@
     {/if}
   {/if}
 
-  {#each ledLights as { entry, number } (entry.device.id)}
+  {#each ledLights as { entry, number, type } (entry.device.id)}
     {@const enabled = diagnostics.can_test_lamps && entry.device.state === 'connected'}
     <section class="panel">
       <h3>{t('profiles.lights.title', { number, device: deviceName(entry) })}</h3>
       <p class="hint">{t('wiring.lamp_test_hint')}</p>
       <div class="buttons">
-        {#each LAMP_SLOTS as slot (testLamp(slot))}
-          {@const lamp = testLamp(slot)}
+        {#each testLamps(type) as { slot, lamp } (lamp)}
+          {@const name = lampText(slot, type)}
           <button
             class:primary={entry.test_lamp === lamp}
             aria-pressed={entry.test_lamp === lamp}
             disabled={!enabled}
             onclick={() => lightLamp(entry.device.id, lamp)}
           >
-            {slotName(slot)}
+            {t(name.key, name.params)}
           </button>
         {/each}
         <button disabled={!enabled} onclick={() => lightLamp(entry.device.id, null)}>

@@ -50,6 +50,11 @@ Each start light the track profile wires has a type (see [Start lights](track-pr
 
 A light stays dark for a start mode it cannot show, so a track can have lights of several types and the race profile chooses which one counts down. During a pause every light shows it, whatever the start mode: Formula 1 lights and a traffic light their yellow, a drag tree its three ambers.
 
+Two hints tell you which lights these are for the track profile chosen in setup:
+
+- In the race profile's **Start lights** tab, below each start mode: **Shown by:** the lights that show it, **Stays dark:** those that don't, e.g. "Shown by: start light 1 (Formula 1 lights, Due). Stays dark: start light 2 (Drag tree, LED board)." The lights are numbered as on the track profile's **Start lights** tab. Without start lights at the track there is no hint.
+- On the **Race** page, before a race or heat, a qualifying run or a mini race, race control sees which lights stay dark at that start, e.g. "At the next start (Traffic light) these start lights stay dark: start light 1 (Formula 1 lights, Due)." Nothing shows when every light can show it.
+
 A drag tree's red shows a false start in a drag start mode: while the lights count down, and up to 3 seconds after the start (**Only announce it**) or after the start was called off (**Call off the start**).
 
 A controller with start lights of its own counts down on Formula 1 lights in every start mode.

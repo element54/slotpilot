@@ -516,6 +516,14 @@ Logged in, the keyboard also plays the simulator (`ui/src/lib/simkeys.ts`; which
 | Alt with a digit | hold the car at that lane's refuel sensor or in its refuel zone: pressing is the entry, releasing the exit; nothing on lanes that refuel at start/finish or not at all |
 | Shift with a digit | press that lane's chaos button, Shift+0 one without a lane (`chaosKey`) |
 
+### Start lights that stay dark
+
+A start light at the track shows only the start modes of its type and the green of a start by race control and a Le Mans start (see [Lamps at the controller](racing.md#lamps-at-the-controller)). Two places tell which light shows what, from the light types of the status (`DeviceDto.start_lights`, the devices of the chosen track profile in its order), since race control cannot read track profiles. The logic is in `ui/src/lib/startModes.ts`:
+
+- `showsMode(type, mode)` is the rule; `hardwareLights` numbers the lights over all devices as the track profile editor does, and `splitLights` parts them into those that show a mode and those that stay dark.
+- **Race profile editor:** below each occasion's start mode a hint names the lights that show it and those that stay dark (`modeHint`, "Shown by: start light 1 (Formula 1 lights, Due). Stays dark: …"); none for no start mode or a track without start lights.
+- **Race page:** before a race or heat, a qualifying run or a mini race (in setup and between runs, not while the lights count down; `nextStartOccasion`) race control sees a notice of the lights that stay dark at that start (`darkLightsNotice`). The start mode comes from the race profile, which `App.svelte` reads for it (`GET /api/races/{id}`, again on every page change, as it may just have been edited; `nextStartMode` reads the occasion as files of every version have it), or for a mini race from the status's `mini.start_lights` (F1). Nothing shows while the profile is not read, nor in practice or before resuming.
+
 ## List pages
 
 List pages, forms, editors, settings pages, notices and dialogs each have one component and one look.

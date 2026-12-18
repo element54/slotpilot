@@ -66,7 +66,7 @@ Like every start light, it shows the start modes of its type and stays dark in t
 
 1. Choose the track profile in setup and wait until the LED start light is connected.
 2. Open **Admin** → **Tools** → **Test track profile**.
-3. In the section of the LED start light, click a lamp's button (**Red 1** … **Red 5**, **Green**, **Yellow**). It lights that lamp alone, so you see which LEDs it has. The red of a traffic light or a drag tree is **Red 1**; a drag tree's ambers have no button yet.
+3. In the section of the LED start light, click a lamp's button. The buttons are the lamps of its type: Formula 1 lights **Red 1** … **Red 5**, **Green**, **Yellow**; a traffic light **Red**, **Yellow**, **Green**; a drag tree **Amber 1** … **Amber 3**, **Green**, **Red**. It lights that lamp alone, so you see which LEDs it has.
 4. Click **All off** when you are done.
 
 This works only in setup and with the device connected; the race takes the light over at the start.

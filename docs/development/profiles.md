@@ -115,6 +115,7 @@ A race profile's `start_lights` section (`StartLightsFile`, read into `StartLigh
 - New and default profiles count down as F1 before races and qualifying runs, not before resuming.
 - A mini race's `start_lights` stays a boolean: F1 lights before the start and before resuming.
 - The editor (`ui/src/lib/profiles.ts`) has a `StartModeChoice` per occasion (`lightsRace`, `lightsQualifying`, `lightsResume`: a mode or `none`); `startModeChoices` offers `le_mans` only for `race`.
+- Below each choice the editor names the start lights of the chosen track profile that show it and those that stay dark (see [Start lights that stay dark](ui.md#start-lights-that-stay-dark)).
 
 ### Pursuit starts in race profiles
 

@@ -2216,7 +2216,7 @@ function startLightsProblems(form: RaceForm): Problem[] {
 
 /** An occasion of the file: missing or `true` (as files said before
  * there were start modes) is F1, `false` none. */
-function startModeChoice(occasion: boolean | StartMode | undefined): StartModeChoice {
+export function startModeChoice(occasion: boolean | StartMode | undefined): StartModeChoice {
   if (occasion === undefined || occasion === true) return 'f1';
   return occasion === false ? 'none' : occasion;
 }

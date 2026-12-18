@@ -28,6 +28,7 @@ import {
   setLightType,
   setYellowBlinks,
   testLamp,
+  testLamps,
   updateLedLight,
 } from './startLightList';
 
@@ -276,6 +277,30 @@ describe('an LED light', () => {
       'red_5',
       'green',
       'yellow',
+    ]);
+  });
+
+  it('offers a test of every lamp of its type', () => {
+    expect(testLamps('f1').map(({ lamp }) => lamp)).toEqual([
+      'red_1',
+      'red_2',
+      'red_3',
+      'red_4',
+      'red_5',
+      'green',
+      'yellow',
+    ]);
+    expect(testLamps('traffic_light').map(({ lamp }) => lamp)).toEqual([
+      'red_1',
+      'yellow',
+      'green',
+    ]);
+    expect(testLamps('drag_tree')).toEqual([
+      { slot: { color: 'amber', index: 0 }, lamp: 'amber_1' },
+      { slot: { color: 'amber', index: 1 }, lamp: 'amber_2' },
+      { slot: { color: 'amber', index: 2 }, lamp: 'amber_3' },
+      { slot: { color: 'green' }, lamp: 'green' },
+      { slot: { color: 'red', index: 0 }, lamp: 'red_1' },
     ]);
   });
 });

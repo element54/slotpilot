@@ -21,6 +21,7 @@
   import { devicesSummary } from './lib/devices';
   import { deviceTestUrl } from './lib/connectorTest';
   import type { DeviceStatus } from './lib/protocol';
+  import { modeHint } from './lib/startModes';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import type { Editor } from './lib/menu';
   import { EditorFill, ListPage } from './lib/listPage.svelte';
@@ -80,6 +81,7 @@
     type LaneForm,
     type TrackTab,
     type RaceTab,
+    type StartModeChoice,
     type ChangeRuleForm,
     type PinForm,
     type Problem,
@@ -2249,6 +2251,10 @@
               <span>{t('profiles.lights_on')}</span>
             </label>
             {#if race.startLights}
+              {#snippet lightHint(mode: StartModeChoice)}
+                {@const hint = modeHint(mode, devices, t)}
+                {#if hint}<p class="hint">{hint}</p>{/if}
+              {/snippet}
               <label>
                 <span>{t('profiles.lights_race')}</span>
                 <select bind:value={race.lightsRace}>
@@ -2257,6 +2263,7 @@
                   {/each}
                 </select>
               </label>
+              {@render lightHint(race.lightsRace)}
               <label>
                 <span>{t('profiles.lights_qualifying')}</span>
                 <select bind:value={race.lightsQualifying}>
@@ -2265,6 +2272,7 @@
                   {/each}
                 </select>
               </label>
+              {@render lightHint(race.lightsQualifying)}
               <label>
                 <span>{t('profiles.lights_resume')}</span>
                 <select bind:value={race.lightsResume}>
@@ -2273,6 +2281,7 @@
                   {/each}
                 </select>
               </label>
+              {@render lightHint(race.lightsResume)}
               <div class="with-help">
                 <label class="check">
                   <input type="checkbox" bind:checked={race.lightsPower} />

@@ -5,6 +5,7 @@ import {
   featureList,
   ioLabels,
   isActive,
+  lampUseText,
   laneStates,
   lightStates,
   pinCells,
@@ -163,6 +164,86 @@ describe('start lights on the controller', () => {
     // Unknown where the controller does not report the output.
     expect(lightStates(lit, 'due', { inputs: [], outputs: [] })[0].on).toBeNull();
     expect(lightStates(track, 'due', { inputs: [], outputs: [] })).toEqual([]);
+  });
+});
+
+describe('start lights of other types on the controller', () => {
+  const typed: TrackFile = {
+    ...track,
+    devices: [
+      {
+        ...track.devices[0],
+        start_lights: [
+          {
+            kind: 'outputs',
+            type: 'drag_tree',
+            ambers: [
+              { output: 1, on: 'high' },
+              { output: 2, on: 'high' },
+              { output: 3, on: 'high' },
+            ],
+            green: { output: 4, on: 'high' },
+            red: [{ output: 5, on: 'high' }],
+          },
+          {
+            kind: 'outputs',
+            type: 'traffic_light',
+            red: [{ output: 6, on: 'high' }],
+            yellow: { output: 7, on: 'high' },
+            green: { output: 8, on: 'high' },
+          },
+        ],
+      },
+    ],
+  };
+
+  it('list the ambers of a drag tree and its one red, in the order of their lamps', () => {
+    expect(
+      lightStates(typed, 'due', { inputs: [], outputs: [true, false, false, false, false] }).slice(
+        0,
+        5,
+      ),
+    ).toEqual([
+      { kind: 'light_amber', light: 1, lamp: 1, output: 1, on: true },
+      { kind: 'light_amber', light: 1, lamp: 2, output: 2, on: false },
+      { kind: 'light_amber', light: 1, lamp: 3, output: 3, on: false },
+      { kind: 'light_green', light: 1, lamp: null, output: 4, on: false },
+      { kind: 'light_red', light: 1, lamp: null, output: 5, on: false },
+    ]);
+    expect(ioLabels(typed, 'due').outputs.get(2)).toEqual([
+      { kind: 'light_amber', light: 1, lamp: 2, lane: null },
+    ]);
+  });
+
+  it('list a traffic light red, yellow, green', () => {
+    expect(
+      lightStates(typed, 'due', { inputs: [], outputs: [] })
+        .slice(5)
+        .map(({ kind, lamp }) => [kind, lamp]),
+    ).toEqual([
+      ['light_red', null],
+      ['light_yellow', null],
+      ['light_green', null],
+    ]);
+  });
+
+  it('name a lamp by its number only where the light has several of its colour', () => {
+    expect(lampUseText({ kind: 'light_red', light: 1, lamp: 3 })).toEqual({
+      key: 'profiles.occupancy.light_red',
+      params: { light: 1, lamp: 3 },
+    });
+    expect(lampUseText({ kind: 'light_red', light: 2, lamp: null })).toEqual({
+      key: 'profiles.occupancy.light_red_only',
+      params: { light: 2 },
+    });
+    expect(lampUseText({ kind: 'light_amber', light: 1, lamp: 2 })).toEqual({
+      key: 'profiles.occupancy.light_amber',
+      params: { light: 1, lamp: 2 },
+    });
+    expect(lampUseText({ kind: 'light_green', light: 1, lamp: null })).toEqual({
+      key: 'profiles.occupancy.light_green',
+      params: { light: 1 },
+    });
   });
 });
 

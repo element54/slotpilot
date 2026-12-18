@@ -265,7 +265,7 @@ The profile numbers LEDs as they are seen from the front, row by row from the to
 
 ### Testing a lamp
 
-A lamp is lit alone with `POST /api/diagnostics/track/lights` (`App::test_lamp`, only in setup, `can_test_lamps`; a start ends it), offered by the track test page. `TestLamp` names the lamps: `red_1` to `red_5` (a traffic light's or a drag tree's one red is `red_1`), `green`, `yellow`, and a drag tree's ambers `amber_1` to `amber_3` from the top (`Lamp::Amber(n)`); a lamp the light does not have leaves it dark. The track test page does not offer the ambers yet.
+A lamp is lit alone with `POST /api/diagnostics/track/lights` (`App::test_lamp`, only in setup, `can_test_lamps`; a start ends it), offered by the track test page. `TestLamp` names the lamps: `red_1` to `red_5` (a traffic light's or a drag tree's one red is `red_1`), `green`, `yellow`, and a drag tree's ambers `amber_1` to `amber_3` from the top (`Lamp::Amber(n)`); a lamp the light does not have leaves it dark. The track test page offers a button per lamp of the light's type (`testLamps` in `ui/src/lib/startLightList.ts`): Formula 1 lights red 1 to 5, green and yellow; a traffic light red, yellow and green; a drag tree amber 1 to 3, green and red.
 
 ### UI and log
 
@@ -290,7 +290,7 @@ Two pages for administrators test the hardware: the track test shows the chosen 
 - pins with their device's name when there are several;
 - each lane's sensors, refuel and timing points and relays read from their own device's levels.
 
-`ui/src/lib/wiring.ts` says what each pin means.
+`ui/src/lib/wiring.ts` says what each pin means; a start light's outputs are listed in the order of its type's lamps, a drag tree's ambers among them, and named as the track profile editor names them (`lampUseText`: "red 3" of Formula 1 lights, just "red" of a light with one).
 
 ### Connector test
 
