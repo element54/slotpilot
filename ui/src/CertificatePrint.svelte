@@ -2,12 +2,21 @@
   // The print view of certificates, of a saved result or of a series: one
   // A4 page per driver or team, the design chosen from small previews, the
   // texts filled in, and the entrants to print ticked. Printing and PDF go
-  // through the browser; only the pages are printed.
+  // through the browser; only the pages are printed. The logo is the logo
+  // for printouts, else the track profile's, else none (`lib/printLogo.ts`).
 
-  import type { Api, CertificateDesign, CertificateTexts, Role } from './lib/api';
-  import { carImageUrl, designs, driverPhotoUrl, type Certificate } from './lib/certificates';
+  import type { Api, CertificateDesign, CertificateTexts, PrintSettings, Role } from './lib/api';
+  import {
+    carImageUrl,
+    designs,
+    driverPhotoUrl,
+    freshImageUrl,
+    imagesOf,
+    type Certificate,
+  } from './lib/certificates';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { can } from './lib/permissions';
+  import { certificateLogo, loadPrintSettings } from './lib/printLogo';
   import CertificateSheet from './certificates/Certificate.svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Printer from '@lucide/svelte/icons/printer';
@@ -27,10 +36,10 @@
     key: string | number;
     texts: CertificateTexts;
     subtitle: string;
-    /** The images the certificates may show, by address. */
-    images: string[];
-    /** The track logo's address, if any. */
-    logo: string | null;
+    /** The address of the track logo shown without a logo for printouts,
+     * if any: that of a saved result's own track profile, else the chosen
+     * one's (`printTrackLogo`). */
+    trackLogo: string | null;
     /** Keeps the texts as typed (a text field was left). */
     onkeep: () => void;
     /** Goes back to the texts filled in. */
@@ -53,8 +62,7 @@
     key,
     texts = $bindable(),
     subtitle,
-    images: addresses,
-    logo,
+    trackLogo,
     onkeep,
     onreset,
     resetDisabled,
@@ -98,24 +106,32 @@
     chosen = next;
   }
 
+  // The logo, once it is known whether there is a logo for printouts
+  // (`null` when the service cannot say: then the track's).
+  let printSettings = $state<PrintSettings | null | undefined>(undefined);
+  $effect(() => {
+    void loadPrintSettings(api).then((settings) => (printSettings = settings));
+  });
+  const logo = $derived(
+    printSettings === undefined ? null : certificateLogo(null, printSettings, trackLogo),
+  );
+
   // The images that exist now, by their address; one that is gone, or
   // whose driver, car or track is, gets none and the design leaves it out.
-  // Loaded anew each time, past the browser's cache, which would keep an
-  // image replaced since.
+  // Loaded anew each time the print view opens, past the browser's cache,
+  // which would keep an image replaced since; each address once.
   const opened = Date.now();
+  const requested = new Set<string>();
   let images = $state(new Map<string, string>());
   $effect(() => {
-    let current = true;
-    images = new Map();
-    for (const address of addresses) {
+    for (const address of imagesOf(certificates, logo)) {
+      if (requested.has(address)) continue;
+      requested.add(address);
       const image = new Image();
-      const url = `${address}?v=${opened}`;
-      image.onload = () => {
-        if (current) images = new Map(images).set(address, url);
-      };
+      const url = freshImageUrl(address, opened);
+      image.onload = () => (images = new Map(images).set(address, url));
       image.src = url;
     }
-    return () => (current = false);
   });
   const shown = (address: string | null) =>
     address === null ? null : (images.get(address) ?? null);

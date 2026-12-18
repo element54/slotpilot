@@ -13,7 +13,7 @@ export interface DesignProps {
   photo: string | null;
   /** The car's image. */
   carImage: string | null;
-  /** The track's logo. */
+  /** The logo: the logo for printouts, else the track profile's. */
   logo: string | null;
   language: Language;
   t: (key: MessageKey, params?: Params) => string;

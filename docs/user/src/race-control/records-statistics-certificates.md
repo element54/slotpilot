@@ -127,7 +127,7 @@ There are five designs: **Classic**, **Motorsport**, **Minimal**, **Retro** and 
 
 Pictures on a certificate:
 
-- Every design shows the track's logo, if the track profile has one.
+- Every design shows a logo: the logo for printouts (see [Result settings](results-and-analysis.md#result-settings)), else the logo of the track profile, else none. For a result that is its own track profile; for a series and a race evening the chosen one. A logo that cannot be loaded, say of a deleted track profile, is left out.
 - **Motorsport** also shows the driver's photo and the car's image.
 - They are printed as they are now, also for an older result. What is missing leaves no gap.
 
@@ -159,5 +159,6 @@ Race control can change them, e.g. to the name of a club evening. The changes ar
 
 - A race series prints certificates of its table, with place, points, wins and rounds.
 - A race evening prints certificates with the place, pole and fastest lap.
+- Both show the logo for printouts, else the logo of the chosen track profile.
 
 See [Race series](series.md) and [Race evenings and tournaments](race-evenings.md).

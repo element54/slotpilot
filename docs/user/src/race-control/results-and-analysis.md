@@ -79,6 +79,8 @@ The buttons at the top of a result:
 
 The overall result of a race in heats has no **Analysis** and **Event log** of its own; open them from its heats.
 
+![A saved race as it prints from dark mode: light on white paper, the logo for printouts at the top right, without buttons.](../images/race-control/results-print.png)
+
 ### Assigning a result to a series
 
 Race control assigns a race, the overall result of a race in heats or a qualifying to a race series right on its result:

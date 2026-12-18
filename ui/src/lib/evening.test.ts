@@ -15,6 +15,8 @@ import {
   sectionTitle,
   templateProblem,
 } from './evening';
+import { imagesOf } from './certificates';
+import { certificateLogo, printTrackLogo } from './printLogo';
 
 const tIn =
   (language: Language) =>
@@ -206,6 +208,23 @@ describe('certificates of an evening', () => {
     expect(certificates[1].stats).toEqual([]);
     expect(certificates[0].photoDriver).toBe(1);
     expect(certificates[2]).toMatchObject({ team: true, photoDriver: null });
+  });
+
+  it("show the logo for printouts, else the chosen track's logo, else none", () => {
+    const certificates = eveningCertificatesOf(detail, 'de');
+    const chosen = '/api/tracks/club/logo?v=3';
+    const logo = (print: string | null, track: string | null) => {
+      const settings = { logo: print, track_logo: track };
+      return certificateLogo(null, settings, printTrackLogo(settings));
+    };
+    expect(logo('/api/print-logo?v=5', chosen)).toBe('/api/print-logo?v=5');
+    expect(logo(null, chosen)).toBe(chosen);
+    expect(logo(null, null)).toBeNull();
+    expect(imagesOf(certificates, logo(null, chosen))).toEqual([
+      chosen,
+      '/api/drivers/1/photo',
+      '/api/drivers/2/photo',
+    ]);
   });
 
   it('ticks places 1 to 3 at first', () => {

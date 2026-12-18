@@ -427,10 +427,7 @@
     key={detail.evening.id}
     bind:texts={certificateTexts}
     subtitle={finalTitle ?? ''}
-    images={certificates.flatMap((c) =>
-      c.photoDriver === null ? [] : [`/api/drivers/${c.photoDriver}/photo`],
-    )}
-    logo={null}
+    trackLogo={printTrackLogo(printSettings)}
     onkeep={() => {}}
     onreset={() => detail && (certificateTexts = eveningTexts(detail, language, t))}
     resetDisabled={false}

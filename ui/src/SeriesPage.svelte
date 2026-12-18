@@ -587,10 +587,7 @@
     key={detail.series.id}
     bind:texts={certificateTexts}
     subtitle={t('series.standings')}
-    images={certificates.flatMap((c) =>
-      c.photoDriver === null ? [] : [`/api/drivers/${c.photoDriver}/photo`],
-    )}
-    logo={null}
+    trackLogo={printTrackLogo(printSettings)}
     onkeep={() => {}}
     onreset={() => detail && (certificateTexts = seriesTexts(detail, language, t))}
     resetDisabled={false}

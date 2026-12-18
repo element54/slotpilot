@@ -191,18 +191,25 @@ export const driverPhotoUrl = (id: number) => `/api/drivers/${id}/photo`;
 export const carImageUrl = (id: number) => `/api/cars/${id}/photo`;
 export const trackLogoUrl = (id: string) => `/api/tracks/${encodeURIComponent(id)}/logo`;
 
-/** The images the certificates of `result` may show, each once; which of
- * them exist (still) only loading them tells. */
-export function imagesOf(
-  certificates: readonly Certificate[],
-  result: Pick<RaceResult, 'track'>,
-): string[] {
-  const images = new Set([trackLogoUrl(result.track.id)]);
+/** The images the certificates may show, each once: the `logo` (see
+ * `certificateLogo` in `printLogo.ts`), the photos of the drivers and the
+ * images of the cars; which of them exist (still) only loading them tells. */
+export function imagesOf(certificates: readonly Certificate[], logo: string | null): string[] {
+  const images = new Set(logo === null ? [] : [logo]);
   for (const { photoDriver, photoCar } of certificates) {
     if (photoDriver !== null) images.add(driverPhotoUrl(photoDriver));
     if (photoCar !== null) images.add(carImageUrl(photoCar));
   }
   return [...images];
+}
+
+/** Where to load the image at `address` from past the browser's cache,
+ * which would keep an image replaced since: with `stamp` as its version.
+ * An address that carries a version already (the logo for printouts, the
+ * chosen track profile's logo) changes with the image and is taken as it
+ * is. */
+export function freshImageUrl(address: string, stamp: number): string {
+  return address.includes('?') ? address : `${address}?v=${stamp}`;
 }
 
 /** The entries chosen when the print view opens: places 1 to 3 (1 to 4

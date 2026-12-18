@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { RaceResult, ResultEntry, SavedResult } from './api';
+import type { PrintSettings, RaceResult, ResultEntry, SavedResult } from './api';
 import { translate, type Language } from './i18n';
 import {
   certificatesOf,
   defaultTexts,
   designs,
   digitScale,
+  freshImageUrl,
   imagesOf,
   fitScale,
   ordinal,
@@ -17,6 +18,7 @@ import {
   subtitleOf,
   textsOf,
 } from './certificates';
+import { certificateLogo, printTrackLogo } from './printLogo';
 
 const tIn =
   (language: Language) =>
@@ -145,7 +147,7 @@ describe('certificates', () => {
     expect(nobody.photoDriver).toBeNull();
   });
 
-  it('may show the photos of drivers, the images of cars and the logo of the track', () => {
+  it('may show the photos of drivers, the images of cars and a logo', () => {
     const car = { id: 3, name: 'Porsche 917K' };
     const saved = result({
       track: { id: 'home track', name: 'Home track' },
@@ -157,11 +159,35 @@ describe('certificates', () => {
     });
     const printed = certificatesOf(saved, 'en', t);
     expect(printed.map((certificate) => certificate.photoCar)).toEqual([3, 3, null]);
-    expect(imagesOf(printed, saved)).toEqual([
-      '/api/tracks/home%20track/logo',
+    expect(imagesOf(printed, null)).toEqual(['/api/drivers/7/photo', '/api/cars/3/photo']);
+    expect(imagesOf(printed, '/api/print-logo?v=5')).toEqual([
+      '/api/print-logo?v=5',
       '/api/drivers/7/photo',
       '/api/cars/3/photo',
     ]);
+  });
+
+  it("show the logo for printouts, else the logo of the result's own track", () => {
+    const saved = result({ track: { id: 'home track', name: 'Home track' } });
+    const printed = certificatesOf(saved, 'en', t);
+    const settings = (logo: string | null): PrintSettings => ({
+      logo,
+      track_logo: '/api/tracks/chosen/logo?v=2',
+    });
+    const logo = (logo: string | null) =>
+      certificateLogo(null, settings(logo), printTrackLogo(settings(logo), saved));
+    expect(logo('/api/print-logo?v=5')).toBe('/api/print-logo?v=5');
+    expect(logo(null)).toBe('/api/tracks/home%20track/logo');
+    expect(imagesOf(printed, logo(null))).toEqual([
+      '/api/tracks/home%20track/logo',
+      '/api/drivers/1/photo',
+    ]);
+  });
+
+  it('load images past the cache, unless their address carries a version', () => {
+    expect(freshImageUrl('/api/drivers/7/photo', 1234)).toBe('/api/drivers/7/photo?v=1234');
+    expect(freshImageUrl('/api/print-logo?v=5', 1234)).toBe('/api/print-logo?v=5');
+    expect(freshImageUrl('/api/tracks/club/logo?v=3', 1234)).toBe('/api/tracks/club/logo?v=3');
   });
 
   it('chooses places 1 to 3 unless disqualified', () => {
@@ -307,6 +333,22 @@ describe('certificates of a series', () => {
       'en',
     );
     expect(teams[0]).toMatchObject({ team: true, photoDriver: null });
+  });
+
+  it("show the logo for printouts, else the chosen track's logo, else none", () => {
+    const printed = seriesCertificatesOf(detail, 'en');
+    const logo = (settings: PrintSettings | null) =>
+      certificateLogo(null, settings, printTrackLogo(settings));
+    const chosen = '/api/tracks/club/logo?v=3';
+    expect(logo({ logo: '/api/print-logo?v=5', track_logo: chosen })).toBe('/api/print-logo?v=5');
+    expect(logo({ logo: null, track_logo: chosen })).toBe(chosen);
+    expect(logo({ logo: null, track_logo: null })).toBeNull();
+    expect(logo(null)).toBeNull();
+    expect(imagesOf(printed, logo({ logo: null, track_logo: chosen }))).toEqual([
+      chosen,
+      '/api/drivers/7/photo',
+      '/api/drivers/8/photo',
+    ]);
   });
 
   it('fills in the series, the day of the last round and race control', () => {

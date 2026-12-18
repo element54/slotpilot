@@ -1073,6 +1073,21 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     'race-control/results-event-log.png',
     'Public → Event log of a saved race, filtered to "Passes" with "Only passes not counted"',
   );
+  // The printed result and its certificates with the logo for printouts.
+  // The result in dark mode, printed light: `emulateMedia` sends no
+  // `beforeprint`, so the page gets it here.
+  await setPrintLogo(api, true);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await open(page, `/results/${race.id}/view`);
+  await page.evaluate("window.dispatchEvent(new Event('beforeprint'))");
+  await page.emulateMedia({ media: 'print' });
+  await camera.shot(
+    page,
+    'race-control/results-print.png',
+    'a saved race printed in dark mode: light, with the logo for printouts at the top right',
+  );
+  await page.evaluate("window.dispatchEvent(new Event('afterprint'))");
+  await page.emulateMedia({ media: null, colorScheme: 'light' });
   await open(page, `/results/${race.id}/certificates`);
   await camera.shot(
     page,
@@ -1085,6 +1100,7 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     pad: 12,
     density: 3,
   });
+  await setPrintLogo(api, false);
   await open(page, '/records');
   await camera.shot(
     page,
@@ -2329,16 +2345,7 @@ async function themeEditor(camera: Camera, api: APIRequestContext, page: Page, i
  * and deleted again after, so the printouts of other shots stay as they
  * were. */
 async function resultSettings(camera: Camera, api: APIRequestContext, page: Page) {
-  const logo =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="80" viewBox="0 0 320 80">' +
-    '<rect width="320" height="80" rx="14" fill="#7c2d12"/><circle cx="40" cy="40" r="24" fill="#fbbf24"/>' +
-    '<text x="76" y="52" font-family="sans-serif" font-size="34" font-weight="700" fill="#fff7ed">' +
-    'Club Racing</text></svg>';
-  const response = await api.put('/api/print-logo', {
-    data: Buffer.from(logo),
-    headers: { 'content-type': 'image/svg+xml' },
-  });
-  if (!response.ok()) fail(`PUT /api/print-logo: ${response.status()}`);
+  await setPrintLogo(api, true);
   await open(page, '/result-settings');
   await page.getByRole('button', { name: 'Remove logo' }).waitFor();
   await camera.shot(
@@ -2346,8 +2353,25 @@ async function resultSettings(camera: Camera, api: APIRequestContext, page: Page
     'race-control/result-settings.png',
     'Admin → Settings → Results, the outlier threshold and the logo for printouts',
   );
-  const deleted = await api.delete('/api/print-logo');
-  if (!deleted.ok()) fail(`DELETE /api/print-logo: ${deleted.status()}`);
+  await setPrintLogo(api, false);
+}
+
+/** A club's logo for printouts (Settings → Results). */
+const printLogo =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="80" viewBox="0 0 320 80">' +
+  '<rect width="320" height="80" rx="14" fill="#7c2d12"/><circle cx="40" cy="40" r="24" fill="#fbbf24"/>' +
+  '<text x="76" y="52" font-family="sans-serif" font-size="34" font-weight="700" fill="#fff7ed">' +
+  'Club Racing</text></svg>';
+
+/** Sets the logo for printouts (`on`) or removes it again. */
+async function setPrintLogo(api: APIRequestContext, on: boolean) {
+  const response = on
+    ? await api.put('/api/print-logo', {
+        data: Buffer.from(printLogo),
+        headers: { 'content-type': 'image/svg+xml' },
+      })
+    : await api.delete('/api/print-logo');
+  if (!response.ok()) fail(`${on ? 'PUT' : 'DELETE'} /api/print-logo: ${response.status()}`);
 }
 
 async function slideShow(camera: Camera, api: APIRequestContext, page: Page) {

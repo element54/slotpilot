@@ -1,3 +1,5 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { printInLight } from './print';
 
@@ -84,5 +86,40 @@ describe('the components', () => {
       .filter(([, source]) => /\bon(before|after)print\b|['"](before|after)print['"]/.test(source))
       .map(([path]) => path);
     expect(handling).toEqual([]);
+  });
+});
+
+/** The style rules inside the `@media print` blocks of a stylesheet:
+ * selectors and body. */
+function printRules(css: string): { selectors: string[]; body: string }[] {
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules: { selectors: string[]; body: string }[] = [];
+  for (const media of text.matchAll(/@media\s+print\s*\{/g)) {
+    let depth = 1;
+    let start = media.index + media[0].length;
+    for (let i = start; i < text.length && depth > 0; i += 1) {
+      if (text[i] === '{') {
+        if (depth === 1) {
+          const end = text.indexOf('}', i);
+          const selectors = text.slice(start, i).split(',');
+          rules.push({ selectors: selectors.map((s) => s.trim()), body: text.slice(i + 1, end) });
+          i = end;
+          start = end + 1;
+        } else depth += 1;
+      } else if (text[i] === '}') depth -= 1;
+    }
+  }
+  return rules;
+}
+
+describe('paper', () => {
+  const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+
+  it('leaves out buttons with only an icon (to edit, remove, unassign …)', () => {
+    const hidden = printRules(css)
+      .filter(({ body }) => /display:\s*none/.test(body))
+      .flatMap(({ selectors }) => selectors);
+    expect(hidden).toEqual(expect.arrayContaining(['.no-print', 'button.icon-only']));
+    expect(hidden).toContain('.button.icon-only');
   });
 });

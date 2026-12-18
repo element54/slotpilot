@@ -89,8 +89,9 @@ Certificates print one A4 page per entry of a result. They live at `/results/<id
   - **Updates.** Reading is the migration: a name kept by an older version is the design built in it names (`tests/installed.rs`), and nothing is rewritten. An older version reads the id of a design of one's own as a design it does not know and offers the classic one; the value stays until a design is chosen there.
 - **Look.** The designs use fixed paper colours, not the design values, so they print as they look in either colour scheme and with any theme ([ui.md](ui.md#printing)), and their own fonts (`ui/public/fonts/certificates.css`, linked only by the print view: Noto Serif Display, Tangerine, Roboto, Roboto Condensed, Fraunces and Jost as OFL Latin subsets, plus Inter and JetBrains Mono).
 - **Images.** Every design gets the same props (`props.ts`), the images among them by address:
-  - the track's logo (shown by every design), the driver's photo and the car's image (motorsport);
-  - they are the current ones, found by the ids in the result and by trying to load them past the browser's cache (`imagesOf`, `CertificatesPage.svelte`);
+  - the logo (shown by every design), the driver's photo and the car's image (motorsport);
+  - the logo is the logo for printouts, else the track profile's, else none ([Printouts](#printouts)): `CertificatePrint.svelte` reads `PrintSettings` itself and takes `certificateLogo(null, settings, trackLogo)`. Its caller gives `trackLogo`: the logo of a saved result's own track profile (`CertificatesPage.svelte`), of the chosen one for a race evening and a series (`printTrackLogo(printSettings)` in `EveningsPage.svelte`, `SeriesPage.svelte`). The logo shows once it is known whether there is a logo for printouts, so the track's does not flash first;
+  - they are the current ones, found by the ids in the certificates and by trying to load them (`imagesOf(certificates, logo)`, each address once); past the browser's cache with the time the view opened as `?v=`, unless the address carries a version already, as the logo for printouts and the chosen track profile's do (`freshImageUrl`);
   - `null` for one that is gone, whose room then stays out.
 
 ### Printouts

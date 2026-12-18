@@ -6,7 +6,6 @@
   import type { Api, CertificateTexts, Role, SavedResult } from './lib/api';
   import {
     certificatesOf,
-    imagesOf,
     preselected,
     subtitleOf,
     textsOf,
@@ -78,8 +77,7 @@
   key={saved.id}
   bind:texts
   {subtitle}
-  images={imagesOf(certificates, saved.result)}
-  logo={trackLogoUrl(saved.result.track.id)}
+  trackLogo={trackLogoUrl(saved.result.track.id)}
   onkeep={keep}
   onreset={reset}
   resetDisabled={mayEdit && !keptTexts}
