@@ -75,7 +75,11 @@ impl<P: Read + Write> Link<P> {
         self.decoder.expect(command.response());
         let deadline = Instant::now() + self.timeout;
         let mut buffer = [0u8; 64];
-        while Instant::now() < deadline {
+        // Read once more after the time is up: a busy host may not have
+        // let this thread run meanwhile, and an answer there by then came
+        // in time.
+        loop {
+            let last = Instant::now() >= deadline;
             match self.port.read(&mut buffer) {
                 Ok(n) => {
                     let response = self.decoder.push(&buffer[..n]);
@@ -86,6 +90,9 @@ impl<P: Read + Write> Link<P> {
                 }
                 Err(e) if is_timeout(&e) => {}
                 Err(e) => return Err(e),
+            }
+            if last {
+                break;
             }
         }
         self.timed_out = true;
@@ -173,4 +180,56 @@ fn unexpected(response: Response) -> io::Error {
         ErrorKind::InvalidData,
         format!("unexpected answer {response:?}"),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::VecDeque;
+    use std::thread;
+
+    use super::*;
+
+    /// A port whose answer is there at once, read by a host thread that
+    /// first sleeps `late` and finds nothing, like one that did not get to
+    /// run before its time was up.
+    struct LateReader {
+        late: Option<Duration>,
+        answer: VecDeque<u8>,
+    }
+
+    impl Write for LateReader {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.answer.extend(b"01.5");
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Read for LateReader {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            if let Some(late) = self.late.take() {
+                thread::sleep(late);
+                return Err(ErrorKind::TimedOut.into());
+            }
+            let n = buffer.len().min(self.answer.len());
+            for (slot, byte) in buffer.iter_mut().zip(self.answer.drain(..n)) {
+                *slot = byte;
+            }
+            Ok(n)
+        }
+    }
+
+    #[test]
+    fn an_answer_there_when_the_time_is_up_counts() {
+        let port = LateReader {
+            late: Some(Duration::from_millis(60)),
+            answer: VecDeque::new(),
+        };
+        let mut link = Link::new(port, Duration::from_millis(30));
+        assert_eq!(link.version().unwrap(), Firmware(*b"1.5"));
+        assert!(!link.take_timed_out());
+    }
 }
