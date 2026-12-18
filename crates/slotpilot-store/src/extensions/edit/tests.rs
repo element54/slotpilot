@@ -5,7 +5,7 @@ use std::thread;
 use tempfile::TempDir;
 
 use super::*;
-use crate::extensions::{ExtensionError, Package, Reason};
+use crate::extensions::{ExtensionError, Package, Reason, is_reserved_id};
 
 const SVG_LOGO: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0ea5e9"/></svg>"##;
 

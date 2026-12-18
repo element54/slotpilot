@@ -17,7 +17,7 @@ Where it lives:
 - `ui/src/app.css`: the base values themselves, the stylesheet every page loads;
 - `ui/src/lib/designValues.ts` and `ui/src/lib/bundledFonts.ts`: both lists for the UI, typed, with a check of each file; their tests hold the lists, `app.css`, the font stylesheets and the font files in step;
 - `schemas/slotpilot.extension.v1.schema.json`: the manifest of an extension package, with valid and invalid examples in `schemas/examples/extension.v1.*.json`;
-- `crates/slotpilot-store/src/extensions.rs`: the packages in the data folder (checking, listing, import, export, delete, serving their files), the list of themes and the list of certificate designs; beside it `theme.rs` (what a theme sets and the rules of its values), `certificate_file.rs` (the format of certificate designs and its rules) and `extensions/edit.rs` (making and changing themes);
+- `crates/slotpilot-store/src/extensions.rs`: the packages in the data folder (checking, listing, import, export, delete, serving their files), the list of themes and the list of certificate designs; beside it `theme.rs` (what a theme sets and the rules of its values), `certificate_file.rs` (the format of certificate designs and its rules), `extensions/edit.rs` (making and changing themes) and `extensions/edit_certificate.rs` (making and changing certificate designs);
 - `crates/slotpilot-store/src/settings.rs`: the theme chosen per area (`Appearance`);
 - `builtin/extensions/<id>/`: the themes built into the program, which `crates/slotpilot-store/src/builtin_themes.rs` carries inside it;
 - `crates/slotpilot-server/src/extension_api.rs`, `theme_api.rs` and `preview_api.rs`: the HTTP APIs of packages, themes and previews; `sample.rs`: the sample race; `app.rs`: the choice per area and the revision of the look;
@@ -35,7 +35,7 @@ Sections:
 - [Extension packages](#extension-packages): the manifest, the extensions folder, rules and limits, import and export, the write lock, the HTTP API.
 - [Built-in themes](#built-in-themes) and how to add one.
 - [Themes in the service](#themes-in-the-service): the theme of each area, the status and the revision, the theme API, making and changing themes.
-- [Certificate designs](#certificate-designs): the format of a package of the kind `certificate`, its fields, limits and checks, and the designs in the store.
+- [Certificate designs](#certificate-designs): the format of a package of the kind `certificate`, its fields, limits and checks, the designs in the store, making and changing them.
 - [Applying a theme](#applying-a-theme) in the browser: the CSS, no flicker, the live switch, a view's own theme, the logo.
 - [Previews](#previews): the preview frame, race views as previews, the sample page, the messages.
 
@@ -252,7 +252,7 @@ The errors (`ExtensionError`) map to the API's: `Invalid` (with its reason, file
 
 ### The write lock
 
-Everything that writes to `extensions/` through `Extensions` (import, replace, delete, making and changing themes, and removing what was left behind) holds one lock for the whole folder (`extensions::write_lock`, a `WriteGuard`), so two writes run one after the other and never mix. Writes are rare, so a lock per package would only add work. The lock is not reentrant: code that holds it must not call another function that takes it.
+Everything that writes to `extensions/` through `Extensions` (import, replace, delete, making and changing themes and certificate designs, and removing what was left behind) holds one lock for the whole folder (`extensions::write_lock`, a `WriteGuard`), so two writes run one after the other and never mix. Writes are rare, so a lock per package would only add work. The lock is not reentrant: code that holds it must not call another function that takes it.
 
 Restoring a backup swaps the whole folder without this lock (`StagedRestore::apply` in `backup.rs`). It runs only in setup, under `App::backup_lock`.
 
@@ -468,7 +468,27 @@ Certificate designs are packages like themes and go the same ways: import (also 
 - `Extensions::certificate_designs()` lists the packages of the kind `certificate` in the data folder, sorted by id, with their problems (`CertificateEntry {id, name, version, problem, checked}`; the folder's name stands in for a name it cannot read). A package whose manifest cannot be read has no kind and is no design (it is in `list`).
 - `Extensions::certificate_design(id)` is one of them, `None` if there is no package of the kind `certificate` with this id (also for a theme's id).
 - `CertificateEntry::design()` is the checked `CertificateFile` and `page()` its page, both `None` for a design with a problem.
-- `Extensions::themes()` holds no certificate designs, and `Extensions::theme(id)` finds none; the theme editor (`extensions/edit.rs`) changes only packages of the kind `theme`.
+- `Extensions::themes()` holds no certificate designs, and `Extensions::theme(id)` finds none; the theme editor (`extensions/edit.rs`) changes only packages of the kind `theme`, and the functions below only those of the kind `certificate`.
+
+### Making and changing certificate designs
+
+Administrators make and change designs of their own through the store's `extensions/edit_certificate.rs`, which works as the theme editor's code and shares its helpers (`edit.rs`: the name's check, the id from the name, building a new package in `.incoming-<random>/`, `change_package`, `ready_file` for a file's checks). Each answers the `CertificateEntry` as listed after the change:
+
+| Store | What it does |
+| --- | --- |
+| `Extensions::create_certificate_design(name, copy_of)` | a new design, the starter layout or a copy |
+| `Extensions::update_certificate_design(id, &CertificateChange)` | `{name, design}`: the name and the whole design at once |
+| `Extensions::put_certificate_file(id, path, bytes)` | puts a file into the package at `path` |
+| `Extensions::delete_certificate_file(id, path)` | takes a file out that nothing names |
+
+- **A new design** gets the name as given (as a theme's: 1 to 60 characters, not blank, no control characters; `name` otherwise), version `1.0.0` and `starter_design()`. Its id comes from the name as a theme's does (`certificate` if nothing is left), with `-2`, `-3`, … where it is taken or reserved for the kind (`is_reserved_for(Kind::Certificate, …)`), so a design named "Classic" gets `classic-2`, never the name of a built-in design.
+- **A copy** (`copy_of`) has the design, author, description, licence and every file but the manifest of a design of the data folder. Anything else is `ExtensionError::Unknown`: a theme's id, a built-in design's name (`classic`, …), an id nobody has; a design with a problem is `ExtensionError::Unusable`.
+- **The design** (`CertificateChange.design`) is a manifest's `certificate` as JSON, read by `CertificateFile::from_value`, so what is refused has its field as in the manifest (`certificate.fields[3].x`); a design as read (`Serialize`) can be given back as it is. It replaces page, paper, background, logo, fonts and fields at once; version, author, description and licence stay. The files it named before and names no longer are removed.
+- **Files go by their path** in the package, not by a place in the design: fields are added, moved and removed in the editor before a design is saved, so a file cannot belong to a field's index. The editor puts a file first (any free path by the package's rules, such as `images/background.svg` or `fonts/club-serif-0.woff2`), then saves the design that names it; a design naming a file the package lacks is `missing_file`.
+  - **Putting** a file replaces one at the same path (its hash, and so its address, changes). Its type is told by its first bytes (`ImageType::detect`, the font signatures as for themes) and must fit the path's extension (`type_mismatch`); a path that is no image (`.png .jpg .jpeg .webp .svg`) nor font (`.woff2 .woff .ttf .otf`), such as the manifest, a licence or a text, is `forbidden_file`; a path against the rules `bad_path` or `unsafe_path`, one differing from another only in case `duplicate_path`. The limits of a package's files hold (sizes, 8192 pixels a side), and an SVG is stored as `svg::sanitize` leaves it. The design is not changed. A refusal names the path as its `file`.
+  - **Deleting** a file the design still names is refused as `missing_file` with the field that names it (`certificate.background.file`) and the path as `file`; a file not there changes nothing. Folders left empty go with it.
+  - A file put and never named (a save that failed, an editor closed) stays until it is deleted; a change of the design removes only files it named before.
+- **How a change is written** is the theme editor's way: the write lock, the package as it will be checked by every rule first, new files by way of `.incoming-<random>/`, the manifest replaced, then the files no longer named removed, so a listing never sees half a package; every write forgets what was checked of it. Two changes at once run one after the other and lose nothing.
 
 ## Applying a theme
 

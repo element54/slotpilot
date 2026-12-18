@@ -14,6 +14,9 @@
 //! never holds a half-written file nor one of the hidden temporary files
 //! that a listing would refuse. The standard and the built-in themes are
 //! refused ([`Extensions::check_changeable`]).
+//!
+//! Certificate designs are made and changed the same way, with the
+//! helpers here ([`super::edit_certificate`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -26,18 +29,18 @@ use super::{
     BUILTIN_PREFIX, CheckedPackage, EXTENSION_API, ExtensionError, Extensions, FileKind,
     FolderSource, FontType, INCOMING_PREFIX, Invalid, Kind, MANIFEST_FILE, MAX_ID_CHARS,
     MAX_NAME_CHARS, Manifest, MemorySource, PackageSource, ReadSeek, Reason, STANDARD_THEME,
-    ThemeEntry, builtin_themes, check_content, check_package, is_reserved_id, is_valid_id,
-    plain_files, write_lock,
+    ThemeEntry, builtin_themes, check_content, check_package, holding_write_lock, is_reserved_for,
+    is_valid_id, plain_files, write_lock,
 };
 use crate::atomic_file::AtomicFile;
 use crate::photos::ImageType;
-use crate::theme::{self, Fit, FontStyle, GENERIC_FAMILIES, ThemeFile};
+use crate::theme::{self, FileUse, Fit, FontStyle, GENERIC_FAMILIES, ThemeFile};
 
 /// Files of a package by path.
-type Files = Vec<(String, Vec<u8>)>;
+pub(super) type Files = Vec<(String, Vec<u8>)>;
 
-/// The version a new theme starts with.
-const FIRST_VERSION: &str = "1.0.0";
+/// The version a new package starts with.
+pub(super) const FIRST_VERSION: &str = "1.0.0";
 
 /// The id of a theme whose name gives none.
 const FALLBACK_ID: &str = "theme";
@@ -166,6 +169,12 @@ pub struct FontUpload {
 /// [`MAX_ID_CHARS`]; never one starting with [`BUILTIN_PREFIX`] (it is
 /// taken off), `theme` if nothing is left.
 pub fn id_from_name(name: &str) -> String {
+    id_from_name_or(name, FALLBACK_ID)
+}
+
+/// The id a package named `name` gets as [`id_from_name`] has it, but
+/// `fallback` if nothing is left.
+pub(super) fn id_from_name_or(name: &str, fallback: &str) -> String {
     let mut id = String::new();
     for c in name.chars().flat_map(char::to_lowercase) {
         let plain = match c {
@@ -208,19 +217,19 @@ pub fn id_from_name(name: &str) -> String {
     id.truncate(MAX_ID_CHARS);
     let id = id.trim_end_matches('-');
     if id.is_empty() {
-        FALLBACK_ID.to_owned()
+        fallback.to_owned()
     } else {
         id.to_owned()
     }
 }
 
-fn invalid(reason: Reason, field: &str, detail: impl Into<String>) -> Invalid {
+pub(super) fn invalid(reason: Reason, field: &str, detail: impl Into<String>) -> Invalid {
     Invalid::new(reason, detail).with_field(field)
 }
 
-/// Checks a theme's name as the manifest takes it, and that it has no
+/// Checks a package's name as the manifest takes it, and that it has no
 /// control characters.
-fn check_name(name: &str) -> Result<(), Invalid> {
+pub(super) fn check_name(name: &str) -> Result<(), Invalid> {
     if name.trim().is_empty()
         || name.chars().count() > MAX_NAME_CHARS
         || name.chars().any(char::is_control)
@@ -235,7 +244,7 @@ fn check_name(name: &str) -> Result<(), Invalid> {
 }
 
 /// The type of a font file from its first bytes.
-fn font_type(bytes: &[u8]) -> Option<FontType> {
+pub(super) fn font_type(bytes: &[u8]) -> Option<FontType> {
     if bytes.starts_with(b"wOF2") {
         Some(FontType::Woff2)
     } else if bytes.starts_with(b"wOFF") {
@@ -249,7 +258,7 @@ fn font_type(bytes: &[u8]) -> Option<FontType> {
     }
 }
 
-fn font_extension(font: FontType) -> &'static str {
+pub(super) fn font_extension(font: FontType) -> &'static str {
     match font {
         FontType::Woff2 => "woff2",
         FontType::Woff => "woff",
@@ -261,6 +270,46 @@ fn font_extension(font: FontType) -> &'static str {
 /// The files a theme names.
 fn named(theme: &ThemeFile) -> BTreeSet<String> {
     theme.files().into_iter().map(|used| used.path).collect()
+}
+
+/// The files named `before` a change and no longer `after` it: those to
+/// remove.
+pub(super) fn no_longer_named(before: &[FileUse], after: &[FileUse]) -> Vec<String> {
+    let after: BTreeSet<&str> = after.iter().map(|used| used.path.as_str()).collect();
+    before
+        .iter()
+        .map(|used| used.path.as_str())
+        .filter(|path| !after.contains(path))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Checks `bytes` as the file `path` of the kind `kind` by the rules of a
+/// package's files (its size, its first bytes, an image's size in pixels)
+/// and gives what is to be written: an SVG image with only its harmless
+/// parts. What is refused names `path` as its file.
+pub(super) fn ready_file(kind: FileKind, bytes: &[u8], path: &str) -> Result<Vec<u8>, Invalid> {
+    if bytes.len() as u64 > kind.max_bytes() {
+        return Err(Invalid::new(
+            Reason::FileTooLarge,
+            format!("{path:?} is larger than {} bytes", kind.max_bytes()),
+        )
+        .with_file(path));
+    }
+    let bytes = if kind == FileKind::Image(ImageType::Svg) {
+        crate::svg::sanitize(bytes).map_err(|error| {
+            Invalid::new(Reason::TypeMismatch, format!("{path:?}: {error}")).with_file(path)
+        })?
+    } else {
+        bytes.to_vec()
+    };
+    let source = MemorySource {
+        files: BTreeMap::from([(path.to_owned(), bytes)]),
+    };
+    check_content(&source, path, kind)?;
+    Ok(source.files.into_values().next().expect("the file put in"))
 }
 
 /// The theme's file at `slot`, if it has one.
@@ -341,7 +390,7 @@ impl Extensions {
                 (Some(manifest), files)
             }
         };
-        let id = self.free_id(name);
+        let id = self.free_id(name, Kind::Theme, FALLBACK_ID);
         let manifest = Manifest {
             api: EXTENSION_API,
             kind: Kind::Theme,
@@ -354,30 +403,7 @@ impl Extensions {
             theme: Some(source.and_then(|m| m.theme).unwrap_or_default()),
             certificate: None,
         };
-        fs::create_dir_all(&self.folder)?;
-        let staging = tempfile::Builder::new()
-            .prefix(INCOMING_PREFIX)
-            .tempdir_in(&self.folder)?;
-        for (path, bytes) in &files {
-            let target = staging.path().join(path);
-            if let Some(parent) = target.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            fs::write(&target, bytes)?;
-        }
-        fs::write(
-            staging.path().join(MANIFEST_FILE),
-            manifest.to_json().as_bytes(),
-        )?;
-        let checked = check_package(&FolderSource::new(staging.path()), None, false)?;
-        debug_assert_eq!(checked.manifest.id, id);
-        let target = self.folder.join(&id);
-        self.forget(&id);
-        let moved = fs::rename(staging.path(), &target);
-        self.forget(&id);
-        moved?;
-        // Moved away: nothing left to remove.
-        let _ = staging.keep();
+        self.add_package(&manifest, &files)?;
         Ok(self.theme_entry(&id))
     }
 
@@ -395,6 +421,50 @@ impl Extensions {
             return Ok((checked.manifest, files));
         }
         let checked = self.own_theme(id)?;
+        Ok((checked.manifest, self.own_files(id)?))
+    }
+
+    /// Adds the package of `manifest` with `files` (but the manifest) to
+    /// the data folder, under the write lock: it is built in a hidden
+    /// folder of `extensions/`, checked by every rule and renamed into
+    /// place, so it is never seen half written.
+    pub(super) fn add_package(
+        &self,
+        manifest: &Manifest,
+        files: &Files,
+    ) -> Result<(), ExtensionError> {
+        debug_assert!(holding_write_lock());
+        let id = &manifest.id;
+        fs::create_dir_all(&self.folder)?;
+        let staging = tempfile::Builder::new()
+            .prefix(INCOMING_PREFIX)
+            .tempdir_in(&self.folder)?;
+        for (path, bytes) in files {
+            let target = staging.path().join(path);
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(&target, bytes)?;
+        }
+        fs::write(
+            staging.path().join(MANIFEST_FILE),
+            manifest.to_json().as_bytes(),
+        )?;
+        let checked = check_package(&FolderSource::new(staging.path()), None, false)?;
+        debug_assert_eq!(&checked.manifest.id, id);
+        let target = self.folder.join(id);
+        self.forget(id);
+        let moved = fs::rename(staging.path(), &target);
+        self.forget(id);
+        moved?;
+        // Moved away: nothing left to remove.
+        let _ = staging.keep();
+        Ok(())
+    }
+
+    /// The files (but the manifest) of the package `id` in the data
+    /// folder, to copy.
+    pub(super) fn own_files(&self, id: &str) -> Result<Files, ExtensionError> {
         let mut found = Vec::new();
         plain_files(&self.folder.join(id), "", &mut found)?;
         let mut files = Vec::new();
@@ -403,15 +473,29 @@ impl Extensions {
                 files.push((path, fs::read(file)?));
             }
         }
-        Ok((checked.manifest, files))
+        Ok(files)
     }
 
     /// The theme `id` in the data folder, checked: [`ExtensionError::Unknown`]
     /// if there is none (or the package is of another kind),
     /// [`ExtensionError::Unusable`] if it has a problem.
     fn own_theme(&self, id: &str) -> Result<CheckedPackage, ExtensionError> {
+        if builtin_themes::is_builtin(id) {
+            return Err(ExtensionError::Unknown(id.to_owned()));
+        }
+        self.own_package(id, Kind::Theme)
+    }
+
+    /// The package `id` of the kind `kind` in the data folder, checked:
+    /// [`ExtensionError::Unknown`] if there is none (or the package is of
+    /// another kind), [`ExtensionError::Unusable`] if it has a problem.
+    pub(super) fn own_package(
+        &self,
+        id: &str,
+        kind: Kind,
+    ) -> Result<CheckedPackage, ExtensionError> {
         let package = self.get(id)?;
-        if package.kind != Some(Kind::Theme) || builtin_themes::is_builtin(id) {
+        if package.kind != Some(kind) {
             return Err(ExtensionError::Unknown(id.to_owned()));
         }
         match (package.checked, package.problem) {
@@ -434,12 +518,14 @@ impl Extensions {
         })
     }
 
-    /// An id for a theme named `name` that no package has and none may not.
-    fn free_id(&self, name: &str) -> String {
-        let base = id_from_name(name);
+    /// An id for a package of the kind `kind` named `name` (`fallback` if
+    /// the name gives none) that no package has and none of the kind may
+    /// not have.
+    pub(super) fn free_id(&self, name: &str, kind: Kind, fallback: &str) -> String {
+        let base = id_from_name_or(name, fallback);
         let taken = |id: &str| {
             !is_valid_id(id)
-                || is_reserved_id(id)
+                || is_reserved_for(kind, id)
                 || self.folder.join(id).symlink_metadata().is_ok()
         };
         if !taken(&base) {
@@ -563,28 +649,8 @@ impl Extensions {
             })?;
             (FileKind::Image(image), image.extension())
         };
-        if bytes.len() as u64 > kind.max_bytes() {
-            return Err(invalid(
-                Reason::FileTooLarge,
-                &field,
-                format!("{field}: larger than {} bytes", kind.max_bytes()),
-            )
-            .into());
-        }
-        let sanitized;
-        let bytes = if kind == FileKind::Image(ImageType::Svg) {
-            sanitized = crate::svg::sanitize(bytes).map_err(|error| {
-                invalid(Reason::TypeMismatch, &field, format!("{field}: {error}"))
-            })?;
-            sanitized.as_slice()
-        } else {
-            bytes
-        };
         let probe = slot.path(extension);
-        let source = MemorySource {
-            files: BTreeMap::from([(probe.clone(), bytes.to_vec())]),
-        };
-        check_content(&source, &probe, kind).map_err(|error| {
+        let bytes = ready_file(kind, bytes, &probe).map_err(|error| {
             let detail = format!("{field}: {}", error.detail);
             let mut error = error.with_field(&field);
             error.detail = detail;
@@ -693,7 +759,7 @@ impl Extensions {
             .collect();
         let mut manifest = checked.manifest.clone();
         manifest.theme = Some(theme);
-        self.change_package(id, &manifest, &[(path, bytes)], removed)?;
+        self.change_package(id, &manifest, &[(path, &bytes)], removed)?;
         Ok(self.theme_entry(id))
     }
 
@@ -755,7 +821,7 @@ impl Extensions {
     /// `added` (new or written anew) and without those `removed`, then
     /// moves the new files in, replaces the manifest and removes the files
     /// no longer named, so that the package keeps every rule throughout.
-    fn change_package(
+    pub(super) fn change_package(
         &self,
         id: &str,
         manifest: &Manifest,

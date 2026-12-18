@@ -41,7 +41,8 @@
 //! written.
 //!
 //! Themes are also made and changed through the service, a value or a file
-//! at a time ([`edit`]).
+//! at a time ([`edit`]), and so are certificate designs, the whole design
+//! or a file at a time ([`edit_certificate`]).
 //!
 //! The themes a user can choose ([`Extensions::themes`]) are the standard
 //! ([`STANDARD_THEME`], no package: the base itself), those built into the
@@ -170,8 +171,10 @@ const DELETED_PREFIX: &str = ".deleted-";
 const MAX_ARCHIVE_ENTRIES: usize = 4 * MAX_FILES;
 
 mod edit;
+mod edit_certificate;
 
 pub use edit::{FontChange, FontFileChange, FontUpload, ThemeChange, ThemeSlot, id_from_name};
+pub use edit_certificate::CertificateChange;
 
 /// Held by everything that writes to `extensions/`.
 static WRITING: Mutex<()> = Mutex::new(());
@@ -194,9 +197,10 @@ impl Drop for WriteGuard {
 }
 
 /// The lock for writing to the extensions folder: import, replace and
-/// delete take it, as do making and changing a theme. Writes are rare, so
-/// one lock for all of them is enough. It is not reentrant: a function
-/// that holds it must not call another that takes it.
+/// delete take it, as do making and changing a theme or a certificate
+/// design. Writes are rare, so one lock for all of them is enough. It is
+/// not reentrant: a function that holds it must not call another that
+/// takes it.
 pub fn write_lock() -> WriteGuard {
     let guard = WRITING.lock_or_recover();
     HOLDING.with(|holding| holding.set(true));
@@ -434,7 +438,8 @@ pub enum ExtensionError {
     /// The theme (named) is the standard or built into the program, which
     /// can be neither changed nor deleted.
     Builtin(String),
-    /// The theme has a problem, so it can be neither changed nor copied.
+    /// The theme or certificate design has a problem, so it can be neither
+    /// changed nor copied.
     Unusable(Invalid),
     /// No such file in the package, or not one that is served (a package
     /// with a problem serves none).
@@ -460,7 +465,9 @@ impl fmt::Display for ExtensionError {
                 f,
                 "the theme {id:?} is built into SlotPilot and cannot be changed or deleted"
             ),
-            ExtensionError::Unusable(invalid) => write!(f, "the theme has a problem: {invalid}"),
+            ExtensionError::Unusable(invalid) => {
+                write!(f, "the package has a problem: {invalid}")
+            }
             ExtensionError::UnknownFile => write!(f, "no such file"),
             ExtensionError::Io(error) => write!(f, "{error}"),
         }
