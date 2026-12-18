@@ -55,7 +55,7 @@ Administrators manage themes and other extensions under **Admin** → **Extensio
 - **Other packages**, only when there are some (see [Other packages](#other-packages));
 - a tab per kind of extension this version loads: **Themes** (`/extensions/themes`, below) and **Certificates** (`/extensions/certificates`, see [Certificate designs](certificate-designs.md)).
 
-![The Extensions page: the Upload package button, the other packages (a layout this version does not load and a folder without a manifest), and the Themes tab with the theme per area, the previews of the display and the interface, and the list of themes, one of them with a problem.](../images/operations/extensions.png)
+![The Extensions page: the Upload package button, the other packages (a layout this version does not load and a folder without a manifest), and the Themes tab, beside the Certificates tab, with the theme per area, the previews of the display and the interface, and the list of themes, one of them with a problem.](../images/operations/extensions.png)
 
 ## Choosing a theme
 

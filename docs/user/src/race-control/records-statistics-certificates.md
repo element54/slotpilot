@@ -119,7 +119,7 @@ Certificates print one A4 page per driver or team of a saved result, ready for t
 
 At first places 1 to 3 are ticked (1 to 4 in a tournament bracket), without disqualified entries. The page shows how many certificates it prints. **Back to the result** leaves it.
 
-![The certificates of a race, with previews of the five designs, the texts to fill in and the drivers to print them for.](../images/race-control/certificates.png)
+![The certificates of a race, with previews of the five built-in designs and one of the club's own, across, the texts to fill in and the drivers to print them for.](../images/race-control/certificates.png)
 
 ### Designs
 

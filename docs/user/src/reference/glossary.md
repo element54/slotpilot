@@ -31,7 +31,8 @@ English terms as the handbook and the English UI use them, with the German UI te
 | Term | German UI term | Meaning |
 |---|---|---|
 | **Car** | Auto | A car with a name and, if you like, maker, model, scale, class and image, put on a lane before a run. See [Cars](../race-control/drivers-cars-teams.md#cars). |
-| **Certificate** | Urkunde | One A4 page per driver or team of a saved result, in five designs, printed or saved as PDF. See [Certificates](../race-control/records-statistics-certificates.md#certificates). |
+| **Certificate** | Urkunde | One A4 page per driver or team of a saved result, in one of five built-in designs or a certificate design of your own, printed or saved as PDF. See [Certificates](../race-control/records-statistics-certificates.md#certificates). |
+| **Certificate design** | Urkunden-Design | How a certificate looks. Five are built in (Classic, Motorsport, Minimal, Retro, Kids); a design of your own is an extension package of the kind `certificate`: an A4 page, upright or across, with a background, fonts and fields placed on it, made in the editor on the **Certificates** tab of **Admin** → **Extensions** or uploaded as a ZIP file. Race control chooses the design when printing. See [Certificate designs](../operations/certificate-designs.md). |
 | **Chaos** | Chaos | A pause anyone may call, e.g. after a crash on the track: the track power goes off and only race control resumes. See [Chaos](../race-control/practice-qualifying-race.md#chaos). |
 | **Chaos button** | Chaos-Taster | An input at the track that calls chaos, for a lane or for no lane. Also the race view design that turns a phone into one big chaos button. See [Wiring](../race-control/track-profiles.md#wiring), the track profile's [Chaos](../race-control/track-profiles.md#chaos) tab and [The chaos button](../race-control/race-views.md#the-chaos-button). |
 | **Chaos switch** | Chaos-Schalter | A chaos input of the kind **Switch**: the race stays paused while it is on and goes on once every switch is off again. See [Chaos](../race-control/practice-qualifying-race.md#chaos). |
@@ -128,6 +129,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Legacy controller** | — | One of the two existing controllers SlotPilot works with as they are, without flashing them: the Legacy Arduino Due and the Legacy USB-Box. See [Legacy control units](../operations/hardware/legacy.md). |
 | **Legacy USB-Box** | Legacy USB-Box | A legacy controller over USB with 8 inputs and 8 outputs, 12 inputs and 4 relays, 16 inputs or 16 outputs. See [Legacy control units](../operations/hardware/legacy.md#variants). |
 | **Light type** | Typ (of a start light) | What kind of light a start light of the track profile is: Formula 1 lights, a traffic light or a drag tree. A light shows the start modes of its type and stays dark in the others. See [Start lights](../race-control/track-profiles.md#start-lights). |
+| **Logo for printouts** | Logo für Ausdrucke | One image for the whole installation, set under **Admin** → **Settings** → **Results**, at the top of printed results, race evenings, series and the guests' sign-up notice, and on certificates unless their design brings a logo of its own. Without it the track logo is printed. See [Logo for printouts](../race-control/results-and-analysis.md#logo-for-printouts). |
 
 ## M
 
@@ -238,7 +240,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Top speed** | Top-Speed | The fastest speed on a lane, from a speed trap or a sector of known length. See [Sector times and top speeds](../race-control/results-and-analysis.md#sector-times-and-top-speeds). |
 | **Tournament** | — | A race evening whose plan leads to one deciding race, e.g. practice, qualifying and a race with a tournament bracket. See [Tournaments](../race-control/race-evenings.md#tournaments). |
 | **Tournament bracket** | Turnierbaum | A format for more drivers than lanes: duels in single elimination up to the final, with a race for third place. See [Tournament brackets](../race-control/brackets.md). |
-| **Track logo** | Bahnlogo | A track profile's logo, shown on certificates, in several race view designs, on the winner screen and on the finish screen of a heat. Not the logo of a theme, which replaces the SlotPilot logo. See [Track logo](../race-control/track-profiles.md#track-logo). |
+| **Track logo** | Bahnlogo | A track profile's logo, shown on certificates and printouts when there is no logo for printouts, in several race view designs, on the winner screen and on the finish screen of a heat. Not the logo of a theme, which replaces the SlotPilot logo. See [Track logo](../race-control/track-profiles.md#track-logo). |
 | **Track power** | Fahrstrom | The power on the lanes, which SlotPilot switches with relays: off during a pause and once the run is over. See [Track power](../race-control/practice-qualifying-race.md#track-power). |
 | **Track power relay** | Fahrstrom-Relais | The output that switches a lane's power. See [Wiring](../race-control/track-profiles.md#wiring). |
 | **Track profile** | Bahnprofil | Everything about the track: lanes, devices, wiring, refuel points, timing points, start lights and logo. See [Track profiles](../race-control/track-profiles.md). |

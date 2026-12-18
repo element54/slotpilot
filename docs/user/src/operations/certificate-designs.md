@@ -35,7 +35,7 @@ The list shows every design of your own:
 
 **New design** opens the editor on a starter layout: an upright page with the logo, the title "Certificate", the event, the place, the name, the drivers, the car, the values, the location and date, and the signature, each where it fits. The five designs that come with SlotPilot are part of the program and cannot be copied; a design of your own can (the copy button in its row, named "… (copy)"), and changed (the edit button).
 
-![The certificate design editor: on the left the page across with its frame, title, photos, place, name, values and sponsor, the name field selected with its handles; below it the sample data; on the right the name, the tabs Fields, Page and Fonts, the list of fields and the form of the name field.](../images/operations/certificate-editor.png)
+![The certificate design editor: on the left the page across with its frame, title, photos, place, name, values, logo, sponsor and signature, the name field selected with its handles; below it the sample data; on the right the name, the tabs Fields, Page and Fonts, the list of fields and the form of the name field.](../images/operations/certificate-editor.png)
 
 On the left is the page as it will be printed, with sample data; on the right the form: the design's **Name** and three tabs, **Fields**, **Page** and **Fonts**. Nothing is kept until you click **Save**; leaving with changes not saved asks first.
 

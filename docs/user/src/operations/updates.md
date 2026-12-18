@@ -92,13 +92,27 @@ SlotPilot 0.1.0 and earlier have no themes. In later versions, a race view's lin
 
 ## Themes and backups
 
-Since themes came, after SlotPilot 0.1.0, a backup holds the `extensions` folder of the data folder with your own themes (see [What a backup holds](backup-and-restore.md#what-a-backup-holds)).
+Since themes came, after SlotPilot 0.1.0, a backup holds the `extensions` folder of the data folder with your own themes and certificate designs (see [What a backup holds](backup-and-restore.md#what-a-backup-holds)).
 
 - **A backup made by SlotPilot 0.1.0 or earlier** holds no extensions: restoring it removes the extensions there are.
 - **Going back** to 0.1.0 or earlier: that version does not know themes and ignores them. The folder `extensions` stays in the data folder unused, and every page shows that version's look; the themes are there again when you update once more.
-- **Restoring there**: if you have themes of your own or other packages, that version cannot restore a newer backup. It refuses it with "This file is not a usable SlotPilot backup." ([`invalid_backup`](../reference/errors.md#invalid_backup)). Restore the backup you made before the update instead.
+- **Restoring there**: if you have themes or certificate designs of your own or other packages, that version cannot restore a newer backup. It refuses it with "This file is not a usable SlotPilot backup." ([`invalid_backup`](../reference/errors.md#invalid_backup)). Restore the backup you made before the update instead.
 
-> **Tip:** To keep the data entered since the update, first export your themes and other packages, delete them on the **Extensions** page and make a new backup. That version can restore this one.
+> **Tip:** To keep the data entered since the update, first export your themes, certificate designs and other packages, delete them on the **Extensions** page and make a new backup. That version can restore this one.
+
+## Printouts and certificates
+
+After SlotPilot 0.1.0, printouts changed a little. You don't need to do anything:
+
+- **Always light.** Printed results, race evenings, series and the guests' sign-up notice print light on white paper, also from dark mode, and never in a theme.
+- **A logo at the top.** They show the [logo for printouts](../race-control/results-and-analysis.md#logo-for-printouts) at the top, else the track logo, else none. Certificates show it too, and those of race evenings and series now have a logo as well. Without a logo for printouts and without a track logo, printouts look as before, without one.
+- **The design chosen for certificates** stays: the five designs that come with SlotPilot keep their names, so the design race control chose last is offered first again. Designs of your own are new ([Certificate designs](certificate-designs.md)).
+
+Backups and older versions:
+
+- **Backups** hold the logo for printouts and your certificate designs (see [What a backup holds](backup-and-restore.md#what-a-backup-holds)). Restoring a backup made by SlotPilot 0.1.0 or earlier removes both. A backup whose chosen certificate design is not in it gives **Classic**, until the design is back or another is chosen.
+- **Going back** to 0.1.0 or earlier: that version prints as it did: without the logo for printouts, whose file stays in the data folder unused, and race evenings and series from dark mode in dark. If a design of your own was chosen for certificates, that version offers **Classic** instead. It keeps the design chosen until race control chooses one there, so after you update once more your own design is offered first again.
+- **Restoring there**: a newer backup with the logo for printouts but no packages can be restored by 0.1.0; it leaves the logo alone. A backup with certificate designs it refuses, as one with themes (see [Themes and backups](#themes-and-backups)).
 
 ## Programs that use the API
 

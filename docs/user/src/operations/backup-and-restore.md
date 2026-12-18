@@ -14,14 +14,14 @@ A backup is one ZIP file with everything in the [data folder](installation.md#wh
 
 - the database: users, drivers, cars, teams, results, race series and race evenings, settings, presets, API tokens and the allowed web addresses;
 - the track profiles with their logos, and the race profiles;
-- the driver photos, car images and the slide show's own images;
+- the driver photos, car images, the slide show's own images and the [logo for printouts](../race-control/results-and-analysis.md#logo-for-printouts);
 - the winner melodies of drivers and teams;
-- the extensions: your own themes (made, copied or uploaded) and any other packages;
+- the extensions: your own themes and [certificate designs](certificate-designs.md) (made, copied or uploaded) and any other packages;
 - the speech voices (automatic backups only if you choose so, see below).
 
 It does not hold:
 
-- the built-in themes, which come with the program;
+- the built-in themes and certificate designs, which come with the program;
 - the log files;
 - the tray's own settings (which logs it writes);
 - files the speech output prepared ahead (made anew when needed);
@@ -109,7 +109,9 @@ What happens:
 
 A backup without voices keeps the voices that are installed.
 
-A backup made by SlotPilot 0.1.0 or earlier holds no extensions: restoring it removes the extensions there are. The other way round, SlotPilot 0.1.0 and earlier cannot restore a backup that holds themes of your own or other packages: they refuse it with "This file is not a usable SlotPilot backup." ([`invalid_backup`](../reference/errors.md#invalid_backup)). See [Themes and backups](updates.md#themes-and-backups).
+A backup made by SlotPilot 0.1.0 or earlier holds no extensions and no logo for printouts: restoring it removes the extensions and the logo there are. The other way round, SlotPilot 0.1.0 and earlier cannot restore a backup that holds themes or certificate designs of your own or other packages: they refuse it with "This file is not a usable SlotPilot backup." ([`invalid_backup`](../reference/errors.md#invalid_backup)). See [Themes and backups](updates.md#themes-and-backups) and [Printouts and certificates](updates.md#printouts-and-certificates).
+
+The design chosen for certificates comes from the backup too. If the backup does not hold that design of your own, certificates are offered in **Classic** until it is back or another design is chosen.
 
 > **Note:** API tokens come from the backup too. Check the token list afterwards, see [Revoking and expiry](users-and-tokens.md#revoking-and-expiry).
 
