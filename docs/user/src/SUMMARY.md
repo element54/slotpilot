@@ -40,6 +40,7 @@
 - [Users, roles and API tokens](operations/users-and-tokens.md)
 - [Backup and restore](operations/backup-and-restore.md)
 - [Themes and extensions](operations/themes-and-extensions.md)
+- [Certificate designs](operations/certificate-designs.md)
 - [Logs](operations/logs.md)
 - [Hardware](operations/hardware.md)
   - [Legacy control units](operations/hardware/legacy.md)

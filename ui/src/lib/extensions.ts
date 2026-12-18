@@ -1,14 +1,16 @@
-// The extensions page (ExtensionsPage.svelte with ThemesTab.svelte):
-// readable problems of packages and themes, uploading a package with a
-// question before one is replaced, the themes to choose per area, what
-// deleting one changes, and the names of the built-in themes in the UI
-// language (also for the logo's text, Logo.svelte).
+// The extensions page (ExtensionsPage.svelte with ThemesTab.svelte and
+// CertificatesTab.svelte): readable problems of packages, themes and
+// certificate designs, uploading a package with a question before one is
+// replaced, the themes to choose per area, what deleting a theme or a
+// certificate design changes, and the names of the built-in themes in the
+// UI language (also for the logo's text, Logo.svelte).
 
 import {
   ApiError,
   apiErrorText,
   type Api,
   type Appearance,
+  type CertificateDesignSummary,
   type ChosenThemes,
   type Extension,
   type ExtensionProblem,
@@ -16,6 +18,7 @@ import {
   type ThemeSummary,
 } from './api';
 import { STANDARD_THEME } from './appearance/state.svelte';
+import { isBuiltinDesign } from './certificates';
 import { areas, type Area } from './designValues';
 import { languages, type Language, type MessageKey, type Translate } from './i18n';
 import { CHOOSER_URL } from './views/route';
@@ -203,14 +206,59 @@ export function deleteConsequence(t: Translate, used: readonly Area[]): string |
   return t(used.length > 1 ? 'themes.delete_used.both' : `themes.delete_used.${used[0]}`);
 }
 
-/** The packages that are no theme of the list: of kinds this version does
- * not load, unreadable ones and ones under an id of SlotPilot's. */
+/** The packages that are no theme or certificate design of the lists: of
+ * kinds this version does not load, unreadable ones and ones under an id
+ * of SlotPilot's. */
 export function otherPackages(
   extensions: readonly Extension[],
   themes: readonly ThemeSummary[],
+  certificateDesigns: readonly CertificateDesignSummary[],
 ): Extension[] {
-  const own = new Set(themes.filter((theme) => !theme.builtin).map((theme) => theme.id));
+  const own = new Set([
+    ...themes.filter((theme) => !theme.builtin).map((theme) => theme.id),
+    ...certificateDesigns.map((design) => design.id),
+  ]);
   return extensions.filter((extension) => !own.has(extension.id));
+}
+
+/** The name of the certificate design `design` (as the certificate
+ * settings give it): a built-in one's in the UI language, one's own as the
+ * list gives it, else its id. */
+export function certificateDesignName(
+  design: string,
+  certificateDesigns: readonly CertificateDesignSummary[],
+  t: Translate,
+): string {
+  if (isBuiltinDesign(design)) return t(`certificates.design.${design}`);
+  return certificateDesigns.find((own) => own.id === design)?.name ?? design;
+}
+
+/** What deleting the certificate design `id` changes, for the question:
+ * something only if it is the design `chosen` for certificates, which then
+ * falls back to the classic one. */
+export function certificateDeleteConsequence(
+  t: Translate,
+  id: string,
+  chosen: string | null,
+): string | undefined {
+  if (chosen !== id) return undefined;
+  return t('certificate_designs.delete_chosen', { classic: t('certificates.design.classic') });
+}
+
+/** The certificate design the tab's preview shows: `shown` while it is
+ * still listed without a problem, else the design `chosen` for
+ * certificates if it is such a one, else the first such one; `null` if
+ * there is none. */
+export function previewDesign(
+  certificateDesigns: readonly CertificateDesignSummary[],
+  chosen: string | null,
+  shown: string | null,
+): string | null {
+  const usable = certificateDesigns.filter((design) => design.problem === undefined);
+  const listed = (id: string | null) => usable.some((design) => design.id === id);
+  if (listed(shown)) return shown;
+  if (listed(chosen)) return chosen;
+  return usable[0]?.id ?? null;
 }
 
 /** A race view that shows the theme `id` (the TV big screen). */

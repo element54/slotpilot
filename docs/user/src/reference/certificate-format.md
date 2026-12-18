@@ -2,7 +2,7 @@
 
 A certificate design is an extension package of the kind `certificate`: a folder with a manifest, `extension.json`, and the images and fonts it names. It describes one A4 page, upright or across, with a background and fields placed on it: texts such as the place, the name and the values of the run, and images such as the logo or a driver's photo. This page describes what the manifest may hold, so that you can write a design by hand or check one you were given.
 
-A design is put on an installation the same way as a theme: uploaded as a ZIP file on the **Extensions** page, or its folder copied into `extensions` in the data folder (see [Themes and extensions](../operations/themes-and-extensions.md)).
+A design is put on an installation the same way as a theme: uploaded as a ZIP file on the **Extensions** page, or its folder copied into `extensions` in the data folder (see [Certificate designs](../operations/certificate-designs.md)).
 
 ## The folder
 

@@ -53,7 +53,7 @@ Administrators manage themes and other extensions under **Admin** → **Extensio
 - the version of the extension interface this SlotPilot loads packages for;
 - **Upload package …**, to add a package as a ZIP file (see [Importing and exporting](#importing-and-exporting));
 - **Other packages**, only when there are some (see [Other packages](#other-packages));
-- a tab per kind of extension this version loads; for now **Themes** (`/extensions/themes`).
+- a tab per kind of extension this version loads: **Themes** (`/extensions/themes`, below) and **Certificates** (`/extensions/certificates`, see [Certificate designs](certificate-designs.md)).
 
 ![The Extensions page: the Upload package button, the other packages (a layout this version does not load and a folder without a manifest), and the Themes tab with the theme per area, the previews of the display and the interface, and the list of themes, one of them with a problem.](../images/operations/extensions.png)
 
@@ -134,9 +134,8 @@ The themes that come with SlotPilot cannot be replaced by an upload: their ids b
 
 ## Other packages
 
-**Other packages** lists the packages in the data folder that are no theme SlotPilot can offer:
+**Other packages** lists the packages in the data folder that are neither a theme nor a certificate design SlotPilot can offer (certificate designs, also those with a problem, are on their own tab: see [Certificate designs](certificate-designs.md)):
 
-- certificate designs ([Certificate format](../reference/certificate-format.md)): they load, and are uploaded, exported and deleted like any package;
 - packages of a kind this version does not load yet (layouts, plugins); uploading one is refused, but a package copied in by hand shows here;
 - folders SlotPilot cannot read as a package, for example without an `extension.json`.
 

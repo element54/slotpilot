@@ -1794,6 +1794,7 @@ async function adminPages(camera: Camera, api: APIRequestContext, page: Page, da
   );
 
   await extensionsPage(camera, api, page, dataDir);
+  await certificateDesigns(camera, api, page, dataDir);
 
   await open(page, '/browser-settings');
   await camera.shot(page, 'operations/browser-settings.png', 'Browser settings page');
@@ -2313,6 +2314,145 @@ async function extensionsPage(camera: Camera, api: APIRequestContext, page: Page
     if (!deleted.ok()) fail(`DELETE /api/extensions/${id}: ${deleted.status()}`);
   }
   await call(api, 'PUT', '/api/settings/appearance', { display: null, interface: null });
+}
+
+/** A frame around a page across, as an SVG: the background of the sample
+ * certificate design. */
+const certificateFrame =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="297" height="210" viewBox="0 0 297 210">' +
+  '<rect width="297" height="210" fill="#fffdf5"/>' +
+  '<rect x="6" y="6" width="285" height="198" fill="none" stroke="#7c2d12" stroke-width="3"/>' +
+  '<rect x="11" y="11" width="275" height="188" fill="none" stroke="#b45309" stroke-width="0.8"/>' +
+  '<path d="M6 40 L40 6 M257 6 L291 40 M291 170 L257 204 M40 204 L6 170" stroke="#b45309" stroke-width="1.5"/>' +
+  '<circle cx="148.5" cy="66" r="24" fill="#fef3c7" stroke="#b45309" stroke-width="1"/></svg>';
+
+/** A small badge of a sponsor, as an SVG: the image field of the sample
+ * certificate design. */
+const certificateBadge =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80" viewBox="0 0 200 80">' +
+  '<rect width="200" height="80" rx="12" fill="#1f2937"/>' +
+  '<text x="100" y="52" text-anchor="middle" font-family="sans-serif" font-size="30" ' +
+  'font-weight="700" fill="#fbbf24">Sponsor</text></svg>';
+
+/** Makes the sample certificate design over the API, as the editor saves
+ * one: made, then its files, then the design: a page across in a frame
+ * with a field of every kind. Gives its id. */
+async function sampleCertificateDesign(api: APIRequestContext): Promise<string> {
+  const name = 'Club frame';
+  const { id } = await call<{ id: string }>(api, 'POST', '/api/certificate-designs', { name });
+  for (const [path, svg] of [
+    ['images/frame.svg', certificateFrame],
+    ['images/sponsor.svg', certificateBadge],
+  ]) {
+    const response = await api.put(`/api/certificate-designs/${id}/files/${path}`, {
+      data: Buffer.from(svg),
+      headers: { 'content-type': 'image/svg+xml' },
+    });
+    if (!response.ok()) {
+      fail(`PUT /api/certificate-designs/${id}/files/${path}: ${response.status()}`);
+    }
+  }
+  const serif = { family: 'Noto Serif Display', weight: 700 };
+  const ink = '#1f2937';
+  await call(api, 'PUT', `/api/certificate-designs/${id}`, {
+    name,
+    design: {
+      page: 'landscape',
+      paper: '#fffdf5',
+      background: { file: 'images/frame.svg' },
+      fonts: [],
+      fields: [
+        {
+          kind: 'text',
+          text: 'Certificate',
+          x: 20,
+          y: 16,
+          width: 257,
+          height: 20,
+          font: serif,
+          size: 40,
+          color: '#7c2d12',
+        },
+        { kind: 'run', x: 20, y: 37, width: 257, height: 7, size: 12, color: '#4b5563' },
+        { kind: 'driver_photo', x: 24, y: 46, width: 34, height: 34, fit: 'cover' },
+        { kind: 'place', x: 123.5, y: 50, width: 50, height: 32, font: serif, size: 54 },
+        { kind: 'car_image', x: 239, y: 46, width: 34, height: 34 },
+        { kind: 'name', x: 30, y: 86, width: 237, height: 16, font: serif, size: 32 },
+        { kind: 'drivers', x: 30, y: 102, width: 237, height: 7, size: 11 },
+        { kind: 'car', x: 30, y: 110, width: 237, height: 7, size: 12, color: '#4b5563' },
+        {
+          kind: 'values',
+          x: 50,
+          y: 121,
+          width: 197,
+          height: 18,
+          size: 16,
+          layout: 'row',
+          label_size: 8,
+          label_color: '#6b7280',
+        },
+        { kind: 'event', x: 20, y: 145, width: 257, height: 10, font: serif, size: 16 },
+        { kind: 'location', x: 24, y: 160, width: 120, height: 7, size: 11, align: 'left' },
+        { kind: 'date', x: 153, y: 160, width: 120, height: 7, size: 11, align: 'right' },
+        { kind: 'logo', x: 24, y: 170, width: 40, height: 24 },
+        { kind: 'image', file: 'images/sponsor.svg', x: 123.5, y: 174, width: 50, height: 20 },
+        { kind: 'signature', x: 193, y: 178, width: 80, height: 14, size: 10, line_color: ink },
+      ],
+    },
+  });
+  return id;
+}
+
+/** The certificates tab of the Extensions page: the sample design chosen
+ * for certificates, beside a package of a kind this version does not load
+ * and a design with a problem, with the preview of the sample design. */
+async function certificateDesigns(
+  camera: Camera,
+  api: APIRequestContext,
+  page: Page,
+  dataDir: string,
+) {
+  const before = await call<{ design: string }>(api, 'GET', '/api/settings/certificates');
+  const id = await sampleCertificateDesign(api);
+  await call(api, 'PUT', '/api/settings/certificates', { design: id });
+  const byHand = {
+    'big-screen-layout/extension.json': JSON.stringify({
+      format: 'slotpilot.extension',
+      api: 1,
+      kind: 'layout',
+      id: 'big-screen-layout',
+      name: 'Big screen layout',
+      version: '0.3.0',
+    }),
+    'winter-cup/extension.json': JSON.stringify({
+      format: 'slotpilot.extension',
+      api: 1,
+      kind: 'certificate',
+      id: 'winter-cup',
+      name: 'Winter cup',
+      version: '0.9.0',
+      certificate: { page: 'portrait', background: { file: 'images/snow.png' }, fields: [] },
+    }),
+  };
+  const folder = join(dataDir, 'extensions');
+  for (const [path, text] of Object.entries(byHand)) {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    writeFileSync(join(folder, path), text);
+  }
+  await open(page, '/extensions/certificates');
+  await page.locator('.certificate-preview .sheet').waitFor();
+  await sleep(1500);
+  await camera.shot(
+    page,
+    'operations/extensions-certificates.png',
+    'Admin → Extensions, the Certificates tab with the list of designs and the preview of one',
+    { width: 1600, height: 1040 },
+  );
+  for (const each of [id, 'big-screen-layout', 'winter-cup']) {
+    const deleted = await api.delete(`/api/extensions/${each}`);
+    if (!deleted.ok()) fail(`DELETE /api/extensions/${each}: ${deleted.status()}`);
+  }
+  await call(api, 'PUT', '/api/settings/certificates', before);
 }
 
 /** The theme editor on the copy `id` of a built-in theme, with a logo of

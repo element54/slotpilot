@@ -822,8 +822,8 @@ The extensions page (`/extensions`, `ui/src/ExtensionsPage.svelte`) is for admin
 
 - **Upload** of a package as a ZIP (`FilePicker`): `uploadPackage` sends it without `replace`, and on `extension_exists` asks (`confirmDialog`) before sending it again with `replace`.
 - **Refusals** are readable: `extensionErrorText` adds to the code's text the reason (`extensions.reason.<reason>`, one text per reason the service names, `PROBLEM_REASONS`, which fails to compile when the API's list has one more), the file and the value, and for a refused choice the area. A reason this UI does not know shows the code's text alone, a problem in a list the service's English `detail`. The same texts (`problemText`) say why a listed package or theme is not loaded.
-- **Other packages** (`otherPackages`): the packages of `GET /api/extensions` that are not an own theme of `GET /api/themes`, i.e. certificate designs, kinds this version does not load, unreadable folders and folders under a reserved id; with export and delete. Shown only when there are some, above the tabs.
-- **Tabs** (`Tabs.svelte`) in the path, one per kind of extension this version loads: so far `themes` (`ui/src/ThemesTab.svelte`).
+- **Other packages** (`otherPackages`): the packages of `GET /api/extensions` that are neither an own theme of `GET /api/themes` nor a certificate design of `GET /api/certificate-designs`, i.e. kinds this version does not load, unreadable folders and folders under a reserved id; with export and delete. Shown only when there are some, above the tabs. The problem texts (`extensions.reason.<reason>`) name no kind, as they serve every kind of package.
+- **Tabs** (`Tabs.svelte`) in the path, one per kind of extension this version loads: `themes` (`ui/src/ThemesTab.svelte`) and `certificates` (`ui/src/CertificatesTab.svelte`). The page loads the lists of both at once (with `GET /api/settings/certificates`, the design certificates are printed with) and again after every change.
 
 The themes tab:
 
@@ -833,6 +833,13 @@ The themes tab:
 - **The editor** has the paths `/extensions/themes/new`, `/extensions/themes/<id>/edit` and `/extensions/themes/<id>/copy` (`tabActions.themes`, with `new`) and takes the page's place, as the forms of other list pages do (see "The theme editor" below).
 
 The names of the built-in themes are UI texts (`themes.builtin.<id>`, the manifest's English name the fallback): `themeName` gives them in the list, the view chooser and the logo's `alt` (with the page's `lang`, `languageOf`).
+
+The certificates tab (texts `certificate_designs.*`):
+
+- **The design chosen** for certificates is named above the list (`certificateDesignName`: a built-in design in the UI language, `certificates.design.<name>`, an own one by its name). It is what `GET /api/settings/certificates` gives, the design that applies: an own one that is gone or has a problem is `classic` there.
+- **The list** is a `DataTable` of `GET /api/certificate-designs`: name, id, page (upright or across; none for a design with a problem), version, **Chosen** for the design chosen, a problem in words (`problemText`), export, and delete, whose question says when it is the chosen design (`certificateDeleteConsequence`: certificates are then offered in Classic). Deleting goes through `DELETE /api/extensions/{id}`.
+- **Preview** beside the list: one design without a problem, picked in a select (`previewDesign`: the one picked while it is listed without a problem, else the chosen one, else the first), loaded with `GET /api/certificate-designs/{id}` and drawn by `certificates/OwnDesign.svelte` as print draws it, at a quarter of its size, with the editor's sample data (`sampleCertificate` of a race, a driver) and the logo a certificate would show (`certificateLogo` with the design's own, the logo for printouts and the chosen track profile's).
+- **Forms**: the paths `/extensions/certificates/new`, `/extensions/certificates/<id>/edit` and `/extensions/certificates/<id>/copy` are read and written (`tabActions.certificates`, with `new`); until the editor is there, the page goes back to the list for them.
 
 ### The theme editor
 

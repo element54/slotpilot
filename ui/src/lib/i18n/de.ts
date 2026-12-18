@@ -438,7 +438,7 @@ const de = {
   'tokens.done': 'Fertig',
   'extensions.title': 'Erweiterungen',
   'extensions.hint':
-    'Pakete, die SlotPilot ändern oder ergänzen. Diese Version lädt Themes, gemacht für die Erweiterungs-Schnittstelle {api} oder eine ältere.',
+    'Pakete, die SlotPilot ändern oder ergänzen. Diese Version lädt Themes und Urkunden-Designs, gemacht für die Erweiterungs-Schnittstelle {api} oder eine ältere.',
   'extensions.upload': 'Paket hochladen …',
   'extensions.uploading': 'Lädt hoch …',
   'extensions.added': 'Paket „{name}“ hinzugefügt.',
@@ -468,6 +468,7 @@ const de = {
   'extensions.deleted': '„{name}“ gelöscht.',
   'extensions.tabs': 'Arten von Erweiterungen',
   'extensions.tab.themes': 'Themes',
+  'extensions.tab.certificates': 'Urkunden',
   'extensions.where_file': 'Datei: {file}.',
   'extensions.where_field': 'Wert: {field}.',
   'extensions.where_both': 'Datei: {file}, Wert: {field}.',
@@ -497,8 +498,8 @@ const de = {
     'Seine Kennung ist nicht erlaubt: nur a–z, 0–9 und -, höchstens 40 Zeichen, nicht mit - am Anfang.',
   'extensions.reason.id_mismatch': 'Seine Kennung ist nicht der Name seines Ordners.',
   'extensions.reason.reserved_id':
-    'Seine Kennung gehört SlotPilot, etwa standard oder eine, die mit slotpilot- beginnt.',
-  'extensions.reason.unknown_value': 'Es setzt einen Wert, den ein Theme nicht setzen darf.',
+    'Seine Kennung gehört SlotPilot, etwa standard, eine, die mit slotpilot- beginnt, oder bei einem Urkunden-Design der Name eines eingebauten Designs wie classic.',
+  'extensions.reason.unknown_value': 'Es setzt einen Wert, den seine Art von Paket nicht hat.',
   'extensions.reason.bad_color': 'Eine Farbe ist nicht hexadezimal (#rgb, #rrggbb oder #rrggbbaa).',
   'extensions.reason.bad_family': 'Der Name einer Schriftfamilie hat unerlaubte Zeichen.',
   'extensions.reason.unknown_family':
@@ -508,6 +509,32 @@ const de = {
   'extensions.reason.wrong_file_kind':
     'Eine Datei, die es nennt, hat die falsche Art für ihren Zweck, etwa eine Schrift als Logo.',
   'extensions.reason.unreadable': 'Eine Datei lässt sich nicht lesen.',
+  'certificate_designs.hint':
+    'Eigene Urkunden-Designs, gedruckt neben den fünf, die SlotPilot mitbringt. Die Rennleitung wählt das Design beim Drucken der Urkunden.',
+  'certificate_designs.chosen': 'Beim Drucken zuletzt gewählt und daher zuerst angeboten: {name}.',
+  'certificate_designs.list': 'Urkunden-Designs',
+  'certificate_designs.none': 'Noch keine eigenen Urkunden-Designs.',
+  'certificate_designs.name': 'Name',
+  'certificate_designs.id': 'Kennung',
+  'certificate_designs.page': 'Seite',
+  'certificate_designs.page.portrait': 'Hochformat',
+  'certificate_designs.page.landscape': 'Querformat',
+  'certificate_designs.version': 'Version',
+  'certificate_designs.used': 'Verwendet',
+  'certificate_designs.chosen_badge': 'Gewählt',
+  'certificate_designs.state': 'Zustand',
+  'certificate_designs.export': 'Exportieren',
+  'certificate_designs.delete': 'Löschen',
+  'certificate_designs.deleted': 'Urkunden-Design „{name}“ gelöscht.',
+  'certificate_designs.delete_chosen':
+    'Es ist das gewählte Design für Urkunden; danach werden sie in {classic} angeboten.',
+  'certificate_designs.preview': 'Vorschau',
+  'certificate_designs.preview_help':
+    'Ein Design, wie es gedruckt wird, mit Beispieldaten: der Sieger eines Rennens.',
+  'certificate_designs.preview_design': 'Design',
+  'certificate_designs.preview_none': 'Kein Design ohne Problem zum Zeigen.',
+  'certificate_designs.preview_loading': 'Lädt das Design …',
+  'certificate_designs.preview_failed': 'Das Design lässt sich nicht zeigen.',
   'themes.choice_title': 'Theme je Bereich',
   'themes.choice_help':
     'Die Anzeige sind die Rennansichten und was sie überdeckt, etwa Diashow und Siegerbildschirm; die Oberfläche sind alle anderen Seiten. Jede offene Seite übernimmt eine neue Wahl sofort.',

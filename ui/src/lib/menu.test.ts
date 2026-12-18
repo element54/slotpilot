@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   entriesOf,
+  extensionTabs,
   foldOpen,
   initialMenuOpen,
   isWidePage,
@@ -391,12 +392,45 @@ describe('tab paths', () => {
     });
   });
 
+  it('has a tab for the certificate designs, with the same forms', () => {
+    expect(extensionTabs).toEqual(['themes', 'certificates']);
+    expect(pageUrl('extensions', null, 'certificates')).toBe('/extensions/certificates');
+    expect(pageUrl('extensions', { kind: 'new' }, 'certificates')).toBe(
+      '/extensions/certificates/new',
+    );
+    expect(pageUrl('extensions', { kind: 'edit', id: 'club-frame' }, 'certificates')).toBe(
+      '/extensions/certificates/club-frame/edit',
+    );
+    expect(pageUrl('extensions', { kind: 'copy', id: 'club frame' }, 'certificates')).toBe(
+      '/extensions/certificates/club%20frame/copy',
+    );
+    expect(placeFromPath('/extensions/certificates')).toEqual({
+      page: 'extensions',
+      editor: null,
+      tab: 'certificates',
+    });
+    expect(placeFromPath('/extensions/certificates/club-frame/edit')).toEqual({
+      page: 'extensions',
+      editor: { kind: 'edit', id: 'club-frame' },
+      tab: 'certificates',
+    });
+    expect(placeFromPath('/extensions/certificates/club-frame/password')).toEqual({
+      page: 'extensions',
+      editor: null,
+      tab: 'certificates',
+    });
+  });
+
   it('reads back every tab and form it writes', () => {
     const places = [
       { page: 'extensions', editor: null, tab: 'themes' },
       { page: 'extensions', editor: { kind: 'new' }, tab: 'themes' },
       { page: 'extensions', editor: { kind: 'edit', id: 'club' }, tab: 'themes' },
       { page: 'extensions', editor: { kind: 'copy', id: 'standard' }, tab: 'themes' },
+      { page: 'extensions', editor: null, tab: 'certificates' },
+      { page: 'extensions', editor: { kind: 'new' }, tab: 'certificates' },
+      { page: 'extensions', editor: { kind: 'edit', id: 'club.v2' }, tab: 'certificates' },
+      { page: 'extensions', editor: { kind: 'copy', id: 'club-frame' }, tab: 'certificates' },
     ] as const;
     for (const place of places) {
       expect(placeFromPath(pageUrl(place.page, place.editor, place.tab))).toEqual(place);

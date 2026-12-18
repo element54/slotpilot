@@ -1,8 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, type Appearance, type Extension, type Theme, type ThemeSummary } from './api';
+import {
+  ApiError,
+  type Appearance,
+  type CertificateDesignSummary,
+  type Extension,
+  type Theme,
+  type ThemeSummary,
+} from './api';
 import {
   PROBLEM_REASONS,
   areasUsing,
+  certificateDeleteConsequence,
+  certificateDesignName,
   choiceOf,
   chosenOf,
   deleteConsequence,
@@ -11,6 +20,7 @@ import {
   mayDelete,
   mayEdit,
   otherPackages,
+  previewDesign,
   problemText,
   reasonOnlyText,
   themeChoices,
@@ -323,11 +333,27 @@ describe('deleting a theme', () => {
   });
 });
 
+const certificateDesigns: CertificateDesignSummary[] = [
+  { id: 'club-frame', name: 'Club frame', version: '1.0.0', page: 'landscape' },
+  {
+    id: 'old-frame',
+    name: 'Old frame',
+    version: '0.1.0',
+    problem: { code: 'missing_file', detail: 'gone', file: 'images/frame.svg' },
+  },
+  { id: 'upright', name: 'Upright', version: '2.0.0', page: 'portrait' },
+];
+
 describe('otherPackages', () => {
-  it('lists the packages that are no theme of the list', () => {
+  it('lists the packages that are no theme or certificate design of the lists', () => {
     const list = [
       extension('broken'),
       extension('club'),
+      extension('club-frame', { kind: 'certificate' }),
+      extension('old-frame', {
+        kind: 'certificate',
+        problem: { code: 'missing_file', detail: 'gone', file: 'images/frame.svg' },
+      }),
       extension('layout-big', { kind: 'layout' }),
       extension('mess', {
         kind: null,
@@ -340,11 +366,50 @@ describe('otherPackages', () => {
         problem: { code: 'reserved_id', detail: 'reserved' },
       }),
     ];
-    expect(otherPackages(list, themes).map((package_) => package_.id)).toEqual([
+    expect(otherPackages(list, themes, certificateDesigns).map((package_) => package_.id)).toEqual([
       'layout-big',
       'mess',
       'slotpilot-neon',
     ]);
+  });
+});
+
+describe('certificate designs', () => {
+  it('says when the design deleted is the one chosen for certificates', () => {
+    expect(certificateDeleteConsequence(t, 'club-frame', 'classic')).toBeUndefined();
+    expect(certificateDeleteConsequence(t, 'club-frame', null)).toBeUndefined();
+    expect(certificateDeleteConsequence(t, 'club-frame', 'club-frame')).toBe(
+      'It is the design chosen for certificates; afterwards they are offered in Classic.',
+    );
+    expect(certificateDeleteConsequence(tIn('de'), 'club-frame', 'club-frame')).toBe(
+      'Es ist das gewählte Design für Urkunden; danach werden sie in Klassisch angeboten.',
+    );
+  });
+
+  it('names the design chosen: a built-in one in the UI language, an own one as listed', () => {
+    expect(certificateDesignName('retro', certificateDesigns, t)).toBe('Retro');
+    expect(certificateDesignName('kids', certificateDesigns, tIn('de'))).toBe('Kinder');
+    expect(certificateDesignName('club-frame', certificateDesigns, t)).toBe('Club frame');
+    expect(certificateDesignName('gone', certificateDesigns, t)).toBe('gone');
+  });
+
+  it('previews the design shown, else the chosen one, else the first without a problem', () => {
+    expect(previewDesign(certificateDesigns, 'classic', null)).toBe('club-frame');
+    expect(previewDesign(certificateDesigns, 'upright', null)).toBe('upright');
+    expect(previewDesign(certificateDesigns, 'upright', 'club-frame')).toBe('club-frame');
+    // One that is gone or has a problem is not shown.
+    expect(previewDesign(certificateDesigns, 'old-frame', 'gone')).toBe('club-frame');
+    expect(previewDesign(certificateDesigns.slice(1, 2), 'classic', null)).toBeNull();
+    expect(previewDesign([], 'classic', 'club-frame')).toBeNull();
+  });
+
+  it('tells the problems of any kind of package without naming one kind', () => {
+    for (const language of ['de', 'en'] as const) {
+      for (const reason of PROBLEM_REASONS) {
+        const text = problemText({ code: reason, detail: 'detail' }, tIn(language));
+        expect(text, `${language} ${reason}`).not.toMatch(/theme/i);
+      }
+    }
   });
 });
 

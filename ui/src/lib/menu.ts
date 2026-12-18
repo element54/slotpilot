@@ -310,7 +310,7 @@ type EditorAction =
 /** The tabs of a page that has tabs in its path, by page: the first
  * opens when the path names none. */
 const pageTabs = {
-  extensions: ['themes'],
+  extensions: ['themes', 'certificates'],
 } as const satisfies Partial<Record<Page, readonly string[]>>;
 
 /** A tab of a page with tabs in its path. */
@@ -322,6 +322,7 @@ export const extensionTabs: readonly Tab[] = pageTabs.extensions;
 /** The forms of each tab besides `new`, as `editorActions` for pages. */
 const tabActions: Record<Tab, readonly EditorAction[]> = {
   themes: ['edit', 'copy'],
+  certificates: ['edit', 'copy'],
 };
 
 function tabsOf(page: Page): readonly Tab[] | undefined {
