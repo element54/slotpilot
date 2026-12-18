@@ -127,6 +127,10 @@ describe('heardEvents', () => {
       { id: 1, at_ms: 1_000, text: 'race_paused' },
     ]);
     expect(heard.clips.map((each) => each.tag?.event.kind)).toEqual(['fastest_lap', 'race_paused']);
+    expect(heard.heard).toEqual([
+      { event: pass(1), text: 'fastest_lap', at_ms: 1_000 },
+      { event: { kind: 'race_paused' }, text: 'race_paused', at_ms: 1_000 },
+    ]);
   });
 
   it('starts anew with a race that starts, dropping what came before it', () => {
@@ -135,6 +139,7 @@ describe('heardEvents', () => {
     expect(heard.anew).toBe(true);
     expect(heard.entries.map((entry) => entry.text)).toEqual(['race_started', 'fastest_lap']);
     expect(heard.clips).toHaveLength(2);
+    expect(heard.heard.map((each) => each.event)).toEqual([started, pass(1)]);
   });
 
   it('shows no entry for an event without a text, and plays nothing without a sound', () => {
@@ -145,6 +150,27 @@ describe('heardEvents', () => {
       text: () => null,
       sound: () => null,
     });
-    expect(heard).toEqual({ anew: false, entries: [], clips: [] });
+    expect(heard).toEqual({
+      anew: false,
+      entries: [],
+      heard: [{ event: pass(0), text: null, at_ms: 0 }],
+      clips: [],
+    });
+  });
+
+  it('passes on every event of the lanes shown, with its text or none, but no other lane’s', () => {
+    const heard = heardEvents([pass(0), pass(1), { kind: 'race_paused' }, pass(2)], {
+      lanes: [0, 2],
+      atMs: 2_500,
+      nextId: () => 0,
+      text: (event) => (event.kind === 'race_paused' ? 'Paused' : null),
+      sound: () => null,
+    });
+    expect(heard.entries).toEqual([{ id: 0, at_ms: 2_500, text: 'Paused' }]);
+    expect(heard.heard).toEqual([
+      { event: pass(0), text: null, at_ms: 2_500 },
+      { event: { kind: 'race_paused' }, text: 'Paused', at_ms: 2_500 },
+      { event: pass(2), text: null, at_ms: 2_500 },
+    ]);
   });
 });

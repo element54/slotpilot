@@ -10,6 +10,7 @@ import { speaker, speechUrl, spokenText, type Clip, type QueuedClip } from '../s
 import { isForLanes, startsAnew, type LogEntry } from './events';
 import { spokenKinds, type SayKind } from './say';
 import { eventClip, type Tone, type ToneKind } from './signals';
+import type { ViewAnnouncement } from './viewApi';
 
 /** A queued race event; `spoken`: its clip speaks, not only beeps. Only
  * what is spoken makes waiting events needless. */
@@ -100,14 +101,17 @@ export interface HeardEvents {
   anew: boolean;
   /** The log's new entries, oldest first. */
   entries: LogEntry[];
+  /** Every event of the lanes and of the race, oldest first, with its
+   * text or `null`: what the view's `onAnnouncement` hands on. */
+  heard: ViewAnnouncement[];
   /** What to play, in order. */
   clips: QueuedClip<QueuedEvent>[];
 }
 
-/** What a view showing `lanes` (`null`: all) makes of `events`: an entry
- * for each event of its lanes or of the race that has a text, stamped
- * with the race clock `atMs`, and its sound. A race that starts begins
- * anew: what came before it in `events` goes. */
+/** What a view showing `lanes` (`null`: all) makes of `events`: each
+ * event of its lanes or of the race as heard, stamped with the race clock
+ * `atMs`, an entry for each that has a text, and its sound. A race that
+ * starts begins anew: what came before it in `events` goes. */
 export function heardEvents(
   events: readonly Announcement[],
   how: {
@@ -120,18 +124,21 @@ export function heardEvents(
 ): HeardEvents {
   let anew = false;
   let entries: LogEntry[] = [];
+  let heard: ViewAnnouncement[] = [];
   let clips: QueuedClip<QueuedEvent>[] = [];
   for (const event of events) {
     if (!isForLanes(event, how.lanes)) continue;
     if (startsAnew(event)) {
       anew = true;
       entries = [];
+      heard = [];
       clips = [];
     }
     const clip = how.sound(event);
     if (clip !== null) clips.push(clip);
     const text = how.text(event);
+    heard.push({ event, text, at_ms: how.atMs });
     if (text !== null) entries.push({ id: how.nextId(), at_ms: how.atMs, text });
   }
-  return { anew, entries, clips };
+  return { anew, entries, heard, clips };
 }

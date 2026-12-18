@@ -98,7 +98,7 @@ The German defaults (`default_pronunciations` in the store) apply until the sett
 
 ### What a display speaks
 
-A display speaks only what its own `say` and the service allow (`spokenKinds`). What a view plays for an event and which events its log shows are `eventSound` and `heardEvents` in `ui/src/lib/views/announce.ts`. Off or muted silences the speech only, never tones or the start lights.
+A display speaks only what its own `say` and the service allow (`spokenKinds`). What a view plays for an event, which events its log shows and which it hands to the view's `onAnnouncement` (every event of its lanes, with its text or none) are `eventSound` and `heardEvents` in `ui/src/lib/views/announce.ts` ([views.md](views.md#the-view-interface)). Off or muted silences the speech only, never tones or the start lights.
 
 When the service speaks, it is always in the voice the service chose for its language, else the language's default (its first Piper model by file name, else eSpeak NG); links and presets carry no voice.
 

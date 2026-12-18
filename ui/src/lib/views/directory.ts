@@ -21,10 +21,11 @@ import Timer from '@lucide/svelte/icons/timer';
 import Tv from '@lucide/svelte/icons/tv';
 import type { FormDescription } from '../form/described';
 import type { MessageKey } from '../i18n';
+import type { ViewId } from './viewApi';
 import { builtinViewId, builtinViewNames, type BuiltinViewName } from './viewIds';
 
-/** The id of a view: a built-in's, later a package's. */
-export type ViewId = string;
+/** The id of a view (`viewApi.ts`), for the readers of the directory. */
+export type { ViewId };
 
 /** The groups the chooser offers the views in, in its order: big screens,
  * the drivers' own, the analog ones and the others. */

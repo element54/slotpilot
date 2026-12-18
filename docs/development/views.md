@@ -1,6 +1,6 @@
 # Race views
 
-How SlotPilot knows its race views: the directory of the views, with an entry per view that says what the view is and what it can do.
+How SlotPilot knows its race views: the directory of the views, with an entry per view that says what the view is and what it can do; and the interface a view is given: what the frame hands it, the version it belongs to, and why it runs in the page's own window.
 
 ## Overview
 
@@ -82,3 +82,57 @@ The functions that asked by name before keep their names and read the directory:
 ### Ids and packages
 
 Every id and every alias is reserved for packages: no package in the data folder may take one (`RESERVED_IDS` and `BUILTIN_PREFIX` in `crates/slotpilot-store/src/extensions.rs`, mirrored in `ui/src/lib/appearance/validate.ts`). The tests hold the directory to the mirror (each id passes `isValidId` and `isReservedId`; each alias is in `RESERVED_IDS`, none is an id, none comes twice), and `validate.test.ts` holds the mirror to the service by reading `extensions.rs` as text. The five names of the certificate designs built in are reserved only for certificate designs (`is_reserved_for`), not in the mirror.
+
+## The view interface
+
+A race view is shown by the frame around it (`ui/src/views/ViewPage.svelte`), which keeps the connection, the login, the sound, the menu and its own screens. What the frame gives a view is one object, `ViewApi`, in `ui/src/lib/views/viewApi.ts`. That file holds only types, the type `ViewId` and the version `VIEW_API`: no Svelte, no texts of SlotPilot, no commands. It is cut so that it can later be published unchanged as the library for views of packages.
+
+A view is a module with `mount(target, view)`, which shows it in `target` (an element the frame owns) and returns a handle with `unmount()`:
+
+- The frame mounts a view only once it has a snapshot, and unmounts it when one of its own screens covers it or another view is chosen. It may mount it again at any time.
+- `unmount` takes away all the view added to its target and ends what it started: timers, and the listeners it gave `subscribe` and `onAnnouncement`, by the functions these returned.
+- Should `mount` or `unmount` throw, the frame catches it, writes it to the console and shows in the view's place that the view cannot be shown. The frame goes on (sound, menu, its own screens), and a failed unmount does not keep the next mount from being tried.
+
+What `ViewApi` holds, each field read from the frame at the moment it is read:
+
+- `api` (the version), `id` (always the canonical id, also when the link named an older one);
+- `snapshot` (never `null` while mounted), `status`, `source` (`live`, `replay` or `sample`), `preview` (a preview in a frame acts on nothing) and `connected`;
+- `area`: the width and height the view has, in CSS pixels. Today it is the window's inner size; the element the frame mounts into is `display: contents`, so a view still measures itself against `100vw` and `100vh`.
+- `lanes`: the lanes shown (counted from 0), whether the frame lets the driver choose others (`canChoose`), and `choose()`, which opens the frame's lane choice;
+- `log`: the race events of the shown lanes and of the race that have a text, newest first, at most 12. It is the single source of truth of what a log shows: it empties when a race starts anew, a replay begins or ends, or a replay jumps, and `subscribe` reports that like any other change. There is no reset of its own. An entry keeps `at_ms` (the race clock) as the API writes it, so that the frame hands on its log without mapping it on every change;
+- `onAnnouncement(listener)`: every race event of the shown lanes and of the race as it comes, with its text or `null`. The frame gets them from `heardEvents` (`ui/src/lib/views/announce.ts`), whose `heard` holds every event of the lanes beside `entries`, which hold only those with a text. `log` and `onAnnouncement` are only for views that show lanes; for others the log stays empty and nothing is announced;
+- `look`: the colour scheme, the language, a `revision` that changes with the scheme, the theme and a preview's theme, `value(name)` for a public design value as computed now (`null` for an internal or unknown one), the theme's logo and the track's logo;
+- `speed`, `ghost` (only for views with a ghost) and `options`, the view's own settings by the description of its entry, each valid value given or else its default (`viewOptions`);
+- `subscribe(listener)`, which calls the listener after any change of the above, for views without Svelte.
+
+The frame's side is `ViewContext` in `ui/src/lib/views/viewContext.svelte.ts`:
+
+- It reads every field through functions of the frame at each access, without a copy: the snapshot of each tick is handed on as it is, so a view costs no more than today's props.
+- `subscribe` watches the sources in a Svelte effect of its own (`$effect.root`), made with the first listener and ended with the last. Without listeners nothing is watched. The watch is a parameter (`Watch`), so the tests drive it by hand: under Vitest the runes are compiled for the server, where effects never run.
+- `onAnnouncement` is a plain list of listeners, which the frame calls through `announce()` with what `heardEvents` heard. A listener that fails is written to the console and does not keep the others from their call.
+- `BuiltinViewApi` adds what only the built-in views get and what is never published: `t`, the texts of SlotPilot. Commands are no part of the interface.
+
+### Open for plugins
+
+Left open until views of packages come, as no built-in view needs it and it would stay untested:
+
+- the state of a replay (paused, its speed) for views with a clock of their own;
+- helpers for the names of lanes and for times per language (`laneLabel` needs `t`, which only built-in views have);
+- the names of an entry as a `Text` in place of a message key;
+- how additions to `Snapshot` and `Status`, which come from the OpenAPI description, count for the version.
+
+## The version
+
+There is one version for everything: the extension interface's `api`, `EXTENSION_API` in the store and `extensionApi` in the UI (the `api` of `schemas/slotpilot.design-values.json`, held equal by a Rust test). The view interface reports it as `view.api`, `VIEW_API` in `viewApi.ts` (a Vitest holds them equal); there is no file and no number of its own.
+
+- A layout or a view of a package will name it in its manifest (`"api": 1`) as a theme does. A newer package is not loaded; an older layout is brought up to date, an older view may be treated more strictly. The module of a view carries no version of its own and can read `view.api`.
+- Until views of packages come, the interface is internal and changes to it do not raise the version. Once it is published, every change to `ViewApi` raises it, additions included.
+
+## One window, no isolation
+
+Views of packages will run as ES modules in the page's own window, mounted the same way as the built-in ones. In the browser nothing isolates them:
+
+- A view can do all that the person logged in may: it can call the API with their cookie (as an administrator: settings, users, backups), send commands over the WebSocket, and read and change the page.
+- The permissions of packages only bind code in the service. For code in the browser, the administrator's installing it is the decision to trust it.
+- That a view only shows is therefore a rule of the interface, not a security boundary. The interface has no commands, and a guard test (`viewApi.test.ts`) holds `viewApi.ts` to `import type` from the texts, forms, protocol, ghost and speed, with the version as its one value import.
+- The service serves no JavaScript from packages today and sets no content security policy for the UI.
