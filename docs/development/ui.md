@@ -305,13 +305,13 @@ The presets tab is shown first unless there are none or they cannot be loaded. E
 
 Setting up a view goes in numbered sections:
 
-1. The design from tiles in groups (`viewGroups()` of the directory, [views.md](views.md#the-directory); every view in exactly one group, checked at compile time and by a test):
+1. The view from tiles in groups (`viewGroups()` of the directory, [views.md](views.md#the-directory); every view in exactly one group, checked at compile time and by a test):
    - big screens tv and tower;
    - drivers cockpit, columns and phone;
    - analog sport, chrono and vintage;
    - others chaos and bracket.
 
-   `DesignTiles.svelte` shows them as radio buttons, with a sketch of each design drawn in the page's colours by `DesignPreview.svelte`.
+   `DesignTiles.svelte` shows them as radio buttons, named by their entries (`names.tile`, `names.note`), with a sketch of each view drawn in the page's colours by `DesignPreview.svelte` (by the view's id). A link that names no view starts on `defaultView()`, the TV big screen; a view without lanes shows its entry's `hint` below the tiles.
 2. The lanes.
 3. The display options (colour scheme, theme, language, speeds and the switches the design has). The theme offers "As set: <name>" (`null`, the installation's display theme by `appearance.name('display')`), Standard, then the built-in and the own themes without a problem from `GET /api/themes` (`themeChoices`); a chosen theme that is missing or has a problem stays chosen, marked missing, with a warning.
 4. The sound (`SoundSettings.svelte`):
@@ -319,13 +319,13 @@ Setting up a view goes in numbered sections:
    - each group opens and closes, with how many announcements and tones are on and switches for the group;
    - above them all announcements and all tones on, off or to their defaults.
 
-Lanes and sound are only for designs with lanes.
+Lanes and sound are only for views with lanes, the switches for the slide show, rain and the ghost only for those whose entry has them, all read from the view's entry ([views.md](views.md#who-reads-the-directory)).
 
 ### Actions and QR codes
 
 Beside the sections are the actions (`ChooserActions.svelte`, a sticky column at the right, a bar at the bottom below a width of 720 px of the container `chooser`):
 
-- the design with a line on lanes, winner screen, sound and the view's own theme (`viewSummary`);
+- the view's name (`names.title`) with a line on lanes, winner screen, ghost, sound and the view's own theme (`viewSummary`, by the entry's `lanes` and `ghost`);
 - open, the link with copy, the QR code;
 - saving as a preset under a name asked in `PresetNameDialog.svelte` (`dialog.modal`).
 
@@ -829,7 +829,7 @@ The themes tab:
 
 - **Theme per area** is a `SettingsForm` with a select per area: the standard, the built-in themes and own ones without a problem (`themeChoices`). It shows what applies (`choiceOf`), so a chosen theme that is gone or broken shows as the standard with a warning (`unappliedAreas`: `chosen` differs from the theme that applies); saving sends `null` for the standard (`chosenOf`). When the page's lists load again after a change, the choice follows unless it holds changes of its own.
 - **The list** is a `DataTable` of `GET /api/themes`: the standard marked as the default, built-in themes as built in, an own theme's problem in words; the areas that have it chosen; a link that opens the TV big screen with the theme (`themeDisplayUrl`, `theme=<id>`), edit for own themes without a problem (`mayEdit`), copy for every theme without one (the standard and the built-in ones too), export, and delete for own themes only (`mayDelete`), whose question names the areas that use it (`areasUsing`, `deleteConsequence`). **New theme** sits in the table's toolbar.
-- **Preview** (`PreviewFrame.svelte`, [extensions.md](extensions.md#the-preview-frame)): per area the theme chosen in the form, loaded with `GET /api/themes/<id>` (the standard without asking) and sent to the frame, before it is saved; the display on a race view of `replayDesigns` at a scene of `GET /api/preview/sample` or live, the interface on the sample page, each in a colour scheme of its own (at first the page's).
+- **Preview** (`PreviewFrame.svelte`, [extensions.md](extensions.md#the-preview-frame)): per area the theme chosen in the form, loaded with `GET /api/themes/<id>` (the standard without asking) and sent to the frame, before it is saved; the display on a race view of `replayEntries()` (the views with lanes) at a scene of `GET /api/preview/sample` or live, the interface on the sample page, each in a colour scheme of its own (at first the page's).
 - **The editor** has the paths `/extensions/themes/new`, `/extensions/themes/<id>/edit` and `/extensions/themes/<id>/copy` (`tabActions.themes`, with `new`) and takes the page's place, as the forms of other list pages do (see "The theme editor" below).
 
 The names of the built-in themes are UI texts (`themes.builtin.<id>`, the manifest's English name the fallback): `themeName` gives them in the list, the view chooser and the logo's `alt` (with the page's `lang`, `languageOf`).

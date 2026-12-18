@@ -1,9 +1,11 @@
 // The side menu of race control and the race views: pages grouped by who
-// may open them, and the race views with the page that sets them up.
+// may open them, and the race views of the directory (`views/directory.ts`)
+// with the page that sets them up.
 
 import type { Role } from './api';
 import { can, type Action } from './permissions';
-import { CHOOSER_URL, designs, type Design } from './views/route';
+import { viewEntries } from './views/directory';
+import { CHOOSER_URL, type Design } from './views/route';
 
 /** The pages of the race control app. */
 export const pages = [
@@ -51,7 +53,7 @@ type Group = 'settings' | 'tools';
 /** What can be folded away in the menu: a section or a group. */
 export type Fold = Section | Group;
 
-/** A menu entry: a page of the app or a race view. */
+/** A menu entry: a page of the app or a race view, by its id. */
 export type Entry = { page: Page } | { view: Design };
 
 /** An item of a section: an entry, or a group of entries. */
@@ -112,7 +114,11 @@ const layout: MenuSection[] = [
   },
   {
     section: 'views',
-    items: [{ page: 'view_chooser' }, ...designs.map((view) => ({ view }))],
+    // The directory holds only the views built in.
+    items: [
+      { page: 'view_chooser' },
+      ...viewEntries().map((entry) => ({ view: entry.id as Design })),
+    ],
   },
   {
     section: 'race_control',
@@ -422,7 +428,7 @@ export function placeFromPath(pathname: string): Place {
       return tabPlace(tabbed, pageTabs[tabbed], path.slice(prefix.length).split('/'));
     }
   }
-  // A view with a design not known opens the chooser.
+  // A view the directory does not know opens the chooser.
   if (path.startsWith(`${CHOOSER_URL}/`)) return { page: 'view_chooser', editor: null };
   for (const [listPage, actions] of Object.entries(editorActions) as [
     Page,

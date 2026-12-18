@@ -54,7 +54,8 @@
     /** Whether the menu always lies over the page; else only on narrow
      * screens. */
     overlay?: boolean;
-    /** The link of a race view. */
+    /** The link of a race view (`viewPath`, or one with the view's
+     * settings). */
     viewHref: (view: Design) => string;
     onpage?: (page: Page) => void;
     onview?: (view: Design) => void;
@@ -167,7 +168,8 @@
     </a>
   {:else}
     {@const view = entry.view}
-    {@const Icon = viewEntry(view)!.icon}
+    {@const shown = viewEntry(view)!}
+    {@const Icon = shown.icon}
     <a
       class="entry"
       href={viewHref(view)}
@@ -175,7 +177,7 @@
       onclick={(event) => inPlace(event, viewHandler(view))}
     >
       <Icon />
-      {t(`view.design.${view}`)}
+      {t(shown.names.title)}
     </a>
   {/if}
 {/snippet}

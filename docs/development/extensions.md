@@ -606,9 +606,9 @@ A theme (and later a layout or a certificate) is shown on the race views without
 
 `ui/src/PreviewFrame.svelte` shows a real page in an iframe: loaded at the size it is made for and scaled down by CSS to the width of its box, at most `height` (default 360) CSS pixels high. It is a piece of its own, not the view chooser's sketch of a design (`views/DesignPreview.svelte`). What it loads is in `ui/src/lib/preview.ts`, a pure module tested in `preview.test.ts`:
 
-- `PreviewTarget`: `{area: 'display', design, scene}` (a `PreviewScene` of the sample, `null` for live) or `{area: 'interface'}`.
-- `previewUrl(target, mode)`: a scene `/view/<design>?preview=1&replay=0&replay_at=<at_ms>&replay_paused=on&mode=<mode>`, live `/view/<design>?preview=1&mode=<mode>`, the interface `/design-sample?mode=<mode>`. `sampleScenes(sample)` gives the scenes of `GET /api/preview/sample` this UI knows, in the replay's order.
-- `previewSize(target)`: the big screens 1920×1080, the timing tower 1080×1920, the phone 390×844, the interface 1280×800; `previewScale(size, box)` fits it into the box, keeping its shape, never above 1.
+- `PreviewTarget`: `{area: 'display', view, scene}` (`view` the id of a race view of the directory, [views.md](views.md#who-reads-the-directory); `scene` a `PreviewScene` of the sample, `null` for live) or `{area: 'interface'}`.
+- `previewUrl(target, mode)`: a scene `/view/<view>?preview=1&replay=0&replay_at=<at_ms>&replay_paused=on&mode=<mode>`, live `/view/<view>?preview=1&mode=<mode>` (the path from `viewPath`), the interface `/design-sample?mode=<mode>`. `sampleScenes(sample)` gives the scenes of `GET /api/preview/sample` this UI knows, in the replay's order.
+- `previewSize(target)`: a race view by the `shape` of its entry (`wide` 1920×1080 for the big screens, `tall` 1080×1920 for the timing tower, `phone` 390×844), the interface 1280×800; `previewScale(size, box)` fits it into the box, keeping its shape, never above 1.
 
 Its props: `target`, `mode` (`light` or `dark`), `theme` (a `Theme`, `null` for the standard, left out for the installation's look), `title` (the frame's accessible name) and `height`.
 

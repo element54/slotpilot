@@ -35,7 +35,7 @@
     onlogin,
   }: {
     t: Translate;
-    /** The design's name. */
+    /** The view's name, as its entry in the directory gives it. */
     title: string;
     /** A short line on the rest of the view: lanes, winner screen, sound
      * and its own theme, if it has one. */

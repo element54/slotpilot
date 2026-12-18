@@ -75,7 +75,8 @@
   import Tv from '@lucide/svelte/icons/tv';
   import MonitorPlay from '@lucide/svelte/icons/monitor-play';
   import type { ClientMessage } from './lib/protocol';
-  import { replayDesigns, replayViewUrl, type Design } from './lib/views/route';
+  import { replayEntries, type ViewId } from './lib/views/directory';
+  import { replayViewUrl } from './lib/views/route';
 
   interface Props {
     api: Api;
@@ -109,8 +110,9 @@
     send = () => {},
   }: Props = $props();
 
-  /** The design a saved run is replayed in on a display alone. */
-  let replayDesign = $state<Design>('tv');
+  /** The view a saved run is replayed in on a display alone: one with
+   * lanes, the first of them at first. */
+  let replayView = $state<ViewId>(replayEntries()[0].id);
 
   let list = $state<ResultSummary[]>([]);
   let open = $state<SavedResult | null>(null);
@@ -461,12 +463,12 @@
             <MonitorPlay />{t('replay.on_all')}
           </button>
         {/if}
-        <select bind:value={replayDesign} aria-label={t('replay.design')}>
-          {#each replayDesigns as design (design)}
-            <option value={design}>{t(`view.design.${design}`)}</option>
+        <select bind:value={replayView} aria-label={t('replay.design')}>
+          {#each replayEntries() as entry (entry.id)}
+            <option value={entry.id}>{t(entry.names.title)}</option>
           {/each}
         </select>
-        <a class="button" href={replayViewUrl(replayDesign, open.id)} target="_blank">
+        <a class="button" href={replayViewUrl(replayView, open.id)} target="_blank">
           <Tv />{t('replay.in_view')}
         </a>
         <HelpTip {t} topic={t('replay.badge')} text={t('replay.help')} />

@@ -14,14 +14,7 @@ import { defaultTones, formatTones, parseTones, tonesFrom, type ToneKind } from 
 import { defaultSpeed, speedFrom, type SpeedMode } from './speed';
 import { replayLink, replayLinkQuery, type ReplayPosition } from '../replay';
 import { ghostFrom, type GhostMode } from './ghost';
-import {
-  isViewId,
-  replayEntries,
-  rotationOf,
-  viewEntries,
-  viewEntry,
-  type ViewId,
-} from './directory';
+import { isViewId, rotationOf, viewEntries, viewEntry, type ViewId } from './directory';
 import type { BuiltinViewId } from './viewIds';
 
 /** The designs of the run under way, offered in the chooser and in
@@ -232,6 +225,12 @@ export function toggleLane(
 /** The address of the page that builds links to views. */
 export const CHOOSER_URL = '/view';
 
+/** The path of view `view`, below the chooser: `/view/<id>`. Every link,
+ * replay, preview and menu entry of a view starts with it. */
+export function viewPath(view: ViewId): string {
+  return `${CHOOSER_URL}/${view}`;
+}
+
 /** The address of the link that opens a view; with `replay`, one that
  * replays that saved result for itself, from `position` if given. */
 export function viewUrl(
@@ -263,18 +262,16 @@ export function viewUrl(
   if (!settings.slideshow) parts.push('slideshow=off');
   if (!settings.rain) parts.push('rain=off');
   if (settings.ghost !== 'off') parts.push(`ghost=${settings.ghost}`);
-  const path = `${CHOOSER_URL}/${settings.design}`;
+  const path = viewPath(settings.design);
   return parts.length === 0 ? path : `${path}?${parts.join('&')}`;
 }
 
-/** The designs a saved run is replayed in on a display alone: those with
- * lanes (`replayEntries`). */
-export const replayDesigns: readonly Design[] = replayEntries().map((entry) => entry.id as Design);
-
-/** The link that replays saved result `result` in `design` on the display
- * that opens it, with the view's settings at their defaults. */
-export function replayViewUrl(design: Design, result: number): string {
-  return `${CHOOSER_URL}/${design}?replay=${result}`;
+/** The link that replays saved result `result` in view `view` on the
+ * display that opens it, with the view's settings at their defaults. The
+ * views offered for it are those with lanes (`replayEntries` in the
+ * directory). */
+export function replayViewUrl(view: ViewId, result: number): string {
+  return `${viewPath(view)}?replay=${result}`;
 }
 
 /** The address of a saved preset. */

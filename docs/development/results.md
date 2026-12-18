@@ -200,7 +200,7 @@ Result 0, which no saved result has (SQLite gives ids from 1), is a sample race 
 - `ui/src/ReplayBar.svelte` (play and pause, slider, speeds, end) is shown in race control on the race page and the results while a replay plays on every display (`replay_all` in `permissions.ts`).
 - The results page offers:
   - playing on every display;
-  - with a design chosen (`replayDesigns`), the link `/view/<design>?replay=<id>` (`replayViewUrl`, `viewUrl` with `replay`) for one display.
+  - with a view chosen among those with lanes (`replayEntries()` of the directory, [views.md](views.md#who-reads-the-directory)), the link `/view/<view>?replay=<id>` (`replayViewUrl(view, id)` over `viewPath`, `viewUrl` with `replay`) for one display.
 - `ViewPage.svelte` shows the replay's snapshot in place of the race:
   - a `Replay · n×` notice at the top in every design and the bar at the bottom (always for its own replay, for race control on every display while the mouse moves or it is paused);
   - it hides race control's buttons and keys and the slide show (the chaos design's button and the phone's chaos and pause buttons call nothing: `chaosButton`/`phoneButtons` with `replay`);

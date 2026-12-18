@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ThemeSummary } from '../api';
 import { initialTab, themeChoices, viewSummary } from './chooser';
-import { viewFromPreset } from './route';
+import { viewEntries } from './directory';
+import { viewFromPreset, type ViewSettings } from './route';
 
 describe('initialTab', () => {
   it('shows the presets when there are some', () => {
@@ -39,6 +40,18 @@ describe('viewSummary', () => {
       { key: 'view.summary.sound_on' },
     ]);
     expect(viewSummary({ ...settings, lanes: [] })[0]).toEqual({ key: 'view.summary.no_lanes' });
+  });
+
+  it('follows what the directory says each view has', () => {
+    for (const entry of viewEntries()) {
+      const parts = viewSummary({
+        ...settings,
+        design: entry.id as ViewSettings['design'],
+        ghost: 'track',
+      }).map((part) => part.key);
+      expect(parts.includes('view.summary.all_lanes')).toBe(entry.lanes);
+      expect(parts.includes('view.summary.ghost')).toBe(entry.lanes && entry.ghost);
+    }
   });
 
   it('says nothing more for designs without lanes', () => {

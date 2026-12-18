@@ -38,7 +38,7 @@
   import { sampleScenes, type PreviewTarget } from './lib/preview';
   import type { Column } from './lib/table';
   import type { ColorScheme } from './lib/theme';
-  import { replayDesigns, type Design } from './lib/views/route';
+  import { replayEntries, type ViewId } from './lib/views/directory';
   import Copy from '@lucide/svelte/icons/copy';
   import Download from '@lucide/svelte/icons/download';
   import Palette from '@lucide/svelte/icons/palette';
@@ -120,7 +120,8 @@
       () => (scene = 'live'),
     );
   });
-  let design = $state<Design>('tv');
+  /** The view shown on the display: one with lanes, the first at first. */
+  let view = $state<ViewId>(replayEntries()[0].id);
   /** The scene shown on the display: one of the sample race, or `live`. */
   let scene = $state<string>('racing');
   const pageScheme: ColorScheme =
@@ -135,7 +136,7 @@
   const targets = $derived<Record<Area, PreviewTarget>>({
     display: {
       area: 'display',
-      design,
+      view,
       scene: scenes.find((each) => each.scene === scene) ?? null,
     },
     interface: { area: 'interface' },
@@ -245,9 +246,9 @@
           {#if area === 'display'}
             <label>
               <span>{t('preview.design')}</span>
-              <select bind:value={design}>
-                {#each replayDesigns as each (each)}
-                  <option value={each}>{t(`view.design.${each}`)}</option>
+              <select bind:value={view}>
+                {#each replayEntries() as each (each.id)}
+                  <option value={each.id}>{t(each.names.title)}</option>
                 {/each}
               </select>
             </label>

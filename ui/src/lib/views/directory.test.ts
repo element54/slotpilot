@@ -149,7 +149,7 @@ describe('the built-in views as they behave', () => {
     expect(showsRaceCommands(name, race('paused', [0]), 'admin')).toBe(
       view.controls !== 'phone' && view.controls !== 'chaos',
     );
-    expect(previewSize({ area: 'display', design: name, scene: null })).toEqual(sizes[view.shape]);
+    expect(previewSize({ area: 'display', view: name, scene: null })).toEqual(sizes[view.shape]);
     const groups = viewGroups().filter((group) => group.entries.some((entry) => entry.id === name));
     expect(groups.map((group) => group.id)).toEqual([view.group]);
   });

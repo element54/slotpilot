@@ -24,14 +24,14 @@ import type { Area } from './designValues';
 import type { ColorScheme } from './theme';
 import { isAllowedUrl } from './appearance/css';
 import { fontSlots, isWeight, themeProblems } from './appearance/validate';
-import { viewEntry } from './views/directory';
-import { CHOOSER_URL, type Design } from './views/route';
+import { viewEntry, type ViewId } from './views/directory';
+import { viewPath } from './views/route';
 
-/** What a preview shows: a race view of the display at a scene of the
- * sample race (`null`: live, the race as it is), or the interface's sample
- * page. */
+/** What a preview shows: race view `view` of the display at a scene of
+ * the sample race (`null`: live, the race as it is), or the interface's
+ * sample page. */
 export type PreviewTarget =
-  { area: 'display'; design: Design; scene: PreviewScene | null } | { area: 'interface' };
+  { area: 'display'; view: ViewId; scene: PreviewScene | null } | { area: 'interface' };
 
 export interface PreviewSize {
   width: number;
@@ -61,7 +61,7 @@ export function previewUrl(target: PreviewTarget, mode: ColorScheme | null): str
   const parts: string[] = [];
   let path = SAMPLE_PAGE_URL;
   if (target.area === 'display') {
-    path = `${CHOOSER_URL}/${target.design}`;
+    path = viewPath(target.view);
     parts.push('preview=1');
     if (target.scene !== null) {
       parts.push(`replay=${SAMPLE_RESULT}`, `replay_at=${target.scene.at_ms}`, 'replay_paused=on');
@@ -76,7 +76,7 @@ export function previewUrl(target: PreviewTarget, mode: ColorScheme | null): str
  * the phone 390×844), the interface 1280×800. */
 export function previewSize(target: PreviewTarget): PreviewSize {
   if (target.area === 'interface') return { width: 1280, height: 800 };
-  return shapeSizes[viewEntry(target.design)?.shape ?? 'wide'];
+  return shapeSizes[viewEntry(target.view)?.shape ?? 'wide'];
 }
 
 const shapeSizes = {

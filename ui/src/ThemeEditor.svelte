@@ -51,7 +51,7 @@
     type SaveTarget,
     type ThemeDraft,
   } from './lib/themeEditor';
-  import { replayDesigns, type Design } from './lib/views/route';
+  import { replayEntries, type ViewId } from './lib/views/directory';
   import ImageIcon from '@lucide/svelte/icons/image';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 
@@ -263,10 +263,10 @@
     }
   }
 
-  // The preview: the draft in the area, design and scene chosen, in the
-  // colour scheme of the tab shown.
+  // The preview: the draft in the area, view (one with lanes) and scene
+  // chosen, in the colour scheme of the tab shown.
   let area = $state<Area>('display');
-  let design = $state<Design>('tv');
+  let view = $state<ViewId>(replayEntries()[0].id);
   let scene = $state<string>('racing');
   let scenes = $state<PreviewScene[]>([]);
   let mode = $state<ColorScheme>('light');
@@ -281,7 +281,7 @@
   });
   const previewTarget = $derived<PreviewTarget>(
     area === 'display'
-      ? { area, design, scene: scenes.find((each) => each.scene === scene) ?? null }
+      ? { area, view, scene: scenes.find((each) => each.scene === scene) ?? null }
       : { area },
   );
   const shown = $derived(draftTheme(draft, source));
@@ -386,9 +386,9 @@
           {#if area === 'display'}
             <label>
               <span>{t('preview.design')}</span>
-              <select bind:value={design}>
-                {#each replayDesigns as each (each)}
-                  <option value={each}>{t(`view.design.${each}`)}</option>
+              <select bind:value={view}>
+                {#each replayEntries() as each (each.id)}
+                  <option value={each.id}>{t(each.names.title)}</option>
                 {/each}
               </select>
             </label>

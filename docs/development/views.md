@@ -77,7 +77,14 @@ Own settings may only have fields of the kinds `text`, `number`, `choice` and `c
 
 They are synchronous, and the lists are made once, so they cost nothing on a display. A link with an unknown id opens the chooser, a preset with one shows the first entry.
 
-The functions that asked by name before keep their names and read the directory: `showsLanes`, `showsTrackLogo` (`route.ts`), `hasGhost` (`ghost.ts`), `hasRainEffect` (`rain.ts`), `hasSlideshow` (`slideshow.ts`), `warnsOfLostConnection` and `alarmAudible` (`connectionAlarm.ts`), `showsRaceCommands` and `keyCommand` (`raceCommands.ts`), `stepDesign` (`switch.ts`) and `previewSize` (`lib/preview.ts`). `designs`, `rotation` and `replayDesigns` in `route.ts` are lists made from the directory, and `Design` is the type of the ids of the views built in (`BuiltinViewId`).
+The functions that asked by name before keep their names and read the directory: `showsLanes`, `showsTrackLogo` (`route.ts`), `hasGhost` (`ghost.ts`), `hasRainEffect` (`rain.ts`), `hasSlideshow` (`slideshow.ts`), `warnsOfLostConnection` and `alarmAudible` (`connectionAlarm.ts`), `showsRaceCommands` and `keyCommand` (`raceCommands.ts`), `stepDesign` (`switch.ts`) and `previewSize` (`lib/preview.ts`). `designs` and `rotation` in `route.ts` are lists made from the directory, and `Design` is the type of the ids of the views built in (`BuiltinViewId`).
+
+### Who reads the directory
+
+- **The chooser** (`ViewChooser.svelte`): the tiles in the groups and order of `viewGroups()`, named by the entry's `names.tile` and `names.note` (`DesignTiles.svelte`), each with the sketch of its id (`DesignPreview.svelte`, prop `view`); the view it starts with when its link names none, `defaultView()`; the line under the tiles, `hint`; the sections and switches by `lanes`, `slideshow`, `rain` and `ghost`; the name above the actions, `names.title`; the summary beside it (`viewSummary` in `lib/views/chooser.ts`) by `lanes` and `ghost`.
+- **The side menu**: the views section is the chooser, then `viewEntries()` in their order (`menu.ts`); `SideMenu.svelte` shows each with its `icon` and `names.title`. Race control links each to `viewPath(id)` (`route.ts`), a race view to the same view with its own settings (`viewUrl`).
+- **Replays and previews**: the results page offers a saved run's replay on one display in the views of `replayEntries()`, linked by `replayViewUrl(id, result)`; the themes tab and the theme editor preview the display in the same views. A preview's target names its view (`PreviewTarget` `{area: 'display', view, scene}`), which gives its address (`previewUrl`, from `viewPath`) and its size (`previewSize`, by `shape`).
+- **Paths**: `viewPath(id)` is `/view/<id>`; `viewUrl`, `replayViewUrl`, `previewUrl` and the menu's links start with it, so no other place builds the path of a view.
 
 ### Ids and packages
 

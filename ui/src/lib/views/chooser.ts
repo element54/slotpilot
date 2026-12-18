@@ -5,9 +5,9 @@
 
 import type { ThemeSummary } from '../api';
 import type { MessageKey, Params } from '../i18n';
-import { hasGhost } from './ghost';
 import { STANDARD_THEME } from '../appearance/state.svelte';
-import { showsLanes, type ViewSettings } from './route';
+import { viewEntry } from './directory';
+import type { ViewSettings } from './route';
 
 export type ChooserTab = 'saved' | 'setup';
 
@@ -26,9 +26,9 @@ export interface SummaryPart {
 }
 
 /** What the action bar says about the view being set up, besides its
- * design: its lanes, the winner screen and whether it plays sound, for
- * designs with lanes; and its own theme, named `themeName`, if it has
- * one. */
+ * name: its lanes, the winner screen, the ghost and whether it plays
+ * sound, as far as its entry in the directory has them; and its own
+ * theme, named `themeName`, if it has one. */
 export function viewSummary(
   settings: ViewSettings,
   themeName: string | null = null,
@@ -37,7 +37,8 @@ export function viewSummary(
     settings.theme === null
       ? []
       : [{ key: 'view.display_theme.summary', params: { name: themeName ?? settings.theme } }];
-  if (!showsLanes(settings.design)) return theme;
+  const entry = viewEntry(settings.design);
+  if (entry === null || !entry.lanes) return theme;
   const { lanes } = settings;
   const parts: SummaryPart[] = [
     lanes === null
@@ -50,7 +51,7 @@ export function viewSummary(
           },
   ];
   if (settings.winner) parts.push({ key: 'view.summary.winner' });
-  if (settings.ghost !== 'off' && hasGhost(settings.design)) {
+  if (settings.ghost !== 'off' && entry.ghost) {
     parts.push({ key: 'view.summary.ghost' });
   }
   parts.push({ key: settings.sound ? 'view.summary.sound_on' : 'view.summary.sound_off' });

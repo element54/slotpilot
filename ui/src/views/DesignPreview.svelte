@@ -1,11 +1,15 @@
 <script lang="ts">
-  // A small sketch of a race view design for the view chooser's tiles: a
-  // few shapes in the design's character (rows, cards, dials, a tree, a
-  // button), drawn in the theme's colours, not a screenshot. Decorative:
-  // the tile names the design.
-  import type { Design } from '../lib/views/route';
+  // A small sketch of a race view for the view chooser's tiles, by the
+  // view's id: a few shapes in the view's character (rows, cards, dials, a
+  // tree, a button), drawn in the theme's colours, not a screenshot.
+  // Decorative: the tile names the view.
+  import type { ViewId } from '../lib/views/directory';
+  import { builtinViewId, type BuiltinViewName } from '../lib/views/viewIds';
 
-  let { design }: { design: Design } = $props();
+  let { view }: { view: ViewId } = $props();
+
+  /** Whether the sketch is that of the built-in view `name`. */
+  const is = (name: BuiltinViewName) => view === builtinViewId(name);
 
   /** Lane colours of the sketches, as tracks often have them. */
   const lanes = ['l1', 'l2', 'l3', 'l4'];
@@ -28,13 +32,13 @@
 </script>
 
 <svg class="preview" viewBox="0 0 160 90" aria-hidden="true" focusable="false">
-  {#if design === 'vintage'}
+  {#if is('vintage')}
     <rect class="vintage-bg" width="160" height="90" rx="6" />
   {:else}
     <rect class="screen" width="160" height="90" rx="6" />
   {/if}
 
-  {#if design === 'tv'}
+  {#if is('tv')}
     <rect class="soft" x="8" y="7" width="54" height="7" rx="2" />
     <rect class="accent" x="126" y="7" width="26" height="7" rx="2" />
     {#each lanes as lane, index (lane)}
@@ -45,7 +49,7 @@
       <rect class="ink" x="98" y={y + 4} width="22" height="6" rx="2" />
       <rect class="soft" x="126" y={y + 4.5} width="20" height="5" rx="2" />
     {/each}
-  {:else if design === 'tower'}
+  {:else if is('tower')}
     <rect class="card" x="54" y="5" width="52" height="80" rx="4" />
     <rect class="accent" x="59" y="10" width="42" height="7" rx="2" />
     {#each [0, 1, 2, 3, 4, 5] as row (row)}
@@ -54,7 +58,7 @@
       <rect class="soft" x="66" y={y + 1.5} width={22 - (row % 3) * 4} height="4" rx="2" />
       <rect class="ink" x="92" y={y + 1} width="9" height="5" rx="1.5" />
     {/each}
-  {:else if design === 'cockpit'}
+  {:else if is('cockpit')}
     <rect class="card" x="8" y="6" width="144" height="78" rx="5" />
     <rect class="l1" x="8" y="6" width="144" height="5" rx="2" />
     <rect class="soft" x="18" y="18" width="40" height="6" rx="2" />
@@ -63,7 +67,7 @@
     <rect class="soft" x="106" y="42" width="36" height="7" rx="2" />
     <rect class="track" x="18" y="62" width="124" height="8" rx="4" />
     <rect class="fuel" x="18" y="62" width="84" height="8" rx="4" />
-  {:else if design === 'columns'}
+  {:else if is('columns')}
     {#each [0, 1, 2] as column (column)}
       {@const x = 8 + column * 49}
       <rect class="card" {x} y="6" width="46" height="78" rx="4" />
@@ -74,7 +78,7 @@
       {/each}
       <rect class="fuel" x={x + 6} y="74" width={28 - column * 6} height="4" rx="2" />
     {/each}
-  {:else if design === 'phone'}
+  {:else if is('phone')}
     <rect class="card" x="60" y="3" width="40" height="84" rx="7" />
     <rect class="soft" x="74" y="7" width="12" height="2.5" rx="1.2" />
     <rect class="l2" x="65" y="14" width="30" height="4" rx="2" />
@@ -84,7 +88,7 @@
     <rect class="track" x="66" y="64" width="28" height="5" rx="2.5" />
     <rect class="fuel" x="66" y="64" width="18" height="5" rx="2.5" />
     <rect class="danger" x="66" y="74" width="28" height="7" rx="2" />
-  {:else if design === 'sport'}
+  {:else if is('sport')}
     {#each [42, 118] as x, index (x)}
       <circle class="face" cx={x} cy="46" r="30" />
       {#each ticks(x, 46, 27) as tick, tickIndex (tickIndex)}
@@ -95,7 +99,7 @@
       <rect class="track" x={x - 16} y="80" width="32" height="5" rx="2.5" />
       <rect class="fuel" x={x - 16} y="80" width={index === 0 ? 24 : 14} height="5" rx="2.5" />
     {/each}
-  {:else if design === 'chrono'}
+  {:else if is('chrono')}
     {#each [45, 115] as x, index (x)}
       <rect class="crown" x={x - 4} y="8" width="8" height="6" rx="1.5" />
       <circle class="face" cx={x} cy="48" r="32" />
@@ -106,7 +110,7 @@
       <line class="needle" {...needle(x, 48, 27, index === 0 ? 40 : -70)} />
       <circle class="hub" cx={x} cy="48" r="2.5" />
     {/each}
-  {:else if design === 'vintage'}
+  {:else if is('vintage')}
     <rect class="vintage-panel" x="6" y="8" width="104" height="74" rx="4" />
     <path class="vintage-arc" d="M 18 54 A 24 24 0 0 1 66 54" />
     <line class="vintage-needle" {...needle(42, 54, 20, 18)} />
@@ -116,7 +120,7 @@
     <rect class="vintage-board" x="116" y="8" width="38" height="74" rx="4" />
     <circle class="vintage-clock" cx="135" cy="40" r="13" />
     <line class="vintage-needle" {...needle(135, 40, 10, 0)} />
-  {:else if design === 'bracket'}
+  {:else if is('bracket')}
     {#each [10, 26, 52, 68] as y (y)}
       <rect class="card" x="8" {y} width="36" height="11" rx="2" />
     {/each}
@@ -127,7 +131,7 @@
     <path class="line" d="M 44 15.5 H 53 V 31.5 H 44 M 53 23.5 H 62" />
     <path class="line" d="M 44 57.5 H 53 V 73.5 H 44 M 53 65.5 H 62" />
     <path class="line" d="M 98 23.5 H 107 V 65.5 H 98 M 107 44.5 H 116" />
-  {:else if design === 'chaos'}
+  {:else if is('chaos')}
     <rect class="card" x="8" y="6" width="144" height="12" rx="3" />
     <rect class="soft" x="14" y="9.5" width="40" height="5" rx="2" />
     <rect class="good" x="122" y="9.5" width="24" height="5" rx="2" />

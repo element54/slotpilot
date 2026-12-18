@@ -130,7 +130,7 @@
   } from './lib/protocol';
   import type { ColorScheme } from './lib/theme';
   import { displayName } from './lib/probe';
-  import { CHOOSER_URL, chooserDraft } from './lib/views/route';
+  import { chooserDraft, viewPath } from './lib/views/route';
 
   const connection = new Connection(serviceUrl(window.location), displayName(null, null));
   connection.display = connection.page;
@@ -599,7 +599,7 @@
       {me}
       {role}
       current={{ page }}
-      viewHref={(view) => `${CHOOSER_URL}/${view}`}
+      viewHref={viewPath}
       onpage={open}
       onclose={toggleMenu}
       onlogout={logout}

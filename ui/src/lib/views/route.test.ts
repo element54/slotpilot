@@ -10,11 +10,12 @@ import {
   showsTrackLogo,
   toggleLane,
   viewFromPreset,
+  viewPath,
   viewUrl,
-  replayDesigns,
   replayViewUrl,
   type ViewSettings,
 } from './route';
+import { replayEntries, viewEntries } from './directory';
 import { defaultSay } from './say';
 import { defaultTones } from './signals';
 import { stepDesign } from './switch';
@@ -357,6 +358,27 @@ describe('toggleLane', () => {
   });
 });
 
+describe('viewPath', () => {
+  it('is the path of each view by its id, below the chooser', () => {
+    expect(viewPath('tv')).toBe('/view/tv');
+    for (const entry of viewEntries()) {
+      expect(viewPath(entry.id)).toBe(`/view/${entry.id}`);
+      expect(parseRoute(viewPath(entry.id), '')).toMatchObject({
+        page: 'view',
+        settings: { design: entry.id },
+      });
+    }
+  });
+
+  it('is where the link of a view starts', () => {
+    for (const entry of viewEntries()) {
+      const settings = { ...viewFromPreset({}), design: entry.id as ViewSettings['design'] };
+      expect(viewUrl(settings)).toBe(viewPath(entry.id));
+      expect(viewUrl({ ...settings, mode: 'dark' })).toBe(`${viewPath(entry.id)}?mode=dark`);
+    }
+  });
+});
+
 describe('viewUrl', () => {
   it('builds the link of a view', () => {
     expect(
@@ -443,8 +465,19 @@ describe('viewUrl', () => {
     expect(parseRoute('/view/tv', kept.split('?')[1])).toEqual(route);
     expect(viewUrl(route.settings, 42, { ...position, result: 7 })).toBe(url);
     expect(replayViewUrl('cockpit', 7)).toBe('/view/cockpit?replay=7');
-    expect(replayDesigns).not.toContain('chaos');
-    expect(replayDesigns).toContain('tv');
+  });
+
+  it('replays a saved result in each view with lanes, at its path', () => {
+    for (const entry of replayEntries()) {
+      const url = replayViewUrl(entry.id, 7);
+      expect(url).toBe(`${viewPath(entry.id)}?replay=7`);
+      const [path, query] = url.split('?');
+      expect(parseRoute(path, `?${query}`)).toMatchObject({
+        page: 'view',
+        replay: 7,
+        settings: { design: entry.id },
+      });
+    }
   });
 
   it('writes sound settings only when they differ from the defaults', () => {

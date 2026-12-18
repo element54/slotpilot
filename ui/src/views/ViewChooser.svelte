@@ -2,13 +2,14 @@
   // The page that sets up race views, a page of the app (`/view`). Two
   // tabs: the presets, listed for everyone to open or show
   // as a QR code (race control also edits, renames and deletes them), and
-  // setting up a view in numbered sections: the design from tiles, the
+  // setting up a view in numbered sections: the view from tiles, the
   // lanes, the display options and the sound (DesignTiles.svelte,
-  // SoundSettings.svelte). Beside them, in view while they scroll, the
-  // actions (ChooserActions.svelte): open the view, its link and QR code,
-  // save it as a preset. The link, or a preset saved in the service, opens
-  // the view on any display without a login; QR codes show large in an
-  // overlay when clicked. Besides its colour scheme a view may have a theme
+  // SoundSettings.svelte), each section and option only as far as the
+  // view's entry in the directory has it. Beside them, in view while they
+  // scroll, the actions (ChooserActions.svelte): open the view, its link
+  // and QR code, save it as a preset. The link, or a preset saved in the
+  // service, opens the view on any display without a login; QR codes show
+  // large in an overlay when clicked. Besides its colour scheme a view may have a theme
   // of its own: the one set for the display (none of its own), the
   // standard, a built-in or an own one; one that is missing or has a
   // problem is kept, with a warning. Links and QR codes carry the address displays
@@ -54,7 +55,6 @@
     MAX_LANES,
     presetUrl,
     presetSettings,
-    showsLanes,
     showsTrackLogo,
     toggleLane,
     viewFromPreset,
@@ -64,9 +64,8 @@
     type ViewSettings,
   } from '../lib/views/route';
   import type { SayKind } from '../lib/views/say';
-  import { hasSlideshow } from '../lib/views/slideshow';
-  import { hasRainEffect } from '../lib/views/rain';
-  import { defaultGhostSource, ghostModes, hasGhost, type GhostSource } from '../lib/views/ghost';
+  import { defaultView, viewEntry } from '../lib/views/directory';
+  import { defaultGhostSource, ghostModes, type GhostSource } from '../lib/views/ghost';
   import type { ToneKind } from '../lib/views/signals';
   import { speedModes, type SpeedMode } from '../lib/views/speed';
 
@@ -103,7 +102,8 @@
   // later changes of it.
   const start = untrack(() => $state.snapshot(initial));
   let lanes = $state<number[] | null>(start.lanes);
-  let design = $state<Design>(start.design ?? 'tv');
+  // The directory holds only the views built in.
+  let design = $state<Design>(start.design ?? (defaultView().id as Design));
   let mode = $state<ColorScheme | null>(start.mode);
   let theme = $state<string | null>(start.theme);
   let language = $state<Language | null>(start.language);
@@ -139,10 +139,12 @@
     rain,
     ghost: ghostOn ? ghostSource : 'off',
   });
+  /** The entry of the view chosen, which says what it has. */
+  const entry = $derived(viewEntry(design) ?? defaultView());
   /** The sections of the setup, numbered as shown: lanes and sound only
-   * for designs with lanes. */
+   * for views with lanes. */
   const sections = $derived(
-    showsLanes(design)
+    entry.lanes
       ? (['design', 'lanes', 'display', 'sound'] as const)
       : (['design', 'display'] as const),
   );
@@ -390,13 +392,11 @@
             <div class="setup">
               <div class="sections">
                 <DesignTiles {t} legend={legendOf('design')} bind:design />
-                {#if !showsLanes(design)}
-                  <p class="hint">
-                    {t(design === 'bracket' ? 'view.bracket_hint' : 'view.chaos_hint')}
-                  </p>
+                {#if entry.hint !== null}
+                  <p class="hint">{t(entry.hint)}</p>
                 {/if}
 
-                {#if showsLanes(design)}
+                {#if entry.lanes}
                   <fieldset>
                     <legend>{legendOf('lanes')}</legend>
                     <label class="check">
@@ -476,7 +476,7 @@
                         {/each}
                       </select>
                     </label>
-                    {#if showsLanes(design)}
+                    {#if entry.lanes}
                       <label>
                         <span>{t('view.speed')}</span>
                         <select bind:value={speed}>
@@ -494,7 +494,7 @@
                   {/if}
 
                   <div class="checks">
-                    {#if showsLanes(design)}
+                    {#if entry.lanes}
                       <label class="check">
                         <input type="checkbox" bind:checked={winner} />
                         {t('view.winner_screen')}
@@ -504,19 +504,19 @@
                         {t('view.start_lights')}
                       </label>
                     {/if}
-                    {#if hasSlideshow(design)}
+                    {#if entry.slideshow}
                       <label class="check">
                         <input type="checkbox" bind:checked={slideshow} />
                         {t('view.slideshow')}
                       </label>
                     {/if}
-                    {#if hasRainEffect(design)}
+                    {#if entry.rain}
                       <label class="check">
                         <input type="checkbox" bind:checked={rain} />
                         {t('view.rain')}
                       </label>
                     {/if}
-                    {#if hasGhost(design)}
+                    {#if entry.ghost}
                       <div class="ghost">
                         <div class="with-help">
                           <label class="check">
@@ -534,7 +534,7 @@
                         {/if}
                       </div>
                     {/if}
-                    {#if showsTrackLogo(design, winner && showsLanes(design))}
+                    {#if showsTrackLogo(design, winner && entry.lanes)}
                       <label class="check">
                         <input type="checkbox" bind:checked={trackLogo} />
                         {t('view.track_logo')}
@@ -543,7 +543,7 @@
                   </div>
                 </fieldset>
 
-                {#if showsLanes(design)}
+                {#if entry.lanes}
                   <SoundSettings
                     {t}
                     legend={legendOf('sound')}
@@ -558,7 +558,7 @@
               </div>
               <ChooserActions
                 {t}
-                title={t(`view.design.${design}`)}
+                title={t(entry.names.title)}
                 {summary}
                 {address}
                 {link}

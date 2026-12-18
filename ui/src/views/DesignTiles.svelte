@@ -1,9 +1,9 @@
 <script lang="ts">
-  // The designs of the view chooser as tiles in groups, each with a small
-  // sketch, its name (without what its group already says) and a short
-  // note. The tiles are one group of radio
-  // buttons, so the arrow keys move the choice; the chosen tile has the
-  // accent's border.
+  // The views of the view chooser as tiles in the directory's groups
+  // (`viewGroups`), each with a small sketch, its name (without what its
+  // group already says) and a short note, as its entry names them. The
+  // tiles are one group of radio buttons, so the arrow keys move the
+  // choice; the chosen tile has the accent's border.
   import type { Translate } from '../lib/i18n';
   import { viewGroups } from '../lib/views/directory';
   import type { Design } from '../lib/views/route';
@@ -39,9 +39,9 @@
               value={option}
               bind:group={design}
             />
-            <DesignPreview design={option} />
-            <span class="name">{t(`view.design_tile.${option}`)}</span>
-            <span class="note">{t(`view.design_note.${option}`)}</span>
+            <DesignPreview view={entry.id} />
+            <span class="name">{t(entry.names.tile)}</span>
+            <span class="note">{t(entry.names.note)}</span>
           </label>
         {/each}
       </div>

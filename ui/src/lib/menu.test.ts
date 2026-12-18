@@ -16,6 +16,7 @@ import {
   storeFold,
   type Entry,
 } from './menu';
+import { viewEntries } from './views/directory';
 
 const nameOf = (entry: Entry) => ('page' in entry ? entry.page : `view:${entry.view}`);
 
@@ -336,6 +337,14 @@ describe('placeFromPath of a page', () => {
     expect(placeFromPath('/records').page).toBe('records');
     expect(placeFromPath('/login').page).toBe('login');
     expect(placeFromPath('/race-profiles/').page).toBe('race_profiles');
+  });
+
+  it('lists the views of the directory, in its order, after their chooser', () => {
+    const views = menuFor(null).find((section) => section.section === 'views')!;
+    expect(views.items).toEqual([
+      { page: 'view_chooser' },
+      ...viewEntries().map((entry) => ({ view: entry.id })),
+    ]);
   });
 
   it('opens the view chooser at /view and for a design it does not know', () => {
