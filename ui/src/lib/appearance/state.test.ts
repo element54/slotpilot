@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, type Appearance, type Theme } from '../api';
 import type { Area } from '../designValues';
-import { AppearanceState, DEADLINE_MS } from './state.svelte';
+import { AppearanceState, DEADLINE_MS, writeStyle, type StyleDocument } from './state.svelte';
 
 const ORIGIN = 'http://race.local:8080';
 const logo = (name: string) => `/api/extensions/club/files/${name}.svg?v=0123456789abcdef`;
@@ -343,5 +343,59 @@ describe("a preview's theme", () => {
     expect(styles.display).toContain(accent('#ff0000'));
     expect(styles.interface).toContain(accent('#00ff00'));
     expect(look.themes).toMatchObject({ display: { id: 'draft' }, interface: { id: 'page' } });
+  });
+});
+
+describe('the styles of the look', () => {
+  /** A document head with the styles written into it. */
+  function page() {
+    const styles: { id: string; textContent: string; attributes: Record<string, string> }[] = [];
+    const doc = {
+      getElementById: (id: string) => styles.find((style) => style.id === id) ?? null,
+      createElement: () => {
+        const style = {
+          id: '',
+          textContent: '',
+          attributes: {} as Record<string, string>,
+          setAttribute(name: string, value: string) {
+            this.attributes[name] = value;
+          },
+        };
+        return style;
+      },
+      head: { append: (style: (typeof styles)[number]) => styles.push(style) },
+    };
+    return { doc: doc as unknown as StyleDocument, styles };
+  }
+
+  it('apply to the screen only, so a theme never prints', () => {
+    const { doc, styles } = page();
+    writeStyle('interface', ':root { --accent: #ff0000; }', doc);
+    writeStyle('display', ':root { --accent: #00ff00; }', doc);
+    expect(styles).toEqual([
+      expect.objectContaining({
+        id: 'appearance-interface',
+        textContent: ':root { --accent: #ff0000; }',
+        attributes: { media: 'screen' },
+      }),
+      expect.objectContaining({
+        id: 'appearance-display',
+        textContent: ':root { --accent: #00ff00; }',
+        attributes: { media: 'screen' },
+      }),
+    ]);
+  });
+
+  it('replace the last CSS of the area, still for the screen only', () => {
+    const { doc, styles } = page();
+    writeStyle('interface', ':root { --accent: #ff0000; }', doc);
+    writeStyle('interface', '', doc);
+    expect(styles).toEqual([
+      expect.objectContaining({
+        id: 'appearance-interface',
+        textContent: '',
+        attributes: { media: 'screen' },
+      }),
+    ]);
   });
 });

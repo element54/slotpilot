@@ -18,7 +18,7 @@ Sections:
 - Sound and idle screens: [Speech](#speech), [Slide show](#slide-show), [Winner screen](#winner-screen).
 - Displays: [Presets](#presets) with the view chooser, [Race views](#race-views), [Race control's command buttons](#race-controls-command-buttons) with the keys.
 - The app's pages: [List pages](#list-pages) (tables, building blocks, notices, dialogs, settings pages, editors), [Help](#help), [Icons](#icons), [About page](#about-page), [Extensions page](#extensions-page).
-- Everywhere: [Shared UI pieces](#shared-ui-pieces) with formatting, [Forms from a description](#forms-from-a-description), [UI texts](#ui-texts).
+- Everywhere: [Shared UI pieces](#shared-ui-pieces) with formatting, [Printing](#printing), [Forms from a description](#forms-from-a-description), [UI texts](#ui-texts).
 
 ## Speech
 
@@ -870,6 +870,17 @@ Dates, numbers, sizes and times are written by `ui/src/lib/format.ts`, nowhere e
 - `formatNumber`: the UI language's notation; decimals fixed or `upTo`, grouping optional;
 - `localDecimal`, `formatSize`;
 - the racing times with a dot: `formatLapTime`, `formatSeconds`, `formatSpread`, `formatStand`, `formatRaceClock`, `formatClock` `01:05`, and `formatCountdown` `1:05`, short for a driver change on a driver's card.
+
+## Printing
+
+Paper is white: every page prints in the light colour scheme and in the standard look, whatever the screen shows. This holds for the printouts of a result, a race evening, a series and the guests' sign-up poster.
+
+- **Light.** `printInLight(window, document)` in `ui/src/lib/print.ts`, installed once by `main.ts` before any page mounts, sets `data-theme='light'` on `<html>` at `beforeprint` and puts back the scheme before at `afterprint` (removes it, if none was set). The print button (`window.print()`) and the browser's own print both send these events. Installing it twice acts once.
+- **No theme.** The two styles of the look, `appearance-display` and `appearance-interface`, have `media="screen"` (`writeStyle` in `ui/src/lib/appearance/state.svelte.ts`), so a theme's colours, fonts, logo and background never reach paper; that covers the installation's theme, a view's own and a preview's, which all go through `writeStyle`.
+- **Certificates** print as their design looks: their colours and fonts are fixed, not design values ([results.md](results.md#certificates)).
+- **No component handles printing itself.** `print.test.ts` checks that no `.svelte` file listens to `beforeprint` or `afterprint`; `print.test.ts` and `state.test.ts` hold the rest.
+
+Playwright's `page.emulateMedia({ media: 'print' })` applies the print styles but sends no `beforeprint`: a script that wants the light scheme dispatches the event itself (`window.dispatchEvent(new Event('beforeprint'))`).
 
 ## Forms from a description
 

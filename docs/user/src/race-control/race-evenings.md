@@ -96,6 +96,7 @@ The rows go by place, then best lap, then name. The **Plan** shows the sections 
 
 **Print / PDF**, **JSON**, **CSV** and **Certificates** print and export the overview:
 
+- The overview prints light, also in dark mode; a theme does not print.
 - The JSON follows the schema `schemas/slotpilot.evening.v1.schema.json` in SlotPilot's source.
 - Certificates show the place and can name the pole and the fastest lap, places 1–3 ticked at first (see [Records, statistics and certificates](records-statistics-certificates.md)).
 

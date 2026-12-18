@@ -77,7 +77,7 @@ In the table, "–" marks a round missed and "DSQ" a disqualification. After a r
 ## Closing, printing and exporting
 
 - **Close series** at the end of the season: a closed series takes no more changes and moves to **Closed** in the list. **Open again** reopens it.
-- **Print / PDF**, **JSON** and **CSV** print and export the table.
+- **Print / PDF**, **JSON** and **CSV** print and export the table. It prints light, also in dark mode; a theme does not print.
   - The JSON follows the schema `schemas/slotpilot.series.v1.schema.json` in SlotPilot's source.
   - In the CSV, a dropped result is in parentheses, "-" is a round missed and "DSQ" a disqualification.
 - **Certificates** prints certificates of the table, places 1–3 ticked at first (see [Records, statistics and certificates](records-statistics-certificates.md)).

@@ -1,7 +1,8 @@
 // The look the pages show: the theme of each area as the service says
 // (`GET /api/appearance`), written into the page as one `<style>` per area
-// (`appearance-display`, `appearance-interface`), with the logos for
-// `Logo.svelte` and the revision it belongs to.
+// (`appearance-display`, `appearance-interface`, for the screen only, so a
+// theme never prints), with the logos for `Logo.svelte` and the revision
+// it belongs to.
 //
 // `main.ts` starts the load before any page mounts and waits for it at
 // most `DEADLINE_MS`, so the first frame has the theme and a slow or
@@ -38,16 +39,22 @@ export type WriteStyle = (area: Area, css: string) => void;
 
 const areas: readonly Area[] = ['display', 'interface'];
 
-/** Writes the CSS of `area` into `<style id="appearance-<area>">` in the
- * document's head, made at the first write. */
-export function writeStyle(area: Area, css: string): void {
+/** The part of a document `writeStyle` uses. */
+export type StyleDocument = Pick<Document, 'getElementById' | 'createElement' | 'head'>;
+
+/** Writes the CSS of `area` into `<style id="appearance-<area>"
+ * media="screen">` in the head of `doc` (the page's), made at the first
+ * write. A theme is for the screen only: printouts show the standard look
+ * (docs/development/ui.md, "Printing"). */
+export function writeStyle(area: Area, css: string, doc: StyleDocument = document): void {
   const id = `appearance-${area}`;
-  let style = document.getElementById(id);
+  let style = doc.getElementById(id);
   if (style === null) {
-    style = document.createElement('style');
+    style = doc.createElement('style');
     style.id = id;
-    document.head.append(style);
+    doc.head.append(style);
   }
+  style.setAttribute('media', 'screen');
   style.textContent = css;
 }
 

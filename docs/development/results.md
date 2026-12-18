@@ -84,7 +84,7 @@ Certificates print one A4 page per entry of a result. They live at `/results/<id
   - They are given as `certificate` in `GET /api/results/{id}`.
   - They are set and forgotten with `PUT`/`DELETE /api/results/{id}/certificate` (race control, at most 200 characters each, also for the run under way).
 - **Design.** The design printed last is the `certificate_design` setting (`CertificateDesign`): `GET /api/settings/certificates` for everyone (in `PUBLIC_READS`), `PUT` for race control (`edit_certificates` in `permissions.ts`).
-- **Look.** The designs use fixed paper colours, not the design values, and their own fonts (`ui/public/fonts/certificates.css`, linked only by the print view: Noto Serif Display, Tangerine, Roboto, Roboto Condensed, Fraunces and Jost as OFL Latin subsets, plus Inter and JetBrains Mono).
+- **Look.** The designs use fixed paper colours, not the design values, so they print as they look in either colour scheme and with any theme ([ui.md](ui.md#printing)), and their own fonts (`ui/public/fonts/certificates.css`, linked only by the print view: Noto Serif Display, Tangerine, Roboto, Roboto Condensed, Fraunces and Jost as OFL Latin subsets, plus Inter and JetBrains Mono).
 - **Images.** Every design gets the same props (`props.ts`), the images among them by address:
   - the track's logo (shown by every design), the driver's photo and the car's image (motorsport);
   - they are the current ones, found by the ids in the result and by trying to load them past the browser's cache (`imagesOf`, `CertificatesPage.svelte`);

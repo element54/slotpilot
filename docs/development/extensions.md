@@ -385,7 +385,7 @@ The theme editor ([ui.md](ui.md#the-theme-editor)) puts the files first and then
 
 ## Applying a theme
 
-The service only checks themes; the CSS that applies one is made in the browser, by one generator, so that the pages, the editor's drafts and the previews never get two versions of it. Everything is in `ui/src/lib/appearance/`:
+The service only checks themes; the CSS that applies one is made in the browser, by one generator, so that the pages, the editor's drafts and the previews never get two versions of it. A theme applies to the screen only, never on paper: printouts show the standard look in the light colour scheme ([ui.md](ui.md#printing)). Everything is in `ui/src/lib/appearance/`:
 
 - `css.ts`: the generator, a pure function `appearanceCss(theme, area, origin)` with its helpers (`isAllowedUrl`, `themeImage`, `themeLogo`, `familyCss`);
 - `validate.ts`: the service's rules for a manifest and its theme, mirrored (`manifestProblems`, `themeProblems`, with the reasons of `Reason::code`), and the rules of single values the generator uses (`isColor`, `isFamily`, `isWeight`, `checkPath`, `fileKind`, `isValidId`, `isReservedId`);
@@ -421,7 +421,7 @@ What it may write is limited, so that a theme can never put anything else into t
 The first frame of a page already has its theme:
 
 - `main.ts` names the area and the colour scheme on `<html>` (`prepareDocument`), then asks `GET /api/appearance` (`appearance.start()`) at the same time as `GET /api/me` (whether the setup is due) and mounts the page only when both are settled (`Promise.allSettled`).
-- `start()` writes the CSS of both areas into `<style id="appearance-display">` and `<style id="appearance-interface">` in the head (`writeStyle`, made at the first write; the page's area decides which applies) before it resolves.
+- `start()` writes the CSS of both areas into `<style id="appearance-display">` and `<style id="appearance-interface">` in the head (`writeStyle`, made at the first write; the page's area decides which applies) before it resolves. Both have `media="screen"`, so they never print.
 - It waits at most `DEADLINE_MS` (2 s). If the service fails or is slower, the page opens in the standard; an answer that comes after the deadline is applied when it comes, as a change would be.
 
 ### The live switch

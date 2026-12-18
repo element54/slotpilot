@@ -69,7 +69,7 @@ Further down, as far as the run has them:
 The buttons at the top of a result:
 
 - **Back to the list**.
-- **Print / PDF**: prints the result without the buttons. Save it as PDF in the browser's print dialog.
+- **Print / PDF**: prints the result without the buttons. Save it as PDF in the browser's print dialog. It prints light, also in dark mode; a theme does not print.
 - **Certificates**: opens the [certificates](records-statistics-certificates.md) of this result.
 - **JSON**, **CSV** and **Sectors as CSV**: download the result (see [Exports](#exports)).
 - **Analysis**: opens the [lap time analysis](#lap-time-analysis).

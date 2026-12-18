@@ -11,6 +11,7 @@ import { Api } from './lib/api';
 import { needsSetup } from './lib/setup';
 import { prepareDocument } from './lib/look';
 import { appearance } from './lib/appearance/state.svelte';
+import { printInLight } from './lib/print';
 
 const target = document.getElementById('app')!;
 const route = parseRoute(window.location.pathname, window.location.search);
@@ -54,6 +55,11 @@ function setUp() {
 // page mounts, already while the service is asked whether it still needs
 // its setup.
 prepareDocument(route);
+
+// Paper is white: every page prints in the light colour scheme, whatever
+// the screen shows (and, its style being for the screen only, without a
+// theme). Installed once, before any page mounts.
+printInLight(window, document);
 
 // Until the first administrator exists, nothing but their setup opens.
 // The look of the pages (the theme of each area) is asked for at the same

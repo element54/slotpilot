@@ -6,7 +6,7 @@ This page shows what a theme changes, which themes come with SlotPilot, and how 
 
 ## What a theme changes
 
-A theme gives SlotPilot another look: its colours in the light and the dark colour scheme, its fonts, a logo and, on the race views, a background image. It changes nothing else: not the race, not the lanes' colours (those belong to the track profile), not the track logo of the track profile, and not what is printed.
+A theme gives SlotPilot another look: its colours in the light and the dark colour scheme, its fonts, a logo and, on the race views, a background image. It changes nothing else: not the race, not the lanes' colours (those belong to the track profile), not the track logo of the track profile, and not what is printed: printouts are always light, in SlotPilot's standard look, and certificates look as their design does.
 
 SlotPilot has two areas, each with a theme of its own:
 

@@ -377,19 +377,7 @@
   $effect(() => {
     void load();
   });
-
-  // Paper is white: print in the light colour scheme whatever the screen shows.
-  let screenScheme: string | undefined;
-  function beforePrint() {
-    screenScheme = document.documentElement.dataset.theme;
-    document.documentElement.dataset.theme = 'light';
-  }
-  function afterPrint() {
-    if (screenScheme !== undefined) document.documentElement.dataset.theme = screenScheme;
-  }
 </script>
-
-<svelte:window onbeforeprint={beforePrint} onafterprint={afterPrint} />
 
 <section class="results">
   {#if error}
