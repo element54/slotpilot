@@ -5,6 +5,9 @@
   // always; on the chaos button the buttons take the button's place, without
   // shortcuts. Colour scheme and language come from the link, else from this browser;
   // neither is saved, so a view does not change the settings of race control.
+  // A theme the link or preset names (`theme=<id>`) takes the display's
+  // place of the installation's; main.ts and PresetView.svelte load it
+  // before the view mounts, and a new revision of the look loads it again.
   // With sound, the view asks for a click first (browsers block audio until
   // then) and then plays the chosen tones and speaks the chosen events of its
   // lanes and of the race, the tone first (at the end of a run the winner's
@@ -167,8 +170,15 @@
   }
 
   const language = $derived(settings.language ?? browserLanguage());
-  const theme = $derived(settings.theme ?? browserScheme());
-  $effect(() => showPageIn(language, theme));
+  const mode = $derived(settings.mode ?? browserScheme());
+  $effect(() => showPageIn(language, mode));
+  // Shown already when the view mounts; the same id again changes nothing.
+  void appearance.showOwnTheme(untrack(() => settings.theme));
+  /** Changes with the colour scheme and the display's theme, for the
+   * rain to read its colours again. */
+  const rainLook = $derived(
+    `${mode} ${appearance.themes.display?.id ?? ''} ${appearance.revision ?? ''}`,
+  );
 
   const t = (key: MessageKey, params?: Params) => translate(language, key, params);
 
@@ -816,7 +826,7 @@
 {/if}
 
 {#if rainShown}
-  <RainOverlay {raining} {theme} moves={connection.replayMoves} />
+  <RainOverlay {raining} theme={rainLook} moves={connection.replayMoves} />
 {/if}
 
 {#if commands && !chaos && !bracket && result !== 'bracket' && result !== 'evening' && !(slide && idle) && !(result !== null && lanes.length > 0)}
@@ -880,9 +890,9 @@
     onclose={() => (menuOpen = false)}
     onlogout={logout}
     {language}
-    {theme}
+    theme={mode}
     onlanguage={(next: Language) => change({ language: next })}
-    ontheme={(next: ColorScheme) => change({ theme: next })}
+    ontheme={(next: ColorScheme) => change({ mode: next })}
   />
 {:else}
   <button

@@ -58,7 +58,7 @@ describe('areaOf', () => {
 
   it('puts race views and presets in the display', () => {
     expect(area('/view/tv')).toBe('display');
-    expect(area('/view/tv?theme=dark&lanes=1,2')).toBe('display');
+    expect(area('/view/tv?mode=dark&lanes=1,2')).toBe('display');
     expect(area('/preset/x')).toBe('display');
   });
 
@@ -75,9 +75,16 @@ describe('prepareDocument', () => {
   it('names the area and the colour scheme of the link', () => {
     browser({ theme: 'light' }, [], false);
     const root = page();
-    prepareDocument(parseRoute('/view/tv', '?theme=dark'));
+    prepareDocument(parseRoute('/view/tv', '?mode=dark'));
     expect(root.dataset.area).toBe('display');
     expect(root.dataset.theme).toBe('dark');
+  });
+
+  it("takes this browser's colour scheme for an old link's theme=dark", () => {
+    browser({ theme: 'light' }, [], false);
+    const root = page();
+    prepareDocument(parseRoute('/view/tv', '?theme=dark'));
+    expect(root.dataset.theme).toBe('light');
   });
 
   it("takes this browser's colour scheme where the link names none", () => {
@@ -99,7 +106,7 @@ describe('prepareDocument', () => {
   it("gives the chooser this browser's colour scheme, not the link's", () => {
     browser({ theme: 'light' }, [], false);
     const root = page();
-    prepareDocument(parseRoute('/view', '?theme=dark'));
+    prepareDocument(parseRoute('/view', '?mode=dark'));
     expect(root.dataset.area).toBe('interface');
     expect(root.dataset.theme).toBe('light');
   });

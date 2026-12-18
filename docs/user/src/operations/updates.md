@@ -81,3 +81,11 @@ You don't need to do anything for your data. When the new version starts, it tak
 - **The system service's settings** in `/etc/default/slotpilot` stay. Overrides made with `systemctl edit slotpilot` stay too.
 
 > **Note:** If both you and the new version changed `/etc/default/slotpilot`, `apt` asks which to keep. On Arch Linux the new one is saved beside it as `/etc/default/slotpilot.pacnew`.
+
+## Links and presets from older versions
+
+Since themes came, a race view's link names its colour scheme with `mode=light` or `mode=dark` and may name a theme of its own with `theme=<id>`.
+
+- **Links and QR codes** made before, with `theme=light` or `theme=dark`, lose their colour scheme: the display shows the theme set for all displays in the device's colour scheme. Make them again on **Set up a display** (printed QR codes too) to get the colour scheme back.
+- **Presets** keep their colour scheme: SlotPilot reads the old form as it is, and saving a preset again writes the new one. Nothing is changed in the database.
+- **Going back** to an older version: a preset saved by the new version opens there without its colour scheme (in the device's) and without its theme.

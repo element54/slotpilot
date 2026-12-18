@@ -44,5 +44,5 @@ export function areaOf(route: Route): Area {
 export function prepareDocument(route: Route): void {
   const root = document.documentElement;
   root.dataset.area = areaOf(route);
-  root.dataset.theme = (route.page === 'view' ? route.settings.theme : null) ?? browserScheme();
+  root.dataset.theme = (route.page === 'view' ? route.settings.mode : null) ?? browserScheme();
 }

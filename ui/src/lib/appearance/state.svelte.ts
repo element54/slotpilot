@@ -7,10 +7,18 @@
 // most `DEADLINE_MS`, so the first frame has the theme and a slow or
 // failing service still opens the page, in the standard. App.svelte and
 // ViewPage.svelte pass each status's revision to `follow`, which loads the
-// look again when it differs. See docs/development/extensions.md.
+// look again when it differs.
+//
+// A race view whose link or preset names a theme of its own (`theme=<id>`)
+// shows that one in the display in place of the installation's
+// (`showOwnTheme`): `main.ts` and `PresetView.svelte` load it before the
+// view mounts, with the same deadline. It replaces only the display's
+// style, a change of the installation's choice leaves it, and a new
+// revision loads it again too. One that is missing or has a problem shows
+// the installation's. See docs/development/extensions.md.
 
 import { untrack } from 'svelte';
-import { Api, type Appearance, type Theme } from '../api';
+import { Api, ApiError, type Appearance, type Theme } from '../api';
 import type { Area } from '../designValues';
 import type { ColorScheme } from '../theme';
 import { appearanceCss, themeLogo } from './css';
@@ -19,6 +27,8 @@ import { appearanceCss, themeLogo } from './css';
 export const DEADLINE_MS = 2000;
 
 export type LoadAppearance = () => Promise<Appearance>;
+/** Loads the theme `id` as `GET /api/themes/<id>` gives it. */
+export type LoadTheme = (id: string) => Promise<Theme>;
 /** Puts the CSS of an area into the page, in place of the area's last. */
 export type WriteStyle = (area: Area, css: string) => void;
 
@@ -37,6 +47,15 @@ export function writeStyle(area: Area, css: string): void {
   style.textContent = css;
 }
 
+/** The id of the standard, which a link or preset may choose as the
+ * display's own theme. */
+export const STANDARD_THEME = 'standard';
+
+/** Whether the service said that there is no theme `id` or that it cannot
+ * be used, rather than not answering. */
+const themeRefused = (error: unknown) =>
+  error instanceof ApiError && (error.code === 'unknown_theme' || error.code === 'theme_unusable');
+
 /** The area `<html>` names for this page (look.ts sets it before the
  * page mounts and never changes it). */
 export function pageArea(): Area {
@@ -50,26 +69,111 @@ export class AppearanceState {
   revision = $state<number | null>(null);
 
   #load: LoadAppearance;
+  #loadTheme: LoadTheme;
   #write: WriteStyle;
   #origin: () => string;
   /** The revision of the status a load was started for. */
   #asked: number | null = null;
   #started = 0;
   #applied = 0;
+  /** The installation's display theme, as last loaded. */
+  #installed: Theme | null = null;
+  /** The id of the display's own theme, from its link or preset; `null`:
+   * none, the installation's applies. */
+  #ownId: string | null = null;
+  /** The display's own theme as shown: `null` the standard; `undefined`
+   * while it is not shown (not loaded yet, missing or with a problem). */
+  #own: Theme | null | undefined = undefined;
+  #ownStarted = 0;
+  #ownApplied = 0;
 
-  constructor(load: LoadAppearance, write: WriteStyle = writeStyle, origin?: string) {
+  constructor(
+    load: LoadAppearance,
+    write: WriteStyle = writeStyle,
+    origin?: string,
+    loadTheme: LoadTheme = (id) => new Api().theme(id),
+  ) {
     this.#load = load;
+    this.#loadTheme = loadTheme;
     this.#write = write;
     this.#origin = () => origin ?? window.location.origin;
   }
 
-  /** Shows `appearance`: each area's CSS, its logos and revision. */
+  /** Shows `appearance`: each area's CSS, its logos and revision; the
+   * display keeps its own theme, if it shows one. */
   apply(appearance: Appearance): void {
-    for (const area of areas) {
-      this.#write(area, appearanceCss(appearance[area], area, this.#origin()));
+    this.#installed = appearance.display;
+    this.#write('interface', appearanceCss(appearance.interface, 'interface', this.#origin()));
+    if (this.#own === undefined) {
+      this.#write('display', appearanceCss(appearance.display, 'display', this.#origin()));
     }
-    this.themes = { display: appearance.display, interface: appearance.interface };
+    this.themes = {
+      display: this.#own === undefined ? appearance.display : this.#own,
+      interface: appearance.interface,
+    };
     this.revision = appearance.revision;
+  }
+
+  /** Shows `theme` in the display, its own (`undefined`: the
+   * installation's again). */
+  #showDisplay(theme: Theme | null | undefined): void {
+    this.#own = theme;
+    const shown = theme === undefined ? this.#installed : theme;
+    this.#write('display', appearanceCss(shown, 'display', this.#origin()));
+    this.themes = { ...this.themes, display: shown };
+  }
+
+  /** Loads the display's own theme and shows it, unless a later load has
+   * been shown already; whether the service answered. A theme that is
+   * missing or has a problem gives the installation's, with a note in the
+   * console; without an answer, the display stays as it is. */
+  async #loadOwn(): Promise<boolean> {
+    const id = this.#ownId;
+    if (id === null || id === STANDARD_THEME) return true;
+    this.#ownStarted += 1;
+    const load = this.#ownStarted;
+    const current = () => load > this.#ownApplied && id === this.#ownId;
+    try {
+      const theme = await this.#loadTheme(id);
+      if (current()) {
+        this.#ownApplied = load;
+        this.#showDisplay(theme);
+      }
+      return true;
+    } catch (error) {
+      if (!themeRefused(error)) return false;
+      if (current()) {
+        this.#ownApplied = load;
+        console.info(
+          `The theme "${id}" is missing or cannot be used; the display shows the installation's.`,
+        );
+        this.#showDisplay(undefined);
+      }
+      return true;
+    }
+  }
+
+  /** Shows the theme `id` in the display in place of the installation's:
+   * a race view's own, from its link or preset (`standard` for the
+   * standard, `null` for none). Done when it is shown or has failed, or
+   * after `deadline` ms; an answer after that is shown when it comes. The
+   * same id again changes nothing. Never fails. */
+  showOwnTheme(id: string | null, deadline = DEADLINE_MS): Promise<void> {
+    if (id === this.#ownId) return Promise.resolve();
+    this.#ownId = id;
+    this.#ownStarted += 1;
+    this.#ownApplied = this.#ownStarted;
+    if (id === null || id === STANDARD_THEME) {
+      this.#showDisplay(id === null ? undefined : null);
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      const timer = setTimeout(resolve, deadline);
+      void this.#loadOwn().then(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
   }
 
   /** Loads the look and shows it, unless a later load has been shown
@@ -105,14 +209,15 @@ export class AppearanceState {
 
   /** Follows the revision of the status: loads the look again when it
    * differs from the one shown, also when it is smaller (the service
-   * started again), once per revision while that load is on its way and
-   * again after one that failed. */
+   * started again), and the display's own theme with it; once per
+   * revision while that load is on its way and again after one that
+   * failed. */
   follow(revision: number | null | undefined): void {
     untrack(() => {
       if (revision == null || revision === this.revision || revision === this.#asked) return;
       this.#asked = revision;
-      void this.load().then((loaded) => {
-        if (!loaded && this.#asked === revision) this.#asked = null;
+      void Promise.all([this.load(), this.#loadOwn()]).then((loaded) => {
+        if (!loaded.every(Boolean) && this.#asked === revision) this.#asked = null;
       });
     });
   }

@@ -65,7 +65,7 @@ The menu's **Displays** section lists **Set up a display** and every design.
 On a race view:
 
 - The menu button shows for a few seconds after the mouse moves or the screen is touched.
-- The arrow keys left and right, or a swipe, step through the designs in a circle (all but the chaos button and the bracket). Lanes, colour scheme, language and sound stay as they are.
+- The arrow keys left and right, or a swipe, step through the designs in a circle (all but the chaos button and the bracket). Lanes, colour scheme, theme, language and sound stay as they are.
 
 ## Setting up a display
 
@@ -79,14 +79,14 @@ On the **Set up a view** tab, go through the numbered sections:
 
 1. **Design**: click a tile. The tiles come in groups, **Big screens**, **Drivers**, **Analog** and **Others**, each with a small sketch.
 2. **Lanes**: **All lanes**, or tick the lanes this display shows.
-3. **Display**: colour scheme, language and what the display shows (see the table below).
+3. **Display**: colour scheme, theme, language and what the display shows (see the table below).
 4. **Sound**: whether the display speaks and beeps, and for which events (see [Sound on a display](#sound-on-a-display)).
 
 The chaos button and the bracket have only **Design** and **Display**.
 
 Beside the sections (below them on a narrow screen) are the actions:
 
-- a summary of the design with its lanes, winner screen and sound;
+- a summary of the design with its lanes, winner screen and sound, and its theme if it has one of its own;
 - **Open display**;
 - the **Link** with **Copy**, and the QR code;
 - **Presets**.
@@ -98,6 +98,7 @@ Open the link on the display, send it, or scan the QR code with a phone. The lin
 | Setting | What it does | Default |
 |---|---|---|
 | **Colour scheme** | **Like the device**, **Light** or **Dark**. | **Like the device** |
+| **Theme** | The look of this display: **As set: …** (the theme set for all displays, see [Themes and extensions](../operations/themes-and-extensions.md)), **Standard**, or one of the themes that come with SlotPilot or of your own. Changing the theme set for all displays later does not change this display's own. | **As set: …** |
 | **Language** | **Like the browser**, **Deutsch** or **English**, for the texts and the announcements. | **Like the browser** |
 | **Speed** | The speeds of the last and best lap: **off**, **model** (the model's own) or **scaled up** (by the race profile's scale, else the car's). | **scaled up** |
 | **Winner screen after heats, races and qualifying** | Shows the [winner screen](#the-winner-screen), the finish screen of a heat and the plan of a race evening. | on |
@@ -108,6 +109,10 @@ Open the link on the display, send it, or scan the QR code with a phone. The lin
 | **Track logo** | The track profile's logo in the header (TV big screen, timing tower, the analog designs and the bracket) and on the winner screen. | on |
 
 The page offers only the settings the chosen design has.
+
+If the theme a display has chosen is deleted or has a problem, the display shows the theme set for all displays instead. **Set up a display** then marks it as missing and warns: "The theme “…” is missing or has a problem; the display shows the theme set for all displays instead."
+
+> **Note:** Links and QR codes made by older versions of SlotPilot with **Light** or **Dark** (`theme=light`, `theme=dark` in the link) lose their colour scheme: the display shows the theme set for all displays in the device's colour scheme. Make the link or QR code again to get the colour scheme back. Presets keep theirs (see [Updates](../operations/updates.md#links-and-presets-from-older-versions)).
 
 ### Sound on a display
 

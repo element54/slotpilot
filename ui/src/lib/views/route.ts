@@ -1,5 +1,5 @@
 // Which page a link opens. A race view is its design as a path and plain
-// URL parameters, e.g. `/view/tv?lanes=1,3&theme=dark&lang=de&sound=on`;
+// URL parameters, e.g. `/view/tv?lanes=1,3&mode=dark&theme=club&lang=de&sound=on`;
 // `/view` alone is the page that builds such links. A preset saved in the
 // service holds the same settings as a JSON object and opens with
 // `/preset/<slug>`. Everything else is race control.
@@ -7,6 +7,7 @@
 import { languages, type Language } from '../i18n';
 import { MAX_LANES } from '../profiles';
 import type { ColorScheme } from '../theme';
+import { isValidId } from '../appearance/validate';
 import { defaultSay, formatSay, parseSay, sayFrom, type SayKind } from './say';
 import { defaultTones, formatTones, parseTones, tonesFrom, type ToneKind } from './signals';
 import { defaultSpeed, speedFrom, type SpeedMode } from './speed';
@@ -63,7 +64,11 @@ export interface ViewSettings {
   lanes: number[] | null;
   /** The colour scheme; `null`: the one saved in the browser, else the
    * system's. */
-  theme: ColorScheme | null;
+  mode: ColorScheme | null;
+  /** The id of the display's own theme (`standard` for the standard);
+   * `null`: the installation's display theme. One that is missing or has a
+   * problem shows the installation's too. */
+  theme: string | null;
   /** `null`: the language saved in the browser, else the browser's. */
   language: Language | null;
   /** Whether the display speaks; it asks for a click first. */
@@ -136,17 +141,24 @@ const isLanguage = (value: string | null): value is Language =>
   (languages as readonly (string | null)[]).includes(value);
 const isScheme = (value: string | null): value is ColorScheme =>
   value === 'light' || value === 'dark';
+/** A theme's id as a link or preset gives it: one of the form of a
+ * package's id, else none. */
+const themeId = (value: string | null): string | null =>
+  value !== null && isValidId(value) ? value : null;
 
 /** The parts of `pathname` without empty ones (`/view/tv/` → `view`, `tv`). */
 const pathParts = (pathname: string) => pathname.split('/').filter((part) => part !== '');
 
 /** The view settings of a link but the design, from its parameters. */
 function linkSettings(params: URLSearchParams): Omit<ViewSettings, 'design'> {
-  const theme = params.get('theme');
+  const mode = params.get('mode');
   const language = params.get('lang');
   return {
     lanes: parseLanes(params.get('lanes')),
-    theme: isScheme(theme) ? theme : null,
+    mode: isScheme(mode) ? mode : null,
+    // An old link's `theme=dark` names a theme "dark": there is none, and
+    // the display shows the installation's in the browser's colour scheme.
+    theme: themeId(params.get('theme')),
     language: isLanguage(language) ? language : null,
     sound: params.get('sound') === 'on',
     say: parseSay(params.get('say')),
@@ -227,6 +239,7 @@ export function viewUrl(
   if (settings.lanes !== null && settings.lanes.length > 0) {
     parts.push(`lanes=${formatLanes(settings.lanes)}`);
   }
+  if (settings.mode !== null) parts.push(`mode=${settings.mode}`);
   if (settings.theme !== null) parts.push(`theme=${settings.theme}`);
   if (settings.language !== null) parts.push(`lang=${settings.language}`);
   if (settings.sound) parts.push('sound=on');
@@ -267,6 +280,7 @@ export function presetSettings(settings: ViewSettings): Record<string, unknown> 
   return {
     design: settings.design,
     lanes: settings.lanes,
+    mode: settings.mode,
     theme: settings.theme,
     language: settings.language,
     sound: settings.sound,
@@ -284,7 +298,10 @@ export function presetSettings(settings: ViewSettings): Record<string, unknown> 
 }
 
 /** The view settings of a stored preset: missing or unknown values get their
- * defaults, unknown fields are ignored. */
+ * defaults, unknown fields are ignored. A preset saved before themes held
+ * its colour scheme in `theme` (`light` or `dark`); without a `mode`, that
+ * is read as the colour scheme and the preset has no theme of its own. The
+ * service keeps presets as they are; the next save writes the new form. */
 export function viewFromPreset(stored: unknown): ViewSettings {
   const value = (typeof stored === 'object' && stored !== null ? stored : {}) as Record<
     string,
@@ -292,7 +309,9 @@ export function viewFromPreset(stored: unknown): ViewSettings {
   >;
   const text = (key: string) => (typeof value[key] === 'string' ? (value[key] as string) : null);
   const design = text('design');
+  const mode = text('mode');
   const theme = text('theme');
+  const oldScheme = !isScheme(mode) && isScheme(theme);
   const language = text('language');
   const lanes = Array.isArray(value.lanes)
     ? [
@@ -306,7 +325,8 @@ export function viewFromPreset(stored: unknown): ViewSettings {
   return {
     design: isDesign(design) ? design : designs[0],
     lanes,
-    theme: isScheme(theme) ? theme : null,
+    mode: isScheme(mode) ? mode : oldScheme ? theme : null,
+    theme: oldScheme ? null : themeId(theme),
     language: isLanguage(language) ? language : null,
     sound: value.sound === true,
     say: Array.isArray(value.say) ? sayFrom(value.say) : [...defaultSay],

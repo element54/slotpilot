@@ -281,11 +281,17 @@ A preset stores the settings of a race view in the service so a display opens it
 
 ### Storage and API
 
-- `presets.rs` in the store (settings kept as opaque JSON).
+- `presets.rs` in the store (settings kept as opaque JSON; the service never reads or converts them).
 - `preset_api.rs` under `/api/presets`:
   - creating, changing and deleting for race control and admins;
   - listing them and `GET /api/presets/{slug}` are public, both in `PUBLIC_READS`, since the view chooser lists them without a login and a preset holds nothing secret.
-- `/preset/<slug>` opens one (`presetUrl`).
+- `/preset/<slug>` opens one (`presetUrl`): `PresetView.svelte` loads it, then the theme it names (`openPreset` in `ui/src/lib/views/preset.ts`, with the deadline of the look), and mounts the view only after that.
+
+### The stored form
+
+`presetSettings` writes the settings with snake-case fields (`design`, `lanes` from 0, `mode`, `theme`, `language`, `sound`, `say`, `tones`, `speed`, `winner`, `start_lights`, `track_logo`, `own_sounds`, `slideshow`, `rain`, `ghost`); `viewFromPreset` reads them back, giving a missing or broken value its default and ignoring unknown fields. `mode` is the colour scheme (`light`, `dark` or `null`), `theme` the display's own theme (an id, `standard`, or `null` for the installation's).
+
+Presets saved before themes held the colour scheme in `theme`. Reading is the migration: without a valid `mode`, a `theme` of `light` or `dark` becomes the `mode` and the preset has no theme of its own (`route.test.ts` holds it). Nothing is rewritten in the database; the next save from the chooser writes the new form. An older SlotPilot reads a preset saved in the new form without its colour scheme and ignores its theme.
 
 ### View chooser
 
@@ -307,7 +313,7 @@ Setting up a view goes in numbered sections:
 
    `DesignTiles.svelte` shows them as radio buttons, with a sketch of each design drawn in the page's colours by `DesignPreview.svelte`.
 2. The lanes.
-3. The display options (colour scheme, language, speeds and the switches the design has).
+3. The display options (colour scheme, theme, language, speeds and the switches the design has). The theme offers "As set: <name>" (`null`, the installation's display theme by `appearance.name('display')`), Standard, then the built-in and the own themes without a problem from `GET /api/themes` (`themeChoices`); a chosen theme that is missing or has a problem stays chosen, marked missing, with a warning.
 4. The sound (`SoundSettings.svelte`):
    - the events in the groups of `ui/src/lib/views/soundGroups.ts`, each event and the start lights' tones in exactly one group;
    - each group opens and closes, with how many announcements and tones are on and switches for the group;
@@ -319,7 +325,7 @@ Lanes and sound are only for designs with lanes.
 
 Beside the sections are the actions (`ChooserActions.svelte`, a sticky column at the right, a bar at the bottom below a width of 720 px of the container `chooser`):
 
-- the design with a line on lanes, winner screen and sound (`viewSummary`);
+- the design with a line on lanes, winner screen, sound and the view's own theme (`viewSummary`);
 - open, the link with copy, the QR code;
 - saving as a preset under a name asked in `PresetNameDialog.svelte` (`dialog.modal`).
 
@@ -337,7 +343,7 @@ The race views show a race on displays and phones in ten designs, without a logi
 
 `ui/src/main.ts` picks by path (`parseRoute` in `ui/src/lib/views/route.ts`):
 
-- a view: `/view/tv|tower|cockpit|columns|phone|sport|chrono|vintage|bracket|chaos?lanes=1,3&theme=dark|light&lang=de|en`, these ten being `designs`, built by `viewUrl`;
+- a view: `/view/tv|tower|cockpit|columns|phone|sport|chrono|vintage|bracket|chaos?lanes=1,3&mode=dark|light&theme=<id>&lang=de|en`, these ten being `designs`, built by `viewUrl`;
   - lanes are 1-based, all lanes if left out;
   - the phone view instead asks and keeps the choice in `localStorage`;
 - a preset (`/preset/<slug>`);
@@ -345,7 +351,7 @@ The race views show a race on displays and phones in ten designs, without a logi
 
 A view's link with `replay=<result id>` replays that result on this display alone, `replay=0` the sample race built into the service, at `replay_at` and `replay_paused=on` to show one of its scenes ([results.md](results.md#the-sample-race)).
 
-`theme=dark|light` is the colour scheme; without it a view takes this browser's. Before mounting, `main.ts` names the page's area (a view and a preset are the display, every other page the interface) and its colour scheme on `<html>` ([extensions.md](extensions.md#naming-the-area)).
+`mode=dark|light` is the colour scheme; without it a view takes this browser's. `theme=<id>` is the display's own theme ([extensions.md](extensions.md#a-views-own-theme)): `standard` for the standard, any other id a theme's; without it the view shows the theme the installation set for the display, and so does a link whose theme is missing, has a problem or is no id at all. An old link's `theme=dark|light` is not recognised: it names a theme `dark` that cannot exist (`light` and `dark` are reserved ids), so the view shows the installation's theme in this browser's colour scheme. Before mounting, `main.ts` names the page's area (a view and a preset are the display, every other page the interface) and its colour scheme on `<html>` ([extensions.md](extensions.md#naming-the-area)).
 
 Views live in `ui/src/views/`, their logic in `ui/src/lib/views/`.
 

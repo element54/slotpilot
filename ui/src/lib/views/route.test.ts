@@ -17,6 +17,7 @@ import {
 } from './route';
 import { defaultSay } from './say';
 import { defaultTones } from './signals';
+import { stepDesign } from './switch';
 
 /** What a link sets about sound when it says nothing about it. */
 const quiet = {
@@ -94,31 +95,66 @@ describe('parseRoute', () => {
     expect(parseRoute('/preset/%E0', '')).toEqual({ page: 'control' });
   });
 
-  it('opens a design with its lanes, theme and language', () => {
-    expect(parseRoute('/view/tv', '?lanes=1,3&theme=dark&lang=de')).toEqual({
+  it('opens a design with its lanes, colour scheme, theme and language', () => {
+    expect(parseRoute('/view/tv', '?lanes=1,3&mode=dark&theme=club&lang=de')).toEqual({
       page: 'view',
-      settings: { design: 'tv', lanes: [0, 2], theme: 'dark', language: 'de', ...quiet },
+      settings: {
+        design: 'tv',
+        lanes: [0, 2],
+        mode: 'dark',
+        theme: 'club',
+        language: 'de',
+        ...quiet,
+      },
+    });
+  });
+
+  it("reads an old link's colour scheme as a theme of that name, which there is not", () => {
+    const route = parseRoute('/view/tv', '?theme=dark');
+    expect(route.page === 'view' && route.settings.mode).toBeNull();
+    expect(route.page === 'view' && route.settings.theme).toBe('dark');
+  });
+
+  it('chooses the standard as a theme by its id', () => {
+    const route = parseRoute('/view/tv', '?theme=standard&mode=light');
+    expect(route.page === 'view' && route.settings).toMatchObject({
+      mode: 'light',
+      theme: 'standard',
     });
   });
 
   it('opens the driver cockpit', () => {
     expect(parseRoute('/view/cockpit', '?lanes=2')).toEqual({
       page: 'view',
-      settings: { design: 'cockpit', lanes: [1], theme: null, language: null, ...quiet },
+      settings: {
+        design: 'cockpit',
+        lanes: [1],
+        mode: null,
+        theme: null,
+        language: null,
+        ...quiet,
+      },
     });
   });
 
   it('opens the driver cockpit in columns, one per lane', () => {
     expect(parseRoute('/view/columns', '?lanes=1,2')).toEqual({
       page: 'view',
-      settings: { design: 'columns', lanes: [0, 1], theme: null, language: null, ...quiet },
+      settings: {
+        design: 'columns',
+        lanes: [0, 1],
+        mode: null,
+        theme: null,
+        language: null,
+        ...quiet,
+      },
     });
   });
 
   it('opens the analog view with sports gauges', () => {
     expect(parseRoute('/view/sport', '')).toEqual({
       page: 'view',
-      settings: { design: 'sport', lanes: null, theme: null, language: null, ...quiet },
+      settings: { design: 'sport', lanes: null, mode: null, theme: null, language: null, ...quiet },
     });
   });
 
@@ -126,7 +162,7 @@ describe('parseRoute', () => {
     for (const design of ['chrono', 'vintage'] as const) {
       expect(parseRoute(`/view/${design}`, '')).toEqual({
         page: 'view',
-        settings: { design, lanes: null, theme: null, language: null, ...quiet },
+        settings: { design, lanes: null, mode: null, theme: null, language: null, ...quiet },
       });
     }
   });
@@ -152,6 +188,7 @@ describe('parseRoute', () => {
       settings: {
         design: 'tv',
         lanes: null,
+        mode: null,
         theme: null,
         language: null,
         sound: true,
@@ -277,20 +314,20 @@ describe('parseRoute', () => {
   });
 
   it('leaves out what is not given or not valid', () => {
-    expect(parseRoute('/view/tower', '?theme=pink&lang=xx')).toEqual({
+    expect(parseRoute('/view/tower', '?mode=pink&theme=Not%20an%20id&lang=xx')).toEqual({
       page: 'view',
-      settings: { design: 'tower', lanes: null, theme: null, language: null, ...quiet },
+      settings: { design: 'tower', lanes: null, mode: null, theme: null, language: null, ...quiet },
     });
   });
 
   it('opens the chooser for an empty or unknown design, keeping the rest', () => {
     expect(parseRoute('/view', '')).toEqual({
       page: 'chooser',
-      settings: { design: null, lanes: null, theme: null, language: null, ...quiet },
+      settings: { design: null, lanes: null, mode: null, theme: null, language: null, ...quiet },
     });
     expect(parseRoute('/view/gauges', '?lanes=2&lang=en')).toEqual({
       page: 'chooser',
-      settings: { design: null, lanes: [1], theme: null, language: 'en', ...quiet },
+      settings: { design: null, lanes: [1], mode: null, theme: null, language: 'en', ...quiet },
     });
   });
 
@@ -322,22 +359,37 @@ describe('toggleLane', () => {
 
 describe('viewUrl', () => {
   it('builds the link of a view', () => {
-    expect(viewUrl({ design: 'tv', lanes: [0, 2], theme: 'dark', language: 'de', ...quiet })).toBe(
-      '/view/tv?lanes=1,3&theme=dark&lang=de',
-    );
+    expect(
+      viewUrl({
+        design: 'tv',
+        lanes: [0, 2],
+        mode: 'dark',
+        theme: 'club',
+        language: 'de',
+        ...quiet,
+      }),
+    ).toBe('/view/tv?lanes=1,3&mode=dark&theme=club&lang=de');
   });
 
-  it('leaves out lanes, theme and language that follow the defaults', () => {
-    expect(viewUrl({ design: 'tower', lanes: null, theme: null, language: null, ...quiet })).toBe(
-      '/view/tower',
-    );
+  it('keeps the colour scheme and theme when the arrow keys step to the next design', () => {
+    const route = parseRoute('/view/tv', '?mode=light&theme=slotpilot-neon');
+    if (route.page !== 'view') throw new Error('no view');
+    const next = viewUrl({ ...route.settings, design: stepDesign(route.settings.design, 1) });
+    expect(next).toBe('/view/tower?mode=light&theme=slotpilot-neon');
+  });
+
+  it('leaves out lanes, colour scheme, theme and language that follow the defaults', () => {
+    expect(
+      viewUrl({ design: 'tower', lanes: null, mode: null, theme: null, language: null, ...quiet }),
+    ).toBe('/view/tower');
   });
 
   it('reads back what it builds', () => {
     const settings: ViewSettings = {
       design: 'tower',
       lanes: [1, 4, 7],
-      theme: 'light',
+      mode: 'light',
+      theme: 'slotpilot-scanner',
       language: 'en',
       sound: true,
       say: ['lap_completed', 'final_lap'],
@@ -375,7 +427,7 @@ describe('viewUrl', () => {
   });
 
   it('writes sound settings only when they differ from the defaults', () => {
-    const base = { design: 'tv' as const, lanes: null, theme: null, language: null };
+    const base = { design: 'tv' as const, lanes: null, mode: null, theme: null, language: null };
     const sound = {
       ...base,
       sound: true,
@@ -409,7 +461,8 @@ describe('presets', () => {
   const settings: ViewSettings = {
     design: 'tower',
     lanes: [0, 3],
-    theme: 'dark',
+    mode: 'dark',
+    theme: 'slotpilot-neon',
     language: 'de',
     sound: true,
     say: ['race_started', 'lap_completed'],
@@ -438,6 +491,7 @@ describe('presets', () => {
     expect(viewFromPreset({})).toEqual({
       design: 'tv',
       lanes: null,
+      mode: null,
       theme: null,
       language: null,
       ...quiet,
@@ -446,7 +500,8 @@ describe('presets', () => {
       viewFromPreset({
         design: 'gauges',
         lanes: [3, 'x', 16, -1, 3, 1.5, 0],
-        theme: 'pink',
+        mode: 'pink',
+        theme: 'Pink!',
         language: 'xx',
         sound: 'yes',
         voice: 7,
@@ -465,6 +520,7 @@ describe('presets', () => {
     ).toEqual({
       design: 'tv',
       lanes: [0, 3],
+      mode: null,
       theme: null,
       language: null,
       sound: false,
@@ -480,6 +536,32 @@ describe('presets', () => {
       ghost: 'off' as const,
     });
     expect(viewFromPreset(null).design).toBe('tv');
+  });
+
+  it('reads the colour scheme of a preset saved before themes from its theme', () => {
+    for (const mode of ['light', 'dark'] as const) {
+      const old = viewFromPreset({ design: 'tv', theme: mode });
+      expect(old.mode).toBe(mode);
+      expect(old.theme).toBeNull();
+      // Saved again, it has the new form.
+      expect(presetSettings(old)).toMatchObject({ mode, theme: null });
+    }
+    expect(viewFromPreset({ design: 'tv' })).toMatchObject({ mode: null, theme: null });
+  });
+
+  it('keeps the colour scheme and theme of a preset that has both', () => {
+    expect(viewFromPreset({ design: 'tv', mode: 'light', theme: 'club' })).toMatchObject({
+      mode: 'light',
+      theme: 'club',
+    });
+    expect(viewFromPreset({ design: 'tv', mode: 'dark', theme: 'standard' })).toMatchObject({
+      mode: 'dark',
+      theme: 'standard',
+    });
+    expect(viewFromPreset({ design: 'tv', mode: null, theme: 'club' })).toMatchObject({
+      mode: null,
+      theme: 'club',
+    });
   });
 
   it('shows the start lights of a preset saved before the option, hides them when it says so', () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { designGroups, initialTab, viewSummary } from './chooser';
+import type { ThemeSummary } from '../api';
+import { designGroups, initialTab, themeChoices, viewSummary } from './chooser';
 import { designs, viewFromPreset } from './route';
 
 describe('initialTab', () => {
@@ -60,5 +61,61 @@ describe('viewSummary', () => {
   it('says nothing more for designs without lanes', () => {
     expect(viewSummary({ ...settings, design: 'chaos' })).toEqual([]);
     expect(viewSummary({ ...settings, design: 'bracket' })).toEqual([]);
+  });
+
+  it('names the theme of its own last, by its name, else its id', () => {
+    const own = { ...settings, theme: 'slotpilot-scanner' };
+    expect(viewSummary(own, 'Scanner').at(-1)).toEqual({
+      key: 'view.display_theme.summary',
+      params: { name: 'Scanner' },
+    });
+    expect(viewSummary({ ...own, design: 'chaos' })).toEqual([
+      { key: 'view.display_theme.summary', params: { name: 'slotpilot-scanner' } },
+    ]);
+    expect(viewSummary(settings, 'Scanner')).not.toContainEqual(
+      expect.objectContaining({ key: 'view.display_theme.summary' }),
+    );
+  });
+});
+
+describe('themeChoices', () => {
+  const summary = (id: string, builtin: boolean, problem = false): ThemeSummary => ({
+    id,
+    name: id,
+    version: builtin ? null : '1',
+    builtin,
+    ...(problem ? { problem: { code: 'bad_color' as const, detail: 'broken' } } : {}),
+  });
+  const themes = [
+    summary('standard', true),
+    summary('slotpilot-neon', true),
+    summary('slotpilot-scanner', true),
+    summary('club', false),
+    summary('broken', false, true),
+  ];
+  const ids = (list: ThemeSummary[]) => list.map((theme) => theme.id);
+
+  it('offers the built-in themes and the own ones without a problem', () => {
+    const choices = themeChoices(themes, null);
+    expect(ids(choices.builtin)).toEqual(['slotpilot-neon', 'slotpilot-scanner']);
+    expect(ids(choices.own)).toEqual(['club']);
+    expect(choices).toMatchObject({ other: null, missing: false });
+    expect(themeChoices(themes, 'standard')).toMatchObject({ other: null, missing: false });
+    expect(themeChoices(themes, 'club')).toMatchObject({ other: null, missing: false });
+  });
+
+  it('warns of a theme chosen that is missing or has a problem, and keeps it', () => {
+    expect(themeChoices(themes, 'gone')).toMatchObject({ other: 'gone', missing: true });
+    expect(themeChoices(themes, 'broken')).toMatchObject({ other: 'broken', missing: true });
+    expect(themeChoices(themes, 'dark')).toMatchObject({ other: 'dark', missing: true });
+  });
+
+  it('keeps a theme chosen without warning while the themes are not known', () => {
+    expect(themeChoices(null, 'club')).toEqual({
+      builtin: [],
+      own: [],
+      other: 'club',
+      missing: false,
+    });
   });
 });

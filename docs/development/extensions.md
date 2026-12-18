@@ -75,7 +75,7 @@ There are two areas, each with its own base values and its own theme:
 `ui/src/main.ts` calls `prepareDocument(route)` (`ui/src/lib/look.ts`) before any page mounts, so the style of the area and the colour scheme applies from the first frame:
 
 - `areaOf(route)` goes by the kind of page `parseRoute` found, not by a prefix of the path: a race view (`view`) and a preset (`preset`) are the display; everything else is the interface, also the chooser at `/view` and a link to a design that does not exist (which opens the chooser).
-- `data-theme` is the link's colour scheme for a race view (`theme=light|dark`), else this browser's (`browserScheme`: the saved choice, else the system's). A preset starts in this browser's until it has loaded.
+- `data-theme` is the link's colour scheme for a race view (`mode=light|dark`), else this browser's (`browserScheme`: the saved choice, else the system's). A preset starts in this browser's until it has loaded.
 - The setup of the first administrator, which opens instead of any page while no user exists, is the interface whatever the address: `main.ts` prepares it as race control.
 
 From then on the pages keep `data-theme` current as before: race control (`App.svelte`) with its switch in the side menu, a race view (`ViewPage.svelte`) with its link's scheme or this browser's. A page never changes its area. The tests in `look.test.ts` hold the area of each kind of route and what `prepareDocument` sets.
@@ -385,6 +385,17 @@ The first frame of a page already has its theme:
 ### The live switch
 
 `App.svelte` and `ViewPage.svelte` (and so a preset, which mounts it) pass the status's `appearance.revision` to `appearance.follow`. It loads `GET /api/appearance` again whenever the revision differs from the one shown, also when it is smaller (the service started again), once per revision while that load is on its way, and again at the next status after one that failed. Of several loads only the newest answer is shown; a failed load keeps the look as it is. The new CSS replaces the old in the same two `<style>` elements, so the page changes colour at once. A theme copied into the data folder by hand changes no revision: the pages show it when they load again.
+
+### A view's own theme
+
+A race view may show a theme of its own in the display, in place of the installation's: its link's `theme=<id>` or its preset's field `theme` (`ViewSettings.theme`; the colour scheme is `mode`). `appearance.showOwnTheme(id)` in `state.svelte.ts` shows it:
+
+- **Before mounting.** For `/view/<design>?…theme=<id>`, `main.ts` asks `GET /api/themes/<id>` at the same time as the appearance and `GET /api/me`; `PresetView.svelte` loads the preset, then its theme (`openPreset`). Both wait at most `DEADLINE_MS` and open the view anyway; a late answer is shown when it comes. `ViewPage.svelte` calls it again with the same id, which changes nothing.
+- **Only the display.** The theme's CSS (`appearanceCss(theme, 'display', origin)`) replaces `appearance-display` alone; `apply()` keeps writing the interface's and, while the view shows its own theme, leaves the display's style and `themes.display` (so the logo) to it. A change of the installation's choice does not touch the view.
+- **The live switch.** `follow` loads the view's own theme again with every new revision, so an edited theme shows at once.
+- **Fallback.** `standard` is the standard, without asking the service. A theme the service answers for with `unknown_theme` (404) or `theme_unusable` (409) gives the installation's display theme, with a note in the console; this is also what an old link's `theme=dark` does. Without an answer (network) the view keeps what it shows and tries again at the next revision.
+
+`state.test.ts` holds each of these.
 
 ### The logo
 

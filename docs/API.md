@@ -39,6 +39,8 @@ curl -o my-theme.zip -H "Authorization: Bearer $SLOTPILOT_TOKEN" \
   http://localhost:8080/api/extensions/standard/export.zip
 ```
 
+**Presets.** A preset keeps the settings of a race view under a name: `GET /api/presets` lists them and `GET /api/presets/{slug}` gives one, without a login; race control and administrators make, change and delete them. The service keeps `settings` as the UI wrote it and does not read it, so both forms come side by side: one saved before themes has the colour scheme in `theme` (`{"design": "tv", "theme": "dark", …}`), one saved since has it in `mode` and the display's own theme in `theme` (`{"design": "tv", "mode": "dark", "theme": "slotpilot-neon", …}`, `theme` `null` for the theme set for the display, `standard` for the standard). Read a preset without `mode` whose `theme` is `light` or `dark` as the old form. The links of race views have the same parameters: `mode=light|dark` and `theme=<id>`.
+
 **Trying requests out.** The Swagger UI at `/api/docs` of your running service (e.g. http://localhost:8080/api/docs) sends the requests you try to that service, with your browser's login or a token entered under Authorize; the copy on GitHub Pages ([development version](https://element54.github.io/slotpilot/dev/api/); each release has its own beside its handbook) only shows the reference.
 
 Read the run under way and the saved results, without a login (`no_run` with 404 while nothing runs):

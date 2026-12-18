@@ -44,9 +44,13 @@ prepareDocument(route);
 // Until the first administrator exists, nothing but their setup opens.
 // The look of the pages (the theme of each area) is asked for at the same
 // time and written into the page before it mounts, so its first frame
-// has it; it waits at most `DEADLINE_MS`, then the page opens in the
-// standard and takes the theme when it comes.
+// has it, and so is the theme a race view's link names for the display
+// (`theme=<id>`; a preset's comes with the preset, PresetView.svelte);
+// it waits at most `DEADLINE_MS`, then the page opens in the standard or
+// the installation's theme and takes the theme when it comes.
 const api = new Api();
-void Promise.allSettled([needsSetup(() => api.me()), appearance.start()]).then(([setup]) =>
-  setup.status === 'fulfilled' && setup.value ? setUp() : open(),
-);
+void Promise.allSettled([
+  needsSetup(() => api.me()),
+  appearance.start(),
+  appearance.showOwnTheme(route.page === 'view' ? route.settings.theme : null),
+]).then(([setup]) => (setup.status === 'fulfilled' && setup.value ? setUp() : open()));

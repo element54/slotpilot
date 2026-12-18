@@ -37,7 +37,8 @@
     t: Translate;
     /** The design's name. */
     title: string;
-    /** A short line on the rest of the view: lanes, winner screen, sound. */
+    /** A short line on the rest of the view: lanes, winner screen, sound
+     * and its own theme, if it has one. */
     summary: string;
     /** Where the view opens, relative to this page. */
     address: string;

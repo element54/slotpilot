@@ -1,10 +1,14 @@
 <script lang="ts">
   // Opens a preset saved in the service (`/preset/<slug>`) as a race view.
   // Needs no login. A display that starts before the service keeps trying.
+  // The view mounts once the theme the preset names is shown, or after the
+  // deadline of the look (`DEADLINE_MS`), so that its first frame has it.
   import { Api, ApiError } from '../lib/api';
+  import { appearance } from '../lib/appearance/state.svelte';
   import { translate, type MessageKey, type Params } from '../lib/i18n';
   import { browserLanguage, browserScheme, showPageIn } from '../lib/look';
-  import { viewFromPreset, type ViewSettings } from '../lib/views/route';
+  import { openPreset } from '../lib/views/preset';
+  import type { ViewSettings } from '../lib/views/route';
   import ViewPage from './ViewPage.svelte';
 
   let { slug }: { slug: string } = $props();
@@ -22,8 +26,10 @@
 
   async function load() {
     try {
-      const preset = await api.preset(slug);
-      settings = viewFromPreset(preset.settings);
+      settings = await openPreset(
+        () => api.preset(slug),
+        (id) => appearance.showOwnTheme(id),
+      );
     } catch (error) {
       if (error instanceof ApiError && error.code === 'unknown_preset') missing = true;
       else setTimeout(load, RETRY_MS);

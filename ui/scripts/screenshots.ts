@@ -971,15 +971,15 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
   await open(tv.page, '/view/tv');
   const wide = { width: 1600, height: 900 };
   const readmeViews = {
-    tv: await openDisplay(browser, base, '/view/tv?theme=dark', wide),
+    tv: await openDisplay(browser, base, '/view/tv?mode=dark', wide),
     phone: await openDisplay(
       browser,
       base,
-      '/view/phone?lanes=1,2&theme=dark',
+      '/view/phone?lanes=1,2&mode=dark',
       { width: 390, height: 780 },
       { phone: true },
     ),
-    winner: await openDisplay(browser, base, '/view/tv?theme=dark', wide, { still: true }),
+    winner: await openDisplay(browser, base, '/view/tv?mode=dark', wide, { still: true }),
   };
   await open(page, '/');
   await command(api, { type: 'start' });
@@ -1279,12 +1279,12 @@ async function endurance(
   await fourDrivers(seeded, race);
   const wide = { width: 1600, height: 900 };
   const displays = [
-    await openDisplay(browser, base, '/view/sport?theme=light', wide),
-    await openDisplay(browser, base, '/view/sport?theme=dark', wide),
+    await openDisplay(browser, base, '/view/sport?mode=light', wide),
+    await openDisplay(browser, base, '/view/sport?mode=dark', wide),
     await openDisplay(
       browser,
       base,
-      '/view/phone?lanes=1,2&theme=dark',
+      '/view/phone?lanes=1,2&mode=dark',
       { width: 390, height: 780 },
       { phone: true },
     ),
@@ -1292,7 +1292,7 @@ async function endurance(
   const wanted = camera.wantsReadme('readme-hero.png') || camera.wantsReadme('social-preview.png');
   let shots: Buffer[] = [];
   // Each design but the bracket (see heatsAndBracket) in the light and the
-  // dark theme, the phone-sized ones on a phone, all taken at one moment;
+  // dark colour scheme, the phone-sized ones on a phone, all taken at one moment;
   // and the start lights on the TV big screen.
   const designs: { file: string; display: Awaited<ReturnType<typeof openDisplay>> }[] = [];
   for (const [design, query] of [
@@ -1307,17 +1307,17 @@ async function endurance(
     ['chaos', '&lanes=2'],
   ] as const) {
     const phone = design === 'phone' || design === 'chaos';
-    for (const theme of ['light', 'dark'] as const) {
+    for (const mode of ['light', 'dark'] as const) {
       const display = await openDisplay(
         browser,
         base,
-        `/view/${design}?theme=${theme}${query}`,
+        `/view/${design}?mode=${mode}${query}`,
         phone ? { width: 390, height: 780 } : designSize,
-        { phone, colorScheme: theme },
+        { phone, colorScheme: mode },
       );
       // The chaos button opens on its "Tap to arm" screen.
       if (design === 'chaos') await display.page.locator('.arm-screen button').click();
-      designs.push({ file: `race-control/design-${design}-${theme}.png`, display });
+      designs.push({ file: `race-control/design-${design}-${mode}.png`, display });
     }
   }
   await command(api, { type: 'start' });
@@ -1472,11 +1472,11 @@ async function heatsAndBracket(
   await command(api, { type: 'set_start_order', order: 'manual' });
   await open(page, '/');
   const bracketViews: { file: string; display: Awaited<ReturnType<typeof openDisplay>> }[] = [];
-  for (const theme of ['light', 'dark'] as const) {
-    const display = await openDisplay(browser, base, `/view/bracket?theme=${theme}`, designSize, {
-      colorScheme: theme,
+  for (const mode of ['light', 'dark'] as const) {
+    const display = await openDisplay(browser, base, `/view/bracket?mode=${mode}`, designSize, {
+      colorScheme: mode,
     });
-    bracketViews.push({ file: `race-control/design-bracket-${theme}.png`, display });
+    bracketViews.push({ file: `race-control/design-bracket-${mode}.png`, display });
   }
   await command(api, { type: 'start' });
   await driveSeated(api, watch, driverIds, 5, {

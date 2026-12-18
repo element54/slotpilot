@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Appearance, Theme } from '../api';
+import { ApiError, type Appearance, type Theme } from '../api';
 import type { Area } from '../designValues';
 import { AppearanceState, DEADLINE_MS } from './state.svelte';
 
@@ -35,12 +35,21 @@ function appearance(
 }
 
 /** A state whose loads answer from `answers` in turn, with the styles it
- * writes per area. */
+ * writes per area; its loads of a single theme answer from `themes`. */
 function state(...answers: (() => Promise<Appearance>)[]) {
   const styles: Partial<Record<Area, string>> = {};
   const load = vi.fn(() => (answers.shift() ?? (() => new Promise<Appearance>(() => {})))());
-  const look = new AppearanceState(load, (area, css) => (styles[area] = css), ORIGIN);
-  return { look, load, styles };
+  const themes: (() => Promise<Theme>)[] = [];
+  const loadTheme = vi.fn((id: string) =>
+    (themes.shift() ?? (() => Promise.reject(new ApiError('unknown_theme'))))(),
+  );
+  const look = new AppearanceState(
+    load,
+    (area, css) => (styles[area] = css),
+    ORIGIN,
+    (id) => loadTheme(id),
+  );
+  return { look, load, loadTheme, themes, styles };
 }
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -165,5 +174,127 @@ describe('the look of the pages', () => {
     look.follow(2);
     await settled();
     expect(look.themes.display?.id).toBe('club');
+  });
+});
+
+describe("a display's own theme", () => {
+  const accent = (colour: string) => `--accent: ${colour};`;
+  const own = (id: string, colour: string) => theme(id, { dark: { accent: colour } });
+
+  it("replaces only the display: the interface keeps the installation's", async () => {
+    const { look, loadTheme, themes, styles } = state(() =>
+      Promise.resolve(appearance(1, own('club', '#111111'), own('office', '#222222'))),
+    );
+    themes.push(() => Promise.resolve(own('slotpilot-scanner', '#ff0000')));
+    await Promise.all([look.start(), look.showOwnTheme('slotpilot-scanner')]);
+    expect(loadTheme).toHaveBeenCalledWith('slotpilot-scanner');
+    expect(styles.display).toContain(accent('#ff0000'));
+    expect(styles.interface).toContain(accent('#222222'));
+    expect(look.themes.display?.id).toBe('slotpilot-scanner');
+    expect(look.themes.interface?.id).toBe('office');
+  });
+
+  it("keeps it when the installation's choice changes, and loads it again with the revision", async () => {
+    const { look, loadTheme, themes, styles } = state(
+      () => Promise.resolve(appearance(1, own('club', '#111111'))),
+      () => Promise.resolve(appearance(2, own('other', '#333333'))),
+    );
+    themes.push(
+      () => Promise.resolve(own('mine', '#ff0000')),
+      () => Promise.resolve(own('mine', '#00ff00')),
+    );
+    await look.showOwnTheme('mine');
+    await look.start();
+    expect(styles.display).toContain(accent('#ff0000'));
+    look.follow(2);
+    await settled();
+    expect(loadTheme).toHaveBeenCalledTimes(2);
+    expect(look.revision).toBe(2);
+    expect(styles.display).toContain(accent('#00ff00'));
+    expect(styles.display).not.toContain(accent('#333333'));
+    expect(look.themes.display?.id).toBe('mine');
+  });
+
+  it("falls back to the installation's when there is no such theme, as for an old link's theme=dark", async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const { look, loadTheme, styles } = state(() =>
+      Promise.resolve(appearance(1, own('club', '#111111'))),
+    );
+    await Promise.all([look.start(), look.showOwnTheme('dark')]);
+    expect(loadTheme).toHaveBeenCalledWith('dark');
+    expect(styles.display).toContain(accent('#111111'));
+    expect(look.themes.display?.id).toBe('club');
+    expect(info).toHaveBeenCalledWith(expect.stringContaining('"dark"'));
+    info.mockRestore();
+  });
+
+  it("falls back to the installation's when the theme has a problem, or is deleted later", async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const { look, themes, styles } = state(
+      () => Promise.resolve(appearance(1, own('club', '#111111'))),
+      () => Promise.resolve(appearance(2, own('club', '#111111'))),
+    );
+    themes.push(() => Promise.resolve(own('mine', '#ff0000')));
+    await Promise.all([look.start(), look.showOwnTheme('mine')]);
+    expect(styles.display).toContain(accent('#ff0000'));
+    themes.push(() => Promise.reject(new ApiError('theme_unusable')));
+    look.follow(2);
+    await settled();
+    expect(styles.display).toContain(accent('#111111'));
+    expect(look.themes.display?.id).toBe('club');
+    vi.restoreAllMocks();
+  });
+
+  it('keeps what it shows when the service does not answer', async () => {
+    const { look, themes, styles } = state(
+      () => Promise.resolve(appearance(1, own('club', '#111111'))),
+      () => Promise.resolve(appearance(2, own('club', '#111111'))),
+    );
+    themes.push(() => Promise.resolve(own('mine', '#ff0000')));
+    await Promise.all([look.start(), look.showOwnTheme('mine')]);
+    themes.push(() => Promise.reject(new ApiError('network')));
+    look.follow(2);
+    await settled();
+    expect(styles.display).toContain(accent('#ff0000'));
+  });
+
+  it('shows the standard for theme=standard, without asking the service', async () => {
+    const { look, loadTheme, styles } = state(
+      () => Promise.resolve(appearance(1, own('club', '#111111'))),
+      () => Promise.resolve(appearance(2, own('other', '#333333'))),
+    );
+    await Promise.all([look.start(), look.showOwnTheme('standard')]);
+    look.follow(2);
+    await settled();
+    expect(look.revision).toBe(2);
+    expect(loadTheme).not.toHaveBeenCalled();
+    expect(styles.display).toBe('');
+    expect(look.themes.display).toBeNull();
+    expect(look.logo('display', 'dark')).toBeNull();
+  });
+
+  it('opens the page after the deadline when the theme is late, and shows it when it comes', async () => {
+    vi.useFakeTimers();
+    let answer: (value: Theme) => void = () => {};
+    const { look, themes, styles } = state();
+    themes.push(() => new Promise((resolve) => (answer = resolve)));
+    let shown = false;
+    void look.showOwnTheme('late').then(() => (shown = true));
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS - 1);
+    expect(shown).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(shown).toBe(true);
+    expect(styles.display).toBeUndefined();
+    answer(own('late', '#ff0000'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(styles.display).toContain(accent('#ff0000'));
+  });
+
+  it('asks once for the same theme', async () => {
+    const { look, loadTheme, themes } = state();
+    themes.push(() => Promise.resolve(own('mine', '#ff0000')));
+    await look.showOwnTheme('mine');
+    await look.showOwnTheme('mine');
+    expect(loadTheme).toHaveBeenCalledTimes(1);
   });
 });

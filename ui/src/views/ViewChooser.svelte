@@ -8,7 +8,10 @@
   // actions (ChooserActions.svelte): open the view, its link and QR code,
   // save it as a preset. The link, or a preset saved in the service, opens
   // the view on any display without a login; QR codes show large in an
-  // overlay when clicked. Links and QR codes carry the address displays
+  // overlay when clicked. Besides its colour scheme a view may have a theme
+  // of its own: the one set for the display (none of its own), the
+  // standard, a built-in or an own one; one that is missing or has a
+  // problem is kept, with a warning. Links and QR codes carry the address displays
   // reach the service at where the page's own would not do (`linkBase`).
   import HelpTip from '../HelpTip.svelte';
   import { confirmDelete } from '../lib/confirm';
@@ -18,7 +21,14 @@
   import PresetNameDialog from './PresetNameDialog.svelte';
   import SoundSettings from './SoundSettings.svelte';
   import Tabs from '../Tabs.svelte';
-  import { chooserTabs, initialTab, viewSummary, type ChooserTab } from '../lib/views/chooser';
+  import {
+    chooserTabs,
+    initialTab,
+    themeChoices,
+    viewSummary,
+    type ChooserTab,
+  } from '../lib/views/chooser';
+  import { appearance, STANDARD_THEME } from '../lib/appearance/state.svelte';
   import { linkBase } from '../lib/displayAddress';
   import { noticeOf } from '../lib/notice';
   import { pageUrl, type Page } from '../lib/menu';
@@ -30,6 +40,7 @@
     type DisplayAddress,
     type Me,
     type Preset,
+    type ThemeSummary,
     voicesFor,
     type Voice,
   } from '../lib/api';
@@ -92,7 +103,8 @@
   const start = untrack(() => $state.snapshot(initial));
   let lanes = $state<number[] | null>(start.lanes);
   let design = $state<Design>(start.design ?? 'tv');
-  let theme = $state<ColorScheme | null>(start.theme);
+  let mode = $state<ColorScheme | null>(start.mode);
+  let theme = $state<string | null>(start.theme);
   let language = $state<Language | null>(start.language);
   let sound = $state(start.sound);
   let say = $state<SayKind[]>(start.say);
@@ -111,6 +123,7 @@
   const settings: ViewSettings = $derived({
     design,
     lanes,
+    mode,
     theme,
     language,
     sound,
@@ -156,6 +169,25 @@
   const origin = $derived(base.origin);
   const link = $derived(`${origin}${address}`);
   const empty = $derived(lanes !== null && lanes.length === 0);
+
+  /** The themes to choose from; `null` while loading or when they could
+   * not be loaded. */
+  let themes = $state<ThemeSummary[] | null>(null);
+  $effect(() => {
+    api.themes().then(
+      (list) => (themes = list),
+      () => (themes = null),
+    );
+  });
+  const choices = $derived(themeChoices(themes, theme));
+  /** The name of the theme set for the display. */
+  const installedTheme = $derived(appearance.name('display') ?? t('view.display_theme.standard'));
+  /** The name of the view's own theme, if it has one and it is known. */
+  const themeName = $derived(
+    theme === STANDARD_THEME
+      ? t('view.display_theme.standard')
+      : (themes?.find((item) => item.id === theme)?.name ?? null),
+  );
 
   /** The voices of the service; `null` while loading. */
   let voices = $state<Voice[] | null>(null);
@@ -211,6 +243,7 @@
     const loaded = viewFromPreset(preset.settings);
     lanes = loaded.lanes;
     design = loaded.design;
+    mode = loaded.mode;
     theme = loaded.theme;
     language = loaded.language;
     sound = loaded.sound;
@@ -294,7 +327,7 @@
   }
 
   const summary = $derived(
-    viewSummary(settings)
+    viewSummary(settings, themeName)
       .map((part) => t(part.key, part.params))
       .join(' · '),
   );
@@ -393,10 +426,40 @@
                   <div class="selects">
                     <label>
                       <span>{t('view.mode')}</span>
-                      <select bind:value={theme}>
+                      <select bind:value={mode}>
                         <option value={null}>{t('view.mode.auto')}</option>
                         <option value="light">{t('settings.theme.light')}</option>
                         <option value="dark">{t('settings.theme.dark')}</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>{t('view.display_theme')}</span>
+                      <select bind:value={theme}>
+                        <option value={null}>
+                          {t('view.display_theme.installed', { name: installedTheme })}
+                        </option>
+                        <option value={STANDARD_THEME}>{t('view.display_theme.standard')}</option>
+                        {#if choices.builtin.length > 0}
+                          <optgroup label={t('view.display_theme.builtin')}>
+                            {#each choices.builtin as item (item.id)}
+                              <option value={item.id}>{item.name}</option>
+                            {/each}
+                          </optgroup>
+                        {/if}
+                        {#if choices.own.length > 0}
+                          <optgroup label={t('view.display_theme.own')}>
+                            {#each choices.own as item (item.id)}
+                              <option value={item.id}>{item.name}</option>
+                            {/each}
+                          </optgroup>
+                        {/if}
+                        {#if choices.other !== null}
+                          <option value={choices.other}>
+                            {choices.missing
+                              ? t('view.display_theme.missing', { id: choices.other })
+                              : choices.other}
+                          </option>
+                        {/if}
                       </select>
                     </label>
                     <label>
@@ -419,6 +482,11 @@
                       </label>
                     {/if}
                   </div>
+                  {#if choices.missing}
+                    <p class="warning" role="status">
+                      {t('view.display_theme.warning', { id: choices.other ?? '' })}
+                    </p>
+                  {/if}
 
                   <div class="checks">
                     {#if showsLanes(design)}
