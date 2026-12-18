@@ -529,9 +529,9 @@
     /* The split of a flip card. */
     background-image: linear-gradient(
       transparent 49%,
-      rgb(0 0 0 / 55%) 49%,
-      rgb(0 0 0 / 55%) 51%,
-      rgb(255 255 255 / 6%) 51%
+      var(--vintage-split) 49%,
+      var(--vintage-split) 51%,
+      var(--vintage-split-light) 51%
     );
   }
 

@@ -182,6 +182,9 @@
     opacity: 0.4;
   }
 
+  /* The sketch's gold and lane colours stand for whatever the view shows:
+     fixed colours, allowed by the guard test of the views' colours
+     (designValues.test.ts). */
   .gold {
     fill: #eab308;
   }

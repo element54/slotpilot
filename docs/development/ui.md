@@ -10,6 +10,7 @@ The UI is one Svelte app in `ui/`: `ui/src/main.ts` picks by path a race view, a
 - **Sound:** the service speaks announcements (`speech.rs`, Piper or eSpeak NG) or leaves them to the browser, and the browser adds signal tones.
 - **Slide show and winner screen** cover a race view while it is idle or a run is over.
 - **Shared pieces:** list pages, editors, settings pages, dialogs and notices share one component and one look each, with global classes in `app.css`.
+- **Look:** colours, fonts and images are the named design values of `app.css`, never fixed colours, with base values per colour scheme and per area (display or interface); see [extensions.md](extensions.md).
 - **Texts** are in the catalogues `ui/src/lib/i18n/de.ts` and `en.ts`, and dates and numbers are written by `ui/src/lib/format.ts`.
 
 Sections:
@@ -468,7 +469,7 @@ A pause empties it until the next pass at start/finish after the resume, and the
 
 ### Access, fonts and navigation
 
-The views need no login and are read-only without one (race control's buttons below), and use the locally shipped fonts in `ui/public/fonts/` (OFL).
+The views need no login and are read-only without one (race control's buttons below), and use the locally shipped fonts in `ui/public/fonts/` (OFL), listed in `schemas/slotpilot.bundled-fonts.json` ([extensions.md](extensions.md#bundled-fonts)).
 
 Every view has the side menu, closed at first, its button shown only for a few seconds after the mouse moves or the screen is touched.
 

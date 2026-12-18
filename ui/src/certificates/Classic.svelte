@@ -228,6 +228,8 @@
   }
 
   h1 {
+    /* The sheet's font, not the interface's heading font. */
+    font-family: inherit;
     margin: 4mm 0 0;
     font-weight: 300;
     font-size: 64pt;

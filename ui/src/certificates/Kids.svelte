@@ -323,6 +323,8 @@
   }
 
   h1 {
+    /* The sheet's font, not the interface's heading font. */
+    font-family: inherit;
     left: 20mm;
     right: 20mm;
     top: 21mm;

@@ -1,0 +1,301 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import file from '../../../schemas/slotpilot.design-values.json';
+import {
+  areas,
+  baseValue,
+  designValue,
+  designValueGroups,
+  designValueProblems,
+  designValues,
+  publicDesignValues,
+  type Area,
+} from './designValues';
+
+// The root rules of app.css, read just far enough to tell which value a
+// custom property has on <html> with a given `data-area` and `data-theme`:
+// rules whose every selector is `:root` with attribute conditions
+// (`[a='x']`, `:not([a='x'])`, `:where([a='x'])`), weighed by specificity
+// and order as the browser does.
+
+interface Condition {
+  attribute: string;
+  value: string;
+  negated: boolean;
+}
+
+interface RootSelector {
+  conditions: Condition[];
+  specificity: number;
+}
+
+interface RootRule {
+  selectors: RootSelector[];
+  declarations: Map<string, string>;
+  order: number;
+}
+
+const ROOT =
+  /^:root((?:\[[a-z-]+='[a-z]+'\]|:not\(\[[a-z-]+='[a-z]+'\]\)|:where\(\[[a-z-]+='[a-z]+'\]\))*)$/;
+const PART = /(:not\(|:where\()?\[([a-z-]+)='([a-z]+)'\]\)?/g;
+
+function rootSelector(text: string): RootSelector | null {
+  const match = ROOT.exec(text.trim());
+  if (!match) return null;
+  const conditions: Condition[] = [];
+  // :root and each attribute count as a class; within :where() nothing.
+  let specificity = 1;
+  for (const part of match[1].matchAll(PART)) {
+    conditions.push({ attribute: part[2], value: part[3], negated: part[1] === ':not(' });
+    if (part[1] !== ':where(') specificity += 1;
+  }
+  return { conditions, specificity };
+}
+
+/** The top-level style rules of a stylesheet: selector text and body,
+ * at-rules and rules with nested blocks left out. */
+function topLevelRules(css: string): { selector: string; body: string }[] {
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules: { selector: string; body: string }[] = [];
+  let start = 0;
+  let depth = 0;
+  let open = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === '{') {
+      if (depth === 0) open = i;
+      depth += 1;
+    } else if (text[i] === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        const selector = text.slice(start, open).trim();
+        const body = text.slice(open + 1, i);
+        if (!selector.startsWith('@') && !body.includes('{')) rules.push({ selector, body });
+        start = i + 1;
+      }
+    }
+  }
+  return rules;
+}
+
+function rootRules(css: string): RootRule[] {
+  const rules: RootRule[] = [];
+  topLevelRules(css).forEach(({ selector, body }, order) => {
+    const selectors = selector.split(',').map(rootSelector);
+    if (selectors.some((s) => s === null)) return;
+    const declarations = new Map<string, string>();
+    for (const declaration of body.split(';')) {
+      const colon = declaration.indexOf(':');
+      if (colon < 0) continue;
+      const property = declaration.slice(0, colon).trim();
+      if (property.startsWith('--')) {
+        declarations.set(
+          property.slice(2),
+          declaration
+            .slice(colon + 1)
+            .replace(/\s+/g, ' ')
+            .trim(),
+        );
+      }
+    }
+    rules.push({ selectors: selectors as RootSelector[], declarations, order });
+  });
+  return rules;
+}
+
+type Attributes = Record<string, string | undefined>;
+
+function matches(selector: RootSelector, attributes: Attributes): boolean {
+  return selector.conditions.every(
+    ({ attribute, value, negated }) => (attributes[attribute] === value) !== negated,
+  );
+}
+
+/** The value `--<name>` has on <html> with these attributes, by app.css
+ * alone; `undefined` when no rule sets it. */
+function declared(rules: RootRule[], name: string, attributes: Attributes): string | undefined {
+  let best: { specificity: number; order: number; value: string } | undefined;
+  for (const rule of rules) {
+    const value = rule.declarations.get(name);
+    if (value === undefined) continue;
+    const fitting = rule.selectors.filter((s) => matches(s, attributes));
+    if (fitting.length === 0) continue;
+    const specificity = Math.max(...fitting.map((s) => s.specificity));
+    if (
+      !best ||
+      specificity > best.specificity ||
+      (specificity === best.specificity && rule.order > best.order)
+    ) {
+      best = { specificity, order: rule.order, value };
+    }
+  }
+  return best?.value;
+}
+
+// Read from disk: Vitest leaves stylesheets out, also with `?raw`.
+const appCss = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+const rules = rootRules(appCss);
+
+/** Every way <html> may name an area and a colour scheme: no area is the
+ * interface, no scheme is light. */
+const states: { area: Area; scheme: 'light' | 'dark'; attributes: Attributes }[] = [];
+for (const [area, names] of [
+  ['interface', [undefined, 'interface']],
+  ['display', ['display']],
+] as const) {
+  for (const [scheme, themes] of [
+    ['light', [undefined, 'light']],
+    ['dark', ['dark']],
+  ] as const) {
+    for (const name of names) {
+      for (const theme of themes) {
+        states.push({ area, scheme, attributes: { 'data-area': name, 'data-theme': theme } });
+      }
+    }
+  }
+}
+
+describe('the design values', () => {
+  it('are a valid list', () => {
+    expect(designValueProblems(file)).toEqual([]);
+  });
+
+  it('refuse what is not a valid list', () => {
+    const value = (changes: object) => ({
+      ...file,
+      values: [{ ...file.values[0], ...changes }],
+    });
+    expect(designValueProblems(null)).not.toEqual([]);
+    expect(designValueProblems({ ...file, format: 'other' })).not.toEqual([]);
+    expect(designValueProblems(value({ name: '--bg' }))).not.toEqual([]);
+    expect(designValueProblems(value({ name: 'Bg' }))).not.toEqual([]);
+    expect(designValueProblems(value({ kind: 'colour' }))).not.toEqual([]);
+    expect(designValueProblems(value({ group: 'nowhere' }))).not.toEqual([]);
+    expect(designValueProblems(value({ areas: [] }))).not.toEqual([]);
+    expect(designValueProblems(value({ areas: ['print'] }))).not.toEqual([]);
+    expect(designValueProblems(value({ areas: ['display', 'display'] }))).not.toEqual([]);
+    expect(designValueProblems(value({ public: 'yes' }))).not.toEqual([]);
+    expect(designValueProblems(value({ base: { light: '#fff' } }))).not.toEqual([]);
+    expect(designValueProblems(value({ base: { light: '', dark: '#000' } }))).not.toEqual([]);
+    expect(
+      designValueProblems(value({ areas: ['interface'], base_display: { light: 'a', dark: 'b' } })),
+    ).not.toEqual([]);
+    expect(designValueProblems({ ...file, values: [file.values[0], file.values[0]] })).not.toEqual(
+      [],
+    );
+  });
+
+  it('are each defined in app.css with their base, per area and colour scheme', () => {
+    const wrong: string[] = [];
+    for (const value of designValues) {
+      if (value.base === null) continue;
+      for (const { area, scheme, attributes } of states) {
+        const expected = value.areas.includes(area) ? baseValue(value, area, scheme) : undefined;
+        const actual = declared(rules, value.name, attributes);
+        if (actual !== (expected ?? undefined)) {
+          wrong.push(`--${value.name} ${JSON.stringify(attributes)}: ${actual} ≠ ${expected}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('that the view decides are never defined in app.css', () => {
+    const undecided = designValues.filter((value) => value.base === null);
+    expect(undecided.map((value) => value.name)).toContain('leader');
+    for (const value of undecided) {
+      expect(appCss).not.toMatch(new RegExp(`--${value.name}\\s*:`));
+    }
+  });
+
+  it('name every custom property app.css defines at the root', () => {
+    const named = new Set(designValues.map((value) => value.name));
+    const unnamed = rules
+      .flatMap((rule) => [...rule.declarations.keys()])
+      .filter((name) => !named.has(name));
+    expect(unnamed).toEqual([]);
+  });
+
+  it('give the base of an area and a colour scheme', () => {
+    const text = designValue('font-text')!;
+    expect(baseValue(text, 'interface', 'dark')).toBe('system-ui, sans-serif');
+    expect(baseValue(text, 'display', 'light')).toBe("'Inter', system-ui, sans-serif");
+    expect(baseValue(designValue('bg')!, 'display', 'dark')).toBe('#0b0f14');
+    expect(baseValue(designValue('leader')!, 'display', 'dark')).toBeNull();
+    expect(baseValue(designValue('background-veil')!, 'interface', 'light')).toBeNull();
+    expect(designValue('nothing')).toBeUndefined();
+  });
+
+  it('keep the public values a theme may set', () => {
+    expect(publicDesignValues.map((value) => value.name)).toEqual([
+      'bg',
+      'surface',
+      'fg',
+      'muted',
+      'faint',
+      'border',
+      'row-hover',
+      'backdrop',
+      'accent',
+      'accent-fg',
+      'running-bg',
+      'running-fg',
+      'running-dot',
+      'paused-bg',
+      'paused-fg',
+      'fastest',
+      'personal-best',
+      'slower',
+      'highlight',
+      'leader',
+      'false-start',
+      'button-danger',
+      'button-danger-fg',
+      'button-warning',
+      'button-warning-fg',
+      'fuel-ok',
+      'fuel-low',
+      'fuel-empty',
+      'fuel-track',
+      'background-image',
+      'background-veil',
+      'font-text',
+      'font-numbers',
+      'font-headings',
+      'logo-image',
+    ]);
+    expect(designValueGroups).toContain('base');
+    expect(areas).toEqual(['display', 'interface']);
+  });
+});
+
+// Race views take their colours from the design values only. The few
+// fixed colours left are listed here with the reason they stay.
+const allowed: Record<string, string[]> = {
+  // The sketches of the view chooser's tiles: four lane colours and a
+  // gold, standing for whatever the track profile and the view show.
+  'DesignPreview.svelte': ['#eab308', '#3b82f6', '#ef4444', '#22c55e', '#eab308'],
+  // The bolt's white core in both colour schemes, and the canvas mask
+  // that fades the rain's streaks (only its alpha counts).
+  'RainOverlay.svelte': ["'#ffffff'", "'rgb(0 0 0 / 0%)'", "'rgb(0 0 0 / 100%)'"],
+};
+
+const views = import.meta.glob<string>('../views/**/*.{svelte,ts}', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+});
+
+const FIXED_COLOUR = /'?(?:#[0-9a-fA-F]{3,8}\b|(?:rgba?|hsla?)\([^)]*\))'?/g;
+
+describe('the race views', () => {
+  it('use no fixed colours but those allowed', () => {
+    expect(Object.keys(views).length).toBeGreaterThan(20);
+    const found: Record<string, string[]> = {};
+    for (const [path, source] of Object.entries(views)) {
+      const colours = [...source.matchAll(FIXED_COLOUR)].map((match) => match[0]);
+      if (colours.length > 0) found[path.split('/').pop()!] = colours;
+    }
+    expect(found).toEqual(allowed);
+  });
+});

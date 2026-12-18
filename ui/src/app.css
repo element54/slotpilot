@@ -12,8 +12,13 @@
   --text-3xl: 24px;
 }
 
-/* Theme colours. Components use only these variables, never fixed colours,
-   so every view works in light and dark mode. */
+/* The design values: the colours, fonts and images the UI is drawn with,
+   each named in schemas/slotpilot.design-values.json with the base it has
+   here (src/lib/designValues.test.ts holds the two in step). Components
+   use only these, never fixed colours, so every page works in both colour
+   schemes and with a theme (docs/development/extensions.md). First the
+   colours per colour scheme, then the values the same in both, then those
+   per area. */
 :root,
 :root[data-theme='light'] {
   color-scheme: light;
@@ -148,11 +153,82 @@
   --lightning-glow: rgb(165 196 255 / 45%);
 }
 
+/* The same in both colour schemes. A value made of others (`var()`) is
+   worked out here at the root and does not follow an element below that
+   sets those others for itself: such an element sets the made value too
+   (one that sets `--bg` also sets `--page-bg`). */
+:root {
+  /* A lane's false start. */
+  --false-start: var(--button-danger);
+  /* The background of a race view's root. */
+  --page-bg: var(--bg);
+  /* The shadow of the side menu over the page, and the softer one of the
+     view chooser's action bar. */
+  --shadow: rgb(0 0 0 / 0.3);
+  --shadow-soft: rgb(0 0 0 / 0.15);
+  /* The darker lower half of the sport view's flip digits. */
+  --flip-shade: rgb(0 0 0 / 8%);
+  /* The split of the vintage board's flip cards: its dark line and the
+     light lower half. */
+  --vintage-split: rgb(0 0 0 / 55%);
+  --vintage-split-light: rgb(255 255 255 / 6%);
+  /* The podium's metals (each a colour and its light shine), the text on
+     them, dark on every metal, and the fastest lap there. */
+  --medal-gold: #e9b824;
+  --medal-gold-light: #ffdf6b;
+  --medal-silver: #b4bdc9;
+  --medal-silver-light: #e4e9ef;
+  --medal-bronze: #c8824a;
+  --medal-bronze-light: #e8ad7c;
+  --medal-ink: #1c1505;
+  --medal-fastest: #4c1d95;
+  /* The logo as an image, `none` for the SlotPilot logo. */
+  --logo-image: none;
+}
+
+/* The fonts, shipped with the UI (fonts.css). The text font is per area
+   below; headings take it unless a theme sets a font of their own. */
 :root {
   font-family: system-ui, sans-serif;
-  /* The fonts of the race views, shipped with the UI (fonts.css). */
+  /* The race views' own font, which follows the display's text font. */
   --font-view: 'Inter', system-ui, sans-serif;
+  /* Code, ids and addresses. */
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  /* Numbers in tables and lists, with digits of equal width. */
+  --font-numbers: 'JetBrains Mono', ui-monospace, monospace;
+  --font-headings: var(--font-text);
+}
+
+/* The interface: race control, the admin and public pages, the guests'
+   sign-up and the view chooser; also every page while it names no area. */
+:root:not([data-area='display']) {
+  font-family: var(--font-text);
+  --font-text: system-ui, sans-serif;
+}
+
+/* The display: the race views and what covers them (slide show, winner
+   screen). The page's own font stays system-ui: the views set theirs
+   (`--font-view`). A background image lies under the view, behind its
+   veil, which keeps the view readable. */
+:root[data-area='display'] {
+  --font-text: 'Inter', system-ui, sans-serif;
+  --font-view: var(--font-text);
+  --background-image: none;
+  --background-veil: #ffffffb3;
+}
+
+/* No more specific than the rule above, so that a theme's rules for an
+   area and a colour scheme win. */
+:root[data-area='display']:where([data-theme='dark']) {
+  --background-veil: #000000b3;
+}
+
+/* Headings of the interface in its heading font. Only where a page names
+   its area: a page that names none may be a race view, whose headings take
+   the view's font. Without specificity, so a heading that sets a font of
+   its own (a certificate's title) keeps it. */
+:where(:root[data-area='interface']) :where(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-headings);
 }
 
 body {
@@ -651,7 +727,7 @@ dl.facts.flow dd {
 /* Numbers in tables and lists: right-aligned, digits of equal width. */
 .num {
   text-align: right;
-  font-family: var(--font-mono);
+  font-family: var(--font-numbers);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

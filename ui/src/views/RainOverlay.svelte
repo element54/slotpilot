@@ -33,7 +33,8 @@
     type Bolt,
   } from '../lib/views/lightning';
 
-  /** The bolt's core, white in both themes. */
+  /** The bolt's core, white in both colour schemes: a fixed colour, allowed
+   * by the guard test of the views' colours (designValues.test.ts). */
   const CORE = '#ffffff';
 
   interface Props {
@@ -103,6 +104,8 @@
       spriteContext!.globalCompositeOperation = 'source-over';
       spriteContext!.fillStyle = color;
       spriteContext!.fillRect(0, 0, sprite.width, sprite.height);
+      // A mask, of which only the alpha counts: fixed colours, allowed by the
+      // guard test of the views' colours (designValues.test.ts).
       const fade = spriteContext!.createLinearGradient(0, 0, 0, sprite.height);
       fade.addColorStop(0, 'rgb(0 0 0 / 0%)');
       fade.addColorStop(1, 'rgb(0 0 0 / 100%)');

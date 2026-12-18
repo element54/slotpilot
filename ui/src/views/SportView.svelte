@@ -507,7 +507,7 @@
     font-size: calc(52 * var(--u));
     font-weight: 800;
     /* The darker lower half of a flip card. */
-    box-shadow: inset 0 calc(-38 * var(--u)) 0 rgb(0 0 0 / 8%);
+    box-shadow: inset 0 calc(-38 * var(--u)) 0 var(--flip-shade);
   }
 
   .target {
@@ -590,7 +590,7 @@
       width: calc(var(--digit-width));
       height: calc(var(--digit-width) * 1.36);
       font-size: calc(var(--digit-width) * 0.93);
-      box-shadow: inset 0 calc(var(--digit-width) * -0.68) 0 rgb(0 0 0 / 8%);
+      box-shadow: inset 0 calc(var(--digit-width) * -0.68) 0 var(--flip-shade);
     }
 
     .target {

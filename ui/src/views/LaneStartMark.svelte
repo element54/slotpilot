@@ -45,7 +45,7 @@
   }
 
   .false-start {
-    background: var(--button-danger);
+    background: var(--false-start);
     color: var(--button-danger-fg);
   }
 

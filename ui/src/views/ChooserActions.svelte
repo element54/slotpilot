@@ -249,7 +249,7 @@
       gap: 8px;
       padding: 10px 12px;
       border-radius: 10px 10px 0 0;
-      box-shadow: 0 -4px 16px rgb(0 0 0 / 0.15);
+      box-shadow: 0 -4px 16px var(--shadow-soft);
     }
 
     .head,

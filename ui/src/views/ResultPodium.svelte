@@ -116,8 +116,8 @@
     --height: calc(160 * var(--v));
     --digit: calc(90 * var(--v));
     --name: calc(44 * var(--v));
-    --medal: #c8824a;
-    --medal-light: #e8ad7c;
+    --medal: var(--medal-bronze);
+    --medal-light: var(--medal-bronze-light);
   }
 
   .place.step-1 {
@@ -127,16 +127,16 @@
     --height: calc(280 * var(--v));
     --digit: calc(150 * var(--v));
     --name: calc(60 * var(--v));
-    --medal: #e9b824;
-    --medal-light: #ffdf6b;
+    --medal: var(--medal-gold);
+    --medal-light: var(--medal-gold-light);
   }
 
   .place.step-2 {
     --avatar: calc(110 * var(--v));
     --height: calc(210 * var(--v));
     --digit: calc(110 * var(--v));
-    --medal: #b4bdc9;
-    --medal-light: #e4e9ef;
+    --medal: var(--medal-silver);
+    --medal-light: var(--medal-silver-light);
   }
 
   .avatar {
@@ -207,8 +207,8 @@
     align-items: center;
     gap: calc(8 * var(--v));
     padding-top: calc(18 * var(--v));
-    /* Dark on every metal, whatever the theme. */
-    color: #1c1505;
+    /* Dark on every metal, in both colour schemes. */
+    color: var(--medal-ink);
     background: linear-gradient(170deg, var(--medal-light), var(--medal) 70%);
     border-radius: calc(20 * var(--v)) calc(20 * var(--v)) 0 0;
     border-top: calc(10 * var(--v)) solid var(--lane-color);
@@ -232,7 +232,7 @@
   }
 
   .best .mono.fastest {
-    color: #4c1d95;
+    color: var(--medal-fastest);
   }
 
   /* A step without a driver: no lane's colour and only a hint of the metal. */

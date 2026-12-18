@@ -417,7 +417,7 @@
     position: fixed;
     left: 0;
     z-index: 20;
-    box-shadow: 0 0 24px rgb(0 0 0 / 0.3);
+    box-shadow: 0 0 24px var(--shadow);
   }
 
   .backdrop {
@@ -432,7 +432,7 @@
       position: fixed;
       left: 0;
       z-index: 10;
-      box-shadow: 0 0 24px rgb(0 0 0 / 0.3);
+      box-shadow: 0 0 24px var(--shadow);
     }
   }
 </style>
