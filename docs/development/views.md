@@ -90,6 +90,24 @@ The functions that asked by name before keep their names and read the directory:
 
 Every id and every alias is reserved for packages: no package in the data folder may take one (`RESERVED_IDS` and `BUILTIN_PREFIX` in `crates/slotpilot-store/src/extensions.rs`, mirrored in `ui/src/lib/appearance/validate.ts`). The tests hold the directory to the mirror (each id passes `isValidId` and `isReservedId`; each alias is in `RESERVED_IDS`, none is an id, none comes twice), and `validate.test.ts` holds the mirror to the service by reading `extensions.rs` as text. The five names of the certificate designs built in are reserved only for certificate designs (`is_reserved_for`), not in the mirror.
 
+## What the frame keeps
+
+`ViewPage.svelte` keeps what every view shares and asks the view's entry, never its id, how it treats it:
+
+- the connection, the login and the menu; sound, announcements and the tones of the start lights; the start lights over the view, the rain and the slide show; the winner, heat, evening and bracket screens; the phone's lane choice, race control's commands and the replay's notice and bar; the warning of a lost connection and the arming of the chaos button;
+- the page's title (`names.title`), whether the page scrolls (only for the `phone` shape), and how its result screens look over a view (`resultLook`);
+- its log (`heardLog` in `ui/src/lib/views/host.ts`, at most `LOG_LENGTH` entries), which it hands a view as it is.
+
+Which screen fills the frame is `shownScreen` in `ui/src/lib/views/host.ts`, a pure function of whether there is a snapshot, whether the lanes are being chosen, the entry (`covered`, `controls`), the result screen, the slide and the idle display, the number of lanes shown and whether race control's commands show. In this order:
+
+1. no snapshot: the message that the connection is lost (or that the replayed result is unknown);
+2. the phone's lane choice;
+3. a view the frame's screens never cover (`covered: false`, the chaos button and the bracket): the view;
+4. for every other view the frame's screens: the bracket as a result, the evening's plan, the slide show, the message that no lane is shown, the winner or a heat's finish;
+5. the view.
+
+Race control's commands lie over the view and over the message about the lanes (`overlay`) for views whose `controls` are `overlay` or `phone`; the result screens and the slide show have them in their footer, the bracket in its own and the chaos button in place of its button. `host.test.ts` holds `shownScreen` to the frame's choice by the views' names from before the directory, for every view in every state.
+
 ## The view interface
 
 A race view is shown by the frame around it (`ui/src/views/ViewPage.svelte`), which keeps the connection, the login, the sound, the menu and its own screens. What the frame gives a view is one object, `ViewApi`, in `ui/src/lib/views/viewApi.ts`. That file holds only types, the type `ViewId` and the version `VIEW_API`: no Svelte, no texts of SlotPilot, no commands. It is cut so that it can later be published unchanged as the library for views of packages.
@@ -114,7 +132,7 @@ What `ViewApi` holds, each field read from the frame at the moment it is read:
 
 The frame's side is `ViewContext` in `ui/src/lib/views/viewContext.svelte.ts`:
 
-- It reads every field through functions of the frame at each access, without a copy: the snapshot of each tick is handed on as it is, so a view costs no more than today's props.
+- It reads every field through functions of the frame at each access, without a copy: the snapshot of each tick is handed on as it is, so a view costs no more than the props it had as the frame's child ([Mounting](#mounting)).
 - `subscribe` watches the sources in a Svelte effect of its own (`$effect.root`), made with the first listener and ended with the last. Without listeners nothing is watched. The watch is a parameter (`Watch`), so the tests drive it by hand: under Vitest the runes are compiled for the server, where effects never run.
 - `onAnnouncement` is a plain list of listeners, which the frame calls through `announce()` with what `heardEvents` heard. A listener that fails is written to the console and does not keep the others from their call.
 - `BuiltinViewApi` adds what only the built-in views get and what is never published: `t`, the texts of SlotPilot. Commands are no part of the interface.
@@ -138,6 +156,22 @@ Left open until views of packages come, as no built-in view needs it and it woul
 - helpers for the names of lanes and for times per language (`laneLabel` needs `t`, which only built-in views have);
 - the names of an entry as a `Text` in place of a message key;
 - how additions to `Snapshot` and `Status`, which come from the OpenAPI description, count for the version.
+
+## Mounting
+
+`ViewPage.svelte` shows a view mounted through its interface in `ui/src/views/ViewHost.svelte`, in the place of the view in the frame's screens:
+
+- `ViewHost` is an element of the frame with `display: contents`, so the view lays itself out against `100vw` and `100vh` as a child of the page, pixel for pixel as before. It lives as long as the view shows: a screen of the frame that covers the view takes it away, and with it the view.
+- It hands the module and the interface to `ViewHosting` (`host.ts`), which mounts the view in the element. Another module or interface (the arrow keys stepped to another view) unmounts the view shown first and then mounts the next; the same again mounts nothing, so a view is never mounted twice.
+- Should `mount` throw, the error goes to the console, what the view left in the element goes too, and `ViewHost` shows the message `view.failed` ("This view cannot be shown.") in the view's place; the view is not tried again until another view is chosen or the place was left. Should `unmount` throw, the error goes to the console, the element is emptied, and the next view is mounted all the same. The frame goes on either way: sound, menu and its own screens.
+- The frame has one `ViewContext` for its life. Its sources are the frame's own state: the snapshot shown (a replay's moment or the race), the status, `viewSource` (`live`, `replay`, or `sample` for the replay of result 0), the lanes shown, the phone's lane choice, the log, the colour scheme and language, the rain's key of the look as `revision`, the display's logo and the track's, the speed, the ghost, the entry's description of its own settings and the options of the link or preset, and the window's inner size, followed by the window's `resize` (`bind:innerWidth`, `bind:innerHeight`). What `heardEvents` heard goes to the log (`heardLog`) and to the view's listeners (`announce`).
+
+The views built in are modules made by `ui/src/views/builtinViews.ts`:
+
+- `svelteView(Component, props)` makes a design component a module: `mount` calls Svelte's `mount` with `props(view)` and `unmount` Svelte's `unmount`. The design components are unchanged.
+- The props are getters (`getters`) over the interface: each reads the interface when the component reads the prop, and the interface reads the frame's state, so the component follows the snapshot, the lanes, the log and the language as it did as the frame's child, without a copy. `t` is the frame's function, which reads the language at each call.
+- `builtinView(id)` gives the module of a view: the TV big screen and the tower (snapshot, lanes, speed, track logo, log, `t`), the cockpit and the columns (snapshot, lanes, speed, ghost, `t`), and the sport dials, the chrono stopwatches and the vintage board (snapshot, lanes, speed, track logo, `t`). The phone, the chaos button and the bracket are still the frame's own, so `builtinView` has none for them.
+- `builtinViews.test.ts` mounts them with a fake Svelte `mount`: each gets the props it read as the frame's child, the props follow the interface, and the race events the frame hears reach the log of the TV and the tower (no picture of the race views shows a log; see "Comparing the race views" in [building.md](building.md)).
 
 ## The version
 

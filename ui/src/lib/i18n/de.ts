@@ -1678,6 +1678,7 @@ const de = {
   'view.language.auto': 'Wie der Browser',
   'view.link': 'Link',
   'view.open': 'Anzeige öffnen',
+  'view.failed': 'Diese Ansicht lässt sich nicht zeigen.',
   'view.no_lanes': 'Diese Strecke hat keine der gewählten Spuren.',
   'view.lap': 'Runde',
   'view.last_lap': 'Letzte Runde',

@@ -358,7 +358,7 @@ A view's link with `replay=<result id>` replays that result on this display alon
 
 `mode=dark|light` is the colour scheme; without it a view takes this browser's. `theme=<id>` is the display's own theme ([extensions.md](extensions.md#a-views-own-theme)): `standard` for the standard, any other id a theme's; without it the view shows the theme the installation set for the display, and so does a link whose theme is missing, has a problem or is no id at all. An old link's `theme=dark|light` is not recognised: it names a theme `dark` that cannot exist (`light` and `dark` are reserved ids), so the view shows the installation's theme in this browser's colour scheme. Before mounting, `main.ts` names the page's area (a view and a preset are the display, every other page the interface) and its colour scheme on `<html>` ([extensions.md](extensions.md#naming-the-area)).
 
-Views live in `ui/src/views/`, their logic in `ui/src/lib/views/`.
+Views live in `ui/src/views/`, their logic in `ui/src/lib/views/`. The frame of every view, `ViewPage.svelte`, picks the screen it shows by `shownScreen` (`ui/src/lib/views/host.ts`: the view, or the lane choice, a result screen, the slide show or a message) and mounts the view through its interface in `ViewHost.svelte`, the designs built in by the adapter in `ui/src/views/builtinViews.ts`; a view that fails to mount leaves the message "This view cannot be shown." ([views.md](views.md#what-the-frame-keeps), [Mounting](views.md#mounting)).
 
 ### Data for the views
 

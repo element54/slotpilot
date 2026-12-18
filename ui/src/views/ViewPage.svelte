@@ -81,7 +81,7 @@
   } from '../lib/views/connectionAlarm';
   import { melodyClip } from '../lib/melody';
   import type { ColorScheme } from '../lib/theme';
-  import { appendLog, type LogEntry } from '../lib/views/events';
+  import type { LogEntry } from '../lib/views/events';
   import {
     eventSound,
     heardEvents,
@@ -114,24 +114,22 @@
   import { supersedes } from '../lib/views/supersede';
   import { shownLanes } from '../lib/views/standings';
   import { stepDesign, swipesFrom } from '../lib/views/switch';
+  import { defaultView, viewEntry } from '../lib/views/directory';
+  import { heardLog, shownScreen, viewSource } from '../lib/views/host';
+  import { ViewContext } from '../lib/views/viewContext.svelte';
   import { usesKey } from '../lib/shortcuts';
   import BracketScreen from './BracketScreen.svelte';
   import EveningScreen from './EveningScreen.svelte';
   import ArmScreen from './ArmScreen.svelte';
   import ChaosView from './ChaosView.svelte';
   import LostWarning from './LostWarning.svelte';
-  import ChronoView from './ChronoView.svelte';
-  import CockpitView from './CockpitView.svelte';
-  import ColumnsView from './ColumnsView.svelte';
   import HeatScreen from './HeatScreen.svelte';
   import PhoneView from './PhoneView.svelte';
   import RainOverlay from './RainOverlay.svelte';
   import SlideshowScreen from './SlideshowScreen.svelte';
-  import SportView from './SportView.svelte';
-  import TowerView from './TowerView.svelte';
-  import TvView from './TvView.svelte';
   import ViewCommands from './ViewCommands.svelte';
-  import VintageView from './VintageView.svelte';
+  import ViewHost from './ViewHost.svelte';
+  import { builtinView } from './builtinViews';
   import WinnerScreen from './WinnerScreen.svelte';
   import SideMenu from '../SideMenu.svelte';
   import StartLightsPanel from '../StartLightsPanel.svelte';
@@ -210,6 +208,8 @@
 
   const t = (key: MessageKey, params?: Params) => translate(language, key, params);
 
+  /** What the view shown is and can do. */
+  const entry = $derived(viewEntry(settings.design) ?? defaultView());
   const phone = $derived(settings.design === 'phone');
   const chaos = $derived(settings.design === 'chaos');
   const bracket = $derived(settings.design === 'bracket');
@@ -535,7 +535,7 @@
 
   // Displays fill the screen; the phone scrolls when its lanes do not fit.
   $effect(() => {
-    document.body.style.overflow = phone ? 'auto' : 'hidden';
+    document.body.style.overflow = entry.shape === 'phone' ? 'auto' : 'hidden';
   });
 
   /** What the view calls a lane: its driver, else the lane's name. */
@@ -567,6 +567,20 @@
       replay: replay !== null,
       choosing,
       asking: askingSound,
+    }),
+  );
+  /** The screen that shows, the view or one of the frame's, and whether
+   * race control's commands lie over it. */
+  const shown = $derived(
+    shownScreen({
+      snapshot: snapshot !== null,
+      choosing,
+      entry,
+      result,
+      slide: slide !== null,
+      idle,
+      lanes: lanes.length,
+      commands,
     }),
   );
   const speech = new SpeechQueue<QueuedEvent>(
@@ -685,8 +699,8 @@
     }
   });
 
-  /** The race events of the shown lanes and of the race, newest first. */
-  const LOG_LENGTH = 12;
+  /** The race events of the shown lanes and of the race, newest first: the
+   * log a view reads. */
   let log = $state<LogEntry[]>([]);
   let nextEntry = 0;
 
@@ -705,16 +719,55 @@
       text: (event) => announcementText(event, name, t, undefined, snapshot?.kind),
       sound,
     });
-    if (heard.anew) {
-      log = [];
-      speech.clear();
-    }
-    if (heard.entries.length > 0) log = appendLog(log, heard.entries, LOG_LENGTH);
+    if (heard.anew) speech.clear();
+    log = heardLog(log, heard);
+    view.announce(heard.heard);
     speech.pushAll(heard.clips);
   }
+
+  /** The window's inner size: the area a view has. */
+  let areaWidth = $state(window.innerWidth);
+  let areaHeight = $state(window.innerHeight);
+  const area = $derived({ width: areaWidth, height: areaHeight });
+  /** Whether the lanes may be chosen on the display, as on the phone. */
+  const canChoose = $derived(entry.laneChoice === 'pick' && changeLanes);
+  /** What the view shown is given: the frame's state, read when the view
+   * reads it. */
+  const view = new ViewContext({
+    id: () => settings.design,
+    // Read only while a view is mounted, which it is only with a snapshot.
+    snapshot: () => snapshot!,
+    status: () => connection.status,
+    source: () => viewSource(replay),
+    preview: () => preview,
+    connected: () => connection.connected,
+    area: () => area,
+    lanes: () => lanes,
+    canChoose: () => canChoose,
+    chooseLanes: () => {
+      if (canChoose) pickLanes();
+    },
+    log: () => log,
+    scheme: () => mode,
+    language: () => language,
+    revision: () => rainLook,
+    logo: () => appearance.logo('display', mode),
+    trackLogo: () => trackLogo,
+    speed: () => settings.speed,
+    ghost: () => ghost,
+    settings: () => entry.settings,
+    options: () => settings.options,
+    t,
+  });
+  /** The module of the view shown, if the frame mounts it through its
+   * interface; the phone, the chaos button and the bracket it still shows
+   * itself. */
+  const hosted = $derived(builtinView(settings.design));
 </script>
 
 <svelte:window
+  bind:innerWidth={areaWidth}
+  bind:innerHeight={areaHeight}
   onkeydown={(event) => {
     armByTouch();
     onkeydown(event);
@@ -731,7 +784,7 @@
 />
 
 <svelte:head>
-  <title>SlotPilot · {t(`view.design.${settings.design}`)}</title>
+  <title>SlotPilot · {t(entry.names.title)}</title>
 </svelte:head>
 
 {#snippet raceCommands(locked = false)}
@@ -740,13 +793,13 @@
   {/if}
 {/snippet}
 
-{#if !snapshot}
+{#if !snapshot || shown.screen === 'message'}
   <p class="view-message">
     {ownResult !== null && connection.missingResult
       ? t('error.unknown_result')
       : t('connection.lost')}
   </p>
-{:else if choosing}
+{:else if shown.screen === 'pick'}
   {@const laneCount = snapshot.track.lanes.length}
   <form
     class="picker"
@@ -780,47 +833,77 @@
       {t('phone.show')}
     </button>
   </form>
-{:else if chaos}
-  <ChaosView
-    {snapshot}
-    {t}
-    replay={replay !== null}
-    onchaos={() => {
-      // What shows is a replay, not the race, or a preview.
-      if (mayPressChaos(preview, replay !== null)) connection.send({ type: 'chaos' });
-    }}
-    commands={commands ? raceCommands : undefined}
-    {recovery}
-    lost={lostShown}
-  />
-{:else if bracket || result === 'bracket'}
+{:else if shown.screen === 'view'}
+  {#if chaos}
+    <ChaosView
+      {snapshot}
+      {t}
+      replay={replay !== null}
+      onchaos={() => {
+        // What shows is a replay, not the race, or a preview.
+        if (mayPressChaos(preview, replay !== null)) connection.send({ type: 'chaos' });
+      }}
+      commands={commands ? raceCommands : undefined}
+      {recovery}
+      lost={lostShown}
+    />
+  {:else if bracket}
+    <BracketScreen
+      {snapshot}
+      vintage={false}
+      {trackLogo}
+      footer={commands ? raceCommands : undefined}
+      {t}
+    />
+  {:else if phone}
+    <PhoneView
+      {snapshot}
+      {lanes}
+      speed={settings.speed}
+      {ghost}
+      {t}
+      {buttons}
+      onchaos={() => {
+        if (mayPressChaos(preview, replay !== null)) connection.send({ type: 'chaos' });
+      }}
+      {toggleHeld}
+      error={connection.error}
+      ontoggle={() => {
+        if (buttons.toggle && toggleHeld === null) connection.send({ type: buttons.toggle });
+      }}
+      onchangelanes={changeLanes ? pickLanes : null}
+    />
+  {:else if hosted}
+    <ViewHost module={hosted} {view} {t} />
+  {/if}
+{:else if shown.screen === 'bracket'}
   <BracketScreen
     {snapshot}
-    vintage={settings.design === 'vintage'}
+    vintage={entry.resultLook === 'vintage'}
     {trackLogo}
     footer={commands ? raceCommands : undefined}
     {t}
   />
-{:else if result === 'evening'}
+{:else if shown.screen === 'evening'}
   <EveningScreen
     {snapshot}
-    vintage={settings.design === 'vintage'}
+    vintage={entry.resultLook === 'vintage'}
     {trackLogo}
     footer={commands ? raceCommands : undefined}
     {t}
   />
-{:else if slide && idle}
+{:else if shown.screen === 'slideshow' && slide}
   <SlideshowScreen
     {slide}
     {snapshot}
     {language}
-    vintage={settings.design === 'vintage'}
+    vintage={entry.resultLook === 'vintage'}
     {trackLogo}
     {linkOrigin}
     footer={commands ? raceCommands : undefined}
     {t}
   />
-{:else if lanes.length === 0}
+{:else if shown.screen === 'no_lanes'}
   <div class="view-message">
     <p>{t('view.no_lanes')}</p>
     {#if phone && changeLanes}
@@ -828,55 +911,23 @@
       <button class="primary" onclick={pickLanes}>{t('phone.choose_lanes')}</button>
     {/if}
   </div>
-{:else if result === 'winner' || result === 'heat'}
+{:else if shown.screen === 'result' && (result === 'winner' || result === 'heat')}
   {@const ResultScreen = result === 'winner' ? WinnerScreen : HeatScreen}
   <ResultScreen
     {snapshot}
     lanes={chosenLanes}
-    vintage={settings.design === 'vintage'}
+    vintage={entry.resultLook === 'vintage'}
     {trackLogo}
     footer={commands ? raceCommands : undefined}
     {t}
   />
-{:else if phone}
-  <PhoneView
-    {snapshot}
-    {lanes}
-    speed={settings.speed}
-    {ghost}
-    {t}
-    {buttons}
-    onchaos={() => {
-      if (mayPressChaos(preview, replay !== null)) connection.send({ type: 'chaos' });
-    }}
-    {toggleHeld}
-    error={connection.error}
-    ontoggle={() => {
-      if (buttons.toggle && toggleHeld === null) connection.send({ type: buttons.toggle });
-    }}
-    onchangelanes={changeLanes ? pickLanes : null}
-  />
-{:else if settings.design === 'tv'}
-  <TvView {snapshot} {lanes} {trackLogo} speed={settings.speed} {log} {t} />
-{:else if settings.design === 'cockpit'}
-  <CockpitView {snapshot} {lanes} speed={settings.speed} {ghost} {t} />
-{:else if settings.design === 'columns'}
-  <ColumnsView {snapshot} {lanes} speed={settings.speed} {ghost} {t} />
-{:else if settings.design === 'sport'}
-  <SportView {snapshot} {lanes} {trackLogo} speed={settings.speed} {t} />
-{:else if settings.design === 'chrono'}
-  <ChronoView {snapshot} {lanes} {trackLogo} speed={settings.speed} {t} />
-{:else if settings.design === 'vintage'}
-  <VintageView {snapshot} {lanes} {trackLogo} speed={settings.speed} {t} />
-{:else}
-  <TowerView {snapshot} {lanes} {trackLogo} speed={settings.speed} {log} {t} />
 {/if}
 
 {#if rainShown}
   <RainOverlay {raining} theme={rainLook} moves={connection.replayMoves} />
 {/if}
 
-{#if commands && !chaos && !bracket && result !== 'bracket' && result !== 'evening' && !(slide && idle) && !(result !== null && lanes.length > 0)}
+{#if shown.overlay}
   <!-- The phone scrolls: its last lines must come out from below. -->
   {#if phone}<div style:height="{overlayHeight}px"></div>{/if}
   <div class="commands-overlay" bind:offsetHeight={overlayHeight}>{@render raceCommands()}</div>

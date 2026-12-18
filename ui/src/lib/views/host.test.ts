@@ -1,0 +1,320 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ViewApi, ViewHandle, ViewModule } from './viewApi';
+import { viewEntry } from './directory';
+import { builtinViewId, builtinViewNames, type BuiltinViewName } from './viewIds';
+import {
+  heardLog,
+  LOG_LENGTH,
+  shownScreen,
+  viewSource,
+  ViewHosting,
+  type FrameScreen,
+  type ResultShown,
+  type ScreenInput,
+} from './host';
+
+/** The frame's choice of a screen as ViewPage.svelte made it by the view's
+ * name before the frame asked the directory: the order of its if-chain and
+ * the condition of the commands overlay, word for word. The bracket's own
+ * view and the chaos button are the view itself. */
+function before(
+  name: BuiltinViewName,
+  shown: Omit<ScreenInput, 'entry'>,
+): { screen: FrameScreen; overlay: boolean } {
+  const chaos = name === 'chaos';
+  const bracket = name === 'bracket';
+  const { snapshot, choosing, result, slide, idle, lanes, commands } = shown;
+  let screen: FrameScreen;
+  if (!snapshot) screen = 'message';
+  else if (choosing) screen = 'pick';
+  else if (chaos) screen = 'view';
+  else if (bracket) screen = 'view';
+  else if (result === 'bracket') screen = 'bracket';
+  else if (result === 'evening') screen = 'evening';
+  else if (slide && idle) screen = 'slideshow';
+  else if (lanes === 0) screen = 'no_lanes';
+  else if (result === 'winner' || result === 'heat') screen = 'result';
+  else screen = 'view';
+  const overlay =
+    commands &&
+    !chaos &&
+    !bracket &&
+    result !== 'bracket' &&
+    result !== 'evening' &&
+    !(slide && idle) &&
+    !(result !== null && lanes > 0);
+  return { screen, overlay };
+}
+
+const results: ResultShown[] = [null, 'winner', 'heat', 'bracket', 'evening'];
+const flags = [false, true];
+
+/** Every state the frame can be in: race control's commands show only with
+ * a snapshot and never while the lanes are being chosen. */
+function* states(): Generator<Omit<ScreenInput, 'entry'>> {
+  for (const snapshot of flags)
+    for (const choosing of flags)
+      for (const result of results)
+        for (const slide of flags)
+          for (const idle of flags)
+            for (const lanes of [0, 1, 4])
+              for (const commands of flags) {
+                if (commands && (!snapshot || choosing)) continue;
+                yield { snapshot, choosing, result, slide, idle, lanes, commands };
+              }
+}
+
+const entryOf = (name: BuiltinViewName) => viewEntry(builtinViewId(name))!;
+
+describe('shownScreen', () => {
+  it('picks the screen and the overlay as the frame did by the names of the views', () => {
+    for (const name of builtinViewNames) {
+      for (const state of states()) {
+        expect(
+          shownScreen({ ...state, entry: entryOf(name) }),
+          `${name} ${JSON.stringify(state)}`,
+        ).toEqual(before(name, state));
+      }
+    }
+  });
+
+  const racing = {
+    snapshot: true,
+    choosing: false,
+    result: null,
+    slide: false,
+    idle: false,
+    lanes: 4,
+    commands: false,
+  } satisfies Omit<ScreenInput, 'entry'>;
+
+  it('says that the connection is lost before anything else', () => {
+    expect(
+      shownScreen({ ...racing, snapshot: false, choosing: true, entry: entryOf('phone') }),
+    ).toEqual({ screen: 'message', overlay: false });
+  });
+
+  it('shows the lane choice before the view and every screen of the frame', () => {
+    expect(
+      shownScreen({ ...racing, choosing: true, result: 'winner', entry: entryOf('phone') }),
+    ).toEqual({ screen: 'pick', overlay: false });
+  });
+
+  it('never covers the chaos button and the bracket with a screen of the frame', () => {
+    for (const name of ['chaos', 'bracket'] as const) {
+      for (const result of results) {
+        expect(
+          shownScreen({
+            ...racing,
+            result,
+            slide: true,
+            idle: true,
+            lanes: 0,
+            commands: true,
+            entry: entryOf(name),
+          }),
+        ).toEqual({ screen: 'view', overlay: false });
+      }
+    }
+  });
+
+  it('covers the other views with the results, the slide show and the lack of lanes in this order', () => {
+    const tv = entryOf('tv');
+    const all = { ...racing, slide: true, idle: true, lanes: 0, entry: tv };
+    expect(shownScreen({ ...all, result: 'bracket' }).screen).toBe('bracket');
+    expect(shownScreen({ ...all, result: 'evening' }).screen).toBe('evening');
+    expect(shownScreen({ ...all, result: 'winner' }).screen).toBe('slideshow');
+    expect(shownScreen({ ...all, result: 'winner', idle: false }).screen).toBe('no_lanes');
+    expect(shownScreen({ ...all, result: 'heat', slide: false, lanes: 2 }).screen).toBe('result');
+    expect(shownScreen({ ...all, result: null, slide: false, lanes: 2 }).screen).toBe('view');
+  });
+
+  it('shows the slide show only with a slide while idle', () => {
+    const tv = entryOf('tv');
+    expect(shownScreen({ ...racing, slide: true, entry: tv }).screen).toBe('view');
+    expect(shownScreen({ ...racing, idle: true, entry: tv }).screen).toBe('view');
+    expect(shownScreen({ ...racing, slide: true, idle: true, entry: tv }).screen).toBe('slideshow');
+  });
+
+  it('lays the commands over the view and over the lack of lanes, never over a screen with a footer', () => {
+    const tv = entryOf('tv');
+    const phone = entryOf('phone');
+    const commands = { ...racing, commands: true };
+    expect(shownScreen({ ...commands, entry: tv }).overlay).toBe(true);
+    expect(shownScreen({ ...commands, entry: phone }).overlay).toBe(true);
+    expect(shownScreen({ ...commands, lanes: 0, result: 'winner', entry: tv })).toEqual({
+      screen: 'no_lanes',
+      overlay: true,
+    });
+    expect(shownScreen({ ...commands, result: 'winner', entry: tv })).toEqual({
+      screen: 'result',
+      overlay: false,
+    });
+    expect(shownScreen({ ...commands, slide: true, idle: true, entry: tv }).overlay).toBe(false);
+  });
+});
+
+describe('viewSource', () => {
+  it('tells the race from a replay and from the sample race', () => {
+    expect(viewSource(null)).toBe('live');
+    expect(viewSource({ result: 12 })).toBe('replay');
+    expect(viewSource({ result: 0 })).toBe('sample');
+  });
+});
+
+/** A target element as far as the host touches it. */
+function fakeTarget() {
+  return { replaceChildren: vi.fn() } as unknown as HTMLElement & {
+    replaceChildren: ReturnType<typeof vi.fn>;
+  };
+}
+
+/** A view module that records its calls in `calls`. */
+function fakeModule(
+  name: string,
+  calls: string[],
+  fail: { mount?: boolean; unmount?: boolean } = {},
+) {
+  const module: ViewModule = {
+    mount(): ViewHandle {
+      calls.push(`mount ${name}`);
+      if (fail.mount) throw new Error(`${name} cannot mount`);
+      return {
+        unmount() {
+          calls.push(`unmount ${name}`);
+          if (fail.unmount) throw new Error(`${name} cannot unmount`);
+        },
+      };
+    },
+  };
+  return module;
+}
+
+const view = {} as ViewApi;
+
+describe('ViewHosting', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('mounts a view in its target with the interface', () => {
+    const target = fakeTarget();
+    const mount = vi.fn(() => ({ unmount() {} }));
+    const host = new ViewHosting(target);
+    host.show({ mount }, view);
+    expect(mount).toHaveBeenCalledWith(target, view);
+    expect(host.state).toBe('mounted');
+  });
+
+  it('unmounts the view before it mounts the next, and never mounts one twice', () => {
+    const calls: string[] = [];
+    const host = new ViewHosting(fakeTarget());
+    const tv = fakeModule('tv', calls);
+    const tower = fakeModule('tower', calls);
+    host.show(tv, view);
+    host.show(tv, view);
+    host.show(tower, view);
+    host.show(tower, view);
+    host.clear();
+    host.clear();
+    expect(calls).toEqual(['mount tv', 'unmount tv', 'mount tower', 'unmount tower']);
+    expect(host.state).toBe('empty');
+  });
+
+  it('mounts again after it was cleared', () => {
+    const calls: string[] = [];
+    const host = new ViewHosting(fakeTarget());
+    const tv = fakeModule('tv', calls);
+    host.show(tv, view);
+    host.clear();
+    host.show(tv, view);
+    expect(calls).toEqual(['mount tv', 'unmount tv', 'mount tv']);
+  });
+
+  it('mounts the same view again for another interface', () => {
+    const calls: string[] = [];
+    const host = new ViewHosting(fakeTarget());
+    const tv = fakeModule('tv', calls);
+    host.show(tv, view);
+    host.show(tv, {} as ViewApi);
+    expect(calls).toEqual(['mount tv', 'unmount tv', 'mount tv']);
+  });
+
+  it('fails a view whose mount throws, empties its target and tries again only for a change', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const calls: string[] = [];
+    const states: string[] = [];
+    const target = fakeTarget();
+    const host = new ViewHosting(target, (state) => states.push(state));
+    const broken = fakeModule('broken', calls, { mount: true });
+    host.show(broken, view);
+    expect(host.state).toBe('failed');
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(target.replaceChildren).toHaveBeenCalledTimes(1);
+    host.show(broken, view);
+    expect(calls).toEqual(['mount broken']);
+    // Nothing is mounted, so nothing is unmounted.
+    host.show(fakeModule('tv', calls), view);
+    expect(calls).toEqual(['mount broken', 'mount tv']);
+    expect(host.state).toBe('mounted');
+    expect(states).toEqual(['failed', 'empty', 'mounted']);
+    host.clear();
+    host.show(broken, view);
+    expect(calls).toEqual(['mount broken', 'mount tv', 'unmount tv', 'mount broken']);
+  });
+
+  it('mounts the next view also when the last one fails to unmount', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const calls: string[] = [];
+    const target = fakeTarget();
+    const host = new ViewHosting(target);
+    host.show(fakeModule('stuck', calls, { unmount: true }), view);
+    host.show(fakeModule('tv', calls), view);
+    expect(calls).toEqual(['mount stuck', 'unmount stuck', 'mount tv']);
+    expect(host.state).toBe('mounted');
+    expect(error).toHaveBeenCalledTimes(1);
+    // What the stuck view left goes before the next is mounted.
+    expect(target.replaceChildren).toHaveBeenCalledTimes(1);
+  });
+
+  it('is empty after a view failed to unmount when cleared', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const calls: string[] = [];
+    const host = new ViewHosting(fakeTarget());
+    host.show(fakeModule('stuck', calls, { unmount: true }), view);
+    host.clear();
+    expect(host.state).toBe('empty');
+    host.clear();
+    expect(calls).toEqual(['mount stuck', 'unmount stuck']);
+  });
+});
+
+describe('heardLog', () => {
+  const entry = (id: number) => ({ id, at_ms: id * 1_000, text: `event ${id}` });
+
+  it('puts the new entries first and keeps at most twelve', () => {
+    const log = [entry(1), entry(0)];
+    expect(heardLog(log, { anew: false, entries: [entry(2), entry(3)] })).toEqual([
+      entry(3),
+      entry(2),
+      entry(1),
+      entry(0),
+    ]);
+    const full = Array.from({ length: LOG_LENGTH }, (_, index) => entry(LOG_LENGTH - 1 - index));
+    const next = heardLog(full, { anew: false, entries: [entry(LOG_LENGTH)] });
+    expect(next).toHaveLength(LOG_LENGTH);
+    expect(next[0]).toEqual(entry(LOG_LENGTH));
+    expect(LOG_LENGTH).toBe(12);
+  });
+
+  it('empties the log when a race starts anew', () => {
+    const log = [entry(1), entry(0)];
+    expect(heardLog(log, { anew: true, entries: [] })).toEqual([]);
+    expect(heardLog(log, { anew: true, entries: [entry(2)] })).toEqual([entry(2)]);
+  });
+
+  it('keeps the very log when nothing new came, so that no view hears of a change', () => {
+    const log = [entry(0)];
+    expect(heardLog(log, { anew: false, entries: [] })).toBe(log);
+    const empty: ReturnType<typeof entry>[] = [];
+    expect(heardLog(empty, { anew: true, entries: [] })).toBe(empty);
+  });
+});

@@ -42,7 +42,7 @@ export interface PreviewSize {
 export const SAMPLE_PAGE_URL = '/design-sample';
 
 /** The result id the sample race is replayed as. */
-const SAMPLE_RESULT = 0;
+export const SAMPLE_RESULT = 0;
 
 /** The scenes of the sample race, in the order of the replay. */
 export const sceneKinds = ['start_lights', 'racing', 'paused', 'finished'] as const;

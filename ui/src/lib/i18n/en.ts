@@ -1655,6 +1655,7 @@ const en: Record<keyof typeof de, Message> = {
   'view.language.auto': 'Like the browser',
   'view.link': 'Link',
   'view.open': 'Open display',
+  'view.failed': 'This view cannot be shown.',
   'view.no_lanes': 'This track has none of the chosen lanes.',
   'view.lap': 'Lap',
   'view.last_lap': 'Last lap',
