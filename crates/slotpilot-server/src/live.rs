@@ -96,8 +96,8 @@ struct OwnReplay {
     change: ReplayChange,
 }
 
-/// The longest name of a display, in characters.
-const MAX_NAME: usize = 40;
+/// The longest name of a display, in characters: the same as for latency.
+const MAX_NAME: usize = crate::latency::MAX_DISPLAY_NAME;
 
 /// The name a client gave, fit for a line of the log; `None` without one.
 fn display_name(given: &str) -> Option<String> {
@@ -1026,6 +1026,17 @@ mod tests {
         assert_eq!(display_name("sport 1,2").as_deref(), Some("sport 1,2"));
         assert_eq!(display_name(" a\nb\u{1b} ").as_deref(), Some("ab"));
         assert_eq!(display_name("\n "), None);
-        assert_eq!(display_name(&"x".repeat(100)).unwrap().len(), MAX_NAME);
+        let whole = "ü".repeat(128);
+        assert_eq!(display_name(&whole), Some(whole));
+        assert_eq!(display_name(&"x".repeat(200)).unwrap().len(), 128);
+        assert_eq!(MAX_NAME, 128);
+    }
+
+    #[test]
+    fn long_names_of_displays_that_differ_late_stay_apart() {
+        let name = |lanes: &str| format!("{}.lanes {lanes}", "p".repeat(81));
+        let first = display_name(&name("1,2,3,4,5,6,7,8,9,10,11,12,13,14"));
+        let second = display_name(&name("1,2,3,4,5,6,7,8,9,10,11,12,13,15"));
+        assert_ne!(first, second);
     }
 }

@@ -111,7 +111,7 @@ pub const DOCS_PATH: &str = "/api/docs";
                        `error` and a code of `WsErrorCode`. The service sends WebSocket pings, \
                        which WebSocket libraries answer by themselves while the client reads; \
                        a client that takes or answers nothing for 30 s is dropped. `/ws?display=<name>` \
-                       (at most 40 characters) names the client in the service's log, as the \
+                       (at most 128 characters) names the client in the service's log, as the \
                        service's own pages do; commands of a client so named are refused with \
                        `too_late`, but for `chaos`, when they were held up on the way for \
                        seconds."

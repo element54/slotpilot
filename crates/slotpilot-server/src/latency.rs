@@ -24,8 +24,9 @@ pub const MAX_PROBES: usize = 64;
 pub const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Displays kept; answers from more are measured but not kept.
 pub const MAX_DISPLAYS: usize = 32;
-/// Characters of a display's name kept.
-pub const MAX_DISPLAY_NAME: usize = 40;
+/// Characters of a display's name kept: room for a long view id and
+/// most of its lanes, so that displays of many lanes keep apart.
+pub const MAX_DISPLAY_NAME: usize = 128;
 /// Measurements kept per display for the median.
 const KEPT_PER_DISPLAY: usize = 500;
 
@@ -268,12 +269,28 @@ mod tests {
         let start = Instant::now();
         let mut latency = Latency::default();
         let id = latency.probe(0, ms(0), start, start);
+        let whole = "ü".repeat(128);
+        assert_eq!(latency.ack(id, &whole, start).unwrap().display, whole);
         let long = "x".repeat(200);
         let measured = latency.ack(id, &long, start).unwrap();
-        assert_eq!(measured.display.chars().count(), MAX_DISPLAY_NAME);
+        assert_eq!(measured.display.chars().count(), 128);
+        assert_eq!(MAX_DISPLAY_NAME, 128);
         for n in 0..MAX_DISPLAYS + 5 {
             latency.ack(id, &format!("display {n}"), start);
         }
         assert_eq!(latency.report().len(), MAX_DISPLAYS);
+    }
+
+    #[test]
+    fn long_display_names_that_differ_late_stay_two_displays() {
+        let start = Instant::now();
+        let mut latency = Latency::default();
+        let id = latency.probe(0, ms(0), start, start);
+        let name = |lanes: &str| format!("{}.lanes {lanes}", "p".repeat(81));
+        latency.ack(id, &name("1,2,3,4,5,6,7,8,9,10,11,12,13,14"), start);
+        latency.ack(id, &name("1,2,3,4,5,6,7,8,9,10,11,12,13,15"), start);
+        let report = latency.report();
+        assert_eq!(report.len(), 2);
+        assert!(report.iter().all(|d| d.count == 1));
     }
 }

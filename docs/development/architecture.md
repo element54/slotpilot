@@ -506,6 +506,7 @@ Latency is how long a pass takes to show. `latency.rs` keeps it as an upper boun
 
 - **On and off.** Measuring is off until an administrator switches it on on the track test page (`PUT /api/diagnostics/latency` with `{on}`, `App::set_latency`, `Diagnostics::latency_on`). It is not stored, so it is off again after a restart; switching off forgets the probes sent, not the measurements.
 - **Probes.** While it is on, after the snapshot of a pass `App::track_event` sends `probe` (`id`). Every browser answers `probe_ack` with its `display` once it has drawn the snapshot (`ui/src/lib/probe.ts`: `control` for race control, else the design and its lanes; the chooser does not answer).
+- **Names.** The service keeps up to 128 characters of a display's name (`latency::MAX_DISPLAY_NAME`; the name in the log from `/ws?display=` has the same limit), and cuts longer ones. That leaves room for a long view id with most of its lanes, so that two displays whose names differ only near the end stay two. Older pages send shorter names, which stay as they are.
 - **Measurement.** The pass's age on the controller clock when it arrived (`controller.now()` minus its time), the service until the broadcast, and the round trip.
 - **Results.** Over 200 ms is logged as a warning, else at debug. `Diagnostics::latency` shows them on the track test page; `DELETE /api/diagnostics/latency` clears them.
 

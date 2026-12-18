@@ -118,8 +118,8 @@ pub enum ClientMessage {
         lane: Option<usize>,
     },
     /// The browser drew the snapshot before the `probe` with `id`;
-    /// `display` names what it shows, e.g. `tv`. Only over the WebSocket:
-    /// `POST /api/commands` refuses it.
+    /// `display` names what it shows: the view and its lanes. Only over the
+    /// WebSocket: `POST /api/commands` refuses it.
     ///
     /// Role: none.
     ProbeAck { id: u64, display: String },
