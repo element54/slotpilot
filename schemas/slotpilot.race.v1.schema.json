@@ -375,7 +375,7 @@
       ]
     },
     "start_lights": {
-      "description": "Optional: start lights as in Formula 1, shown in the race views. Five red lights come on one per second; after a random 0.2 to 3 seconds they go out, which is the start, and a green light shows for 3 seconds. While a race or qualifying is paused (also by chaos) a yellow light shows. Missing or null: no start lights, every start is at once. A section that is there switches them on for each occasion unless it says false.",
+      "description": "Optional: start lights, shown in the race views and on lamps at the track. Each occasion has its start mode (see start_mode); F1: five red lights come on one per second; after a random 0.2 to 3 seconds they go out, which is the start, and a green light shows for 3 seconds. While a race or qualifying is paused (also by chaos) a yellow light shows. Missing or null: no start lights, every start is at once. A section that is there switches them on for each occasion as F1 lights unless it says false or names another start mode.",
       "oneOf": [
         { "type": "null" },
         {
@@ -383,16 +383,18 @@
           "additionalProperties": false,
           "properties": {
             "race": {
-              "description": "Count down before a race and before every heat of a race in heats. Default: true.",
-              "type": "boolean"
+              "description": "The start mode before a race and before every heat of a race in heats. false: none, the start is at once. true: f1, as files said before there were start modes. Default: f1.",
+              "oneOf": [{ "type": "boolean" }, { "$ref": "#/$defs/start_mode" }]
             },
             "qualifying": {
-              "description": "Count down before every qualifying run. Default: true.",
-              "type": "boolean"
+              "description": "The start mode before every qualifying run; not le_mans. false: none, the start is at once. true: f1, as files said before there were start modes. Default: f1.",
+              "oneOf": [{ "type": "boolean" }, { "$ref": "#/$defs/start_mode" }],
+              "not": { "const": "le_mans" }
             },
             "resume": {
-              "description": "Count down before a race or qualifying continues after a pause or chaos. Default: true.",
-              "type": "boolean"
+              "description": "The start mode before a race or qualifying continues after a pause or chaos; not le_mans. false: none, it continues at once. true: f1, as files said before there were start modes. Default: f1.",
+              "oneOf": [{ "type": "boolean" }, { "$ref": "#/$defs/start_mode" }],
+              "not": { "const": "le_mans" }
             },
             "power": {
               "description": "Whether the lanes have track power while the lights count down, so a driver can start too early. false: the power comes with the start. Default: true.",
@@ -676,6 +678,10 @@
     }
   },
   "$defs": {
+    "start_mode": {
+      "description": "How a start is given. f1: five reds one per second, then out after a random 0.2 to 3 s. traffic_light: red, red and yellow, red and yellow, one second each, then green. drag_sportsman: after a random 0.2 to 3 s the three ambers of a drag tree one after the other, 0.5 s each, green 0.5 s after the third. drag_pro: after a random 0.2 to 3 s the three ambers together, green 0.4 s later. race_control: green at once when race control starts. le_mans: the drivers get ready for a random 3 to 8 s, then green; only for races. This version still counts every start mode down as f1.",
+      "enum": ["f1", "traffic_light", "drag_sportsman", "drag_pro", "race_control", "le_mans"]
+    },
     "change_breach": {
       "description": "What breaking a rule of driver changes brings. warn: it is announced and shown, race control decides. penalty: the penalty is given at once.",
       "oneOf": [

@@ -45,7 +45,7 @@ Race control chooses what runs (practice, qualifying, race or mini race) in setu
 
 A mini race (`SessionKind::Mini`) is a race without a race profile, set up in a few fields.
 
-- `set_mini` (race control, only in setup) takes `MiniRace` from the store (`profile.rs`: laps or duration, fuel consumption per lap or none, start lights on or off).
+- `set_mini` (race control, only in setup) takes `MiniRace` from the store (`profile.rs`: laps or duration, fuel consumption per lap or none, F1 start lights on or off).
 - It makes a `RaceProfile` with every other setting at its default and an empty id and name.
 - `Session::profile` is the profile the chosen kind runs under, so the race logic, journal (the `Begin` entry carries the mini profile) and recovery need no special case.
 - The chosen race profile stays chosen meanwhile.
@@ -743,7 +743,7 @@ A bouncing start/finish sensor is noticed and shown to race control.
 
 ## Start lights
 
-Start lights as in Formula 1 count down before a start or a resume, in race control, in the race views and on lamps at the track.
+Start lights count down before a start or a resume, in race control, in the race views and on lamps at the track. The race profile chooses a start mode for each occasion; so far the session counts every mode down as F1 lights.
 
 ### Timing
 
@@ -775,6 +775,9 @@ Start lights as in Formula 1 count down before a start or a resume, in race cont
 
 ### The countdown in the session
 
+- The race profile's `start_lights` (`StartLightSettings` in the store) has a start mode or none for each occasion: `race` (a race, a heat, a mini race), `qualifying` (a qualifying run) and `resume` (after a pause or chaos, not in practice), each an `Option<StartMode>`.
+  - `start_mode(command)` gives the one a start or resume waits for, `needs_lights` whether there is one.
+  - For now every mode counts down as F1 lights (`StartLights`): the other sequences of `StartSequence` are not run by the session yet.
 - `session.rs` holds a `Start` or `Resume` that waits for the lights as a `Countdown` (checked before it begins, so it cannot fail later).
 - It lets them go out in `advance` from `tick` and from track events, and then applies the command stamped with the time they went out.
 - Nothing is journaled during the countdown; the command is journaled at that time, so a replay needs no lights.

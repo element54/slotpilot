@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use slotpilot_core::{
     FinishRule, FuelRules, PauseRules, RaceClockOnPause, RaceMode, RaceRules, RunningLapOnPause,
+    StartMode,
 };
 
 use crate::atomic_file::{write_atomic, write_atomic_new};
@@ -518,9 +519,9 @@ fn default_races() -> Vec<RaceProfile> {
         qualifying: QualifyingSettings::default(),
         meeting: None,
         start_lights: Some(StartLightSettings {
-            race: true,
-            qualifying: true,
-            resume: false,
+            race: Some(StartMode::F1),
+            qualifying: Some(StartMode::F1),
+            resume: None,
             power: true,
             false_start: FalseStart::Abort,
             roll_out: Duration::from_secs(2),
@@ -729,9 +730,9 @@ mod tests {
             assert_eq!(
                 race.start_lights,
                 Some(StartLightSettings {
-                    race: true,
-                    qualifying: true,
-                    resume: false,
+                    race: Some(StartMode::F1),
+                    qualifying: Some(StartMode::F1),
+                    resume: None,
                     power: true,
                     false_start: FalseStart::Abort,
                     roll_out: Duration::from_secs(2),

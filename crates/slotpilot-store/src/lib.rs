@@ -130,7 +130,7 @@ pub use profile::{
     MeetingFormatFile, MiniLength, MiniRace, NamedPenalty, OSRP_TCP_PORT, OnFailure, OsrpTarget,
     OutputPin, PenaltySettings, PitExcess, PitLimit, PitMinimum, PitStopSettings, PracticeSettings,
     ProfileError, QualifyingSettings, QualifyingStyle, RPI_GPIO_PINS, RaceProfile, RuleBreach,
-    SIMULATOR_LANES, SimulatorOptions, SpeedTrap, StartLight, StartLightSettings,
+    SIMULATOR_LANES, SimulatorOptions, SpeedTrap, StartLight, StartLightSettings, StartMode,
     TRACK_FORMAT_VERSION, TimingPoint, TrackProfile, WLED_BAUDS,
 };
 pub use profile_dir::{Problem, ProfileDir, ProfileKind, Profiles, SaveError, is_safe_id};

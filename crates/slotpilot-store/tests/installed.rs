@@ -6,16 +6,23 @@
 //! drivers, a car, a team, a lane, a preset, results and the command log.
 //! That version had no race evenings, series or sign-ups; their tables
 //! come with the migrations.
+//!
+//! `tests/data/before-start-modes/` holds a race profile with start lights
+//! as the versions before start modes wrote it (that of `a9736f8`
+//! included): an occasion's lights on or off as a boolean.
 
 use std::fs;
 use std::path::Path;
 
 use serde_json::Value;
 use slotpilot_store::{
-    CommandAction, Database, LightType, ProfileDir, RaceResult, Role, StartLight, TrackProfile,
+    CommandAction, Database, FalseStart, LightType, ProfileDir, RaceProfile, RaceResult, Role,
+    StartLight, StartMode, TrackProfile,
 };
 
 const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/a9736f8");
+const BEFORE_START_MODES: &str =
+    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/before-start-modes");
 const RESULT_SCHEMA: &str = include_str!("../../../schemas/slotpilot.result.v1.schema.json");
 const TRACK_SCHEMA: &str = include_str!("../../../schemas/slotpilot.track.v2.schema.json");
 const RACE_SCHEMA: &str = include_str!("../../../schemas/slotpilot.race.v1.schema.json");
@@ -97,6 +104,29 @@ fn start_lights_of_the_installed_version_are_f1_lights_written_as_they_were() {
         }
     }
     assert_eq!(track.to_json(), text);
+}
+
+#[test]
+fn start_lights_on_or_off_per_occasion_are_f1_or_none() {
+    let text = fs::read_to_string(Path::new(BEFORE_START_MODES).join("lights.json")).unwrap();
+    let file: Value = serde_json::from_str(&text).unwrap();
+    assert!(validator(RACE_SCHEMA).is_valid(&file));
+    assert_eq!(file["start_lights"]["qualifying"], Value::Bool(false));
+    let profile = RaceProfile::from_json("lights", &text).unwrap();
+    let lights = profile.start_lights.unwrap();
+    assert_eq!(
+        (lights.race, lights.qualifying, lights.resume),
+        (Some(StartMode::F1), None, Some(StartMode::F1))
+    );
+    assert!(!lights.power);
+    assert_eq!(lights.false_start, FalseStart::Report);
+    // Written again, the occasions name their start mode and read the same.
+    let written = profile.to_json();
+    let again: Value = serde_json::from_str(&written).unwrap();
+    assert_eq!(again["start_lights"]["race"], "f1");
+    assert_eq!(again["start_lights"]["qualifying"], Value::Bool(false));
+    assert!(validator(RACE_SCHEMA).is_valid(&again));
+    assert_eq!(RaceProfile::from_json("lights", &written), Ok(profile));
 }
 
 #[test]

@@ -20,7 +20,8 @@ use slotpilot_core::{
     PracticeEnd, PracticeRanking, Qualifying, QualifyingAnnouncement, QualifyingAnnouncer,
     QualifyingFormat, QualifyingLength, QualifyingPass, QualifyingRejection, QualifyingState, Race,
     RaceMode, RacePass, RaceRejection, RaceRules, RaceState, RainRules, Ranking, Rejection, Round,
-    Seat, Standing, StartLights, StopAndGoDue, Thirst, Timestamp, TireGauge, TireRules, TireType,
+    Seat, Standing, StartLights, StartMode, StopAndGoDue, Thirst, Timestamp, TireGauge, TireRules,
+    TireType,
 };
 use slotpilot_store::{
     ChangePlan, ChangeProcedure, ChaosKind, CommandAction, CommandGiver, CommandPenalty,
@@ -3511,19 +3512,23 @@ impl Session {
 
     /// Whether `command` waits for the start lights under the race profile.
     fn needs_lights(&self, command: Command) -> bool {
-        let Some(lights) = self.profile().start_lights else {
-            return false;
-        };
+        self.start_mode(command).is_some()
+    }
+
+    /// The start mode `command` waits for under the race profile, if any.
+    /// For now every mode counts down as F1 lights.
+    fn start_mode(&self, command: Command) -> Option<StartMode> {
+        let lights = self.profile().start_lights?;
         match (command, &self.heat) {
             (Command::Start, None) => match self.kind {
                 SessionKind::Race | SessionKind::Mini => lights.race,
                 SessionKind::Qualifying => lights.qualifying,
-                SessionKind::Practice => false,
+                SessionKind::Practice => None,
             },
             (Command::Start, Some(Heat::Meeting { .. })) => lights.race,
             (Command::Start, Some(Heat::Qualifying { .. })) => lights.qualifying,
-            (Command::Resume, Some(heat)) => lights.resume && heat.kind() != SessionKind::Practice,
-            _ => false,
+            (Command::Resume, Some(heat)) if heat.kind() != SessionKind::Practice => lights.resume,
+            _ => None,
         }
     }
 
@@ -10839,9 +10844,9 @@ mod tests {
 
     fn lights(false_start: FalseStart) -> StartLightSettings {
         StartLightSettings {
-            race: true,
-            qualifying: true,
-            resume: true,
+            race: Some(StartMode::F1),
+            qualifying: Some(StartMode::F1),
+            resume: Some(StartMode::F1),
             power: true,
             false_start,
             roll_out: Duration::from_secs(2),
@@ -11268,9 +11273,9 @@ mod tests {
     fn each_occasion_for_the_lights_is_chosen_on_its_own() {
         let mut profile = race_profile("r", RaceMode::Laps(10));
         profile.start_lights = Some(StartLightSettings {
-            race: true,
-            qualifying: false,
-            resume: false,
+            race: Some(StartMode::F1),
+            qualifying: None,
+            resume: None,
             power: true,
             false_start: FalseStart::Abort,
             roll_out: Duration::from_secs(2),
@@ -11289,6 +11294,62 @@ mod tests {
         setup.command_at(7_000, Command::Pause).unwrap();
         setup.command_at(8_000, Command::Resume).unwrap();
         assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+    }
+
+    #[test]
+    fn every_start_mode_counts_down_as_f1_lights_for_now() {
+        for mode in [
+            StartMode::TrafficLight,
+            StartMode::DragSportsman,
+            StartMode::DragPro,
+            StartMode::RaceControl,
+            StartMode::LeMans,
+        ] {
+            let mut setup = with_light_settings(StartLightSettings {
+                race: Some(mode),
+                ..lights(FalseStart::Abort)
+            });
+            setup.command_at(0, Command::Start).unwrap();
+            assert!(setup.session.counting_down(), "{mode:?}");
+            tick_at(&mut setup, 4_100);
+            assert_eq!(shown_lights(&setup), red(5), "{mode:?}");
+            tick_at(&mut setup, 4_200);
+            assert_eq!(
+                setup.session.snapshot().state,
+                RaceStatus::Running,
+                "{mode:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_journal_with_start_lights_on_or_off_per_occasion_restores_them() {
+        let mut before = with_lights(FalseStart::Abort);
+        before.command_at(0, Command::Start).unwrap();
+        tick_at(&mut before, 4_200);
+        before.pass(1, 6_000);
+        let mut journal = Vec::new();
+        journal_of(&mut before, &mut journal);
+        let Some(JournalEntry::Begin { race, .. }) = journal.first_mut() else {
+            panic!("the journal begins the run");
+        };
+        // Journaled now, the occasions name their start mode; before start
+        // modes, they were on or off.
+        let mut file: serde_json::Value = serde_json::from_str(race).unwrap();
+        assert_eq!(file["start_lights"]["race"], "f1");
+        file["start_lights"]["race"] = true.into();
+        file["start_lights"]["qualifying"] = false.into();
+        file["start_lights"]["resume"] = true.into();
+        *race = file.to_string();
+        let mut after = with_profile(race_profile("r", RaceMode::Laps(10)));
+        after.session.offer_recovery(journal, Some(7_000));
+        after.session.recover().unwrap();
+        let lights = after.session.profile().start_lights.unwrap();
+        assert_eq!(
+            (lights.race, lights.qualifying, lights.resume),
+            (Some(StartMode::F1), None, Some(StartMode::F1))
+        );
+        assert_eq!(after.session.snapshot().standings[0].lane, 1);
     }
 
     #[test]

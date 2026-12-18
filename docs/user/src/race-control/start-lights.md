@@ -1,6 +1,6 @@
 # Start lights and false starts
 
-This page explains when the start lights count down, how they look and what a false start does.
+This page explains when the start lights count down, in which start mode, how they look and what a false start does.
 
 ![The start lights over a race view: five columns of red lights, three of them lit.](../images/race-control/start-lights.png)
 
@@ -14,11 +14,19 @@ During a pause they show yellow.
 
 They show on the **Race** page, in every race view with tones, and on lamps at the track if the track profile wires them.
 
-The race profile's **Start lights** tab says when they count down:
+## Start modes
+
+The race profile's **Start lights** tab (with **Use start lights** on) chooses a start mode for each occasion:
 
 - **Before every race and every heat**;
 - **Before every qualifying run**;
 - **Before resuming after a pause or chaos**.
+
+The start modes are **Formula 1**, **Traffic light**, **Drag tree Sportsman**, **Drag tree Pro**, **Start by race control** and **Le Mans start**; the Le Mans start only before a race. **None (at once)** starts or resumes without a countdown.
+
+> **Note:** So far every start mode counts down as the Formula 1 lights above.
+
+Race profiles saved before there were start modes keep their start lights: an occasion that was on is **Formula 1**, one that was off is **None (at once)**.
 
 ## False starts
 

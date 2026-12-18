@@ -61,7 +61,7 @@ Click **Save** in the editor to keep your changes; the editor lists what has to 
 | **Heats** | **More drivers than lanes**: **One driver per lane**, **Everyone on every lane**, **Heats and final** or **Tournament bracket**, with the lane changes, groups and finalists; a final as a knock-out race. | [Races in heats](heats.md#formats), [Tournament brackets](brackets.md) |
 | **Fuel, tires & pits** | Fuel and tire wear side by side (use per lap, reminders, warning level, refuelling and tire change, what happens when empty or worn, taking them to the next heat), consumption by driving style, and limits on pit stops. | [Fuel and pit stops](fuel-and-pit-stops.md) |
 | **Rain** | Rain at random or called by race control, the warning before it, and tires in the rain. | [Rain](fuel-and-pit-stops.md#rain) |
-| **Start lights** | Whether start lights are used before races and heats, before qualifying runs and before resuming, track power during the countdown, and what a false start does. | [Start lights and false starts](start-lights.md) |
+| **Start lights** | Whether start lights are used, the start mode before races and heats, before qualifying runs and before resuming, track power during the countdown, and what a false start does. | [Start lights and false starts](start-lights.md) |
 | **Penalties** | How a stop and go is served, the **Penalty catalog** race control picks from, and **Automatic penalties** for a false start and for pressing the lane's own chaos button. | [Penalty settings](penalties-and-corrections.md#penalty-settings) |
 | **Driver changes** | For teams: **Planned changes** every so many minutes with a warning, what happens **At a change**, and rules for the fewest changes, the longest stint and the least share per driver. | [Drivers, cars and teams](drivers-cars-teams.md#driver-changes-in-a-run) |
 
@@ -90,6 +90,6 @@ Click **Save** in the editor to keep your changes; the editor lists what has to 
 | **Heats** | **One driver per lane**. |
 | **Fuel, tires & pits** | Fuel on, 2.5 % per lap, reminders at 20, 10 and 5 %. Tire wear, driving style and pit stop limits off. |
 | **Rain** | Off. |
-| **Start lights** | On, before every race and heat and every qualifying run, not before resuming. Track power on during the countdown. A false start calls the start off. |
+| **Start lights** | On: **Formula 1** before every race and heat and every qualifying run, **None (at once)** before resuming. Track power on during the countdown. A false start calls the start off. |
 | **Penalties** | An empty catalog; no automatic penalties. |
 | **Driver changes** | No planned changes. At a change the drivers **Drive on, hand the controller over**. No rules. |

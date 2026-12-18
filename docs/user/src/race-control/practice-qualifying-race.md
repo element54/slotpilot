@@ -94,7 +94,7 @@ A mini race is a quick race without a race profile. Choose **Mini race** under *
 | **Duration (min)** | The minutes of a time race, in half minutes. | 5 |
 | **With fuel** | Whether the cars use fuel. | off |
 | **Consumption per lap (%)** | The fuel a lap uses, in percent of a full tank. Shown with **With fuel**. | 5 |
-| **Start lights** | Start lights before the start and before resuming. | on |
+| **Start lights** | Formula 1 start lights before the start and before resuming. | on |
 
 Everything else is as in a new race profile:
 

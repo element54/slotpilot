@@ -180,6 +180,31 @@ type StartLightsFile = NonNullable<RaceFile['start_lights']>;
 /** What a car passing start/finish while the lights are red means. */
 type FalseStart = NonNullable<StartLightsFile['false_start']>;
 
+/** How a start is given; see the race profile schema's `start_mode`. */
+export type StartMode = Schemas['RaceProfileStartMode'];
+
+/** The start mode of an occasion in the form, or none for a start at once. */
+export type StartModeChoice = StartMode | 'none';
+
+/** When start lights count down: before a race or heat, before a
+ * qualifying run, or before resuming after a pause or chaos. */
+export type StartOccasion = 'race' | 'qualifying' | 'resume';
+
+const START_MODES: StartMode[] = [
+  'f1',
+  'traffic_light',
+  'drag_sportsman',
+  'drag_pro',
+  'race_control',
+  'le_mans',
+];
+
+/** The choices for an occasion's start mode, none first; a Le Mans start
+ * only before a race, as the file allows. */
+export function startModeChoices(occasion: StartOccasion): StartModeChoice[] {
+  return ['none', ...START_MODES.filter((mode) => occasion === 'race' || mode !== 'le_mans')];
+}
+
 /** Fuel for races and practice; amounts in percent of a full tank. */
 type FuelFile = NonNullable<RaceFile['fuel']>;
 
@@ -443,9 +468,9 @@ export interface RaceForm {
   rainWarningS: NumberField;
   /** Start lights in use. */
   startLights: boolean;
-  lightsRace: boolean;
-  lightsQualifying: boolean;
-  lightsResume: boolean;
+  lightsRace: StartModeChoice;
+  lightsQualifying: StartModeChoice;
+  lightsResume: StartModeChoice;
   lightsPower: boolean;
   lightsRollOutS: NumberField;
   lightsFalseStart: FalseStart;
@@ -1759,9 +1784,9 @@ export function newRaceForm(): RaceForm {
     rainLongestMin: 5,
     rainWarningS: 30,
     startLights: true,
-    lightsRace: true,
-    lightsQualifying: true,
-    lightsResume: false,
+    lightsRace: 'f1',
+    lightsQualifying: 'f1',
+    lightsResume: 'none',
     lightsPower: true,
     lightsRollOutS: 2,
     lightsFalseStart: 'abort',
@@ -2105,27 +2130,39 @@ function startLightsProblems(form: RaceForm): Problem[] {
     : [];
 }
 
+/** An occasion of the file: missing or `true` (as files said before
+ * there were start modes) is F1, `false` none. */
+function startModeChoice(occasion: boolean | StartMode | undefined): StartModeChoice {
+  if (occasion === undefined || occasion === true) return 'f1';
+  return occasion === false ? 'none' : occasion;
+}
+
 /** A file without the section has no start lights, though new profiles
  * have them. */
 function startLightsForm(file: StartLightsFile | null | undefined): Partial<RaceForm> {
   if (!file) return { startLights: false };
   return {
     startLights: true,
-    lightsRace: file.race ?? true,
-    lightsQualifying: file.qualifying ?? true,
-    lightsResume: file.resume ?? true,
+    lightsRace: startModeChoice(file.race),
+    lightsQualifying: startModeChoice(file.qualifying),
+    lightsResume: startModeChoice(file.resume),
     lightsPower: file.power ?? true,
     lightsRollOutS: file.roll_out_s ?? 2,
     lightsFalseStart: file.false_start ?? 'abort',
   };
 }
 
+/** An occasion as the file has it: its start mode, or `false`. */
+function occasionFile(choice: StartModeChoice): StartMode | false {
+  return choice === 'none' ? false : choice;
+}
+
 function startLightsFile(form: RaceForm): StartLightsFile | null {
   if (!form.startLights) return null;
   return {
-    race: form.lightsRace,
-    qualifying: form.lightsQualifying,
-    resume: form.lightsResume,
+    race: occasionFile(form.lightsRace),
+    qualifying: occasionFile(form.lightsQualifying),
+    resume: occasionFile(form.lightsResume),
     power: form.lightsPower,
     roll_out_s: roundSeconds(form.lightsRollOutS ?? 0),
     false_start: form.lightsFalseStart,

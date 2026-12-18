@@ -994,12 +994,19 @@ fn schema_and_parser_agree_on_start_lights() {
         lights(json!({"false_start": "abort"})),
         lights(json!({"power": false, "roll_out_s": 0})),
         lights(json!({"power": true, "roll_out_s": 3.5})),
+        lights(json!({"race": "le_mans", "qualifying": "drag_pro", "resume": "race_control"})),
+        lights(json!({"race": "f1", "qualifying": "traffic_light", "resume": "drag_sportsman"})),
+        lights(json!({"race": false, "qualifying": true, "resume": "f1"})),
     ] {
         kind.agree(&valid, true);
     }
     for invalid in [
         lights(json!(true)),
         lights(json!({"race": "yes"})),
+        lights(json!({"race": "F1"})),
+        lights(json!({"race": null})),
+        lights(json!({"qualifying": "le_mans"})),
+        lights(json!({"resume": "le_mans"})),
         lights(json!({"resume": 1})),
         lights(json!({"false_start": "penalty"})),
         lights(json!({"green_s": 3})),

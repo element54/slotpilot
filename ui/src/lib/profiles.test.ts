@@ -41,6 +41,7 @@ import {
   removeLane,
   removeStartLight,
   removeTimingPoint,
+  startModeChoices,
   trackFileFrom,
   trackFormFrom,
   trackLights,
@@ -1765,9 +1766,14 @@ describe('the fuel and tires table', () => {
 describe('start lights', () => {
   it('are on in a new profile, but not before resuming', () => {
     const form = newRaceForm();
+    expect([form.lightsRace, form.lightsQualifying, form.lightsResume]).toEqual([
+      'f1',
+      'f1',
+      'none',
+    ]);
     expect(raceFileFrom(form).start_lights).toEqual({
-      race: true,
-      qualifying: true,
+      race: 'f1',
+      qualifying: 'f1',
       resume: false,
       power: true,
       roll_out_s: 2,
@@ -1784,19 +1790,35 @@ describe('start lights', () => {
   it('survive the form unchanged', () => {
     const lights: RaceFile['start_lights'][] = [
       {
-        race: true,
-        qualifying: true,
-        resume: true,
+        race: 'f1',
+        qualifying: 'f1',
+        resume: 'f1',
         power: true,
         roll_out_s: 2,
         false_start: 'abort',
       },
       {
-        race: true,
+        race: 'f1',
         qualifying: false,
         resume: false,
         power: false,
         roll_out_s: 0,
+        false_start: 'report',
+      },
+      {
+        race: 'le_mans',
+        qualifying: 'drag_sportsman',
+        resume: 'traffic_light',
+        power: true,
+        roll_out_s: 2,
+        false_start: 'abort',
+      },
+      {
+        race: 'race_control',
+        qualifying: 'drag_pro',
+        resume: false,
+        power: true,
+        roll_out_s: 1.5,
         false_start: 'report',
       },
     ];
@@ -1806,12 +1828,45 @@ describe('start lights', () => {
     }
   });
 
+  it('read on and off as written before start modes as F1 and none', () => {
+    const form = raceFormFrom({
+      ...raceFile,
+      start_lights: { race: true, qualifying: false, resume: true },
+    });
+    expect([form.lightsRace, form.lightsQualifying, form.lightsResume]).toEqual([
+      'f1',
+      'none',
+      'f1',
+    ]);
+    expect(raceFileFrom(form).start_lights).toMatchObject({
+      race: 'f1',
+      qualifying: false,
+      resume: 'f1',
+    });
+  });
+
+  it('offer a Le Mans start only before a race', () => {
+    expect(startModeChoices('race')).toEqual([
+      'none',
+      'f1',
+      'traffic_light',
+      'drag_sportsman',
+      'drag_pro',
+      'race_control',
+      'le_mans',
+    ]);
+    for (const occasion of ['qualifying', 'resume'] as const) {
+      expect(startModeChoices(occasion)).not.toContain('le_mans');
+      expect(startModeChoices(occasion)).toHaveLength(6);
+    }
+  });
+
   it('fill in the defaults of missing fields', () => {
     const form = raceFormFrom({ ...raceFile, start_lights: {} });
     expect(raceFileFrom(form).start_lights).toEqual({
-      race: true,
-      qualifying: true,
-      resume: true,
+      race: 'f1',
+      qualifying: 'f1',
+      resume: 'f1',
       power: true,
       roll_out_s: 2,
       false_start: 'abort',

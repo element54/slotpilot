@@ -6761,7 +6761,7 @@ export interface components {
        */
       fuel_per_lap?: number | null;
       length: components['schemas']['MiniLength'];
-      /** @description Start lights before the start and before resuming. */
+      /** @description F1 start lights before the start and before resuming. */
       start_lights?: boolean;
     };
     Mode:
@@ -7396,7 +7396,7 @@ export interface components {
       scale?: number;
       /** @description Optional: whether race control is told of a lane whose start/finish sensor seems to bounce (more passes rejected as too soon than the track profile's sensor_bounce allows), on its page and in the event log, in races, mini races, qualifying and practice. Missing: true. */
       sensor_bounce_notice?: boolean;
-      /** @description Optional: start lights as in Formula 1, shown in the race views. Five red lights come on one per second; after a random 0.2 to 3 seconds they go out, which is the start, and a green light shows for 3 seconds. While a race or qualifying is paused (also by chaos) a yellow light shows. Missing or null: no start lights, every start is at once. A section that is there switches them on for each occasion unless it says false. */
+      /** @description Optional: start lights, shown in the race views and on lamps at the track. Each occasion has its start mode (see start_mode); F1: five red lights come on one per second; after a random 0.2 to 3 seconds they go out, which is the start, and a green light shows for 3 seconds. While a race or qualifying is paused (also by chaos) a yellow light shows. Missing or null: no start lights, every start is at once. A section that is there switches them on for each occasion as F1 lights unless it says false or names another start mode. */
       start_lights?: null | {
         /**
          * @description A car passing start/finish while the lights are red. abort: the countdown stops and race control starts again. report: it is announced and the start goes ahead. Default: abort.
@@ -7405,12 +7405,12 @@ export interface components {
         false_start?: 'abort' | 'report';
         /** @description Whether the lanes have track power while the lights count down, so a driver can start too early. false: the power comes with the start. Default: true. */
         power?: boolean;
-        /** @description Count down before every qualifying run. Default: true. */
-        qualifying?: boolean;
-        /** @description Count down before a race and before every heat of a race in heats. Default: true. */
-        race?: boolean;
-        /** @description Count down before a race or qualifying continues after a pause or chaos. Default: true. */
-        resume?: boolean;
+        /** @description The start mode before every qualifying run; not le_mans. false: none, the start is at once. true: f1, as files said before there were start modes. Default: f1. */
+        qualifying?: boolean | components['schemas']['RaceProfileStartMode'];
+        /** @description The start mode before a race and before every heat of a race in heats. false: none, the start is at once. true: f1, as files said before there were start modes. Default: f1. */
+        race?: boolean | components['schemas']['RaceProfileStartMode'];
+        /** @description The start mode before a race or qualifying continues after a pause or chaos; not le_mans. false: none, it continues at once. true: f1, as files said before there were start modes. Default: f1. */
+        resume?: boolean | components['schemas']['RaceProfileStartMode'];
         /** @description How many seconds after a pause began a car passing start/finish makes no false start while the lights count down to resume, since it may still roll out. 0: every pass on red is one. Default: 2. */
         roll_out_s?: number;
       };
@@ -7510,6 +7510,12 @@ export interface components {
      * @enum {unknown}
      */
     RaceProfileRotation: 'sequential' | 'alternating';
+    /**
+     * @description How a start is given. f1: five reds one per second, then out after a random 0.2 to 3 s. traffic_light: red, red and yellow, red and yellow, one second each, then green. drag_sportsman: after a random 0.2 to 3 s the three ambers of a drag tree one after the other, 0.5 s each, green 0.5 s after the third. drag_pro: after a random 0.2 to 3 s the three ambers together, green 0.4 s later. race_control: green at once when race control starts. le_mans: the drivers get ready for a random 3 to 8 s, then green; only for races. This version still counts every start mode down as f1.
+     * @enum {unknown}
+     */
+    RaceProfileStartMode:
+      'f1' | 'traffic_light' | 'drag_sportsman' | 'drag_pro' | 'race_control' | 'le_mans';
     /**
      * SlotPilot result, format version 1
      * @description The result of one finished run: practice, qualifying, a race, one heat of a race in heats, or the overall result of a race in heats. Entries are best first. Times are in seconds, measured by the track controller to the millisecond.

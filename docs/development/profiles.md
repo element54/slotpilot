@@ -3,7 +3,7 @@
 How track and race profiles are kept as JSON files and edited in the browser. The parser and the files are in `slotpilot-store`, the connectors get their wiring from `connector::wanted_devices`, the server serves the profiles in `profile_api.rs`, and the browser edits them in `ui/src/ProfilesPage.svelte`.
 
 - [Overview](#overview)
-- [Profile files](#profile-files): the format, devices, connections, lanes, the parser's checks, refuel points in the core, loading.
+- [Profile files](#profile-files): the format, devices, connections, start lights, start modes in race profiles, lanes, the parser's checks, refuel points in the core, loading.
 - [Profile editing](#profile-editing): the API and storage, default profiles, the track profile editor, schemas, export and import, track logos.
 
 ## Overview
@@ -104,6 +104,17 @@ Each light has a `"type"`, the core's `LightType` (in the file `f1`, `traffic_li
 - `"ambers"` (`StartLight::Outputs::ambers`, `LedLight::ambers`) are a drag tree's amber lamps from the top: outputs, or a list of LEDs per lamp, checked like the reds'.
 - The parser's messages name the type and its limit (`check_lamps`); an amber's output counts among the outputs used twice.
 - The connectors switch each light by the lamps of its type, ambers included (see [Lamps at the controller](racing.md#lamps-at-the-controller)). So far only F1 lights count down; a traffic light and a drag tree show only the pause.
+
+### Start modes in race profiles
+
+A race profile's `start_lights` section (`StartLightsFile`, read into `StartLightSettings`) gives each occasion, `race`, `qualifying` and `resume`, a start mode, the core's `StartMode`:
+
+- In the file an occasion is `false` (none, the start is at once) or a start mode's name (`StartModeFile`: `f1`, `traffic_light`, `drag_sportsman`, `drag_pro`, `race_control`, `le_mans`; schema `$defs/start_mode`, in the API `RaceProfileStartMode`). `OccasionFile` reads both and says which names there are.
+- `true` and a missing occasion are `f1`, so files from before start modes (on or off per occasion) keep their lights as F1 lights (`start_lights_on_or_off_per_occasion_are_f1_or_none` in `tests/installed.rs`, with `tests/data/before-start-modes/`; a journal's `Begin` holds the profile the same way). Written again, an occasion names its mode or says `false`, which an older version cannot read. The format version stays 1.
+- `le_mans` is refused for `qualifying` and `resume`, by the parser and the schema.
+- New and default profiles count down as F1 before races and qualifying runs, not before resuming.
+- A mini race's `start_lights` stays a boolean: F1 lights before the start and before resuming.
+- The editor (`ui/src/lib/profiles.ts`) has a `StartModeChoice` per occasion (`lightsRace`, `lightsQualifying`, `lightsResume`: a mode or `none`); `startModeChoices` offers `le_mans` only for `race`.
 
 ### Lanes
 

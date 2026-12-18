@@ -44,6 +44,7 @@
     LANE_OFF_DELAY_MAX_S,
     MAX_BOUNCE,
     RACE_TABS,
+    startModeChoices,
     removeTimingPoint,
     addLane,
     blocking,
@@ -2213,17 +2214,29 @@
               <span>{t('profiles.lights_on')}</span>
             </label>
             {#if race.startLights}
-              <label class="check">
-                <input type="checkbox" bind:checked={race.lightsRace} />
+              <label>
                 <span>{t('profiles.lights_race')}</span>
+                <select bind:value={race.lightsRace}>
+                  {#each startModeChoices('race') as mode (mode)}
+                    <option value={mode}>{t(`profiles.start_mode.${mode}`)}</option>
+                  {/each}
+                </select>
               </label>
-              <label class="check">
-                <input type="checkbox" bind:checked={race.lightsQualifying} />
+              <label>
                 <span>{t('profiles.lights_qualifying')}</span>
+                <select bind:value={race.lightsQualifying}>
+                  {#each startModeChoices('qualifying') as mode (mode)}
+                    <option value={mode}>{t(`profiles.start_mode.${mode}`)}</option>
+                  {/each}
+                </select>
               </label>
-              <label class="check">
-                <input type="checkbox" bind:checked={race.lightsResume} />
+              <label>
                 <span>{t('profiles.lights_resume')}</span>
+                <select bind:value={race.lightsResume}>
+                  {#each startModeChoices('resume') as mode (mode)}
+                    <option value={mode}>{t(`profiles.start_mode.${mode}`)}</option>
+                  {/each}
+                </select>
               </label>
               <div class="with-help">
                 <label class="check">
@@ -2243,7 +2256,7 @@
                   <option value="report">{t('profiles.lights_false_start.report')}</option>
                 </select>
               </label>
-              {#if race.lightsResume}
+              {#if race.lightsResume !== 'none'}
                 <div class="labelled">
                   <span class="with-help">
                     <label for="race-lights-roll-out">{t('profiles.lights_roll_out')}</label>
