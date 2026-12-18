@@ -8,6 +8,14 @@
 //! themes, `GET /api/themes/{id}` gives one (a display's own theme of a
 //! preset or link). `PUT /api/settings/appearance` chooses.
 //!
+//! Administrators make themes (`POST /api/themes`, from a name, maybe as
+//! a copy of another) and change them: the name and values with
+//! `PUT /api/themes/{id}`, a file at a time with
+//! `PUT|DELETE /api/themes/{id}/files/{slot}`. Each change raises the
+//! revision of the look; the standard and the built-in themes are refused
+//! (`builtin_theme`), values against the rules too (`theme_invalid` with
+//! the `field`).
+//!
 //! A theme's files are given as addresses of
 //! `GET /api/extensions/{id}/files/{*path}` (`extension_api.rs`) with the
 //! start of the hash of their content as `v`, so a browser keeps each as
@@ -17,15 +25,20 @@
 use std::collections::BTreeMap;
 
 use axum::Json;
-use axum::extract::rejection::JsonRejection;
-use axum::extract::{Path, State};
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::extract::rejection::{BytesRejection, JsonRejection};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
 use serde::{Deserialize, Serialize};
+use slotpilot_store::extensions::{MAX_FONT_BYTES, MAX_IMAGE_BYTES};
 use slotpilot_store::theme::{Fit, FontStyle, Images, Weight};
-use slotpilot_store::{Appearance, CheckedPackage, Role, STANDARD_THEME, ThemeEntry};
+use slotpilot_store::{
+    Appearance, CheckedPackage, ExtensionError, FontChange, FontFileChange, FontUpload, Role,
+    STANDARD_THEME, ThemeChange, ThemeEntry, ThemeSlot,
+};
 use utoipa::ToSchema;
-use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
 use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
@@ -53,9 +66,13 @@ pub fn router(state: ThemeState) -> OpenApiRouter {
 pub(crate) fn routes() -> OpenApiRouter<ThemeState> {
     OpenApiRouter::new()
         .routes(routes!(appearance))
-        .routes(routes!(list))
-        .routes(routes!(theme))
+        .routes(routes!(list, create))
+        .routes(routes!(theme, update))
         .routes(routes!(choose))
+        // Room for the largest image; a larger font is refused below.
+        .routes(routes!(put_file, delete_file).layer(DefaultBodyLimit::max(
+            usize::try_from(MAX_IMAGE_BYTES).unwrap_or(usize::MAX),
+        )))
 }
 
 fn internal(error: impl std::fmt::Display) -> ApiError {
@@ -136,7 +153,7 @@ pub struct ThemeFontFileDto {
 }
 
 /// The style of a font file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[schema(as = ThemeFontStyle)]
 #[serde(rename_all = "snake_case")]
 pub enum FontStyleDto {
@@ -167,7 +184,7 @@ pub struct ThemeBackgroundDto {
 }
 
 /// How a background image fills the page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[schema(as = ThemeFit)]
 #[serde(rename_all = "snake_case")]
 pub enum ThemeFitDto {
@@ -498,6 +515,451 @@ async fn choose(
             Ok::<(), ApiError>(())
         })?;
         appearance_dto(state, notice).map(Json)
+    })
+    .await
+}
+
+/// Runs `work` where it may block, after checking for an administrator.
+async fn admin<T: Send + 'static>(
+    state: &ThemeState,
+    headers: &HeaderMap,
+    work: impl FnOnce(&ThemeState) -> Result<T, ApiError> + Send + 'static,
+) -> ApiResult<T> {
+    let token = credential(headers);
+    blocking(state, move |state| {
+        state.auth.require_role(token.as_deref(), Role::Admin)?;
+        work(state)
+    })
+    .await
+}
+
+/// The answer to an error of a theme being made or changed.
+fn refusal(error: ExtensionError) -> ApiError {
+    let detail = error.to_string();
+    match error {
+        ExtensionError::Invalid(invalid) => {
+            let mut refused = ApiError::Code(ErrorCode::ThemeInvalid)
+                .with_reason(invalid.reason.code())
+                .with_detail(invalid.detail);
+            if let Some(field) = invalid.field {
+                refused = refused.with_field(field);
+            }
+            refused
+        }
+        ExtensionError::Unknown(_) => ApiError::Code(ErrorCode::UnknownTheme),
+        ExtensionError::Builtin(_) => ApiError::Code(ErrorCode::BuiltinTheme).with_detail(detail),
+        ExtensionError::Unusable(invalid) => ApiError::Code(ErrorCode::ThemeUnusable)
+            .with_reason(invalid.reason.code())
+            .with_detail(detail),
+        ExtensionError::TooLarge => ApiError::Code(ErrorCode::TooLarge),
+        error => internal(error),
+    }
+}
+
+/// The theme made or changed, as the UI applies it; the look changed, so
+/// every page loads it again.
+fn changed(state: &ThemeState, entry: &ThemeEntry) -> Result<ThemeDto, ApiError> {
+    state.app.themes_changed();
+    theme_dto(entry).ok_or_else(|| {
+        let problem = entry
+            .problem
+            .as_ref()
+            .map(ToString::to_string)
+            .unwrap_or_default();
+        internal(format!(
+            "the theme {} has a problem after a change: {problem}",
+            entry.id
+        ))
+    })
+}
+
+/// A theme to make.
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = NewTheme)]
+struct NewThemeDto {
+    /// Its name, 1 to 60 characters; its id is made from it.
+    name: String,
+    /// The id of a theme to copy, with its values and files: one of
+    /// `GET /api/themes` without a problem, also `standard` (which gives
+    /// an empty theme, as does none) or one built into SlotPilot.
+    #[serde(default)]
+    #[schema(nullable = false)]
+    copy_of: Option<String>,
+}
+
+/// What a theme's name and values become: everything but its files,
+/// which change through their slots. The shape of a `Theme` is taken as
+/// it is (what is not named here, such as the images, is ignored), so a
+/// theme read can be sent back changed.
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = ThemeChange)]
+struct ThemeChangeDto {
+    /// 1 to 60 characters.
+    name: String,
+    /// Colours in the light colour scheme by public design value, in hex
+    /// (`#rgb`, `#rrggbb`, `#rrggbbaa`); what is left out comes from the
+    /// standard.
+    #[serde(default)]
+    light: BTreeMap<String, String>,
+    /// Colours in the dark colour scheme, as `light`.
+    #[serde(default)]
+    dark: BTreeMap<String, String>,
+    /// Fonts by slot (`text`, `numbers`, `headings`); a slot left out is
+    /// the standard's again, and its files are removed.
+    #[serde(default)]
+    fonts: BTreeMap<String, ThemeFontChangeDto>,
+    /// How the background image fills the page.
+    #[serde(default)]
+    #[schema(nullable = false)]
+    background: Option<ThemeBackgroundChangeDto>,
+}
+
+/// A font of a theme to change.
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = ThemeFontChange)]
+struct ThemeFontChangeDto {
+    /// The family: without files of its own a bundled or generic family.
+    family: String,
+    /// The weight and style of each of the font's files, in their order;
+    /// left out, they stay as they are. Fewer than the font has: the
+    /// files past the end are removed (`[]` for a bundled or generic
+    /// family); more is refused, as a file is put into its slot first.
+    #[serde(default)]
+    #[schema(nullable = false)]
+    files: Option<Vec<ThemeFontFileChangeDto>>,
+}
+
+/// The weight and style of a font file.
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = ThemeFontFileChange)]
+struct ThemeFontFileChangeDto {
+    /// The weights it covers, one (`400`) or a range (`100 900`), from 1
+    /// to 1000; `null`: not given.
+    #[serde(default)]
+    weight: Option<WeightDto>,
+    /// `normal` or `italic`; `null`: not given.
+    #[serde(default)]
+    style: Option<FontStyleDto>,
+}
+
+/// A weight as a number or as CSS writes it.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(untagged)]
+#[schema(as = ThemeFontWeight)]
+enum WeightDto {
+    Number(u64),
+    Text(String),
+}
+
+impl WeightDto {
+    fn text(self) -> String {
+        match self {
+            WeightDto::Number(number) => number.to_string(),
+            WeightDto::Text(text) => text,
+        }
+    }
+}
+
+fn style_of(style: FontStyleDto) -> FontStyle {
+    match style {
+        FontStyleDto::Normal => FontStyle::Normal,
+        FontStyleDto::Italic => FontStyle::Italic,
+    }
+}
+
+/// How the background image of a theme to change fills the page.
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = ThemeBackgroundChange)]
+struct ThemeBackgroundChangeDto {
+    /// `cover` (the default), `contain` or `tile`.
+    #[serde(default)]
+    #[schema(nullable = false)]
+    fit: Option<ThemeFitDto>,
+}
+
+impl From<ThemeChangeDto> for ThemeChange {
+    fn from(change: ThemeChangeDto) -> Self {
+        ThemeChange {
+            name: change.name,
+            light: change.light,
+            dark: change.dark,
+            fonts: change
+                .fonts
+                .into_iter()
+                .map(|(slot, font)| {
+                    let files = font.files.map(|files| {
+                        files
+                            .into_iter()
+                            .map(|file| FontFileChange {
+                                weight: file.weight.map(WeightDto::text),
+                                style: file.style.map(style_of),
+                            })
+                            .collect()
+                    });
+                    (
+                        slot,
+                        FontChange {
+                            family: font.family,
+                            files,
+                        },
+                    )
+                })
+                .collect(),
+            fit: change
+                .background
+                .and_then(|background| background.fit)
+                .map(|fit| match fit {
+                    ThemeFitDto::Cover => Fit::Cover,
+                    ThemeFitDto::Contain => Fit::Contain,
+                    ThemeFitDto::Tile => Fit::Tile,
+                }),
+        }
+    }
+}
+
+/// Make a theme
+///
+/// A theme of one's own, empty or as a copy of another with its values and
+/// files: of the standard (empty too), of one built into SlotPilot or of
+/// one uploaded. Its id comes from the name: letters and digits in lower
+/// case, the rest `-`, at most 40 characters, `-2`, `-3`, … where it is
+/// taken, never one reserved (`standard` gives `standard-2`, a name
+/// starting with `SlotPilot` loses it). The look's revision changes.
+///
+/// Role: administrator.
+#[utoipa::path(
+    post,
+    path = "/api/themes",
+    tag = "themes",
+    operation_id = "createTheme",
+    extensions(("x-stability" = json!("experimental"))),
+    request_body = NewThemeDto,
+    responses(
+        (status = CREATED, description = "The theme made", body = ThemeDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), or a name \
+                                              that is blank or too long (`theme_invalid`, with \
+                                              `field` `name`)"),
+        (status = NOT_FOUND, description = "No theme to copy with that id (`unknown_theme`)"),
+        (status = CONFLICT, description = "The theme to copy has a problem (`theme_unusable`, \
+                                           with `reason`)"),
+        NeedsLogin,
+    )
+)]
+async fn create(
+    State(state): State<ThemeState>,
+    headers: HeaderMap,
+    body: Result<Json<NewThemeDto>, JsonRejection>,
+) -> ApiResult<(StatusCode, Json<ThemeDto>)> {
+    let body = body.map(|Json(body)| body);
+    admin(&state, &headers, move |state| {
+        let body = body?;
+        let entry = state
+            .app
+            .extensions()
+            .create_theme(&body.name, body.copy_of.as_deref())
+            .map_err(refusal)?;
+        Ok((StatusCode::CREATED, Json(changed(state, &entry)?)))
+    })
+    .await
+}
+
+/// Change a theme
+///
+/// Its name, colours, fonts and how its background fills the page, all at
+/// once: what is left out goes back to the standard. Its files (logo,
+/// background, font files) stay; they change through their slots
+/// (`PUT /api/themes/{id}/files/{slot}`), so put a font's files first and
+/// then describe them here. The look's revision changes.
+///
+/// Role: administrator.
+#[utoipa::path(
+    put,
+    path = "/api/themes/{id}",
+    tag = "themes",
+    operation_id = "updateTheme",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = String, Path, description = "The theme's id")),
+    request_body = ThemeChangeDto,
+    responses(
+        (status = OK, description = "The theme as changed", body = ThemeDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), or a value \
+                                              against the rules (`theme_invalid`, with `field`, \
+                                              e.g. `dark.accent`, and `reason`)"),
+        (status = NOT_FOUND, description = "No such theme of one's own (`unknown_theme`)"),
+        (status = CONFLICT, description = "The standard or a theme built into SlotPilot \
+                                           (`builtin_theme`), or a theme with a problem \
+                                           (`theme_unusable`)"),
+        NeedsLogin,
+    )
+)]
+async fn update(
+    State(state): State<ThemeState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Result<Json<ThemeChangeDto>, JsonRejection>,
+) -> ApiResult<Json<ThemeDto>> {
+    let body = body.map(|Json(body)| body);
+    admin(&state, &headers, move |state| {
+        let change = ThemeChange::from(body?);
+        let entry = state
+            .app
+            .extensions()
+            .update_theme(&id, &change)
+            .map_err(refusal)?;
+        changed(state, &entry).map(Json)
+    })
+    .await
+}
+
+/// What comes with a font file.
+#[derive(Debug, Deserialize)]
+struct FontFileQuery {
+    family: Option<String>,
+    weight: Option<String>,
+    style: Option<FontStyleDto>,
+}
+
+/// The slot named `name`, or `not_found`.
+fn slot_of(name: &str) -> Result<ThemeSlot, ApiError> {
+    ThemeSlot::parse(name).ok_or_else(|| {
+        ApiError::Code(ErrorCode::NotFound).with_detail(format!("no slot {name:?} in a theme"))
+    })
+}
+
+/// Put a file into a theme
+///
+/// The request body is the file, its type told by its first bytes: an
+/// image (PNG, JPEG, WebP or SVG, at most 10 MiB and 8192 pixels a side;
+/// an SVG image is kept with only its harmless parts) for `logo-light`,
+/// `logo-dark`, `background-light` and `background-dark`, a font (WOFF2,
+/// WOFF, TTF or OTF, at most 5 MiB) for `font-<slot>-<n>`, the `n`th file
+/// (from 0) of the font `text`, `numbers` or `headings`: one there is
+/// replaced, one past the last is added. A font without a family yet
+/// needs `family`; `weight` and `style` describe the file (a file
+/// replaced keeps its own unless given). The look's revision changes.
+///
+/// Role: administrator.
+#[utoipa::path(
+    put,
+    path = "/api/themes/{id}/files/{slot}",
+    tag = "themes",
+    operation_id = "putThemeFile",
+    extensions(("x-stability" = json!("experimental"))),
+    params(
+        ("id" = String, Path, description = "The theme's id"),
+        ("slot" = String, Path, description = "`logo-light`, `logo-dark`, `background-light`, \
+                                               `background-dark` or `font-<text|numbers|headings>-<n>` \
+                                               (`n` from 0 to 15)"),
+        ("family" = Option<String>, Query, description = "The font's family; needed when the \
+                                                          font has none yet"),
+        ("weight" = Option<String>, Query, description = "The weights the font file covers, \
+                                                          `400` or `100 900`"),
+        ("style" = Option<FontStyleDto>, Query, description = "The style of the font file"),
+    ),
+    request_body(
+        description = "The file",
+        content(("image/png"), ("image/jpeg"), ("image/webp"), ("image/svg+xml"), ("font/woff2"),
+                ("font/woff"), ("font/ttf"), ("font/otf"))
+    ),
+    responses(
+        (status = OK, description = "The theme with the file", body = ThemeDto),
+        (status = BAD_REQUEST, description = "Not a file of the slot's kind, one the rules do \
+                                              not take, a font without a family, or a font file \
+                                              past the next one (`theme_invalid`, with `field`, \
+                                              e.g. `logo.light`, and `reason`)"),
+        (status = NOT_FOUND, description = "No such theme of one's own (`unknown_theme`), or no \
+                                            such slot (`not_found`)"),
+        (status = CONFLICT, description = "The standard or a theme built into SlotPilot \
+                                           (`builtin_theme`), or a theme with a problem \
+                                           (`theme_unusable`)"),
+        (status = PAYLOAD_TOO_LARGE, description = "An image over 10 MiB or a font over 5 MiB \
+                                                    (`too_large`)"),
+        NeedsLogin,
+    )
+)]
+async fn put_file(
+    State(state): State<ThemeState>,
+    headers: HeaderMap,
+    Path((id, slot)): Path<(String, String)>,
+    Query(query): Query<FontFileQuery>,
+    body: Result<Bytes, BytesRejection>,
+) -> ApiResult<Json<ThemeDto>> {
+    let body = body.map_err(|rejection| {
+        ApiError::Code(if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            ErrorCode::TooLarge
+        } else {
+            ErrorCode::BadRequest
+        })
+    });
+    admin(&state, &headers, move |state| {
+        let slot = slot_of(&slot)?;
+        let body = body?;
+        let limit = if matches!(slot, ThemeSlot::Font { .. }) {
+            MAX_FONT_BYTES
+        } else {
+            MAX_IMAGE_BYTES
+        };
+        if body.len() as u64 > limit {
+            return Err(ApiError::Code(ErrorCode::TooLarge));
+        }
+        let font = FontUpload {
+            family: query.family,
+            file: FontFileChange {
+                weight: query.weight,
+                style: query.style.map(style_of),
+            },
+        };
+        let entry = state
+            .app
+            .extensions()
+            .put_theme_file(&id, &slot, &body, &font)
+            .map_err(refusal)?;
+        changed(state, &entry).map(Json)
+    })
+    .await
+}
+
+/// Take a file out of a theme
+///
+/// The standard's logo, background or font shows again in its place. A
+/// font's later files move up by one; a font left without files whose
+/// family is neither bundled nor generic is the standard's again. A slot
+/// with no file changes nothing. The look's revision changes.
+///
+/// Role: administrator.
+#[utoipa::path(
+    delete,
+    path = "/api/themes/{id}/files/{slot}",
+    tag = "themes",
+    operation_id = "deleteThemeFile",
+    extensions(("x-stability" = json!("experimental"))),
+    params(
+        ("id" = String, Path, description = "The theme's id"),
+        ("slot" = String, Path, description = "As for putting a file"),
+    ),
+    responses(
+        (status = OK, description = "The theme without the file", body = ThemeDto),
+        (status = NOT_FOUND, description = "No such theme of one's own (`unknown_theme`), or no \
+                                            such slot (`not_found`)"),
+        (status = CONFLICT, description = "The standard or a theme built into SlotPilot \
+                                           (`builtin_theme`), or a theme with a problem \
+                                           (`theme_unusable`)"),
+        NeedsLogin,
+    )
+)]
+async fn delete_file(
+    State(state): State<ThemeState>,
+    headers: HeaderMap,
+    Path((id, slot)): Path<(String, String)>,
+) -> ApiResult<Json<ThemeDto>> {
+    admin(&state, &headers, move |state| {
+        let slot = slot_of(&slot)?;
+        let entry = state
+            .app
+            .extensions()
+            .delete_theme_file(&id, &slot)
+            .map_err(refusal)?;
+        changed(state, &entry).map(Json)
     })
     .await
 }

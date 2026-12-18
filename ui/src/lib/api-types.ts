@@ -3731,7 +3731,18 @@ export interface paths {
      */
     get: operations['listThemes'];
     put?: never;
-    post?: never;
+    /**
+     * Make a theme
+     * @description A theme of one's own, empty or as a copy of another with its values and
+     *     files: of the standard (empty too), of one built into SlotPilot or of
+     *     one uploaded. Its id comes from the name: letters and digits in lower
+     *     case, the rest `-`, at most 40 characters, `-2`, `-3`, … where it is
+     *     taken, never one reserved (`standard` gives `standard-2`, a name
+     *     starting with `SlotPilot` loses it). The look's revision changes.
+     *
+     *     Role: administrator.
+     */
+    post: operations['createTheme'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3753,9 +3764,58 @@ export interface paths {
      *     Role: none.
      */
     get: operations['getTheme'];
-    put?: never;
+    /**
+     * Change a theme
+     * @description Its name, colours, fonts and how its background fills the page, all at
+     *     once: what is left out goes back to the standard. Its files (logo,
+     *     background, font files) stay; they change through their slots
+     *     (`PUT /api/themes/{id}/files/{slot}`), so put a font's files first and
+     *     then describe them here. The look's revision changes.
+     *
+     *     Role: administrator.
+     */
+    put: operations['updateTheme'];
     post?: never;
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/themes/{id}/files/{slot}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Put a file into a theme
+     * @description The request body is the file, its type told by its first bytes: an
+     *     image (PNG, JPEG, WebP or SVG, at most 10 MiB and 8192 pixels a side;
+     *     an SVG image is kept with only its harmless parts) for `logo-light`,
+     *     `logo-dark`, `background-light` and `background-dark`, a font (WOFF2,
+     *     WOFF, TTF or OTF, at most 5 MiB) for `font-<slot>-<n>`, the `n`th file
+     *     (from 0) of the font `text`, `numbers` or `headings`: one there is
+     *     replaced, one past the last is added. A font without a family yet
+     *     needs `family`; `weight` and `style` describe the file (a file
+     *     replaced keeps its own unless given). The look's revision changes.
+     *
+     *     Role: administrator.
+     */
+    put: operations['putThemeFile'];
+    post?: never;
+    /**
+     * Take a file out of a theme
+     * @description The standard's logo, background or font shows again in its place. A
+     *     font's later files move up by one; a font left without files whose
+     *     family is neither bundled nor generic is the standard's again. A slot
+     *     with no file changes nothing. The look's revision changes.
+     *
+     *     Role: administrator.
+     */
+    delete: operations['deleteThemeFile'];
     options?: never;
     head?: never;
     patch?: never;
@@ -5920,6 +5980,7 @@ export interface components {
      *     - `builtin_theme` (409): The standard theme and the themes built into SlotPilot can be neither changed nor deleted; copy one to change it.
      *     - `unknown_theme` (404): No theme with that id: neither the standard, nor one built into SlotPilot, nor an extension package of the kind `theme`.
      *     - `theme_unusable` (409): The theme has a problem and cannot be used; `reason` says which, as the list of extensions does.
+     *     - `theme_invalid` (400): A value of the theme, its name or a file put into it is not taken: `field` names it (`dark.accent`, `name`, `logo.light`) and `reason` says why, as for `extension_invalid`.
      *     - `too_large` (413): The request body is larger than the service accepts.
      *     - `not_found` (404): No such endpoint.
      *     - `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.
@@ -6057,6 +6118,7 @@ export interface components {
       | 'builtin_theme'
       | 'unknown_theme'
       | 'theme_unusable'
+      | 'theme_invalid'
       | 'too_large'
       | 'not_found'
       | 'method_not_allowed'
@@ -7224,6 +7286,17 @@ export interface components {
       secret: string;
       token: components['schemas']['ApiToken'];
     };
+    /** @description A theme to make. */
+    NewTheme: {
+      /**
+       * @description The id of a theme to copy, with its values and files: one of
+       *     `GET /api/themes` without a problem, also `standard` (which gives
+       *     an empty theme, as does none) or one built into SlotPilot.
+       */
+      copy_of?: string;
+      /** @description Its name, 1 to 60 characters; its id is made from it. */
+      name: string;
+    };
     /** @description A token to make. */
     NewTokenInput: {
       /**
@@ -7752,6 +7825,7 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#builtin_theme'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_theme'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_invalid'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_large'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_found'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#method_not_allowed'
@@ -10426,6 +10500,42 @@ export interface components {
       /** @description How it fills the page: `cover` (the default), `contain` or `tile`. */
       fit: components['schemas']['ThemeFit'];
     };
+    /** @description How the background image of a theme to change fills the page. */
+    ThemeBackgroundChange: {
+      /** @description `cover` (the default), `contain` or `tile`. */
+      fit?: components['schemas']['ThemeFit'];
+    };
+    /**
+     * @description What a theme's name and values become: everything but its files,
+     *     which change through their slots. The shape of a `Theme` is taken as
+     *     it is (what is not named here, such as the images, is ignored), so a
+     *     theme read can be sent back changed.
+     */
+    ThemeChange: {
+      /** @description How the background image fills the page. */
+      background?: components['schemas']['ThemeBackgroundChange'];
+      /** @description Colours in the dark colour scheme, as `light`. */
+      dark?: {
+        [key: string]: string;
+      };
+      /**
+       * @description Fonts by slot (`text`, `numbers`, `headings`); a slot left out is
+       *     the standard's again, and its files are removed.
+       */
+      fonts?: {
+        [key: string]: components['schemas']['ThemeFontChange'];
+      };
+      /**
+       * @description Colours in the light colour scheme by public design value, in hex
+       *     (`#rgb`, `#rrggbb`, `#rrggbbaa`); what is left out comes from the
+       *     standard.
+       */
+      light?: {
+        [key: string]: string;
+      };
+      /** @description 1 to 60 characters. */
+      name: string;
+    };
     /**
      * @description How a background image fills the page.
      * @enum {string}
@@ -10446,6 +10556,18 @@ export interface components {
        */
       files: components['schemas']['ThemeFontFile'][];
     };
+    /** @description A font of a theme to change. */
+    ThemeFontChange: {
+      /** @description The family: without files of its own a bundled or generic family. */
+      family: string;
+      /**
+       * @description The weight and style of each of the font's files, in their order;
+       *     left out, they stay as they are. Fewer than the font has: the
+       *     files past the end are removed (`[]` for a bundled or generic
+       *     family); more is refused, as a file is put into its slot first.
+       */
+      files?: components['schemas']['ThemeFontFileChange'][];
+    };
     /** @description A file of a theme's own font. */
     ThemeFontFile: {
       style: components['schemas']['ThemeFontStyle'] | null;
@@ -10457,11 +10579,18 @@ export interface components {
        */
       weight: string | null;
     };
+    /** @description The weight and style of a font file. */
+    ThemeFontFileChange: {
+      style?: components['schemas']['ThemeFontStyle'] | null;
+      weight?: components['schemas']['ThemeFontWeight'] | null;
+    };
     /**
      * @description The style of a font file.
      * @enum {string}
      */
     ThemeFontStyle: 'normal' | 'italic';
+    /** @description A weight as a number or as CSS writes it. */
+    ThemeFontWeight: number | string;
     /**
      * @description Images of a theme per colour scheme, as addresses
      *     (`/api/extensions/<id>/files/<path>?v=<hash>`); `null`: none given.
@@ -23020,6 +23149,95 @@ export interface operations {
       };
     };
   };
+  createTheme: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NewTheme'];
+      };
+    };
+    responses: {
+      /** @description The theme made */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Theme'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), or a name that is blank or too long (`theme_invalid`, with `field` `name`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_invalid';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No theme to copy with that id (`unknown_theme`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_theme';
+          };
+        };
+      };
+      /** @description The theme to copy has a problem (`theme_unusable`, with `reason`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable';
+          };
+        };
+      };
+    };
+  };
   getTheme: {
     parameters: {
       query?: never;
@@ -23062,6 +23280,303 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
             type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable';
+          };
+        };
+      };
+    };
+  };
+  updateTheme: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The theme's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ThemeChange'];
+      };
+    };
+    responses: {
+      /** @description The theme as changed */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Theme'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), or a value against the rules (`theme_invalid`, with `field`, e.g. `dark.accent`, and `reason`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_invalid';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such theme of one's own (`unknown_theme`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_theme';
+          };
+        };
+      };
+      /** @description The standard or a theme built into SlotPilot (`builtin_theme`), or a theme with a problem (`theme_unusable`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#builtin_theme'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable';
+          };
+        };
+      };
+    };
+  };
+  putThemeFile: {
+    parameters: {
+      query?: {
+        /** @description The font's family; needed when the font has none yet */
+        family?: string;
+        /** @description The weights the font file covers, `400` or `100 900` */
+        weight?: string;
+        /** @description The style of the font file */
+        style?: components['schemas']['ThemeFontStyle'];
+      };
+      header?: never;
+      path: {
+        /** @description The theme's id */
+        id: string;
+        /** @description `logo-light`, `logo-dark`, `background-light`, `background-dark` or `font-<text|numbers|headings>-<n>` (`n` from 0 to 15) */
+        slot: string;
+      };
+      cookie?: never;
+    };
+    /** @description The file */
+    requestBody?: {
+      content: {
+        'font/otf': unknown;
+        'font/ttf': unknown;
+        'font/woff': unknown;
+        'font/woff2': unknown;
+        'image/jpeg': unknown;
+        'image/png': unknown;
+        'image/svg+xml': unknown;
+        'image/webp': unknown;
+      };
+    };
+    responses: {
+      /** @description The theme with the file */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Theme'];
+        };
+      };
+      /** @description Not a file of the slot's kind, one the rules do not take, a font without a family, or a font file past the next one (`theme_invalid`, with `field`, e.g. `logo.light`, and `reason`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_invalid';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such theme of one's own (`unknown_theme`), or no such slot (`not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_theme'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_found';
+          };
+        };
+      };
+      /** @description The standard or a theme built into SlotPilot (`builtin_theme`), or a theme with a problem (`theme_unusable`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#builtin_theme'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable';
+          };
+        };
+      };
+      /** @description An image over 10 MiB or a font over 5 MiB (`too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_large';
+          };
+        };
+      };
+    };
+  };
+  deleteThemeFile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The theme's id */
+        id: string;
+        /** @description As for putting a file */
+        slot: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The theme without the file */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Theme'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such theme of one's own (`unknown_theme`), or no such slot (`not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_theme'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_found';
+          };
+        };
+      };
+      /** @description The standard or a theme built into SlotPilot (`builtin_theme`), or a theme with a problem (`theme_unusable`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#builtin_theme'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable';
           };
         };
       };

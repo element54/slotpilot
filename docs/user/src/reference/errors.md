@@ -406,6 +406,10 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 **400 Bad Request.** The text to speak is longer than the service accepts.
 
+### theme_invalid
+
+**400 Bad Request.** A value of the theme, its name or a file put into it is not taken. `field` names it, as in the manifest (`dark.accent`, `fonts.text.family`, `name`, `logo.light`, `fonts.text.files[0].file`), and `reason` says why, with the reasons of [extension_invalid](#extension_invalid): mostly `bad_value`, `bad_color`, `unknown_value`, `bad_family`, `unknown_family`, `missing_file` (a font file described that was not put into its slot first), `type_mismatch` (a file that is not an image or font as its slot wants), `file_too_large` and `image_too_large`.
+
 ### theme_unusable
 
 **409 Conflict.** The theme has a problem and cannot be used; `reason` says which, as the list of extensions does.

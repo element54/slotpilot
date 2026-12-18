@@ -32,7 +32,13 @@
 //! [`Extensions::remove_left_behind`] clears those a crash left behind.
 //!
 //! Everything that writes to `extensions/` holds one lock
-//! ([`write_lock`]), so writes run one after the other.
+//! ([`write_lock`]), so writes run one after the other. Reading takes no
+//! lock; a reader that finds a problem with a package looks again once
+//! the write under way is done, so it never reports a package half
+//! written.
+//!
+//! Themes are also made and changed through the service, a value or a file
+//! at a time ([`edit`]).
 //!
 //! The themes a user can choose ([`Extensions::themes`]) are the standard
 //! ([`STANDARD_THEME`], no package: the base itself), those built into the
@@ -40,6 +46,7 @@
 //! the files of a theme take a built-in one from the program; one can be
 //! neither changed nor deleted ([`Extensions::check_changeable`]).
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::fs::{self, File};
@@ -151,15 +158,43 @@ const DELETED_PREFIX: &str = ".deleted-";
 /// leftovers of macOS.
 const MAX_ARCHIVE_ENTRIES: usize = 4 * MAX_FILES;
 
+mod edit;
+
+pub use edit::{FontChange, FontFileChange, FontUpload, ThemeChange, ThemeSlot, id_from_name};
+
 /// Held by everything that writes to `extensions/`.
 static WRITING: Mutex<()> = Mutex::new(());
 
+thread_local! {
+    /// Whether this thread holds [`WRITING`].
+    static HOLDING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The write lock held ([`write_lock`]); released when dropped.
+#[must_use = "the lock is released at once"]
+pub struct WriteGuard {
+    _guard: MutexGuard<'static, ()>,
+}
+
+impl Drop for WriteGuard {
+    fn drop(&mut self) {
+        HOLDING.with(|holding| holding.set(false));
+    }
+}
+
 /// The lock for writing to the extensions folder: import, replace and
-/// delete take it, as does any change to a package. Writes are rare, so
+/// delete take it, as do making and changing a theme. Writes are rare, so
 /// one lock for all of them is enough. It is not reentrant: a function
 /// that holds it must not call another that takes it.
-pub fn write_lock() -> MutexGuard<'static, ()> {
-    WRITING.lock_or_recover()
+pub fn write_lock() -> WriteGuard {
+    let guard = WRITING.lock_or_recover();
+    HOLDING.with(|holding| holding.set(true));
+    WriteGuard { _guard: guard }
+}
+
+/// Whether this thread holds the write lock.
+fn holding_write_lock() -> bool {
+    HOLDING.with(Cell::get)
 }
 
 /// What a package holds.
@@ -378,6 +413,8 @@ pub enum ExtensionError {
     /// The theme (named) is the standard or built into the program, which
     /// can be neither changed nor deleted.
     Builtin(String),
+    /// The theme has a problem, so it can be neither changed nor copied.
+    Unusable(Invalid),
     /// No such file in the package, or not one that is served (a package
     /// with a problem serves none).
     UnknownFile,
@@ -402,6 +439,7 @@ impl fmt::Display for ExtensionError {
                 f,
                 "the theme {id:?} is built into SlotPilot and cannot be changed or deleted"
             ),
+            ExtensionError::Unusable(invalid) => write!(f, "the theme has a problem: {invalid}"),
             ExtensionError::UnknownFile => write!(f, "no such file"),
             ExtensionError::Io(error) => write!(f, "{error}"),
         }
@@ -1408,7 +1446,16 @@ pub struct LeftBehind {
 #[derive(Debug, Clone)]
 pub struct Extensions {
     folder: PathBuf,
-    checked: Arc<Mutex<HashMap<String, (Stamp, Package)>>>,
+    checked: Arc<Mutex<Checked>>,
+}
+
+/// What was checked of the packages, by folder.
+#[derive(Debug, Default)]
+struct Checked {
+    packages: HashMap<String, (Stamp, Package)>,
+    /// How often each package was written through the service: what was
+    /// checked while it was written is not kept, whatever its stamp.
+    writes: HashMap<String, u64>,
 }
 
 /// What a package's folder holds, read without opening a file: every
@@ -1557,6 +1604,7 @@ impl Extensions {
         // Forget the packages gone.
         self.checked
             .lock_or_recover()
+            .packages
             .retain(|name, _| packages.iter().any(|package| package.id == *name));
         Ok(packages)
     }
@@ -1660,32 +1708,63 @@ impl Extensions {
         }
     }
 
-    /// The package in the folder `name` as listed: as checked last if its
-    /// [`Stamp`] is the same, else checked anew.
+    /// The package in the folder `name` as listed (see [`look`](Self::look)).
+    /// One with a problem is looked at again once a write under way is
+    /// done, as the problem may be that of a package half written.
     fn inspect(&self, name: &str) -> Package {
+        let package = self.look(name);
+        if package.problem.is_none() || holding_write_lock() {
+            return package;
+        }
+        let _writing = write_lock();
+        self.look(name)
+    }
+
+    /// The package in the folder `name`: as checked last if its [`Stamp`]
+    /// is the same, else checked anew.
+    fn look(&self, name: &str) -> Package {
+        let writes = self.writes(name);
         let stamp = Stamp::of(&self.folder.join(name));
         if let Some(stamp) = &stamp
-            && let Some((was, package)) = self.checked.lock_or_recover().get(name)
+            && let Some((was, package)) = self.checked.lock_or_recover().packages.get(name)
             && was == stamp
         {
             return package.clone();
         }
         let package = self.inspect_anew(name);
         let mut checked = self.checked.lock_or_recover();
+        // Written meanwhile: what was read may be half of it.
+        if checked.writes.get(name).copied().unwrap_or(0) != writes {
+            return package;
+        }
         match stamp {
             Some(stamp) => {
-                checked.insert(name.to_owned(), (stamp, package.clone()));
+                checked
+                    .packages
+                    .insert(name.to_owned(), (stamp, package.clone()));
             }
             None => {
-                checked.remove(name);
+                checked.packages.remove(name);
             }
         }
         package
     }
 
-    /// Forgets what was checked of the package `id`.
+    fn writes(&self, name: &str) -> u64 {
+        self.checked
+            .lock_or_recover()
+            .writes
+            .get(name)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Forgets what was checked of the package `id`, written through the
+    /// service: also what a reader checks while it is written.
     fn forget(&self, id: &str) {
-        self.checked.lock_or_recover().remove(id);
+        let mut checked = self.checked.lock_or_recover();
+        checked.packages.remove(id);
+        *checked.writes.entry(id.to_owned()).or_default() += 1;
     }
 
     fn inspect_anew(&self, name: &str) -> Package {
@@ -1852,7 +1931,9 @@ impl Extensions {
         }
         let staged = staging.keep();
         self.forget(&id);
-        if let Err(error) = self.put_in(&staged, &target, &id, there, &rename) {
+        let put = self.put_in(&staged, &target, &id, there, &rename);
+        self.forget(&id);
+        if let Err(error) = put {
             remove_folder(&staged);
             return Err(error.into());
         }
@@ -1951,7 +2032,9 @@ impl Extensions {
             return Ok(());
         }
         let aside = hidden_name(&self.folder, &format!("{DELETED_PREFIX}{id}-"))?;
-        fs::rename(&path, &aside)?;
+        let moved = fs::rename(&path, &aside);
+        self.forget(id);
+        moved?;
         remove_folder(&aside);
         Ok(())
     }

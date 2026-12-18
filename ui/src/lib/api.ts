@@ -220,6 +220,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   builtin_theme: true,
   unknown_theme: true,
   theme_unusable: true,
+  theme_invalid: true,
   too_large: true,
   not_found: true,
   method_not_allowed: true,
@@ -617,6 +618,33 @@ export type ThemeFont = Schemas['ThemeFont'];
 /** A theme in the list: the standard, built-in ones and uploaded ones,
  * these with their `problem` if they cannot be used. */
 export type ThemeSummary = Schemas['ThemeSummary'];
+/** A theme to make: its name, maybe the id of a theme to copy. */
+export type NewTheme = Schemas['NewTheme'];
+/** What a theme's name and values become (everything but its files);
+ * a `Theme` read is taken as it is. */
+export type ThemeChange = Schemas['ThemeChange'];
+export type ThemeFontChange = Schemas['ThemeFontChange'];
+export type ThemeFontStyle = Schemas['ThemeFontStyle'];
+
+/** A theme's font slots. */
+export type ThemeFontSlot = 'text' | 'numbers' | 'headings';
+
+/** A place for a file in a theme: a logo or background per colour
+ * scheme, or the `n`th file (from 0) of a font. */
+export type ThemeSlot =
+  | 'logo-light'
+  | 'logo-dark'
+  | 'background-light'
+  | 'background-dark'
+  | `font-${ThemeFontSlot}-${number}`;
+
+/** What comes with a font file: the font's family (needed while the font
+ * has none), the file's weight (`400`, `100 900`) and style. */
+export interface ThemeFontUpload {
+  family?: string;
+  weight?: string;
+  style?: ThemeFontStyle;
+}
 
 /** How the service runs, for the service page. */
 export type ServiceStatus = Schemas['ServiceStatus'];
@@ -942,6 +970,59 @@ export class Api {
    * there is none, `theme_unusable` if it has a problem. */
   theme(id: string): Promise<Theme> {
     return this.#request('GET', `/api/themes/${encodeURIComponent(id)}`);
+  }
+
+  /** Makes a theme named `name` (administrators), empty or as a copy of
+   * the theme `copyOf` with its values and files (`standard` gives an
+   * empty one); its id comes from the name. */
+  createTheme(name: string, copyOf?: string | null): Promise<Theme> {
+    const body: NewTheme = copyOf ? { name, copy_of: copyOf } : { name };
+    return this.#request('POST', '/api/themes', body);
+  }
+
+  /** Changes the name, colours, fonts and background fit of the theme `id`
+   * (administrators); `theme_invalid` with `details.field` for a value
+   * against the rules, `builtin_theme` for a built-in one. */
+  updateTheme(id: string, change: ThemeChange): Promise<Theme> {
+    return this.#request(
+      'PUT',
+      `/api/themes/${encodeURIComponent(id)}`,
+      change satisfies ThemeChange,
+    );
+  }
+
+  /** Puts `file` into the place `slot` of the theme `id` (administrators):
+   * an image for a logo or background, a font for a font's file, with
+   * what comes with it in `font`. */
+  putThemeFile(
+    id: string,
+    slot: ThemeSlot,
+    file: Blob,
+    font: ThemeFontUpload = {},
+  ): Promise<Theme> {
+    const query = new URLSearchParams();
+    for (const key of ['family', 'weight', 'style'] as const) {
+      const value = font[key];
+      if (value !== undefined) query.set(key, value);
+    }
+    const search = query.toString() === '' ? '' : `?${query.toString()}`;
+    return this.#send(
+      'PUT',
+      `/api/themes/${encodeURIComponent(id)}/files/${encodeURIComponent(slot)}${search}`,
+      {
+        headers: { 'Content-Type': file.type || 'application/octet-stream' },
+        body: file,
+      },
+    );
+  }
+
+  /** Takes the file out of the place `slot` of the theme `id`
+   * (administrators). */
+  deleteThemeFile(id: string, slot: ThemeSlot): Promise<Theme> {
+    return this.#request(
+      'DELETE',
+      `/api/themes/${encodeURIComponent(id)}/files/${encodeURIComponent(slot)}`,
+    );
   }
 
   /** Chooses the theme of each area (administrators); `null` or

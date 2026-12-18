@@ -2446,6 +2446,7 @@ const de = {
     'Eingebaute Themes lassen sich weder ändern noch löschen. Kopiere eines, um es zu ändern.',
   'api_error.unknown_theme': 'Dieses Theme gibt es nicht (mehr).',
   'api_error.theme_unusable': 'Dieses Theme hat ein Problem und lässt sich nicht verwenden.',
+  'api_error.theme_invalid': 'Ein Wert, der Name oder eine Datei des Themes wird nicht angenommen.',
   'api_error.run_under_way': 'Der Lauf ist noch in der Rennleitung; Strafen und Korrekturen dort.',
   'service.title': 'Dienst',
   'service.status': 'Status',

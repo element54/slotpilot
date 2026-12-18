@@ -89,6 +89,9 @@ fn refusal(error: ExtensionError) -> ApiError {
         ExtensionError::Exists(_) => ApiError::Code(ErrorCode::ExtensionExists).with_detail(detail),
         ExtensionError::Unknown(_) => ApiError::Code(ErrorCode::UnknownExtension),
         ExtensionError::Builtin(_) => ApiError::Code(ErrorCode::BuiltinTheme).with_detail(detail),
+        ExtensionError::Unusable(invalid) => ApiError::Code(ErrorCode::ThemeUnusable)
+            .with_reason(invalid.reason.code())
+            .with_detail(detail),
         ExtensionError::UnknownFile => ApiError::Code(ErrorCode::NotFound),
         ExtensionError::Io(error) => internal(error),
     }

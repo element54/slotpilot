@@ -1,0 +1,856 @@
+//! Themes made and changed through the service: a new theme from a name,
+//! maybe as a copy of another ([`Extensions::create_theme`]); its name,
+//! colours, fonts and how its background fills the page
+//! ([`Extensions::update_theme`]); a file at a time in one of its places
+//! ([`ThemeSlot`], [`Extensions::put_theme_file`],
+//! [`Extensions::delete_theme_file`]).
+//!
+//! Every change holds the write lock, checks the package as it will be by
+//! every rule before anything is written, and writes so that the package
+//! keeps every rule at every moment: a new file goes in under a name no
+//! other file has, then the manifest is replaced, then files no longer
+//! named are removed. Files are written to a hidden folder of
+//! `extensions/` first and moved in from there, so the package's folder
+//! never holds a half-written file nor one of the hidden temporary files
+//! that a listing would refuse. The standard and the built-in themes are
+//! refused ([`Extensions::check_changeable`]).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::io::{self, Cursor, Write};
+use std::path::Path;
+
+use serde_json::{Map, Value, json};
+
+use super::{
+    BUILTIN_PREFIX, CheckedPackage, EXTENSION_API, ExtensionError, Extensions, FileKind,
+    FolderSource, FontType, INCOMING_PREFIX, Invalid, Kind, MANIFEST_FILE, MAX_ID_CHARS,
+    MAX_NAME_CHARS, Manifest, MemorySource, PackageSource, ReadSeek, Reason, STANDARD_THEME,
+    ThemeEntry, builtin_themes, check_content, check_package, is_reserved_id, is_valid_id,
+    plain_files, write_lock,
+};
+use crate::atomic_file::AtomicFile;
+use crate::photos::ImageType;
+use crate::theme::{self, Fit, FontStyle, GENERIC_FAMILIES, ThemeFile};
+
+/// Files of a package by path.
+type Files = Vec<(String, Vec<u8>)>;
+
+/// The version a new theme starts with.
+const FIRST_VERSION: &str = "1.0.0";
+
+/// The id of a theme whose name gives none.
+const FALLBACK_ID: &str = "theme";
+
+/// A place for a file in a theme: the logo or the background image of a
+/// colour scheme, or a file of a font (`font-text-0` is the first file of
+/// the text font).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ThemeSlot {
+    Logo { dark: bool },
+    Background { dark: bool },
+    Font { slot: String, index: usize },
+}
+
+impl ThemeSlot {
+    /// The slot named `name`: `logo-light`, `logo-dark`,
+    /// `background-light`, `background-dark`, or `font-<slot>-<n>` for a
+    /// font slot (`text`, `numbers`, `headings`) and a file from 0 below
+    /// [`theme::MAX_FONT_FILES`].
+    pub fn parse(name: &str) -> Option<ThemeSlot> {
+        match name {
+            "logo-light" => return Some(ThemeSlot::Logo { dark: false }),
+            "logo-dark" => return Some(ThemeSlot::Logo { dark: true }),
+            "background-light" => return Some(ThemeSlot::Background { dark: false }),
+            "background-dark" => return Some(ThemeSlot::Background { dark: true }),
+            _ => {}
+        }
+        let (slot, index) = name.strip_prefix("font-")?.rsplit_once('-')?;
+        let digits = !index.is_empty()
+            && index.bytes().all(|b| b.is_ascii_digit())
+            && (index == "0" || !index.starts_with('0'));
+        let index: usize = index.parse().ok().filter(|_| digits)?;
+        (index < theme::MAX_FONT_FILES && theme::font_slots().any(|known| known == slot)).then(
+            || ThemeSlot::Font {
+                slot: slot.to_owned(),
+                index,
+            },
+        )
+    }
+
+    /// Its name, as [`parse`](Self::parse) reads it.
+    pub fn name(&self) -> String {
+        match self {
+            ThemeSlot::Logo { dark } => format!("logo-{}", scheme(*dark)),
+            ThemeSlot::Background { dark } => format!("background-{}", scheme(*dark)),
+            ThemeSlot::Font { slot, index } => format!("font-{slot}-{index}"),
+        }
+    }
+
+    /// Where in the theme the file is named, e.g. `logo.light` or
+    /// `fonts.text.files[0].file`.
+    pub fn field(&self) -> String {
+        match self {
+            ThemeSlot::Logo { dark } => format!("logo.{}", scheme(*dark)),
+            ThemeSlot::Background { dark } => format!("background.{}", scheme(*dark)),
+            ThemeSlot::Font { slot, index } => format!("fonts.{slot}.files[{index}].file"),
+        }
+    }
+
+    fn is_font(&self) -> bool {
+        matches!(self, ThemeSlot::Font { .. })
+    }
+
+    /// The path a file of the type `extension` gets in the package, before
+    /// one taken is told apart: `images/logo-light.svg`,
+    /// `fonts/text-0.woff2`.
+    fn path(&self, extension: &str) -> String {
+        match self {
+            ThemeSlot::Font { slot, index } => format!("fonts/{slot}-{index}.{extension}"),
+            other => format!("images/{}.{extension}", other.name()),
+        }
+    }
+}
+
+fn scheme(dark: bool) -> &'static str {
+    if dark { "dark" } else { "light" }
+}
+
+/// What a theme's values become ([`Extensions::update_theme`]): everything
+/// but the files, which change through their slots.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ThemeChange {
+    pub name: String,
+    /// Colours by public design value, in hex.
+    pub light: BTreeMap<String, String>,
+    pub dark: BTreeMap<String, String>,
+    /// Fonts by slot; a slot left out is the base's again, its files gone.
+    pub fonts: BTreeMap<String, FontChange>,
+    /// How the background image fills the page; `None`: `cover`.
+    pub fit: Option<Fit>,
+}
+
+/// A font of [`ThemeChange`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FontChange {
+    pub family: String,
+    /// The weight and style of each of the font's files, in their order;
+    /// `None` keeps them as they are. Shorter than the files the font has,
+    /// the files past its end are removed (none: a bundled or generic
+    /// family); longer, it is refused, as a file is uploaded through its
+    /// slot first.
+    pub files: Option<Vec<FontFileChange>>,
+}
+
+/// The weight and style of a font file.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FontFileChange {
+    /// A weight from 1 to 1000 (`400`), or two (`100 900`).
+    pub weight: Option<String>,
+    pub style: Option<FontStyle>,
+}
+
+/// What comes with a font file put into its slot
+/// ([`Extensions::put_theme_file`]): the family, needed when the slot has
+/// no font yet and else changed if given, and the file's weight and style,
+/// kept as they were for a file replaced unless given.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FontUpload {
+    pub family: Option<String>,
+    pub file: FontFileChange,
+}
+
+/// The id a theme named `name` gets, before one taken is told apart:
+/// letters and digits in lower case (German and other accented Latin
+/// letters written plainly), anything else a `-`, at most
+/// [`MAX_ID_CHARS`]; never one starting with [`BUILTIN_PREFIX`] (it is
+/// taken off), `theme` if nothing is left.
+pub fn id_from_name(name: &str) -> String {
+    let mut id = String::new();
+    for c in name.chars().flat_map(char::to_lowercase) {
+        let plain = match c {
+            'a'..='z' | '0'..='9' => {
+                id.push(c);
+                continue;
+            }
+            'ä' | 'æ' => "ae",
+            'ö' | 'œ' => "oe",
+            'ü' => "ue",
+            'ß' => "ss",
+            'à' | 'á' | 'â' | 'ã' | 'å' | 'ā' | 'ą' => "a",
+            'ç' | 'ć' | 'č' => "c",
+            'ď' | 'đ' => "d",
+            'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ę' | 'ě' => "e",
+            'ì' | 'í' | 'î' | 'ï' => "i",
+            'ł' => "l",
+            'ñ' | 'ń' | 'ň' => "n",
+            'ò' | 'ó' | 'ô' | 'õ' | 'ø' => "o",
+            'ř' => "r",
+            'ś' | 'š' => "s",
+            'ť' => "t",
+            'ù' | 'ú' | 'û' | 'ů' => "u",
+            'ý' | 'ÿ' => "y",
+            'ź' | 'ż' | 'ž' => "z",
+            _ => "-",
+        };
+        if plain == "-" {
+            if !id.is_empty() && !id.ends_with('-') {
+                id.push('-');
+            }
+        } else {
+            id.push_str(plain);
+        }
+    }
+    let mut id = id.trim_matches('-').to_owned();
+    while let Some(rest) = id.strip_prefix(BUILTIN_PREFIX) {
+        id = rest.trim_start_matches('-').to_owned();
+    }
+    id.truncate(MAX_ID_CHARS);
+    let id = id.trim_end_matches('-');
+    if id.is_empty() {
+        FALLBACK_ID.to_owned()
+    } else {
+        id.to_owned()
+    }
+}
+
+fn invalid(reason: Reason, field: &str, detail: impl Into<String>) -> Invalid {
+    Invalid::new(reason, detail).with_field(field)
+}
+
+/// Checks a theme's name as the manifest takes it, and that it has no
+/// control characters.
+fn check_name(name: &str) -> Result<(), Invalid> {
+    if name.trim().is_empty()
+        || name.chars().count() > MAX_NAME_CHARS
+        || name.chars().any(char::is_control)
+    {
+        return Err(invalid(
+            Reason::BadValue,
+            "name",
+            format!("the name must be 1 to {MAX_NAME_CHARS} characters, not blank"),
+        ));
+    }
+    Ok(())
+}
+
+/// The type of a font file from its first bytes.
+fn font_type(bytes: &[u8]) -> Option<FontType> {
+    if bytes.starts_with(b"wOF2") {
+        Some(FontType::Woff2)
+    } else if bytes.starts_with(b"wOFF") {
+        Some(FontType::Woff)
+    } else if bytes.starts_with(b"OTTO") {
+        Some(FontType::Otf)
+    } else if bytes.starts_with(b"\0\x01\0\0") || bytes.starts_with(b"true") {
+        Some(FontType::Ttf)
+    } else {
+        None
+    }
+}
+
+fn font_extension(font: FontType) -> &'static str {
+    match font {
+        FontType::Woff2 => "woff2",
+        FontType::Woff => "woff",
+        FontType::Ttf => "ttf",
+        FontType::Otf => "otf",
+    }
+}
+
+/// The files a theme names.
+fn named(theme: &ThemeFile) -> BTreeSet<String> {
+    theme.files().into_iter().map(|used| used.path).collect()
+}
+
+/// The theme's file at `slot`, if it has one.
+fn file_at(theme: &ThemeFile, slot: &ThemeSlot) -> Option<String> {
+    match slot {
+        ThemeSlot::Logo { dark } => if *dark {
+            &theme.logo.dark
+        } else {
+            &theme.logo.light
+        }
+        .clone(),
+        ThemeSlot::Background { dark } => if *dark {
+            &theme.background.images.dark
+        } else {
+            &theme.background.images.light
+        }
+        .clone(),
+        ThemeSlot::Font { slot, index } => theme
+            .fonts
+            .get(slot)
+            .and_then(|font| font.files.get(*index))
+            .map(|file| file.file.clone()),
+    }
+}
+
+/// A package's files as a check sees them after a change: those in its
+/// folder, with some written anew or added and some removed.
+struct Changed<'a> {
+    folder: FolderSource,
+    /// New content by path; `None`: removed.
+    changes: BTreeMap<String, Option<&'a [u8]>>,
+}
+
+impl PackageSource for Changed<'_> {
+    fn files(&self) -> Result<Vec<(String, u64)>, Invalid> {
+        let mut files: Vec<(String, u64)> = self
+            .folder
+            .files()?
+            .into_iter()
+            .filter(|(path, _)| !self.changes.contains_key(path))
+            .collect();
+        files.extend(
+            self.changes
+                .iter()
+                .filter_map(|(path, bytes)| Some((path.clone(), (*bytes)?.len() as u64))),
+        );
+        files.sort();
+        Ok(files)
+    }
+
+    fn open(&self, path: &str) -> io::Result<Box<dyn ReadSeek + '_>> {
+        match self.changes.get(path) {
+            Some(Some(bytes)) => Ok(Box::new(Cursor::new(*bytes))),
+            Some(None) => Err(io::ErrorKind::NotFound.into()),
+            None => self.folder.open(path),
+        }
+    }
+}
+
+impl Extensions {
+    /// Makes a theme named `name` in the data folder: empty, or a copy of
+    /// the theme `copy_of` with its values and files (of the standard,
+    /// empty too). Its id comes from the name ([`id_from_name`]), told
+    /// apart from those taken (`-2`, `-3`, …) and never reserved. A theme
+    /// to copy that is not there is [`ExtensionError::Unknown`], one with a
+    /// problem [`ExtensionError::Unusable`].
+    pub fn create_theme(
+        &self,
+        name: &str,
+        copy_of: Option<&str>,
+    ) -> Result<ThemeEntry, ExtensionError> {
+        check_name(name)?;
+        let _writing = write_lock();
+        let (source, files) = match copy_of {
+            None | Some(STANDARD_THEME) => (None, Vec::new()),
+            Some(id) => {
+                let (manifest, files) = self.theme_to_copy(id)?;
+                (Some(manifest), files)
+            }
+        };
+        let id = self.free_id(name);
+        let manifest = Manifest {
+            api: EXTENSION_API,
+            kind: Kind::Theme,
+            id: id.clone(),
+            name: name.to_owned(),
+            version: FIRST_VERSION.to_owned(),
+            author: source.as_ref().and_then(|m| m.author.clone()),
+            description: source.as_ref().and_then(|m| m.description.clone()),
+            license: source.as_ref().and_then(|m| m.license.clone()),
+            theme: Some(source.and_then(|m| m.theme).unwrap_or_default()),
+        };
+        fs::create_dir_all(&self.folder)?;
+        let staging = tempfile::Builder::new()
+            .prefix(INCOMING_PREFIX)
+            .tempdir_in(&self.folder)?;
+        for (path, bytes) in &files {
+            let target = staging.path().join(path);
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(&target, bytes)?;
+        }
+        fs::write(
+            staging.path().join(MANIFEST_FILE),
+            manifest.to_json().as_bytes(),
+        )?;
+        let checked = check_package(&FolderSource::new(staging.path()), None, false)?;
+        debug_assert_eq!(checked.manifest.id, id);
+        let target = self.folder.join(&id);
+        self.forget(&id);
+        let moved = fs::rename(staging.path(), &target);
+        self.forget(&id);
+        moved?;
+        // Moved away: nothing left to remove.
+        let _ = staging.keep();
+        Ok(self.theme_entry(&id))
+    }
+
+    /// The manifest and files (but the manifest) of the theme `id` to copy.
+    fn theme_to_copy(&self, id: &str) -> Result<(Manifest, Files), ExtensionError> {
+        if let Some(builtin) = builtin_themes::builtin_theme(id) {
+            let checked = builtin.checked.clone().map_err(ExtensionError::Unusable)?;
+            let files = builtin
+                .source
+                .files
+                .iter()
+                .filter(|(path, _)| path.as_str() != MANIFEST_FILE)
+                .map(|(path, bytes)| (path.clone(), bytes.clone()))
+                .collect();
+            return Ok((checked.manifest, files));
+        }
+        let checked = self.own_theme(id)?;
+        let mut found = Vec::new();
+        plain_files(&self.folder.join(id), "", &mut found)?;
+        let mut files = Vec::new();
+        for (path, file) in found {
+            if path != MANIFEST_FILE {
+                files.push((path, fs::read(file)?));
+            }
+        }
+        Ok((checked.manifest, files))
+    }
+
+    /// The theme `id` in the data folder, checked: [`ExtensionError::Unknown`]
+    /// if there is none (or the package is of another kind),
+    /// [`ExtensionError::Unusable`] if it has a problem.
+    fn own_theme(&self, id: &str) -> Result<CheckedPackage, ExtensionError> {
+        let package = self.get(id)?;
+        if package.kind != Some(Kind::Theme) || builtin_themes::is_builtin(id) {
+            return Err(ExtensionError::Unknown(id.to_owned()));
+        }
+        match (package.checked, package.problem) {
+            (Some(checked), _) => Ok(checked),
+            (None, problem) => Err(ExtensionError::Unusable(problem.unwrap_or_else(|| {
+                Invalid::new(Reason::Unreadable, "the package cannot be read")
+            }))),
+        }
+    }
+
+    /// The theme `id` as listed, after it was written.
+    fn theme_entry(&self, id: &str) -> ThemeEntry {
+        ThemeEntry::of_package(self.look(id)).unwrap_or_else(|| ThemeEntry {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            version: None,
+            builtin: false,
+            problem: Some(Invalid::new(Reason::Unreadable, "the theme cannot be read")),
+            checked: None,
+        })
+    }
+
+    /// An id for a theme named `name` that no package has and none may not.
+    fn free_id(&self, name: &str) -> String {
+        let base = id_from_name(name);
+        let taken = |id: &str| {
+            !is_valid_id(id)
+                || is_reserved_id(id)
+                || self.folder.join(id).symlink_metadata().is_ok()
+        };
+        if !taken(&base) {
+            return base;
+        }
+        (2..)
+            .map(|n| {
+                let suffix = format!("-{n}");
+                let mut start = base.clone();
+                start.truncate(MAX_ID_CHARS - suffix.len());
+                format!("{}{suffix}", start.trim_end_matches('-'))
+            })
+            .find(|id| !taken(id))
+            .expect("some number is free")
+    }
+
+    /// Changes the name and values of the theme `id`
+    /// ([`ThemeChange`]); its images stay. Values against the rules are
+    /// [`ExtensionError::Invalid`] with the field (`dark.accent`).
+    pub fn update_theme(
+        &self,
+        id: &str,
+        change: &ThemeChange,
+    ) -> Result<ThemeEntry, ExtensionError> {
+        Extensions::check_changeable(id)?;
+        check_name(&change.name)?;
+        let _writing = write_lock();
+        let checked = self.own_theme(id)?;
+        let current = checked.manifest.theme.clone().unwrap_or_default();
+        let mut fonts = Map::new();
+        for (slot, font) in &change.fonts {
+            let field = format!("fonts.{slot}");
+            let have = current
+                .fonts
+                .get(slot)
+                .map(|font| font.files.as_slice())
+                .unwrap_or_default();
+            let files: Vec<Value> = match &font.files {
+                None => have
+                    .iter()
+                    .map(|file| serde_json::to_value(file).expect("a font file is JSON"))
+                    .collect(),
+                Some(described) => {
+                    if described.len() > have.len() {
+                        let at = format!("{field}.files[{}]", have.len());
+                        return Err(invalid(
+                            Reason::MissingFile,
+                            &at,
+                            format!("{at}: no such file; upload it to its slot first"),
+                        )
+                        .into());
+                    }
+                    described
+                        .iter()
+                        .zip(have)
+                        .map(|(described, file)| font_file_json(&file.file, described))
+                        .collect()
+                }
+            };
+            let mut value = json!({"family": font.family});
+            if !files.is_empty() {
+                value["files"] = Value::Array(files);
+            }
+            fonts.insert(slot.clone(), value);
+        }
+        let mut background =
+            serde_json::to_value(&current.background.images).expect("images are JSON");
+        if let Some(fit) = change.fit {
+            background["fit"] = serde_json::to_value(fit).expect("a fit is JSON");
+        }
+        let theme = json!({
+            "light": change.light,
+            "dark": change.dark,
+            "fonts": fonts,
+            "logo": current.logo,
+            "background": background,
+        });
+        let theme = ThemeFile::from_value(&theme)?;
+        let mut manifest = checked.manifest.clone();
+        manifest.name.clone_from(&change.name);
+        let removed = named(&current)
+            .difference(&named(&theme))
+            .cloned()
+            .collect();
+        manifest.theme = Some(theme);
+        self.change_package(id, &manifest, &[], removed)?;
+        Ok(self.theme_entry(id))
+    }
+
+    /// Puts `bytes` into the place `slot` of the theme `id`, replacing the
+    /// file there: an image (PNG, JPEG, WebP, SVG; an SVG with only its
+    /// harmless parts) for a logo or background, a font (WOFF2, WOFF, TTF,
+    /// OTF) for a font's file, told by its first bytes, by the same limits
+    /// as a package's files. A font file is the slot's index of the font's
+    /// files: one more than it has adds one. `font` comes with a font file.
+    pub fn put_theme_file(
+        &self,
+        id: &str,
+        slot: &ThemeSlot,
+        bytes: &[u8],
+        font: &FontUpload,
+    ) -> Result<ThemeEntry, ExtensionError> {
+        Extensions::check_changeable(id)?;
+        let field = slot.field();
+        let (kind, extension) = if slot.is_font() {
+            let font = font_type(bytes).ok_or_else(|| {
+                invalid(
+                    Reason::TypeMismatch,
+                    &field,
+                    format!("{field}: not a font (WOFF2, WOFF, TTF or OTF)"),
+                )
+            })?;
+            (FileKind::Font(font), font_extension(font))
+        } else {
+            let image = ImageType::detect(bytes).ok_or_else(|| {
+                invalid(
+                    Reason::TypeMismatch,
+                    &field,
+                    format!("{field}: not an image (PNG, JPEG, WebP or SVG)"),
+                )
+            })?;
+            (FileKind::Image(image), image.extension())
+        };
+        if bytes.len() as u64 > kind.max_bytes() {
+            return Err(invalid(
+                Reason::FileTooLarge,
+                &field,
+                format!("{field}: larger than {} bytes", kind.max_bytes()),
+            )
+            .into());
+        }
+        let sanitized;
+        let bytes = if kind == FileKind::Image(ImageType::Svg) {
+            sanitized = crate::svg::sanitize(bytes).map_err(|error| {
+                invalid(Reason::TypeMismatch, &field, format!("{field}: {error}"))
+            })?;
+            sanitized.as_slice()
+        } else {
+            bytes
+        };
+        let probe = slot.path(extension);
+        let source = MemorySource {
+            files: BTreeMap::from([(probe.clone(), bytes.to_vec())]),
+        };
+        check_content(&source, &probe, kind).map_err(|error| {
+            let detail = format!("{field}: {}", error.detail);
+            let mut error = error.with_field(&field);
+            error.detail = detail;
+            error.file = None;
+            error
+        })?;
+
+        let _writing = write_lock();
+        let checked = self.own_theme(id)?;
+        let current = checked.manifest.theme.clone().unwrap_or_default();
+        let old = file_at(&current, slot);
+        // A path no other file has; the file replaced may keep its own if
+        // nothing else names it.
+        let others = current
+            .files()
+            .iter()
+            .filter(|used| used.field != field)
+            .any(|used| Some(&used.path) == old.as_ref());
+        let free = |path: &str| {
+            let lower = path.to_lowercase();
+            let own = old.as_deref() == Some(path) && !others;
+            own || !checked
+                .files
+                .keys()
+                .any(|have| have.to_lowercase() == lower)
+        };
+        let path = std::iter::once(probe.clone())
+            .chain((2..).map(|n| {
+                let (stem, extension) = probe.rsplit_once('.').expect("with an extension");
+                format!("{stem}-{n}.{extension}")
+            }))
+            .find(|path| free(path))
+            .expect("some name is free");
+
+        let mut theme = serde_json::to_value(&current).expect("a theme is JSON");
+        let set = |map: &mut Value, key: &str, value: Value| {
+            if !map.is_object() {
+                *map = json!({});
+            }
+            map[key] = value;
+        };
+        match slot {
+            ThemeSlot::Logo { dark } => set(&mut theme["logo"], scheme(*dark), json!(path)),
+            ThemeSlot::Background { dark } => {
+                set(&mut theme["background"], scheme(*dark), json!(path));
+            }
+            ThemeSlot::Font {
+                slot: font_slot,
+                index,
+            } => {
+                let at = format!("fonts.{font_slot}");
+                let have = current.fonts.get(font_slot);
+                let family = match (&font.family, have) {
+                    (Some(family), _) => family.clone(),
+                    (None, Some(have)) => have.family.clone(),
+                    (None, None) => {
+                        let family = format!("{at}.family");
+                        return Err(invalid(
+                            Reason::BadFamily,
+                            &family,
+                            format!("{family}: the font has no family yet; give one"),
+                        )
+                        .into());
+                    }
+                };
+                let files = have.map(|font| font.files.as_slice()).unwrap_or_default();
+                if *index > files.len() {
+                    let first = format!("{at}.files[{}]", files.len());
+                    return Err(invalid(
+                        Reason::BadValue,
+                        &format!("{at}.files[{index}]"),
+                        format!("{at}.files[{index}]: upload {first} first"),
+                    )
+                    .into());
+                }
+                let mut list: Vec<Value> = files
+                    .iter()
+                    .map(|file| serde_json::to_value(file).expect("a font file is JSON"))
+                    .collect();
+                let kept = files.get(*index);
+                let described = FontFileChange {
+                    weight: font
+                        .file
+                        .weight
+                        .clone()
+                        .or_else(|| kept.and_then(|f| f.weight).map(weight_text)),
+                    style: font.file.style.or_else(|| kept.and_then(|f| f.style)),
+                };
+                let entry = font_file_json(&path, &described);
+                if *index == list.len() {
+                    list.push(entry);
+                } else {
+                    list[*index] = entry;
+                }
+                set(
+                    &mut theme["fonts"],
+                    font_slot.as_str(),
+                    json!({"family": family, "files": list}),
+                );
+            }
+        }
+        let theme = ThemeFile::from_value(&theme)?;
+        let removed = named(&current)
+            .difference(&named(&theme))
+            .cloned()
+            .collect();
+        let mut manifest = checked.manifest.clone();
+        manifest.theme = Some(theme);
+        self.change_package(id, &manifest, &[(path, bytes)], removed)?;
+        Ok(self.theme_entry(id))
+    }
+
+    /// Takes the file out of the place `slot` of the theme `id`; the base's
+    /// image or font shows again. A font's later files move up by one; a
+    /// font left without files and with a family that is neither bundled
+    /// nor generic is the base's again. Nothing there changes nothing.
+    pub fn delete_theme_file(
+        &self,
+        id: &str,
+        slot: &ThemeSlot,
+    ) -> Result<ThemeEntry, ExtensionError> {
+        Extensions::check_changeable(id)?;
+        let _writing = write_lock();
+        let checked = self.own_theme(id)?;
+        let current = checked.manifest.theme.clone().unwrap_or_default();
+        if file_at(&current, slot).is_none() {
+            return Ok(self.theme_entry(id));
+        }
+        let mut theme = current.clone();
+        match slot {
+            ThemeSlot::Logo { dark } => {
+                *if *dark {
+                    &mut theme.logo.dark
+                } else {
+                    &mut theme.logo.light
+                } = None;
+            }
+            ThemeSlot::Background { dark } => {
+                *if *dark {
+                    &mut theme.background.images.dark
+                } else {
+                    &mut theme.background.images.light
+                } = None;
+            }
+            ThemeSlot::Font { slot, index } => {
+                if let Some(font) = theme.fonts.get_mut(slot) {
+                    font.files.remove(*index);
+                    let known = GENERIC_FAMILIES.contains(&font.family.as_str())
+                        || theme::bundled_families().contains(&font.family);
+                    if font.files.is_empty() && !known {
+                        theme.fonts.remove(slot);
+                    }
+                }
+            }
+        }
+        let removed = named(&current)
+            .difference(&named(&theme))
+            .cloned()
+            .collect();
+        let mut manifest = checked.manifest.clone();
+        manifest.theme = Some(theme);
+        self.change_package(id, &manifest, &[], removed)?;
+        Ok(self.theme_entry(id))
+    }
+
+    /// Writes a change to the package `id`, under the write lock: checks
+    /// the package as it will be with the manifest `manifest`, the files
+    /// `added` (new or written anew) and without those `removed`, then
+    /// moves the new files in, replaces the manifest and removes the files
+    /// no longer named, so that the package keeps every rule throughout.
+    fn change_package(
+        &self,
+        id: &str,
+        manifest: &Manifest,
+        added: &[(String, &[u8])],
+        removed: Vec<String>,
+    ) -> Result<(), ExtensionError> {
+        let root = self.folder.join(id);
+        let json = manifest.to_json();
+        let mut changes: BTreeMap<String, Option<&[u8]>> = BTreeMap::new();
+        for path in &removed {
+            changes.insert(path.clone(), None);
+        }
+        for (path, bytes) in added {
+            changes.insert(path.clone(), Some(bytes));
+        }
+        changes.insert(MANIFEST_FILE.to_owned(), Some(json.as_bytes()));
+        check_package(
+            &Changed {
+                folder: FolderSource::new(&root),
+                changes,
+            },
+            Some(id),
+            false,
+        )?;
+
+        let staging = tempfile::Builder::new()
+            .prefix(INCOMING_PREFIX)
+            .tempdir_in(&self.folder)?;
+        let written = (|| -> io::Result<()> {
+            for (path, bytes) in added {
+                let target = root.join(path);
+                if let Some(parent) = target.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                put(staging.path(), &target, bytes)?;
+            }
+            put(staging.path(), &root.join(MANIFEST_FILE), json.as_bytes())?;
+            for path in &removed {
+                remove_file(&root, path);
+            }
+            Ok(())
+        })();
+        self.forget(id);
+        Ok(written?)
+    }
+}
+
+/// A font file in a manifest: its path, with the weight and style given.
+fn font_file_json(path: &str, described: &FontFileChange) -> Value {
+    let mut file = json!({"file": path});
+    if let Some(weight) = &described.weight {
+        // A number as a number, so it reads as the manifest has it.
+        file["weight"] = match weight.parse::<u64>() {
+            Ok(number) if !weight.starts_with('0') => json!(number),
+            _ => json!(weight),
+        };
+    }
+    if let Some(style) = described.style {
+        file["style"] = serde_json::to_value(style).expect("a style is JSON");
+    }
+    file
+}
+
+fn weight_text(weight: theme::Weight) -> String {
+    match weight {
+        theme::Weight::One(weight) => weight.to_string(),
+        theme::Weight::Range(from, to) => format!("{from} {to}"),
+    }
+}
+
+/// Writes `bytes` to `target` all at once, by way of a file in `staging`,
+/// a hidden folder of `extensions/`.
+fn put(staging: &Path, target: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = AtomicFile::create_in(staging, ".file-")?;
+    file.write_all(bytes)?;
+    file.commit(target)
+}
+
+/// Removes the file `path` of the package at `root`, and folders that it
+/// leaves empty; says so in the log if it cannot.
+fn remove_file(root: &Path, path: &str) {
+    let file = root.join(path);
+    if let Err(error) = fs::remove_file(&file)
+        && error.kind() != io::ErrorKind::NotFound
+    {
+        tracing::warn!("cannot remove {}: {error}", file.display());
+        return;
+    }
+    let mut folder = file.parent();
+    while let Some(dir) = folder
+        && dir != root
+        && fs::remove_dir(dir).is_ok()
+    {
+        folder = dir.parent();
+    }
+}
+
+#[cfg(test)]
+mod tests;

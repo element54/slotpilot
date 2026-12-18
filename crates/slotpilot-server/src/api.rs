@@ -584,6 +584,10 @@ error_codes! {
     /// The theme has a problem and cannot be used; `reason` says which,
     /// as the list of extensions does.
     ThemeUnusable = (CONFLICT, "Theme unusable"),
+    /// A value of the theme, its name or a file put into it is not taken:
+    /// `field` names it (`dark.accent`, `name`, `logo.light`) and `reason`
+    /// says why, as for `extension_invalid`.
+    ThemeInvalid = (BAD_REQUEST, "Invalid theme"),
     /// The request body is larger than the service accepts.
     TooLarge = (PAYLOAD_TOO_LARGE, "Request too large"),
     /// No such endpoint.

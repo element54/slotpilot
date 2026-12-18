@@ -118,10 +118,10 @@ pub use evening_overview::{
 };
 pub use extensions::{
     BUILTIN_PREFIX, CheckedPackage, EXTENSION_API, EXTENSION_FORMAT, EXTENSIONS_FOLDER,
-    ExtensionError, Extensions, FileKind, FontType, Invalid as ExtensionInvalid,
-    Kind as ExtensionKind, LeftBehind, Manifest as ExtensionManifest, Package, PackageFile,
-    RESERVED_IDS, Reason as ExtensionReason, STANDARD_THEME, STANDARD_THEME_NAME, ThemeEntry,
-    is_reserved_id, is_valid_id,
+    ExtensionError, Extensions, FileKind, FontChange, FontFileChange, FontType, FontUpload,
+    Invalid as ExtensionInvalid, Kind as ExtensionKind, LeftBehind, Manifest as ExtensionManifest,
+    Package, PackageFile, RESERVED_IDS, Reason as ExtensionReason, STANDARD_THEME,
+    STANDARD_THEME_NAME, ThemeChange, ThemeEntry, ThemeSlot, is_reserved_id, is_valid_id,
 };
 pub use journal::JournalWrite;
 pub use lanes::LaneAssignment;

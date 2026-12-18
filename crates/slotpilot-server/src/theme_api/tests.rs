@@ -565,3 +565,523 @@ async fn uploading_and_deleting_a_package_change_the_revision() {
     assert_problem(&reply, ErrorCode::BuiltinTheme);
     assert_eq!(f.revision(), unchanged);
 }
+
+/// A PNG image that says it has `width` × `height` pixels: a check reads
+/// only its head.
+fn png(width: u32, height: u32) -> Vec<u8> {
+    fn crc32(bytes: &[u8]) -> u32 {
+        let mut crc = !0u32;
+        for byte in bytes {
+            crc ^= u32::from(*byte);
+            for _ in 0..8 {
+                crc = if crc & 1 == 1 {
+                    (crc >> 1) ^ 0xedb8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        !crc
+    }
+    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+    for (kind, data) in [
+        (
+            &b"IHDR"[..],
+            [
+                &width.to_be_bytes()[..],
+                &height.to_be_bytes(),
+                &[8, 2, 0, 0, 0],
+            ]
+            .concat(),
+        ),
+        (
+            b"IDAT",
+            b"\x78\x9c\x63\xf8\xcf\xc0\0\0\x03\x01\x01\0".to_vec(),
+        ),
+        (b"IEND", Vec::new()),
+    ] {
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        let chunk = [kind, &data].concat();
+        out.extend_from_slice(&chunk);
+        out.extend_from_slice(&crc32(&chunk).to_be_bytes());
+    }
+    out
+}
+
+impl Fixture {
+    async fn create(&self, body: Value) -> Reply {
+        self.call(
+            Method::POST,
+            "/api/themes",
+            Login::Cookie(&self.admin),
+            Some(body),
+        )
+        .await
+    }
+
+    async fn created(&self, body: Value) -> Value {
+        let reply = self.create(body).await;
+        assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.json());
+        let body = reply.json();
+        crate::openapi::assert_matches(json!({"$ref": "#/components/schemas/Theme"}), &body);
+        body
+    }
+
+    async fn update(&self, id: &str, body: Value) -> Reply {
+        self.call(
+            Method::PUT,
+            &format!("/api/themes/{id}"),
+            Login::Cookie(&self.admin),
+            Some(body),
+        )
+        .await
+    }
+
+    async fn put_file(&self, path: &str, login: Login<'_>, bytes: Vec<u8>) -> Reply {
+        let sent = request(Method::PUT, path, login)
+            .header("content-type", "application/octet-stream")
+            .body(Body::from(bytes))
+            .unwrap();
+        send(&self.service, sent).await
+    }
+
+    async fn delete_file(&self, path: &str) -> Reply {
+        self.call(Method::DELETE, path, Login::Cookie(&self.admin), None)
+            .await
+    }
+}
+
+/// The path of the address `url` (without `?v=`).
+fn path_of(url: &Value) -> &str {
+    url.as_str().unwrap().split('?').next().unwrap()
+}
+
+#[tokio::test]
+async fn administrators_make_a_theme_from_a_name() {
+    let f = fixture();
+    let body = json!({"name": "Club colours"});
+    let reply = f
+        .call(Method::POST, "/api/themes", Login::None, Some(body.clone()))
+        .await;
+    assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+    let reply = f
+        .call(
+            Method::POST,
+            "/api/themes",
+            Login::Cookie(&f.race_control),
+            Some(body.clone()),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::FORBIDDEN);
+
+    let before = f.revision();
+    let made = f.created(body.clone()).await;
+    assert_eq!(
+        made,
+        json!({
+            "id": "club-colours", "name": "Club colours", "version": "1.0.0", "builtin": false,
+            "light": {}, "dark": {}, "fonts": {},
+            "logo": {"light": null, "dark": null},
+            "background": {"light": null, "dark": null, "fit": "cover"},
+        })
+    );
+    assert_ne!(f.revision(), before);
+    assert_eq!(f.public("/api/themes/club-colours").await.json(), made);
+    let listed = f.public("/api/themes").await.json();
+    assert!(
+        listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["id"] == "club-colours")
+    );
+
+    // The same name again, and names whose ids are reserved.
+    assert_eq!(f.created(body).await["id"], "club-colours-2");
+    assert_eq!(
+        f.created(json!({"name": "Standard"})).await["id"],
+        "standard-2"
+    );
+    assert_eq!(
+        f.created(json!({"name": "SlotPilot Neon"})).await["id"],
+        "neon"
+    );
+    assert_eq!(
+        f.created(json!({"name": "slotpilot-neon"})).await["id"],
+        "neon-2"
+    );
+
+    // A name that is blank or too long; not JSON.
+    for name in ["", "  ", &"x".repeat(61)] {
+        let reply = f.create(json!({"name": name})).await;
+        assert_problem(&reply, ErrorCode::ThemeInvalid);
+        assert_eq!(reply.json()["field"], "name");
+    }
+    let reply = f.create(json!({"title": "x"})).await;
+    assert_problem(&reply, ErrorCode::BadRequest);
+}
+
+#[tokio::test]
+async fn a_copy_of_the_standard_is_empty_and_of_another_theme_has_its_values_and_files() {
+    let f = fixture();
+    let empty = f
+        .created(json!({"name": "Mine", "copy_of": "standard"}))
+        .await;
+    assert_eq!(empty["light"], json!({}));
+    assert_eq!(empty["fonts"], json!({}));
+
+    let neon = f.public("/api/themes/slotpilot-neon").await.json();
+    let copy = f
+        .created(json!({"name": "My neon", "copy_of": "slotpilot-neon"}))
+        .await;
+    assert_eq!(copy["id"], "my-neon");
+    assert_eq!(copy["builtin"], false);
+    for key in ["light", "dark", "fonts"] {
+        assert_eq!(copy[key], neon[key], "{key}");
+    }
+    assert_eq!(copy["background"]["fit"], neon["background"]["fit"]);
+    for (mine, theirs) in [
+        (&copy["logo"]["light"], &neon["logo"]["light"]),
+        (&copy["logo"]["dark"], &neon["logo"]["dark"]),
+        (&copy["background"]["light"], &neon["background"]["light"]),
+        (&copy["background"]["dark"], &neon["background"]["dark"]),
+    ] {
+        assert_eq!(
+            path_of(mine).replace("/my-neon/", "/slotpilot-neon/"),
+            path_of(theirs)
+        );
+        let served = f.public(mine.as_str().unwrap()).await;
+        let original = f.public(theirs.as_str().unwrap()).await;
+        assert_eq!(served.bytes, original.bytes);
+    }
+    // A copy of a copy.
+    let again = f
+        .created(json!({"name": "Again", "copy_of": "my-neon"}))
+        .await;
+    assert_eq!(again["dark"], neon["dark"]);
+
+    let reply = f.create(json!({"name": "X", "copy_of": "missing"})).await;
+    assert_problem(&reply, ErrorCode::UnknownTheme);
+    let mut faulty = theme_files("faulty");
+    faulty.push(("app.js".into(), b"alert(1)".to_vec()));
+    f.copy_in("faulty", &faulty);
+    let reply = f.create(json!({"name": "X", "copy_of": "faulty"})).await;
+    assert_problem(&reply, ErrorCode::ThemeUnusable);
+    assert_eq!(reply.json()["reason"], "forbidden_file");
+}
+
+#[tokio::test]
+async fn values_are_changed_and_refused_with_their_field() {
+    let f = fixture();
+    f.upload(&theme_files("club")).await;
+    let before = f.revision();
+    let change = json!({
+        "name": "Club look",
+        "light": {"accent": "#112233", "bg": "#ffffff"},
+        "dark": {"leader": "#facc15cc"},
+        "fonts": {
+            "text": {"family": "Club Sans Pro", "files": [
+                {"weight": 400, "style": "normal"},
+                {"weight": "100 900", "style": null}
+            ]},
+            "headings": {"family": "Jost"}
+        },
+        "background": {"fit": "contain"}
+    });
+    let reply = f.update("club", change.clone()).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.json());
+    let body = reply.json();
+    crate::openapi::assert_matches(json!({"$ref": "#/components/schemas/Theme"}), &body);
+    assert_eq!(body["name"], "Club look");
+    assert_eq!(body["light"], change["light"]);
+    assert_eq!(body["dark"], change["dark"]);
+    assert_eq!(body["fonts"]["text"]["family"], "Club Sans Pro");
+    let files = &body["fonts"]["text"]["files"];
+    assert_eq!(files[0]["weight"], "400");
+    assert_eq!(files[0]["style"], "normal");
+    assert_eq!(files[1]["weight"], "100 900");
+    assert_eq!(files[1]["style"], Value::Null);
+    assert_eq!(
+        body["fonts"]["headings"],
+        json!({"family": "Jost", "files": []})
+    );
+    // The numbers font was left out: the standard's again.
+    assert_eq!(body["fonts"].get("numbers"), None);
+    // The images stay.
+    assert!(path_of(&body["logo"]["light"]).ends_with("/images/logo.svg"));
+    assert_eq!(body["background"]["fit"], "contain");
+    assert_ne!(f.revision(), before);
+    assert_eq!(f.public("/api/themes/club").await.json(), body);
+
+    // What a theme read gives back is taken as it is.
+    let mut again = body.clone();
+    again["name"] = json!("Club look 2");
+    let reply = f.update("club", again).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.json());
+    let mut expected = body.clone();
+    expected["name"] = json!("Club look 2");
+    assert_eq!(reply.json(), expected);
+
+    // Refused with the field; nothing changes.
+    let unchanged = f.revision();
+    for (change, reason, field) in [
+        (
+            json!({"name": "C", "dark": {"accent": "red;}"}}),
+            "bad_color",
+            "dark.accent",
+        ),
+        (
+            json!({"name": "C", "light": {"lamp-red": "#f00"}}),
+            "unknown_value",
+            "light.lamp-red",
+        ),
+        (
+            json!({"name": "C", "fonts": {"text": {"family": "Comic Club", "files": []}}}),
+            "unknown_family",
+            "fonts.text.family",
+        ),
+        (
+            json!({"name": "C", "fonts": {"text": {"family": "Club", "files": [{}, {}, {}]}}}),
+            "missing_file",
+            "fonts.text.files[2]",
+        ),
+        (
+            json!({"name": "C", "fonts": {"text": {"family": "Club", "files": [{"weight": "bold"}]}}}),
+            "bad_value",
+            "fonts.text.files[0].weight",
+        ),
+        (json!({"name": ""}), "bad_value", "name"),
+    ] {
+        let reply = f.update("club", change).await;
+        assert_problem(&reply, ErrorCode::ThemeInvalid);
+        assert_eq!(reply.json()["reason"], reason, "{field}");
+        assert_eq!(reply.json()["field"], field);
+    }
+    let reply = f
+        .update(
+            "club",
+            json!({"name": "C", "background": {"fit": "stretch"}}),
+        )
+        .await;
+    assert_problem(&reply, ErrorCode::BadRequest);
+    assert_eq!(f.revision(), unchanged);
+    assert_eq!(f.public("/api/themes/club").await.json(), expected);
+
+    let reply = f.update("missing", json!({"name": "C"})).await;
+    assert_problem(&reply, ErrorCode::UnknownTheme);
+    let reply = f
+        .call(
+            Method::PUT,
+            "/api/themes/club",
+            Login::Cookie(&f.race_control),
+            Some(json!({"name": "C"})),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn a_file_is_put_into_each_slot_with_its_type_checked() {
+    let f = fixture();
+    let id = f.created(json!({"name": "Club"})).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let admin = Login::Cookie(&f.admin);
+    let path = |slot: &str| format!("/api/themes/{id}/files/{slot}");
+
+    let reply = f
+        .put_file(&path("logo-light"), Login::None, png(4, 4))
+        .await;
+    assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+    let reply = f
+        .put_file(
+            &path("logo-light"),
+            Login::Cookie(&f.race_control),
+            png(4, 4),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::FORBIDDEN);
+
+    let before = f.revision();
+    let reply = f.put_file(&path("logo-light"), admin, png(4, 4)).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.json());
+    let body = reply.json();
+    crate::openapi::assert_matches(json!({"$ref": "#/components/schemas/Theme"}), &body);
+    assert_eq!(
+        path_of(&body["logo"]["light"]),
+        format!("/api/extensions/{id}/files/images/logo-light.png")
+    );
+    assert_eq!(
+        f.public(body["logo"]["light"].as_str().unwrap())
+            .await
+            .bytes,
+        png(4, 4)
+    );
+    assert_ne!(f.revision(), before);
+    // Replaced by another type: a new address.
+    let svg = SVG_LOGO.to_vec();
+    let body = f.put_file(&path("logo-light"), admin, svg).await.json();
+    assert_eq!(
+        path_of(&body["logo"]["light"]),
+        format!("/api/extensions/{id}/files/images/logo-light.svg")
+    );
+    let body = f
+        .put_file(&path("background-dark"), admin, png(16, 9))
+        .await
+        .json();
+    assert!(path_of(&body["background"]["dark"]).ends_with("/images/background-dark.png"));
+
+    // A font file, with its family, weight and style.
+    let font = format!(
+        "{}?family=Club%20Sans&weight=100%20900&style=italic",
+        path("font-text-0")
+    );
+    let reply = f.put_file(&font, admin, woff2()).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.json());
+    let body = reply.json();
+    assert_eq!(body["fonts"]["text"]["family"], "Club Sans");
+    let file = &body["fonts"]["text"]["files"][0];
+    assert_eq!(file["weight"], "100 900");
+    assert_eq!(file["style"], "italic");
+    assert!(path_of(&file["url"]).ends_with("/fonts/text-0.woff2"));
+
+    // Refused: the wrong type, no family, too far, no such slot, too large.
+    let reply = f.put_file(&path("logo-dark"), admin, woff2()).await;
+    assert_problem(&reply, ErrorCode::ThemeInvalid);
+    assert_eq!(reply.json()["reason"], "type_mismatch");
+    assert_eq!(reply.json()["field"], "logo.dark");
+    let reply = f.put_file(&path("font-numbers-0"), admin, png(2, 2)).await;
+    assert_problem(&reply, ErrorCode::ThemeInvalid);
+    assert_eq!(reply.json()["field"], "fonts.numbers.files[0].file");
+    let reply = f.put_file(&path("font-numbers-0"), admin, woff2()).await;
+    assert_problem(&reply, ErrorCode::ThemeInvalid);
+    assert_eq!(reply.json()["field"], "fonts.numbers.family");
+    let reply = f.put_file(&path("font-text-5"), admin, woff2()).await;
+    assert_problem(&reply, ErrorCode::ThemeInvalid);
+    assert_eq!(reply.json()["field"], "fonts.text.files[5]");
+    let reply = f.put_file(&path("logo-print"), admin, png(2, 2)).await;
+    assert_problem(&reply, ErrorCode::NotFound);
+    let mut large = woff2();
+    large.resize(5 * 1024 * 1024 + 1, 0);
+    let reply = f.put_file(&path("font-text-1"), admin, large).await;
+    assert_problem(&reply, ErrorCode::TooLarge);
+    let reply = f
+        .put_file("/api/themes/missing/files/logo-light", admin, png(2, 2))
+        .await;
+    assert_problem(&reply, ErrorCode::UnknownTheme);
+
+    // Taken out again.
+    let reply = f.delete_file(&path("logo-light")).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.json());
+    assert_eq!(reply.json()["logo"]["light"], Value::Null);
+    let body = f.delete_file(&path("font-text-0")).await.json();
+    assert_eq!(body["fonts"].get("text"), None);
+    let reply = f.delete_file(&path("logo-print")).await;
+    assert_problem(&reply, ErrorCode::NotFound);
+    assert_eq!(f.public(&format!("/api/themes/{id}")).await.json(), body);
+}
+
+#[tokio::test]
+async fn the_standard_and_built_in_themes_are_not_changed() {
+    let f = fixture();
+    let before = f.revision();
+    for id in [
+        "standard",
+        "slotpilot-neon",
+        "slotpilot-masters-of-the-circuit",
+    ] {
+        let reply = f.update(id, json!({"name": "Mine"})).await;
+        assert_problem(&reply, ErrorCode::BuiltinTheme);
+        let reply = f
+            .put_file(
+                &format!("/api/themes/{id}/files/logo-light"),
+                Login::Cookie(&f.admin),
+                png(2, 2),
+            )
+            .await;
+        assert_problem(&reply, ErrorCode::BuiltinTheme);
+        let reply = f
+            .delete_file(&format!("/api/themes/{id}/files/logo-light"))
+            .await;
+        assert_problem(&reply, ErrorCode::BuiltinTheme);
+    }
+    assert_eq!(f.revision(), before);
+}
+
+#[tokio::test]
+async fn two_changes_at_once_lose_nothing_and_mix_nothing() {
+    let f = fixture();
+    let id = f.created(json!({"name": "Club"})).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let first = json!({"name": "First", "light": {"accent": "#111111", "bg": "#111111"}});
+    let second = json!({"name": "Second", "light": {"accent": "#222222", "bg": "#222222"}});
+    let logo = format!("/api/themes/{id}/files/logo-dark");
+    let background = format!("/api/themes/{id}/files/background-light");
+    let (a, b, c, d) = tokio::join!(
+        f.update(&id, first.clone()),
+        f.update(&id, second.clone()),
+        f.put_file(&logo, Login::Cookie(&f.admin), png(2, 2)),
+        f.put_file(&background, Login::Cookie(&f.admin), png(3, 3)),
+    );
+    for reply in [a, b, c, d] {
+        assert_eq!(reply.status, StatusCode::OK, "{}", reply.json());
+    }
+    let body = f.public(&format!("/api/themes/{id}")).await.json();
+    assert!(body["logo"]["dark"].is_string());
+    assert!(body["background"]["light"].is_string());
+    let won = if body["name"] == "First" {
+        &first
+    } else {
+        &second
+    };
+    assert_eq!(body["name"], won["name"]);
+    assert_eq!(body["light"], won["light"]);
+}
+
+#[tokio::test]
+async fn an_export_has_the_changes() {
+    let f = fixture();
+    let id = f
+        .created(json!({"name": "Club", "copy_of": "slotpilot-scanner"}))
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mut theme = f.public(&format!("/api/themes/{id}")).await.json();
+    theme["name"] = json!("Club look");
+    theme["dark"]["accent"] = json!("#123456");
+    assert_eq!(f.update(&id, theme).await.status, StatusCode::OK);
+    let reply = f
+        .put_file(
+            &format!("/api/themes/{id}/files/logo-dark"),
+            Login::Cookie(&f.admin),
+            png(6, 6),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK);
+    let reply = f
+        .call(
+            Method::GET,
+            &format!("/api/extensions/{id}/export.zip"),
+            Login::Cookie(&f.admin),
+            None,
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK);
+    let mut zip = zip::ZipArchive::new(Cursor::new(reply.bytes.to_vec())).unwrap();
+    let manifest: Value =
+        serde_json::from_reader(zip.by_name(&format!("{id}/extension.json")).unwrap()).unwrap();
+    assert_eq!(manifest["name"], "Club look");
+    assert_eq!(manifest["theme"]["dark"]["accent"], "#123456");
+    assert_eq!(manifest["theme"]["logo"]["dark"], "images/logo-dark.png");
+    let mut logo = Vec::new();
+    std::io::Read::read_to_end(
+        &mut zip.by_name(&format!("{id}/images/logo-dark.png")).unwrap(),
+        &mut logo,
+    )
+    .unwrap();
+    assert_eq!(logo, png(6, 6));
+}

@@ -2415,6 +2415,7 @@ const en: Record<keyof typeof de, Message> = {
     'Built-in themes can be neither changed nor deleted. Copy one to change it.',
   'api_error.unknown_theme': 'This theme does not exist (any more).',
   'api_error.theme_unusable': 'This theme has a problem and cannot be used.',
+  'api_error.theme_invalid': 'A value, the name or a file of the theme is not taken.',
   'api_error.run_under_way':
     'The run is still in race control; give penalties and correct laps there.',
   'service.title': 'Service',
