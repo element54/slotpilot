@@ -103,6 +103,7 @@ mod tests {
 
     fn entry(position: usize, lane: Option<usize>, driver: Option<i64>) -> ResultEntry {
         ResultEntry {
+            reaction_s: None,
             levels: None,
             shared_place: None,
             knocked_out: None,
@@ -222,6 +223,7 @@ mod tests {
             photo: Some("/api/cars/3/photo?v=1".into()),
         };
         let with_car = |position, id| ResultEntry {
+            reaction_s: None,
             car: Some(ResultCar {
                 id,
                 name: format!("Saved {id}"),

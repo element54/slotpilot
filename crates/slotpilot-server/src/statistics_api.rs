@@ -503,6 +503,7 @@ mod tests {
 
     fn entry(position: usize, id: i64, name: &str, laps: &[f64]) -> ResultEntry {
         ResultEntry {
+            reaction_s: None,
             levels: None,
             shared_place: None,
             knocked_out: None,

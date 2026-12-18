@@ -53,6 +53,7 @@ use crate::journal::{JournalChange, JournalEntry, RULES_VERSION};
 use crate::lap_timing::{self, LapTiming, Measured};
 use crate::pit_stops::PitStops;
 use crate::podium;
+use crate::reaction_times::{Reaction, ReactionTimes};
 use crate::results::{self, RunInfo};
 use crate::roster;
 use crate::run_log::{Moment, RunLog};
@@ -250,6 +251,8 @@ pub struct Session {
     timing: LapTiming,
     /// Pit stops of the run under way.
     pits: PitStops,
+    /// Reaction times of the starts of the run under way.
+    reactions: ReactionTimes,
     /// The watch over each lane's start/finish sensor for bouncing, by
     /// driver as sector times go; reset per run.
     bounces: HashMap<lap_timing::Driver, BounceWatch>,
@@ -571,6 +574,7 @@ impl Session {
             log: RunLog::default(),
             timing: LapTiming::default(),
             pits: PitStops::default(),
+            reactions: ReactionTimes::default(),
             bounces: HashMap::new(),
             crews: Crews::default(),
             crews_heat: None,
@@ -945,6 +949,8 @@ impl Session {
             }
         }
         self.replay = None;
+        // Its best start was announced before the crash, or comes too late.
+        self.reactions.settle();
         // Race events of the replay were announced before the crash, and
         // its results saved, unless the crash came between writing the
         // journal and saving them: they go to be saved where missing.
@@ -1285,6 +1291,7 @@ impl Session {
             timing: &self.timing,
             pits: &self.pits,
             crews: &self.crews,
+            reactions: &self.reactions,
         };
         let mut save = |mut result: RaceResult, heat: Option<usize>| {
             result.events = log.events(heat);
@@ -1603,6 +1610,7 @@ impl Session {
         self.log = std::mem::take(&mut self.log).next_run();
         self.timing = LapTiming::new(&self.track);
         self.pits = PitStops::default();
+        self.reactions.reset();
         self.bounces.clear();
         self.crews.reset();
         self.crews_heat = None;
@@ -1758,6 +1766,7 @@ impl Session {
         self.check_pit_minimum(now);
         self.follow_change_plan(now);
         self.check_change_rules(now);
+        self.announce_best_start(now);
     }
 
     /// How the race profile has team drivers change, in a race or the heat
@@ -1988,6 +1997,90 @@ impl Session {
                 });
         }
         standings
+    }
+
+    /// `standings` with each driver's reaction of the heat `heat` shown
+    /// (`None` outside a race in heats), the best of them marked.
+    fn with_reactions(
+        &self,
+        mut standings: Vec<StandingDto>,
+        heat: Option<usize>,
+    ) -> Vec<StandingDto> {
+        if self.heat.is_none() {
+            return standings;
+        }
+        for standing in &mut standings {
+            let driver = (heat, standing.lane);
+            if let Some(reaction) = self.reactions.of(driver) {
+                standing.reaction_ms = Some(reaction_ms(reaction.time));
+                standing.reaction_at_ms = self
+                    .reactions
+                    .in_latest_start(driver)
+                    .then_some(reaction.clock_ms);
+            }
+        }
+        let best = standings.iter().filter_map(|s| s.reaction_ms).min();
+        for standing in &mut standings {
+            standing.best_reaction = best.is_some() && standing.reaction_ms == best;
+        }
+        standings
+    }
+
+    /// A start through a start mode went green at `go`: every driver of
+    /// the run under way starts timing their reaction from it.
+    fn begin_reactions(&mut self, go: Timestamp) {
+        let lanes = self.track.lanes.len();
+        let greens: Vec<_> = (0..lanes)
+            .filter(|&lane| self.takes_part(lane))
+            .filter_map(|lane| Some((lane, self.driving(lane)?.0, go)))
+            .collect();
+        self.reactions.start(lanes, greens);
+    }
+
+    /// Whether someone drives on track lane `lane` in the run, heat or
+    /// qualifying run under way, so the start waits for their reaction.
+    fn takes_part(&self, lane: usize) -> bool {
+        match &self.heat {
+            Some(Heat::Race { race, .. }) => !race.left_out(lane),
+            Some(Heat::Meeting { .. } | Heat::Qualifying { .. }) => self.driving(lane).is_some(),
+            Some(Heat::Practice { .. }) | None => false,
+        }
+    }
+
+    /// The car on track lane `lane` passed start/finish or a timing point
+    /// at `at` (`moment`): the reaction of its driver, if it is their
+    /// first pass after the green, is kept and logged.
+    fn reacted(&mut self, lane: usize, at: Timestamp, moment: &Moment) {
+        let Some((driver, time)) = self.reactions.pass(lane, at) else {
+            return;
+        };
+        self.reactions.keep(
+            driver,
+            Reaction {
+                time,
+                clock_ms: moment.elapsed_ms,
+            },
+        );
+        // Named as other race events: in qualifying by the lane whose
+        // driver it is.
+        self.log.reaction(driver.1, time, moment);
+    }
+
+    /// Announces the best start of the latest start once it is due at
+    /// `now`.
+    fn announce_best_start(&mut self, now: Timestamp) {
+        if self.heat.is_none() {
+            return;
+        }
+        if let Some(Some((driver, time))) = self.reactions.best_start_due(now) {
+            self.say(
+                AnnouncementDto::BestStart {
+                    lane: driver.1,
+                    reaction_ms: reaction_ms(time),
+                },
+                now,
+            );
+        }
     }
 
     /// `standings` with each driver's pit stops, and in races those the
@@ -3814,10 +3907,18 @@ impl Session {
             Some(Heat::Meeting { meeting, .. }) => meeting.current_heat(),
             _ => None,
         };
+        // Only a start through a start mode times reactions; the journal
+        // keeps the command at its green, so a replay times them alike.
+        let reacting = command == Command::Start && self.start_mode(command).is_some();
         self.apply_command(command, now)?;
+        if reacting {
+            self.begin_reactions(now);
+        }
         let after = self.snapshot_at(now).state;
         if (before, after) == (RaceStatus::Running, RaceStatus::Paused) {
             self.paused_at = Some(now);
+            // A pass after the pause is no reaction to the start.
+            self.reactions.close();
         }
         if after != before {
             // No sector spans a pause or a start.
@@ -3856,6 +3957,7 @@ impl Session {
                     self.log.drop_heat(heat);
                     self.timing.drop_heat(heat);
                     self.pits.drop_heat(heat);
+                    self.reactions.drop_heat(heat);
                 }
                 self.log_event(ResultEventKind::HeatDiscarded, None, now, false);
             }
@@ -4668,6 +4770,7 @@ impl Session {
                     if !self.pits_apart(lane) && drives_on {
                         self.pit_arrive(lane, at);
                     }
+                    self.reacted(lane, at, &moment);
                     if let Some((driver, laps)) = driving {
                         let counted = matches!(
                             status,
@@ -4726,6 +4829,7 @@ impl Session {
                 if behind {
                     return;
                 }
+                self.reacted(lane, at, &moment);
                 if let Some((driver, laps)) = self.driving(lane) {
                     let measured = self.timing.timing_point(lane, sector, at, driver, laps + 1);
                     self.measured(lane, driver, measured, &moment);
@@ -4795,6 +4899,7 @@ impl Session {
             timing: &self.timing,
             pits: &self.pits,
             crews: &self.crews,
+            reactions: &self.reactions,
         }
     }
 
@@ -4894,6 +4999,7 @@ impl Session {
         };
         let standings = self.with_pit_stops(standings, heat, state);
         let standings = self.with_next_changes(standings, state, elapsed_ms);
+        let standings = self.with_reactions(standings, heat);
         let profile = self.profile();
         let lane_entries = self.shown_lane_entries(heat);
         let knockout = self.knockout_dto(now);
@@ -5947,6 +6053,11 @@ fn ranked_standings(meeting: &Meeting, heat: usize) -> Vec<Standing> {
         .map_or_else(Vec::new, Race::standings)
 }
 
+/// A reaction time in ms, as the browsers get it.
+fn reaction_ms(time: Duration) -> u32 {
+    u32::try_from(time.as_millis()).unwrap_or(u32::MAX)
+}
+
 fn empty_standing(lane: usize) -> StandingDto {
     StandingDto {
         lane,
@@ -5971,6 +6082,9 @@ fn empty_standing(lane: usize) -> StandingDto {
         in_danger: false,
         best_sectors_ms: Vec::new(),
         lap_clock: None,
+        reaction_ms: None,
+        best_reaction: false,
+        reaction_at_ms: None,
     }
 }
 
@@ -6176,6 +6290,9 @@ fn standing_dto(standing: &Standing) -> StandingDto {
         in_danger: standing.in_danger,
         best_sectors_ms: Vec::new(),
         lap_clock: None,
+        reaction_ms: None,
+        best_reaction: false,
+        reaction_at_ms: None,
     }
 }
 
@@ -16017,5 +16134,390 @@ mod tests {
         let again = standing(&after);
         assert_eq!(again.fuel, expected.fuel);
         assert_eq!(again.tires, expected.tires);
+    }
+
+    // --- Reaction times -----------------------------------------------------
+
+    /// The race profile `profile` with start lights whose occasions start
+    /// in `race`, `qualifying` and `resume`.
+    fn with_start_modes(
+        mut profile: RaceProfile,
+        race: Option<StartMode>,
+        qualifying: Option<StartMode>,
+        resume: Option<StartMode>,
+    ) -> RaceProfile {
+        profile.start_lights = Some(StartLightSettings {
+            race,
+            qualifying,
+            resume,
+            ..lights(FalseStart::Report)
+        });
+        profile
+    }
+
+    /// Two drivers about to race `laps` laps, started by race control at
+    /// once (green when race control starts).
+    fn started_by_race_control(laps: usize) -> Setup {
+        let profile = with_start_modes(
+            race_profile("r", RaceMode::Laps(laps)),
+            Some(StartMode::RaceControl),
+            None,
+            None,
+        );
+        let mut setup = with_profile(profile);
+        setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+        setup
+    }
+
+    /// Each standing's lane, reaction, whether it is the best, and when.
+    fn reactions(setup: &Setup) -> Vec<(usize, Option<u32>, bool, Option<u64>)> {
+        let mut rows: Vec<_> = setup
+            .session
+            .snapshot()
+            .standings
+            .iter()
+            .map(|s| (s.lane, s.reaction_ms, s.best_reaction, s.reaction_at_ms))
+            .collect();
+        rows.sort();
+        rows
+    }
+
+    fn best_starts(setup: &mut Setup) -> Vec<AnnouncementDto> {
+        setup
+            .session
+            .take_announcements()
+            .into_iter()
+            .filter(|event| matches!(event, AnnouncementDto::BestStart { .. }))
+            .collect()
+    }
+
+    fn logged_reactions(setup: &Setup) -> Vec<(Option<usize>, Option<f64>, f64)> {
+        let (_, result) = setup.session.run_result().unwrap();
+        result
+            .events
+            .iter()
+            .filter(|e| e.kind == ResultEventKind::Reaction)
+            .map(|e| (e.lane, e.time_s, e.at_s))
+            .collect()
+    }
+
+    #[test]
+    fn the_reaction_runs_from_the_green_to_the_first_pass() {
+        let mut setup = started_by_race_control(10);
+        setup.command_at(1_000, Command::Start).unwrap();
+        assert_eq!(
+            reactions(&setup),
+            [(0, None, false, None), (1, None, false, None)]
+        );
+        setup.pass(1, 1_300);
+        setup.pass(1, 5_000);
+        assert_eq!(
+            reactions(&setup),
+            [(0, None, false, None), (1, Some(300), true, Some(300))]
+        );
+        setup.pass(0, 1_450);
+        assert_eq!(
+            reactions(&setup),
+            [
+                (0, Some(450), false, Some(450)),
+                (1, Some(300), true, Some(300))
+            ]
+        );
+        assert_eq!(
+            logged_reactions(&setup),
+            [(Some(2), Some(0.3), 0.3), (Some(1), Some(0.45), 0.45)]
+        );
+    }
+
+    #[test]
+    fn the_reaction_counts_from_the_lights_going_out() {
+        let mut setup = with_lights(FalseStart::Report);
+        setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+        setup.command_at(0, Command::Start).unwrap();
+        // A false start before the lights go out at 4.2 s is no reaction.
+        setup.pass(1, 2_500);
+        tick_at(&mut setup, 4_200);
+        setup.pass(1, 4_800);
+        setup.pass(0, 4_550);
+        assert_eq!(
+            reactions(&setup),
+            [
+                (0, Some(350), true, Some(350)),
+                (1, Some(600), false, Some(600))
+            ]
+        );
+    }
+
+    #[test]
+    fn a_timing_point_ends_the_reaction_too() {
+        let profile = with_start_modes(
+            race_profile("r", RaceMode::Laps(10)),
+            Some(StartMode::RaceControl),
+            None,
+            None,
+        );
+        let mut setup = Setup::with(vec![timed_track()], vec![profile]);
+        setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.sector(0, 1, 250);
+        setup.pass(0, 2_000);
+        assert_eq!(reactions(&setup)[0], (0, Some(250), true, Some(250)));
+    }
+
+    #[test]
+    fn the_best_start_is_announced_once_everyone_reacted() {
+        let mut setup = started_by_race_control(10);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 400);
+        assert_eq!(best_starts(&mut setup), []);
+        setup.pass(0, 380);
+        assert_eq!(
+            best_starts(&mut setup),
+            [AnnouncementDto::BestStart {
+                lane: 0,
+                reaction_ms: 380
+            }]
+        );
+        tick_at(&mut setup, 20_000);
+        assert_eq!(best_starts(&mut setup), []);
+    }
+
+    #[test]
+    fn the_best_start_is_announced_ten_seconds_after_the_green_at_the_latest() {
+        let mut setup = started_by_race_control(10);
+        setup.command_at(1_000, Command::Start).unwrap();
+        setup.pass(1, 1_600);
+        tick_at(&mut setup, 10_999);
+        assert_eq!(best_starts(&mut setup), []);
+        tick_at(&mut setup, 11_000);
+        assert_eq!(
+            best_starts(&mut setup),
+            [AnnouncementDto::BestStart {
+                lane: 1,
+                reaction_ms: 600
+            }]
+        );
+        setup.pass(0, 12_000);
+        assert_eq!(best_starts(&mut setup), []);
+    }
+
+    #[test]
+    fn of_a_tie_the_first_lane_has_the_best_start_and_both_show_it() {
+        let mut setup = started_by_race_control(10);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 300);
+        setup.pass(0, 300);
+        assert_eq!(
+            best_starts(&mut setup),
+            [AnnouncementDto::BestStart {
+                lane: 0,
+                reaction_ms: 300
+            }]
+        );
+        assert!(reactions(&setup).iter().all(|row| row.2));
+    }
+
+    #[test]
+    fn nobody_reacts_without_a_start_mode_nor_on_a_resume() {
+        let profile = with_start_modes(
+            race_profile("r", RaceMode::Laps(10)),
+            None,
+            None,
+            Some(StartMode::RaceControl),
+        );
+        let mut setup = with_profile(profile);
+        setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 300);
+        setup.command_at(5_000, Command::Pause).unwrap();
+        setup.command_at(6_000, Command::Resume).unwrap();
+        setup.pass(1, 6_300);
+        tick_at(&mut setup, 20_000);
+        assert!(reactions(&setup).iter().all(|row| row.1.is_none()));
+        assert_eq!(best_starts(&mut setup), []);
+        assert_eq!(logged_reactions(&setup), []);
+    }
+
+    #[test]
+    fn a_pause_ends_the_reactions_of_the_start_and_a_resume_begins_none() {
+        let profile = with_start_modes(
+            race_profile("r", RaceMode::Laps(10)),
+            Some(StartMode::RaceControl),
+            None,
+            Some(StartMode::RaceControl),
+        );
+        let mut setup = with_profile(profile);
+        setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 300);
+        setup.command_at(5_000, Command::Pause).unwrap();
+        setup.command_at(6_000, Command::Resume).unwrap();
+        setup.pass(1, 6_300);
+        assert_eq!(
+            reactions(&setup),
+            [(0, Some(300), true, Some(300)), (1, None, false, None)]
+        );
+    }
+
+    #[test]
+    fn practice_has_no_reactions() {
+        let profile = with_start_modes(
+            race_profile("r", RaceMode::Laps(10)),
+            Some(StartMode::RaceControl),
+            Some(StartMode::RaceControl),
+            Some(StartMode::RaceControl),
+        );
+        let mut setup = with_profile(profile);
+        setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+        setup.session.select_kind(SessionKind::Practice).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 300);
+        setup.pass(1, 400);
+        tick_at(&mut setup, 20_000);
+        assert!(reactions(&setup).iter().all(|row| row.1.is_none()));
+        assert_eq!(best_starts(&mut setup), []);
+    }
+
+    #[test]
+    fn each_run_of_a_qualifying_one_at_a_time_has_its_own_start() {
+        let mut profile = with_start_modes(
+            race_profile("r", RaceMode::Laps(10)),
+            None,
+            Some(StartMode::RaceControl),
+            None,
+        );
+        profile.qualifying = QualifyingSettings {
+            length: QualifyingLength::Laps(1),
+            style: QualifyingStyle::OneAtATime { lane: 0 },
+        };
+        let mut setup = with_profile(profile);
+        setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+        setup.session.select_kind(SessionKind::Qualifying).unwrap();
+
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        assert_eq!(
+            best_starts(&mut setup),
+            [AnnouncementDto::BestStart {
+                lane: 0,
+                reaction_ms: 4_000
+            }]
+        );
+        setup.command_at(10_000, Command::Start).unwrap();
+        setup.pass(0, 13_500);
+        assert_eq!(
+            best_starts(&mut setup),
+            [AnnouncementDto::BestStart {
+                lane: 1,
+                reaction_ms: 3_500
+            }]
+        );
+        // Each driver by the lane whose driver they are; only the run under
+        // way says when.
+        assert_eq!(
+            reactions(&setup),
+            [
+                (0, Some(4_000), false, None),
+                (1, Some(3_500), true, Some(3_500))
+            ]
+        );
+        let (saved, _) = results(&mut setup);
+        let entries: Vec<_> = saved[0]
+            .entries
+            .iter()
+            .map(|e| (e.driver.as_ref().unwrap().id, e.reaction_s))
+            .collect();
+        assert_eq!(entries, [(2, Some(3.5)), (1, Some(4.0))]);
+    }
+
+    #[test]
+    fn a_race_in_heats_has_the_reactions_of_each_heat() {
+        let mut profile = with_start_modes(
+            race_profile("r", RaceMode::Laps(1)),
+            Some(StartMode::RaceControl),
+            None,
+            None,
+        );
+        profile.meeting = Some(rotation());
+        let mut setup = Setup::with(vec![track_profile("a", 2)], vec![profile]);
+        setup
+            .session
+            .set_entrants([1, 2, 3].map(entrant).to_vec())
+            .unwrap();
+        setup.session.set_start_order(StartOrder::Manual).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 3_000);
+        setup.pass(0, 3_500);
+        // The heat just driven stays on show with its reactions.
+        assert_eq!(
+            reactions(&setup),
+            [
+                (0, Some(3_500), false, Some(3_500)),
+                (1, Some(3_000), true, Some(3_000))
+            ]
+        );
+        setup.command_at(10_000, Command::Start).unwrap();
+        assert_eq!(
+            reactions(&setup),
+            [(0, None, false, None), (1, None, false, None)]
+        );
+        setup.pass(0, 12_000);
+        assert_eq!(reactions(&setup)[0], (0, Some(2_000), true, Some(2_000)));
+        let (saved, _) = results(&mut setup);
+        let first: Vec<_> = saved[0]
+            .entries
+            .iter()
+            .map(|e| (e.lane, e.reaction_s))
+            .collect();
+        assert_eq!(first, [(Some(2), Some(3.0)), (Some(1), Some(3.5))]);
+    }
+
+    #[test]
+    fn the_result_keeps_the_reactions() {
+        let mut setup = started_by_race_control(1);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 3_000);
+        setup.pass(0, 3_200);
+        let (saved, _) = results(&mut setup);
+        let result = &saved[0];
+        let entries: Vec<_> = result
+            .entries
+            .iter()
+            .map(|e| (e.lane, e.reaction_s))
+            .collect();
+        assert_eq!(entries, [(Some(2), Some(3.0)), (Some(1), Some(3.2))]);
+        let logged: Vec<_> = result
+            .events
+            .iter()
+            .filter(|e| e.kind == ResultEventKind::Reaction)
+            .map(|e| (e.lane, e.time_s))
+            .collect();
+        assert_eq!(logged, [(Some(2), Some(3.0)), (Some(1), Some(3.2))]);
+        assert!(
+            result
+                .to_csv(&[])
+                .lines()
+                .next()
+                .unwrap()
+                .contains(",reaction_s,")
+        );
+        assert!(result.events_csv().contains(",reaction,2,"));
+    }
+
+    #[test]
+    fn a_replay_of_the_journal_gives_the_same_reactions() {
+        let mut before = started_by_race_control(10);
+        before.command_at(1_000, Command::Start).unwrap();
+        before.pass(1, 1_400);
+        let mut journal = Vec::new();
+        journal_of(&mut before, &mut journal);
+        let mut after = started_by_race_control(10);
+        after.session.offer_recovery(journal, Some(1_500));
+        after.session.recover().unwrap();
+        assert_eq!(reactions(&after), reactions(&before));
+        assert_eq!(logged_reactions(&after), logged_reactions(&before));
+        // The best start, due before the crash, is not announced after it.
+        tick_at(&mut after, 30_000);
+        assert_eq!(best_starts(&mut after), []);
     }
 }

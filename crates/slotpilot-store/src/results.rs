@@ -142,6 +142,13 @@ pub struct ResultEntry {
     /// heats. `None` before the first lap, and in practice and qualifying.
     pub time_s: Option<f64>,
     pub best_lap_s: Option<f64>,
+    /// The reaction time of the start: from the green to the driver's
+    /// first pass at start/finish or a timing point. Only after a start
+    /// through a start mode of the start lights, never after a resume;
+    /// missing without one, in practice, in the overall result of a race
+    /// in heats and in results saved before reaction times were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reaction_s: Option<f64>,
     /// Penalty time included in `time_s`.
     pub penalty_s: f64,
     /// Reached the end of the run, rather than being classified when race
@@ -548,6 +555,10 @@ pub enum ResultEventKind {
     KnockoutWarning,
     /// In a knock-out race the lane was knocked out.
     KnockedOut,
+    /// The driver of the lane passed start/finish or a timing point for
+    /// the first time after the green of a start through a start mode;
+    /// `time_s` is the reaction time.
+    Reaction,
 }
 
 /// What became of a pass at start/finish (or of an ignored one at a
@@ -1169,6 +1180,10 @@ impl RaceResult {
         if bracket {
             header.extend(["place_from", "place_to"].map(str::to_owned));
         }
+        let with_reactions = self.entries.iter().any(|entry| entry.reaction_s.is_some());
+        if with_reactions {
+            header.push("reaction_s".to_owned());
+        }
         header.extend((1..=laps).map(|lap| format!("lap_{lap}")));
         let mut csv = csv_row(&header);
         for (index, entry) in self.entries.iter().enumerate() {
@@ -1237,6 +1252,9 @@ impl RaceResult {
                         (place.from, place.to)
                     });
                 row.extend([from.to_string(), to.to_string()]);
+            }
+            if with_reactions {
+                row.push(optional(entry.reaction_s.map(seconds)));
             }
             row.extend(entry.lap_times_s.iter().map(|&lap| seconds(lap)));
             row.resize(header.len(), String::new());
@@ -1432,6 +1450,7 @@ pub(crate) mod tests {
             length: Some(ResultLength::Laps { laps: 2 }),
             entries: vec![
                 ResultEntry {
+                    reaction_s: None,
                     levels: None,
                     shared_place: None,
                     knocked_out: None,
@@ -1466,6 +1485,7 @@ pub(crate) mod tests {
                     lap_drivers: Vec::new(),
                 },
                 ResultEntry {
+                    reaction_s: None,
                     levels: None,
                     shared_place: None,
                     knocked_out: None,
@@ -1961,6 +1981,60 @@ pub(crate) mod tests {
         let back: RaceResult = serde_json::from_str(&json).unwrap();
         assert_eq!(back, result);
         assert!(json.contains("\"tires\": \"rain\""));
+    }
+
+    #[test]
+    fn reaction_times_go_into_the_csv_and_the_file() {
+        let mut result = sample();
+        assert!(!result.to_csv(&[]).contains("reaction_s"));
+        let json: serde_json::Value = serde_json::from_str(&result.to_json()).unwrap();
+        assert!(json["entries"][0].get("reaction_s").is_none());
+        result.entries[0].reaction_s = Some(0.312);
+        let csv = result.to_csv(&[]);
+        let lines: Vec<&str> = csv.split("\r\n").collect();
+        assert!(
+            lines[0].contains(",consistency_left_out,reaction_s,lap_1,"),
+            "{}",
+            lines[0]
+        );
+        assert!(lines[1].contains(",,,0.312,4.100,"), "{}", lines[1]);
+        assert!(lines[2].contains(",,,,4.500"), "{}", lines[2]);
+        let json = result.to_json();
+        assert!(json.contains("\"reaction_s\": 0.312"));
+        let back: RaceResult = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, result);
+    }
+
+    #[test]
+    fn a_reaction_is_an_event_with_its_time() {
+        let mut result = sample();
+        result.events = vec![ResultEvent {
+            tires: None,
+            kind: ResultEventKind::Reaction,
+            at_s: 0.4,
+            lap: 0,
+            lane: Some(2),
+            time_s: Some(0.4),
+            duration_s: None,
+            position: None,
+            pass: None,
+            place: None,
+            penalty: None,
+            correction: None,
+            sector: None,
+            speed_m_s: None,
+            driver: None,
+            device: None,
+            by: None,
+        }];
+        let json: serde_json::Value = serde_json::from_str(&result.to_json()).unwrap();
+        assert_eq!(json["events"][0]["kind"], "reaction");
+        let csv = result.events_csv();
+        let lines: Vec<&str> = csv.split("\r\n").collect();
+        assert_eq!(
+            lines[1],
+            "0.400,reaction,2,\"Anna, \"\"the fast\"\"\",0,,0.400,,,,,,,,,"
+        );
     }
 
     #[test]

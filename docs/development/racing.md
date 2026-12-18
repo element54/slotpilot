@@ -32,7 +32,8 @@ Race control chooses in setup what runs: practice, qualifying, a race or a mini 
   - it journals what a replay needs;
   - it keeps the event log of the run (`run_log.rs`);
   - it times sectors (`lap_timing.rs`);
-  - it counts pit stops (`pit_stops.rs`).
+  - it counts pit stops (`pit_stops.rs`);
+  - it times the reactions to the start (`reaction_times.rs`).
 - After each change the server sends the snapshot and the race events to the browsers, where race control and the race views show them.
 
 Finished runs are saved as results, in which penalties and lap corrections can still be given and taken back.
@@ -76,6 +77,7 @@ After each change the server sends the snapshot and then, if any, an `announceme
     - the end with pole as `race_over`.
 - The very first lap only sets the mark.
 - Qualifying events name participants by the lane whose driver they are, as the qualifying standings do.
+- The session itself announces the best start of each start through a start mode, `best_start` (see [Reaction times](#best-start)).
 
 ### Fuel events
 
@@ -698,7 +700,8 @@ The event log records what happened in a run, for the log page, the analysis and
 - each change of the track power;
 - chaos buttons;
 - lost and restored connections;
-- the race events the analysis lists (best laps, lead changes, time up, finishes, fuel warnings, refuelling stops).
+- the race events the analysis lists (best laps, lead changes, time up, finishes, fuel warnings, refuelling stops);
+- each driver's reaction to the start (`reaction`, see [Reaction times](#reaction-times)).
 
 Some entries name their device:
 
@@ -888,7 +891,9 @@ The simulator keeps the last `lights()` for tests.
 
 ## Reaction times
 
-A driver's reaction time is how long they take from the green to their first pass at start/finish or a timing point. So far only the core has it; the session does not use it yet.
+A driver's reaction time is how long they take from the green to their first pass at start/finish or a timing point. It is timed after every start through a start mode (races, heats, qualifying with each of its single runs, mini races), never on a resume and never in practice, which has no start lights.
+
+### Tracking
 
 Core's `reaction.rs` (pure, no clock) tracks one start: `Reactions::new(rows)`, one row per lane or driver.
 
@@ -899,7 +904,33 @@ Core's `reaction.rs` (pure, no clock) tracks one start: `Reactions::new(rows)`, 
 - `complete(participants)` is true once every row taking part has its reaction (also for none); a row without a green has none.
 - Rows outside the tracker are ignored.
 
-Which passes reach it is for the caller: passes at start/finish and at timing points alike, and only after starts through a start mode (races, heats, qualifying with its single runs, mini races), never on a resume. Without timing points and with a grid behind the line, the reaction is in effect lap 1.
+### In the session
+
+The server's `reaction_times.rs` (`ReactionTimes`) keeps the reactions of the run under way, by driver as sector times go (`lap_timing::Driver`: the heat of a race in heats with the track lane, the participant in qualifying, else the lane), and the tracker of the latest start (rows are track lanes).
+
+- `Session::command_at` asks `start_mode` before it applies a `Start`: only if the occasion has a start mode does `begin_reactions` start a tracker at the time of the command, which is when the lights went out (a start by race control: at once). Every lane `takes_part` gets that green with who drives there (`driving`): in a race the lanes not left out, in a heat its seats, in qualifying the lanes of the run. A pursuit start can give each lane its own green there.
+- `reacted` feeds it every pass at start/finish that belongs to the run and every timing point not behind a later pass (`apply_event`). The pass that sets a driver's reaction keeps it with the race clock then (`Reaction{time, clock_ms}`) and logs a `reaction` event.
+- A pause (race control, chaos, a lost connection) closes the start: who had not reacted gets no reaction, so a pass after a resume is never one.
+- A new run forgets them all (`new_run`), a heat thrown away its own (`drop_heat`).
+- Nothing new is journaled: the start command is journaled at its green and the passes and timing points with their times, so a replay of the journal rebuilds the same reactions. After the replay the latest start counts as announced (`settle`), so a recovered run does not announce its best start late.
+
+### Best start
+
+`observe_run` calls `announce_best_start`, which announces `best_start` (`AnnouncementDto::BestStart{lane, reaction_ms}`) once per start, as soon as every driver taking part reacted or `BEST_START_AFTER` (10 s) after the last green, also if a pause closed the start before:
+
+- `lane` is the driver's (in qualifying the lane whose driver it is), `reaction_ms` the reaction;
+- of a tie, the driver on the first track lane;
+- nothing if nobody reacted;
+- in a qualifying one at a time each run is a start of its own, so each driver's start is announced;
+- it is not in the event log (the `reaction` events are).
+
+### Snapshot and results
+
+- Each standing has `reaction_ms` (its driver's, of the heat shown in a race in heats, missing until they reacted), `best_reaction` (the shortest of the standings shown; all on exactly that time) and `reaction_at_ms`, the race clock of `elapsed_ms` when they reacted, only for the drivers of the latest start (the race views show the reaction for a few seconds from then; earlier runs of a qualifying one at a time have none). `with_reactions` adds them; a replay of a saved result shows none.
+- Results: `reaction_s` per entry (`results.rs` takes it from `Measurements::reactions`); the overall result of a race in heats and practice have none.
+- Event log: `reaction` (`lane` counting from 1 as other race events, in qualifying the lane whose driver it is; `time_s` the reaction) at the race clock of the pass.
+
+Without timing points and with a grid behind the line, the reaction is in effect lap 1.
 
 ## Track power and chaos buttons
 

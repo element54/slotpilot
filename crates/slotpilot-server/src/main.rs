@@ -74,6 +74,7 @@ mod profile_api;
 mod pronunciation;
 mod protocol;
 mod qr;
+mod reaction_times;
 mod replay;
 mod result_api;
 mod results;

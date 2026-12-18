@@ -1,6 +1,6 @@
 # Start lights and false starts
 
-This page explains when the start lights count down, in which start mode, how they look and what a false start does.
+This page explains when the start lights count down, in which start mode, how they look, what a false start does and how reaction times are taken.
 
 ![The start lights over a race view: five columns of red lights, three of them lit.](../images/race-control/start-lights.png)
 
@@ -95,3 +95,13 @@ With **Track power on while the lights count down** (on by default), a driver wh
 For 2 seconds after a pause began (**Grace time after a pause (s)**), a pass while the lights count down to resume is no false start, since the cars still roll out.
 
 > **Note:** A controller with start lights of its own, such as a digital system, times the countdown itself and judges false starts itself.
+
+## Reaction times
+
+After every start through a start mode, SlotPilot times each driver's reaction: from the green to the car's first pass at start/finish or a timing point. That holds for races, each heat, each qualifying run (one at a time: each driver's own run) and mini races, in every start mode; not for a resume after a pause and not in practice.
+
+- A pause ends it: a driver who had not passed yet gets no reaction time.
+- "Best start: …" is announced once per start, as soon as every driver has reacted, at the latest 10 seconds after the green; of drivers on exactly the same time, the one on the lower lane.
+- The reaction time is saved with the result (see [Results and analysis](results-and-analysis.md)).
+
+Without timing points and with the grid behind the line, the reaction time is in effect lap 1. With a Le Mans start it includes the run to the controller.

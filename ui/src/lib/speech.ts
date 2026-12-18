@@ -143,6 +143,9 @@ export function spokenText(
     const seconds = formatNumber(Math.round(event.stood_ms / 100) / 10, language, 1);
     return t('speech.pit_stop', { name: name(event.lane), duration: seconds });
   }
+  if (event.kind === 'best_start') {
+    return t('speech.best_start', { name: name(event.lane), time: time(event.reaction_ms) });
+  }
   if (event.kind === 'top_speed') {
     const speed = speedOf(event.speed_mm_s / 1_000, event.scale);
     const number = formatNumber(speed.kmh, language, speed.scaled ? 0 : 1, {

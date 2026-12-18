@@ -1718,6 +1718,10 @@ impl Part {
                         in_danger: false,
                         best_sectors_ms: Vec::new(),
                         lap_clock: None,
+                        // A replay shows no reaction times.
+                        reaction_ms: None,
+                        best_reaction: false,
+                        reaction_at_ms: None,
                     },
                 }
             })
@@ -2038,6 +2042,7 @@ mod tests {
             })
             .collect();
         ResultEntry {
+            reaction_s: None,
             levels: None,
             shared_place: None,
             knocked_out: None,
@@ -2688,6 +2693,7 @@ mod tests {
             heat.standings_after = entries
                 .iter()
                 .map(|entry| ResultEntry {
+                    reaction_s: None,
                     lane: None,
                     heats: Some(number),
                     ..entry.clone()

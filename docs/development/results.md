@@ -53,7 +53,7 @@ A result that cannot be saved is handed over again at the next publish while its
 
 The amounts of penalties and corrections are in whole milliseconds, `time_ms` and `replacement_ms`, as in the run's commands, the UI turning typed seconds into milliseconds once.
 
-The server's `results.rs` builds results from the core types. `result_api.rs` serves `/api/results`:
+The server's `results.rs` builds results from the core types, with what the session measured besides lap times (`Measurements`: sector times, pit stops, driver changes and the reactions to the start, which give each entry its `reaction_s`; see [Reaction times](racing.md#reaction-times)). Results saved before an entry had `reaction_s` read without it. `result_api.rs` serves `/api/results`:
 
 - list, detail, `export.json`, `export.csv` for everyone;
 - delete for race control and admins.
@@ -61,6 +61,8 @@ The server's `results.rs` builds results from the core types. `result_api.rs` se
 ### CSV exports
 
 Every CSV export (results, events, timing, drivers, cars, series, evenings) writes its fields through the store's `csv.rs` (`csv_field`, `csv_row`).
+
+The results CSV (`RaceResult::to_csv`) has columns only some results need only where they are used: `race_spread_s` in a consistency race, the tire columns with tire wear, the knock-out and bracket columns, and `reaction_s` once an entry has a reaction time. The events CSV has a row per event, a `reaction` with its time in `time_s`.
 
 - Fields are quoted per RFC 4180.
 - A field beginning with `=`, `+`, `-`, `@`, a tab or a carriage return gets a `'` in front unless it is a plain number such as `-1.5`, since names may come from guests without a login.

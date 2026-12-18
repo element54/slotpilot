@@ -42,6 +42,15 @@ describe('spokenText', () => {
     expect(say({ kind: 'race_started' })).toBe('Start!');
   });
 
+  it('says the best start with its reaction time in seconds', () => {
+    expect(say({ kind: 'best_start', lane: 1, reaction_ms: 312 })).toBe(
+      'Bester Start: Max, 0,31 Sekunden',
+    );
+    expect(say({ kind: 'best_start', lane: 1, reaction_ms: 312 }, 'en')).toBe(
+      'Best start: Max, 0.31 seconds',
+    );
+  });
+
   it('never says a last name, whatever the event', () => {
     const anna = driverRef(1, 'Anna Berg');
     const bea = driverRef(2, 'Bea Berg');

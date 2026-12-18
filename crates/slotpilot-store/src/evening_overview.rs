@@ -452,6 +452,7 @@ mod tests {
             .iter()
             .enumerate()
             .map(|(index, &(id, best))| ResultEntry {
+                reaction_s: None,
                 position: index + 1,
                 driver: Some(ResultDriver {
                     id,

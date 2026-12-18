@@ -30,6 +30,7 @@ const GROUP_OF: Record<ResultEvent['kind'], LogGroup> = {
   sector_time: 'timing',
   speed: 'timing',
   top_speed: 'race',
+  reaction: 'race',
   pit_stop: 'fuel',
   driver_change: 'race',
   stint_too_long: 'race',

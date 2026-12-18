@@ -136,6 +136,14 @@ fn a_result_exported_by_the_installed_version_reads() {
     assert!(validator(RESULT_SCHEMA).is_valid(&file));
     let result: RaceResult = serde_json::from_str(&json).unwrap();
     assert_eq!(result.entries.len(), 2);
+    // Saved before reaction times were kept.
+    assert!(
+        result
+            .entries
+            .iter()
+            .all(|entry| entry.reaction_s.is_none())
+    );
+    assert!(!result.to_csv(&[]).contains("reaction_s"));
     assert_eq!(result.penalties.len(), 1);
     assert_eq!(result.corrections.len(), 1);
     let written: Value = serde_json::from_str(&result.to_json()).unwrap();

@@ -22,6 +22,8 @@ export function saidOnce(event: Announcement, short: boolean): boolean {
     case 'top_speed':
     case 'pit_stop':
       return !short;
+    case 'best_start':
+      return true;
     default:
       return false;
   }

@@ -1271,6 +1271,7 @@ mod tests {
             mini: false,
             length: Some(ResultLength::Laps { laps: 2 }),
             entries: vec![ResultEntry {
+                reaction_s: None,
                 levels: None,
                 shared_place: None,
                 knocked_out: None,

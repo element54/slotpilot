@@ -4067,6 +4067,13 @@ export interface components {
           kind: 'qualifying_run_over';
           lane: number;
           position: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'best_start';
+          lane: number;
+          /** Format: int32 */
+          reaction_ms: number;
         };
     /** @description An API token, without its secret. */
     ApiToken: {
@@ -7776,6 +7783,8 @@ export interface components {
         stood_s: number;
       }[];
       position: number;
+      /** @description The reaction time of the start: from the green to the driver's first pass at start/finish or a timing point. Only after a start through a start mode of the start lights (a race, a heat, a qualifying run, a mini race), never after a resume. Missing without one, in practice, in the overall result of a race in heats and in results saved before reaction times were kept. */
+      reaction_s?: components['schemas']['RaceResultSeconds'];
       /** @description The scale of the car as the denominator of 1:n (the race profile's, else the car's), to scale speeds up. Missing: unknown. */
       scale?: number;
       /** @description In the overall result of a tournament bracket: the places the entry shares with others out in the same round, from and to both included (e.g. 5 to 8); position still counts on one by one. Missing for a place of one. */
@@ -7833,7 +7842,7 @@ export interface components {
       /** @description How long a pause lasted or a car stood to refuel; null otherwise, or while it lasts. */
       duration_s: components['schemas']['RaceResultOptionalSeconds'];
       /**
-       * @description pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sensor_bounce: the lane's start/finish sensor seems to bounce, more of its passes were rejected as too soon within a few laps than the track profile allows (logged once per bout); sector: a car passed a timing point between start/finish and start/finish (see sector); sector_time: a sector of a lap was timed (sector, time_s); speed: a car's speed was measured in its lane's speed trap (speed_m_s); top_speed: a car set the highest speed of the run so far (speed_m_s); pit_stop: a car made a pit stop at its lane's refuel point (place), standing duration_s from at_s; start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile; tires_low: a lane's tires wore down to a reminder level of the race profile; tires_worn: they wore below its worn level; tire_change: a car got new tires (see tires) at its lane's refuel point; rain_warning: rain (tires rain) or dry weather (tires slick) comes in duration_s; rain_start, rain_end: rain began or ended. The others are the race events of the same name.
+       * @description pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sensor_bounce: the lane's start/finish sensor seems to bounce, more of its passes were rejected as too soon within a few laps than the track profile allows (logged once per bout); sector: a car passed a timing point between start/finish and start/finish (see sector); sector_time: a sector of a lap was timed (sector, time_s); speed: a car's speed was measured in its lane's speed trap (speed_m_s); top_speed: a car set the highest speed of the run so far (speed_m_s); pit_stop: a car made a pit stop at its lane's refuel point (place), standing duration_s from at_s; start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile; tires_low: a lane's tires wore down to a reminder level of the race profile; tires_worn: they wore below its worn level; tire_change: a car got new tires (see tires) at its lane's refuel point; rain_warning: rain (tires rain) or dry weather (tires slick) comes in duration_s; rain_start, rain_end: rain began or ended; reaction: the driver of a lane passed start/finish or a timing point for the first time after the green of a start through a start mode (time_s, the reaction time). The others are the race events of the same name.
        * @enum {unknown}
        */
       kind:
@@ -7890,7 +7899,8 @@ export interface components {
         | 'rain_start'
         | 'rain_end'
         | 'knockout_warning'
-        | 'knocked_out';
+        | 'knocked_out'
+        | 'reaction';
       /** @description Counting from 1; null for an event of the whole race. */
       lane: number | null;
       /** @description The lap it belongs to, counting from 1: for a lane's event the lane's laps so far (the lap under way for its final lap and a false start); for a pause and the end of the time the lap under way of the leader. */
@@ -7928,7 +7938,7 @@ export interface components {
       sector?: number;
       /** @description Only for speed and top_speed: the model's own speed in metres per second. */
       speed_m_s?: number;
-      /** @description The lap time of a personal best or fastest lap, or the time of a sector; null otherwise. */
+      /** @description The lap time of a personal best or fastest lap, the time of a sector, or a reaction time; null otherwise. */
       time_s: components['schemas']['RaceResultOptionalSeconds'];
       /** @description Only for tire_change: the type put on; for rain_warning: what comes, rain for rain and slick for dry weather. */
       tires?: components['schemas']['RaceResultTires'];
@@ -9223,6 +9233,12 @@ export interface components {
       /** Format: int64 */
       best_lap_ms: number | null;
       /**
+       * @description The driver's reaction (`reaction_ms`) is the best of the standings
+       *     shown (every driver on exactly that time has it). Missing when
+       *     false.
+       */
+      best_reaction?: boolean;
+      /**
        * @description In practice and qualifying: the sector times of the best lap
        *     (`best_lap_ms`) in ms, by sector (sector 1 first, the last ending
        *     at start/finish), `null` for a sector not timed. Missing when it
@@ -9286,6 +9302,25 @@ export interface components {
        *     `None` before the second lap.
        */
       previous_best_lap_ms: number | null;
+      /**
+       * Format: int64
+       * @description When the driver reacted, on the race clock of `elapsed_ms` (of the
+       *     run, the heat or the qualifying run), so the race views show the
+       *     reaction for a few seconds from then. Only for the drivers of the
+       *     latest start; missing for anyone else, e.g. the drivers of earlier
+       *     runs of a qualifying one at a time.
+       */
+      reaction_at_ms?: number;
+      /**
+       * Format: int32
+       * @description The reaction time of the start, in ms: from the green to the
+       *     driver's first pass at start/finish or a timing point. Only after a
+       *     start through a start mode of the start lights (a race, a heat, a
+       *     qualifying run, a mini race), never after a resume; in a race in
+       *     heats of the heat shown, in qualifying of the driver's own run.
+       *     Missing until the driver reacted, and without such a start.
+       */
+      reaction_ms?: number;
       /**
        * @description The times of the last laps, oldest first, at most
        *     `RECENT_LAPS`; the last is lap `laps`.

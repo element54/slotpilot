@@ -518,6 +518,18 @@ impl RunLog {
         self.push(moment, false, event);
     }
 
+    /// The driver of `lane` (in qualifying the lane whose driver it is)
+    /// reacted to the green in `time`: their first pass at start/finish or
+    /// a timing point after it.
+    pub fn reaction(&mut self, lane: usize, time: Duration, moment: &Moment) {
+        let event = ResultEvent {
+            lane: Some(lane + 1),
+            time_s: Some(seconds(time)),
+            ..Self::event(ResultEventKind::Reaction, moment, moment.laps_of(lane))
+        };
+        self.push(moment, false, event);
+    }
+
     /// The car on track lane `lane` went at `mm_per_s` through its speed
     /// trap on lap `lap`; `device` timed a trap of sensors.
     pub fn speed(

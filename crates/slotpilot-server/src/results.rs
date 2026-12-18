@@ -21,6 +21,7 @@ use crate::crews::{Crews, DriverChange};
 use crate::lap_timing::{Driver, LapTiming};
 use crate::pit_stops::PitStops;
 use crate::protocol::{EntrantDto, LaneEntry};
+use crate::reaction_times::ReactionTimes;
 
 /// What every result of a run shares.
 #[derive(Debug, Clone)]
@@ -77,6 +78,8 @@ struct Row {
     knocked_out: Option<Knockout>,
     /// What the fuel and tire gauges showed, in a run with either.
     levels: Option<ResultLevels>,
+    /// The reaction time of the start.
+    reaction: Option<Duration>,
 }
 
 /// What the session measured besides lap times, by driver.
@@ -85,6 +88,7 @@ pub struct Measurements<'a> {
     pub timing: &'a LapTiming,
     pub pits: &'a PitStops,
     pub crews: &'a Crews,
+    pub reactions: &'a ReactionTimes,
 }
 
 /// The driver changes of a team on `lane` and who completed each lap
@@ -103,6 +107,11 @@ fn crew(
         measured.crews.of(lane).to_vec(),
         measured.crews.lap_drivers(lane, starting, ends),
     )
+}
+
+/// The reaction time of `driver`, if they reacted.
+fn reaction_of(measured: Measurements, driver: Driver) -> Option<Duration> {
+    measured.reactions.of(driver).map(|reaction| reaction.time)
 }
 
 /// The pit stops of `driver`.
@@ -165,6 +174,7 @@ fn result(
                 let entry = row.entry.unwrap_or_default();
                 let scale = info.scale.or(entry.car.as_ref().and_then(|car| car.scale));
                 ResultEntry {
+                    reaction_s: row.reaction.map(seconds),
                     shared_place: None,
                     knocked_out: row.knocked_out.map(|out| ResultKnockout {
                         lap: out.laps,
@@ -414,6 +424,7 @@ pub fn practice_result(
                 lap_drivers,
                 tires: tires_of(practice.race(), s.lane, false),
                 levels: levels_of(practice.race(), s.lane),
+                reaction: None,
             }
         })
         .collect();
@@ -453,6 +464,7 @@ pub fn qualifying_result(
             lap_drivers: Vec::new(),
             tires: None,
             levels: None,
+            reaction: reaction_of(measured, (None, s.participant.0 as usize)),
         })
         .collect();
     result(info, ResultKind::Qualifying, None, Some(length), rows)
@@ -490,6 +502,7 @@ pub fn race_result(
                 lap_drivers,
                 tires: tires_of(race, s.lane, true),
                 levels: levels_of(race, s.lane),
+                reaction: reaction_of(measured, (None, s.lane)),
             }
         })
         .collect();
@@ -593,6 +606,7 @@ pub fn heat_result(
             lap_drivers,
             tires: race.and_then(|race| tires_of(race, seat, true)),
             levels: race.and_then(|race| levels_of(race, seat)),
+            reaction: reaction_of(measured, (Some(index), r.lane)),
         })
         .collect();
     let heat = meeting.heats().get(index).map(|heat| ResultHeat {
@@ -654,6 +668,7 @@ pub fn running_heat_result(
                 lap_drivers: Vec::new(),
                 tires: tires_of(race, s.lane, true),
                 levels: levels_of(race, s.lane),
+                reaction: reaction_of(measured, (Some(index), lane)),
             }
         })
         .collect();
@@ -775,6 +790,7 @@ fn standing_rows(
                 lap_drivers: Vec::new(),
                 tires: None,
                 levels: None,
+                reaction: None,
             }
         })
         .collect()

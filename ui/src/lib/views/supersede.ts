@@ -6,8 +6,9 @@
 import type { Announcement } from '../protocol';
 import { eventLane } from './events';
 
-/** News of a single lap, worth nothing once the run is over. */
+/** News of a single lap or of the start, worth nothing once the run is over. */
 const lapNews: readonly Announcement['kind'][] = [
+  'best_start',
   'lap_completed',
   'personal_best',
   'fastest_lap',
@@ -111,6 +112,7 @@ export function supersedes(newer: Announcement, older: Announcement): boolean {
       return lapNews.includes(older.kind);
     case 'to_start_positions':
     case 'race_started':
+    case 'best_start':
     case 'race_restarted':
     case 'time_up':
     case 'final_lap':

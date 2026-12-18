@@ -1745,6 +1745,17 @@ pub enum AnnouncementDto {
         lane: usize,
         position: usize,
     },
+    /// The best start of a start through a start mode: the driver of
+    /// `lane` reacted fastest, in `reaction_ms` from the green to their
+    /// first pass at start/finish or a timing point. Once per start, as
+    /// soon as every driver taking part reacted, at the latest 10 s after
+    /// the (last) green; of drivers on exactly the same time, the one on
+    /// the first track lane. In qualifying `lane` is the lane whose driver
+    /// it is.
+    BestStart {
+        lane: usize,
+        reaction_ms: u32,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -1829,6 +1840,29 @@ pub struct StandingDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub lap_clock: Option<LapClockDto>,
+    /// The reaction time of the start, in ms: from the green to the
+    /// driver's first pass at start/finish or a timing point. Only after a
+    /// start through a start mode of the start lights (a race, a heat, a
+    /// qualifying run, a mini race), never after a resume; in a race in
+    /// heats of the heat shown, in qualifying of the driver's own run.
+    /// Missing until the driver reacted, and without such a start.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub reaction_ms: Option<u32>,
+    /// The driver's reaction (`reaction_ms`) is the best of the standings
+    /// shown (every driver on exactly that time has it). Missing when
+    /// false.
+    #[serde(skip_serializing_if = "is_false")]
+    #[schema(required = false)]
+    pub best_reaction: bool,
+    /// When the driver reacted, on the race clock of `elapsed_ms` (of the
+    /// run, the heat or the qualifying run), so the race views show the
+    /// reaction for a few seconds from then. Only for the drivers of the
+    /// latest start; missing for anyone else, e.g. the drivers of earlier
+    /// runs of a qualifying one at a time.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub reaction_at_ms: Option<u64>,
 }
 
 /// A driver's lap under way, timed from its pass at start/finish, for the
@@ -2310,6 +2344,9 @@ mod tests {
                         splits_ms: vec![Some(1_400), None],
                         last_whole: true,
                     }),
+                    reaction_ms: Some(312),
+                    best_reaction: true,
+                    reaction_at_ms: Some(312),
                 },
                 StandingDto {
                     tires: None,
@@ -2348,6 +2385,9 @@ mod tests {
                     in_danger: true,
                     best_sectors_ms: Vec::new(),
                     lap_clock: None,
+                    reaction_ms: Some(480),
+                    best_reaction: false,
+                    reaction_at_ms: None,
                 },
             ],
             practice: PracticeDto {
@@ -2480,7 +2520,8 @@ mod tests {
                      "stop_and_go": null, "pit_stops": 0, "pit_stops_open": null,
                      "next_change": null, "best_sectors_ms": [1500, null, 1200],
                      "lap_clock": {"running_ms": 2300, "splits_ms": [1400, null],
-                                   "last_whole": true}},
+                                   "last_whole": true},
+                     "reaction_ms": 312, "best_reaction": true, "reaction_at_ms": 312},
                     {"lane": 1, "laps": 1, "last_lap_ms": 4500, "best_lap_ms": 4500,
                      "finished": false, "gap": {"kind": "laps", "laps": 1},
                      "fuel": null, "penalty_ms": 2000, "recent_laps_ms": [4500],
@@ -2494,7 +2535,8 @@ mod tests {
                                      "in_ms": 42000},
                      "consistency": {"spread_ms": 2085, "laps": 3, "rated": false,
                                      "last_off_mean_ms": -40},
-                     "knocked_out": {"lap": 1, "at_ms": 5000}, "in_danger": true},
+                     "knocked_out": {"lap": 1, "at_ms": 5000}, "in_danger": true,
+                     "reaction_ms": 480},
                 ],
                 "practice": {"ranking": "best_lap", "time_limit_ms": null},
                 "qualifying": {
@@ -2867,6 +2909,10 @@ mod tests {
                     lane: 1,
                     position: 3,
                 },
+                AnnouncementDto::BestStart {
+                    lane: 0,
+                    reaction_ms: 312,
+                },
             ],
         })
         .unwrap();
@@ -2882,6 +2928,7 @@ mod tests {
                     "first_name": "Anna", "last_name": "Berg", "short_name": "ANN", "spoken_name": "Anna", "photo": null,
                      "melody": null}},
                 {"kind": "qualifying_run_over", "lane": 1, "position": 3},
+                {"kind": "best_start", "lane": 0, "reaction_ms": 312},
             ]})
         );
     }

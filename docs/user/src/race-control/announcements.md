@@ -6,7 +6,7 @@ This page helps you set up what the displays say and play: who speaks, which eve
 - [Installing voices](#installing-voices), [pronunciation](#pronunciation) and [testing](#testing)
 - [Signal tones](#signal-tones)
 
-A display with sound speaks race events, e.g. "fastest lap", a lead change, the final lap or low fuel, and plays a short tone for many of them. Each event also shows as a short text notice in the views.
+A display with sound speaks race events, e.g. "fastest lap", a lead change, the final lap, low fuel or the best start with its reaction time (see [Reaction times](start-lights.md#reaction-times)), and plays a short tone for many of them. Each event also shows as a short text notice in the views.
 
 Announcements call drivers by their spoken name, else by their first name (see [Drivers, cars and teams](drivers-cars-teams.md)).
 
