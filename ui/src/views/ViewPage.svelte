@@ -27,11 +27,28 @@
   // says so at the top, with its speed, and race control's buttons give way
   // to the replay's bar (on every display only for race control, then
   // while the mouse moves or it is paused); sound only at 1×.
+  // As a preview in a frame (`preview=1`, PreviewFrame.svelte) the view
+  // acts on nothing (lib/views/preview.ts): no login, keys, swipes, chaos,
+  // sound or slide show, no menu, replay notice or bar, and its link stays
+  // as it is; it shows the theme the page around it sends (lib/preview.ts).
   import { untrack } from 'svelte';
   import { announcementText } from '../lib/announcements';
   import { Api, voicesFor, type Me } from '../lib/api';
   import { Connection, serviceUrl } from '../lib/connection.svelte';
   import { appearance } from '../lib/appearance/state.svelte';
+  import { listenForThemes } from '../lib/preview';
+  import {
+    mayArm,
+    mayPressChaos,
+    soundAtStart,
+    speaks,
+    viewKeyAction,
+    viewLink,
+    viewRole,
+    viewShowsCommands,
+    viewShowsSlideshow,
+    viewSwipe,
+  } from '../lib/views/preview';
   import { translate, type Language, type MessageKey, type Params } from '../lib/i18n';
   import { browserLanguage, browserScheme, showPageIn } from '../lib/look';
   import { laneLabel, laneSpokenLabel } from '../lib/lanes';
@@ -87,17 +104,16 @@
     type Design,
     type ViewSettings,
   } from '../lib/views/route';
-  import { keyCommand, showsRaceCommands } from '../lib/views/raceCommands';
   import { giveCommand } from '../lib/raceControl';
   import { resultScreen } from '../lib/views/heatScreen';
-  import { hasSlideshow, isIdle, runSlideshow, sleep, type Slide } from '../lib/views/slideshow';
+  import { runSlideshow, sleep, type Slide } from '../lib/views/slideshow';
   import { hasRainEffect } from '../lib/views/rain';
   import { ghostRuns, hasGhost, type GhostSetup } from '../lib/views/ghost';
   import type { DisplayAddress, GhostLaps } from '../lib/api';
   import { linkBase } from '../lib/displayAddress';
   import { supersedes } from '../lib/views/supersede';
   import { shownLanes } from '../lib/views/standings';
-  import { arrowStep, stepDesign, swipeStep, swipesFrom } from '../lib/views/switch';
+  import { stepDesign, swipesFrom } from '../lib/views/switch';
   import { usesKey } from '../lib/shortcuts';
   import BracketScreen from './BracketScreen.svelte';
   import EveningScreen from './EveningScreen.svelte';
@@ -134,11 +150,16 @@
   let {
     settings: initial,
     replay: ownReplay = null,
+    preview: asPreview = false,
   }: {
     settings: ViewSettings;
     /** The saved result this display replays for itself; `null`: the race. */
     replay?: number | null;
+    /** Whether the view is a preview in a frame, which acts on nothing. */
+    preview?: boolean;
   } = $props();
+  /** Fixed for the page's life. */
+  const preview = untrack(() => asPreview);
   /** Fixed for the page's life, as its connection is. */
   const ownResult = untrack(() => ownReplay);
   /** Where the display's own replay stood when its link was last written:
@@ -161,7 +182,8 @@
    * where that stands. */
   function writeLink() {
     const position = connection.replay?.scope === 'own' ? connection.replay : null;
-    history.replaceState(null, '', viewUrl($state.snapshot(settings), ownResult, position));
+    const link = viewLink(preview, $state.snapshot(settings), ownResult, position);
+    if (link !== null) history.replaceState(null, '', link);
   }
 
   function showDesign(design: Design) {
@@ -177,7 +199,13 @@
   /** Changes with the colour scheme and the display's theme, for the
    * rain to read its colours again. */
   const rainLook = $derived(
-    `${mode} ${appearance.themes.display?.id ?? ''} ${appearance.revision ?? ''}`,
+    `${mode} ${appearance.themes.display?.id ?? ''} ${appearance.revision ?? ''} ${appearance.previews}`,
+  );
+  // A preview shows the theme the page around its frame sends.
+  $effect(() =>
+    preview
+      ? listenForThemes('display', (theme) => appearance.showPreview('display', theme))
+      : undefined,
   );
 
   const t = (key: MessageKey, params?: Params) => translate(language, key, params);
@@ -192,7 +220,10 @@
   // this phone before; with neither, it asks.
   let remembered = $state(localStorage.getItem(PHONE_LANES_KEY));
   let picking = $state(false);
-  const phoneChoice = $derived(phoneLanes(settings.lanes, remembered));
+  // A preview shows all lanes, or those of its link, and asks for none.
+  const phoneChoice = $derived(phoneLanes(settings.lanes, preview ? 'all' : remembered));
+  /** Whether the phone offers to choose other lanes. */
+  const changeLanes = $derived(!preview && lanesChangeable(phoneChoice));
   const choosing = $derived(phone && (picking || phoneChoice === null));
   const chosenLanes = $derived(phone ? (phoneChoice?.lanes ?? null) : settings.lanes);
 
@@ -222,7 +253,9 @@
     replay ? replay.snapshot : ownResult === null ? connection.snapshot : null,
   );
   $effect(() => {
-    connection.display = connection.page = displayName(settings.design, chosenLanes);
+    connection.page = displayName(settings.design, chosenLanes);
+    // A preview is no display: it answers no probes.
+    connection.display = preview ? null : connection.page;
   });
 
   /** Where the logo of the track is served, if this display shows it. */
@@ -247,7 +280,7 @@
   // phone may pause and resume; chaos is for everyone.
   const api = new Api();
   let me = $state<Me | null>(null);
-  const role = $derived(roleOf(me));
+  const role = $derived(viewRole(preview, roleOf(me)));
   function refreshLogin() {
     api.me().then(
       (next) => (me = next),
@@ -288,6 +321,7 @@
    * after one). It lasts for the page's life. */
   let armed = $state(false);
   function arm(confirm: boolean) {
+    if (!mayArm(preview)) return;
     unlockAudio();
     armed = true;
     if (confirm) {
@@ -338,11 +372,15 @@
   /** Whether this display shows the slide show now: switched on for a
    * design that has it, and race control idle in setup. */
   const idle = $derived(
-    settings.slideshow &&
-      hasSlideshow(settings.design) &&
-      !choosing &&
-      replay === null &&
-      isIdle(snapshot, recovery),
+    viewShowsSlideshow({
+      preview,
+      slideshow: settings.slideshow,
+      design: settings.design,
+      choosing,
+      replay: replay !== null,
+      snapshot,
+      recovery,
+    }),
   );
   /** What the ghost drives against, if this display shows it now: in a
    * driver view during practice and qualifying, never in a replay (the
@@ -445,19 +483,22 @@
   function onkeydown(event: KeyboardEvent) {
     if (menuOpen || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     if (usesKey(event.target as HTMLElement | null, event.key)) return;
-    if (snapshot && !replay && !choosing && !event.repeat) {
-      const waiting = { asking: askingSound, recovery };
-      const command = keyCommand(event.key, settings.design, snapshot, devices, role, waiting);
-      if (command !== null) {
-        event.preventDefault();
-        void giveCommand(command, snapshot.kind, send, t);
-        return;
-      }
-    }
-    const step = arrowStep(event.key);
-    if (step === null) return;
+    const action = viewKeyAction(event.key, {
+      preview,
+      design: settings.design,
+      snapshot,
+      devices,
+      role,
+      waiting: { asking: askingSound, recovery },
+      replay: replay !== null,
+      choosing,
+      repeat: event.repeat,
+    });
+    if (action === null) return;
     event.preventDefault();
-    showDesign(stepDesign(settings.design, step));
+    if ('command' in action) {
+      if (snapshot) void giveCommand(action.command, snapshot.kind, send, t);
+    } else showDesign(stepDesign(settings.design, action.step));
   }
 
   /** Where a touch of one finger began; `null`: none, or more fingers. */
@@ -477,7 +518,7 @@
     touchStart = null;
     const touch = event.changedTouches[0];
     if (start === null || menuOpen || !touch) return;
-    const step = swipeStep(touch.clientX - start.x, touch.clientY - start.y);
+    const step = viewSwipe(touch.clientX - start.x, touch.clientY - start.y, preview);
     if (step !== null) showDesign(stepDesign(settings.design, step));
   }
   const buttons = $derived(
@@ -485,7 +526,8 @@
       snapshot?.state ?? 'setup',
       role,
       isCountingDown(snapshot?.start_lights ?? null),
-      replay !== null,
+      // A preview has no buttons of its own, as a replay.
+      replay !== null || preview,
     ),
   );
   /** Why the phone's pause or resume is held back now. */
@@ -505,22 +547,27 @@
   /** Whether the replay's bar shows: always for the display's own, on every
    * display for race control while the mouse moves or it is paused. */
   const replayBar = $derived(
-    replay !== null &&
+    !preview &&
+      replay !== null &&
       !choosing &&
       (replay.scope === 'own' || (can(role, 'replay_all') && (awake || replay.paused))),
   );
 
   /** Whether announcements are spoken; `null`: not asked yet. */
-  let soundOn = $state<boolean | null>(untrack(() => (settings.sound ? null : false)));
+  let soundOn = $state<boolean | null>(untrack(() => soundAtStart(settings.sound, preview)));
   /** Whether the display still asks about its sound. */
   const askingSound = $derived(withLanes && settings.sound && soundOn === null);
   /** Whether race control's buttons show. */
   const commands = $derived(
-    snapshot !== null &&
-      replay === null &&
-      !choosing &&
-      !askingSound &&
-      showsRaceCommands(settings.design, snapshot, role),
+    viewShowsCommands({
+      preview,
+      design: settings.design,
+      snapshot,
+      role,
+      replay: replay !== null,
+      choosing,
+      asking: askingSound,
+    }),
   );
   const speech = new SpeechQueue<QueuedEvent>(
     audioClip,
@@ -602,7 +649,7 @@
     return eventSound(
       event,
       {
-        on: soundOn === true && replaySounds(replay),
+        on: speaks(soundOn, preview, replay),
         speech: connection.status?.speech ?? null,
         say: settings.say,
         tones: settings.tones,
@@ -633,7 +680,7 @@
     lastLights = lights;
     lastLanes = snapshot;
     const tones = new Set([...(tone === null ? [] : [tone]), ...laneTones]);
-    if (soundOn === true && replaySounds(replay) && settings.tones.includes('start_lights')) {
+    if (speaks(soundOn, preview, replay) && settings.tones.includes('start_lights')) {
       for (const each of tones) lightsBeep(each);
     }
   });
@@ -739,8 +786,8 @@
     {t}
     replay={replay !== null}
     onchaos={() => {
-      // What shows is a replay, not the race.
-      if (replay === null) connection.send({ type: 'chaos' });
+      // What shows is a replay, not the race, or a preview.
+      if (mayPressChaos(preview, replay !== null)) connection.send({ type: 'chaos' });
     }}
     commands={commands ? raceCommands : undefined}
     {recovery}
@@ -776,7 +823,7 @@
 {:else if lanes.length === 0}
   <div class="view-message">
     <p>{t('view.no_lanes')}</p>
-    {#if phone && lanesChangeable(phoneChoice)}
+    {#if phone && changeLanes}
       <!-- The phone's own button to change lanes is not shown then. -->
       <button class="primary" onclick={pickLanes}>{t('phone.choose_lanes')}</button>
     {/if}
@@ -800,14 +847,14 @@
     {t}
     {buttons}
     onchaos={() => {
-      if (replay === null) connection.send({ type: 'chaos' });
+      if (mayPressChaos(preview, replay !== null)) connection.send({ type: 'chaos' });
     }}
     {toggleHeld}
     error={connection.error}
     ontoggle={() => {
       if (buttons.toggle && toggleHeld === null) connection.send({ type: buttons.toggle });
     }}
-    onchangelanes={lanesChangeable(phoneChoice) ? pickLanes : null}
+    onchangelanes={changeLanes ? pickLanes : null}
   />
 {:else if settings.design === 'tv'}
   <TvView {snapshot} {lanes} {trackLogo} speed={settings.speed} {log} {t} />
@@ -835,7 +882,7 @@
   <div class="commands-overlay" bind:offsetHeight={overlayHeight}>{@render raceCommands()}</div>
 {/if}
 
-{#if replay && !choosing}
+{#if replay && !choosing && !preview}
   <p class="replay-notice" role="status">
     {replay.paused ? t('replay.notice_paused') : t('replay.notice', { speed: replay.speed })}
   </p>
@@ -871,13 +918,15 @@
       </div>
     </div>
   </div>
-{:else if settings.sound}
+{:else if settings.sound && !preview}
   <button class="sound-toggle" onclick={() => setSound(!soundOn)}>
     {soundOn ? t('view.sound_mute') : t('view.sound_unmute')}
   </button>
 {/if}
 
-{#if menuOpen}
+{#if preview}
+  <!-- A preview has no menu. -->
+{:else if menuOpen}
   <SideMenu
     {t}
     {me}
@@ -916,7 +965,7 @@
   <LostWarning {t} {chaos} />
 {/if}
 
-{#if chaos && !armed}
+{#if chaos && !armed && !preview}
   <ArmScreen {t} onarm={() => arm(true)} />
 {/if}
 

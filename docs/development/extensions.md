@@ -12,6 +12,7 @@ Where it lives:
 - `crates/slotpilot-store/src/extensions.rs`: the packages in the data folder (checking, listing, import, export, delete, serving their files) and the list of themes; `theme.rs` beside it: what a theme sets and the rules of its values;
 - `examples/extensions/<id>/`: the themes built into the program, which `crates/slotpilot-store/src/builtin_themes.rs` carries inside it.
 - `ui/src/lib/appearance/`: applying a theme in the browser: the CSS generator, the mirror of the service's rules, the look each page shows.
+- `ui/src/lib/preview.ts`, `ui/src/PreviewFrame.svelte`, `ui/src/lib/views/preview.ts` and `ui/src/DesignSamplePage.svelte`: previews of pages in a frame.
 
 Both lists are JSON, so that the service can read them too (to check a theme) and the UI imports them (for an editor and for the CSS a theme makes).
 
@@ -408,3 +409,48 @@ A theme (and later a layout or a certificate) is shown on the race views without
 - `GET /api/preview/sample` (public, experimental) names its scenes with where its replay shows them: `start_lights`, `paused`, `racing` and `finished` (the winner screen), each with its `at_ms`.
 - A view shows a scene with `/view/<design>?replay=0&replay_at=<at_ms>&replay_paused=on`: the display replays the sample for itself over `/ws?replay=0`, paused at that moment.
 - The sample names nobody of the database and shows no track logo; its lanes have the replay's own colours (`LANE_COLORS` in `replay.rs`), so a preview looks the same on every installation.
+
+### The preview frame
+
+`ui/src/PreviewFrame.svelte` shows a real page in an iframe: loaded at the size it is made for and scaled down by CSS to the width of its box, at most `height` (default 360) CSS pixels high. It is a piece of its own, not the view chooser's sketch of a design (`views/DesignPreview.svelte`). What it loads is in `ui/src/lib/preview.ts`, a pure module tested in `preview.test.ts`:
+
+- `PreviewTarget`: `{area: 'display', design, scene}` (a `PreviewScene` of the sample, `null` for live) or `{area: 'interface'}`.
+- `previewUrl(target, mode)`: a scene `/view/<design>?preview=1&replay=0&replay_at=<at_ms>&replay_paused=on&mode=<mode>`, live `/view/<design>?preview=1&mode=<mode>`, the interface `/design-sample?mode=<mode>`. `sampleScenes(sample)` gives the scenes of `GET /api/preview/sample` this UI knows, in the replay's order.
+- `previewSize(target)`: the big screens 1920×1080, the timing tower 1080×1920, the phone 390×844, the interface 1280×800; `previewScale(size, box)` fits it into the box, keeping its shape, never above 1.
+
+Its props: `target`, `mode` (`light` or `dark`), `theme` (a `Theme`, `null` for the standard, left out for the installation's look), `title` (the frame's accessible name) and `height`.
+
+### A race view as a preview
+
+The frame has the cookie of whoever is logged in, on the extensions page an administrator. Without care, Enter in a preview would start a race, and the chaos button calls chaos even without a login. So `preview=1` (`parseRoute` gives `preview: true`; it is no view setting, never in a preset or a view's own link) makes `ViewPage.svelte` act on nothing, through the rules in `ui/src/lib/views/preview.ts`, which `preview.test.ts` holds path by path with race control logged in:
+
+- no login (`viewRole`): no race control's buttons (`viewShowsCommands`), no phone buttons, no replay bar of race control;
+- no keys (`viewKeyAction`: Enter, Space, Esc and the arrows give nothing) and no swipes (`viewSwipe`);
+- no chaos (`mayPressChaos`), on the chaos button and the phone, and no arm screen;
+- no sound (`soundAtStart`, `speaks`, `mayArm`): no question about it, no tones, no announcements, no alarm of a lost connection;
+- no slide show (`viewShowsSlideshow`);
+- the link stays as it is (`viewLink`), also while its own replay moves;
+- no menu, no replay notice and no replay bar; the phone shows all lanes (or those of its link) and offers no choice of lanes; it answers no latency probes (`connection.display` is `null`).
+
+### The sample page
+
+`/design-sample` (`parseRoute` gives `page: 'design-sample'` with the link's `mode`; `areaOf` puts it in the interface) is `ui/src/DesignSamplePage.svelte`, mounted by `main.ts` without a login and without the app of race control: the typical pieces of the interface with sample data, made of the global classes and components the real pages use (`Logo`, state badges, `StatusDot`, buttons primary, plain, danger, disabled, small and icon-only, `a.button` and a text link, a form with an invalid field and its error, a select and a checkbox, `Tabs`, a `.table-frame` of lap times in the colours of the best times, `.success`, `.error` and `.warning`, a panel with `dl.facts` and a `fieldset`). When the interface gets a new kind of piece, add it here, so the preview shows how themes look on it. It acts on nothing and has no handbook link.
+
+### The messages
+
+A theme to show, also a draft not saved yet, goes into the frame as a message (`window.postMessage`), so a preview changes without loading again:
+
+| From | To | Message |
+| --- | --- | --- |
+| the page in the frame, once it listens | the page around it (`parent`) | `{type: 'slotpilot.preview.ready', area}` |
+| the page around it | the frame (`iframe.contentWindow`) | `{type: 'slotpilot.preview.theme', area, theme}` |
+
+`theme` is a `Theme` as `GET /api/themes/<id>` gives it, or `null` for the standard. Both sides post with the target origin of their own page and take a message only from their own origin and from the window they expect: the frame from its `parent` (`receivedTheme`), the page around it from its frame's `contentWindow` (`isReady`), and only for the area shown. The frame also checks the theme (`previewTheme`): the shape of a `Theme`, colours and families by the rules of the service (`themeProblems`), weights and styles, and every file at an address the CSS generator may load (`isAllowedUrl`: a package's file, or a `blob:` of the page's own origin, so an editor can show files not uploaded yet). Whatever fails is ignored. `themeMessage(area, theme)` builds the message as plain data (a copy, so a reactive object can be posted).
+
+In the frame, `listenForThemes(area, show)` listens and then sends `ready`; it does nothing in a page that is not in a frame. `ViewPage.svelte` (with `preview=1`) and `DesignSamplePage.svelte` pass what they take to `appearance.showPreview(area, theme)` (`state.svelte.ts`): it writes the area's style and logo, and from then on no load of the look (`follow`, a new revision) or of a view's own theme replaces it. `appearance.previews` counts the themes taken, so what reads the theme's colours (the rain) reads them again.
+
+`PreviewFrame` keeps the frame hidden until it says `ready` (at most 3 s), sends `theme` then and again at each change; going back to no theme (the installation's) loads the frame anew. A change of target or colour scheme loads another address.
+
+### Previews of other extensions
+
+The frame, the size and scale, the preview mode of the race views, the sample page and the handshake are not bound to themes. A later kind of extension that changes how a page looks (a layout of a race view, a certificate) previews the same way: a `PreviewTarget` and size for its page, a message type of its own beside `slotpilot.preview.theme` with the same rules (own origin, expected window, the content checked as the service checks it before it is applied), and the page in the frame acting on nothing.

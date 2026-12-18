@@ -407,6 +407,27 @@ describe('viewUrl', () => {
     expect(parseRoute(url.pathname, url.search)).toEqual({ page: 'view', settings });
   });
 
+  it('opens a view as a preview with preview=1, which its own link never holds', () => {
+    const route = parseRoute('/view/tv', '?preview=1&replay=0&replay_at=500&mode=dark');
+    expect(route).toMatchObject({ page: 'view', preview: true, replay: 0 });
+    expect(parseRoute('/view/tv', '?preview=0')).not.toHaveProperty('preview');
+    expect(parseRoute('/view/tv', '?preview=yes')).not.toHaveProperty('preview');
+    if (route.page !== 'view') throw new Error('no view');
+    expect(viewUrl(route.settings, 0)).toBe('/view/tv?replay=0&mode=dark');
+  });
+
+  it('opens the sample page of the interface in the colour scheme of its link', () => {
+    expect(parseRoute('/design-sample', '?mode=dark')).toEqual({
+      page: 'design-sample',
+      mode: 'dark',
+    });
+    expect(parseRoute('/design-sample/', '?mode=blue')).toEqual({
+      page: 'design-sample',
+      mode: null,
+    });
+    expect(parseRoute('/design-sample/x', '')).toEqual({ page: 'control' });
+  });
+
   it('replays a saved result on the display alone', () => {
     const route = parseRoute('/view/tv', '?replay=42&lanes=2');
     expect(route).toMatchObject({ page: 'view', replay: 42, settings: { lanes: [1] } });

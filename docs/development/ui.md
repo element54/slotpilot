@@ -347,7 +347,10 @@ The race views show a race on displays and phones in ten designs, without a logi
   - lanes are 1-based, all lanes if left out;
   - the phone view instead asks and keeps the choice in `localStorage`;
 - a preset (`/preset/<slug>`);
+- the sample page of the interface (`/design-sample?mode=dark|light`, `DesignSamplePage.svelte`), which previews show ([extensions.md](extensions.md#the-sample-page));
 - or else the app of race control, which also has the view chooser (`/view`, also for an unknown design: the page `view_chooser` in `menu.ts`, `chooserDraft` reading the link's settings before the address loses its query).
+
+A view's link with `preview=1` shows it as a preview in a frame, which acts on nothing: no login, keys, swipes, chaos, sound or slide show, no menu, and its link stays as it is ([extensions.md](extensions.md#a-race-view-as-a-preview)).
 
 A view's link with `replay=<result id>` replays that result on this display alone, `replay=0` the sample race built into the service, at `replay_at` and `replay_paused=on` to show one of its scenes ([results.md](results.md#the-sample-race)).
 
@@ -823,6 +826,7 @@ The themes tab:
 
 - **Theme per area** is a `SettingsForm` with a select per area: the standard, the built-in themes and own ones without a problem (`themeChoices`). It shows what applies (`choiceOf`), so a chosen theme that is gone or broken shows as the standard with a warning (`unappliedAreas`: `chosen` differs from the theme that applies); saving sends `null` for the standard (`chosenOf`). When the page's lists load again after a change, the choice follows unless it holds changes of its own.
 - **The list** is a `DataTable` of `GET /api/themes`: the standard marked as the default, built-in themes as built in, an own theme's problem in words; the areas that have it chosen; a link that opens the TV big screen with the theme (`themeDisplayUrl`, `theme=<id>`), export, and delete for own themes only (`mayDelete`), whose question names the areas that use it (`areasUsing`, `deleteConsequence`).
+- **Preview** (`PreviewFrame.svelte`, [extensions.md](extensions.md#the-preview-frame)): per area the theme chosen in the form, loaded with `GET /api/themes/<id>` (the standard without asking) and sent to the frame, before it is saved; the display on a race view of `replayDesigns` at a scene of `GET /api/preview/sample` or live, the interface on the sample page, each in a colour scheme of its own (at first the page's).
 - The forms for a new theme and for editing and copying one have their paths already (`/extensions/themes/new`, `/extensions/themes/<id>/edit|copy`) but come with the theme editor; until then those paths show the list.
 
 The names of the built-in themes are UI texts (`themes.builtin.<id>`, the manifest's English name the fallback): `themeName` gives them in the list, the view chooser and the logo's `alt` (with the page's `lang`, `languageOf`).

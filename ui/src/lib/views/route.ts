@@ -2,7 +2,8 @@
 // URL parameters, e.g. `/view/tv?lanes=1,3&mode=dark&theme=club&lang=de&sound=on`;
 // `/view` alone is the page that builds such links. A preset saved in the
 // service holds the same settings as a JSON object and opens with
-// `/preset/<slug>`. Everything else is race control.
+// `/preset/<slug>`. `/design-sample` is the sample page of the interface
+// that previews show. Everything else is race control.
 
 import { languages, type Language } from '../i18n';
 import { MAX_LANES } from '../profiles';
@@ -107,12 +108,16 @@ export type ViewDraft = Omit<ViewSettings, 'design'> & { design: Design | null }
 export type Route =
   | { page: 'control' }
   /** `replay`: the saved result the display replays for itself, if its
-   * link says so (`replay=<id>`). */
-  | { page: 'view'; settings: ViewSettings; replay?: number }
+   * link says so (`replay=<id>`); `preview`: shown as a preview in a
+   * frame (`preview=1`), which acts on nothing (lib/views/preview.ts). */
+  | { page: 'view'; settings: ViewSettings; replay?: number; preview?: true }
   | { page: 'chooser'; settings: ViewDraft }
   | { page: 'preset'; slug: string }
   /** The guests' sign-up page, with the key of its link (`null` without). */
-  | { page: 'signup'; key: string | null };
+  | { page: 'signup'; key: string | null }
+  /** The sample page of the interface, in the colour scheme of its link
+   * (`mode`; `null`: the browser's). */
+  | { page: 'design-sample'; mode: ColorScheme | null };
 
 /** Lanes counted from 1, separated by commas, as lane indices counted from
  * 0; `null` (all lanes) if none is valid. */
@@ -190,14 +195,22 @@ export function parseRoute(pathname: string, search: string): Route {
   if (first === 'signup' && second === undefined) {
     return { page: 'signup', key: new URLSearchParams(search).get('key') };
   }
+  if (first === 'design-sample' && second === undefined) {
+    const mode = new URLSearchParams(search).get('mode');
+    return { page: 'design-sample', mode: isScheme(mode) ? mode : null };
+  }
   if (first !== 'view' || more.length > 0) return { page: 'control' };
   const design = second ?? null;
-  const rest = linkSettings(new URLSearchParams(search));
+  const params = new URLSearchParams(search);
+  const rest = linkSettings(params);
   if (!isDesign(design)) return { page: 'chooser', settings: { design: null, ...rest } };
-  const replay = replayLink(new URLSearchParams(search));
-  return replay === null
-    ? { page: 'view', settings: { design, ...rest } }
-    : { page: 'view', settings: { design, ...rest }, replay };
+  const replay = replayLink(params);
+  return {
+    page: 'view',
+    settings: { design, ...rest },
+    ...(replay === null ? {} : { replay }),
+    ...(params.get('preview') === '1' ? { preview: true as const } : {}),
+  };
 }
 
 /** The view settings the chooser starts from, as the query string `search`

@@ -59,8 +59,8 @@ function headingAnchors(page: string): Set<string> {
 }
 
 /** What each kind of route of `main.ts` shows: the places with a "?" link,
- * or `none` for a race view on a display and the guests' sign-up page,
- * which have no link. Typed by every kind of route, so a new one has to be
+ * or `none` for a race view on a display, the guests' sign-up page and the
+ * sample page of the interface, which have no link. Typed by every kind of route, so a new one has to be
  * added here. */
 const routes: Record<Route['page'], readonly HelpPlace[] | 'none'> = {
   control: pages,
@@ -68,6 +68,7 @@ const routes: Record<Route['page'], readonly HelpPlace[] | 'none'> = {
   signup: 'none',
   view: 'none',
   preset: 'none',
+  'design-sample': 'none',
 };
 
 describe('handbook links', () => {
@@ -124,10 +125,15 @@ describe('handbook links', () => {
     expect(handbookUrl('connector_test')).toBe('/docs/operations/hardware.html#test-connector');
   });
 
-  it('gives no handbook page to the race views and the guest sign-up', () => {
+  it('gives no handbook page to the race views, the guest sign-up and the sample page', () => {
     const places = Object.keys(handbookPages);
     const without = Object.entries(routes).filter(([, shows]) => shows === 'none');
-    expect(without.map(([route]) => route).sort()).toEqual(['preset', 'signup', 'view']);
+    expect(without.map(([route]) => route).sort()).toEqual([
+      'design-sample',
+      'preset',
+      'signup',
+      'view',
+    ]);
     for (const [route] of without) expect(places).not.toContain(route);
     for (const design of designs) expect(places).not.toContain(design);
   });

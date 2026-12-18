@@ -298,3 +298,50 @@ describe("a display's own theme", () => {
     expect(loadTheme).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("a preview's theme", () => {
+  const accent = (colour: string) => `--accent: ${colour};`;
+  const own = (id: string, colour: string) => theme(id, { dark: { accent: colour } });
+  const blob = `blob:${ORIGIN}/6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f`;
+
+  it('shows a theme sent to the frame in its area, a draft with its files not saved yet', async () => {
+    const { look, styles } = state(() =>
+      Promise.resolve(appearance(1, own('club', '#111111'), own('office', '#222222'))),
+    );
+    await look.start();
+    const draft = theme('draft', {
+      dark: { accent: '#ff0000' },
+      logo: { light: blob, dark: null },
+    });
+    look.showPreview('interface', draft);
+    expect(styles.interface).toContain(accent('#ff0000'));
+    expect(styles.display).toContain(accent('#111111'));
+    expect(look.themes.interface?.id).toBe('draft');
+    expect(look.logo('interface', 'dark')).toBe(blob);
+    expect(look.previews).toBe(1);
+    look.showPreview('interface', null);
+    expect(styles.interface).toBe('');
+    expect(look.themes.interface).toBeNull();
+    expect(look.previews).toBe(2);
+  });
+
+  it("keeps it when the look or the display's own theme loads again", async () => {
+    const { look, themes, styles } = state(
+      () => Promise.resolve(appearance(1, own('club', '#111111'), own('office', '#222222'))),
+      () => Promise.resolve(appearance(2, own('other', '#333333'), own('else', '#444444'))),
+    );
+    themes.push(
+      () => Promise.resolve(own('mine', '#555555')),
+      () => Promise.resolve(own('mine', '#666666')),
+    );
+    await Promise.all([look.start(), look.showOwnTheme('mine')]);
+    look.showPreview('display', own('draft', '#ff0000'));
+    look.showPreview('interface', own('page', '#00ff00'));
+    look.follow(2);
+    await settled();
+    expect(look.revision).toBe(2);
+    expect(styles.display).toContain(accent('#ff0000'));
+    expect(styles.interface).toContain(accent('#00ff00'));
+    expect(look.themes).toMatchObject({ display: { id: 'draft' }, interface: { id: 'page' } });
+  });
+});

@@ -66,6 +66,8 @@ describe('areaOf', () => {
     expect(area('/view')).toBe('interface');
     expect(area('/view/unknown')).toBe('interface');
     expect(area('/signup')).toBe('interface');
+    expect(area('/design-sample')).toBe('interface');
+    expect(area('/design-sample?mode=dark')).toBe('interface');
     expect(area('/results')).toBe('interface');
     expect(area('/')).toBe('interface');
   });
@@ -100,6 +102,16 @@ describe('prepareDocument', () => {
     const root = page();
     prepareDocument(parseRoute('/', ''));
     expect(root.dataset.area).toBe('interface');
+    expect(root.dataset.theme).toBe('light');
+  });
+
+  it("gives the sample page of the interface its link's colour scheme", () => {
+    browser({ theme: 'light' }, [], false);
+    const root = page();
+    prepareDocument(parseRoute('/design-sample', '?mode=dark'));
+    expect(root.dataset.area).toBe('interface');
+    expect(root.dataset.theme).toBe('dark');
+    prepareDocument(parseRoute('/design-sample', ''));
     expect(root.dataset.theme).toBe('light');
   });
 

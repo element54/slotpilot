@@ -54,7 +54,14 @@ A race view's link or a preset can still choose a display theme of its own, for 
 
 If the chosen theme is deleted by hand, or has a problem, the area shows the standard look until the theme is back and works. The tab then warns, naming the theme, and the choice shows **Standard**, which is what applies.
 
-Below the choice, the list shows every theme:
+Below the choice, **Preview** shows each area with the theme chosen above, already before you save it, in the colour scheme you pick for it:
+
+- **Display**: a race view (the designs with lanes) at a **Scene** of a sample race that comes with SlotPilot (**Start lights**, **Racing**, **Paused**, **Finish**), the same on every installation, or **Live**, with the race as it is now;
+- **Interface**: a sample page with the typical parts of the interface: buttons, a form, tabs, a table of lap times with the colours of the best times, messages and the logo.
+
+The previews show the real pages, made smaller. Keys, clicks and swipes in a preview do nothing: Enter there does not start a race, and the chaos button calls no chaos, although you are logged in.
+
+Below the previews, the list shows every theme:
 
 - **Standard** marked as the default, the themes that come with SlotPilot as built in;
 - **Used by**: the areas that have it chosen;

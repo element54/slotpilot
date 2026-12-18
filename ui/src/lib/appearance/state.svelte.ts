@@ -15,7 +15,11 @@
 // view mounts, with the same deadline. It replaces only the display's
 // style, a change of the installation's choice leaves it, and a new
 // revision loads it again too. One that is missing or has a problem shows
-// the installation's. See docs/development/extensions.md.
+// the installation's.
+//
+// A page in a preview's frame shows the theme the page around it sends
+// (`showPreview`, lib/preview.ts), also a draft not saved yet; no later
+// load replaces it. See docs/development/extensions.md.
 
 import { untrack } from 'svelte';
 import { Api, ApiError, type Appearance, type Theme } from '../api';
@@ -67,6 +71,9 @@ export class AppearanceState {
   themes = $state<Record<Area, Theme | null>>({ display: null, interface: null });
   /** The revision of the look shown; `null` until one is loaded. */
   revision = $state<number | null>(null);
+  /** How many themes a preview was sent, so what reads the theme's
+   * colours (the rain) reads them again for each. */
+  previews = $state(0);
 
   #load: LoadAppearance;
   #loadTheme: LoadTheme;
@@ -86,6 +93,8 @@ export class AppearanceState {
   #own: Theme | null | undefined = undefined;
   #ownStarted = 0;
   #ownApplied = 0;
+  /** The areas that show a theme sent to a preview's frame. */
+  #preview = new Set<Area>();
 
   constructor(
     load: LoadAppearance,
@@ -103,24 +112,33 @@ export class AppearanceState {
    * display keeps its own theme, if it shows one. */
   apply(appearance: Appearance): void {
     this.#installed = appearance.display;
-    this.#write('interface', appearanceCss(appearance.interface, 'interface', this.#origin()));
-    if (this.#own === undefined) {
-      this.#write('display', appearanceCss(appearance.display, 'display', this.#origin()));
-    }
-    this.themes = {
-      display: this.#own === undefined ? appearance.display : this.#own,
-      interface: appearance.interface,
-    };
+    this.#show('interface', appearance.interface);
+    if (this.#own === undefined) this.#show('display', appearance.display);
     this.revision = appearance.revision;
+  }
+
+  /** Shows `theme` in `area`, unless a preview's theme shows there. */
+  #show(area: Area, theme: Theme | null): void {
+    if (this.#preview.has(area)) return;
+    this.#write(area, appearanceCss(theme, area, this.#origin()));
+    this.themes = { ...this.themes, [area]: theme };
   }
 
   /** Shows `theme` in the display, its own (`undefined`: the
    * installation's again). */
   #showDisplay(theme: Theme | null | undefined): void {
     this.#own = theme;
-    const shown = theme === undefined ? this.#installed : theme;
-    this.#write('display', appearanceCss(shown, 'display', this.#origin()));
-    this.themes = { ...this.themes, display: shown };
+    this.#show('display', theme === undefined ? this.#installed : theme);
+  }
+
+  /** Shows `theme` in `area` as a preview's frame was sent it (`null`:
+   * the standard), in place of whatever the area showed; no later load
+   * of the look or of a view's own theme replaces it. */
+  showPreview(area: Area, theme: Theme | null): void {
+    this.#preview.delete(area);
+    this.#show(area, theme);
+    this.#preview.add(area);
+    this.previews += 1;
   }
 
   /** Loads the display's own theme and shows it, unless a later load has

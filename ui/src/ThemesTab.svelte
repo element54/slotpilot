@@ -3,12 +3,17 @@
   // standard, built-in themes and own ones without a problem), with a
   // warning where the chosen one does not apply, and the list of themes
   // with their problems, export, a race view showing one, and deleting own
-  // ones. The logic is in lib/extensions.ts.
+  // ones. Between them a preview per area shows the theme chosen in the
+  // form before it is saved: the display on a race view at a scene of the
+  // sample race or live, the interface on its sample page
+  // (PreviewFrame.svelte, lib/preview.ts). The logic is in
+  // lib/extensions.ts.
   import DataTable from './DataTable.svelte';
   import DeleteButton from './DeleteButton.svelte';
   import IconButton from './IconButton.svelte';
+  import PreviewFrame from './PreviewFrame.svelte';
   import SettingsForm from './SettingsForm.svelte';
-  import type { Api, Appearance, ThemeSummary } from './lib/api';
+  import type { Api, Appearance, PreviewScene, Theme, ThemeSummary } from './lib/api';
   import { confirmDelete } from './lib/confirm';
   import { areas, type Area } from './lib/designValues';
   import { EditorForm } from './lib/editorForm.svelte';
@@ -26,7 +31,10 @@
     unappliedAreas,
   } from './lib/extensions';
   import type { MessageKey, Params } from './lib/i18n';
+  import { sampleScenes, type PreviewTarget } from './lib/preview';
   import type { Column } from './lib/table';
+  import type { ColorScheme } from './lib/theme';
+  import { replayDesigns, type Design } from './lib/views/route';
   import Download from '@lucide/svelte/icons/download';
   import MonitorPlay from '@lucide/svelte/icons/monitor-play';
 
@@ -92,6 +100,61 @@
   async function save() {
     onappearance(await api.setAppearance(chosenOf(choice)));
   }
+
+  // The previews: what each shows, and the theme chosen in the form.
+  /** The scenes of the sample race; none while unknown (only live). */
+  let scenes = $state<PreviewScene[]>([]);
+  $effect(() => {
+    api.previewSample().then(
+      (sample) => (scenes = sampleScenes(sample)),
+      () => (scene = 'live'),
+    );
+  });
+  let design = $state<Design>('tv');
+  /** The scene shown on the display: one of the sample race, or `live`. */
+  let scene = $state<string>('racing');
+  const pageScheme: ColorScheme =
+    document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  let modes = $state<Record<Area, ColorScheme>>({ display: pageScheme, interface: pageScheme });
+  /** The theme each preview shows; `undefined` while it loads. */
+  let shown = $state<Record<Area, Theme | null | undefined>>({
+    display: undefined,
+    interface: undefined,
+  });
+
+  const targets = $derived<Record<Area, PreviewTarget>>({
+    display: {
+      area: 'display',
+      design,
+      scene: scenes.find((each) => each.scene === scene) ?? null,
+    },
+    interface: { area: 'interface' },
+  });
+
+  /** Loads the theme chosen for `area` whenever the choice changes. */
+  function followChoice(area: Area) {
+    $effect(() => {
+      const id = choice[area];
+      if (id === STANDARD_THEME) {
+        shown[area] = null;
+        return;
+      }
+      let current = true;
+      api.theme(id).then(
+        (theme) => {
+          if (current) shown[area] = theme;
+        },
+        () => {
+          if (current) shown[area] = undefined;
+        },
+      );
+      return () => {
+        current = false;
+      };
+    });
+  }
+  followChoice('display');
+  followChoice('interface');
 
   /** The name of the theme `id`, as listed; the id if it is not. */
   function nameOf(id: string): string {
@@ -161,6 +224,52 @@
   {/if}
 </SettingsForm>
 
+<section class="panel wide previews" aria-labelledby="theme-previews-title">
+  <h3 id="theme-previews-title">{t('preview.title')}</h3>
+  <p class="hint">{t('preview.help')}</p>
+  <div class="preview-areas">
+    {#each areas as area (area)}
+      <section class="preview-area" aria-label={t(`themes.area.${area}`)}>
+        <div class="fields preview-choice">
+          <strong>{t(`themes.area.${area}`)}</strong>
+          {#if area === 'display'}
+            <label>
+              <span>{t('preview.design')}</span>
+              <select bind:value={design}>
+                {#each replayDesigns as each (each)}
+                  <option value={each}>{t(`view.design.${each}`)}</option>
+                {/each}
+              </select>
+            </label>
+            <label>
+              <span>{t('preview.scene')}</span>
+              <select bind:value={scene}>
+                {#each scenes as each (each.scene)}
+                  <option value={each.scene}>{t(`preview.scene.${each.scene}`)}</option>
+                {/each}
+                <option value="live">{t('preview.scene.live')}</option>
+              </select>
+            </label>
+          {/if}
+          <label>
+            <span>{t('view.mode')}</span>
+            <select bind:value={modes[area]}>
+              <option value="light">{t('settings.theme.light')}</option>
+              <option value="dark">{t('settings.theme.dark')}</option>
+            </select>
+          </label>
+        </div>
+        <PreviewFrame
+          target={targets[area]}
+          mode={modes[area]}
+          theme={shown[area]}
+          title={t('preview.frame', { area: t(`themes.area.${area}`) })}
+        />
+      </section>
+    {/each}
+  </div>
+</section>
+
 <DataTable
   rows={themes}
   {columns}
@@ -207,3 +316,33 @@
     {/if}
   {/snippet}
 </DataTable>
+
+<style>
+  .preview-areas {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 20px;
+  }
+
+  .preview-area {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .preview-choice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 12px;
+  }
+
+  .preview-choice strong {
+    flex-basis: 100%;
+  }
+
+  .previews h3 {
+    margin: 0;
+  }
+</style>

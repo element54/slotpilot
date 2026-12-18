@@ -6,6 +6,7 @@ import PresetView from './views/PresetView.svelte';
 import ViewPage from './views/ViewPage.svelte';
 import SetupPage from './SetupPage.svelte';
 import SignupGuestPage from './SignupGuestPage.svelte';
+import DesignSamplePage from './DesignSamplePage.svelte';
 import { Api } from './lib/api';
 import { needsSetup } from './lib/setup';
 import { prepareDocument } from './lib/look';
@@ -15,18 +16,31 @@ const target = document.getElementById('app')!;
 const route = parseRoute(window.location.pathname, window.location.search);
 
 /** Opens what the address names: a link to `/view/<design>` a read-only
- * race view, `/preset/<slug>` one saved in the service, `/signup` the
- * guests' sign-up page; any other, the app
- * of race control, which has `/view` alone as the page that builds such
- * links. */
+ * race view (with `preview=1` as a preview in a frame), `/preset/<slug>`
+ * one saved in the service, `/signup` the guests' sign-up page,
+ * `/design-sample` the sample page of the interface that previews show;
+ * any other, the app of race control, which has `/view` alone as the page
+ * that builds such links. */
 function open() {
-  return route.page === 'view'
-    ? mount(ViewPage, { target, props: { settings: route.settings, replay: route.replay ?? null } })
-    : route.page === 'preset'
-      ? mount(PresetView, { target, props: { slug: route.slug } })
-      : route.page === 'signup'
-        ? mount(SignupGuestPage, { target, props: { key: route.key } })
-        : mount(App, { target });
+  switch (route.page) {
+    case 'view':
+      return mount(ViewPage, {
+        target,
+        props: {
+          settings: route.settings,
+          replay: route.replay ?? null,
+          preview: route.preview ?? false,
+        },
+      });
+    case 'preset':
+      return mount(PresetView, { target, props: { slug: route.slug } });
+    case 'signup':
+      return mount(SignupGuestPage, { target, props: { key: route.key } });
+    case 'design-sample':
+      return mount(DesignSamplePage, { target, props: { mode: route.mode } });
+    default:
+      return mount(App, { target });
+  }
 }
 
 /** Opens the setup of the first administrator, a page of the interface

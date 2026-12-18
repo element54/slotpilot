@@ -32,17 +32,25 @@ export function showPageIn(language: Language, scheme: ColorScheme): void {
 
 /** The area of the page `route` opens, by its kind, not by its address: a
  * race view and a preset are the display; the chooser (`/view`, also with
- * a design it does not know) and every other page are the interface. */
+ * a design it does not know), the sample page of the interface
+ * (`/design-sample`) and every other page are the interface. */
 export function areaOf(route: Route): Area {
   return route.page === 'view' || route.page === 'preset' ? 'display' : 'interface';
 }
 
 /** Names on `<html>` the area of the page `route` opens and the colour
- * scheme it starts in: a race view's link's own, else this browser's. Runs
+ * scheme it starts in: a race view's or the sample page's link's own, else
+ * this browser's. Runs
  * before the page mounts, so that the style of its area and scheme applies
  * from the first frame; the page keeps the scheme current from then on. */
 export function prepareDocument(route: Route): void {
   const root = document.documentElement;
   root.dataset.area = areaOf(route);
-  root.dataset.theme = (route.page === 'view' ? route.settings.mode : null) ?? browserScheme();
+  const linked =
+    route.page === 'view'
+      ? route.settings.mode
+      : route.page === 'design-sample'
+        ? route.mode
+        : null;
+  root.dataset.theme = linked ?? browserScheme();
 }

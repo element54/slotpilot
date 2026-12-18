@@ -5,7 +5,7 @@
 import { rotation, type Design } from './route';
 
 /** A step through the designs: forward or back. */
-type Step = 1 | -1;
+export type Step = 1 | -1;
 
 /** The shortest horizontal move, in pixels, that counts as a swipe. */
 const SWIPE_MIN_PX = 60;
