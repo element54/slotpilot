@@ -298,6 +298,11 @@ pub struct Session {
     pending_journal: Vec<JournalEntry>,
     /// While a journal is replayed: what it recorded.
     replay: Option<Replay>,
+    /// The current time in UTC; tests set a clock of their own.
+    wall_clock: fn() -> String,
+    /// When the command being applied was given: what it begins and its
+    /// journal entry share that time, as a replay of the journal has it.
+    command_utc: Option<String>,
     /// After a recovery: how the controller clock maps to the race clock.
     clock: Option<ClockShift>,
     /// A run interrupted by a crash, until race control decides.
@@ -611,6 +616,8 @@ impl Session {
             new_runs: Vec::new(),
             pending_journal: Vec::new(),
             replay: None,
+            wall_clock: results::now_utc,
+            command_utc: None,
             clock: None,
             recovery: None,
             restart_next: false,
@@ -647,12 +654,13 @@ impl Session {
         }
     }
 
-    /// The current time in UTC; while replaying, when the replayed command
-    /// was given.
+    /// The current time in UTC; while replaying, or while a command is
+    /// applied, when the command was given.
     fn utc(&self) -> String {
-        match &self.replay {
-            Some(replay) => replay.utc.clone(),
-            None => results::now_utc(),
+        match (&self.command_utc, &self.replay) {
+            (Some(utc), _) => utc.clone(),
+            (None, Some(replay)) => replay.utc.clone(),
+            (None, None) => (self.wall_clock)(),
         }
     }
 
@@ -796,7 +804,7 @@ impl Session {
                     _ => None,
                 })
                 .collect(),
-            utc: results::now_utc(),
+            utc: (self.wall_clock)(),
             track_record: false,
         });
         let mut last = Timestamp::from_millis(clock_ms.unwrap_or(0));
@@ -1537,11 +1545,8 @@ impl Session {
 
     /// Remembers that the heat `index` of the run begins now.
     fn heat_begins(&mut self, index: Option<usize>) {
+        let utc = self.utc();
         if let (Some(run), Some(index)) = (&mut self.run, index) {
-            let utc = match &self.replay {
-                Some(replay) => replay.utc.clone(),
-                None => results::now_utc(),
-            };
             run.heat_started.push((index, utc));
         }
         if let Some(previous) = self.crews_heat.take() {
@@ -1639,7 +1644,7 @@ impl Session {
             .replay
             .as_mut()
             .and_then(|replay| replay.runs.pop_front());
-        let (id, started_at) = replayed.unwrap_or_else(|| (run_id(), results::now_utc()));
+        let (id, started_at) = replayed.unwrap_or_else(|| (run_id(), self.utc()));
         self.new_runs.push((id.clone(), started_at.clone()));
         self.log = std::mem::take(&mut self.log).next_run();
         self.timing = LapTiming::new(&self.track);
@@ -4039,7 +4044,10 @@ impl Session {
         if begin.is_some() {
             self.rules_version = RULES_VERSION;
         }
+        let utc = self.utc();
+        self.command_utc = Some(utc.clone());
         let outcome = self.command_at(command, now);
+        self.command_utc = None;
         let new_runs = std::mem::take(&mut self.new_runs);
         outcome?;
         if let Some(begin) = begin {
@@ -4060,7 +4068,6 @@ impl Session {
             self.journal_changes.push(JournalChange::Clear);
             self.choose_stored_race();
         } else {
-            let utc = self.utc();
             self.journal(JournalEntry::Command {
                 command,
                 at_ms: now.as_millis(),
@@ -8121,7 +8128,11 @@ mod tests {
             let reader = time.clone();
             let (sim, connection) =
                 Simulator::with_clock(8, Arc::new(move || *reader.lock().unwrap()));
-            let session = Session::new(main_device(connection.controller), tracks, races).unwrap();
+            let mut session =
+                Session::new(main_device(connection.controller), tracks, races).unwrap();
+            // What depends on the wall clock shows at once, not only when
+            // a second begins at the wrong moment.
+            session.wall_clock = ticking_clock;
             Setup {
                 session,
                 sim,
@@ -8662,6 +8673,16 @@ mod tests {
         let snapshot = setup.session.snapshot();
         assert!(snapshot.standings[0].finished);
         assert_eq!(snapshot.state, RaceStatus::Running);
+    }
+
+    /// A wall clock a second later at every look, so that two looks at it
+    /// never agree by chance.
+    fn ticking_clock() -> String {
+        static SECONDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let seconds = SECONDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        slotpilot_store::utc_timestamp(
+            std::time::UNIX_EPOCH + Duration::from_secs(1_800_000_000 + seconds),
+        )
     }
 
     /// The results saved since the last look, as (kind, entries by lane
@@ -10375,7 +10396,15 @@ mod tests {
         after.session.recover().unwrap();
         let rebuilt = rebuilt(&mut after);
         assert_eq!(rebuilt.len(), 1);
-        assert_eq!(rebuilt[0].1, saved[1]);
+        // Made anew, it ends when it is made.
+        let ended_at = saved[1].ended_at.clone();
+        assert_eq!(
+            RaceResult {
+                ended_at,
+                ..rebuilt[0].1.clone()
+            },
+            saved[1]
+        );
     }
 
     #[test]

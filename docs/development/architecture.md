@@ -498,6 +498,8 @@ So far:
 
 The race logic must stay deterministic for the replay: anything random (start order draw, run ids) is journaled, and so is what comes from outside the run, such as the start gaps of a pursuit race.
 
+The wall clock is such an outside thing: a command reads it once (`Session::utc`, kept in `command_utc` while the command is applied), so the run or heat it begins starts at the very time its journal entry records, and a replay gives a heat's result the same start. The session's tests read a wall clock that is a second later at every look (`ticking_clock`), so a second read where one belongs fails every time, not only when a second begins in between.
+
 ## Latency
 
 Latency is how long a pass takes to show. `latency.rs` keeps it as an upper bound per display.
