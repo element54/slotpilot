@@ -235,18 +235,33 @@ The API uses such types directly rather than a DTO copy of the same shape. `slot
 
 ### Errors
 
-Every error answer of the API is the JSON body `{"error": code}` (`ErrorBody` in `api.rs`, the component `Error`; `retry_after_s` and the `Retry-After` header with `too_many_attempts`).
+Every error answer of the API is a problem after RFC 9457 (`Problem` in `api.rs`, the component `Problem`), sent as `application/problem+json` (`PROBLEM_JSON`):
 
-- The codes are defined once with their HTTP status and meaning in the `error_codes!` list in `api.rs` (`ErrorCode`; the component `ErrorCode` lists each with both). A code has exactly one status.
-  - `ui/src/lib/api.ts` takes the list from the generated types and keeps every code in a record the compiler checks, with a text per code in the i18n catalogues.
+```json
+{"type": "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver",
+ "title": "Unknown driver", "status": 404, "detail": "No driver with that id."}
+```
+
+- `type` is `ERRORS_URL#<code>` (`ErrorCode::type_url`): the code's heading on the handbook's page `reference/errors.md`, under `latest/` so that it stays the same from version to version. There is no field with the bare code and no `instance`.
+- `title` is the code's fixed English title, `status` its HTTP status, `detail` an English sentence on the case, or else the code's meaning. Both texts are for logs and other programs; the UI shows its own texts per code.
+- Optional fields: `retry_after_s` (with `too_many_attempts`, together with the `Retry-After` header), `file` (the file the problem is in), `reason` (a word for programs, where a code has several reasons) and `field` (the field whose value is not taken).
+- The WebSocket keeps its own error message, `{"type": "error", "code": …}` (`WsErrorCode`), since `type` there is the kind of every message. Its codes are on the same handbook page, in a section of their own.
+
+The codes:
+
+- They are defined once with their HTTP status, title and meaning in the `error_codes!` list in `api.rs` (`ErrorCode`, e.g. `UnknownDriver = (NOT_FOUND, "Unknown driver")` under its doc comment; the component `ErrorCode` lists each with status and meaning). A code has exactly one status.
+  - `ui/src/lib/api.ts` takes the list from the generated types and keeps every code in a record the compiler checks, with a text per code in the i18n catalogues. `problemCode` reads the code from `type`: a `type` of another address, an unknown code or a body that is no problem reads as `internal`.
+- A new code also gets its heading `### <code>` with status and meaning on `docs/user/src/reference/errors.md`; `the_handbook_explains_every_code` fails while one of the API or the WebSocket has none (or the page has one too many).
 - Name every code an answer may carry in backticks in its description.
-  - `finish` (`error_bodies`) gives every answer of status 400 and up the error body narrowed to the codes named.
-  - `every_error_answer_has_the_error_body` fails for an error answer that names none or a code of another status.
+  - `finish` (`error_bodies`) gives every answer of status 400 and up the problem as `application/problem+json`, its `type` narrowed to the codes named.
+  - `every_error_answer_is_a_problem` fails for an error answer that names none or a code of another status.
 - Handlers answer errors with `ApiError`.
+  - `ApiError::Code(code)` answers the code with its meaning as `detail`.
+  - `with_detail`, `with_file`, `with_reason` and `with_field` add the details to any `ApiError` (`ApiError::Refused`), e.g. `ApiError::Code(ErrorCode::InvalidProfile).with_file("tracks/home.json").with_reason("type_mismatch")`.
   - They take JSON bodies as `Result<Json<T>, JsonRejection>` and turn the rejection into `ApiError` with `?` (`bad_request`, or `too_large` over the body limit).
   - They map other rejections they take themselves by status (`Result<Bytes, BytesRejection>` for a photo, `MultipartError` for a voice) to their own codes.
   - Never take a bare `Json<T>`, whose rejection is plain text with 415 or 422.
-- What axum still answers on its own under `/api/`, `json_errors.rs` turns into the error body with the code for its status (`bad_request`, `too_large`, `not_found`, `method_not_allowed`; `ui.rs` answers any path under `/api/` 404).
+- What axum still answers on its own under `/api/`, `json_errors.rs` turns into the problem with the code for its status (every error answer there that is no problem yet) (`bad_request`, `too_large`, `not_found`, `method_not_allowed`; `ui.rs` answers any path under `/api/` 404).
   - These are a path or query parameter that does not parse, a form that is none, a body over a limit, no such endpoint, a method not taken.
   - It wraps the HTTP side in `main.rs` inside CORS.
 

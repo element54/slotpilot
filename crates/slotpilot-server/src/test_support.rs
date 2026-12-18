@@ -1,14 +1,14 @@
 //! What tests of the HTTP API share: requests as the service's own pages
-//! send them, and reading the answers.
+//! send them, and reading the answers, refusals (problems) among them.
 
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::http::request::Builder;
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
-use crate::api::SESSION_COOKIE;
+use crate::api::{ERRORS_URL, ErrorCode, PROBLEM_JSON, SESSION_COOKIE};
 
 /// The address the test service answers at, as the `Host` of requests.
 pub const HOST: &str = "track.local:8080";
@@ -102,6 +102,53 @@ pub async fn call<'a>(
 /// All of `body`.
 pub async fn body_bytes(body: Body) -> Bytes {
     axum::body::to_bytes(body, usize::MAX).await.unwrap()
+}
+
+/// The problem the service answers with `code` and no details.
+pub fn problem(code: ErrorCode) -> Value {
+    json!({
+        "type": code.type_url(),
+        "title": code.title(),
+        "status": code.status().as_u16(),
+        "detail": code.meaning(),
+    })
+}
+
+/// `problem` of the code named, e.g. `bad_request`.
+pub fn problem_named(code: &str) -> Value {
+    problem(serde_json::from_value(json!(code)).unwrap())
+}
+
+/// The code of a problem, the part of its `type` after `ERRORS_URL#`, as
+/// JSON; `null` if `body` is no problem.
+pub fn code_of(body: &Value) -> Value {
+    body["type"]
+        .as_str()
+        .and_then(|url| url.strip_prefix(ERRORS_URL))
+        .and_then(|anchor| anchor.strip_prefix('#'))
+        .map_or(Value::Null, |code| json!(code))
+}
+
+/// Asserts that `reply` refuses with `code`: its status, the media type of
+/// a problem and the problem's `type`, `title`, `status` and a `detail`.
+#[track_caller]
+pub fn assert_problem(reply: &Reply, code: ErrorCode) {
+    assert_eq!(reply.status, code.status(), "{reply:?}");
+    assert_eq!(
+        reply.headers[header::CONTENT_TYPE],
+        PROBLEM_JSON,
+        "{reply:?}"
+    );
+    let body = reply.json();
+    assert_eq!(body["type"], code.type_url(), "{body}");
+    assert_eq!(body["title"], code.title(), "{body}");
+    assert_eq!(body["status"], code.status().as_u16(), "{body}");
+    assert!(
+        body["detail"]
+            .as_str()
+            .is_some_and(|detail| !detail.is_empty()),
+        "{body}"
+    );
 }
 
 #[cfg(test)]

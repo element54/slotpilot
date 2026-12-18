@@ -239,13 +239,16 @@ mod tests {
         ] {
             let (actual, _, body) = get(&service, &uri).await;
             assert_eq!(actual, status, "{uri}");
-            assert_eq!(json_of(&body), json!({"error": code}), "{uri}");
+            assert_eq!(json_of(&body), test_support::problem_named(code), "{uri}");
         }
 
         let (speech_off, _, _folder) = speech(false, false);
         let (status, _, body) = get(&router(speech_off), "/api/speech?lang=de&text=x").await;
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
-        assert_eq!(json_of(&body), json!({"error": "speech_unavailable"}));
+        assert_eq!(
+            json_of(&body),
+            test_support::problem_named("speech_unavailable")
+        );
     }
 
     #[tokio::test]

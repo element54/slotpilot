@@ -330,7 +330,10 @@ mod tests {
         );
         assert_eq!(
             f.call(Method::DELETE, &path, admin, None).await,
-            (StatusCode::NOT_FOUND, json!({"error": "unknown_token"}))
+            (
+                StatusCode::NOT_FOUND,
+                test_support::problem_named("unknown_token")
+            )
         );
         assert_eq!(f.list().await.as_array().unwrap().len(), 1);
     }
@@ -340,9 +343,18 @@ mod tests {
         let f = fixture();
         let (_, made) = f.create(json!({"name": "Admin", "role": "admin"})).await;
         let secret = made["secret"].as_str().unwrap();
-        let unauthorized = (StatusCode::UNAUTHORIZED, json!({"error": "unauthorized"}));
-        let forbidden = (StatusCode::FORBIDDEN, json!({"error": "forbidden"}));
-        let login_only = (StatusCode::FORBIDDEN, json!({"error": "login_only"}));
+        let unauthorized = (
+            StatusCode::UNAUTHORIZED,
+            test_support::problem_named("unauthorized"),
+        );
+        let forbidden = (
+            StatusCode::FORBIDDEN,
+            test_support::problem_named("forbidden"),
+        );
+        let login_only = (
+            StatusCode::FORBIDDEN,
+            test_support::problem_named("login_only"),
+        );
         let body = json!({"name": "x", "role": "admin"});
         for (login, refused) in [
             (Login::None, &unauthorized),
@@ -382,7 +394,7 @@ mod tests {
         ] {
             assert_eq!(
                 f.create(body).await,
-                (StatusCode::BAD_REQUEST, json!({"error": code}))
+                (StatusCode::BAD_REQUEST, test_support::problem_named(code))
             );
         }
     }

@@ -596,11 +596,11 @@ mod tests {
         for wrong in ["", "http://192.168.1.20:8080/view", "ftp://track"] {
             let (status, body) = f.set(json!({"fixed": wrong})).await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");
-            assert_eq!(body, json!({"error": "invalid_display_address"}));
+            assert_eq!(body, test_support::problem_named("invalid_display_address"));
         }
         let (status, body) = f.set(json!({"fixed": 8080})).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(body, json!({"error": "bad_request"}));
+        assert_eq!(body, test_support::problem_named("bad_request"));
         assert_eq!(f.public().await["address"], "http://192.168.1.20:8080");
         assert_eq!(f.changes.load(Ordering::SeqCst), 1);
     }

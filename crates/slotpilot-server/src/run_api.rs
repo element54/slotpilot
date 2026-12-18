@@ -95,7 +95,7 @@ mod tests {
         let service = router(RunState { app: app.clone() }).split_for_parts().0;
         assert_eq!(
             get_run(&service).await,
-            (StatusCode::NOT_FOUND, json!({"error": "no_run"}))
+            (StatusCode::NOT_FOUND, test_support::problem_named("no_run"))
         );
 
         let staff = Some(Role::RaceControl);

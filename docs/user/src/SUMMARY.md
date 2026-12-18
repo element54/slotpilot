@@ -53,4 +53,5 @@
 
 - [Glossary](reference/glossary.md)
 - [API](reference/api.md)
+- [Errors](reference/errors.md)
 - [Firmware OSC](reference/firmware-osc.md)

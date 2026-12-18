@@ -505,11 +505,11 @@ mod tests {
 
         let (status, body) = f.call(Method::POST, uri, admin).await;
         assert_eq!(status, StatusCode::CONFLICT);
-        assert_eq!(body, json!({"error": "voice_exists"}));
+        assert_eq!(body, test_support::problem_named("voice_exists"));
         let unknown = "/api/settings/speech/voices/xx-none/download";
         let (status, body) = f.call(Method::POST, unknown, admin).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
-        assert_eq!(body, json!({"error": "unknown_voice"}));
+        assert_eq!(body, test_support::problem_named("unknown_voice"));
     }
 
     #[tokio::test]
@@ -520,7 +520,7 @@ mod tests {
             .call(Method::GET, "/api/settings/speech/catalog", admin)
             .await;
         assert_eq!(status, StatusCode::BAD_GATEWAY);
-        assert_eq!(body, json!({"error": "catalog_unavailable"}));
+        assert_eq!(body, test_support::problem_named("catalog_unavailable"));
     }
 
     #[tokio::test]
@@ -546,7 +546,7 @@ mod tests {
             .upload(admin, &[("model", "de_DE-other-low.onnx", MODEL)])
             .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(body, json!({"error": "invalid_voice"}));
+        assert_eq!(body, test_support::problem_named("invalid_voice"));
         let (status, _) = f
             .upload(admin, &[("photo", "x.jpg", b"jpeg".as_slice())])
             .await;
@@ -569,7 +569,7 @@ mod tests {
         assert_eq!(live_status(&f.app)["speech"]["voices"], json!({}));
         let (status, body) = f.call(Method::DELETE, uri, admin).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
-        assert_eq!(body, json!({"error": "unknown_voice"}));
+        assert_eq!(body, test_support::problem_named("unknown_voice"));
     }
 
     #[tokio::test]

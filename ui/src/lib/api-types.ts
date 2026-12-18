@@ -5500,19 +5500,8 @@ export interface components {
        */
       spread_s: number | null;
     };
-    /** @description The body of every error answer of the API. */
-    Error: {
-      /** @description Why the request was refused. */
-      error: components['schemas']['ErrorCode'];
-      /**
-       * Format: int64
-       * @description With `too_many_attempts`: after how many seconds to try again, as
-       *     the `Retry-After` header says too.
-       */
-      retry_after_s?: number;
-    };
     /**
-     * @description Why a request was refused. Each code comes with one HTTP status:
+     * @description Why a request was refused: the part of a problem's `type` after `#` (`https://element54.github.io/slotpilot/latest/reference/errors.html#<code>`). Each code comes with one HTTP status:
      *
      *     - `bad_request` (400): The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.
      *     - `unauthorized` (401): No valid login.
@@ -7188,6 +7177,166 @@ export interface components {
       settings: {
         [key: string]: unknown;
       };
+    };
+    /**
+     * @description The body of every error answer of the API: Problem Details for HTTP
+     *     APIs (RFC 9457), sent as `application/problem+json`.
+     */
+    Problem: {
+      /** @description An English sentence on this case, or else what the code means. */
+      detail: string;
+      /** @description The field whose value is not taken. */
+      field?: string;
+      /** @description The file the problem is in, e.g. one of an uploaded package. */
+      file?: string;
+      /** @description Why, as a word for programs, where the code has several reasons. */
+      reason?: string;
+      /**
+       * Format: int64
+       * @description With `too_many_attempts`: after how many seconds to try again, as
+       *     the `Retry-After` header says too.
+       */
+      retry_after_s?: number;
+      /**
+       * Format: int32
+       * @description The HTTP status of the answer.
+       */
+      status: number;
+      /** @description A short English title, the same for every answer with this code. */
+      title: string;
+      /**
+       * Format: uri
+       * @description What went wrong, as the address of its explanation in the handbook: `https://element54.github.io/slotpilot/latest/reference/errors.html#` and the code (component `ErrorCode`), e.g. `https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized`. Compare it as a whole, or take the code after `#`.
+       * @enum {string}
+       */
+      type:
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#setup_done'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#wrong_credentials'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_many_attempts'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_name'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#password_too_short'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#password_too_long'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#name_taken'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_user'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#last_admin'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#own_account'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_lifetime'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#login_only'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_expiry'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_token'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_origin'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_display_address'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_car'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#driver_twice'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#empty_name'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_short_name'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_scale'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported_photo'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_svg'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#photo_too_large'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported_melody'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#melody_too_large'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_slide_image'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_many_slide_images'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_slideshow'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_profile'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_profile'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#profile_in_use'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#last_profile'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#name_too_long'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_preset'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_voice'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_result'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_round'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_scheme'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_closed'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_countable'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#wrong_entrants'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_scheme'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_series'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_evening'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_evening_template'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_section'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#evening_open'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#evening_finished'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#evening_run_under_way'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_evening'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_result_file'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_run'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#text_too_long'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#speech_unavailable'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#speech_busy'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_connected'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_allowed'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_profiles'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_entrants'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_simulated'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#chaos_switch_on'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#websocket_only'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_lane'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_relay'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#test_running'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#test_not_running'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_setting'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_setting_value'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_device_name'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#serial_only'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#device_refused'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#update_running'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_firmware'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#foreign_configuration'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#profile_device'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_osrp_device'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#wrong_board'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_osrp_image'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#firmware_on_trial'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_update_image'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#image_too_large'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_backup'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#backup_too_new'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#backup_too_large'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_backup_settings'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_backup'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_roster'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#profile_exists'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_entry'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_penalty'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#penalty_revoked'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#penalty_not_allowed'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_correction'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#correction_not_allowed'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_such_lap'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_lap_time'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_laps'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_latest_correction'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#run_under_way'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#catalog_unavailable'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#voice_exists'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#download_running'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_voice'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#voice_too_large'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#shutting_down'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#signup_closed'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_many_signups'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_signup'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_signup'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#signup_decided'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_wifi'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_signup_hours'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_wifi'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_large'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_found'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#method_not_allowed'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#internal';
     };
     ProfileLists: {
       races: components['schemas']['ProfileRef'][];
@@ -10438,9 +10587,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -10453,9 +10602,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -10485,9 +10634,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -10500,9 +10649,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -10536,9 +10685,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_backup_settings';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_backup_settings';
           };
         };
       };
@@ -10548,9 +10699,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -10563,9 +10714,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -10595,9 +10746,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -10610,9 +10761,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -10622,9 +10773,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'not_in_setup';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup';
           };
         };
       };
@@ -10659,9 +10810,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -10674,9 +10825,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -10686,9 +10837,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_backup';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_backup';
           };
         };
       };
@@ -10721,9 +10872,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'invalid_backup';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_backup';
           };
         };
       };
@@ -10733,9 +10884,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -10748,9 +10899,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -10760,9 +10911,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_backup';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_backup';
           };
         };
       };
@@ -10772,9 +10923,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'not_in_setup' | 'backup_too_new';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#backup_too_new';
           };
         };
       };
@@ -10784,9 +10937,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'backup_too_large';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#backup_too_large';
           };
         };
       };
@@ -10821,9 +10974,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_backup';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_backup';
           };
         };
       };
@@ -10833,9 +10988,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -10848,9 +11003,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -10860,9 +11015,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'not_in_setup' | 'backup_too_new';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#backup_too_new';
           };
         };
       };
@@ -10872,9 +11029,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'backup_too_large';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#backup_too_large';
           };
         };
       };
@@ -10904,9 +11061,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -10919,9 +11076,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -10955,9 +11112,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'empty_name' | 'invalid_scale';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#empty_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_scale';
           };
         };
       };
@@ -10967,9 +11127,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -10982,9 +11142,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -11016,9 +11176,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -11031,9 +11191,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -11065,9 +11225,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -11080,9 +11240,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -11116,9 +11276,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_roster';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_roster';
           };
         };
       };
@@ -11128,9 +11290,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -11143,9 +11305,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -11182,9 +11344,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'empty_name' | 'invalid_scale';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#empty_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_scale';
           };
         };
       };
@@ -11194,9 +11359,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -11209,9 +11374,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -11221,9 +11386,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_car';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_car';
           };
         };
       };
@@ -11254,9 +11419,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -11269,9 +11434,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -11281,9 +11446,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_car';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_car';
           };
         };
       };
@@ -11322,9 +11487,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_car';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_car';
           };
         };
       };
@@ -11365,9 +11530,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -11380,9 +11545,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -11392,9 +11557,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_car';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_car';
           };
         };
       };
@@ -11404,9 +11569,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'photo_too_large';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#photo_too_large';
           };
         };
       };
@@ -11416,9 +11581,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unsupported_photo' | 'invalid_svg';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported_photo'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_svg';
           };
         };
       };
@@ -11449,9 +11616,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -11464,9 +11631,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -11476,9 +11643,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_car';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_car';
           };
         };
       };
@@ -11513,9 +11680,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -11525,9 +11692,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -11540,9 +11707,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -11574,9 +11741,13 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'websocket_only' | 'driver_twice' | 'invalid';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#websocket_only'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#driver_twice'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid';
           };
         };
       };
@@ -11586,9 +11757,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -11598,9 +11769,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -11610,15 +11781,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?:
-              | 'unknown_lane'
-              | 'unknown_profile'
-              | 'unknown_driver'
-              | 'unknown_car'
-              | 'unknown_team'
-              | 'unknown_result';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_lane'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_profile'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_car'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_result';
           };
         };
       };
@@ -11628,16 +11799,16 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?:
-              | 'not_allowed'
-              | 'not_connected'
-              | 'chaos_switch_on'
-              | 'update_running'
-              | 'not_simulated'
-              | 'no_entrants'
-              | 'no_profiles';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_allowed'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_connected'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#chaos_switch_on'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#update_running'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_simulated'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_entrants'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_profiles';
           };
         };
       };
@@ -11683,9 +11854,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -11695,9 +11866,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -11710,9 +11881,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -11722,15 +11893,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?:
-              | 'not_in_setup'
-              | 'update_running'
-              | 'not_connected'
-              | 'profile_device'
-              | 'no_osrp_device'
-              | 'old_firmware';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#update_running'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_connected'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#profile_device'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_osrp_device'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_firmware';
           };
         };
       };
@@ -11760,9 +11931,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -11775,9 +11946,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -11807,9 +11978,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -11822,9 +11993,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -11868,9 +12039,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -11880,9 +12051,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -11895,9 +12066,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -11907,21 +12078,21 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?:
-              | 'not_in_setup'
-              | 'update_running'
-              | 'not_connected'
-              | 'unsupported'
-              | 'serial_only'
-              | 'wrong_board'
-              | 'old_osrp_image'
-              | 'firmware_on_trial'
-              | 'foreign_configuration'
-              | 'not_update_image'
-              | 'profile_device'
-              | 'old_firmware';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#update_running'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_connected'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#serial_only'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#wrong_board'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_osrp_image'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#firmware_on_trial'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#foreign_configuration'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_update_image'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#profile_device'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_firmware';
           };
         };
       };
@@ -11931,9 +12102,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'image_too_large';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#image_too_large';
           };
         };
       };
@@ -11978,9 +12149,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -11990,9 +12161,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -12005,9 +12176,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -12017,14 +12188,14 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?:
-              | 'not_connected'
-              | 'unsupported'
-              | 'update_running'
-              | 'profile_device'
-              | 'old_firmware';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_connected'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#update_running'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#profile_device'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_firmware';
           };
         };
       };
@@ -12034,9 +12205,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'image_too_large';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#image_too_large';
           };
         };
       };
@@ -12078,9 +12249,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_device_name';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_device_name';
           };
         };
       };
@@ -12090,9 +12263,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -12105,9 +12278,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -12117,15 +12290,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?:
-              | 'not_in_setup'
-              | 'update_running'
-              | 'not_connected'
-              | 'unsupported'
-              | 'profile_device'
-              | 'old_firmware';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#update_running'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_connected'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#profile_device'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_firmware';
           };
         };
       };
@@ -12135,9 +12308,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'device_refused';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#device_refused';
           };
         };
       };
@@ -12175,9 +12348,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -12187,9 +12360,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -12202,9 +12375,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -12214,15 +12387,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?:
-              | 'not_in_setup'
-              | 'update_running'
-              | 'not_connected'
-              | 'foreign_configuration'
-              | 'profile_device'
-              | 'old_firmware';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#update_running'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_connected'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#foreign_configuration'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#profile_device'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_firmware';
           };
         };
       };
@@ -12232,9 +12405,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'device_refused';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#device_refused';
           };
         };
       };
@@ -12278,9 +12451,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_setting_value';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_setting_value';
           };
         };
       };
@@ -12290,9 +12465,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -12305,9 +12480,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -12317,9 +12492,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_setting';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_setting';
           };
         };
       };
@@ -12329,15 +12504,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?:
-              | 'not_in_setup'
-              | 'update_running'
-              | 'not_connected'
-              | 'unsupported'
-              | 'profile_device'
-              | 'old_firmware';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#update_running'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_connected'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#profile_device'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_firmware';
           };
         };
       };
@@ -12347,9 +12522,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'device_refused';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#device_refused';
           };
         };
       };
@@ -12379,9 +12554,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -12394,9 +12569,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -12424,9 +12599,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -12439,9 +12614,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -12451,9 +12626,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'not_in_setup';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup';
           };
         };
       };
@@ -12486,9 +12661,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -12498,9 +12673,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -12513,9 +12688,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -12547,9 +12722,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -12559,9 +12734,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -12574,9 +12749,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -12586,9 +12761,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'not_in_setup' | 'test_running' | 'unsupported';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#test_running'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported';
           };
         };
       };
@@ -12616,9 +12794,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -12631,9 +12809,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -12643,9 +12821,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'test_not_running';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#test_not_running';
           };
         };
       };
@@ -12677,9 +12855,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -12689,9 +12867,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -12704,9 +12882,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -12716,9 +12894,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'test_not_running' | 'unsupported';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#test_not_running'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported';
           };
         };
       };
@@ -12750,9 +12930,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -12762,9 +12942,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -12777,9 +12957,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -12789,9 +12969,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'test_not_running' | 'unsupported';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#test_not_running'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported';
           };
         };
       };
@@ -12823,9 +13005,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -12835,9 +13017,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -12850,9 +13032,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -12884,9 +13066,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -12896,9 +13078,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -12911,9 +13093,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -12923,9 +13105,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'test_not_running' | 'unsupported';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#test_not_running'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported';
           };
         };
       };
@@ -12955,9 +13139,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -12970,9 +13154,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -13004,9 +13188,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -13016,9 +13200,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -13031,9 +13215,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -13061,9 +13245,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -13076,9 +13260,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -13108,9 +13292,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -13123,9 +13307,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -13167,9 +13351,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -13182,9 +13366,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -13214,9 +13398,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -13229,9 +13413,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -13261,9 +13445,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -13276,9 +13460,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -13312,9 +13496,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -13324,9 +13508,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -13339,9 +13523,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -13351,9 +13535,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'not_in_setup' | 'not_connected' | 'unsupported';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_connected'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported';
           };
         };
       };
@@ -13387,9 +13574,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -13399,9 +13586,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -13414,9 +13601,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -13426,9 +13613,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_lane';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_lane';
           };
         };
       };
@@ -13438,9 +13625,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'not_in_setup' | 'not_connected' | 'no_relay';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_connected'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_relay';
           };
         };
       };
@@ -13490,9 +13680,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -13505,9 +13695,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -13541,9 +13731,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'empty_name' | 'invalid_short_name';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#empty_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_short_name';
           };
         };
       };
@@ -13553,9 +13746,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -13568,9 +13761,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -13602,9 +13795,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -13617,9 +13810,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -13651,9 +13844,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -13666,9 +13859,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -13702,9 +13895,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_roster';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_roster';
           };
         };
       };
@@ -13714,9 +13909,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -13729,9 +13924,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -13768,9 +13963,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'empty_name' | 'invalid_short_name';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#empty_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_short_name';
           };
         };
       };
@@ -13780,9 +13978,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -13795,9 +13993,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -13807,9 +14005,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_driver';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver';
           };
         };
       };
@@ -13840,9 +14038,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -13855,9 +14053,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -13867,9 +14065,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_driver';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver';
           };
         };
       };
@@ -13907,9 +14105,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_driver';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver';
           };
         };
       };
@@ -13949,9 +14147,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -13964,9 +14162,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -13976,9 +14174,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_driver';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver';
           };
         };
       };
@@ -13988,9 +14186,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'melody_too_large';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#melody_too_large';
           };
         };
       };
@@ -14000,9 +14198,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unsupported_melody';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported_melody';
           };
         };
       };
@@ -14033,9 +14231,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -14048,9 +14246,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -14060,9 +14258,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_driver';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver';
           };
         };
       };
@@ -14101,9 +14299,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_driver';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver';
           };
         };
       };
@@ -14144,9 +14342,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -14159,9 +14357,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -14171,9 +14369,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_driver';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver';
           };
         };
       };
@@ -14183,9 +14381,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'photo_too_large';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#photo_too_large';
           };
         };
       };
@@ -14195,9 +14393,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unsupported_photo' | 'invalid_svg';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported_photo'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_svg';
           };
         };
       };
@@ -14228,9 +14428,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -14243,9 +14443,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -14255,9 +14455,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_driver';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver';
           };
         };
       };
@@ -14311,9 +14511,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'name_too_long';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#name_too_long';
           };
         };
       };
@@ -14323,9 +14525,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -14338,9 +14540,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -14350,9 +14552,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_evening_template' | 'unknown_profile';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_evening_template'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_profile';
           };
         };
       };
@@ -14362,9 +14566,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'evening_open' | 'not_in_setup';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#evening_open'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup';
           };
         };
       };
@@ -14418,9 +14624,13 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'empty_name' | 'name_too_long' | 'invalid_evening';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#empty_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#name_too_long'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_evening';
           };
         };
       };
@@ -14430,9 +14640,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -14445,9 +14655,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -14484,9 +14694,13 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'empty_name' | 'name_too_long' | 'invalid_evening';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#empty_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#name_too_long'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_evening';
           };
         };
       };
@@ -14496,9 +14710,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -14511,9 +14725,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -14523,9 +14737,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_evening_template';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_evening_template';
           };
         };
       };
@@ -14556,9 +14770,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -14571,9 +14785,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -14583,9 +14797,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_evening_template';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_evening_template';
           };
         };
       };
@@ -14618,9 +14832,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_evening';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_evening';
           };
         };
       };
@@ -14651,9 +14865,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -14666,9 +14880,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -14678,9 +14892,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_evening';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_evening';
           };
         };
       };
@@ -14690,9 +14904,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'evening_run_under_way';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#evening_run_under_way';
           };
         };
       };
@@ -14727,9 +14941,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_evening';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_evening';
           };
         };
       };
@@ -14764,9 +14978,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_evening';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_evening';
           };
         };
       };
@@ -14799,9 +15013,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -14814,9 +15028,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -14826,9 +15040,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_evening';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_evening';
           };
         };
       };
@@ -14838,9 +15052,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'evening_finished' | 'evening_run_under_way';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#evening_finished'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#evening_run_under_way';
           };
         };
       };
@@ -14877,9 +15093,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -14889,9 +15105,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -14904,9 +15120,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -14916,9 +15132,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_evening' | 'unknown_section';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_evening'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_section';
           };
         };
       };
@@ -14928,9 +15146,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'evening_finished' | 'evening_run_under_way' | 'not_allowed';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#evening_finished'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#evening_run_under_way'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_allowed';
           };
         };
       };
@@ -14967,9 +15188,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -14979,9 +15200,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -14994,9 +15215,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -15006,9 +15227,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_evening' | 'unknown_section';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_evening'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_section';
           };
         };
       };
@@ -15018,9 +15241,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'evening_finished' | 'evening_run_under_way' | 'not_allowed';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#evening_finished'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#evening_run_under_way'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_allowed';
           };
         };
       };
@@ -15056,9 +15282,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -15068,9 +15294,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'wrong_credentials';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#wrong_credentials';
           };
         };
       };
@@ -15080,9 +15306,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -15094,9 +15320,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'too_many_attempts';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_many_attempts';
           };
         };
       };
@@ -15126,9 +15352,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -15180,9 +15406,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'password_too_short' | 'password_too_long';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#password_too_short'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#password_too_long';
           };
         };
       };
@@ -15192,9 +15421,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized' | 'wrong_credentials';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#wrong_credentials';
           };
         };
       };
@@ -15204,9 +15435,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden' | 'login_only';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#login_only';
           };
         };
       };
@@ -15218,9 +15451,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'too_many_attempts';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_many_attempts';
           };
         };
       };
@@ -15274,9 +15507,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'empty_name' | 'name_too_long';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#empty_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#name_too_long';
           };
         };
       };
@@ -15286,9 +15522,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -15301,9 +15537,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -15336,9 +15572,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_preset';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_preset';
           };
         };
       };
@@ -15375,9 +15611,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'empty_name' | 'name_too_long';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#empty_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#name_too_long';
           };
         };
       };
@@ -15387,9 +15626,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -15402,9 +15641,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -15414,9 +15653,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_preset';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_preset';
           };
         };
       };
@@ -15447,9 +15686,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -15462,9 +15701,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -15474,9 +15713,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_preset';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_preset';
           };
         };
       };
@@ -15509,9 +15748,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -15541,9 +15780,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -15556,9 +15795,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -15593,9 +15832,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_profile';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_profile';
           };
         };
       };
@@ -15605,9 +15846,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -15620,9 +15861,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -15665,9 +15906,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_profile';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_profile';
           };
         };
       };
@@ -15677,9 +15920,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -15692,9 +15935,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -15704,9 +15947,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_profile';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_profile';
           };
         };
       };
@@ -15716,9 +15959,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'profile_exists';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#profile_exists';
           };
         };
       };
@@ -15751,9 +15994,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -15766,9 +16009,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -15778,9 +16021,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_profile';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_profile';
           };
         };
       };
@@ -15818,9 +16061,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_profile';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_profile';
           };
         };
       };
@@ -15830,9 +16075,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -15845,9 +16090,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -15857,9 +16102,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_profile';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_profile';
           };
         };
       };
@@ -15890,9 +16135,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -15905,9 +16150,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -15917,9 +16162,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_profile';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_profile';
           };
         };
       };
@@ -15929,9 +16174,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'profile_in_use' | 'last_profile';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#profile_in_use'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#last_profile';
           };
         };
       };
@@ -15984,9 +16231,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -16039,9 +16286,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_result';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_result';
           };
         };
       };
@@ -16072,9 +16319,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -16087,9 +16334,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -16099,9 +16346,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_result';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_result';
           };
         };
       };
@@ -16138,9 +16385,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -16150,9 +16397,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -16165,9 +16412,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -16177,9 +16424,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_result';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_result';
           };
         };
       };
@@ -16212,9 +16459,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -16227,9 +16474,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -16239,9 +16486,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_result';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_result';
           };
         };
       };
@@ -16278,9 +16525,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -16290,9 +16537,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -16305,9 +16552,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -16317,9 +16564,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_result' | 'unknown_entry';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_result'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_entry';
           };
         };
       };
@@ -16329,14 +16578,14 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?:
-              | 'correction_not_allowed'
-              | 'no_such_lap'
-              | 'invalid_lap_time'
-              | 'invalid_laps'
-              | 'run_under_way';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#correction_not_allowed'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_such_lap'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_lap_time'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_laps'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#run_under_way';
           };
         };
       };
@@ -16371,9 +16620,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -16386,9 +16635,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -16398,9 +16647,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_result' | 'unknown_correction';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_result'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_correction';
           };
         };
       };
@@ -16410,9 +16661,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'not_latest_correction' | 'correction_not_allowed' | 'run_under_way';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_latest_correction'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#correction_not_allowed'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#run_under_way';
           };
         };
       };
@@ -16447,9 +16701,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_result';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_result';
           };
         };
       };
@@ -16484,9 +16738,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_result';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_result';
           };
         };
       };
@@ -16521,9 +16775,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_result';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_result';
           };
         };
       };
@@ -16560,9 +16814,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -16572,9 +16826,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -16587,9 +16841,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -16599,9 +16853,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_result' | 'unknown_entry';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_result'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_entry';
           };
         };
       };
@@ -16611,9 +16867,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'penalty_not_allowed' | 'run_under_way';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#penalty_not_allowed'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#run_under_way';
           };
         };
       };
@@ -16648,9 +16906,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -16663,9 +16921,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -16675,9 +16933,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_result' | 'unknown_penalty';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_result'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_penalty';
           };
         };
       };
@@ -16687,9 +16947,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'penalty_revoked' | 'penalty_not_allowed' | 'run_under_way';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#penalty_revoked'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#penalty_not_allowed'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#run_under_way';
           };
         };
       };
@@ -16728,9 +16991,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -16740,9 +17003,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_result';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_result';
           };
         };
       };
@@ -16777,9 +17040,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_result';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_result';
           };
         };
       };
@@ -16809,9 +17072,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'no_run';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_run';
           };
         };
       };
@@ -16865,10 +17128,14 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?:
-              'bad_request' | 'empty_name' | 'name_too_long' | 'invalid_scheme' | 'invalid_series';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#empty_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#name_too_long'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_scheme'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_series';
           };
         };
       };
@@ -16878,9 +17145,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -16893,9 +17160,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -16927,9 +17194,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -16939,9 +17206,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -16954,9 +17221,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -16966,9 +17233,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_series' | 'unknown_round';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_round';
           };
         };
       };
@@ -16978,9 +17247,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'series_closed';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_closed';
           };
         };
       };
@@ -17034,9 +17303,13 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'empty_name' | 'name_too_long' | 'invalid_scheme';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#empty_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#name_too_long'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_scheme';
           };
         };
       };
@@ -17046,9 +17319,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -17061,9 +17334,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -17100,9 +17373,13 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'empty_name' | 'name_too_long' | 'invalid_scheme';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#empty_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#name_too_long'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_scheme';
           };
         };
       };
@@ -17112,9 +17389,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -17127,9 +17404,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -17139,9 +17416,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_scheme';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_scheme';
           };
         };
       };
@@ -17172,9 +17449,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -17187,9 +17464,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -17199,9 +17476,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_scheme';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_scheme';
           };
         };
       };
@@ -17234,9 +17511,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_series';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series';
           };
         };
       };
@@ -17273,10 +17550,14 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?:
-              'bad_request' | 'empty_name' | 'name_too_long' | 'invalid_scheme' | 'invalid_series';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#empty_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#name_too_long'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_scheme'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_series';
           };
         };
       };
@@ -17286,9 +17567,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -17301,9 +17582,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -17313,9 +17594,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_series';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series';
           };
         };
       };
@@ -17325,9 +17606,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'series_closed';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_closed';
           };
         };
       };
@@ -17358,9 +17639,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -17373,9 +17654,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -17385,9 +17666,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_series';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series';
           };
         };
       };
@@ -17424,9 +17705,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -17436,9 +17717,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -17451,9 +17732,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -17463,9 +17744,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_series' | 'unknown_round' | 'unknown_result';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_round'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_result';
           };
         };
       };
@@ -17475,9 +17759,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'series_closed' | 'not_countable' | 'wrong_entrants';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_closed'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_countable'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#wrong_entrants';
           };
         };
       };
@@ -17514,9 +17801,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -17526,9 +17813,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -17541,9 +17828,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -17553,9 +17840,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_series';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series';
           };
         };
       };
@@ -17590,9 +17877,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_series';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series';
           };
         };
       };
@@ -17627,9 +17914,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_series';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series';
           };
         };
       };
@@ -17666,9 +17953,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_result_file';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_result_file';
           };
         };
       };
@@ -17678,9 +17967,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -17693,9 +17982,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -17705,9 +17994,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_series' | 'unknown_round' | 'unknown_driver';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_round'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver';
           };
         };
       };
@@ -17717,9 +18009,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'series_closed' | 'not_countable' | 'wrong_entrants';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_closed'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_countable'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#wrong_entrants';
           };
         };
       };
@@ -17729,9 +18024,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'too_large';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_large';
           };
         };
       };
@@ -17768,9 +18063,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_result_file';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_result_file';
           };
         };
       };
@@ -17780,9 +18077,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -17795,9 +18092,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -17807,9 +18104,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_series';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series';
           };
         };
       };
@@ -17819,9 +18116,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'series_closed' | 'not_countable' | 'wrong_entrants';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_closed'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_countable'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#wrong_entrants';
           };
         };
       };
@@ -17831,9 +18131,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'too_large';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_large';
           };
         };
       };
@@ -17870,9 +18170,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'name_too_long' | 'invalid_series';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#name_too_long'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_series';
           };
         };
       };
@@ -17882,9 +18185,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -17897,9 +18200,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -17909,9 +18212,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_series';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series';
           };
         };
       };
@@ -17921,9 +18224,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'series_closed';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_closed';
           };
         };
       };
@@ -17962,9 +18265,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'name_too_long' | 'invalid_series';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#name_too_long'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_series';
           };
         };
       };
@@ -17974,9 +18280,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -17989,9 +18295,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -18001,9 +18307,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_series' | 'unknown_round';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_round';
           };
         };
       };
@@ -18013,9 +18321,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'series_closed';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_closed';
           };
         };
       };
@@ -18050,9 +18358,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -18065,9 +18373,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -18077,9 +18385,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_series' | 'unknown_round';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_round';
           };
         };
       };
@@ -18089,9 +18399,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'series_closed';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_closed';
           };
         };
       };
@@ -18128,9 +18438,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -18140,9 +18450,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -18155,9 +18465,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -18167,9 +18477,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_series';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series';
           };
         };
       };
@@ -18179,9 +18489,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'series_closed';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_closed';
           };
         };
       };
@@ -18211,9 +18521,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -18226,9 +18536,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -18258,9 +18568,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -18273,9 +18583,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -18305,9 +18615,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -18320,9 +18630,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -18350,9 +18660,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -18365,9 +18675,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -18377,9 +18687,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'shutting_down';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#shutting_down';
           };
         };
       };
@@ -18407,9 +18717,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -18422,9 +18732,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -18434,9 +18744,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'shutting_down';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#shutting_down';
           };
         };
       };
@@ -18466,9 +18776,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -18481,9 +18791,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -18517,9 +18827,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_lifetime';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_lifetime';
           };
         };
       };
@@ -18529,9 +18841,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -18544,9 +18856,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -18576,9 +18888,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -18591,9 +18903,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -18627,9 +18939,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -18639,9 +18951,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -18654,9 +18966,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -18666,9 +18978,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_preset';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_preset';
           };
         };
       };
@@ -18722,9 +19034,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -18734,9 +19046,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -18749,9 +19061,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -18781,9 +19093,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -18796,9 +19108,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -18832,9 +19144,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -18844,9 +19156,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -18859,9 +19171,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -18891,9 +19203,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -18903,9 +19215,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden' | 'login_only';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#login_only';
           };
         };
       };
@@ -18939,9 +19253,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_origin';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_origin';
           };
         };
       };
@@ -18951,9 +19267,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -18963,9 +19279,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden' | 'login_only';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#login_only';
           };
         };
       };
@@ -18995,9 +19313,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -19010,9 +19328,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -19046,9 +19364,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_display_address';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_display_address';
           };
         };
       };
@@ -19058,9 +19378,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -19073,9 +19393,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -19105,9 +19425,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -19120,9 +19440,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -19156,9 +19476,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -19168,9 +19488,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -19183,9 +19503,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -19215,9 +19535,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -19230,9 +19550,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -19266,9 +19586,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -19278,9 +19598,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -19293,9 +19613,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -19305,9 +19625,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_voice';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_voice';
           };
         };
       };
@@ -19337,9 +19657,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -19352,9 +19672,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -19382,9 +19702,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -19397,9 +19717,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -19429,9 +19749,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -19444,9 +19764,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -19456,9 +19776,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'catalog_unavailable';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#catalog_unavailable';
           };
         };
       };
@@ -19488,9 +19808,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -19503,9 +19823,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -19539,9 +19859,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_voice';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_voice';
           };
         };
       };
@@ -19551,9 +19873,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -19566,9 +19888,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -19578,9 +19900,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'voice_exists';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#voice_exists';
           };
         };
       };
@@ -19590,9 +19912,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'voice_too_large';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#voice_too_large';
           };
         };
       };
@@ -19623,9 +19945,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -19638,9 +19960,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -19650,9 +19972,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_voice';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_voice';
           };
         };
       };
@@ -19685,9 +20007,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -19700,9 +20022,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -19712,9 +20034,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_voice';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_voice';
           };
         };
       };
@@ -19724,9 +20046,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'voice_exists' | 'download_running';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#voice_exists'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#download_running';
           };
         };
       };
@@ -19736,9 +20060,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'catalog_unavailable';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#catalog_unavailable';
           };
         };
       };
@@ -19774,9 +20098,13 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_name' | 'password_too_short' | 'password_too_long';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#password_too_short'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#password_too_long';
           };
         };
       };
@@ -19786,9 +20114,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -19798,9 +20126,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'setup_done';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#setup_done';
           };
         };
       };
@@ -19833,9 +20161,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'signup_closed';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#signup_closed';
           };
         };
       };
@@ -19872,9 +20200,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_signup';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_signup';
           };
         };
       };
@@ -19884,9 +20214,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -19896,9 +20226,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_car';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_car';
           };
         };
       };
@@ -19908,9 +20238,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'signup_closed';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#signup_closed';
           };
         };
       };
@@ -19920,9 +20250,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'photo_too_large';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#photo_too_large';
           };
         };
       };
@@ -19932,9 +20262,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unsupported_photo';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported_photo';
           };
         };
       };
@@ -19944,9 +20274,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'too_many_signups';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_many_signups';
           };
         };
       };
@@ -19979,9 +20309,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_signup';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_signup';
           };
         };
       };
@@ -20014,9 +20344,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'no_wifi';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_wifi';
           };
         };
       };
@@ -20026,9 +20356,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'signup_closed';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#signup_closed';
           };
         };
       };
@@ -20058,9 +20388,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -20073,9 +20403,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -20105,9 +20435,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -20120,9 +20450,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -20156,9 +20486,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_signup_hours';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_signup_hours';
           };
         };
       };
@@ -20168,9 +20500,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -20183,9 +20515,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -20219,9 +20551,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_wifi';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_wifi';
           };
         };
       };
@@ -20231,9 +20565,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -20246,9 +20580,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -20286,9 +20620,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -20301,9 +20635,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -20313,9 +20647,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_signup';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_signup';
           };
         };
       };
@@ -20352,9 +20686,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -20364,9 +20698,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -20379,9 +20713,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -20391,9 +20725,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_signup' | 'unknown_driver';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_signup'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver';
           };
         };
       };
@@ -20403,9 +20739,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'signup_decided';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#signup_decided';
           };
         };
       };
@@ -20443,9 +20779,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -20458,9 +20794,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -20470,9 +20806,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_signup';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_signup';
           };
         };
       };
@@ -20508,9 +20844,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -20548,9 +20884,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -20560,9 +20896,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -20575,9 +20911,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -20587,9 +20923,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'too_many_slide_images';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_many_slide_images';
           };
         };
       };
@@ -20599,9 +20935,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'photo_too_large';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#photo_too_large';
           };
         };
       };
@@ -20611,9 +20947,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unsupported_photo' | 'invalid_svg';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported_photo'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_svg';
           };
         };
       };
@@ -20652,9 +20990,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_slide_image';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_slide_image';
           };
         };
       };
@@ -20685,9 +21023,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -20700,9 +21038,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -20712,9 +21050,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_slide_image';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_slide_image';
           };
         };
       };
@@ -20748,9 +21086,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'invalid_slideshow' | 'bad_request';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_slideshow'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -20760,9 +21100,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -20775,9 +21115,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -20816,9 +21156,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'text_too_long';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#text_too_long';
           };
         };
       };
@@ -20828,9 +21170,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'speech_unavailable' | 'speech_busy';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#speech_unavailable'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#speech_busy';
           };
         };
       };
@@ -20862,9 +21206,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -20874,9 +21218,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -20889,9 +21233,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -20959,9 +21303,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -21012,9 +21356,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -21024,9 +21368,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_car';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_car';
           };
         };
       };
@@ -21077,9 +21421,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -21089,9 +21433,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_driver';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver';
           };
         };
       };
@@ -21130,9 +21474,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -21183,9 +21527,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -21195,9 +21539,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_team';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team';
           };
         };
       };
@@ -21227,9 +21571,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -21242,9 +21586,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -21278,9 +21622,13 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'empty_name' | 'invalid_short_name' | 'driver_twice';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#empty_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_short_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#driver_twice';
           };
         };
       };
@@ -21290,9 +21638,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -21305,9 +21653,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -21317,9 +21665,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_driver';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver';
           };
         };
       };
@@ -21356,9 +21704,13 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'empty_name' | 'invalid_short_name' | 'driver_twice';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#empty_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_short_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#driver_twice';
           };
         };
       };
@@ -21368,9 +21720,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -21383,9 +21735,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -21395,9 +21747,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_team' | 'unknown_driver';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver';
           };
         };
       };
@@ -21428,9 +21782,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -21443,9 +21797,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -21455,9 +21809,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_team';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team';
           };
         };
       };
@@ -21495,9 +21849,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_team';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team';
           };
         };
       };
@@ -21537,9 +21891,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -21552,9 +21906,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -21564,9 +21918,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_team';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team';
           };
         };
       };
@@ -21576,9 +21930,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'melody_too_large';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#melody_too_large';
           };
         };
       };
@@ -21588,9 +21942,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unsupported_melody';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported_melody';
           };
         };
       };
@@ -21621,9 +21975,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -21636,9 +21990,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -21648,9 +22002,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_team';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team';
           };
         };
       };
@@ -21680,9 +22034,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -21692,9 +22046,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden' | 'login_only';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#login_only';
           };
         };
       };
@@ -21728,9 +22084,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_name' | 'invalid_expiry';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_expiry';
           };
         };
       };
@@ -21740,9 +22099,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -21752,9 +22111,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden' | 'login_only';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#login_only';
           };
         };
       };
@@ -21785,9 +22146,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -21797,9 +22158,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden' | 'login_only';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#login_only';
           };
         };
       };
@@ -21809,9 +22172,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_token';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_token';
           };
         };
       };
@@ -21841,9 +22204,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -21856,9 +22219,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -21896,9 +22259,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_profile';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_profile';
           };
         };
       };
@@ -21908,9 +22273,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -21923,9 +22288,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -21968,9 +22333,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_profile';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_profile';
           };
         };
       };
@@ -21980,9 +22347,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -21995,9 +22362,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -22007,9 +22374,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_profile';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_profile';
           };
         };
       };
@@ -22019,9 +22386,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'profile_exists';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#profile_exists';
           };
         };
       };
@@ -22031,9 +22398,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'too_large';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_large';
           };
         };
       };
@@ -22066,9 +22433,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -22081,9 +22448,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -22093,9 +22460,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_profile';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_profile';
           };
         };
       };
@@ -22133,9 +22500,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_profile';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_profile';
           };
         };
       };
@@ -22145,9 +22514,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -22160,9 +22529,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -22172,9 +22541,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_profile';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_profile';
           };
         };
       };
@@ -22205,9 +22574,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -22220,9 +22589,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -22232,9 +22601,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_profile';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_profile';
           };
         };
       };
@@ -22244,9 +22613,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'profile_in_use' | 'last_profile';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#profile_in_use'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#last_profile';
           };
         };
       };
@@ -22281,9 +22652,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -22296,9 +22667,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -22308,9 +22679,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_profile';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_profile';
           };
         };
       };
@@ -22349,9 +22720,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_profile';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_profile';
           };
         };
       };
@@ -22392,9 +22763,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -22407,9 +22778,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -22419,9 +22790,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_profile';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_profile';
           };
         };
       };
@@ -22431,9 +22802,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'photo_too_large';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#photo_too_large';
           };
         };
       };
@@ -22443,9 +22814,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unsupported_photo' | 'invalid_svg';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported_photo'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_svg';
           };
         };
       };
@@ -22476,9 +22849,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -22491,9 +22864,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -22503,9 +22876,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_profile';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_profile';
           };
         };
       };
@@ -22535,9 +22908,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -22550,9 +22923,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -22586,9 +22959,13 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'invalid_name' | 'password_too_short' | 'password_too_long';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#password_too_short'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#password_too_long';
           };
         };
       };
@@ -22598,9 +22975,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -22613,9 +22990,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -22625,9 +23002,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'name_taken';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#name_taken';
           };
         };
       };
@@ -22658,9 +23035,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -22673,9 +23050,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -22685,9 +23062,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_user';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_user';
           };
         };
       };
@@ -22697,9 +23074,11 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'last_admin' | 'own_account';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#last_admin'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#own_account';
           };
         };
       };
@@ -22734,9 +23113,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request' | 'password_too_short' | 'password_too_long';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#password_too_short'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#password_too_long';
           };
         };
       };
@@ -22746,9 +23128,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -22761,9 +23143,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -22773,9 +23155,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_user';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_user';
           };
         };
       };
@@ -22812,9 +23194,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'bad_request';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };
@@ -22824,9 +23206,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unauthorized';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
           };
         };
       };
@@ -22839,9 +23221,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };
@@ -22851,9 +23233,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'unknown_user';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_user';
           };
         };
       };
@@ -22863,9 +23245,9 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Error'] & {
+          'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            error?: 'last_admin';
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#last_admin';
           };
         };
       };

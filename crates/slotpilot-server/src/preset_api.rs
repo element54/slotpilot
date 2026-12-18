@@ -385,7 +385,7 @@ mod tests {
         assert_eq!(status, StatusCode::NO_CONTENT);
         let (status, body) = f.call(Method::DELETE, "/api/presets/tv", true, None).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
-        assert_eq!(body, json!({"error": "unknown_preset"}));
+        assert_eq!(body, test_support::problem_named("unknown_preset"));
     }
 
     #[tokio::test]
@@ -397,7 +397,7 @@ mod tests {
         assert_eq!(preset["name"], "TV");
         let (status, body) = f.call(Method::GET, "/api/presets/nope", false, None).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
-        assert_eq!(body, json!({"error": "unknown_preset"}));
+        assert_eq!(body, test_support::problem_named("unknown_preset"));
     }
 
     #[tokio::test]
@@ -423,7 +423,7 @@ mod tests {
         ] {
             let (status, body) = f.call(method.clone(), path, false, body).await;
             assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {path}");
-            assert_eq!(body, json!({"error": "unauthorized"}));
+            assert_eq!(body, test_support::problem_named("unauthorized"));
         }
     }
 
@@ -452,7 +452,7 @@ mod tests {
                 .call(Method::POST, "/api/presets", true, Some(body.clone()))
                 .await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-            assert_eq!(reply, json!({"error": code}), "{body}");
+            assert_eq!(reply, test_support::problem_named(code), "{body}");
         }
     }
 }

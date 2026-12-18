@@ -1769,7 +1769,7 @@ mod tests {
         assert_eq!(reply.status, StatusCode::NO_CONTENT);
         let reply = f.call(Method::DELETE, "/api/drivers/1", None).await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
-        assert_eq!(reply.json(), json!({"error": "unknown_driver"}));
+        assert_eq!(reply.json(), test_support::problem_named("unknown_driver"));
     }
 
     #[tokio::test]
@@ -1783,7 +1783,7 @@ mod tests {
             )
             .await;
         assert_eq!(reply.status, StatusCode::BAD_REQUEST);
-        assert_eq!(reply.json(), json!({"error": "empty_name"}));
+        assert_eq!(reply.json(), test_support::problem_named("empty_name"));
         let reply = f
             .call(
                 Method::POST,
@@ -1791,7 +1791,10 @@ mod tests {
                 Some(json!({"first_name": "Anna", "short_name": "AB"})),
             )
             .await;
-        assert_eq!(reply.json(), json!({"error": "invalid_short_name"}));
+        assert_eq!(
+            reply.json(),
+            test_support::problem_named("invalid_short_name")
+        );
         let reply = f
             .call(
                 Method::POST,
@@ -1799,7 +1802,7 @@ mod tests {
                 Some(json!({"name": "GT3", "scale": 0})),
             )
             .await;
-        assert_eq!(reply.json(), json!({"error": "invalid_scale"}));
+        assert_eq!(reply.json(), test_support::problem_named("invalid_scale"));
         let reply = f
             .call(
                 Method::POST,
@@ -1807,7 +1810,7 @@ mod tests {
                 Some(json!({"name": "GT3", "tank_capacity": 100.0})),
             )
             .await;
-        assert_eq!(reply.json(), json!({"error": "bad_request"}));
+        assert_eq!(reply.json(), test_support::problem_named("bad_request"));
     }
 
     #[tokio::test]
@@ -1838,7 +1841,7 @@ mod tests {
                 Some(json!({"name": "Racers", "short_name": "RAC", "members": [anna, anna]})),
             )
             .await;
-        assert_eq!(reply.json(), json!({"error": "driver_twice"}));
+        assert_eq!(reply.json(), test_support::problem_named("driver_twice"));
         let reply = f
             .call(
                 Method::PUT,
@@ -1854,7 +1857,7 @@ mod tests {
         let reply = f.call(Method::DELETE, "/api/teams/1", None).await;
         assert_eq!(reply.status, StatusCode::NO_CONTENT);
         let reply = f.call(Method::DELETE, "/api/teams/1", None).await;
-        assert_eq!(reply.json(), json!({"error": "unknown_team"}));
+        assert_eq!(reply.json(), test_support::problem_named("unknown_team"));
     }
 
     #[tokio::test]
@@ -1886,7 +1889,7 @@ mod tests {
         let reply = f
             .call(Method::PUT, "/api/cars/1", Some(json!({"name": "X"})))
             .await;
-        assert_eq!(reply.json(), json!({"error": "unknown_car"}));
+        assert_eq!(reply.json(), test_support::problem_named("unknown_car"));
     }
 
     #[tokio::test]
@@ -1899,9 +1902,12 @@ mod tests {
         };
         let reply = put("/api/cars/1/photo", b"GIF89a".to_vec()).await;
         assert_eq!(reply.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
-        assert_eq!(reply.json(), json!({"error": "unsupported_photo"}));
+        assert_eq!(
+            reply.json(),
+            test_support::problem_named("unsupported_photo")
+        );
         let reply = put("/api/cars/9/photo", PNG.to_vec()).await;
-        assert_eq!(reply.json(), json!({"error": "unknown_car"}));
+        assert_eq!(reply.json(), test_support::problem_named("unknown_car"));
         let reply = put(
             "/api/cars/1/photo",
             br#"<svg xmlns="http://www.w3.org/2000/svg"><foreignObject/><rect width="2"/></svg>"#
@@ -1931,7 +1937,7 @@ mod tests {
         let reply = f
             .send(Method::GET, "/api/cars/1/photo", false, "", Vec::new())
             .await;
-        assert_eq!(reply.json(), json!({"error": "unknown_car"}));
+        assert_eq!(reply.json(), test_support::problem_named("unknown_car"));
 
         // Deleting the car takes its image along.
         put("/api/cars/1/photo", PNG.to_vec()).await;
@@ -1960,7 +1966,10 @@ mod tests {
             )
             .await;
         assert_eq!(reply.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
-        assert_eq!(reply.json(), json!({"error": "unsupported_photo"}));
+        assert_eq!(
+            reply.json(),
+            test_support::problem_named("unsupported_photo")
+        );
         let reply = f
             .send(
                 Method::PUT,
@@ -2047,7 +2056,7 @@ mod tests {
             )
             .await;
         assert_eq!(reply.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
-        assert_eq!(reply.json(), json!({"error": "invalid_svg"}));
+        assert_eq!(reply.json(), test_support::problem_named("invalid_svg"));
     }
 
     #[tokio::test]
@@ -2068,16 +2077,19 @@ mod tests {
         largest.push(0);
         let reply = put(largest.clone()).await;
         assert_eq!(reply.status, StatusCode::PAYLOAD_TOO_LARGE);
-        assert_eq!(reply.json(), json!({"error": "photo_too_large"}));
+        assert_eq!(reply.json(), test_support::problem_named("photo_too_large"));
         // Beyond the body limit too.
         largest.extend_from_slice(&[0; 1024]);
         let reply = put(largest).await;
         assert_eq!(reply.status, StatusCode::PAYLOAD_TOO_LARGE);
-        assert_eq!(reply.json(), json!({"error": "photo_too_large"}));
+        assert_eq!(reply.json(), test_support::problem_named("photo_too_large"));
 
         let reply = put(PNG[..20].to_vec()).await;
         assert_eq!(reply.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
-        assert_eq!(reply.json(), json!({"error": "unsupported_photo"}));
+        assert_eq!(
+            reply.json(),
+            test_support::problem_named("unsupported_photo")
+        );
     }
 
     /// An ID3 tag's first bytes: enough to count as an MP3 file.
@@ -2095,11 +2107,14 @@ mod tests {
         let put =
             |path: &'static str, body: Vec<u8>| f.send(Method::PUT, path, true, "audio/mpeg", body);
         let reply = put("/api/drivers/9/melody", MP3.to_vec()).await;
-        assert_eq!(reply.json(), json!({"error": "unknown_driver"}));
+        assert_eq!(reply.json(), test_support::problem_named("unknown_driver"));
         // Told by the first bytes, whatever the request says it is.
         let reply = put("/api/drivers/1/melody", PNG.to_vec()).await;
         assert_eq!(reply.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
-        assert_eq!(reply.json(), json!({"error": "unsupported_melody"}));
+        assert_eq!(
+            reply.json(),
+            test_support::problem_named("unsupported_melody")
+        );
         let mut largest = MP3.to_vec();
         largest.resize(MAX_MELODY_BYTES, 0);
         assert_eq!(
@@ -2109,10 +2124,16 @@ mod tests {
         largest.push(0);
         let reply = put("/api/drivers/1/melody", largest.clone()).await;
         assert_eq!(reply.status, StatusCode::PAYLOAD_TOO_LARGE);
-        assert_eq!(reply.json(), json!({"error": "melody_too_large"}));
+        assert_eq!(
+            reply.json(),
+            test_support::problem_named("melody_too_large")
+        );
         largest.extend_from_slice(&[0; 1024]);
         let reply = put("/api/drivers/1/melody", largest).await;
-        assert_eq!(reply.json(), json!({"error": "melody_too_large"}));
+        assert_eq!(
+            reply.json(),
+            test_support::problem_named("melody_too_large")
+        );
 
         let reply = put("/api/drivers/1/melody", MP3.to_vec()).await;
         assert_eq!(reply.status, StatusCode::OK);
@@ -2135,7 +2156,7 @@ mod tests {
         let reply = f
             .send(Method::GET, "/api/drivers/1/melody", false, "", Vec::new())
             .await;
-        assert_eq!(reply.json(), json!({"error": "unknown_driver"}));
+        assert_eq!(reply.json(), test_support::problem_named("unknown_driver"));
 
         // Deleting the driver deletes the melody.
         put("/api/drivers/1/melody", MP3.to_vec()).await;
@@ -2157,7 +2178,7 @@ mod tests {
                 MP3.to_vec(),
             )
             .await;
-        assert_eq!(reply.json(), json!({"error": "unknown_team"}));
+        assert_eq!(reply.json(), test_support::problem_named("unknown_team"));
         let ogg = b"OggS\0\x02\0\0".to_vec();
         let reply = f
             .send(
@@ -2377,7 +2398,7 @@ mod tests {
                 .call(Method::POST, path, Some(json!({"file": file})))
                 .await;
             assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{path}");
-            assert_eq!(reply.json(), json!({"error": "invalid_roster"}));
+            assert_eq!(reply.json(), test_support::problem_named("invalid_roster"));
         }
         let drivers = f.call(Method::GET, "/api/drivers", None).await.json();
         assert_eq!(drivers, json!([]));
@@ -2456,7 +2477,7 @@ mod tests {
                 .call(Method::POST, path, Some(json!({"file": file})))
                 .await;
             assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{path}");
-            assert_eq!(reply.json(), json!({"error": "invalid_roster"}));
+            assert_eq!(reply.json(), test_support::problem_named("invalid_roster"));
         }
         let drivers = f.call(Method::GET, "/api/drivers", None).await.json();
         assert_eq!(drivers, json!([]));

@@ -707,7 +707,7 @@ mod tests {
         });
         let (status, body) = f.put_settings(false, settings.clone()).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
-        assert_eq!(body, json!({"error": "unauthorized"}));
+        assert_eq!(body, test_support::problem_named("unauthorized"));
         let (status, body) = f.put_settings(true, settings).await;
         assert_eq!(status, StatusCode::OK);
         assert_matches(schema("SlideshowSettings"), &body);
@@ -732,11 +732,11 @@ mod tests {
         ] {
             let (status, body) = f.put_settings(true, wrong).await;
             assert_eq!(status, StatusCode::BAD_REQUEST);
-            assert_eq!(body, json!({"error": "invalid_slideshow"}));
+            assert_eq!(body, test_support::problem_named("invalid_slideshow"));
         }
         let (status, body) = f.put_settings(true, json!({"slides": "all"})).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(body, json!({"error": "bad_request"}));
+        assert_eq!(body, test_support::problem_named("bad_request"));
     }
 
     #[tokio::test]
@@ -762,7 +762,7 @@ mod tests {
 
         let (status, body) = f.add_image(true, b"GIF89a").await;
         assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
-        assert_eq!(body, json!({"error": "unsupported_photo"}));
+        assert_eq!(body, test_support::problem_named("unsupported_photo"));
 
         assert_eq!(
             f.delete_image(false, 1).await.status,
@@ -771,10 +771,13 @@ mod tests {
         assert_eq!(f.delete_image(true, 1).await.status, StatusCode::NO_CONTENT);
         let reply = f.delete_image(true, 1).await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
-        assert_eq!(reply.json(), json!({"error": "unknown_slide_image"}));
+        assert_eq!(
+            reply.json(),
+            test_support::problem_named("unknown_slide_image")
+        );
         let (status, body) = f.get("/api/slideshow/images/1").await;
         assert_eq!(status, StatusCode::NOT_FOUND);
-        assert_eq!(body, json!({"error": "unknown_slide_image"}));
+        assert_eq!(body, test_support::problem_named("unknown_slide_image"));
         let (_, body) = f.get("/api/slideshow").await;
         assert_eq!(body["images"], json!([]));
     }
@@ -787,6 +790,6 @@ mod tests {
         }
         let (status, body) = f.add_image(true, PNG).await;
         assert_eq!(status, StatusCode::CONFLICT);
-        assert_eq!(body, json!({"error": "too_many_slide_images"}));
+        assert_eq!(body, test_support::problem_named("too_many_slide_images"));
     }
 }

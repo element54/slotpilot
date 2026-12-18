@@ -645,7 +645,7 @@ mod tests {
         assert_eq!(wins(&body), 2);
         let (status, body) = f.get("/api/statistics?from=yesterday").await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(body, json!({"error": "bad_request"}));
+        assert_eq!(body, test_support::problem_named("bad_request"));
     }
 
     #[tokio::test]
@@ -722,7 +722,7 @@ mod tests {
         ] {
             let (status, body) = f.get(path).await;
             assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
-            assert_eq!(body, json!({"error": code}), "{path}");
+            assert_eq!(body, test_support::problem_named(code), "{path}");
         }
     }
 

@@ -697,7 +697,7 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(error["error"], "invalid_evening");
+        assert_eq!(test_support::code_of(&error), "invalid_evening");
         let missing = json!({"name": "x", "sections": [{"kind": "race", "race_profile": "gone"}]});
         let (_, gone) = f
             .call(Method::POST, "/api/evenings/templates", true, Some(missing))
@@ -711,7 +711,7 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
-        assert_eq!(error["error"], "unknown_profile");
+        assert_eq!(test_support::code_of(&error), "unknown_profile");
 
         let (status, evening) = f
             .call(
@@ -734,7 +734,7 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::CONFLICT);
-        assert_eq!(error["error"], "evening_open");
+        assert_eq!(test_support::code_of(&error), "evening_open");
 
         let (status, skipped) = f
             .call(
@@ -755,7 +755,7 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
-        assert_eq!(error["error"], "unknown_section");
+        assert_eq!(test_support::code_of(&error), "unknown_section");
 
         let (status, detail) = f
             .call(Method::GET, &format!("/api/evenings/{id}"), false, None)
@@ -783,7 +783,7 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::CONFLICT);
-        assert_eq!(error["error"], "evening_finished");
+        assert_eq!(test_support::code_of(&error), "evening_finished");
 
         let (status, csv) = f
             .call(
@@ -817,7 +817,7 @@ mod tests {
             .call(Method::GET, &format!("/api/evenings/{id}"), false, None)
             .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
-        assert_eq!(error["error"], "unknown_evening");
+        assert_eq!(test_support::code_of(&error), "unknown_evening");
         let template_id = template["id"].as_i64().unwrap();
         let (status, _) = f
             .call(

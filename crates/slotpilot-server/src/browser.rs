@@ -364,7 +364,7 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
-        assert_eq!(body, json!({"error": "unknown_preset"}));
+        assert_eq!(body, test_support::problem_named("unknown_preset"));
         for wrong in [
             json!({"open": "preset"}),
             json!({"open": "home", "preset": "tv-wohnzimmer"}),

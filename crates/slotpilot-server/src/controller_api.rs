@@ -1759,7 +1759,11 @@ mod tests {
             ("volume", "3", StatusCode::NOT_FOUND, "unknown_setting"),
         ] {
             let (got, json) = f.send(token, Method::PUT, path, change(key, value)).await;
-            assert_eq!((got, &json["error"]), (status, &json!(code)), "{key}");
+            assert_eq!(
+                (got, &test_support::code_of(&json)),
+                (status, &json!(code)),
+                "{key}"
+            );
         }
     }
 
@@ -1778,7 +1782,7 @@ mod tests {
             .send(token, Method::PUT, "/api/controller/settings", change)
             .await;
         assert_eq!(
-            (status, &json["error"]),
+            (status, &test_support::code_of(&json)),
             (StatusCode::CONFLICT, &json!("not_in_setup"))
         );
         let (status, _) = f
@@ -1812,7 +1816,7 @@ mod tests {
         let path = "/api/controller/restart";
         let (status, json) = f.send(Some(&f.admin), Method::POST, path, None).await;
         assert_eq!(
-            (status, &json["error"]),
+            (status, &test_support::code_of(&json)),
             (StatusCode::CONFLICT, &json!("not_connected"))
         );
         let (_osrp, fake) = f.connect_device();
@@ -1848,7 +1852,7 @@ mod tests {
             .send(Some(&f.admin), Method::PUT, path, body("Bahn"))
             .await;
         assert_eq!(
-            (status, &json["error"]),
+            (status, &test_support::code_of(&json)),
             (StatusCode::CONFLICT, &json!("not_connected"))
         );
         // A device that stores no name takes none.
@@ -1857,7 +1861,7 @@ mod tests {
             .send(Some(&f.admin), Method::PUT, path, body("Bahn"))
             .await;
         assert_eq!(
-            (status, &json["error"]),
+            (status, &test_support::code_of(&json)),
             (StatusCode::CONFLICT, &json!("unsupported"))
         );
         drop(osrp);
@@ -1870,7 +1874,7 @@ mod tests {
             .send(Some(&f.admin), Method::PUT, path, body("a\"b"))
             .await;
         assert_eq!(
-            (status, &json["error"]),
+            (status, &test_support::code_of(&json)),
             (StatusCode::BAD_REQUEST, &json!("invalid_device_name"))
         );
         let (status, _) = f
@@ -2040,7 +2044,7 @@ mod tests {
             .send(admin, Method::GET, "/api/controller?device=tcp:7C1F", None)
             .await;
         assert_eq!(
-            (status, &json["error"]),
+            (status, &test_support::code_of(&json)),
             (StatusCode::CONFLICT, &json!("old_firmware"))
         );
         let (status, _) = f
@@ -2082,7 +2086,7 @@ mod tests {
             )
             .await;
         assert_eq!(
-            (status, &json["error"]),
+            (status, &test_support::code_of(&json)),
             (StatusCode::CONFLICT, &json!("foreign_configuration"))
         );
         // Its configuration stays.
@@ -2157,7 +2161,7 @@ mod tests {
             )
             .await;
         assert_eq!(
-            (status, &json["error"]),
+            (status, &test_support::code_of(&json)),
             (StatusCode::CONFLICT, &json!("profile_device"))
         );
         {
@@ -2338,7 +2342,7 @@ mod tests {
             )
             .await;
         assert_eq!(
-            (status, &json["error"]),
+            (status, &test_support::code_of(&json)),
             (StatusCode::BAD_REQUEST, &json!("bad_request"))
         );
     }
@@ -2478,7 +2482,7 @@ mod tests {
             )
             .await;
         assert_eq!(
-            (status, &json["error"]),
+            (status, &test_support::code_of(&json)),
             (StatusCode::CONFLICT, &json!("no_osrp_device"))
         );
     }
@@ -2504,7 +2508,7 @@ mod tests {
             )
             .await;
         assert_eq!(
-            (status, &json["error"]),
+            (status, &test_support::code_of(&json)),
             (StatusCode::CONFLICT, &json!("not_in_setup"))
         );
         // Nor is any connected to to list it.
@@ -2649,7 +2653,7 @@ mod tests {
         );
         let (status, json) = f.send_bytes("/api/controller/firmware", test_image()).await;
         assert_eq!(
-            (status, &json["error"]),
+            (status, &test_support::code_of(&json)),
             (StatusCode::CONFLICT, &json!("serial_only"))
         );
         assert!(fake.lock().unwrap().received_starting("UPDATE").is_empty());
@@ -2664,7 +2668,7 @@ mod tests {
             .send_bytes("/api/controller/firmware/check", vec![1, 2, 3])
             .await;
         assert_eq!(
-            (status, &json["error"]),
+            (status, &test_support::code_of(&json)),
             (StatusCode::CONFLICT, &json!("unsupported"))
         );
         let (_, page) = f
@@ -2757,7 +2761,7 @@ mod tests {
             .send_bytes("/api/controller/firmware", versioned_image())
             .await;
         assert_eq!(
-            (status, &json["error"]),
+            (status, &test_support::code_of(&json)),
             (StatusCode::CONFLICT, &json!("firmware_on_trial"))
         );
         assert!(fake.lock().unwrap().received_starting("BYE").is_empty());
@@ -2843,7 +2847,7 @@ mod tests {
         assert_eq!(check["board_matches"], false);
         let (status, json) = f.send_bytes("/api/controller/firmware", image).await;
         assert_eq!(
-            (status, &json["error"]),
+            (status, &test_support::code_of(&json)),
             (StatusCode::CONFLICT, &json!("wrong_board"))
         );
         let mut old = vec![0u8; 64];
@@ -2855,7 +2859,7 @@ mod tests {
         assert_eq!(check["image"]["old_osrp"], true);
         let (status, json) = f.send_bytes("/api/controller/firmware", old).await;
         assert_eq!(
-            (status, &json["error"]),
+            (status, &test_support::code_of(&json)),
             (StatusCode::CONFLICT, &json!("old_osrp_image"))
         );
         assert!(fake.lock().unwrap().received_starting("UPDATE").is_empty());
@@ -2876,7 +2880,7 @@ mod tests {
         assert_eq!(check["image"]["update_image"], false);
         let (status, json) = f.send_bytes("/api/controller/firmware", cable).await;
         assert_eq!(
-            (status, &json["error"]),
+            (status, &test_support::code_of(&json)),
             (StatusCode::CONFLICT, &json!("not_update_image"))
         );
         assert!(fake.lock().unwrap().received_starting("UPDATE").is_empty());

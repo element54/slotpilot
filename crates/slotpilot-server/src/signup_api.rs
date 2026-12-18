@@ -1261,7 +1261,10 @@ mod tests {
         let (status, body) = f.sign_up("none", anna_without_car()).await;
         assert_eq!(
             (status, body),
-            (StatusCode::GONE, json!({"error": "signup_closed"}))
+            (
+                StatusCode::GONE,
+                test_support::problem_named("signup_closed")
+            )
         );
         let old = f.open().await;
         let new = f.open().await;
@@ -1299,7 +1302,7 @@ mod tests {
             (status, body),
             (
                 StatusCode::TOO_MANY_REQUESTS,
-                json!({"error": "too_many_signups"})
+                test_support::problem_named("too_many_signups")
             )
         );
         let (status, _) = f
@@ -1327,7 +1330,10 @@ mod tests {
         let (status, body) = f.sign_up(&key, long).await;
         assert_eq!(
             (status, body),
-            (StatusCode::BAD_REQUEST, json!({"error": "invalid_signup"}))
+            (
+                StatusCode::BAD_REQUEST,
+                test_support::problem_named("invalid_signup")
+            )
         );
         let unknown = json!({"first_name": "Bo", "car": {"kind": "saved", "id": 99}});
         assert_eq!(f.sign_up(&key, unknown).await.0, StatusCode::NOT_FOUND);
@@ -1339,7 +1345,7 @@ mod tests {
             (status, body),
             (
                 StatusCode::UNSUPPORTED_MEDIA_TYPE,
-                json!({"error": "unsupported_photo"})
+                test_support::problem_named("unsupported_photo")
             )
         );
         let broken = b"\x89PNG\r\n\x1a\nbroken";
@@ -1377,7 +1383,10 @@ mod tests {
             .await;
         assert_eq!(
             (status, body),
-            (StatusCode::BAD_REQUEST, json!({"error": "invalid_wifi"}))
+            (
+                StatusCode::BAD_REQUEST,
+                test_support::problem_named("invalid_wifi")
+            )
         );
         assert_eq!(
             f.guest_call("/api/signup/wifi-qr?key=x").await.status,
@@ -1422,7 +1431,7 @@ mod tests {
             (status, body),
             (
                 StatusCode::BAD_REQUEST,
-                json!({"error": "invalid_signup_hours"})
+                test_support::problem_named("invalid_signup_hours")
             )
         );
     }

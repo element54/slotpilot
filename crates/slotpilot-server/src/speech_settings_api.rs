@@ -488,7 +488,7 @@ mod tests {
             body["voices"] = voices.clone();
             let (status, reply) = f.call(Method::PUT, admin, Some(body)).await;
             assert_eq!(status, StatusCode::NOT_FOUND, "{voices}");
-            assert_eq!(reply, json!({"error": "unknown_voice"}));
+            assert_eq!(reply, test_support::problem_named("unknown_voice"));
         }
         for wrong in [
             json!({"output": "auto", "muted": ["Fastest Lap"], "short": [], "prepare": true, "voices": {}, "pronunciations": {}}),

@@ -3,7 +3,9 @@ import {
   Api,
   ApiError,
   apiErrorText,
+  ERRORS_URL,
   failureText,
+  problemCode,
   qrUrl,
   resultExportUrl,
   voicesFor,
@@ -33,6 +35,19 @@ const json = (status: number, body: unknown) =>
     status,
     headers: { 'Content-Type': 'application/json' },
   });
+
+/** A refusal as the service sends it: a problem whose `type` names `code`. */
+const refusal = (status: number, code: string, more: Record<string, unknown> = {}) =>
+  new Response(
+    JSON.stringify({
+      type: `${ERRORS_URL}#${code}`,
+      title: 'Refused',
+      status,
+      detail: 'What the code means.',
+      ...more,
+    }),
+    { status, headers: { 'Content-Type': 'application/problem+json' } },
+  );
 
 describe('Api', () => {
   it('uses the preset endpoints', async () => {
@@ -116,7 +131,7 @@ describe('Api', () => {
     });
     await api.revokePenalty(4, 2);
     expect(`${calls[1].init.method} ${calls[1].url}`).toBe('DELETE /api/results/4/penalties/2');
-    const { api: refusing } = fakeApi(() => json(409, { error: 'run_under_way' }));
+    const { api: refusing } = fakeApi(() => refusal(409, 'run_under_way'));
     await expect(refusing.revokePenalty(4, 0)).rejects.toMatchObject({ code: 'run_under_way' });
   });
 
@@ -143,7 +158,7 @@ describe('Api', () => {
   });
 
   it('reads the run under way', async () => {
-    const { api, calls } = fakeApi(() => json(404, { error: 'no_run' }));
+    const { api, calls } = fakeApi(() => refusal(404, 'no_run'));
     await expect(api.run()).rejects.toMatchObject({ code: 'no_run' });
     expect(calls[0].url).toBe('/api/run');
   });
@@ -160,7 +175,7 @@ describe('Api', () => {
   });
 
   it('knows unknown results', async () => {
-    const { api } = fakeApi(() => json(404, { error: 'unknown_result' }));
+    const { api } = fakeApi(() => refusal(404, 'unknown_result'));
     await expect(api.result(9)).rejects.toMatchObject({ code: 'unknown_result' });
   });
 
@@ -172,7 +187,7 @@ describe('Api', () => {
   });
 
   it('knows the preset and speech errors', async () => {
-    const { api } = fakeApi(() => json(404, { error: 'unknown_preset' }));
+    const { api } = fakeApi(() => refusal(404, 'unknown_preset'));
     await expect(api.preset('gone')).rejects.toMatchObject({ code: 'unknown_preset' });
   });
 
@@ -288,7 +303,7 @@ describe('Api', () => {
     const blob = await api.speak('de', 'de_DE-x-low', 'Start!');
     expect(await blob.text()).toBe('RIFF');
     expect(calls[0].url).toBe('/api/speech?lang=de&voice=de_DE-x-low&text=Start%21');
-    const busy = fakeApi(() => json(503, { error: 'speech_busy' })).api;
+    const busy = fakeApi(() => refusal(503, 'speech_busy')).api;
     await expect(busy.speak('de', null, 'x')).rejects.toMatchObject({ code: 'speech_busy' });
   });
 
@@ -322,7 +337,7 @@ describe('Api', () => {
   });
 
   it('knows a voice that cannot speak its language', async () => {
-    const { api } = fakeApi(() => json(404, { error: 'unknown_voice' }));
+    const { api } = fakeApi(() => refusal(404, 'unknown_voice'));
     await expect(
       api.setSpeechSettings({
         output: 'auto',
@@ -344,7 +359,7 @@ describe('Api', () => {
   });
 
   it('knows a session lifetime out of range', async () => {
-    const { api } = fakeApi(() => json(400, { error: 'invalid_lifetime' }));
+    const { api } = fakeApi(() => refusal(400, 'invalid_lifetime'));
     await expect(
       api.setSettings({ session_lifetime_h: 0, open_race_control: false }),
     ).rejects.toMatchObject({
@@ -353,7 +368,7 @@ describe('Api', () => {
   });
 
   it('knows that admins cannot delete themselves', async () => {
-    const { api } = fakeApi(() => json(409, { error: 'own_account' }));
+    const { api } = fakeApi(() => refusal(409, 'own_account'));
     expect(await api.deleteUser(1).catch((e: ApiError) => e.code)).toBe('own_account');
   });
 
@@ -480,7 +495,7 @@ describe('Api', () => {
   });
 
   it('knows why a profile cannot be deleted', async () => {
-    const { api } = fakeApi(() => json(409, { error: 'profile_in_use' }));
+    const { api } = fakeApi(() => refusal(409, 'profile_in_use'));
     expect(await api.deleteRace('laps-10').catch((e: ApiError) => e.code)).toBe('profile_in_use');
   });
 
@@ -518,7 +533,7 @@ describe('Api', () => {
   });
 
   it('turns refusals into errors with their code', async () => {
-    const { api } = fakeApi(() => json(429, { error: 'too_many_attempts', retry_after_s: 4 }));
+    const { api } = fakeApi(() => refusal(429, 'too_many_attempts', { retry_after_s: 4 }));
     const error = await api.login('Anna', 'wrong').catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).code).toBe('too_many_attempts');
@@ -527,9 +542,25 @@ describe('Api', () => {
 
   it('knows the codes of requests the service cannot take at all', async () => {
     for (const code of ['too_large', 'not_found', 'method_not_allowed', 'bad_request']) {
-      const { api } = fakeApi(() => json(400, { error: code }));
+      const { api } = fakeApi(() => refusal(400, code));
       expect(await api.me().catch((e: ApiError) => e.code)).toBe(code);
     }
+  });
+
+  it('reads the code from the type of the problem', async () => {
+    const { api } = fakeApi(() =>
+      refusal(404, 'unknown_driver', { detail: 'No driver 7.', file: 'a.json' }),
+    );
+    expect(await api.me().catch((e: ApiError) => e.code)).toBe('unknown_driver');
+    const foreign = fakeApi(
+      () =>
+        new Response(JSON.stringify({ type: 'https://example.com/errors#unknown_driver' }), {
+          status: 404,
+        }),
+    );
+    expect(await foreign.api.me().catch((e: ApiError) => e.code)).toBe('internal');
+    const old = fakeApi(() => json(404, { error: 'unknown_driver' }));
+    expect(await old.api.me().catch((e: ApiError) => e.code)).toBe('internal');
   });
 
   it('reports unreadable refusals as internal and lost connections as network', async () => {
@@ -539,6 +570,29 @@ describe('Api', () => {
       throw new TypeError('Failed to fetch');
     });
     expect(await offline.api.me().catch((e: ApiError) => e.code)).toBe('network');
+  });
+});
+
+describe('problemCode', () => {
+  it('takes the code after the address of the errors page', () => {
+    expect(problemCode({ type: `${ERRORS_URL}#too_many_attempts` })).toBe('too_many_attempts');
+    expect(problemCode({ type: `${ERRORS_URL}#internal` })).toBe('internal');
+  });
+
+  it('reads a foreign, unknown or missing type as internal', () => {
+    for (const body of [
+      { type: 'https://example.com/problems#not_found' },
+      { type: `${ERRORS_URL}#no_such_code` },
+      { type: ERRORS_URL },
+      { type: 'about:blank' },
+      { type: 4 },
+      { error: 'not_found' },
+      {},
+      null,
+      'not_found',
+    ]) {
+      expect(problemCode(body), JSON.stringify(body)).toBe('internal');
+    }
   });
 });
 

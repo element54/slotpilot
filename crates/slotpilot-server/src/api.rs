@@ -241,11 +241,17 @@ struct PasswordSet {
     password: String,
 }
 
-/// Defines `ErrorCode` with the HTTP status of each code and what it
-/// means (its doc comment, also put into the API specification).
+/// Where every error code is explained: the handbook's page of errors,
+/// with the code as the anchor (`ERRORS_URL#<code>`, the `type` of a
+/// problem). Under `latest/`, so it stays the same from version to version.
+pub(crate) const ERRORS_URL: &str =
+    "https://element54.github.io/slotpilot/latest/reference/errors.html";
+
+/// Defines `ErrorCode` with the HTTP status of each code, its title and
+/// what it means (its doc comment, also put into the API specification).
 macro_rules! error_codes {
-    ($($(#[doc = $doc:literal])+ $code:ident = $status:ident,)+) => {
-        /// Why a request was refused, as `{"error": code}`.
+    ($($(#[doc = $doc:literal])+ $code:ident = ($status:ident, $title:literal),)+) => {
+        /// Why a request was refused, as the `type` of a problem.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
         #[serde(rename_all = "snake_case")]
         pub(crate) enum ErrorCode {
@@ -259,6 +265,14 @@ macro_rules! error_codes {
             pub(crate) fn status(self) -> StatusCode {
                 match self {
                     $(ErrorCode::$code => StatusCode::$status,)+
+                }
+            }
+
+            /// The short English title, the same for every answer with
+            /// this code.
+            pub(crate) fn title(self) -> &'static str {
+                match self {
+                    $(ErrorCode::$code => $title,)+
                 }
             }
 
@@ -276,288 +290,288 @@ macro_rules! error_codes {
 error_codes! {
     /// The request is not as expected: its body (e.g. not the expected
     /// JSON), a path or a query parameter.
-    BadRequest = BAD_REQUEST,
+    BadRequest = (BAD_REQUEST, "Bad request"),
     /// No valid login.
-    Unauthorized = UNAUTHORIZED,
+    Unauthorized = (UNAUTHORIZED, "Not logged in"),
     /// The role may not do this, or the request comes from another site.
-    Forbidden = FORBIDDEN,
+    Forbidden = (FORBIDDEN, "Forbidden"),
     /// The first administrator exists already.
-    SetupDone = CONFLICT,
+    SetupDone = (CONFLICT, "Setup already done"),
     /// Wrong user name or password.
-    WrongCredentials = UNAUTHORIZED,
+    WrongCredentials = (UNAUTHORIZED, "Wrong credentials"),
     /// Too many failed logins; `retry_after_s` says when to try again.
-    TooManyAttempts = TOO_MANY_REQUESTS,
+    TooManyAttempts = (TOO_MANY_REQUESTS, "Too many attempts"),
     /// The name of a user or API token must not be empty, longer than 40
     /// characters or hold control characters.
-    InvalidName = BAD_REQUEST,
+    InvalidName = (BAD_REQUEST, "Invalid name"),
     /// The password is shorter than allowed.
-    PasswordTooShort = BAD_REQUEST,
+    PasswordTooShort = (BAD_REQUEST, "Password too short"),
     /// The password is longer than allowed.
-    PasswordTooLong = BAD_REQUEST,
+    PasswordTooLong = (BAD_REQUEST, "Password too long"),
     /// A user of this name exists already.
-    NameTaken = CONFLICT,
+    NameTaken = (CONFLICT, "Name taken"),
     /// No user with that id.
-    UnknownUser = NOT_FOUND,
+    UnknownUser = (NOT_FOUND, "Unknown user"),
     /// The last administrator cannot be deleted or demoted.
-    LastAdmin = CONFLICT,
+    LastAdmin = (CONFLICT, "Last administrator"),
     /// Administrators cannot delete their own account.
-    OwnAccount = CONFLICT,
+    OwnAccount = (CONFLICT, "Own account"),
     /// A login must last from 1 hour to 30 days, in whole hours.
-    InvalidLifetime = BAD_REQUEST,
+    InvalidLifetime = (BAD_REQUEST, "Invalid login lifetime"),
     /// Only a user's login may do this, not an API token.
-    LoginOnly = FORBIDDEN,
+    LoginOnly = (FORBIDDEN, "Login only"),
     /// An API token expires after 1 to 3650 days, or never.
-    InvalidExpiry = BAD_REQUEST,
+    InvalidExpiry = (BAD_REQUEST, "Invalid expiry"),
     /// No API token with that id.
-    UnknownToken = NOT_FOUND,
+    UnknownToken = (NOT_FOUND, "Unknown API token"),
     /// A web address must be `http://` or `https://`, a host and maybe a
     /// port, nothing else; at most 32.
-    InvalidOrigin = BAD_REQUEST,
+    InvalidOrigin = (BAD_REQUEST, "Invalid web address"),
     /// An address for displays must be `http://` or `https://`, a host and
     /// maybe a port, nothing else.
-    InvalidDisplayAddress = BAD_REQUEST,
+    InvalidDisplayAddress = (BAD_REQUEST, "Invalid display address"),
     /// No driver with that id.
-    UnknownDriver = NOT_FOUND,
+    UnknownDriver = (NOT_FOUND, "Unknown driver"),
     /// No car with that id.
-    UnknownCar = NOT_FOUND,
+    UnknownCar = (NOT_FOUND, "Unknown car"),
     /// No team with that id.
-    UnknownTeam = NOT_FOUND,
+    UnknownTeam = (NOT_FOUND, "Unknown team"),
     /// A driver is listed twice in a team or on a lane.
-    DriverTwice = BAD_REQUEST,
+    DriverTwice = (BAD_REQUEST, "Driver twice"),
     /// A name must not be empty.
-    EmptyName = BAD_REQUEST,
+    EmptyName = (BAD_REQUEST, "Empty name"),
     /// A short name has exactly 3 characters, without spaces.
-    InvalidShortName = BAD_REQUEST,
+    InvalidShortName = (BAD_REQUEST, "Invalid short name"),
     /// A car's scale is 1:1 to 1:1000.
-    InvalidScale = BAD_REQUEST,
+    InvalidScale = (BAD_REQUEST, "Invalid scale"),
     /// Photos must be JPEG, PNG, WebP or SVG.
-    UnsupportedPhoto = UNSUPPORTED_MEDIA_TYPE,
+    UnsupportedPhoto = (UNSUPPORTED_MEDIA_TYPE, "Unsupported photo"),
     /// An SVG image the service cannot read as SVG or make safe: not
     /// well-formed XML, no `svg` drawing, or a document type that declares
     /// entities.
-    InvalidSvg = UNSUPPORTED_MEDIA_TYPE,
+    InvalidSvg = (UNSUPPORTED_MEDIA_TYPE, "Invalid SVG"),
     /// The photo is larger than the service accepts.
-    PhotoTooLarge = PAYLOAD_TOO_LARGE,
+    PhotoTooLarge = (PAYLOAD_TOO_LARGE, "Photo too large"),
     /// Winner melodies must be MP3, Ogg or WAV files.
-    UnsupportedMelody = UNSUPPORTED_MEDIA_TYPE,
+    UnsupportedMelody = (UNSUPPORTED_MEDIA_TYPE, "Unsupported melody"),
     /// The melody is larger than the service accepts (2 MiB).
-    MelodyTooLarge = PAYLOAD_TOO_LARGE,
+    MelodyTooLarge = (PAYLOAD_TOO_LARGE, "Melody too large"),
     /// No image of the slide show with that number.
-    UnknownSlideImage = NOT_FOUND,
+    UnknownSlideImage = (NOT_FOUND, "Unknown slide image"),
     /// The slide show has as many own images as it may (50).
-    TooManySlideImages = CONFLICT,
+    TooManySlideImages = (CONFLICT, "Too many slide images"),
     /// Slide show settings with a kind of slide twice or a time out of
     /// range.
-    InvalidSlideshow = BAD_REQUEST,
+    InvalidSlideshow = (BAD_REQUEST, "Invalid slide show"),
     /// No track or race profile with that id.
-    UnknownProfile = NOT_FOUND,
+    UnknownProfile = (NOT_FOUND, "Unknown profile"),
     /// The profile breaks a rule of its file format.
-    InvalidProfile = BAD_REQUEST,
+    InvalidProfile = (BAD_REQUEST, "Invalid profile"),
     /// The chosen profile cannot be deleted.
-    ProfileInUse = CONFLICT,
+    ProfileInUse = (CONFLICT, "Profile in use"),
     /// The last track or race profile cannot be deleted.
-    LastProfile = CONFLICT,
+    LastProfile = (CONFLICT, "Last profile"),
     /// A name is longer than allowed.
-    NameTooLong = BAD_REQUEST,
+    NameTooLong = (BAD_REQUEST, "Name too long"),
     /// No view preset with that slug.
-    UnknownPreset = NOT_FOUND,
+    UnknownPreset = (NOT_FOUND, "Unknown preset"),
     /// A voice that cannot speak the language it was chosen for.
-    UnknownVoice = NOT_FOUND,
+    UnknownVoice = (NOT_FOUND, "Unknown voice"),
     /// No saved result with that id.
-    UnknownResult = NOT_FOUND,
+    UnknownResult = (NOT_FOUND, "Unknown result"),
     /// No race series with that id.
-    UnknownSeries = NOT_FOUND,
+    UnknownSeries = (NOT_FOUND, "Unknown series"),
     /// The series has no round with that id.
-    UnknownRound = NOT_FOUND,
+    UnknownRound = (NOT_FOUND, "Unknown round"),
     /// No saved points scheme with that id.
-    UnknownScheme = NOT_FOUND,
+    UnknownScheme = (NOT_FOUND, "Unknown points scheme"),
     /// The series is closed: open it again to change it.
-    SeriesClosed = CONFLICT,
+    SeriesClosed = (CONFLICT, "Series closed"),
     /// Practice, a heat or a mini race counts for no series.
-    NotCountable = CONFLICT,
+    NotCountable = (CONFLICT, "Not countable"),
     /// A race with teams in a driver series, or one not of saved teams in
     /// a team series.
-    WrongEntrants = CONFLICT,
+    WrongEntrants = (CONFLICT, "Wrong entrants"),
     /// A points scheme gives points for at most 100 places, at most 10000
     /// points each, bonuses too.
-    InvalidScheme = BAD_REQUEST,
+    InvalidScheme = (BAD_REQUEST, "Invalid points scheme"),
     /// A series drops at most 100 results, and a round's date is
     /// `YYYY-MM-DD`.
-    InvalidSeries = BAD_REQUEST,
+    InvalidSeries = (BAD_REQUEST, "Invalid series"),
     /// No race evening with that id.
-    UnknownEvening = NOT_FOUND,
+    UnknownEvening = (NOT_FOUND, "Unknown race evening"),
     /// No evening template with that id.
-    UnknownEveningTemplate = NOT_FOUND,
+    UnknownEveningTemplate = (NOT_FOUND, "Unknown evening template"),
     /// The evening has no section with that index.
-    UnknownSection = NOT_FOUND,
+    UnknownSection = (NOT_FOUND, "Unknown section"),
     /// Another race evening is open: finish it first.
-    EveningOpen = CONFLICT,
+    EveningOpen = (CONFLICT, "Race evening open"),
     /// The race evening is finished.
-    EveningFinished = CONFLICT,
+    EveningFinished = (CONFLICT, "Race evening finished"),
     /// A run of the race evening is under way.
-    EveningRunUnderWay = CONFLICT,
+    EveningRunUnderWay = (CONFLICT, "Evening run under way"),
     /// An evening has 1 to 40 sections, each with a race profile.
-    InvalidEvening = BAD_REQUEST,
+    InvalidEvening = (BAD_REQUEST, "Invalid race evening"),
     /// Not a valid `slotpilot.result` file.
-    InvalidResultFile = BAD_REQUEST,
+    InvalidResultFile = (BAD_REQUEST, "Invalid result file"),
     /// Nothing runs: no live result.
-    NoRun = NOT_FOUND,
+    NoRun = (NOT_FOUND, "No run"),
     /// The text to speak is longer than the service accepts.
-    TextTooLong = BAD_REQUEST,
+    TextTooLong = (BAD_REQUEST, "Text too long"),
     /// No speech engine is installed.
-    SpeechUnavailable = SERVICE_UNAVAILABLE,
+    SpeechUnavailable = (SERVICE_UNAVAILABLE, "Speech unavailable"),
     /// Too many announcements wait to be spoken; try again later.
-    SpeechBusy = SERVICE_UNAVAILABLE,
+    SpeechBusy = (SERVICE_UNAVAILABLE, "Speech busy"),
     /// Only in setup, not while a run is under way or offered for recovery.
-    NotInSetup = CONFLICT,
+    NotInSetup = (CONFLICT, "Not in setup"),
     /// The track controller is not connected.
-    NotConnected = CONFLICT,
+    NotConnected = (CONFLICT, "Not connected"),
     /// The command does not fit the state of the race now.
-    NotAllowed = CONFLICT,
+    NotAllowed = (CONFLICT, "Not allowed now"),
     /// The profile folder has no usable track or race profile.
-    NoProfiles = CONFLICT,
+    NoProfiles = (CONFLICT, "No profiles"),
     /// A race in heats needs at least one driver.
-    NoEntrants = CONFLICT,
+    NoEntrants = (CONFLICT, "No entrants"),
     /// The simulator is not the track's controller.
-    NotSimulated = CONFLICT,
+    NotSimulated = (CONFLICT, "Not simulated"),
     /// A chaos switch is on: nothing starts or resumes until it is off.
-    ChaosSwitchOn = CONFLICT,
+    ChaosSwitchOn = (CONFLICT, "Chaos switch on"),
     /// The settings do not make a valid race, e.g. a mini race of 0 laps.
-    Invalid = BAD_REQUEST,
+    Invalid = (BAD_REQUEST, "Invalid race settings"),
     /// The command is taken over the WebSocket only.
-    WebsocketOnly = BAD_REQUEST,
+    WebsocketOnly = (BAD_REQUEST, "WebSocket only"),
     /// The track has no such lane.
-    UnknownLane = NOT_FOUND,
+    UnknownLane = (NOT_FOUND, "Unknown lane"),
     /// The lane has no relay in the track profile.
-    NoRelay = CONFLICT,
+    NoRelay = (CONFLICT, "No relay"),
     /// A connector test runs already.
-    TestRunning = CONFLICT,
+    TestRunning = (CONFLICT, "Test running"),
     /// No connector test runs.
-    TestNotRunning = CONFLICT,
+    TestNotRunning = (CONFLICT, "No test running"),
     /// The controller, or the connector under test, cannot do this.
-    Unsupported = CONFLICT,
+    Unsupported = (CONFLICT, "Unsupported"),
     /// The OSRP device has no setting with that key.
-    UnknownSetting = NOT_FOUND,
+    UnknownSetting = (NOT_FOUND, "Unknown setting"),
     /// A value the device's setting does not take.
-    InvalidSettingValue = BAD_REQUEST,
+    InvalidSettingValue = (BAD_REQUEST, "Invalid setting value"),
     /// A name the OSRP device would not take: longer than 32 bytes, or
     /// with a quote, a backslash or a control character.
-    InvalidDeviceName = BAD_REQUEST,
+    InvalidDeviceName = (BAD_REQUEST, "Invalid device name"),
     /// Only over a serial link (USB): a firmware update.
-    SerialOnly = CONFLICT,
+    SerialOnly = (CONFLICT, "Serial link only"),
     /// The device refused or did not answer.
-    DeviceRefused = BAD_GATEWAY,
+    DeviceRefused = (BAD_GATEWAY, "Device refused"),
     /// A firmware update, or the upload of an image, runs already.
-    UpdateRunning = CONFLICT,
+    UpdateRunning = (CONFLICT, "Update running"),
     /// The OSRP device runs a firmware of an older OSRP, which SlotPilot
     /// no longer speaks: update it over USB with the firmware's own tool.
-    OldFirmware = CONFLICT,
+    OldFirmware = (CONFLICT, "Old firmware"),
     /// The OSRP device holds a configuration that is not SlotPilot's, e.g.
     /// of another program: it is left as it is.
-    ForeignConfiguration = CONFLICT,
+    ForeignConfiguration = (CONFLICT, "Foreign configuration"),
     /// The OSRP device found is the one the chosen track profile uses:
     /// manage it as that one, never through a session of its own.
-    ProfileDevice = CONFLICT,
+    ProfileDevice = (CONFLICT, "Device of the track profile"),
     /// No OSRP device answers on the serial port opened: something else
     /// is plugged in there, or nothing that speaks OSRP yet.
-    NoOsrpDevice = CONFLICT,
+    NoOsrpDevice = (CONFLICT, "No OSRP device"),
     /// The firmware image is made for another board.
-    WrongBoard = CONFLICT,
+    WrongBoard = (CONFLICT, "Wrong board"),
     /// The firmware image is one of an older OSRP, which SlotPilot no
     /// longer speaks.
-    OldOsrpImage = CONFLICT,
+    OldOsrpImage = (CONFLICT, "Old OSRP image"),
     /// The OSRP device still runs the firmware of its last update on
     /// trial: it takes another only once it kept that one (or restarted).
-    FirmwareOnTrial = CONFLICT,
+    FirmwareOnTrial = (CONFLICT, "Firmware on trial"),
     /// The firmware image cannot be sent as an update, e.g. an image of
     /// the Arduino Due linked to be flashed by cable.
-    NotUpdateImage = CONFLICT,
+    NotUpdateImage = (CONFLICT, "Not an update image"),
     /// The firmware image is larger than the service or the device takes.
-    ImageTooLarge = PAYLOAD_TOO_LARGE,
+    ImageTooLarge = (PAYLOAD_TOO_LARGE, "Image too large"),
     /// The file is not a SlotPilot backup, or a broken one.
-    InvalidBackup = BAD_REQUEST,
+    InvalidBackup = (BAD_REQUEST, "Invalid backup"),
     /// The backup was made by a newer SlotPilot.
-    BackupTooNew = CONFLICT,
+    BackupTooNew = (CONFLICT, "Backup too new"),
     /// The backup is larger than the service accepts.
-    BackupTooLarge = PAYLOAD_TOO_LARGE,
+    BackupTooLarge = (PAYLOAD_TOO_LARGE, "Backup too large"),
     /// The settings of automatic backups are not usable: a time that is
     /// not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder
     /// that is not an absolute path.
-    InvalidBackupSettings = BAD_REQUEST,
+    InvalidBackupSettings = (BAD_REQUEST, "Invalid backup settings"),
     /// No backup file of the service has this name.
-    UnknownBackup = NOT_FOUND,
+    UnknownBackup = (NOT_FOUND, "Unknown backup"),
     /// The file is not a roster file of drivers and cars, or a broken one.
-    InvalidRoster = BAD_REQUEST,
+    InvalidRoster = (BAD_REQUEST, "Invalid roster file"),
     /// A profile with this id exists already.
-    ProfileExists = CONFLICT,
+    ProfileExists = (CONFLICT, "Profile exists"),
     /// The result has no such entry to penalise.
-    UnknownEntry = NOT_FOUND,
+    UnknownEntry = (NOT_FOUND, "Unknown entry"),
     /// The result has no such penalty.
-    UnknownPenalty = NOT_FOUND,
+    UnknownPenalty = (NOT_FOUND, "Unknown penalty"),
     /// The penalty was already taken back.
-    PenaltyRevoked = CONFLICT,
+    PenaltyRevoked = (CONFLICT, "Penalty revoked"),
     /// This kind of penalty does not exist in this kind of result.
-    PenaltyNotAllowed = CONFLICT,
+    PenaltyNotAllowed = (CONFLICT, "Penalty not allowed"),
     /// The result has no such correction.
-    UnknownCorrection = NOT_FOUND,
+    UnknownCorrection = (NOT_FOUND, "Unknown correction"),
     /// This kind of result takes no corrections: practice and the overall
     /// result of a race in heats.
-    CorrectionNotAllowed = CONFLICT,
+    CorrectionNotAllowed = (CONFLICT, "Correction not allowed"),
     /// The entry has no such lap to correct.
-    NoSuchLap = CONFLICT,
+    NoSuchLap = (CONFLICT, "No such lap"),
     /// The lap time must be above 0 and end before the next lap does.
-    InvalidLapTime = CONFLICT,
+    InvalidLapTime = (CONFLICT, "Invalid lap time"),
     /// Laps to add or take off must not be 0 nor leave fewer than none.
-    InvalidLaps = CONFLICT,
+    InvalidLaps = (CONFLICT, "Invalid laps"),
     /// Only the latest correction of an entry still in force can be taken
     /// back.
-    NotLatestCorrection = CONFLICT,
+    NotLatestCorrection = (CONFLICT, "Not the latest correction"),
     /// The result belongs to the run under way; race control changes it.
-    RunUnderWay = CONFLICT,
+    RunUnderWay = (CONFLICT, "Run under way"),
     /// The Piper voice catalogue on the internet cannot be read.
-    CatalogUnavailable = BAD_GATEWAY,
+    CatalogUnavailable = (BAD_GATEWAY, "Voice catalogue unavailable"),
     /// A voice of this name is installed already.
-    VoiceExists = CONFLICT,
+    VoiceExists = (CONFLICT, "Voice exists"),
     /// A voice download runs already.
-    DownloadRunning = CONFLICT,
+    DownloadRunning = (CONFLICT, "Download running"),
     /// The uploaded files are no Piper voice (a `.onnx` model and its
     /// config).
-    InvalidVoice = BAD_REQUEST,
+    InvalidVoice = (BAD_REQUEST, "Invalid voice"),
     /// The voice is larger than the service accepts.
-    VoiceTooLarge = PAYLOAD_TOO_LARGE,
+    VoiceTooLarge = (PAYLOAD_TOO_LARGE, "Voice too large"),
     /// The service stops or restarts already.
-    ShuttingDown = CONFLICT,
+    ShuttingDown = (CONFLICT, "Shutting down"),
     /// Guests cannot sign up now: race control closed the sign-up, or the
     /// link is from an earlier opening.
-    SignupClosed = GONE,
+    SignupClosed = (GONE, "Sign-up closed"),
     /// Too many sign-ups in the last hour, from this device or in all;
     /// try again later.
-    TooManySignups = TOO_MANY_REQUESTS,
+    TooManySignups = (TOO_MANY_REQUESTS, "Too many sign-ups"),
     /// What a guest entered is not taken: no first name, a name, maker or
     /// model over 40 characters (a spoken name over 60), control
     /// characters, or a new car without maker and model.
-    InvalidSignup = BAD_REQUEST,
+    InvalidSignup = (BAD_REQUEST, "Invalid sign-up"),
     /// No sign-up with that id or token (decided ones are kept a week).
-    UnknownSignup = NOT_FOUND,
+    UnknownSignup = (NOT_FOUND, "Unknown sign-up"),
     /// The sign-up was accepted, merged or rejected already.
-    SignupDecided = CONFLICT,
+    SignupDecided = (CONFLICT, "Sign-up decided"),
     /// The Wi-Fi's name must have 1 to 32 bytes, its password 8 to 63
     /// characters (or none for an open network), without control
     /// characters.
-    InvalidWifi = BAD_REQUEST,
+    InvalidWifi = (BAD_REQUEST, "Invalid Wi-Fi"),
     /// The sign-up opens for 1 to 72 hours.
-    InvalidSignupHours = BAD_REQUEST,
+    InvalidSignupHours = (BAD_REQUEST, "Invalid sign-up hours"),
     /// No Wi-Fi is set for the sign-up.
-    NoWifi = NOT_FOUND,
+    NoWifi = (NOT_FOUND, "No Wi-Fi"),
     /// The request body is larger than the service accepts.
-    TooLarge = PAYLOAD_TOO_LARGE,
+    TooLarge = (PAYLOAD_TOO_LARGE, "Request too large"),
     /// No such endpoint.
-    NotFound = NOT_FOUND,
+    NotFound = (NOT_FOUND, "Not found"),
     /// The endpoint does not take this method; `Allow` lists those it
     /// takes.
-    MethodNotAllowed = METHOD_NOT_ALLOWED,
+    MethodNotAllowed = (METHOD_NOT_ALLOWED, "Method not allowed"),
     /// Something went wrong in the service; its log says what.
-    Internal = INTERNAL_SERVER_ERROR,
+    Internal = (INTERNAL_SERVER_ERROR, "Internal error"),
 }
 
 impl ErrorCode {
@@ -568,14 +582,21 @@ impl ErrorCode {
             _ => unreachable!("an error code is a string"),
         }
     }
+
+    /// The `type` of a problem with this code: `ERRORS_URL#<code>`.
+    pub(crate) fn type_url(self) -> String {
+        format!("{ERRORS_URL}#{}", self.name())
+    }
 }
 
 /// The codes as a string enum, described with each code's status and
 /// meaning (utoipa drops the doc comments of unit variants).
 impl utoipa::PartialSchema for ErrorCode {
     fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
-        let mut description =
-            String::from("Why a request was refused. Each code comes with one HTTP status:\n");
+        let mut description = format!(
+            "Why a request was refused: the part of a problem's `type` after `#` \
+             (`{ERRORS_URL}#<code>`). Each code comes with one HTTP status:\n"
+        );
         for code in ErrorCode::ALL {
             description.push_str(&format!(
                 "\n- `{}` ({}): {}",
@@ -594,23 +615,173 @@ impl utoipa::PartialSchema for ErrorCode {
 
 impl ToSchema for ErrorCode {}
 
-/// The body of every error answer of the API.
+/// The `type` of a problem: one URL per code.
+fn problem_type_schema() -> utoipa::openapi::schema::Object {
+    utoipa::openapi::schema::ObjectBuilder::new()
+        .schema_type(utoipa::openapi::schema::Type::String)
+        .format(Some(utoipa::openapi::schema::SchemaFormat::Custom(
+            "uri".to_owned(),
+        )))
+        .enum_values(Some(ErrorCode::ALL.iter().map(|code| code.type_url())))
+        .description(Some(format!(
+            "What went wrong, as the address of its explanation in the handbook: \
+             `{ERRORS_URL}#` and the code (component `ErrorCode`), e.g. \
+             `{ERRORS_URL}#unauthorized`. Compare it as a whole, or take the code after `#`."
+        )))
+        .build()
+}
+
+/// The body of every error answer of the API: Problem Details for HTTP
+/// APIs (RFC 9457), sent as `application/problem+json`.
 #[derive(Debug, Serialize, ToSchema)]
-#[schema(as = Error)]
-pub(crate) struct ErrorBody {
-    /// Why the request was refused.
-    error: ErrorCode,
+pub(crate) struct Problem {
+    #[schema(schema_with = problem_type_schema)]
+    r#type: String,
+    /// A short English title, the same for every answer with this code.
+    title: &'static str,
+    /// The HTTP status of the answer.
+    status: u16,
+    /// An English sentence on this case, or else what the code means.
+    detail: String,
     /// With `too_many_attempts`: after how many seconds to try again, as
     /// the `Retry-After` header says too.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false, nullable = false)]
     retry_after_s: Option<u64>,
+    /// The file the problem is in, e.g. one of an uploaded package.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false)]
+    file: Option<String>,
+    /// Why, as a word for programs, where the code has several reasons.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false)]
+    reason: Option<String>,
+    /// The field whose value is not taken.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false)]
+    field: Option<String>,
+}
+
+/// The media type of a problem.
+pub(crate) const PROBLEM_JSON: &str = "application/problem+json";
+
+/// A refusal with more to say than its code: what `ApiError` answers.
+#[derive(Debug)]
+pub(crate) struct Refusal {
+    code: ErrorCode,
+    detail: Option<String>,
+    retry_after_s: Option<u64>,
+    file: Option<String>,
+    reason: Option<String>,
+    field: Option<String>,
+}
+
+impl Refusal {
+    fn of(code: ErrorCode) -> Self {
+        Refusal {
+            code,
+            detail: None,
+            retry_after_s: None,
+            file: None,
+            reason: None,
+            field: None,
+        }
+    }
+
+    fn problem(self) -> Problem {
+        Problem {
+            r#type: self.code.type_url(),
+            title: self.code.title(),
+            status: self.code.status().as_u16(),
+            detail: self.detail.unwrap_or_else(|| self.code.meaning()),
+            retry_after_s: self.retry_after_s,
+            file: self.file,
+            reason: self.reason,
+            field: self.field,
+        }
+    }
 }
 
 #[derive(Debug)]
 pub(crate) enum ApiError {
     Code(ErrorCode),
     Auth(AuthError),
+    /// A code with details: see `with_detail` and the others.
+    Refused(Box<Refusal>),
+}
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "for refusals that name a file, a reason or a field"
+    )
+)]
+impl ApiError {
+    /// The refusal with `detail`, an English sentence on this case, in
+    /// place of what the code means.
+    pub(crate) fn with_detail(self, detail: impl Into<String>) -> Self {
+        self.refined(|refusal| refusal.detail = Some(detail.into()))
+    }
+
+    /// The refusal naming the file the problem is in.
+    pub(crate) fn with_file(self, file: impl Into<String>) -> Self {
+        self.refined(|refusal| refusal.file = Some(file.into()))
+    }
+
+    /// The refusal with a reason for programs, e.g. `forbidden_file`.
+    pub(crate) fn with_reason(self, reason: impl Into<String>) -> Self {
+        self.refined(|refusal| refusal.reason = Some(reason.into()))
+    }
+
+    /// The refusal naming the field whose value is not taken.
+    pub(crate) fn with_field(self, field: impl Into<String>) -> Self {
+        self.refined(|refusal| refusal.field = Some(field.into()))
+    }
+
+    fn refined(self, change: impl FnOnce(&mut Refusal)) -> Self {
+        let mut refusal = self.refusal();
+        change(&mut refusal);
+        ApiError::Refused(Box::new(refusal))
+    }
+}
+
+impl ApiError {
+    /// The code and the details of the answer.
+    fn refusal(self) -> Refusal {
+        let code = match self {
+            ApiError::Refused(refusal) => return *refusal,
+            ApiError::Code(code) => code,
+            ApiError::Auth(error) => match error {
+                AuthError::Db(error) => {
+                    tracing::error!("{error}");
+                    ErrorCode::Internal
+                }
+                AuthError::Unauthorized => ErrorCode::Unauthorized,
+                AuthError::Forbidden => ErrorCode::Forbidden,
+                AuthError::SetupDone => ErrorCode::SetupDone,
+                AuthError::WrongCredentials => ErrorCode::WrongCredentials,
+                AuthError::TooManyAttempts(wait) => {
+                    return Refusal {
+                        retry_after_s: Some(wait.as_secs_f64().ceil() as u64),
+                        ..Refusal::of(ErrorCode::TooManyAttempts)
+                    };
+                }
+                AuthError::InvalidName => ErrorCode::InvalidName,
+                AuthError::PasswordTooShort => ErrorCode::PasswordTooShort,
+                AuthError::PasswordTooLong => ErrorCode::PasswordTooLong,
+                AuthError::NameTaken => ErrorCode::NameTaken,
+                AuthError::UnknownUser => ErrorCode::UnknownUser,
+                AuthError::LastAdmin => ErrorCode::LastAdmin,
+                AuthError::OwnAccount => ErrorCode::OwnAccount,
+                AuthError::InvalidLifetime => ErrorCode::InvalidLifetime,
+                AuthError::LoginOnly => ErrorCode::LoginOnly,
+                AuthError::InvalidExpiry => ErrorCode::InvalidExpiry,
+                AuthError::UnknownToken => ErrorCode::UnknownToken,
+            },
+        };
+        Refusal::of(code)
+    }
 }
 
 impl From<AuthError> for ApiError {
@@ -638,47 +809,14 @@ impl From<JsonRejection> for ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let mut retry_after_s = None;
-        let code = match self {
-            ApiError::Code(code) => code,
-            ApiError::Auth(error) => match error {
-                AuthError::Db(error) => {
-                    tracing::error!("{error}");
-                    ErrorCode::Internal
-                }
-                AuthError::Unauthorized => ErrorCode::Unauthorized,
-                AuthError::Forbidden => ErrorCode::Forbidden,
-                AuthError::SetupDone => ErrorCode::SetupDone,
-                AuthError::WrongCredentials => ErrorCode::WrongCredentials,
-                AuthError::TooManyAttempts(wait) => {
-                    retry_after_s = Some(wait.as_secs_f64().ceil() as u64);
-                    ErrorCode::TooManyAttempts
-                }
-                AuthError::InvalidName => ErrorCode::InvalidName,
-                AuthError::PasswordTooShort => ErrorCode::PasswordTooShort,
-                AuthError::PasswordTooLong => ErrorCode::PasswordTooLong,
-                AuthError::NameTaken => ErrorCode::NameTaken,
-                AuthError::UnknownUser => ErrorCode::UnknownUser,
-                AuthError::LastAdmin => ErrorCode::LastAdmin,
-                AuthError::OwnAccount => ErrorCode::OwnAccount,
-                AuthError::InvalidLifetime => ErrorCode::InvalidLifetime,
-                AuthError::LoginOnly => ErrorCode::LoginOnly,
-                AuthError::InvalidExpiry => ErrorCode::InvalidExpiry,
-                AuthError::UnknownToken => ErrorCode::UnknownToken,
-            },
-        };
-        let mut response = (
-            code.status(),
-            Json(ErrorBody {
-                error: code,
-                retry_after_s,
-            }),
-        )
-            .into_response();
+        let refusal = self.refusal();
+        let status = refusal.code.status();
+        let retry_after_s = refusal.retry_after_s;
+        let mut response = (status, Json(refusal.problem())).into_response();
+        let headers = response.headers_mut();
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(PROBLEM_JSON));
         if let Some(seconds) = retry_after_s {
-            response
-                .headers_mut()
-                .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+            headers.insert(header::RETRY_AFTER, HeaderValue::from(seconds));
         }
         response
     }
@@ -1196,7 +1334,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn wrong_bodies_are_refused_with_the_error_body() {
+    async fn wrong_bodies_are_refused_as_problems() {
         let service = service();
         let send = |content_type: &'static str, body: Vec<u8>| {
             let service = service.clone();
@@ -1212,7 +1350,7 @@ mod tests {
                 )
             }
         };
-        let bad = json!({"error": "bad_request"});
+        let bad = test_support::problem(ErrorCode::BadRequest);
         for (content_type, body) in [
             ("application/json", b"{\"name\": ".to_vec()),
             (
@@ -1232,8 +1370,111 @@ mod tests {
         large.extend_from_slice(br#"", "password": "x"}"#);
         assert_eq!(
             send("application/json", large).await,
-            (StatusCode::PAYLOAD_TOO_LARGE, json!({"error": "too_large"}))
+            (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                test_support::problem(ErrorCode::TooLarge)
+            )
         );
+    }
+
+    /// The answer of `error` as a whole.
+    async fn answer_of(error: ApiError) -> test_support::Reply {
+        let response = error.into_response();
+        test_support::Reply {
+            status: response.status(),
+            headers: response.headers().clone(),
+            bytes: test_support::body_bytes(response.into_body()).await,
+        }
+    }
+
+    #[tokio::test]
+    async fn every_code_is_answered_as_a_problem() {
+        for &code in ErrorCode::ALL {
+            let reply = answer_of(ApiError::Code(code)).await;
+            test_support::assert_problem(&reply, code);
+            assert_eq!(
+                reply.json()["type"],
+                format!("{ERRORS_URL}#{}", code.name())
+            );
+            assert_eq!(reply.json(), test_support::problem(code));
+            assert!(reply.headers.get(header::RETRY_AFTER).is_none());
+        }
+    }
+
+    #[test]
+    fn every_code_has_a_title_of_its_own() {
+        let mut titles: Vec<&str> = ErrorCode::ALL.iter().map(|code| code.title()).collect();
+        assert!(titles.iter().all(|title| !title.is_empty()));
+        titles.sort_unstable();
+        let count = titles.len();
+        titles.dedup();
+        assert_eq!(titles.len(), count, "titles used twice");
+    }
+
+    #[tokio::test]
+    async fn a_refusal_tells_when_to_try_again() {
+        let error = ApiError::Auth(AuthError::TooManyAttempts(Duration::from_millis(2500)));
+        let reply = answer_of(error).await;
+        test_support::assert_problem(&reply, ErrorCode::TooManyAttempts);
+        assert_eq!(reply.json()["retry_after_s"], 3);
+        assert_eq!(reply.headers[header::RETRY_AFTER], "3");
+    }
+
+    #[tokio::test]
+    async fn a_refusal_carries_its_details() {
+        let error = ApiError::Code(ErrorCode::InvalidProfile)
+            .with_detail("The lane count is 0.")
+            .with_file("tracks/home.json")
+            .with_reason("type_mismatch")
+            .with_field("lanes");
+        let reply = answer_of(error).await;
+        test_support::assert_problem(&reply, ErrorCode::InvalidProfile);
+        let mut expected = test_support::problem(ErrorCode::InvalidProfile);
+        expected["detail"] = json!("The lane count is 0.");
+        expected["file"] = json!("tracks/home.json");
+        expected["reason"] = json!("type_mismatch");
+        expected["field"] = json!("lanes");
+        assert_eq!(reply.json(), expected);
+        // Details of a login refusal keep its code.
+        let reply = answer_of(ApiError::Auth(AuthError::LastAdmin).with_reason("only_one")).await;
+        test_support::assert_problem(&reply, ErrorCode::LastAdmin);
+        assert_eq!(reply.json()["reason"], "only_one");
+    }
+
+    /// The handbook's page of errors has a heading `### <code>` for every
+    /// code of the API, which `type` points to, and in its section of the
+    /// WebSocket one for every code of the WebSocket; no other.
+    #[test]
+    fn the_handbook_explains_every_code() {
+        let page = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../docs/user/src/reference/errors.md"
+        ))
+        .unwrap();
+        let headings = |text: &str| -> Vec<String> {
+            let mut found: Vec<String> = text
+                .lines()
+                .filter_map(|line| line.strip_prefix("### "))
+                .map(|heading| heading.trim().trim_matches('`').to_owned())
+                .collect();
+            found.sort();
+            found
+        };
+        let (api, websocket) = page
+            .split_once("\n## WebSocket")
+            .expect("a section of the WebSocket's codes");
+        let mut codes: Vec<String> = ErrorCode::ALL.iter().map(|code| code.name()).collect();
+        codes.sort();
+        assert_eq!(headings(api), codes);
+        let spec = crate::openapi::specification();
+        let mut codes: Vec<String> = spec["components"]["schemas"]["WsErrorCode"]["enum"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|code| code.as_str().unwrap().to_owned())
+            .collect();
+        codes.sort();
+        assert_eq!(headings(websocket), codes);
     }
 
     #[test]
@@ -1458,7 +1699,10 @@ mod tests {
         .await;
         assert_eq!(
             (status, body),
-            (StatusCode::FORBIDDEN, json!({"error": "login_only"}))
+            (
+                StatusCode::FORBIDDEN,
+                test_support::problem(ErrorCode::LoginOnly)
+            )
         );
     }
 
@@ -1488,7 +1732,10 @@ mod tests {
         .await;
         assert_eq!(
             (status, body),
-            (StatusCode::FORBIDDEN, json!({"error": "forbidden"}))
+            (
+                StatusCode::FORBIDDEN,
+                test_support::problem(ErrorCode::Forbidden)
+            )
         );
         // A failing bearer header does not open the door for the cookie.
         let (status, _) = call_with(
@@ -1561,7 +1808,7 @@ mod tests {
         )
         .await;
         assert_eq!(reply.status, StatusCode::CONFLICT);
-        assert_eq!(reply.body, json!({"error": "setup_done"}));
+        assert_eq!(reply.body, test_support::problem(ErrorCode::SetupDone));
     }
 
     #[tokio::test]
@@ -1610,14 +1857,17 @@ mod tests {
             )
             .await;
             assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
-            assert_eq!(reply.body, json!({"error": "wrong_credentials"}));
+            assert_eq!(
+                reply.body,
+                test_support::problem(ErrorCode::WrongCredentials)
+            );
         }
         let reply = call(&service, Method::POST, "/api/login", None, Some(wrong)).await;
         assert_eq!(reply.status, StatusCode::TOO_MANY_REQUESTS);
-        assert_eq!(
-            reply.body,
-            json!({"error": "too_many_attempts", "retry_after_s": 1})
-        );
+        assert_eq!(reply.headers[header::CONTENT_TYPE], PROBLEM_JSON);
+        let mut expected = test_support::problem(ErrorCode::TooManyAttempts);
+        expected["retry_after_s"] = json!(1);
+        assert_eq!(reply.body, expected);
         assert_eq!(reply.headers[header::RETRY_AFTER], "1");
     }
 
@@ -1633,7 +1883,7 @@ mod tests {
         )
         .await;
         assert_eq!(reply.status, StatusCode::BAD_REQUEST);
-        assert_eq!(reply.body, json!({"error": "bad_request"}));
+        assert_eq!(reply.body, test_support::problem(ErrorCode::BadRequest));
     }
 
     #[tokio::test]
@@ -1692,10 +1942,10 @@ mod tests {
         assert_eq!(reply.status, StatusCode::NO_CONTENT);
         let reply = call(&service, Method::DELETE, "/api/users/2", Some(&admin), None).await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
-        assert_eq!(reply.body, json!({"error": "unknown_user"}));
+        assert_eq!(reply.body, test_support::problem(ErrorCode::UnknownUser));
         let reply = call(&service, Method::DELETE, "/api/users/1", Some(&admin), None).await;
         assert_eq!(reply.status, StatusCode::CONFLICT);
-        assert_eq!(reply.body, json!({"error": "own_account"}));
+        assert_eq!(reply.body, test_support::problem(ErrorCode::OwnAccount));
     }
 
     #[tokio::test]
@@ -1721,10 +1971,10 @@ mod tests {
 
         let reply = call(&service, Method::GET, "/api/users", Some(&staff), None).await;
         assert_eq!(reply.status, StatusCode::FORBIDDEN);
-        assert_eq!(reply.body, json!({"error": "forbidden"}));
+        assert_eq!(reply.body, test_support::problem(ErrorCode::Forbidden));
         let reply = call(&service, Method::GET, "/api/users", None, None).await;
         assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
-        assert_eq!(reply.body, json!({"error": "unauthorized"}));
+        assert_eq!(reply.body, test_support::problem(ErrorCode::Unauthorized));
     }
 
     #[tokio::test]
@@ -1820,7 +2070,10 @@ mod tests {
             )
             .await;
             assert_eq!(reply.status, StatusCode::BAD_REQUEST);
-            assert_eq!(reply.body, json!({"error": "invalid_lifetime"}));
+            assert_eq!(
+                reply.body,
+                test_support::problem(ErrorCode::InvalidLifetime)
+            );
         }
         let reply = call(&service, Method::GET, "/api/settings", None, None).await;
         assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
@@ -1837,7 +2090,10 @@ mod tests {
             Some(json!({"current_password": "anna-password", "new_password": "short"})),
         )
         .await;
-        assert_eq!(reply.body, json!({"error": "password_too_short"}));
+        assert_eq!(
+            reply.body,
+            test_support::problem(ErrorCode::PasswordTooShort)
+        );
         let reply = call(
             &service,
             Method::PUT,
@@ -1896,7 +2152,10 @@ mod tests {
             Some(json!({"password": "short"})),
         )
         .await;
-        assert_eq!(reply.body, json!({"error": "password_too_short"}));
+        assert_eq!(
+            reply.body,
+            test_support::problem(ErrorCode::PasswordTooShort)
+        );
         let reply = call(
             &service,
             Method::PUT,
@@ -1949,7 +2208,7 @@ mod tests {
         .await;
         let reply = call(&service, Method::DELETE, "/api/users/1", Some(&admin), None).await;
         assert_eq!(reply.status, StatusCode::CONFLICT);
-        assert_eq!(reply.body, json!({"error": "own_account"}));
+        assert_eq!(reply.body, test_support::problem(ErrorCode::OwnAccount));
         let reply = call(&service, Method::GET, "/api/users", Some(&admin), None).await;
         assert_eq!(reply.body.as_array().unwrap().len(), 2);
     }

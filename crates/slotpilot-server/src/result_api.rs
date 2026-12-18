@@ -1428,7 +1428,7 @@ mod tests {
         );
         let reply = f.call(Method::GET, "/api/results/99", false).await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
-        assert_eq!(reply.json(), json!({"error": "unknown_result"}));
+        assert_eq!(reply.json(), test_support::problem_named("unknown_result"));
     }
 
     /// A race of one entry, driver 7, with these laps.
@@ -1641,10 +1641,10 @@ mod tests {
         );
         let reply = f.call(Method::DELETE, &revoke, true).await;
         assert_eq!(reply.status, StatusCode::CONFLICT);
-        assert_eq!(reply.json(), json!({"error": "penalty_revoked"}));
+        assert_eq!(reply.json(), test_support::problem_named("penalty_revoked"));
         let reply = f.call(Method::DELETE, &format!("{path}/9"), true).await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
-        assert_eq!(reply.json(), json!({"error": "unknown_penalty"}));
+        assert_eq!(reply.json(), test_support::problem_named("unknown_penalty"));
     }
 
     #[tokio::test]
@@ -1732,7 +1732,7 @@ mod tests {
             )
             .await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
-        assert_eq!(reply.json(), json!({"error": "unknown_entry"}));
+        assert_eq!(reply.json(), test_support::problem_named("unknown_entry"));
         let reply = f
             .post(
                 &path,
@@ -1806,7 +1806,7 @@ mod tests {
             )
             .await;
         assert_eq!(reply.status, StatusCode::CONFLICT);
-        assert_eq!(reply.json(), json!({"error": "no_such_lap"}));
+        assert_eq!(reply.json(), test_support::problem_named("no_such_lap"));
         let reply = f
             .post(
                 &path,
@@ -1823,10 +1823,16 @@ mod tests {
         assert_eq!(reply.status, StatusCode::OK);
         assert_eq!(reply.json()["result"]["entries"][0]["laps"], json!(2));
         let reply = f.call(Method::DELETE, &revoke, true).await;
-        assert_eq!(reply.json(), json!({"error": "not_latest_correction"}));
+        assert_eq!(
+            reply.json(),
+            test_support::problem_named("not_latest_correction")
+        );
         let reply = f.call(Method::DELETE, &format!("{path}/9"), true).await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
-        assert_eq!(reply.json(), json!({"error": "unknown_correction"}));
+        assert_eq!(
+            reply.json(),
+            test_support::problem_named("unknown_correction")
+        );
     }
 
     #[tokio::test]
@@ -1841,7 +1847,7 @@ mod tests {
             )
             .await;
         assert_eq!(reply.status, StatusCode::CONFLICT);
-        assert_eq!(reply.json(), json!({"error": "run_under_way"}));
+        assert_eq!(reply.json(), test_support::problem_named("run_under_way"));
     }
     #[tokio::test]
     async fn race_control_keeps_certificate_texts_with_a_result() {
@@ -1898,7 +1904,7 @@ mod tests {
             )
             .await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
-        assert_eq!(reply.json(), json!({"error": "unknown_result"}));
+        assert_eq!(reply.json(), test_support::problem_named("unknown_result"));
         let reply = f
             .call(Method::DELETE, "/api/results/99/certificate", true)
             .await;

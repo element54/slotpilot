@@ -664,7 +664,7 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(json["error"], "invalid_origin");
+        assert_eq!(test_support::code_of(&json), "invalid_origin");
         let many: Vec<String> = (0..=MAX_ORIGINS)
             .map(|n| format!("http://host{n}.local"))
             .collect();
@@ -677,7 +677,7 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(json["error"], "invalid_origin");
+        assert_eq!(test_support::code_of(&json), "invalid_origin");
 
         // Not with a token, so that a token cannot widen where it is used.
         for method in [Method::GET, Method::PUT] {
@@ -691,7 +691,7 @@ mod tests {
             )
             .await;
             assert_eq!(status, StatusCode::FORBIDDEN);
-            assert_eq!(json["error"], "login_only");
+            assert_eq!(test_support::code_of(&json), "login_only");
         }
         let (status, _, json) = call(
             &router,
@@ -784,7 +784,7 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::FORBIDDEN);
-        assert_eq!(json["error"], "forbidden");
+        assert_eq!(test_support::code_of(&json), "forbidden");
 
         // Other web addresses stay where they were.
         let other = "http://elsewhere.example";

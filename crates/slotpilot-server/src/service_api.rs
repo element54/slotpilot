@@ -477,7 +477,7 @@ mod tests {
             .call(Method::POST, "/api/service/stop", Some(f.admin.as_str()))
             .await;
         assert_eq!(status, StatusCode::CONFLICT);
-        assert_eq!(body, json!({"error": "shutting_down"}));
+        assert_eq!(body, test_support::problem_named("shutting_down"));
         assert_eq!(f.shutdown.asked(), Some(Action::Restart));
     }
 
@@ -507,10 +507,10 @@ mod tests {
         ] {
             let (status, body) = f.call(method.clone(), path, Login::None).await;
             assert_eq!(status, StatusCode::UNAUTHORIZED, "{path}");
-            assert_eq!(body, json!({"error": "unauthorized"}));
+            assert_eq!(body, test_support::problem_named("unauthorized"));
             let (status, body) = f.call(method, path, Some(f.race_control.as_str())).await;
             assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
-            assert_eq!(body, json!({"error": "forbidden"}));
+            assert_eq!(body, test_support::problem_named("forbidden"));
         }
         assert_eq!(f.shutdown.asked(), None);
     }

@@ -221,6 +221,21 @@ const knownCodes: Record<ApiErrorCode, true> = {
 
 const errorCodes: readonly string[] = Object.keys(knownCodes);
 
+/** The handbook's page of errors: a refusal is a problem whose `type` is
+ * this address, `#` and the code. */
+export const ERRORS_URL = 'https://element54.github.io/slotpilot/latest/reference/errors.html';
+
+/** The code of a refusal's body, a problem: the part of its `type` after
+ * `#`. A `type` of another address, a code the UI does not know or no
+ * problem at all reads as `internal`. */
+export function problemCode(body: unknown): ApiErrorCode {
+  const type = (body as { type?: unknown } | null)?.type;
+  const prefix = `${ERRORS_URL}#`;
+  if (typeof type !== 'string' || !type.startsWith(prefix)) return 'internal';
+  const code = type.slice(prefix.length);
+  return errorCodes.includes(code) ? (code as ApiErrorCode) : 'internal';
+}
+
 /** An OSRP device found on the network. */
 export type OsrpDevice = Schemas['OsrpDevice'];
 export type BleSearch = Schemas['BleSearch'];
@@ -1296,11 +1311,7 @@ export class Api {
       throw new ApiError('network');
     }
     if (response.ok) return response.blob();
-    const refusal = (await response.json().catch(() => null)) as { error?: unknown } | null;
-    const code = refusal?.error;
-    throw new ApiError(
-      typeof code === 'string' && errorCodes.includes(code) ? (code as ApiErrorCode) : 'internal',
-    );
+    throw new ApiError(problemCode(await response.json().catch(() => null)));
   }
 
   /** How much the speech cache holds (administrators). */
@@ -1678,15 +1689,10 @@ export class Api {
       return (text === '' ? undefined : JSON.parse(text)) as T;
     }
     const refusal = (await response.json().catch(() => null)) as {
-      error?: unknown;
       retry_after_s?: unknown;
     } | null;
-    const code = refusal?.error;
     const retry = refusal?.retry_after_s;
-    throw new ApiError(
-      typeof code === 'string' && errorCodes.includes(code) ? (code as ApiErrorCode) : 'internal',
-      typeof retry === 'number' ? retry : undefined,
-    );
+    throw new ApiError(problemCode(refusal), typeof retry === 'number' ? retry : undefined);
   }
 }
 

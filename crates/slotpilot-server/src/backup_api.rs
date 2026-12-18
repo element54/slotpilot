@@ -756,7 +756,7 @@ mod tests {
         f.add_driver("Anna");
         let reply = f.restore(b"not a zip".to_vec()).await;
         assert_eq!(reply.status, StatusCode::BAD_REQUEST);
-        assert_eq!(reply.json()["error"], "invalid_backup");
+        assert_eq!(test_support::code_of(&reply.json()), "invalid_backup");
         assert_eq!(f.drivers(), ["Anna"]);
         assert!(!f.folder.path().join("backups").exists());
     }
@@ -772,7 +772,7 @@ mod tests {
         let zip = zip.finish().unwrap().into_inner();
         let reply = f.restore(zip).await;
         assert_eq!(reply.status, StatusCode::CONFLICT);
-        assert_eq!(reply.json()["error"], "backup_too_new");
+        assert_eq!(test_support::code_of(&reply.json()), "backup_too_new");
     }
 
     #[tokio::test]
@@ -780,7 +780,7 @@ mod tests {
         let f = fixture_with(Limits::default(), 100);
         let reply = f.restore(vec![0; 1000]).await;
         assert_eq!(reply.status, StatusCode::PAYLOAD_TOO_LARGE);
-        assert_eq!(reply.json()["error"], "backup_too_large");
+        assert_eq!(test_support::code_of(&reply.json()), "backup_too_large");
 
         let f = fixture_with(
             Limits {
@@ -804,7 +804,7 @@ mod tests {
         assert_eq!(snapshot(&f.app)["state"], "running");
         let reply = f.restore(zip).await;
         assert_eq!(reply.status, StatusCode::CONFLICT);
-        assert_eq!(reply.json()["error"], "not_in_setup");
+        assert_eq!(test_support::code_of(&reply.json()), "not_in_setup");
     }
 
     async fn auto(f: &Fixture) -> Value {
@@ -884,7 +884,10 @@ mod tests {
                 .extend(wrong.as_object().unwrap().clone());
             let reply = set_auto(&f, settings).await;
             assert_eq!(reply.status, StatusCode::BAD_REQUEST);
-            assert_eq!(reply.json()["error"], "invalid_backup_settings");
+            assert_eq!(
+                test_support::code_of(&reply.json()),
+                "invalid_backup_settings"
+            );
         }
         let reply = f
             .call(
@@ -1016,7 +1019,7 @@ mod tests {
                 )
                 .await;
             assert_eq!(reply.status, StatusCode::NOT_FOUND, "{name}");
-            assert_eq!(reply.json()["error"], "unknown_backup");
+            assert_eq!(test_support::code_of(&reply.json()), "unknown_backup");
         }
         let reply = f
             .call(
@@ -1044,7 +1047,7 @@ mod tests {
             )
             .await;
         assert_eq!(reply.status, StatusCode::CONFLICT);
-        assert_eq!(reply.json()["error"], "not_in_setup");
+        assert_eq!(test_support::code_of(&reply.json()), "not_in_setup");
     }
 
     #[tokio::test]

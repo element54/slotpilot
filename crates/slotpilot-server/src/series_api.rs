@@ -1498,7 +1498,7 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(body, json!({"error": "invalid_series"}));
+        assert_eq!(body, test_support::problem_named("invalid_series"));
         let result = f.save(&race(&[(1, "Anna"), (2, "Bert")]));
         let (status, series) = f
             .call(
@@ -1559,7 +1559,7 @@ mod tests {
             .call(Method::PUT, &format!("/api/series/{id}"), Some(cup()))
             .await;
         assert_eq!(status, StatusCode::CONFLICT);
-        assert_eq!(body, json!({"error": "series_closed"}));
+        assert_eq!(body, test_support::problem_named("series_closed"));
         let (status, _) = f
             .call(
                 Method::POST,
@@ -1599,7 +1599,7 @@ mod tests {
             .send(Method::GET, &format!("/api/series/{id}"), false, None)
             .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
-        assert_eq!(body, json!({"error": "unknown_series"}));
+        assert_eq!(body, test_support::problem_named("unknown_series"));
     }
 
     #[tokio::test]
@@ -1637,7 +1637,7 @@ mod tests {
             .call(Method::DELETE, &format!("/api/series/schemes/{id}"), None)
             .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
-        assert_eq!(body, json!({"error": "unknown_scheme"}));
+        assert_eq!(body, test_support::problem_named("unknown_scheme"));
     }
 
     #[tokio::test]
@@ -1660,7 +1660,7 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
-        assert_eq!(body, json!({"error": "unknown_round"}));
+        assert_eq!(body, test_support::problem_named("unknown_round"));
         // Closing the series takes the choice back.
         f.call(
             Method::PUT,
@@ -1716,7 +1716,7 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(body, json!({"error": "invalid_result_file"}));
+        assert_eq!(body, test_support::problem_named("invalid_result_file"));
         // Places beyond its entries, which the schema cannot tell.
         let mut far = file.clone();
         far["entries"][1]["shared_place"] = json!({"from": 1, "to": 9_007_199_254_740_991_u64});
@@ -1734,7 +1734,11 @@ mod tests {
                 )
                 .await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{path}");
-            assert_eq!(body, json!({"error": "invalid_result_file"}), "{path}");
+            assert_eq!(
+                body,
+                test_support::problem_named("invalid_result_file"),
+                "{path}"
+            );
         }
         let (status, body) = f
             .call(
@@ -1744,7 +1748,7 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
-        assert_eq!(body, json!({"error": "unknown_driver"}));
+        assert_eq!(body, test_support::problem_named("unknown_driver"));
         let (status, imported) = f
             .call(
                 Method::POST,
@@ -1821,7 +1825,7 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::CONFLICT, "{body}");
-        assert_eq!(body, json!({"error": "wrong_entrants"}));
+        assert_eq!(body, test_support::problem_named("wrong_entrants"));
         let db = f.app.roster().db();
         assert!(db.drivers().unwrap().is_empty());
         assert!(db.results().unwrap().is_empty());

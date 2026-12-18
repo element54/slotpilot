@@ -1116,7 +1116,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn wrong_requests_are_refused_with_the_error_body() {
+    async fn wrong_requests_are_refused_as_problems() {
         let f = fixture();
         for (method, path, body) in [
             (
@@ -1129,7 +1129,7 @@ mod tests {
         ] {
             let (status, json) = f.send(Some(&f.admin), method, path, body).await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{path}");
-            assert_eq!(json, json!({"error": "bad_request"}), "{path}");
+            assert_eq!(json, test_support::problem_named("bad_request"), "{path}");
         }
     }
 
@@ -1276,7 +1276,7 @@ mod tests {
         assert_eq!(status, StatusCode::NO_CONTENT);
         let (status, json) = f.send(admin, Method::POST, path, Some(start)).await;
         assert_eq!(status, StatusCode::CONFLICT);
-        assert_eq!(json["error"], "test_running");
+        assert_eq!(test_support::code_of(&json), "test_running");
         let press = json!({"action": "pass", "lane": 1});
         let (status, _) = f
             .send(
@@ -1296,7 +1296,7 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::CONFLICT);
-        assert_eq!(json["error"], "unsupported");
+        assert_eq!(test_support::code_of(&json), "unsupported");
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
         loop {
             let (_, json) = f
@@ -1418,7 +1418,7 @@ mod tests {
             .unwrap();
         let (status, json) = f.send(admin, Method::POST, path, None).await;
         assert_eq!(status, StatusCode::CONFLICT);
-        assert_eq!(json["error"], "not_in_setup");
+        assert_eq!(test_support::code_of(&json), "not_in_setup");
     }
 
     #[tokio::test]
@@ -1600,7 +1600,7 @@ mod tests {
             .send(admin, Method::POST, path, lamp("simulator", "red_1"))
             .await;
         assert_eq!(status, StatusCode::CONFLICT);
-        assert_eq!(json["error"], "unsupported");
+        assert_eq!(test_support::code_of(&json), "unsupported");
         let (status, _) = f
             .send(admin, Method::POST, path, lamp("simulator", "red_6"))
             .await;
@@ -1616,7 +1616,7 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::CONFLICT);
-        assert_eq!(json["error"], "unsupported");
+        assert_eq!(test_support::code_of(&json), "unsupported");
     }
 
     #[tokio::test]
@@ -1631,7 +1631,7 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::CONFLICT);
-        assert_eq!(json["error"], "no_relay");
+        assert_eq!(test_support::code_of(&json), "no_relay");
         let (status, json) = f
             .send(
                 Some(&f.admin),
@@ -1641,6 +1641,6 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
-        assert_eq!(json["error"], "unknown_lane");
+        assert_eq!(test_support::code_of(&json), "unknown_lane");
     }
 }

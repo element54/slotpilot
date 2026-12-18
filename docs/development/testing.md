@@ -96,6 +96,10 @@ Tests of the HTTP API send requests and read answers through `crates/slotpilot-s
 - `Login`: `None`, `Cookie(token)` (a browser's session) or `Bearer(token)` (an API token).
   - An `Option<&str>` turns into a cookie login, so `Some(&token)` and `None` work directly.
 - `body_bytes(body)`: all bytes of a body.
+- Refusals are problems (`users-and-api.md`, "Errors"):
+  - `problem(ErrorCode::X)` is the body the service sends for a code without details (`problem_named("x")` by the code's name), to compare a whole answer with.
+  - `assert_problem(&reply, ErrorCode::X)` checks a `Reply`: the code's status, `application/problem+json`, `type`, `title`, `status` and a `detail`.
+  - `code_of(&body)` is the code of a problem's `type` (the part after `#`), `null` for anything else.
 - `HOST` and `ORIGIN`: the address the test service answers at and the origin of its own pages, for the same-origin checks.
 
 Answers are also checked against the OpenAPI description: `openapi::assert_matches` validates a real answer against the schema of its operation. [users-and-api.md](users-and-api.md#tests) lists the tests that keep the description itself valid and complete.

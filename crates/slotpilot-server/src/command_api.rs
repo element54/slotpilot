@@ -2,7 +2,7 @@
 //! that do not keep a WebSocket open. It takes the same JSON message as the
 //! WebSocket (`ClientMessage`, the component `Command`) and runs it through
 //! `App::command` with the caller's login, its role and name; a refused command
-//! answers with the WebSocket's error code as the API's error body
+//! answers with the WebSocket's error code as the API's problem
 //! (`refusal`). The UI keeps sending its commands over the WebSocket.
 
 use axum::Json;
@@ -173,6 +173,7 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
+    use crate::api::PROBLEM_JSON;
     use crate::test_support::{self, Login};
 
     use crate::app::tests::{app_on, snapshot};
@@ -265,7 +266,7 @@ mod tests {
     }
 
     fn refused(status: StatusCode, code: &str) -> (StatusCode, Value) {
-        (status, json!({"error": code}))
+        (status, test_support::problem_named(code))
     }
 
     #[tokio::test]
@@ -554,12 +555,12 @@ mod tests {
         }
         for code in codes {
             let status = code.status().as_u16().to_string();
-            let listed = &responses[&status]["content"]["application/json"]["schema"]["allOf"][1]["properties"]
-                ["error"]["enum"];
+            let listed = &responses[&status]["content"][PROBLEM_JSON]["schema"]["allOf"][1]["properties"]
+                ["type"]["enum"];
             assert!(
                 listed
                     .as_array()
-                    .is_some_and(|listed| listed.contains(&json!(code.name()))),
+                    .is_some_and(|listed| listed.contains(&json!(code.type_url()))),
                 "name `{}` in the {status} answer of POST /api/commands",
                 code.name()
             );
@@ -577,11 +578,11 @@ mod tests {
             json!({"type": "select_track", "id": "nowhere"}),
         ] {
             let (status, body) = f.run(command).await;
-            let schema = &responses[status.as_str()]["content"]["application/json"]["schema"];
+            let schema = &responses[status.as_str()]["content"][PROBLEM_JSON]["schema"];
             crate::openapi::assert_matches(schema.clone(), &body);
         }
         let (status, body) = f.run_anonymously(json!({"type": "start"})).await;
-        let schema = &responses[status.as_str()]["content"]["application/json"]["schema"];
+        let schema = &responses[status.as_str()]["content"][PROBLEM_JSON]["schema"];
         crate::openapi::assert_matches(schema.clone(), &body);
     }
 }

@@ -1200,7 +1200,10 @@ mod tests {
             .raw(As::User(&f.admin), Method::PUT, path, b"GIF89a")
             .await;
         assert_eq!(reply.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
-        assert_eq!(reply.json(), json!({"error": "unsupported_photo"}));
+        assert_eq!(
+            reply.json(),
+            test_support::problem_named("unsupported_photo")
+        );
         let reply = f
             .raw(
                 As::User(&f.admin),
@@ -1210,7 +1213,7 @@ mod tests {
             )
             .await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
-        assert_eq!(reply.json(), json!({"error": "unknown_profile"}));
+        assert_eq!(reply.json(), test_support::problem_named("unknown_profile"));
         let reply = f
             .raw(As::User(&f.admin), Method::GET, "/api/tracks/standard", b"")
             .await;
@@ -1258,7 +1261,7 @@ mod tests {
         assert_eq!(reply.status, StatusCode::NO_CONTENT);
         let reply = f.raw(As::Nobody, Method::GET, path, b"").await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
-        assert_eq!(reply.json(), json!({"error": "unknown_profile"}));
+        assert_eq!(reply.json(), test_support::problem_named("unknown_profile"));
         let reply = f
             .raw(
                 As::User(&f.admin),
@@ -1267,7 +1270,7 @@ mod tests {
                 b"",
             )
             .await;
-        assert_eq!(reply.json(), json!({"error": "unknown_profile"}));
+        assert_eq!(reply.json(), test_support::problem_named("unknown_profile"));
     }
 
     #[tokio::test]
@@ -1399,7 +1402,7 @@ mod tests {
                 b"",
             )
             .await;
-        assert_eq!(reply.json(), json!({"error": "unknown_profile"}));
+        assert_eq!(reply.json(), test_support::problem_named("unknown_profile"));
 
         f.raw(
             As::User(&f.admin),
@@ -1469,7 +1472,7 @@ mod tests {
         let reply = f
             .admin(Method::POST, "/api/tracks/import", Some(body))
             .await;
-        assert_eq!(reply.json, json!({"error": "invalid_profile"}));
+        assert_eq!(reply.json, test_support::problem_named("invalid_profile"));
         assert!(!f.folder.path().join("tracks/broken.json").exists());
     }
 
@@ -1534,7 +1537,7 @@ mod tests {
         assert_eq!(reply.json["profile"]["lanes"][0]["min_lap_s"], 1.5);
         let reply = f.staff(Method::GET, "/api/tracks/nope", None).await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
-        assert_eq!(reply.json, json!({"error": "unknown_profile"}));
+        assert_eq!(reply.json, test_support::problem_named("unknown_profile"));
     }
 
     #[tokio::test]
@@ -1572,7 +1575,7 @@ mod tests {
         let reply = f
             .staff(Method::DELETE, "/api/races/sprint-90-s", None)
             .await;
-        assert_eq!(reply.json, json!({"error": "unknown_profile"}));
+        assert_eq!(reply.json, test_support::problem_named("unknown_profile"));
         let reply = f
             .staff(Method::PUT, "/api/races/gone", Some(race("Gone")))
             .await;
@@ -1586,7 +1589,7 @@ mod tests {
             .staff(Method::POST, "/api/tracks", Some(track("Club")))
             .await;
         assert_eq!(reply.status, StatusCode::FORBIDDEN);
-        assert_eq!(reply.json, json!({"error": "forbidden"}));
+        assert_eq!(reply.json, test_support::problem_named("forbidden"));
         let reply = f
             .staff(Method::PUT, "/api/tracks/standard", Some(track("Club")))
             .await;
@@ -1636,12 +1639,12 @@ mod tests {
         ] {
             let reply = f.admin(Method::POST, path, Some(body)).await;
             assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{path}");
-            assert_eq!(reply.json, json!({"error": "invalid_profile"}));
+            assert_eq!(reply.json, test_support::problem_named("invalid_profile"));
         }
         let reply = f
             .admin(Method::PUT, "/api/races/laps-10", Some(race("")))
             .await;
-        assert_eq!(reply.json, json!({"error": "invalid_profile"}));
+        assert_eq!(reply.json, test_support::problem_named("invalid_profile"));
         let reply = f.admin(Method::POST, "/api/races", Some(json!("{"))).await;
         assert_eq!(reply.status, StatusCode::BAD_REQUEST);
     }
@@ -1668,7 +1671,7 @@ mod tests {
         let f = fixture();
         let reply = f.staff(Method::DELETE, "/api/races/laps-10", None).await;
         assert_eq!(reply.status, StatusCode::CONFLICT);
-        assert_eq!(reply.json, json!({"error": "profile_in_use"}));
+        assert_eq!(reply.json, test_support::problem_named("profile_in_use"));
 
         f.admin(Method::POST, "/api/tracks", Some(track("Club")))
             .await;
@@ -1689,7 +1692,7 @@ mod tests {
         std::fs::write(races.join("broken.json"), "{").unwrap();
         let reply = f.staff(Method::DELETE, "/api/races/time-5min", None).await;
         assert_eq!(reply.status, StatusCode::CONFLICT);
-        assert_eq!(reply.json, json!({"error": "last_profile"}));
+        assert_eq!(reply.json, test_support::problem_named("last_profile"));
         assert!(races.join("time-5min.json").exists());
         let reply = f.staff(Method::DELETE, "/api/races/broken", None).await;
         assert_eq!(reply.status, StatusCode::NO_CONTENT);
@@ -1753,7 +1756,7 @@ mod tests {
             .staff(Method::POST, "/api/races/import", Some(body.clone()))
             .await;
         assert_eq!(reply.status, StatusCode::CONFLICT);
-        assert_eq!(reply.json, json!({"error": "profile_exists"}));
+        assert_eq!(reply.json, test_support::problem_named("profile_exists"));
         let mut body = body;
         body["replace"] = json!(true);
         let reply = f.staff(Method::POST, "/api/races/import", Some(body)).await;
@@ -1774,7 +1777,7 @@ mod tests {
             )
             .await;
         assert_eq!(reply.status, StatusCode::BAD_REQUEST);
-        assert_eq!(reply.json, json!({"error": "invalid_profile"}));
+        assert_eq!(reply.json, test_support::problem_named("invalid_profile"));
 
         let reply = f
             .admin(
