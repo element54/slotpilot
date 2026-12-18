@@ -22,7 +22,7 @@ SlotPilot runs the races on your slot-car track, from a quick heat with friends 
 
 ## Race views
 
-A race view for every screen, opened by link or QR code without a login, in a light or dark theme, with a winner screen when the race is over. [Race views and presets](race-control/race-views.md) shows every design light and dark.
+A race view for every screen, opened by link or QR code without a login, in a light or dark colour scheme, with a winner screen when the race is over. [Race views and presets](race-control/race-views.md) shows every design light and dark.
 
 <div class="gallery">
 <a href="race-control/race-views.md#gallery-of-the-designs"><img src="images/race-control/design-tv-dark.png" alt="The TV big screen, dark: a card per lane with position, laps, last and best lap, gap and fuel." width="180"><span>TV big screen</span></a>

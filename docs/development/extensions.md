@@ -60,14 +60,24 @@ There are two areas, each with its own base values and later its own theme:
 - `display`: the race views and what covers them (slide show, winner screen);
 - `interface`: everything else (race control, the admin and public pages, the guests' sign-up, the view chooser).
 
-`<html>` names the area in `data-area` and the colour scheme in `data-theme`. In `app.css`, the interface's base values are under `:root:not([data-area='display'])`, which also holds while a page names no area, and the display's under `:root[data-area='display']`. Where a display value differs per colour scheme, its dark rule adds the scheme in `:where()` (`:root[data-area='display']:where([data-theme='dark'])`), so it is no more specific than the other base rules and a theme's rules (`:root[data-area=…][data-theme=…]`) always win.
+`<html>` names the area in `data-area` and the colour scheme (light or dark, the type `ColorScheme` in `ui/src/lib/theme.ts`) in `data-theme`. In `app.css`, the interface's base values are under `:root:not([data-area='display'])`, which also holds while a page names no area, and the display's under `:root[data-area='display']`. Where a display value differs per colour scheme, its dark rule adds the scheme in `:where()` (`:root[data-area='display']:where([data-theme='dark'])`), so it is no more specific than the other base rules and a theme's rules (`:root[data-area=…][data-theme=…]`) always win.
 
-Fonts per area:
+### Naming the area
+
+`ui/src/main.ts` calls `prepareDocument(route)` (`ui/src/lib/look.ts`) before any page mounts, so the style of the area and the colour scheme applies from the first frame:
+
+- `areaOf(route)` goes by the kind of page `parseRoute` found, not by a prefix of the path: a race view (`view`) and a preset (`preset`) are the display; everything else is the interface, also the chooser at `/view` and a link to a design that does not exist (which opens the chooser).
+- `data-theme` is the link's colour scheme for a race view (`theme=light|dark`), else this browser's (`browserScheme`: the saved choice, else the system's). A preset starts in this browser's until it has loaded.
+- The setup of the first administrator, which opens instead of any page while no user exists, is the interface whatever the address: `main.ts` prepares it as race control.
+
+From then on the pages keep `data-theme` current as before: race control (`App.svelte`) with its switch in the side menu, a race view (`ViewPage.svelte`) with its link's scheme or this browser's. A page never changes its area. The tests in `look.test.ts` hold the area of each kind of route and what `prepareDocument` sets.
+
+### Fonts per area
 
 - The interface's text font is `system-ui`, and the page takes it (`font-family: var(--font-text)`).
 - The display's is Inter. The page's own font stays `system-ui` there, as the views set theirs through `--font-view`, which follows the display's text font.
 - Numbers are JetBrains Mono in both (`.num` reads `--font-numbers`, `.mono` and `code` read `--font-mono`).
-- Headings of the interface read `--font-headings`, only where a page names its area as the interface (a page naming none may be a race view, whose headings take the view's font), and without specificity, so a heading with a font of its own keeps it (the certificates' titles take the sheet's font).
+- Headings of the interface read `--font-headings`, only where a page names its area as the interface (so the display's headings keep the view's font), and without specificity, so a heading with a font of its own keeps it (the certificates' titles take the sheet's font, `<h4 class="mono">` on the about page the mono font). With no theme the heading font is the text font, so headings look as the text around them.
 
 ## Values made of other values
 

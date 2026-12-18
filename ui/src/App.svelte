@@ -81,7 +81,7 @@
   import { Connection, serviceUrl } from './lib/connection.svelte';
   import { formatLapTime, formatRaceClock, formatWhen } from './lib/format';
   import { translate, type Language, type MessageKey, type Params } from './lib/i18n';
-  import { browserLanguage, browserTheme } from './lib/look';
+  import { browserLanguage, browserScheme } from './lib/look';
   import { laneLabel, laneName } from './lib/lanes';
   import { heatPlanPlace } from './lib/meeting';
   import { penaltyBadges } from './lib/penalties';
@@ -124,7 +124,7 @@
     type SessionKind,
     type Snapshot,
   } from './lib/protocol';
-  import type { Theme } from './lib/theme';
+  import type { ColorScheme } from './lib/theme';
   import { displayName } from './lib/probe';
   import { CHOOSER_URL, chooserDraft } from './lib/views/route';
 
@@ -300,7 +300,7 @@
   });
 
   let language = $state<Language>(browserLanguage());
-  let theme = $state<Theme>(browserTheme());
+  let theme = $state<ColorScheme>(browserScheme());
 
   $effect(() => {
     document.documentElement.lang = language;

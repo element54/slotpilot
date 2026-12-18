@@ -16,7 +16,7 @@
   import Logo from './Logo.svelte';
   import { Api, ApiError, apiErrorText, type SignupCarChoice } from './lib/api';
   import { translate, type MessageKey, type Params } from './lib/i18n';
-  import { browserLanguage, browserTheme, showPageIn } from './lib/look';
+  import { browserLanguage, browserScheme, showPageIn } from './lib/look';
   import { CAMERA_ACCEPT } from './lib/photo';
   import { poll } from './lib/poll';
   import {
@@ -43,7 +43,7 @@
 
   const api = new Api();
   const language = browserLanguage();
-  showPageIn(language, browserTheme());
+  showPageIn(language, browserScheme());
   const t = (k: MessageKey, params?: Params) => translate(language, k, params);
 
   let formState = $state<'loading' | 'open' | 'closed' | 'failed'>('loading');

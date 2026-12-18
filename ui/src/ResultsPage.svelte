@@ -378,14 +378,14 @@
     void load();
   });
 
-  // Paper is white: print in the light theme whatever the screen shows.
-  let screenTheme: string | undefined;
+  // Paper is white: print in the light colour scheme whatever the screen shows.
+  let screenScheme: string | undefined;
   function beforePrint() {
-    screenTheme = document.documentElement.dataset.theme;
+    screenScheme = document.documentElement.dataset.theme;
     document.documentElement.dataset.theme = 'light';
   }
   function afterPrint() {
-    if (screenTheme !== undefined) document.documentElement.dataset.theme = screenTheme;
+    if (screenScheme !== undefined) document.documentElement.dataset.theme = screenScheme;
   }
 </script>
 

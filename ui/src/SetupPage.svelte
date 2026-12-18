@@ -6,11 +6,11 @@
   import Logo from './Logo.svelte';
   import { Api } from './lib/api';
   import { translate, type MessageKey, type Params } from './lib/i18n';
-  import { browserLanguage, browserTheme, showPageIn } from './lib/look';
+  import { browserLanguage, browserScheme, showPageIn } from './lib/look';
 
   const api = new Api();
   const language = browserLanguage();
-  showPageIn(language, browserTheme());
+  showPageIn(language, browserScheme());
 
   const t = (key: MessageKey, params?: Params) => translate(language, key, params);
 </script>

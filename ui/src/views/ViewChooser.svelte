@@ -37,7 +37,7 @@
   import { languages, type Language, type Translate } from '../lib/i18n';
   import { laneLabel } from '../lib/lanes';
   import type { Lane, SpeechOutput } from '../lib/protocol';
-  import type { Theme } from '../lib/theme';
+  import type { ColorScheme } from '../lib/theme';
   import {
     MAX_LANES,
     presetUrl,
@@ -92,7 +92,7 @@
   const start = untrack(() => $state.snapshot(initial));
   let lanes = $state<number[] | null>(start.lanes);
   let design = $state<Design>(start.design ?? 'tv');
-  let theme = $state<Theme | null>(start.theme);
+  let theme = $state<ColorScheme | null>(start.theme);
   let language = $state<Language | null>(start.language);
   let sound = $state(start.sound);
   let say = $state<SayKind[]>(start.say);
@@ -392,9 +392,9 @@
                   <legend>{legendOf('display')}</legend>
                   <div class="selects">
                     <label>
-                      <span>{t('view.theme')}</span>
+                      <span>{t('view.mode')}</span>
                       <select bind:value={theme}>
-                        <option value={null}>{t('view.theme.auto')}</option>
+                        <option value={null}>{t('view.mode.auto')}</option>
                         <option value="light">{t('settings.theme.light')}</option>
                         <option value="dark">{t('settings.theme.dark')}</option>
                       </select>

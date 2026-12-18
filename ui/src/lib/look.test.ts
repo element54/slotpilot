@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { browserLanguage, browserTheme, showPageIn } from './look';
+import { areaOf, browserLanguage, browserScheme, prepareDocument, showPageIn } from './look';
+import { parseRoute } from './views/route';
 
 function browser(saved: Record<string, string>, languages: string[], dark: boolean) {
   vi.stubGlobal('localStorage', { getItem: (key: string) => saved[key] ?? null });
@@ -7,6 +8,13 @@ function browser(saved: Record<string, string>, languages: string[], dark: boole
   vi.stubGlobal('window', {
     matchMedia: (query: string) => ({ matches: dark && query === '(prefers-color-scheme: dark)' }),
   });
+}
+
+/** A stand-in for `<html>`, the only part of the document these touch. */
+function page() {
+  const root = { lang: '', dataset: {} as Record<string, string> };
+  vi.stubGlobal('document', { documentElement: root });
+  return root;
 }
 
 afterEach(() => {
@@ -22,23 +30,77 @@ describe('browserLanguage', () => {
   });
 });
 
-describe('browserTheme', () => {
+describe('browserScheme', () => {
   it('takes the saved choice, else the system', () => {
     browser({ theme: 'light' }, [], true);
-    expect(browserTheme()).toBe('light');
+    expect(browserScheme()).toBe('light');
     browser({}, [], true);
-    expect(browserTheme()).toBe('dark');
+    expect(browserScheme()).toBe('dark');
     browser({}, [], false);
-    expect(browserTheme()).toBe('light');
+    expect(browserScheme()).toBe('light');
   });
 });
 
 describe('showPageIn', () => {
-  it('sets the language and theme of the page', () => {
-    const root = { lang: '', dataset: {} as Record<string, string> };
-    vi.stubGlobal('document', { documentElement: root });
+  it('sets the language and colour scheme of the page', () => {
+    const root = page();
     showPageIn('de', 'dark');
     expect(root.lang).toBe('de');
     expect(root.dataset.theme).toBe('dark');
+  });
+});
+
+describe('areaOf', () => {
+  const area = (address: string) => {
+    const url = new URL(address, 'http://localhost');
+    return areaOf(parseRoute(url.pathname, url.search));
+  };
+
+  it('puts race views and presets in the display', () => {
+    expect(area('/view/tv')).toBe('display');
+    expect(area('/view/tv?theme=dark&lanes=1,2')).toBe('display');
+    expect(area('/preset/x')).toBe('display');
+  });
+
+  it('puts every other page in the interface', () => {
+    expect(area('/view')).toBe('interface');
+    expect(area('/view/unknown')).toBe('interface');
+    expect(area('/signup')).toBe('interface');
+    expect(area('/results')).toBe('interface');
+    expect(area('/')).toBe('interface');
+  });
+});
+
+describe('prepareDocument', () => {
+  it('names the area and the colour scheme of the link', () => {
+    browser({ theme: 'light' }, [], false);
+    const root = page();
+    prepareDocument(parseRoute('/view/tv', '?theme=dark'));
+    expect(root.dataset.area).toBe('display');
+    expect(root.dataset.theme).toBe('dark');
+  });
+
+  it("takes this browser's colour scheme where the link names none", () => {
+    browser({}, [], true);
+    const root = page();
+    prepareDocument(parseRoute('/view/tv', ''));
+    expect(root.dataset.area).toBe('display');
+    expect(root.dataset.theme).toBe('dark');
+  });
+
+  it("gives the interface this browser's colour scheme", () => {
+    browser({ theme: 'light' }, [], true);
+    const root = page();
+    prepareDocument(parseRoute('/', ''));
+    expect(root.dataset.area).toBe('interface');
+    expect(root.dataset.theme).toBe('light');
+  });
+
+  it("gives the chooser this browser's colour scheme, not the link's", () => {
+    browser({ theme: 'light' }, [], false);
+    const root = page();
+    prepareDocument(parseRoute('/view', '?theme=dark'));
+    expect(root.dataset.area).toBe('interface');
+    expect(root.dataset.theme).toBe('light');
   });
 });

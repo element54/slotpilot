@@ -305,9 +305,9 @@ Setting up a view goes in numbered sections:
    - analog sport, chrono and vintage;
    - others chaos and bracket.
 
-   `DesignTiles.svelte` shows them as radio buttons, with a sketch of each design drawn in the theme's colours by `DesignPreview.svelte`.
+   `DesignTiles.svelte` shows them as radio buttons, with a sketch of each design drawn in the page's colours by `DesignPreview.svelte`.
 2. The lanes.
-3. The display options (theme, language, speeds and the switches the design has).
+3. The display options (colour scheme, language, speeds and the switches the design has).
 4. The sound (`SoundSettings.svelte`):
    - the events in the groups of `ui/src/lib/views/soundGroups.ts`, each event and the start lights' tones in exactly one group;
    - each group opens and closes, with how many announcements and tones are on and switches for the group;
@@ -342,6 +342,8 @@ The race views show a race on displays and phones in ten designs, without a logi
   - the phone view instead asks and keeps the choice in `localStorage`;
 - a preset (`/preset/<slug>`);
 - or else the app of race control, which also has the view chooser (`/view`, also for an unknown design: the page `view_chooser` in `menu.ts`, `chooserDraft` reading the link's settings before the address loses its query).
+
+`theme=dark|light` is the colour scheme; without it a view takes this browser's. Before mounting, `main.ts` names the page's area (a view and a preset are the display, every other page the interface) and its colour scheme on `<html>` ([extensions.md](extensions.md#naming-the-area)).
 
 Views live in `ui/src/views/`, their logic in `ui/src/lib/views/`.
 
@@ -476,7 +478,7 @@ Every view has the side menu, closed at first, its button shown only for a few s
 The arrow keys left/right and swipes step through the designs in a circle (`ui/src/lib/views/switch.ts`, `rotation`: all but `chaos`, which is never stepped to or from).
 
 - A swipe begun on a slider, a choice or the replay bar, or in the phone's lane choice, is left to them (`swipesFrom`).
-- Stepping keeps lanes, theme, language and sound.
+- Stepping keeps lanes, colour scheme, language and sound.
 - It replaces the address with the new view's link (a preset is left for a plain `/view/<design>` link).
 
 ## Race control's command buttons
@@ -832,4 +834,4 @@ Each thing has one name per language:
 
 A test in `i18n.test.ts` fails when `de.ts` uses a dropped synonym again (Heat, Fahrzeug, Bahnrekord, Setup, …); the handbook's glossary lists the German term of each.
 
-Theme colours are CSS variables in `ui/src/app.css`; components use only those. The app's pages take text sizes from the scale there too (`--text-2xs` … `--text-3xl`); the race views scale with the screen and keep their own.
+Colours are CSS variables in `ui/src/app.css` (the design values, [extensions.md](extensions.md)); components use only those. The app's pages take text sizes from the scale there too (`--text-2xs` … `--text-3xl`); the race views scale with the screen and keep their own.

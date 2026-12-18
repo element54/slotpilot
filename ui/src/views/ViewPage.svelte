@@ -3,7 +3,7 @@
   // its command buttons over the view, or at the bottom of the winner screen
   // or a heat's finish screen, while the race does not run, and its shortcuts
   // always; on the chaos button the buttons take the button's place, without
-  // shortcuts. Theme and language come from the link, else from this browser;
+  // shortcuts. Colour scheme and language come from the link, else from this browser;
   // neither is saved, so a view does not change the settings of race control.
   // With sound, the view asks for a click first (browsers block audio until
   // then) and then plays the chosen tones and speaks the chosen events of its
@@ -29,7 +29,7 @@
   import { Api, voicesFor, type Me } from '../lib/api';
   import { Connection, serviceUrl } from '../lib/connection.svelte';
   import { translate, type Language, type MessageKey, type Params } from '../lib/i18n';
-  import { browserLanguage, browserTheme, showPageIn } from '../lib/look';
+  import { browserLanguage, browserScheme, showPageIn } from '../lib/look';
   import { laneLabel, laneSpokenLabel } from '../lib/lanes';
   import { roleOf } from '../lib/permissions';
   import type { Announcement, ClientMessage, StartLights } from '../lib/protocol';
@@ -59,7 +59,7 @@
     warnsOfLostConnection,
   } from '../lib/views/connectionAlarm';
   import { melodyClip } from '../lib/melody';
-  import type { Theme } from '../lib/theme';
+  import type { ColorScheme } from '../lib/theme';
   import { appendLog, type LogEntry } from '../lib/views/events';
   import {
     eventSound,
@@ -145,7 +145,7 @@
       : replayLinkPosition(new URLSearchParams(window.location.search), ownResult);
 
   /** The settings shown: those of the link, until the design, language or
-   * theme is changed here; the address follows them. */
+   * colour scheme is changed here; the address follows them. */
   let settings = $state(untrack(() => $state.snapshot(initial)));
 
   function change(next: Partial<ViewSettings>) {
@@ -166,7 +166,7 @@
   }
 
   const language = $derived(settings.language ?? browserLanguage());
-  const theme = $derived(settings.theme ?? browserTheme());
+  const theme = $derived(settings.theme ?? browserScheme());
   $effect(() => showPageIn(language, theme));
 
   const t = (key: MessageKey, params?: Params) => translate(language, key, params);
@@ -878,7 +878,7 @@
     {language}
     {theme}
     onlanguage={(next: Language) => change({ language: next })}
-    ontheme={(next: Theme) => change({ theme: next })}
+    ontheme={(next: ColorScheme) => change({ theme: next })}
   />
 {:else}
   <button

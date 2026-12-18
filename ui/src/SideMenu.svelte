@@ -1,7 +1,7 @@
 <script lang="ts">
   // The side menu shared by race control and the race views: the pages the
   // role may open, the race views, the handbook (in a new tab), the login,
-  // language and theme. Pages and views are links, so they also work from a
+  // language and colour scheme. Pages and views are links, so they also work from a
   // page that is not race control; `onpage` and `onview` open them in place
   // instead.
   import { untrack } from 'svelte';
@@ -19,7 +19,7 @@
     type Fold,
     type Page,
   } from './lib/menu';
-  import type { Theme } from './lib/theme';
+  import type { ColorScheme } from './lib/theme';
   import type { Design } from './lib/views/route';
   import { designIcons, pageIcons } from './lib/icons';
   import { HANDBOOK_URL } from './lib/help';
@@ -60,9 +60,9 @@
     onclose: () => void;
     onlogout: () => void;
     language: Language;
-    theme: Theme;
+    theme: ColorScheme;
     onlanguage: (language: Language) => void;
-    ontheme: (theme: Theme) => void;
+    ontheme: (theme: ColorScheme) => void;
   } = $props();
 
   const pageLabels: Record<Page, MessageKey> = {

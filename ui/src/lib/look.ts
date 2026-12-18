@@ -1,24 +1,48 @@
-// The language and theme a page starts with, from what this browser saved
-// (`localStorage`) or else its own settings, and showing the page in them.
+// The language and colour scheme a page starts with, from what this browser
+// saved (`localStorage`) or else its own settings, and showing the page in
+// them; and the area of the page, which `<html>` names before it mounts.
 
 import { detectLanguage, type Language } from './i18n';
-import { initialTheme, type Theme } from './theme';
+import { initialScheme, type ColorScheme } from './theme';
+import type { Route } from './views/route';
+
+/** Where a page belongs: `display`, what a screen shows to the room (the
+ * race views and what covers them), or `interface`, every other page. The
+ * style's base values and, later, the theme chosen differ per area. */
+export type Area = 'display' | 'interface';
 
 /** This browser's language: the saved choice, else its own. */
 export function browserLanguage(): Language {
   return detectLanguage(localStorage.getItem('language'), navigator.languages);
 }
 
-/** This browser's theme: the saved choice, else the system's. */
-export function browserTheme(): Theme {
-  return initialTheme(
+/** This browser's colour scheme: the saved choice, else the system's. */
+export function browserScheme(): ColorScheme {
+  return initialScheme(
     localStorage.getItem('theme'),
     window.matchMedia('(prefers-color-scheme: dark)').matches,
   );
 }
 
-/** Shows the page in `language` and `theme`. */
-export function showPageIn(language: Language, theme: Theme): void {
+/** Shows the page in `language` and `scheme`. */
+export function showPageIn(language: Language, scheme: ColorScheme): void {
   document.documentElement.lang = language;
-  document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.theme = scheme;
+}
+
+/** The area of the page `route` opens, by its kind, not by its address: a
+ * race view and a preset are the display; the chooser (`/view`, also with
+ * a design it does not know) and every other page are the interface. */
+export function areaOf(route: Route): Area {
+  return route.page === 'view' || route.page === 'preset' ? 'display' : 'interface';
+}
+
+/** Names on `<html>` the area of the page `route` opens and the colour
+ * scheme it starts in: a race view's link's own, else this browser's. Runs
+ * before the page mounts, so that the style of its area and scheme applies
+ * from the first frame; the page keeps the scheme current from then on. */
+export function prepareDocument(route: Route): void {
+  const root = document.documentElement;
+  root.dataset.area = areaOf(route);
+  root.dataset.theme = (route.page === 'view' ? route.settings.theme : null) ?? browserScheme();
 }

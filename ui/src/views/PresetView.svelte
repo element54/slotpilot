@@ -3,7 +3,7 @@
   // Needs no login. A display that starts before the service keeps trying.
   import { Api, ApiError } from '../lib/api';
   import { translate, type MessageKey, type Params } from '../lib/i18n';
-  import { browserLanguage, browserTheme, showPageIn } from '../lib/look';
+  import { browserLanguage, browserScheme, showPageIn } from '../lib/look';
   import { viewFromPreset, type ViewSettings } from '../lib/views/route';
   import ViewPage from './ViewPage.svelte';
 
@@ -14,7 +14,7 @@
   // Until the preset is there, the page uses this browser's settings.
   const language = browserLanguage();
   const t = (key: MessageKey, params?: Params) => translate(language, key, params);
-  showPageIn(language, browserTheme());
+  showPageIn(language, browserScheme());
 
   const api = new Api();
   let settings = $state<ViewSettings | null>(null);

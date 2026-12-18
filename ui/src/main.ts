@@ -8,6 +8,7 @@ import SetupPage from './SetupPage.svelte';
 import SignupGuestPage from './SignupGuestPage.svelte';
 import { Api } from './lib/api';
 import { needsSetup } from './lib/setup';
+import { prepareDocument } from './lib/look';
 
 const target = document.getElementById('app')!;
 const route = parseRoute(window.location.pathname, window.location.search);
@@ -27,6 +28,18 @@ function open() {
         : mount(App, { target });
 }
 
+/** Opens the setup of the first administrator, a page of the interface
+ * whatever the address. */
+function setUp() {
+  prepareDocument({ page: 'control' });
+  return mount(SetupPage, { target });
+}
+
+// The area and colour scheme of the page the address names, set before any
+// page mounts, already while the service is asked whether it still needs
+// its setup.
+prepareDocument(route);
+
 // Until the first administrator exists, nothing but their setup opens.
 const api = new Api();
-void needsSetup(() => api.me()).then((setup) => (setup ? mount(SetupPage, { target }) : open()));
+void needsSetup(() => api.me()).then((setup) => (setup ? setUp() : open()));

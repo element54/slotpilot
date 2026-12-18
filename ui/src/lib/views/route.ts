@@ -6,7 +6,7 @@
 
 import { languages, type Language } from '../i18n';
 import { MAX_LANES } from '../profiles';
-import type { Theme } from '../theme';
+import type { ColorScheme } from '../theme';
 import { defaultSay, formatSay, parseSay, sayFrom, type SayKind } from './say';
 import { defaultTones, formatTones, parseTones, tonesFrom, type ToneKind } from './signals';
 import { defaultSpeed, speedFrom, type SpeedMode } from './speed';
@@ -61,8 +61,9 @@ export interface ViewSettings {
   design: Design;
   /** Lane indices counted from 0, ascending; `null`: all lanes of the track. */
   lanes: number[] | null;
-  /** `null`: the theme saved in the browser, else the system's. */
-  theme: Theme | null;
+  /** The colour scheme; `null`: the one saved in the browser, else the
+   * system's. */
+  theme: ColorScheme | null;
   /** `null`: the language saved in the browser, else the browser's. */
   language: Language | null;
   /** Whether the display speaks; it asks for a click first. */
@@ -133,7 +134,8 @@ const isDesign = (value: string | null): value is Design =>
   (designs as readonly (string | null)[]).includes(value);
 const isLanguage = (value: string | null): value is Language =>
   (languages as readonly (string | null)[]).includes(value);
-const isTheme = (value: string | null): value is Theme => value === 'light' || value === 'dark';
+const isScheme = (value: string | null): value is ColorScheme =>
+  value === 'light' || value === 'dark';
 
 /** The parts of `pathname` without empty ones (`/view/tv/` → `view`, `tv`). */
 const pathParts = (pathname: string) => pathname.split('/').filter((part) => part !== '');
@@ -144,7 +146,7 @@ function linkSettings(params: URLSearchParams): Omit<ViewSettings, 'design'> {
   const language = params.get('lang');
   return {
     lanes: parseLanes(params.get('lanes')),
-    theme: isTheme(theme) ? theme : null,
+    theme: isScheme(theme) ? theme : null,
     language: isLanguage(language) ? language : null,
     sound: params.get('sound') === 'on',
     say: parseSay(params.get('say')),
@@ -304,7 +306,7 @@ export function viewFromPreset(stored: unknown): ViewSettings {
   return {
     design: isDesign(design) ? design : designs[0],
     lanes,
-    theme: isTheme(theme) ? theme : null,
+    theme: isScheme(theme) ? theme : null,
     language: isLanguage(language) ? language : null,
     sound: value.sound === true,
     say: Array.isArray(value.say) ? sayFrom(value.say) : [...defaultSay],
