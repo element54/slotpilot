@@ -54,7 +54,7 @@ In the browser, `ui/src/lib/photo.ts` prepares an image before sending it:
 - It scales large photos down before sending them.
 - It sends SVG as it is.
 
-One UI component picks, prepares, shows and removes an image (`ui/src/ImageUpload.svelte`, look `.image-upload` in `app.css`; `compact` for the icon buttons of a table row, as on the drivers page). The car form uses it in full and sends the change when the car is saved (`ui/src/lib/imageChange.ts`); the cars table shows a `.thumb`.
+One UI component picks, prepares, shows and removes an image (`ui/src/ImageUpload.svelte`, look `.image-upload` in `app.css`; `compact` for the icon buttons of a table row, as on the drivers page). The car form uses it in full and sends the change when the car is saved (`ui/src/lib/imageChange.ts`); the cars table shows a `.thumb`. With `prepare`, a form checks an image in its own way instead of preparing a photo (the forms from a description, which keep a theme's images as they are; see ui.md).
 
 ### Car images and track logos in the snapshot
 

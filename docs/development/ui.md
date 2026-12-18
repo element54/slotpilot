@@ -18,7 +18,7 @@ Sections:
 - Sound and idle screens: [Speech](#speech), [Slide show](#slide-show), [Winner screen](#winner-screen).
 - Displays: [Presets](#presets) with the view chooser, [Race views](#race-views), [Race control's command buttons](#race-controls-command-buttons) with the keys.
 - The app's pages: [List pages](#list-pages) (tables, building blocks, notices, dialogs, settings pages, editors), [Help](#help), [Icons](#icons), [About page](#about-page).
-- Everywhere: [Shared UI pieces](#shared-ui-pieces) with formatting, [UI texts](#ui-texts).
+- Everywhere: [Shared UI pieces](#shared-ui-pieces) with formatting, [Forms from a description](#forms-from-a-description), [UI texts](#ui-texts).
 
 ## Speech
 
@@ -822,6 +822,58 @@ Dates, numbers, sizes and times are written by `ui/src/lib/format.ts`, nowhere e
 - `formatNumber`: the UI language's notation; decimals fixed or `upTo`, grouping optional;
 - `localDecimal`, `formatSize`;
 - the racing times with a dot: `formatLapTime`, `formatSeconds`, `formatSpread`, `formatStand`, `formatRaceClock`, `formatClock` `01:05`, and `formatCountdown` `1:05`, short for a driver change on a driver's card.
+
+## Forms from a description
+
+A form can be made from a description instead of by hand: a list of fields as plain JSON, so that a package's manifest can later carry one unchanged for its settings. The theme editor's forms are made from the design values this way. The logic is in `ui/src/lib/form/described.ts` (with its tests), the form is `ui/src/DescribedForm.svelte` with one component per kind in `ui/src/form/`, the texts are the group `form.*`.
+
+### The description
+
+A description (`FormDescription`) is a list of fields and groups (`{type: 'group', key, label, help?, fields}`, one level, shown as a fieldset). Every field has `key`, `type`, `label`, and may have `help`, `required`, `placeholder` and `default`. A label, help, placeholder, unit or option label is a `Text`: one string for every language, or one per language (`{de, en, …}`), shown in the UI's language, else in English, else in any (`textIn`).
+
+| `type` | Holds while edited | Its own options | Control |
+|---|---|---|---|
+| `text` | a string | `max_length` (characters) | a text field |
+| `number` | a number or `null` | `min`, `max`, `step` (counted from `min`), `unit` | a number field with the unit after it |
+| `choice` | an option's value or `''` | `options[{value, label}]` | a select, with an empty choice while none is chosen or the field may stay empty |
+| `color` | a hex colour or `''` | `alpha` (`#rrggbbaa` allowed) | the browser's colour picker, the hex value, with `alpha` an opacity slider, and Reset |
+| `font` | `FontValue` (`{family, file}`) or `null` | `files` (own file allowed, the default), `accept`, `max_bytes` | a select of the bundled fonts (`lib/bundledFonts.ts`) and the generic families, or an own file (`FilePicker`) with the name it goes by |
+| `image` | `FileValue` (`{saved, change}`) | `accept`, `max_bytes` | `ImageUpload` |
+| `secret` | a string, always empty at first | `max_length` | a password field |
+
+### Values, problems and the result
+
+- `defaultValues(description)` gives what a form holds before anything is given; `formValues(description, given)` fills in what is stored: text, numbers, choices and colours as they are, an image by its address, a font as a family or `{family, file}` with the file's address. What is no value of its kind falls back to the default.
+- **Secrets** are never shown back: `formValues` leaves them empty, and `secretsStored(description, given)` names those with a value stored. Their field then says so, and a required secret may stay empty while one is stored. `formResult` gives a secret only once one was typed.
+- `fieldProblem` and `formProblems` say what is wrong (`FieldProblem`, `code` with `params`, its text `form.problem.<code>` through `problemText`, numbers in the language's notation):
+  - an empty value only where the field is `required` (an image counts as empty when none is shown);
+  - a text or secret longer than `max_length`;
+  - a number that is none, below `min`, above `max` or off its `step`s;
+  - a colour that is not `#rgb`, `#rrggbb` or, with `alpha`, `#rrggbbaa`;
+  - a choice that is none of the options;
+  - a font that is neither bundled nor generic, or an own font without a file or with a name other than letters, digits, spaces, `_` and `-` (at most 60).
+- `formResult(description, values)` gives the value of every field that holds one, the empty ones left out (so the default applies). An image is given whenever there is or was one, as its `FileValue`, so that the caller sends a new one or removes the stored one.
+
+### Files
+
+Images and font files are kept as drafts until the form is saved: a `FileValue` is the stored file's address (`saved`) and what is to happen to it (`change`, an `ImageChange` of `lib/imageChange.ts`, a new file with its `blob:` address for the preview). A field releases the `blob:` address it replaces; the one it holds stays until the caller is done with it.
+
+- A file chosen is checked by its first bytes, not its name (`checkedFile`, `fileProblem`): an image is PNG, JPEG, WebP or SVG (`photoKind` of `lib/photo.ts`), a font WOFF2, WOFF, TrueType or OpenType, and its kind must be one the field's `accept` offers, its size at most `max_bytes`.
+- Files are never converted or scaled, so a theme exports what was chosen; an SVG drawing is typed as one. `ImageUpload` takes this check through its `prepare`, instead of preparing a photo.
+- An own font is named after its file at first (`familyFromFileName`). Leaving it for a bundled font and coming back keeps the file.
+
+### The form
+
+`DescribedForm.svelte` takes `t`, `language`, `description`, `values` (bound; the caller's state), `stored` (the secrets stored) and `showProblems`. Every field has its label above it and its help below as a `.hint`, with the global classes of forms (`.form`, `.labelled`, `fieldset`, `legend`); an image field, being several controls, is a group named by its label. A field's problem shows as an `.error` once it was changed or left, or for all of them with `showProblems` (after Save was tried); the control is then `aria-invalid` and names the problem with `aria-describedby`. The caller asks `formProblems` whether it may save.
+
+### The design values as a form
+
+`designValueForm({scheme, area?, kinds?, label?, groupLabel?})` describes the public design values of `schemas/slotpilot.design-values.json` (see [extensions.md](extensions.md)) for one colour scheme: a group per group of the list, in its order, a field per value keyed by its name, internal values and sizes left out.
+
+- Colours may have opacity; fonts offer the bundled ones and own files up to 5 MiB; images take PNG, JPEG, WebP and SVG up to 10 MiB, the limits the service takes for a theme.
+- The placeholder is the value's base in the colour scheme, of the `area` asked for (the display unless given), else of the other area. A font stack loses its quotes; a base that is another value (`var(--button-danger)`) names that value ("Same as …"). A value without a base (`base: null`) says that the view decides.
+- Labels are the values' and groups' names unless `label` and `groupLabel` give texts; `textInEveryLanguage` makes a `Text` of a UI text.
+- The description is plain data in every language (it survives JSON), so it does not change with the UI's language.
 
 ## UI texts
 

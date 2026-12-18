@@ -3,7 +3,9 @@
   // photo, a car's image) or, with `kind` audio, a sound (a winner melody).
   // An image chosen is prepared in the browser (HEIC converted, large
   // photos scaled down, SVG drawings sent as they are), a sound only
-  // checked (MP3, Ogg or WAV of at most 2 MB), and handed to `onpick`.
+  // checked (MP3, Ogg or WAV of at most 2 MB), and handed to `onpick`;
+  // `prepare` checks an image in its own way instead (a theme's images are
+  // kept as they are).
   // `compact` is the form for table rows: two icon buttons and no preview;
   // otherwise the image or a player to listen to the sound (or `fallback`)
   // shows above the buttons.
@@ -44,6 +46,9 @@
     accept?: string;
     /** On phones, take the photo with this camera. */
     capture?: 'user' | 'environment';
+    /** Prepares an image chosen instead of `preparePhoto`: the image to
+     * hand on, or the problem to show. */
+    prepare?: (file: File) => Promise<Blob | string>;
   }
 
   let {
@@ -61,6 +66,7 @@
     onbusy,
     accept,
     capture,
+    prepare,
   }: Props = $props();
 
   let preparing = $state(false);
@@ -78,10 +84,29 @@
     onpick(file);
   }
 
+  /** Prepares an image with the caller's `prepare`. */
+  async function chooseOwn(file: File, own: (file: File) => Promise<Blob | string>) {
+    preparing = true;
+    onbusy?.(true);
+    let prepared: Blob | string;
+    try {
+      prepared = await own(file);
+    } finally {
+      preparing = false;
+      onbusy?.(false);
+    }
+    if (typeof prepared === 'string') onerror(prepared);
+    else onpick(prepared);
+  }
+
   async function choose(file: File) {
     onerror(null);
     if (audio) {
       await chooseSound(file);
+      return;
+    }
+    if (prepare) {
+      await chooseOwn(file, prepare);
       return;
     }
     preparing = true;
