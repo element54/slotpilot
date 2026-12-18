@@ -3,6 +3,7 @@ import {
   formatGreenIn,
   isCountingDown,
   lampsShown,
+  laneCountdown,
   laneCountdownTones,
   laneStart,
   lightsLabel,
@@ -355,6 +356,24 @@ describe('laneStart', () => {
       greenInMs: 2_000,
       reaction: null,
     });
+  });
+});
+
+describe('laneCountdown', () => {
+  const lanes = (greenIn: (number | undefined)[]) => ({
+    track: { lanes: greenIn.map((green_in_ms) => ({ green_in_ms })) },
+  });
+
+  it("marks only a lane's countdown to its own green, as the race views do", () => {
+    const waiting = lanes([undefined, 3_200]);
+    expect(laneCountdown(waiting, 1)).toEqual({
+      falseStart: false,
+      greenInMs: 3_200,
+      reaction: null,
+    });
+    expect(laneCountdown(waiting, 0)).toBeNull();
+    expect(laneCountdown(waiting, 4)).toBeNull();
+    expect(laneCountdown(null, 1)).toBeNull();
   });
 });
 

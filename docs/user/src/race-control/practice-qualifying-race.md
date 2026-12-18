@@ -81,7 +81,7 @@ The race profile's **Finish** setting says when the others finish:
 - **Everyone completes their own distance**: each driver finishes on reaching the goal.
 - **After the leader: finish at the next pass**: once the leader has finished, everyone else finishes at their next pass.
 
-With a [pursuit start](race-formats.md#pursuit-start), the setup lists the **Start gaps** each lane would get from the qualifying, below the drivers and cars (see [Racing it](race-formats.md#racing-it)).
+With a [pursuit start](race-formats.md#pursuit-start), the setup lists the **Start gaps** each lane would get from the qualifying, below the drivers and cars, and once the race runs, the standings count down under each lane's name until its own green, e.g. **Start in 3.2** (see [Racing it](race-formats.md#racing-it)).
 
 A race can also be a [knock-out race](race-formats.md#knock-out-races) or a [consistency race](race-formats.md#consistency-races), and it can run in heats or as a tournament bracket when there are more drivers than lanes (see [Races in heats](heats.md) and [Tournament brackets](brackets.md)).
 

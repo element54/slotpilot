@@ -706,6 +706,7 @@ In the race views, each lane waiting for its own green counts down at the lane, 
 
 - **The mark.** `laneStart` gives `greenInMs`, and the lane start mark shows "Start in 3.2" in the place of the finish mark in every design, after a false start of the lane and before a reaction (see [Lane start mark](ui.md#lane-start-mark)). It holds still in a pause, as the snapshot's value does, and is gone with the green.
 - **The beeps.** `laneCountdownTones(before, now, lanes)` in `ui/src/lib/startLights.ts` compares two snapshots for the lanes a view shows: a `step` beep when a lane's countdown, rounded up to whole seconds, reaches 3, 2 or 1 (also one that begins there, once for a missed snapshot, never while it holds or goes up), and the `go` beep when a lane at 3 s or less got its green while the run is `running` (not when the run ended or was thrown away). `ViewPage.svelte` plays them with the start lights' tones (`lightsBeep`, the `start_lights` tone choice), each tone once per snapshot, nothing for its first snapshot and in a replay only as the replay's sounds allow.
+- **Race control's page.** The race page's standings show the same countdown under the lane's name (`laneCountdown`, see [Lane start mark](ui.md#lane-start-mark)), without beeps: the race page plays no start light tones.
 
 The results page shows a **Start gap** column (`start_gap_s`, `hasStartGaps` and `formatStartGap` in `ui/src/lib/results.ts`, written like the other seconds) where an entry has one, printed too.
 

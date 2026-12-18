@@ -25,6 +25,7 @@
   import HeatPlan from './HeatPlan.svelte';
   import MeetingStandings from './MeetingStandings.svelte';
   import PursuitPreview from './PursuitPreview.svelte';
+  import LaneStartMark from './views/LaneStartMark.svelte';
   import PenaltyPanel from './PenaltyPanel.svelte';
   import PickBox from './PickBox.svelte';
   import CorrectionPanel from './CorrectionPanel.svelte';
@@ -73,7 +74,7 @@
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Trash from '@lucide/svelte/icons/trash';
   import X from '@lucide/svelte/icons/x';
-  import { isCountingDown, lampsShown } from './lib/startLights';
+  import { isCountingDown, lampsShown, laneCountdown } from './lib/startLights';
   import { darkLightsNotice, nextStartMode, nextStartOccasion } from './lib/startModes';
   import type { RaceFile } from './lib/profiles';
   import StartLightsPanel from './StartLightsPanel.svelte';
@@ -1083,6 +1084,7 @@
             <tbody>
               {#each snapshot.standings as standing, index (standing.lane)}
                 {@const entry = snapshot.track.lanes[standing.lane]}
+                {@const countdown = laneCountdown(snapshot, standing.lane)}
                 {@const mark = raceMark({
                   ...standing,
                   finished: standing.finished && !standing.disqualified,
@@ -1116,6 +1118,9 @@
                           </span>{/if}
                         {#if entry?.team}<div class="team">{entry.team.name}</div>{/if}
                         {#if entry?.car}<div class="car">{entry.car.name}</div>{/if}
+                        {#if countdown}
+                          <div class="lane-start"><LaneStartMark start={countdown} {t} /></div>
+                        {/if}
                         {#if entry?.team && changingDrivers}
                           <label class="at-controller">
                             <span>{t('race.at_controller')}</span>
@@ -1592,6 +1597,15 @@
   .finished.out {
     color: var(--bg);
     background: var(--muted);
+  }
+
+  /* In a pursuit race, the lane's countdown to its own green: the start
+     mark of the race views (LaneStartMark.svelte), at the size of the
+     lines below the name. */
+  .lane-start {
+    --finish-size: var(--text-base);
+    max-width: 14em;
+    margin-top: 6px;
   }
 
   .knockout {

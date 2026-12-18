@@ -211,6 +211,19 @@ export function laneStart(
   return { falseStart, greenInMs, reaction };
 }
 
+/** Race control's start mark of the track lane `lane` (0-based) in its
+ * standings: only the countdown to the lane's own green in a pursuit race,
+ * the same mark as in the race views; `null` for none. False starts and
+ * the best start reach the page as notices of their announcements. */
+export function laneCountdown(
+  source: LaneCountdowns | null | undefined,
+  lane: number,
+): LaneStart | null {
+  if (!source) return null;
+  const greenInMs = greenIn(source, lane);
+  return greenInMs === null ? null : { falseStart: false, greenInMs, reaction: null };
+}
+
 /** The last seconds of a lane's countdown to its own green that beep. */
 const BEEPED_SECONDS = 3;
 
