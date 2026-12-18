@@ -5,7 +5,7 @@ How SlotPilot is tested: tests first, what each layer tests and with which helpe
 The tests sit beside the code in every crate under `crates/` and beside the UI's modules in `ui/src/lib/`. The shared helpers are the fakes behind each connector's `fake` feature, `app::tests::app()` and `test_support.rs` in `crates/slotpilot-server/src/`, and the vectors of the `osrp/` submodule. CI runs from `.github/workflows/ci.yml`.
 
 - [Tests first](#tests-first)
-- [The layers](#the-layers): race logic, connectors, OSRP, the simulator, the HTTP API, the store, the UI, the OpenAPI file, tests by hand
+- [The layers](#the-layers): race logic, connectors, OSRP, the simulator, the HTTP API, the store, the UI, the OpenAPI file, timing-safe tests, tests by hand
 - [Running the tests](#running-the-tests)
 - [The other checks](#the-other-checks): formatting, lints, the docs, the dependencies
 - [What CI runs](#what-ci-runs)
@@ -136,6 +136,18 @@ Two checks keep the API description and the UI's types in step with the code:
   pnpm gen:api
   git diff --exit-code -- src/lib/api-types.ts   # what CI checks
   ```
+
+### Timing-safe tests
+
+Tests run many at a time, on busy machines and on slower CI runners (Windows above all), where any thread may not run for a while. A test that passes only when things happen quickly enough fails now and then. So:
+
+- **Wait for what you check, where you check it.** Poll the observable condition with a generous deadline (`until` in `tests/control.rs`, `wait_for_status`, `wait_for_snapshot`, `recv_timeout`), never a fixed sleep. Wait at the place the assertion reads: a pass written to the controller log has not reached the race yet, so a count in `/api/run` waits for the count there.
+- **Wait after each step that the next one depends on,** so it is certain what happened before it (which passes a log holds, which board a connection uses).
+- **A check that nothing happens** needs some waiting; wait for something that proves enough happened meanwhile (e.g. the device was asked for its clock twice more), not for a fixed time.
+- **Take time from a clock the test controls:** controller timestamps and fake devices' clocks for race timing; for the wall clock the session's `wall_clock`, which its tests set to `ticking_clock`, a second later at every look, so a value read twice where it should be read once differs every time rather than when a second begins in between.
+- **Compare only what does not depend on when the test ran,** e.g. a result made anew ends when it is made: compare it without `ended_at`.
+- **A deadline in the code under test** (a response timeout) must not count time its thread did not run: check once more after the deadline before giving up, as the Legacy Arduino Due's link does.
+- **Raising a timeout or retrying a test is no fix.** Find what the test races against; reproduce it by running the test in a loop, under load (e.g. `taskset -c 0,1` beside other test runs) or by delaying one side on purpose for a try.
 
 ### Tests that only run by hand
 

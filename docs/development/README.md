@@ -8,7 +8,7 @@ The four guides under "Start here" walk through the work around the code. The fi
 
 - [getting-started.md](getting-started.md): From a fresh machine to a running service with the simulator and the UI with hot reload.
 - [building.md](building.md): Release builds with the UI and the handbook inside, the screenshots, the packages for each system and the online docs.
-- [testing.md](testing.md): Tests first, the test layers and their helpers, running the tests and checks, what CI runs, trying real hardware.
+- [testing.md](testing.md): Tests first, the test layers and their helpers, timing-safe tests, running the tests and checks, what CI runs, trying real hardware.
 - [releasing.md](releasing.md): Version numbers, raising the version, the changelog, tagging, what the release workflow does and what to do when a release fails.
 
 ## By area
