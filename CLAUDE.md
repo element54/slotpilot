@@ -63,6 +63,7 @@ pnpm build                   # static build to ui/dist/
 pnpm format                  # format with Prettier; `pnpm format:check` to verify
 pnpm gen:api                 # make src/lib/api-types.ts from ../schemas/openapi.json
 pnpm screenshots [<filter>]  # handbook and README pictures (builds the UI and the service, by hand only)
+pnpm viewshots <folder>      # pictures of every race view outside the repo; `pnpm viewshots compare <a> <b> <diff>` compares two runs
 ```
 
 Handbook, from the repo root:

@@ -126,7 +126,7 @@ The server's tests carry a small UI and a fake handbook of their own (`crates/sl
 
 ### UI: Vitest and type tests
 
-The UI's logic is tested with [Vitest](https://vitest.dev) in Node: `ui/src/lib/**/*.test.ts` (with `views/`, `appearance/` and `form/`), plus a few elsewhere (`ui/src/certificates/`, `ui/build/`). `ui/src/lib/testDrivers.ts` makes drivers as the snapshot gives them.
+The UI's logic is tested with [Vitest](https://vitest.dev) in Node: `ui/src/lib/**/*.test.ts` (with `views/`, `appearance/` and `form/`), plus a few elsewhere (`ui/src/certificates/`, `ui/build/`, `ui/scripts/`). `ui/src/lib/testDrivers.ts` makes drivers as the snapshot gives them.
 
 The UI's types of the HTTP API and the WebSocket are generated from the OpenAPI description, never written by hand:
 
@@ -187,6 +187,8 @@ How to run each:
   ```sh
   SLOTPILOT_TEST_PIPER_VOICES=<voices-folder> cargo test -p slotpilot-server piper_speaks -- --ignored
   ```
+
+The race views are compared by pictures, not by tests: `pnpm viewshots` takes every view the same way each time and compares two runs pixel by pixel ([building.md](building.md#comparing-the-race-views)). Its list of pictures and its comparison are tested with Vitest (`ui/scripts/viewshots-lib.test.ts`).
 
 `espeak_ng_speaks_a_wav_file` is not ignored: it runs eSpeak NG when it is installed and skips itself otherwise.
 

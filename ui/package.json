@@ -14,7 +14,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "gen:api": "openapi-typescript ../schemas/openapi.json --default-non-nullable false -o src/lib/api-types.ts && prettier --write src/lib/api-types.ts",
-    "screenshots": "vite build && node scripts/screenshots.ts"
+    "screenshots": "vite build && node scripts/screenshots.ts",
+    "viewshots": "node scripts/viewshots.ts"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.1",

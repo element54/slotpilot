@@ -38,22 +38,35 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
-  rmSync,
   writeFileSync,
 } from 'node:fs';
-import { createServer } from 'node:net';
 import { randomUUID } from 'node:crypto';
-import { networkInterfaces, tmpdir } from 'node:os';
-import { dirname, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { networkInterfaces } from 'node:os';
+import { dirname, join, relative } from 'node:path';
 import { chromium, type APIRequestContext, type Browser, type Page } from 'playwright';
+import {
+  buildServer,
+  call,
+  command,
+  fail,
+  findBrowser,
+  freePort,
+  logIn,
+  newDataDir,
+  portFree,
+  removeDataDir,
+  repoDir,
+  setUpAdministrator,
+  sleep,
+  startServer,
+  stopServer,
+  uiDir,
+  waitForServer,
+} from './service.ts';
 
-const uiDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const repoDir = resolve(uiDir, '..');
 const handbookDir = join(repoDir, 'docs', 'user', 'src');
 const imagesDir = join(handbookDir, 'images');
 const readmeImagesDir = join(repoDir, 'assets', 'screenshots');
@@ -69,192 +82,7 @@ const displayAddress = 'http://192.168.1.20:8080';
 const filter = process.argv[2] ?? '';
 
 // ---------------------------------------------------------------------------
-// Browser
-
-/** Names of a Chromium or Chrome program looked for on the `PATH`. */
-const browserNames = [
-  'chromium',
-  'chromium-browser',
-  'google-chrome',
-  'google-chrome-stable',
-  'chrome',
-];
-
-/** Places of Chrome and Chromium outside the `PATH` (macOS, Windows). */
-const browserPaths = [
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/Applications/Chromium.app/Contents/MacOS/Chromium',
-  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-];
-
-/** The browser to use: `SLOTPILOT_SCREENSHOT_BROWSER`, else Playwright's
- * own Chromium if installed, else one found on this machine. Downloads
- * nothing. */
-function findBrowser(): string {
-  const chosen = process.env.SLOTPILOT_SCREENSHOT_BROWSER;
-  if (chosen) {
-    if (!existsSync(chosen))
-      fail(`SLOTPILOT_SCREENSHOT_BROWSER names ${chosen}, which does not exist.`);
-    return chosen;
-  }
-  const own = chromium.executablePath();
-  if (existsSync(own)) return own;
-  const dirs = (process.env.PATH ?? '').split(process.platform === 'win32' ? ';' : ':');
-  for (const name of browserNames) {
-    for (const dir of dirs) {
-      for (const file of [join(dir, name), join(dir, `${name}.exe`)]) {
-        if (dir !== '' && existsSync(file)) return file;
-      }
-    }
-  }
-  const found = browserPaths.find((path) => existsSync(path));
-  if (found) return found;
-  return fail(
-    'No Chromium or Chrome found. Install one, or point SLOTPILOT_SCREENSHOT_BROWSER at its\n' +
-      "program, or install Playwright's own Chromium with `pnpm exec playwright install chromium`.",
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Service
-
-/** A port nobody listens on right now. */
-function freePort(): Promise<number> {
-  return new Promise((done, failed) => {
-    const server = createServer();
-    server.on('error', failed);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      const port = typeof address === 'object' && address !== null ? address.port : 0;
-      server.close(() => done(port));
-    });
-  });
-}
-
-/** Whether nobody listens on `port` of `127.0.0.1` right now. */
-function portFree(port: number): Promise<boolean> {
-  return new Promise((done) => {
-    const server = createServer();
-    server.on('error', () => done(false));
-    server.listen(port, '127.0.0.1', () => server.close(() => done(true)));
-  });
-}
-
-/** The service's debug binary, built from the workspace first. */
-function buildServer(): string {
-  console.log('Building slotpilot-server …');
-  const built = spawnSync('cargo', ['build', '-p', 'slotpilot-server'], {
-    cwd: repoDir,
-    stdio: 'inherit',
-  });
-  if (built.status !== 0) fail('`cargo build -p slotpilot-server` failed.');
-  const targetDir = process.env.CARGO_TARGET_DIR
-    ? resolve(repoDir, process.env.CARGO_TARGET_DIR)
-    : join(repoDir, 'target');
-  const binary = join(
-    targetDir,
-    'debug',
-    `slotpilot-server${process.platform === 'win32' ? '.exe' : ''}`,
-  );
-  if (!existsSync(binary)) fail(`No service binary at ${binary}.`);
-  return binary;
-}
-
-/** A new data folder for a service of the script, in the system's
- * temporary folder. */
-const newDataDir = () => mkdtempSync(join(tmpdir(), 'slotpilot-screenshots-'));
-
-/** Deletes `dir`, and only ever a folder that `newDataDir` made. */
-function removeDataDir(dir: string) {
-  if (dir.startsWith(tmpdir() + sep) && dir.includes('slotpilot-screenshots-')) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-/** Stops `server` and waits until it has ended. */
-async function stopServer(server: ChildProcess) {
-  if (server.exitCode !== null || server.signalCode !== null) return;
-  const ended = new Promise((done) => server.once('exit', done));
-  server.kill();
-  await ended;
-}
-
-/** The service's last console lines, shown if it ends too soon. */
-const serverOutput: string[] = [];
-
-/** Starts the service on `port` of `host` with `dataDir`, serving the
- * built UI; `-v`, so its log page has a few lines to show. */
-function startServer(
-  binary: string,
-  port: number,
-  dataDir: string,
-  host = '127.0.0.1',
-): ChildProcess {
-  const env = { ...process.env };
-  delete env.RUST_LOG;
-  const server = spawn(binary, ['--no-browser', '-v'], {
-    cwd: repoDir,
-    env: {
-      ...env,
-      SLOTPILOT_ADDR: `${host}:${port}`,
-      SLOTPILOT_DATA_DIR: dataDir,
-      SLOTPILOT_UI_DIR: join(uiDir, 'dist'),
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  const keep = (chunk: Buffer) => {
-    serverOutput.push(...chunk.toString().split('\n'));
-    serverOutput.splice(0, Math.max(0, serverOutput.length - 40));
-  };
-  server.stdout?.on('data', keep);
-  server.stderr?.on('data', keep);
-  return server;
-}
-
-/** Waits until the service answers. */
-async function waitForServer(base: string, server: ChildProcess) {
-  for (let i = 0; i < 300; i++) {
-    if (server.exitCode !== null) {
-      fail(`The service ended at once (exit code ${server.exitCode}):\n${serverOutput.join('\n')}`);
-    }
-    try {
-      if ((await fetch(`${base}/api/me`)).ok) return;
-    } catch {
-      // Not listening yet.
-    }
-    await sleep(100);
-  }
-  fail('The service did not answer within 30 s.');
-}
-
-// ---------------------------------------------------------------------------
-// Helpers
-
-function fail(message: string): never {
-  throw new Error(message);
-}
-
-const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-
-/** The JSON answer of a request, failing on an error status. */
-async function call<T = unknown>(
-  api: APIRequestContext,
-  method: 'GET' | 'POST' | 'PUT',
-  path: string,
-  body?: unknown,
-): Promise<T> {
-  const response = await api.fetch(path, { method, data: body });
-  if (!response.ok()) {
-    fail(`${method} ${path}: ${response.status()} ${await response.text()}`);
-  }
-  const text = await response.text();
-  return (text === '' ? null : JSON.parse(text)) as T;
-}
-
-/** Sends a race control command (`POST /api/commands`). */
-const command = (api: APIRequestContext, body: Record<string, unknown>) =>
-  call(api, 'POST', '/api/commands', body);
+// The race over the WebSocket
 
 interface Standing {
   lane: number;
@@ -748,7 +576,7 @@ async function openContext(browser: Browser, base: string, user?: string, still 
     reducedMotion: still ? 'reduce' : 'no-preference',
   });
   if (user !== undefined) {
-    await call(context.request, 'POST', '/api/login', { name: user, password });
+    await logIn(context.request, user, password);
   }
   const page = await context.newPage();
   return { context, api: context.request, page };
@@ -807,7 +635,7 @@ async function tour(browser: Browser, base: string, camera: Camera, dataDir: str
     'operations/create-administrator.png',
     'the page Create administrator on a fresh installation',
   );
-  await call(api, 'POST', '/api/setup', { name: adminName, password });
+  await setUpAdministrator(api, adminName, password);
   // Links and QR codes as a club's network would have them; the service
   // itself listens on this computer only.
   await call(api, 'PUT', '/api/settings/display-address', { fixed: displayAddress });
@@ -2221,7 +2049,7 @@ async function networkSettings(browser: Browser, binary: string, camera: Camera)
   try {
     await waitForServer(base, server);
     const { context, api, page } = await openContext(browser, base);
-    await call(api, 'POST', '/api/setup', { name: adminName, password });
+    await setUpAdministrator(api, adminName, password);
     const settings = await call<{ fixed: string | null; automatic: { address: string | null } }>(
       api,
       'GET',

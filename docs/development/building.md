@@ -92,6 +92,30 @@ unshare --user --map-root-user --net sh -c 'ip link set lo up &&
 
 Look at every new picture before using it, and leave out one that shows anything of the computer it was taken on (a path, a host name, an address of its network) or anything else broken or misleading. A picture the handbook uses takes its marker's place as a Markdown image with a path relative to the page, such as `![The TV big screen during a race …](../images/race-control/race-views-tv.png)`, so it works in mdBook, on GitHub and under `/docs`; the alt text says in one sentence what the picture shows. Markers without a picture stay as the list of what is still missing. Commit only the pictures used, shrunk losslessly first with `optipng -o2 -strip all <files>`.
 
+## Comparing the race views
+
+`pnpm viewshots` (`ui/scripts/viewshots.ts`) takes pictures of every race view the same way each time, and compares two runs pixel by pixel: to show that a change of the code behind the race views left them as they were. Unlike `pnpm screenshots` it drives no race, so a run takes the same pictures every time, and it writes nothing into the repository. It is run by hand, never in CI:
+
+```sh
+cd ui
+pnpm viewshots <folder>                        # a run into a new or empty folder outside the repository
+pnpm viewshots <folder> tv-                    # only the pictures whose file name contains "tv-"
+pnpm viewshots compare <a> <b> <diff>          # run <b> against run <a>
+pnpm viewshots compare <a> <a2> <b> <diff>     # run <b> against two runs of the reference
+```
+
+The folder can also come from `SLOTPILOT_VIEWSHOTS_DIR`; `SLOTPILOT_VIEWSHOTS_JOBS` says how many pages are taken at the same time (4). A run builds the UI and the service's debug binary, starts the service with a fresh data folder as `pnpm screenshots` does (the helpers both share are in `ui/scripts/service.ts`), creates the first administrator and a race control user, and puts four drivers on a four-lane track with a logo and the lanes' lengths, in setup. Then it takes, in the browser `pnpm screenshots` uses, about 240 pictures in three sets (`ui/scripts/viewshots-lib.ts` lists them):
+
+- **Previews** of the sample race, opened as a preview frame opens them (`preview=1`, paused at a scene): each view at each of the four scenes, light and dark, at the size it is made for and at 1280×720 (`tv-racing-dark-1920x1080.png`); each at each scene in the theme Neon, dark (`tv-racing-neon-dark-…`); the finish without the winner screen (`winner=off`) on the eight views with lanes (`-finished-nowinner-`); and the TV big screen with lanes 1 and 3 and in German, the phone view with lane 2.
+- **Replays**: the sample race replayed by each view on its own, not as a preview, paused while racing (`replay-tv-dark.png`): with the replay's notice and bar.
+- **Live** on the seeded track, no run under way (`live-tv-dark.png`): each view logged out, with the track's logo in the header; the TV big screen without the logo (`track_logo=off`) and asking about its sound (`sound=on`); the phone view asking for its lanes and with none of the track's lanes (`lanes=9`); the chaos button on its arm screen and armed; logged in as race control the TV big screen, the phone view, the chaos button and the bracket with race control's buttons; and last the armed chaos button warning of a lost connection, taken after the service stopped.
+
+The pictures are named after the views' short names, so runs compare across a change of the views' addresses. To keep them steady, each page runs on a stopped clock at a fixed time (Playwright's `page.clock`; the warning of the lost connection lets it run on by 3 s), with reduced motion (no confetti), without animations and a text cursor, and without a mouse move (no menu button); the chaos button is armed by a click event alone. Each page is taken once its fonts and pictures are loaded and the race is in, and taken twice: the pixels that differ between the two takes are the picture's mask, `<name>.mask.png` beside it (white where they differed). `viewshots.json` in the folder lists the pictures with their addresses, their unsteady pixels and, for the TV big screen and the timing tower, how many entries of the race's log they show; the run ends with these counts. A run takes one to two minutes.
+
+The comparison decodes the PNG files in the browser, so it needs no package of its own. A pixel counts as differing when one of its channels differs by more than 2 of 255 (`TOLERANCE`): from one run to the next the browser draws text and the edges of round shapes a level or two apart; `--tolerance 0` right after `compare` counts every change. It reports each picture: `same`, `same` with pixels that differ only inside a mask, `DIFFERS` with the number of pixels, `SIZE`, `MISSING` (not in the new run) or `NEW` (not in every reference). The masks of every run given count, and with two or more reference runs the pixels in which they differ from each other count as masked too: take the reference twice. For each picture that differs, `<diff>` gets a picture of it, faded, with the differing pixels red and the masked ones blue. The command ends with code 1 if any picture is not the same.
+
+What it does not show, as it needs a race running and so is never the same twice: speeds during a run, the heat and race evening screens, a bracket's result over another view, the Vintage look of those, rain, the ghost, the slide show, the phone's warning while a run is under way, sound, announcements and the log of the TV big screen and the timing tower (empty in every picture: a replay opened paused has no events before it). For these, compare two runs of `pnpm screenshots` and check them by hand on the service with the simulator.
+
 ## Third-party licences
 
 The build script also lists every crate the service and the tray are linked with, together with its licence texts, for the about page. It reads them with `cargo metadata --offline`, which needs every crate of the workspace downloaded, not only those just built. Run `cargo fetch --locked` first.
