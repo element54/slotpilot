@@ -108,7 +108,7 @@ The server's `replay.rs` builds, purely from a saved result:
 - **Weather.** The result's `rain` phases on the race clock and its `rain_warning` events (`rain_coming`/`rain_ending` cues) give the snapshot's `weather` (`PartWeather`), dry before the start and between runs.
 - **Start lights.**
   - `split` takes `countdown`, `lights_out`, `countdown_aborted` and events before the start from the event log and hangs them on the start or resume they lead to.
-  - `Countdown`: red one per second from its begin, out, green for 3 s; yellow while paused.
+  - `Countdown`: red one per second from its begin, out, green for 3 s; yellow while paused. A saved result keeps no start mode, so every countdown replays as F1 lights (`mode` `f1`, `step` as `red`, no `false_starts`).
   - A stood clock without a `countdown` event counts down the standard 5 s (`STANDARD_COUNTDOWN_MS`).
   - Each segment begins its countdown and a second (`LEAD_MS`, at most `MAX_LEAD_MS`) before its start, the views showing setup until then.
 - **Fuel and tires** (`RowGauges`).

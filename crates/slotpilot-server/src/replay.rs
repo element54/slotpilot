@@ -40,8 +40,8 @@ use crate::protocol::{
     HeatDto, LaneDto, MeetingDto, MeetingStandingDto, Mode, PenaltyDto, PodiumDto, PodiumRanking,
     PracticeDto, ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RefuelDto,
     ReplayDto, ReplayScope, RoundDto, RoundStandingsDto, SeatDto, SessionKind, Snapshot,
-    StandingDto, StartLightsDto, StartOrder, TeamRef, ThirstDto, TireRulesDto, TiresDto, TrackDto,
-    WeatherComingDto, WeatherDto,
+    StandingDto, StartLightsDto, StartModeDto, StartOrder, TeamRef, ThirstDto, TireRulesDto,
+    TiresDto, TrackDto, WeatherComingDto, WeatherDto,
 };
 
 /// The speeds a replay plays at.
@@ -921,6 +921,21 @@ impl RowGauges {
     }
 }
 
+/// F1 lights with nothing counting, `green` or `yellow`: a saved result
+/// keeps no start mode, so a replay shows every countdown as F1 lights.
+fn f1_lights(green: bool, yellow: bool) -> StartLightsDto {
+    StartLightsDto {
+        mode: StartModeDto::F1,
+        counting: false,
+        step: 0,
+        red: 0,
+        green,
+        yellow,
+        ambers: 0,
+        false_starts: Vec::new(),
+    }
+}
+
 /// How far apart the red lights come on, and how many there are.
 const LIGHT_INTERVAL_MS: u64 = slotpilot_core::start_lights::LIGHT_INTERVAL.as_millis() as u64;
 const RED_LIGHTS: u8 = slotpilot_core::start_lights::RED_LIGHTS;
@@ -1579,10 +1594,12 @@ impl Part {
             .find(|countdown| countdown.begin <= time && time < countdown.end)
         {
             let on = (time - countdown.begin) / LIGHT_INTERVAL_MS + 1;
+            let red = on.min(u64::from(RED_LIGHTS)) as u8;
             return Some(StartLightsDto {
-                red: on.min(u64::from(RED_LIGHTS)) as u8,
-                green: false,
-                yellow: false,
+                counting: true,
+                step: red,
+                red,
+                ..f1_lights(false, false)
             });
         }
         let green = state == RaceStatus::Running
@@ -1590,11 +1607,7 @@ impl Part {
                 countdown.out && countdown.end <= time && time < countdown.end + GREEN_MS
             });
         let yellow = state == RaceStatus::Paused && self.kind != SessionKind::Practice;
-        (green || yellow).then_some(StartLightsDto {
-            red: 0,
-            green,
-            yellow,
-        })
+        (green || yellow).then(|| f1_lights(green, yellow))
     }
 
     /// The standings at `time`; once the run is over, the result's.
@@ -2226,7 +2239,7 @@ mod tests {
         assert_eq!(replay.length_ms(), lead + 13_500 + END_SCREEN_MS);
         let before = replay.snapshot(500);
         assert_eq!(before.state, RaceStatus::Setup);
-        assert_eq!((before.start_lights, before.elapsed_ms), (None, 0));
+        assert_eq!((before.start_lights.clone(), before.elapsed_ms), (None, 0));
         assert_eq!(laps(&before), [(0, 0), (1, 0)]);
         let red = |at: u64| replay.snapshot(at).start_lights.map(|lights| lights.red);
         assert_eq!(red(1_000), Some(1));
@@ -2234,14 +2247,7 @@ mod tests {
         assert_eq!(red(6_900), Some(5));
         let start = replay.snapshot(lead);
         assert_eq!(start.state, RaceStatus::Running);
-        assert_eq!(
-            start.start_lights,
-            Some(StartLightsDto {
-                red: 0,
-                green: true,
-                yellow: false
-            })
-        );
+        assert_eq!(start.start_lights, Some(f1_lights(true, false)));
         assert_eq!(replay.snapshot(lead + 3_000).start_lights, None);
         assert_eq!(laps(&replay.snapshot(lead + 8_600)), [(0, 2), (1, 1)]);
         assert!(

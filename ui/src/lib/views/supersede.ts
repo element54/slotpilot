@@ -109,6 +109,7 @@ export function supersedes(newer: Announcement, older: Announcement): boolean {
     case 'heat_over':
     case 'meeting_over':
       return lapNews.includes(older.kind);
+    case 'to_start_positions':
     case 'race_started':
     case 'race_restarted':
     case 'time_up':

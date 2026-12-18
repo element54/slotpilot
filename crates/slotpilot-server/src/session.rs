@@ -11,6 +11,7 @@ use slotpilot_cc::{Controller, Lights, TrackEvent};
 
 use crate::connector::LinkStatus;
 use crate::devices::{DeviceGroup, DeviceId};
+use slotpilot_core::start_lights::{GREEN_FOR, LightType, Phase, StartSequence};
 use slotpilot_core::time::saturating_millis;
 use slotpilot_core::{
     Announcement, Announcer, BounceWatch, Consumption, Correction, CorrectionId, CorrectionRecord,
@@ -20,8 +21,7 @@ use slotpilot_core::{
     PracticeEnd, PracticeRanking, Qualifying, QualifyingAnnouncement, QualifyingAnnouncer,
     QualifyingFormat, QualifyingLength, QualifyingPass, QualifyingRejection, QualifyingState, Race,
     RaceMode, RacePass, RaceRejection, RaceRules, RaceState, RainRules, Ranking, Rejection, Round,
-    Seat, Standing, StartLights, StartMode, StopAndGoDue, Thirst, Timestamp, TireGauge, TireRules,
-    TireType,
+    Seat, Standing, StartMode, StopAndGoDue, Thirst, Timestamp, TireGauge, TireRules, TireType,
 };
 use slotpilot_store::{
     ChangePlan, ChangeProcedure, ChaosKind, CommandAction, CommandGiver, CommandPenalty,
@@ -40,9 +40,9 @@ use crate::protocol::{
     PenaltyEntryDto, PenaltyRulesDto, PlaceDto, PodiumDto, PodiumRanking, PracticeDto,
     ProfileLists, ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto,
     RecoveryDto, RefuelDto, RoundDto, RoundStandingsDto, SeatDto, SeriesChoice, SessionKind,
-    Snapshot, SpeechDto, StandingDto, StartLightsDto, StartOrder, Status, StopAndGoDto,
-    StopAndGoRulesDto, TeamRef, ThirstDto, TireRulesDto, TiresDto, TrackDto, WeatherComingDto,
-    WeatherDto,
+    Snapshot, SpeechDto, StandingDto, StartLightsDto, StartModeDto, StartOrder, Status,
+    StopAndGoDto, StopAndGoRulesDto, TeamRef, ThirstDto, TireRulesDto, TiresDto, TrackDto,
+    WeatherComingDto, WeatherDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -296,6 +296,13 @@ pub struct Session {
     /// When the last countdown that ended in a start went out, for the
     /// green light.
     lights_out: Option<Timestamp>,
+    /// The start mode the last countdown showed, for its green and its
+    /// false starts after it.
+    lights_mode: StartMode,
+    /// The lanes whose false start in the last countdown still shows red,
+    /// and until when: 3 s after the start or after the countdown was
+    /// called off.
+    false_starts_shown: Option<(Vec<usize>, Timestamp)>,
     /// Where between its shortest and longest the next hold of the start
     /// lights lies, from 0 to 1: random, fixed in tests.
     hold: fn() -> f64,
@@ -380,6 +387,8 @@ pub struct SetupChoices {
 struct Countdown {
     /// `Start` or `Resume`.
     command: Command,
+    /// The start mode of the occasion.
+    mode: StartMode,
     lights: Sequence,
     /// Who gave it.
     by: Option<CommandGiver>,
@@ -390,8 +399,8 @@ struct Countdown {
 /// Who times a countdown of the start lights.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Sequence {
-    /// The service, as `StartLights` say.
-    Own(StartLights),
+    /// The service, as the sequence of the start mode says.
+    Own(StartSequence),
     /// The controller, with start lights of its own: the red lights it
     /// reported so far, and when it said they went out.
     Controller { red: u8, out: Option<Timestamp> },
@@ -406,21 +415,76 @@ impl Sequence {
         }
     }
 
-    /// The red lights on at `now`; none once they went out.
-    fn red(&self, now: Timestamp) -> u8 {
+    /// The start mode shown: the occasion's `mode`, or F1 for the reds
+    /// of a controller's own start lights.
+    fn shown_mode(&self, mode: StartMode) -> StartMode {
+        match self {
+            Sequence::Own(_) => mode,
+            Sequence::Controller { .. } => StartMode::F1,
+        }
+    }
+
+    /// Where the countdown is at `now`.
+    fn phase(&self, now: Timestamp) -> Phase {
         match *self {
-            Sequence::Own(lights) => lights.lights(now).red,
-            Sequence::Controller { red, .. } if self.out_by(now).is_none() => red,
-            Sequence::Controller { .. } => 0,
+            Sequence::Own(sequence) => sequence.phase(now),
+            Sequence::Controller { red, .. } => match self.out_by(now) {
+                Some(out) => Phase::Go {
+                    since: now.since(out).unwrap_or_default(),
+                },
+                None if red > 0 => Phase::Step(red),
+                None => Phase::Ready,
+            },
         }
     }
 }
 
+/// How long false starts show red after the start or after the countdown
+/// was called off.
+const FALSE_START_SHOWN: Duration = Duration::from_secs(3);
+
 /// Whether the green light shows at `now` after the lights went out at
 /// `out`.
 fn green(out: Timestamp, now: Timestamp) -> bool {
-    now.since(out)
-        .is_some_and(|since| since < slotpilot_core::start_lights::GREEN_FOR)
+    now.since(out).is_some_and(|since| since < GREEN_FOR)
+}
+
+/// The lights of `mode` as the snapshot shows them: the lamps of the
+/// mode's own kind of light in `phase` (`None`: no sequence runs), red
+/// on a drag tree while `false_starts` show.
+fn lights_dto(
+    mode: StartMode,
+    phase: Option<Phase>,
+    counting: bool,
+    yellow: bool,
+    false_starts: Vec<usize>,
+) -> StartLightsDto {
+    let light_type = match mode {
+        StartMode::TrafficLight => LightType::TrafficLight,
+        StartMode::DragSportsman | StartMode::DragPro => LightType::DragTree,
+        StartMode::F1 | StartMode::RaceControl | StartMode::LeMans => LightType::F1,
+    };
+    let lamps = slotpilot_core::start_lights::lamps(
+        light_type,
+        mode,
+        phase,
+        false,
+        !false_starts.is_empty(),
+    );
+    StartLightsDto {
+        mode: mode.into(),
+        counting,
+        step: match phase {
+            Some(Phase::Step(step)) if counting => step,
+            _ => 0,
+        },
+        red: lamps.red.count_ones() as u8,
+        green: lamps.green,
+        yellow,
+        // The traffic light's yellow is its only amber.
+        ambers: lamps.ambers | u8::from(lamps.yellow),
+        false_starts,
+    }
 }
 
 /// What a replayed journal recorded beyond commands and track events.
@@ -509,6 +573,8 @@ impl Session {
             rules_version: RULES_VERSION,
             countdown: None,
             lights_out: None,
+            lights_mode: StartMode::F1,
+            false_starts_shown: None,
             hold: random_fraction,
             penalty_meta: HashMap::new(),
             penalty_seen: HashMap::new(),
@@ -3486,15 +3552,23 @@ impl Session {
                 }
             };
         }
-        if self.needs_lights(command) {
+        if let Some(mode) = self.start_mode(command) {
             self.check_start(command)?;
+            self.false_starts_shown = None;
+            if mode == StartMode::RaceControl {
+                // Green at once: no countdown, so no false start.
+                self.lights_mode = mode;
+                return self.lights_go_out(command, self.giver(), now);
+            }
             let lights = if self.devices.features().own_start_lights {
                 Sequence::Controller { red: 0, out: None }
             } else {
-                Sequence::Own(StartLights::with_hold_fraction(now, (self.hold)()))
+                Sequence::Own(StartSequence::new(mode, now, (self.hold)()))
             };
+            self.lights_mode = lights.shown_mode(mode);
             self.countdown = Some(Countdown {
                 command,
+                mode,
                 lights,
                 by: self.giver(),
                 false_starts: Vec::new(),
@@ -3504,19 +3578,16 @@ impl Session {
                 self.call_up_next_heat();
             }
             self.log_event(ResultEventKind::Countdown, None, now, true);
+            if mode == StartMode::LeMans {
+                self.say(AnnouncementDto::ToStartPositions, now);
+            }
             self.check_power(now, true);
             return Ok(());
         }
         self.execute(command, now)
     }
 
-    /// Whether `command` waits for the start lights under the race profile.
-    fn needs_lights(&self, command: Command) -> bool {
-        self.start_mode(command).is_some()
-    }
-
     /// The start mode `command` waits for under the race profile, if any.
-    /// For now every mode counts down as F1 lights.
     fn start_mode(&self, command: Command) -> Option<StartMode> {
         let lights = self.profile().start_lights?;
         match (command, &self.heat) {
@@ -3568,16 +3639,29 @@ impl Session {
         let Some(countdown) = self.countdown.take() else {
             return;
         };
-        self.lights_out = Some(go);
-        self.log_event(ResultEventKind::LightsOut, None, go, true);
+        if !countdown.false_starts.is_empty() {
+            self.false_starts_shown = Some((countdown.false_starts, go + FALSE_START_SHOWN));
+        }
         // It was checked when the countdown began, and nothing that could
         // change that is allowed while it runs.
-        let outcome = self.acting_as(countdown.by, |session| {
-            session.execute(countdown.command, go)
-        });
-        if outcome.is_ok() && countdown.command == Command::Start {
+        let _ = self.lights_go_out(countdown.command, countdown.by, go);
+    }
+
+    /// The start lights went out (or race control started at once) at
+    /// `go`: `command`, given by `by`, takes effect then.
+    fn lights_go_out(
+        &mut self,
+        command: Command,
+        by: Option<CommandGiver>,
+        go: Timestamp,
+    ) -> Result<(), SessionError> {
+        self.lights_out = Some(go);
+        self.log_event(ResultEventKind::LightsOut, None, go, true);
+        let outcome = self.acting_as(by, |session| session.execute(command, go));
+        if outcome.is_ok() && command == Command::Start {
             self.unattended(|session| session.give_pending_penalties(go));
         }
+        outcome
     }
 
     /// A car passed start/finish on `lane` at `at`: a false start while
@@ -3628,6 +3712,7 @@ impl Session {
         match rule {
             FalseStart::Abort => {
                 self.countdown = None;
+                self.false_starts_shown = Some((vec![lane], at + FALSE_START_SHOWN));
                 self.log_event(ResultEventKind::FalseStart, Some(lane), at, true);
                 self.say(
                     AnnouncementDto::FalseStart {
@@ -4888,10 +4973,13 @@ impl Session {
                 .collect(),
             track_power: self.recovery.is_none()
                 && self.chaos_switches.is_empty()
-                && if self.countdown.is_some() {
-                    self.profile()
-                        .start_lights
-                        .is_some_and(|lights| lights.power)
+                && if let Some(countdown) = &self.countdown {
+                    // The drivers of a Le Mans start get ready without.
+                    countdown.mode != StartMode::LeMans
+                        && self
+                            .profile()
+                            .start_lights
+                            .is_some_and(|lights| lights.power)
                 } else {
                     matches!(
                         state,
@@ -5121,53 +5209,80 @@ impl Session {
         };
         let flash_on = (now.since_origin().as_millis() / FLASH_MS).is_multiple_of(2);
         let yellow = shown.yellow && (!yellow_blinks || flash_on);
-        // Only F1 lights count down for now; the others show the pause:
-        // a traffic light its yellow, a drag tree its ambers.
+        // Only F1 lights count down for now, in the modes they show (F1,
+        // and the green of race control and Le Mans); the others show the
+        // pause: a traffic light its yellow, a drag tree its ambers.
         let pause = |light_type| {
-            slotpilot_core::start_lights::lamps(
-                light_type,
-                slotpilot_core::StartMode::F1,
-                None,
-                yellow,
-                false,
-            )
+            slotpilot_core::start_lights::lamps(light_type, StartMode::F1, None, yellow, false)
         };
+        let f1 = shown.mode == StartModeDto::F1;
+        let green = shown.green
+            && (f1 || matches!(shown.mode, StartModeDto::RaceControl | StartModeDto::LeMans));
         Lights {
-            traffic_light: pause(slotpilot_core::LightType::TrafficLight),
-            drag_tree: pause(slotpilot_core::LightType::DragTree),
-            ..Lights::f1(shown.red, shown.green, yellow)
+            traffic_light: pause(LightType::TrafficLight),
+            drag_tree: pause(LightType::DragTree),
+            ..Lights::f1(if f1 { shown.red } else { 0 }, green, yellow)
         }
     }
 
-    /// The start lights while they count down, show green after a start,
-    /// or yellow during a pause; `None` otherwise and when the race
-    /// profile has none.
+    /// The start lights while they count down, show green after a start
+    /// or false starts red, or yellow during a pause; `None` otherwise and
+    /// when the race profile has none.
     fn start_lights_dto(&self, state: RaceStatus, now: Timestamp) -> Option<StartLightsDto> {
         self.profile().start_lights?;
         if let Some(countdown) = &self.countdown {
             // Green from the moment the lights go out, even before the
             // start is applied.
-            return Some(StartLightsDto {
-                red: countdown.lights.red(now),
-                green: countdown
-                    .lights
-                    .out_by(now)
-                    .is_some_and(|out| green(out, now)),
-                yellow: false,
-            });
+            return Some(lights_dto(
+                countdown.lights.shown_mode(countdown.mode),
+                Some(countdown.lights.phase(now)),
+                countdown.lights.out_by(now).is_none(),
+                false,
+                countdown.false_starts.clone(),
+            ));
         }
-        let green =
-            state == RaceStatus::Running && self.lights_out.is_some_and(|out| green(out, now));
+        let out = self
+            .lights_out
+            .filter(|&out| state == RaceStatus::Running && green(out, now));
         let yellow = state == RaceStatus::Paused
             && self
                 .heat
                 .as_ref()
                 .is_some_and(|heat| heat.kind() != SessionKind::Practice);
-        (green || yellow).then_some(StartLightsDto {
-            red: 0,
-            green,
-            yellow,
-        })
+        let false_starts = match &self.false_starts_shown {
+            Some((lanes, until)) if now < *until => lanes.clone(),
+            _ => Vec::new(),
+        };
+        if out.is_none() && !yellow && false_starts.is_empty() {
+            return None;
+        }
+        let mode = if yellow {
+            self.paused_mode()
+        } else {
+            self.lights_mode
+        };
+        let phase = out
+            .and_then(|out| now.since(out))
+            .map(|since| Phase::Go { since });
+        Some(lights_dto(mode, phase, false, yellow, false_starts))
+    }
+
+    /// The start mode a pause shows: the one the run was started with,
+    /// else the one it resumes with, else F1. A controller's own start
+    /// lights show as F1.
+    fn paused_mode(&self) -> StartMode {
+        let Some(lights) = self.profile().start_lights else {
+            return StartMode::F1;
+        };
+        if self.devices.features().own_start_lights {
+            return StartMode::F1;
+        }
+        let started = match self.heat.as_ref().map(Heat::kind) {
+            Some(SessionKind::Qualifying) => lights.qualifying,
+            Some(SessionKind::Practice) | None => None,
+            Some(SessionKind::Race | SessionKind::Mini) => lights.race,
+        };
+        started.or(lights.resume).unwrap_or(StartMode::F1)
     }
 
     /// Who the track lanes show: the drivers of heat `heat` in a race in
@@ -10884,11 +10999,43 @@ mod tests {
         setup.session.snapshot().start_lights
     }
 
-    fn red(red: u8) -> Option<StartLightsDto> {
-        Some(StartLightsDto {
-            red,
+    /// The lights of `mode` with nothing lit and not counting.
+    fn dark(mode: StartModeDto) -> StartLightsDto {
+        StartLightsDto {
+            mode,
+            counting: false,
+            step: 0,
+            red: 0,
             green: false,
             yellow: false,
+            ambers: 0,
+            false_starts: Vec::new(),
+        }
+    }
+
+    /// F1 lights counting down with `red` reds on.
+    fn red(red: u8) -> Option<StartLightsDto> {
+        Some(StartLightsDto {
+            counting: true,
+            step: red,
+            red,
+            ..dark(StartModeDto::F1)
+        })
+    }
+
+    /// The green of `mode` after the start.
+    fn green_of(mode: StartModeDto) -> Option<StartLightsDto> {
+        Some(StartLightsDto {
+            green: true,
+            ..dark(mode)
+        })
+    }
+
+    /// The yellow of a pause, the run started in `mode`.
+    fn yellow_of(mode: StartModeDto) -> Option<StartLightsDto> {
+        Some(StartLightsDto {
+            yellow: true,
+            ..dark(mode)
         })
     }
 
@@ -10919,14 +11066,7 @@ mod tests {
         assert!(!setup.session.counting_down());
         // The race began when the lights went out, at 5.2 s.
         assert_eq!(snapshot.elapsed_ms, 1_000);
-        assert_eq!(
-            snapshot.start_lights,
-            Some(StartLightsDto {
-                red: 0,
-                green: true,
-                yellow: false,
-            })
-        );
+        assert_eq!(snapshot.start_lights, green_of(StartModeDto::F1));
         assert_eq!(
             setup.session.take_announcements(),
             [AnnouncementDto::RaceStarted]
@@ -11102,14 +11242,7 @@ mod tests {
         let snapshot = setup.session.snapshot();
         assert_eq!(snapshot.state, RaceStatus::Running);
         assert_eq!(snapshot.elapsed_ms, 100);
-        assert_eq!(
-            snapshot.start_lights,
-            Some(StartLightsDto {
-                red: 0,
-                green: true,
-                yellow: false,
-            })
-        );
+        assert_eq!(snapshot.start_lights, green_of(StartModeDto::F1));
         tick_at(&mut setup, 12_500);
         assert_eq!(shown_lights(&setup), None);
     }
@@ -11165,14 +11298,7 @@ mod tests {
         setup.command_at(0, Command::Start).unwrap();
         tick_at(&mut setup, 4_200);
         setup.command_at(10_000, Command::Pause).unwrap();
-        assert_eq!(
-            shown_lights(&setup),
-            Some(StartLightsDto {
-                red: 0,
-                green: false,
-                yellow: true,
-            })
-        );
+        assert_eq!(shown_lights(&setup), yellow_of(StartModeDto::F1));
         setup.command_at(20_000, Command::Resume).unwrap();
         assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
         assert_eq!(shown_lights(&setup), red(1));
@@ -11296,30 +11422,312 @@ mod tests {
         assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
     }
 
+    /// `with_lights` whose race starts in `mode`.
+    fn with_race_mode(mode: StartMode, false_start: FalseStart) -> Setup {
+        with_light_settings(StartLightSettings {
+            race: Some(mode),
+            ..lights(false_start)
+        })
+    }
+
+    /// The lights of `mode` counting down at `step` with `red` reds and
+    /// the `ambers` on.
+    fn counting(mode: StartModeDto, step: u8, red: u8, ambers: u8) -> Option<StartLightsDto> {
+        Some(StartLightsDto {
+            counting: true,
+            step,
+            red,
+            ambers,
+            ..dark(mode)
+        })
+    }
+
     #[test]
-    fn every_start_mode_counts_down_as_f1_lights_for_now() {
-        for mode in [
-            StartMode::TrafficLight,
-            StartMode::DragSportsman,
-            StartMode::DragPro,
-            StartMode::RaceControl,
-            StartMode::LeMans,
-        ] {
-            let mut setup = with_light_settings(StartLightSettings {
-                race: Some(mode),
-                ..lights(FalseStart::Abort)
-            });
-            setup.command_at(0, Command::Start).unwrap();
-            assert!(setup.session.counting_down(), "{mode:?}");
-            tick_at(&mut setup, 4_100);
-            assert_eq!(shown_lights(&setup), red(5), "{mode:?}");
-            tick_at(&mut setup, 4_200);
-            assert_eq!(
-                setup.session.snapshot().state,
-                RaceStatus::Running,
-                "{mode:?}"
-            );
-        }
+    fn the_f1_lights_show_their_mode_and_step() {
+        let mut setup = with_lights(FalseStart::Abort);
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(shown_lights(&setup), counting(StartModeDto::F1, 1, 1, 0));
+        tick_at(&mut setup, 3_000);
+        assert_eq!(shown_lights(&setup), counting(StartModeDto::F1, 4, 4, 0));
+        tick_at(&mut setup, 4_199);
+        assert_eq!(shown_lights(&setup), counting(StartModeDto::F1, 5, 5, 0));
+        tick_at(&mut setup, 4_200);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+        assert_eq!(shown_lights(&setup), green_of(StartModeDto::F1));
+    }
+
+    #[test]
+    fn the_traffic_light_counts_three_steps_without_a_hold() {
+        let mut setup = with_race_mode(StartMode::TrafficLight, FalseStart::Abort);
+        setup.session.hold = || 1.0;
+        let mode = StartModeDto::TrafficLight;
+        setup.command_at(0, Command::Start).unwrap();
+        assert!(setup.session.counting_down());
+        // Red, then red and yellow (amber bit 0) twice.
+        assert_eq!(shown_lights(&setup), counting(mode, 1, 1, 0));
+        tick_at(&mut setup, 999);
+        assert_eq!(shown_lights(&setup), counting(mode, 1, 1, 0));
+        tick_at(&mut setup, 1_000);
+        assert_eq!(shown_lights(&setup), counting(mode, 2, 1, 1));
+        tick_at(&mut setup, 2_999);
+        assert_eq!(shown_lights(&setup), counting(mode, 3, 1, 1));
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
+        tick_at(&mut setup, 3_000);
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Running);
+        assert_eq!(snapshot.start_lights, green_of(mode));
+        tick_at(&mut setup, 6_000);
+        assert_eq!(shown_lights(&setup), None);
+    }
+
+    #[test]
+    fn the_drag_sportsman_lights_its_ambers_one_after_the_other() {
+        let mut setup = with_race_mode(StartMode::DragSportsman, FalseStart::Abort);
+        let mode = StartModeDto::DragSportsman;
+        setup.command_at(0, Command::Start).unwrap();
+        // Dark during the hold, 0.2 s here.
+        assert_eq!(shown_lights(&setup), counting(mode, 0, 0, 0));
+        tick_at(&mut setup, 200);
+        assert_eq!(shown_lights(&setup), counting(mode, 1, 0, 0b001));
+        tick_at(&mut setup, 700);
+        assert_eq!(shown_lights(&setup), counting(mode, 2, 0, 0b010));
+        tick_at(&mut setup, 1_699);
+        assert_eq!(shown_lights(&setup), counting(mode, 3, 0, 0b100));
+        tick_at(&mut setup, 1_700);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+        assert_eq!(shown_lights(&setup), green_of(mode));
+    }
+
+    #[test]
+    fn the_drag_pro_lights_all_ambers_then_green() {
+        let mut setup = with_race_mode(StartMode::DragPro, FalseStart::Abort);
+        // The hold comes from the same random source as F1's.
+        setup.session.hold = || 1.0;
+        let mode = StartModeDto::DragPro;
+        setup.command_at(0, Command::Start).unwrap();
+        tick_at(&mut setup, 2_999);
+        assert_eq!(shown_lights(&setup), counting(mode, 0, 0, 0));
+        tick_at(&mut setup, 3_000);
+        assert_eq!(shown_lights(&setup), counting(mode, 1, 0, 0b111));
+        tick_at(&mut setup, 3_399);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
+        tick_at(&mut setup, 3_400);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+        assert_eq!(shown_lights(&setup), green_of(mode));
+    }
+
+    #[test]
+    fn race_control_starts_at_once_with_green() {
+        let mut setup = with_race_mode(StartMode::RaceControl, FalseStart::Abort);
+        setup.command_at(1_000, Command::Start).unwrap();
+        assert!(!setup.session.counting_down());
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Running);
+        assert_eq!(snapshot.elapsed_ms, 0);
+        assert_eq!(snapshot.start_lights, green_of(StartModeDto::RaceControl));
+        assert_eq!(
+            setup.session.take_announcements(),
+            [AnnouncementDto::RaceStarted]
+        );
+        // No countdown, so no false start: the first pass is a lap.
+        setup.pass(1, 3_000);
+        assert_eq!(setup.laps(), [(1, 1), (0, 0)]);
+        use ResultEventKind as K;
+        assert_eq!(
+            log_of(&setup)[..2],
+            [(K::LightsOut, 0.0, None, None), (K::Start, 0.0, None, None)]
+        );
+        tick_at(&mut setup, 4_000);
+        assert_eq!(shown_lights(&setup), None);
+    }
+
+    #[test]
+    fn race_control_starts_at_once_on_a_controller_with_start_lights_of_its_own() {
+        let mut setup = with_own_lights(FalseStart::Abort);
+        setup.session.race_profile.start_lights = Some(StartLightSettings {
+            race: Some(StartMode::RaceControl),
+            ..lights(FalseStart::Abort)
+        });
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+    }
+
+    #[test]
+    fn a_controller_with_start_lights_of_its_own_counts_down_any_other_mode() {
+        let mut setup = with_own_lights(FalseStart::Abort);
+        setup.session.race_profile.start_lights = Some(StartLightSettings {
+            race: Some(StartMode::TrafficLight),
+            ..lights(FalseStart::Abort)
+        });
+        setup.command_at(0, Command::Start).unwrap();
+        report(&mut setup, 1_000, |at| TrackEvent::StartLights {
+            red: 2,
+            at,
+        });
+        tick_at(&mut setup, 5_000);
+        assert!(setup.session.counting_down());
+        // Its reds show, as F1 lights.
+        assert_eq!(shown_lights(&setup), red(2));
+        report(&mut setup, 6_000, |at| TrackEvent::LightsOut { at });
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+    }
+
+    #[test]
+    fn a_le_mans_start_sends_the_drivers_off_and_cuts_the_power_until_green() {
+        let mut setup = with_race_mode(StartMode::LeMans, FalseStart::Abort);
+        let mode = StartModeDto::LeMans;
+        assert!(power(&setup));
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(
+            setup.session.take_announcements(),
+            [AnnouncementDto::ToStartPositions]
+        );
+        // Dark and without power while the drivers get ready, although
+        // the race profile keeps the power on during countdowns.
+        assert_eq!(shown_lights(&setup), counting(mode, 0, 0, 0));
+        assert!(!power(&setup));
+        tick_at(&mut setup, 2_999);
+        assert!(!power(&setup));
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
+        tick_at(&mut setup, 3_000);
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Running);
+        assert_eq!(snapshot.start_lights, green_of(mode));
+        assert!(snapshot.track_power);
+        assert_eq!(
+            setup.session.take_announcements(),
+            [AnnouncementDto::RaceStarted]
+        );
+    }
+
+    #[test]
+    fn a_le_mans_start_waits_a_random_three_to_eight_seconds() {
+        let mut setup = with_race_mode(StartMode::LeMans, FalseStart::Abort);
+        setup.session.hold = || 1.0;
+        setup.command_at(0, Command::Start).unwrap();
+        tick_at(&mut setup, 7_999);
+        assert!(setup.session.counting_down());
+        tick_at(&mut setup, 8_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+    }
+
+    #[test]
+    fn a_false_start_called_off_stays_red_for_three_seconds() {
+        let mut setup = with_lights(FalseStart::Abort);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 2_500);
+        assert!(!setup.session.counting_down());
+        let shown = Some(StartLightsDto {
+            false_starts: vec![1],
+            ..dark(StartModeDto::F1)
+        });
+        assert_eq!(shown_lights(&setup), shown);
+        tick_at(&mut setup, 5_499);
+        assert_eq!(shown_lights(&setup), shown);
+        tick_at(&mut setup, 5_500);
+        assert_eq!(shown_lights(&setup), None);
+    }
+
+    #[test]
+    fn a_false_start_on_a_drag_tree_lights_its_red() {
+        let mut setup = with_race_mode(StartMode::DragPro, FalseStart::Abort);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 100);
+        assert_eq!(
+            shown_lights(&setup),
+            Some(StartLightsDto {
+                red: 1,
+                false_starts: vec![0],
+                ..dark(StartModeDto::DragPro)
+            })
+        );
+        // A new countdown begins without it.
+        setup.command_at(1_000, Command::Start).unwrap();
+        assert_eq!(
+            shown_lights(&setup),
+            counting(StartModeDto::DragPro, 0, 0, 0)
+        );
+    }
+
+    #[test]
+    fn a_reported_false_start_stays_red_until_three_seconds_after_the_start() {
+        let mut setup = with_race_mode(StartMode::DragSportsman, FalseStart::Report);
+        let mode = StartModeDto::DragSportsman;
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 100);
+        assert_eq!(
+            shown_lights(&setup),
+            Some(StartLightsDto {
+                red: 1,
+                false_starts: vec![1],
+                ..counting(mode, 0, 0, 0).unwrap()
+            })
+        );
+        setup.pass(0, 600);
+        assert_eq!(shown_lights(&setup).unwrap().false_starts, [1, 0]);
+        tick_at(&mut setup, 1_700);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+        let after = Some(StartLightsDto {
+            red: 1,
+            green: true,
+            false_starts: vec![1, 0],
+            ..dark(mode)
+        });
+        assert_eq!(shown_lights(&setup), after);
+        tick_at(&mut setup, 4_699);
+        assert_eq!(shown_lights(&setup), after);
+        tick_at(&mut setup, 4_700);
+        assert_eq!(shown_lights(&setup), None);
+    }
+
+    #[test]
+    fn a_resume_counts_down_in_its_own_mode_and_the_pause_shows_the_start_mode() {
+        let mut setup = with_light_settings(StartLightSettings {
+            resume: Some(StartMode::TrafficLight),
+            ..lights(FalseStart::Abort)
+        });
+        setup.command_at(0, Command::Start).unwrap();
+        tick_at(&mut setup, 4_200);
+        setup.command_at(10_000, Command::Pause).unwrap();
+        assert_eq!(shown_lights(&setup), yellow_of(StartModeDto::F1));
+        setup.command_at(20_000, Command::Resume).unwrap();
+        assert_eq!(
+            shown_lights(&setup),
+            counting(StartModeDto::TrafficLight, 1, 1, 0)
+        );
+        tick_at(&mut setup, 23_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+        assert_eq!(shown_lights(&setup), green_of(StartModeDto::TrafficLight));
+        // A pause shows the mode the run was started with again.
+        setup.command_at(30_000, Command::Pause).unwrap();
+        assert_eq!(shown_lights(&setup), yellow_of(StartModeDto::F1));
+    }
+
+    #[test]
+    fn a_resume_by_race_control_goes_on_at_once() {
+        let mut setup = with_light_settings(StartLightSettings {
+            resume: Some(StartMode::RaceControl),
+            ..lights(FalseStart::Abort)
+        });
+        setup.command_at(0, Command::Start).unwrap();
+        tick_at(&mut setup, 4_200);
+        setup.command_at(10_000, Command::Pause).unwrap();
+        setup.command_at(20_000, Command::Resume).unwrap();
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+        assert_eq!(shown_lights(&setup), green_of(StartModeDto::RaceControl));
+    }
+
+    #[test]
+    fn f1_lamps_at_the_track_stay_dark_for_a_mode_they_cannot_show() {
+        let mut setup = with_wired_lights(false);
+        setup.session.race_profile.start_lights = Some(StartLightSettings {
+            race: Some(StartMode::TrafficLight),
+            ..lights(FalseStart::Abort)
+        });
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(setup.session.lamps(), Lights::default());
+        tick_at(&mut setup, 3_000);
+        assert_eq!(setup.session.lamps(), Lights::default());
     }
 
     #[test]

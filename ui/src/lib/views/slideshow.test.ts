@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Slideshow, SlideshowSettings } from '../api';
-import type { Snapshot } from '../protocol';
+import type { Snapshot, StartLights } from '../protocol';
 import {
   RETRY_MS,
   hasSlideshow,
@@ -135,9 +135,17 @@ describe('isIdle', () => {
   });
 
   it('is not idle once the start lights count, a run is under way or over', () => {
-    expect(isIdle(snapshot({ start_lights: { red: 1, green: false, yellow: false } }), false)).toBe(
-      false,
-    );
+    const lights: StartLights = {
+      mode: 'f1',
+      counting: true,
+      step: 1,
+      red: 1,
+      green: false,
+      yellow: false,
+      ambers: 0,
+      false_starts: [],
+    };
+    expect(isIdle(snapshot({ start_lights: lights }), false)).toBe(false);
     for (const state of ['running', 'paused', 'between_runs', 'over'] as const) {
       expect(isIdle(snapshot({ state }), false)).toBe(false);
     }

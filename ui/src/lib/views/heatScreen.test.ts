@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Entrant, Heat, Meeting, Podium, Snapshot } from '../protocol';
+import type { Entrant, Heat, Meeting, Podium, Snapshot, StartLights } from '../protocol';
 import { nextSeats, ownDrivers, resultScreen, roundSoFar, rowsShown, sideRows } from './heatScreen';
 import { driverRef } from '../testDrivers';
 
@@ -73,7 +73,16 @@ describe('resultScreen', () => {
     const setup = { meeting: null, state: 'setup', evening } as const;
     expect(resultScreen(snapshot(setup))).toBe('evening');
     expect(resultScreen(snapshot({ ...setup, evening: undefined }))).toBeNull();
-    const lights = { red: 2, green: false, yellow: false };
+    const lights: StartLights = {
+      mode: 'f1',
+      counting: true,
+      step: 2,
+      red: 2,
+      green: false,
+      yellow: false,
+      ambers: 0,
+      false_starts: [],
+    };
     expect(resultScreen(snapshot({ ...setup, start_lights: lights }))).toBeNull();
     expect(resultScreen(snapshot({ ...setup, state: 'running' }))).toBeNull();
   });

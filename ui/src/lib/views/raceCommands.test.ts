@@ -8,7 +8,7 @@ const snapshot = (state: string, red = 0) =>
     kind: 'race',
     state,
     meeting: null,
-    start_lights: red > 0 ? { red, green: false, yellow: false } : null,
+    start_lights: red > 0 ? { red, counting: true, green: false, yellow: false } : null,
     chaos_switches: [],
     sensor_bounce: [],
     track: { lanes: [] },

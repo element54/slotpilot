@@ -56,7 +56,12 @@ describe('replays', () => {
     expect(replayMayStart({ state: 'over', start_lights: null })).toBe(true);
     expect(replayMayStart({ state: 'running', start_lights: null })).toBe(false);
     expect(replayMayStart({ state: 'between_runs', start_lights: null })).toBe(false);
-    const counting = { red: 3, green: false, yellow: null } as unknown as Snapshot['start_lights'];
+    const counting = {
+      red: 3,
+      counting: true,
+      green: false,
+      yellow: null,
+    } as unknown as Snapshot['start_lights'];
     expect(replayMayStart({ state: 'setup', start_lights: counting })).toBe(false);
   });
 

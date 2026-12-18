@@ -4,7 +4,7 @@ This page explains when the start lights count down, in which start mode, how th
 
 ![The start lights over a race view: five columns of red lights, three of them lit.](../images/race-control/start-lights.png)
 
-Start lights count down as in Formula 1:
+Start lights count down before a start, in the start mode the race profile chooses. In the Formula 1 mode:
 
 1. Five red lights come on, one per second.
 2. They go out after a random wait of 0.2 to 3 seconds. Lights out is the start.
@@ -24,13 +24,28 @@ The race profile's **Start lights** tab (with **Use start lights** on) chooses a
 
 The start modes are **Formula 1**, **Traffic light**, **Drag tree Sportsman**, **Drag tree Pro**, **Start by race control** and **Le Mans start**; the Le Mans start only before a race. **None (at once)** starts or resumes without a countdown.
 
-> **Note:** So far every start mode counts down as the Formula 1 lights above.
+How each start mode counts down:
+
+| Start mode | Countdown | Start |
+|---|---|---|
+| **Formula 1** | five reds, one per second, then a random wait of 0.2 to 3 s | lights out, then green for 3 s |
+| **Traffic light** | red, then red and yellow, then red and yellow again, one second each, no random wait | green after 3 s |
+| **Drag tree Sportsman** | dark for a random 0.2 to 3 s, then the three ambers one after the other, 0.5 s each | green 0.5 s after the third amber |
+| **Drag tree Pro** | dark for a random 0.2 to 3 s, then all three ambers together | green 0.4 s later |
+| **Start by race control** | none | green at once when you click **Start** |
+| **Le Mans start** | "Drivers to your start positions" is announced; dark for a random 3 to 8 s, with the track power off | green |
+
+The race views beep at every step of a countdown (each red, each step of the traffic light, each amber) and sound the start at the green. A Le Mans start is for drivers who stand away from their controllers: they run to them at the green, and since the wait is random, nobody can leave early. The track power stays off until the green, even with **Track power on while the lights count down**.
+
+> **Note:** So far the race views draw Formula 1 lights in every start mode: the red of the traffic light shows as one red, ambers do not show, and a drag countdown and a Le Mans start stay dark until the green. Lamps at the track: Formula 1 lights show the Formula 1 countdown and the green of a start by race control or a Le Mans start, and stay dark in the other modes; traffic lights and drag trees show only the yellow of a pause so far.
+
+During a pause, the lights show the yellow of the start mode the run was started with.
 
 Race profiles saved before there were start modes keep their start lights: an occasion that was on is **Formula 1**, one that was off is **None (at once)**.
 
 ## False starts
 
-A car that passes start/finish while the lights are red makes a false start. The race profile says what happens:
+A car that passes start/finish while the lights count down makes a false start, also while they are still dark before a drag tree's ambers or a Le Mans start. A start by race control has no countdown and so no false start. The race profile says what happens:
 
 - **Call off the start**: the countdown stops and "False start: … Start called off" is announced. Click **Start** again.
 - **Only announce it, the start goes ahead**.

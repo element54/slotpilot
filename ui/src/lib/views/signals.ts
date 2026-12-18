@@ -15,6 +15,7 @@ export type Tone = 'click' | 'best' | 'fastest' | 'bell' | 'finish' | 'fanfare' 
 /** The tone of each kind of race event, or `null` for none. Fails to
  * compile when the protocol gets a kind that is missing here. */
 export const toneOf = {
+  to_start_positions: null,
   false_start: 'warning',
   race_started: null,
   race_restarted: null,

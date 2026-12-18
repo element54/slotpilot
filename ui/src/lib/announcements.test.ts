@@ -101,6 +101,7 @@ describe('announcementText', () => {
 
   it('announces the race itself', () => {
     expect(de({ kind: 'race_started' })).toBe('Start!');
+    expect(de({ kind: 'to_start_positions' })).toBe('Fahrer zur Startposition');
     expect(de({ kind: 'time_up' })).toBe('Die Zeit ist abgelaufen');
     expect(de({ kind: 'race_over', winner: 0 })).toBe('Rennen beendet. Sieger: Anna');
     expect(de({ kind: 'race_over', winner: null })).toBe('Rennen beendet');

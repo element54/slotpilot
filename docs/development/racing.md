@@ -743,7 +743,7 @@ A bouncing start/finish sensor is noticed and shown to race control.
 
 ## Start lights
 
-Start lights count down before a start or a resume, in race control, in the race views and on lamps at the track. The race profile chooses a start mode for each occasion; so far the session counts every mode down as F1 lights.
+Start lights count down before a start or a resume, in race control, in the race views and on lamps at the track. The race profile chooses a start mode for each occasion, and the session counts down in that mode.
 
 ### Timing
 
@@ -776,37 +776,58 @@ Start lights count down before a start or a resume, in race control, in the race
 ### The countdown in the session
 
 - The race profile's `start_lights` (`StartLightSettings` in the store) has a start mode or none for each occasion: `race` (a race, a heat, a mini race), `qualifying` (a qualifying run) and `resume` (after a pause or chaos, not in practice), each an `Option<StartMode>`.
-  - `start_mode(command)` gives the one a start or resume waits for, `needs_lights` whether there is one.
-  - For now every mode counts down as F1 lights (`StartLights`): the other sequences of `StartSequence` are not run by the session yet.
-- `session.rs` holds a `Start` or `Resume` that waits for the lights as a `Countdown` (checked before it begins, so it cannot fail later).
-- It lets them go out in `advance` from `tick` and from track events, and then applies the command stamped with the time they went out.
+  - `start_mode(command)` gives the one a start or resume waits for, none to execute it at once.
+- `session.rs` holds a `Start` or `Resume` that waits for the lights as a `Countdown` (checked before it begins, so it cannot fail later): the occasion's `mode` and a `Sequence::Own(StartSequence)`, whose random wait comes from the session's `hold` source (a fraction from 0 to 1; tests fix it).
+- It lets them go out in `advance` from `tick` and from track events, and then applies the command stamped with the time they went out (`lights_go_out`, which logs `lights_out`).
+- Per mode:
+  - `F1`, `TrafficLight`, `DragSportsman`, `DragPro`: count down as `StartSequence` times them (see the table above).
+  - `RaceControl`: no countdown. The command is checked and executed at once through `lights_go_out`, so `lights_out` is now, green shows for 3 s and the event log has `lights_out` (no `countdown`); with no countdown there is no false start.
+  - `LeMans`: the `to_start_positions` announcement when the countdown begins; dark while the drivers get ready (3–8 s), then green. The track power is off during the whole countdown, whatever `start_lights.power` says.
 - Nothing is journaled during the countdown; the command is journaled at that time, so a replay needs no lights.
 - While it runs, the session is not in setup; any other command calls it off (a pause, so also chaos).
 - `App::is_live` includes the countdown so it ticks 10 times a second.
 
 ### False starts
 
-A pass during the countdown is a false start (`false_start` announcement).
+A pass during the countdown is a false start (`false_start` announcement), in every mode with a countdown, also during the dark wait of a drag hold or a Le Mans start.
 
 The exception is a countdown to resume within the race profile's `start_lights.roll_out_s` (default 2) of the pause, while the cars still roll out.
+
+The race profile's rule decides as before: `abort` calls the countdown off, `report` lets the start go ahead (`judge_false_start`). Either way the lane shows red on the displays (the snapshot's `false_starts`, and a drag tree's red in a drag mode):
+
+- reported: from the false start until 3 s after the start (`false_starts_shown`, set in `advance`);
+- called off: for 3 s after the countdown stopped;
+- a new countdown begins without them.
 
 ### Controllers with start lights of their own
 
 A controller with start lights of its own (feature `own_start_lights`, e.g. a digital system) times the countdown instead. So does the simulator with `"own_start_lights": true` in the track profile, timed on a thread of its own. Then:
 
-- the session's `Countdown` holds a `Sequence` (`Own` timed by `StartLights`, or `Controller`);
+- the session's `Countdown` holds a `Sequence` (`Own` timed by `StartSequence`, or `Controller`), the controller's for every mode with a countdown; `RaceControl` still starts at once;
+- the snapshot shows its reds as F1 lights (`mode` `f1`, during a pause too), whatever the occasion's mode; a Le Mans start still announces `to_start_positions` and cuts the track power;
 - `set_drive(Countdown)` begins the controller's lights;
 - its `TrackEvent::StartLights`, `LightsOut` (the start, on the controller clock) and `FalseStart` drive the countdown;
 - passes are then not judged as false starts by the service.
 
 ### In the browser
 
-The snapshot's `start_lights` (red count, green, yellow for a pause) drives `ui/src/StartLightsPanel.svelte`:
+The snapshot's `start_lights` (`StartLightsDto`, `start_lights_dto` in the session, worked out by `lights_dto` from the core's `lamps` for the light of the mode) says:
+
+- `mode`: the start mode shown: of the countdown, of the start it led to while green and false starts show, and during a pause the one the run was started with (`paused_mode`: the occasion `race` or `qualifying`, else `resume`, else F1);
+- `counting`: whether a countdown runs (also while dark), which race control's buttons, the chaos button, the replay and the connection alarm go by (`isCountingDown` in `ui/src/lib/startLights.ts`); `red > 0` does not say it;
+- `step`: the countdown steps reached (0 while dark and when not counting), one tone each (`lightsTone`);
+- `red`: the reds lit on the light of the mode (F1 0–5, the traffic light's one, the drag tree's one while a false start shows);
+- `green`, for 3 s from the start;
+- `yellow`: a pause;
+- `ambers`: bit mask, the traffic light's yellow as bit 0, the drag tree's three as bits 0–2;
+- `false_starts`: the track lanes whose false start shows red (see [False starts](#false-starts)).
+
+It drives `ui/src/StartLightsPanel.svelte`, which draws F1 lights for now:
 
 - In every live race view it is big over the whole screen while counting down and green, small at the top while yellow (`lightsSize` in `ui/src/lib/startLights.ts`).
 - It shows unless the link says `start_lights=off` (preset field `start_lights`, `ViewSettings.startLights`, a checkbox in the view chooser).
   - That hides only the panel: tones, the phone's buttons and the chaos button still follow the countdown.
-- Displays beep from `ui/src/lib/startLights.ts` and `tones.ts` (Web Audio, offline), switched with the `start_lights` entry in `say.ts`.
+- Displays beep from `ui/src/lib/startLights.ts` and `tones.ts` (Web Audio, offline) at every step of the countdown and at the green after it, switched with the `start_lights` entry in `say.ts`.
 
 ### Lamps at the controller
 
@@ -828,7 +849,7 @@ They become the connector's `StartLightOutputs` (`light_type`, `red`, `yellow`, 
 - green from the moment the lights go out;
 - yellow flashing 500 ms on, 500 ms off on the race clock unless steady.
 
-So far only F1 lights count down. A traffic light and a drag tree show only the pause, as the core's `lamps` gives it (the traffic light's yellow, the drag tree's three ambers), flashing with the F1 yellow; otherwise they stay dark.
+So far only F1 lights count down, in the modes they show (F1, and the green of race control and Le Mans), and stay dark in the others. A traffic light and a drag tree show only the pause, as the core's `lamps` gives it (the traffic light's yellow, the drag tree's three ambers), flashing with the F1 yellow; otherwise they stay dark.
 
 `App::switch_lights` sends it when it changes, after every publish and every 10 ms from a task in `main.rs`, so the start shows at once (the USB box shows output changes with a short delay).
 
@@ -861,7 +882,7 @@ The snapshot's `track_power` says whether the lanes get power:
 | --- | --- |
 | setup and between runs | on, so cars can drive to the grid |
 | a run runs | on |
-| the start lights count down | on, unless the race profile's `start_lights.power` is false (default true) |
+| the start lights count down | on, unless the race profile's `start_lights.power` is false (default true); always off for a Le Mans start |
 | a pause, after the end, while a recovery is offered | off |
 
 `App::publish` switches it through `Controller::set_power` whenever it changes; connectors without relays ignore it.

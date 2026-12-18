@@ -193,7 +193,7 @@ describe('warnsOfLostConnection', () => {
 describe('alarmAudible', () => {
   const race = (state: 'setup' | 'running' | 'paused' | 'between_runs' | 'over', red = 0) => ({
     state,
-    start_lights: red > 0 ? ({ red } as never) : null,
+    start_lights: red > 0 ? ({ red, counting: true } as never) : null,
   });
 
   it('sounds on the chaos button whatever the race does', () => {

@@ -48,6 +48,7 @@ function events(
 ): Announcement[] {
   const tires = simulation.tireReminders;
   const general: Announcement[] = [
+    { kind: 'to_start_positions' },
     { kind: 'race_started' },
     { kind: 'race_restarted' },
     { kind: 'race_paused' },

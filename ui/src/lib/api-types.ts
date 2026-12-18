@@ -3850,6 +3850,10 @@ export interface components {
         }
       | {
           /** @enum {string} */
+          kind: 'to_start_positions';
+        }
+      | {
+          /** @enum {string} */
           kind: 'chaos_called';
           lane: number | null;
         }
@@ -7511,7 +7515,7 @@ export interface components {
      */
     RaceProfileRotation: 'sequential' | 'alternating';
     /**
-     * @description How a start is given. f1: five reds one per second, then out after a random 0.2 to 3 s. traffic_light: red, red and yellow, red and yellow, one second each, then green. drag_sportsman: after a random 0.2 to 3 s the three ambers of a drag tree one after the other, 0.5 s each, green 0.5 s after the third. drag_pro: after a random 0.2 to 3 s the three ambers together, green 0.4 s later. race_control: green at once when race control starts. le_mans: the drivers get ready for a random 3 to 8 s, then green; only for races. This version still counts every start mode down as f1.
+     * @description How a start is given. f1: five reds one per second, then out after a random 0.2 to 3 s. traffic_light: red, red and yellow, red and yellow, one second each, then green. drag_sportsman: after a random 0.2 to 3 s the three ambers of a drag tree one after the other, 0.5 s each, green 0.5 s after the third. drag_pro: after a random 0.2 to 3 s the three ambers together, green 0.4 s later. race_control: green at once when race control starts. le_mans: the drivers are sent to their start positions and get ready for a random 3 to 8 s without track power, then green; only for races. A controller with start lights of its own counts every mode but race_control down itself.
      * @enum {unknown}
      */
     RaceProfileStartMode:
@@ -9269,16 +9273,62 @@ export interface components {
       /** @description The tires, in a race with tire wear; missing without. */
       tires?: components['schemas']['Tires'];
     };
-    /** @description Which start lights are on. */
+    /**
+     * @description Which start lights are on, as the start lights of `mode` show them.
+     *     `counting` says whether they count down; `red > 0` no longer does.
+     */
     StartLights: {
-      green: boolean;
       /**
        * Format: int32
-       * @description Red lights on, 0 to 5; above 0 only during a countdown.
+       * @description The ambers on during a countdown, bit `n` for the `n`th amber from
+       *     the top: the traffic light's yellow is bit 0, the drag tree's
+       *     three are bits 0 to 2.
+       */
+      ambers: number;
+      /** @description Whether the lights count down to a start or resume. */
+      counting: boolean;
+      /**
+       * @description The track lanes (from 0) whose false start shows red: during the
+       *     countdown, until 3 s after the start it went ahead with, or 3 s
+       *     after it was called off.
+       */
+      false_starts: number[];
+      /** @description Green, for 3 s from the start. */
+      green: boolean;
+      /**
+       * @description The start mode shown: of the countdown, of the start it led to
+       *     while green shows and false starts stay red, and during a pause
+       *     the one the run was started with. `f1` while a controller with
+       *     start lights of its own counts down, whose reds are shown.
+       */
+      mode: components['schemas']['StartMode'];
+      /**
+       * Format: int32
+       * @description The red lamps on in the light of `mode`: `f1` 0 to 5 (above 0 only
+       *     during a countdown); the traffic light's one during its
+       *     countdown; the drag tree's one while a false start shows.
        */
       red: number;
+      /**
+       * Format: int32
+       * @description The countdown steps reached, one tone each: the reds on (`f1`, 1
+       *     to 5), the traffic light's step (1 to 3), the drag sportsman's
+       *     amber lit (1 to 3), 1 once the drag pro's ambers are on. 0 while
+       *     dark (a drag hold, a Le Mans start getting ready) and when not
+       *     counting.
+       */
+      step: number;
+      /**
+       * @description A pause: every light shows its yellow (a drag tree its three
+       *     ambers).
+       */
       yellow: boolean;
     };
+    /**
+     * @description How a start is given.
+     * @enum {string}
+     */
+    StartMode: 'f1' | 'traffic_light' | 'drag_sportsman' | 'drag_pro' | 'race_control' | 'le_mans';
     /**
      * @description How the start order of a race in heats is decided.
      * @enum {string}

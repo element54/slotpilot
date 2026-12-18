@@ -679,7 +679,7 @@
   },
   "$defs": {
     "start_mode": {
-      "description": "How a start is given. f1: five reds one per second, then out after a random 0.2 to 3 s. traffic_light: red, red and yellow, red and yellow, one second each, then green. drag_sportsman: after a random 0.2 to 3 s the three ambers of a drag tree one after the other, 0.5 s each, green 0.5 s after the third. drag_pro: after a random 0.2 to 3 s the three ambers together, green 0.4 s later. race_control: green at once when race control starts. le_mans: the drivers get ready for a random 3 to 8 s, then green; only for races. This version still counts every start mode down as f1.",
+      "description": "How a start is given. f1: five reds one per second, then out after a random 0.2 to 3 s. traffic_light: red, red and yellow, red and yellow, one second each, then green. drag_sportsman: after a random 0.2 to 3 s the three ambers of a drag tree one after the other, 0.5 s each, green 0.5 s after the third. drag_pro: after a random 0.2 to 3 s the three ambers together, green 0.4 s later. race_control: green at once when race control starts. le_mans: the drivers are sent to their start positions and get ready for a random 3 to 8 s without track power, then green; only for races. A controller with start lights of its own counts every mode but race_control down itself.",
       "enum": ["f1", "traffic_light", "drag_sportsman", "drag_pro", "race_control", "le_mans"]
     },
     "change_breach": {

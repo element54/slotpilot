@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DeviceStatus, Snapshot } from './protocol';
+import type { DeviceStatus, Snapshot, StartLights } from './protocol';
 import { translate } from './i18n';
 import { blockedBy, offeredCommands, sensorBounceNotices, weatherCall } from './raceControl';
 
@@ -65,7 +65,16 @@ describe('offeredCommands', () => {
   });
 
   it('only calls the start off while the lights count down', () => {
-    const lights = { red: 2, green: false, yellow: false };
+    const lights: StartLights = {
+      mode: 'f1',
+      counting: true,
+      step: 2,
+      red: 2,
+      green: false,
+      yellow: false,
+      ambers: 0,
+      false_starts: [],
+    };
     expect(offeredCommands(snapshot({ start_lights: lights }))).toEqual(['pause']);
   });
 });

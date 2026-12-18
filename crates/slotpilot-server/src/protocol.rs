@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use slotpilot_core::RaceSpread;
+use slotpilot_core::{RaceSpread, StartMode};
 use slotpilot_store::{
     ControllerKind, DeviceId, DriverName, MeetingFormatFile, MiniRace, OnFailure, PenaltySource,
     ResultPenaltyStatus, SpeechOutput,
@@ -983,14 +983,74 @@ pub enum ControllerError {
     GpioInUse,
 }
 
-/// Which start lights are on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+/// Which start lights are on, as the start lights of `mode` show them.
+/// `counting` says whether they count down; `red > 0` no longer does.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = StartLights)]
 pub struct StartLightsDto {
-    /// Red lights on, 0 to 5; above 0 only during a countdown.
+    /// The start mode shown: of the countdown, of the start it led to
+    /// while green shows and false starts stay red, and during a pause
+    /// the one the run was started with. `f1` while a controller with
+    /// start lights of its own counts down, whose reds are shown.
+    pub mode: StartModeDto,
+    /// Whether the lights count down to a start or resume.
+    pub counting: bool,
+    /// The countdown steps reached, one tone each: the reds on (`f1`, 1
+    /// to 5), the traffic light's step (1 to 3), the drag sportsman's
+    /// amber lit (1 to 3), 1 once the drag pro's ambers are on. 0 while
+    /// dark (a drag hold, a Le Mans start getting ready) and when not
+    /// counting.
+    pub step: u8,
+    /// The red lamps on in the light of `mode`: `f1` 0 to 5 (above 0 only
+    /// during a countdown); the traffic light's one during its
+    /// countdown; the drag tree's one while a false start shows.
     pub red: u8,
+    /// Green, for 3 s from the start.
     pub green: bool,
+    /// A pause: every light shows its yellow (a drag tree its three
+    /// ambers).
     pub yellow: bool,
+    /// The ambers on during a countdown, bit `n` for the `n`th amber from
+    /// the top: the traffic light's yellow is bit 0, the drag tree's
+    /// three are bits 0 to 2.
+    pub ambers: u8,
+    /// The track lanes (from 0) whose false start shows red: during the
+    /// countdown, until 3 s after the start it went ahead with, or 3 s
+    /// after it was called off.
+    pub false_starts: Vec<usize>,
+}
+
+/// How a start is given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = StartMode)]
+pub enum StartModeDto {
+    /// Five reds one per second, a random hold, lights out.
+    F1,
+    /// Red, red and yellow twice, one second each, then green.
+    TrafficLight,
+    /// A random hold, the three ambers one after the other, then green.
+    DragSportsman,
+    /// A random hold, the three ambers together, then green.
+    DragPro,
+    /// Green at once, when race control starts.
+    RaceControl,
+    /// A random time to get ready, dark and without track power, then
+    /// green.
+    LeMans,
+}
+
+impl From<StartMode> for StartModeDto {
+    fn from(mode: StartMode) -> Self {
+        match mode {
+            StartMode::F1 => StartModeDto::F1,
+            StartMode::TrafficLight => StartModeDto::TrafficLight,
+            StartMode::DragSportsman => StartModeDto::DragSportsman,
+            StartMode::DragPro => StartModeDto::DragPro,
+            StartMode::RaceControl => StartModeDto::RaceControl,
+            StartMode::LeMans => StartModeDto::LeMans,
+        }
+    }
 }
 
 /// A run interrupted by a crash, as race control is asked about it.
@@ -1488,6 +1548,9 @@ pub enum AnnouncementDto {
     },
     RaceStarted,
     RaceRestarted,
+    /// A Le Mans start counts down: the drivers go to their start
+    /// positions, away from their controllers, until the green.
+    ToStartPositions,
     /// A chaos button paused the race: the one of `lane`, or one without
     /// a lane (`None`), e.g. a marshal's.
     ChaosCalled {
@@ -2272,9 +2335,14 @@ mod tests {
             },
             meeting: None,
             start_lights: Some(StartLightsDto {
+                mode: StartModeDto::F1,
+                counting: true,
+                step: 3,
                 red: 3,
                 green: false,
                 yellow: false,
+                ambers: 0,
+                false_starts: vec![1],
             }),
             track_power: false,
             power_cut: vec![1],
@@ -2407,7 +2475,10 @@ mod tests {
                     "run": [1],
                 },
                 "meeting": null,
-                "start_lights": {"red": 3, "green": false, "yellow": false},
+                "start_lights": {
+                    "mode": "f1", "counting": true, "step": 3, "red": 3, "green": false,
+                    "yellow": false, "ambers": 0, "false_starts": [1]
+                },
                 "track_power": false,
                 "power_cut": [1],
                 "penalties": [
