@@ -1,0 +1,734 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  ApiError,
+  type CertificateDesignChange,
+  type CertificateDesignDetail,
+  type CertificateField,
+  type CertificateLayout,
+} from './api';
+import { translate, type Language, type MessageKey, type Params } from './i18n';
+import {
+  FIELD_KINDS,
+  HANDLES,
+  MAX_FIELDS,
+  addField,
+  addFontFile,
+  canAddField,
+  designChange,
+  dragFrame,
+  draftDetail,
+  draftFrom,
+  draftUrls,
+  fileSteps,
+  fileUrl,
+  moveField,
+  moveFrame,
+  mmToPx,
+  namedPaths,
+  newField,
+  nudgeFrame,
+  pageSize,
+  pxToMm,
+  refusalPlace,
+  removeField,
+  removeFont,
+  removeFontFile,
+  replaceField,
+  resizeFrame,
+  sampleCertificate,
+  saveDesign,
+  setBackground,
+  setFieldImage,
+  setLogo,
+  starterDraft,
+  tidyFiles,
+  withKind,
+  withPage,
+  type CertificateDraft,
+  type Frame,
+} from './certificateEditor';
+
+const tIn = (language: Language) => (key: MessageKey, params?: Params) =>
+  translate(language, key, params);
+const t = tIn('en');
+
+const fileAddress = (path: string) => `/api/extensions/club-frame/files/${path}?v=0123abcd`;
+
+const textStyle = {
+  font: { family: 'Inter', weight: 400, style: 'normal' as const },
+  size: 20,
+  min_size: 10,
+  color: '#000000',
+  align: 'center' as const,
+};
+
+/** A design of one's own as `GET /api/certificate-designs/club-frame`
+ * gives it: a background, a logo, a font of its own and an image. */
+function clubFrame(): CertificateDesignDetail {
+  return {
+    id: 'club-frame',
+    name: 'Club frame',
+    version: '1.0.0',
+    design: {
+      page: 'landscape',
+      paper: '#ffffff',
+      background: { file: 'images/frame.svg' },
+      logo: 'images/club.svg',
+      fonts: [
+        {
+          family: 'Club Serif',
+          files: [{ file: 'fonts/club-serif.woff2', weight: '400 700', style: 'normal' }],
+        },
+      ],
+      fields: [
+        { kind: 'text', text: 'Certificate', x: 20, y: 18, width: 257, height: 24, ...textStyle },
+        { kind: 'name', x: 30, y: 85, width: 237, height: 20, ...textStyle },
+        {
+          kind: 'image',
+          file: 'images/sponsor.png',
+          x: 120,
+          y: 170,
+          width: 50,
+          height: 25,
+          fit: 'contain',
+        },
+      ],
+    },
+    files: {
+      'images/frame.svg': fileAddress('images/frame.svg'),
+      'images/club.svg': fileAddress('images/club.svg'),
+      'fonts/club-serif.woff2': fileAddress('fonts/club-serif.woff2'),
+      'images/sponsor.png': fileAddress('images/sponsor.png'),
+    },
+  };
+}
+
+const png = () => new Blob(['png'], { type: 'image/png' });
+const svg = () => new Blob(['<svg/>'], { type: 'image/svg+xml' });
+
+/** Gives `blob:` addresses one after the other, as the browser would. */
+function objectUrls() {
+  let count = 0;
+  return vi.fn(() => `blob:http://localhost/${++count}`);
+}
+
+/** A fake of the service's certificate design calls, recording them in
+ * order. */
+function fakeApi(created = 'club-frame-2') {
+  const calls: string[] = [];
+  const answer = (id: string): CertificateDesignDetail => ({ ...clubFrame(), id });
+  const api = {
+    createCertificateDesign: vi.fn(async (name: string, copyOf?: string | null) => {
+      calls.push(`create ${name} ${copyOf ?? '-'}`);
+      return answer(created);
+    }),
+    updateCertificateDesign: vi.fn(async (id: string, change: CertificateDesignChange) => {
+      calls.push(`update ${id} ${change.name}`);
+      return answer(id);
+    }),
+    putCertificateFile: vi.fn(async (id: string, path: string, _file: Blob) => {
+      calls.push(`put ${id} ${path}`);
+      return answer(id);
+    }),
+    deleteCertificateFile: vi.fn(async (id: string, path: string) => {
+      calls.push(`delete ${id} ${path}`);
+      return answer(id);
+    }),
+  };
+  return { api, calls };
+}
+
+const invalid = (details: { reason?: string; field?: string; file?: string }) =>
+  new ApiError('certificate_design_invalid', undefined, details);
+
+describe('a draft and the design', () => {
+  it('holds the design, its name and where its files are', () => {
+    const draft = draftFrom(clubFrame(), 'Club frame (copy)');
+    expect(draft.name).toBe('Club frame (copy)');
+    expect(draft.design).toEqual(clubFrame().design);
+    expect(draft.saved).toEqual(clubFrame().files);
+    expect(draft.added).toEqual({});
+    // A copy of its own, not the detail's.
+    const detail = clubFrame();
+    draftFrom(detail, 'x').design.fields.pop();
+    expect(detail.design.fields).toHaveLength(3);
+  });
+
+  it('gives the design back unchanged as a change, paths and all', () => {
+    const change = designChange(draftFrom(clubFrame(), ' Club frame '));
+    expect(change).toEqual({ name: 'Club frame', design: clubFrame().design });
+    expect(fileSteps(draftFrom(clubFrame(), 'Club frame'))).toEqual([]);
+  });
+
+  it('starts a new one on the starter layout', () => {
+    const draft = starterDraft('Club', t);
+    expect(draft.name).toBe('Club');
+    expect(draft.design.page).toBe('portrait');
+    expect(draft.design.paper).toBe('#ffffff');
+    expect(draft.design.background).toBeUndefined();
+    expect(draft.design.fonts).toEqual([]);
+    expect(draft.design.fields.map((field) => field.kind)).toEqual([
+      'logo',
+      'text',
+      'event',
+      'place',
+      'name',
+      'drivers',
+      'car',
+      'values',
+      'location',
+      'date',
+      'signature',
+    ]);
+    const title = draft.design.fields[1];
+    expect(title.kind === 'text' && title.text).toBe('Certificate');
+    expect(starterDraft('Club', tIn('de')).design.fields[1]).toMatchObject({ text: 'Urkunde' });
+    expect(draft.saved).toEqual({});
+  });
+
+  it('lists the paths its design names', () => {
+    expect(namedPaths(clubFrame().design)).toEqual([
+      'images/frame.svg',
+      'images/club.svg',
+      'fonts/club-serif.woff2',
+      'images/sponsor.png',
+    ]);
+  });
+});
+
+describe('files of a draft', () => {
+  it('puts a new background beside the saved one, at a path of its own', () => {
+    const objectUrl = objectUrls();
+    const draft = setBackground(draftFrom(clubFrame(), 'Club'), png(), objectUrl);
+    expect(draft.design.background).toEqual({ file: 'images/background.png' });
+    expect(fileUrl(draft, 'images/background.png')).toBe('blob:http://localhost/1');
+    // The saved one is still served until the design is saved.
+    expect(fileUrl(draft, 'images/frame.svg')).toBe(fileAddress('images/frame.svg'));
+    expect(fileUrl(draft, 'images/none.png')).toBeNull();
+  });
+
+  it('never takes a path a file has already, in any case', () => {
+    const detail = clubFrame();
+    detail.files['images/Logo.svg'] = fileAddress('images/Logo.svg');
+    let draft = setLogo(draftFrom(detail, 'Club'), svg(), objectUrls());
+    expect(draft.design.logo).toBe('images/logo-2.svg');
+    draft = setLogo(draft, svg(), objectUrls());
+    expect(draft.design.logo).toBe('images/logo-3.svg');
+  });
+
+  it('takes the extension from the file’s name, else from its type', () => {
+    const draft = draftFrom(clubFrame(), 'Club');
+    const named = new File(['x'], 'Sponsor Logo.JPEG', { type: 'image/jpeg' });
+    expect(setFieldImage(draft, 2, named, objectUrls()).design.fields[2]).toMatchObject({
+      file: 'images/sponsor-logo.jpeg',
+    });
+    const unnamed = new Blob(['x'], { type: 'image/webp' });
+    expect(setFieldImage(draft, 2, unnamed, objectUrls()).design.fields[2]).toMatchObject({
+      file: 'images/image.webp',
+    });
+    // Only an image field takes an image.
+    expect(setFieldImage(draft, 0, unnamed, objectUrls())).toBe(draft);
+  });
+
+  it('removes the background and the logo', () => {
+    const draft = setLogo(setBackground(draftFrom(clubFrame(), 'Club'), null), null);
+    expect(draft.design.background).toBeUndefined();
+    expect(draft.design.logo).toBeUndefined();
+    expect('background' in draft.design).toBe(false);
+  });
+
+  it('adds font files to a family of its own, new or known', () => {
+    const objectUrl = objectUrls();
+    let draft = draftFrom(clubFrame(), 'Club');
+    draft = addFontFile(draft, 'Club Serif', new File(['x'], 'bold.woff2'), objectUrl, {
+      weight: '700',
+    });
+    draft = addFontFile(draft, 'Club Sans', new File(['x'], 'sans.TTF'), objectUrl);
+    expect(draft.design.fonts).toEqual([
+      {
+        family: 'Club Serif',
+        files: [
+          { file: 'fonts/club-serif.woff2', weight: '400 700', style: 'normal' },
+          { file: 'fonts/club-serif-2.woff2', weight: '700' },
+        ],
+      },
+      { family: 'Club Sans', files: [{ file: 'fonts/club-sans-1.ttf' }] },
+    ]);
+    expect(fileUrl(draft, 'fonts/club-sans-1.ttf')).toBe('blob:http://localhost/2');
+  });
+
+  it('takes no file that is neither an image nor a font', () => {
+    const draft = draftFrom(clubFrame(), 'Club');
+    const text = new File(['x'], 'notes.txt', { type: 'text/plain' });
+    expect(addFontFile(draft, 'Club Sans', text, objectUrls())).toBe(draft);
+    expect(setBackground(draft, text, objectUrls())).toBe(draft);
+    expect(addFontFile(draft, 'Club Sans', png(), objectUrls())).toBe(draft);
+  });
+
+  it('removes a font file, and the family with its last', () => {
+    let draft = addFontFile(
+      draftFrom(clubFrame(), 'Club'),
+      'Club Serif',
+      new File(['x'], 'b.woff2'),
+      objectUrls(),
+    );
+    draft = removeFontFile(draft, 'Club Serif', 0);
+    expect(draft.design.fonts[0].files.map((file) => file.file)).toEqual([
+      'fonts/club-serif-2.woff2',
+    ]);
+    draft = removeFontFile(draft, 'Club Serif', 0);
+    expect(draft.design.fonts).toEqual([]);
+    expect(removeFont(draftFrom(clubFrame(), 'Club'), 'Club Serif').design.fonts).toEqual([]);
+  });
+
+  it('shows the draft as a detail: saved files at their addresses, new ones at blob:', () => {
+    const draft = setBackground(draftFrom(clubFrame(), 'Club'), png(), objectUrls());
+    const detail = draftDetail(draft);
+    expect(detail.id).toBe('draft');
+    expect(detail.name).toBe('Club');
+    expect(detail.design).toBe(draft.design);
+    expect(detail.files['images/background.png']).toBe('blob:http://localhost/1');
+    expect(detail.files['images/club.svg']).toBe(fileAddress('images/club.svg'));
+  });
+
+  it('owns the blob: addresses of the files chosen and lets go of those no longer named', () => {
+    const objectUrl = objectUrls();
+    let draft = setBackground(draftFrom(clubFrame(), 'Club'), png(), objectUrl);
+    draft = setBackground(draft, svg(), objectUrl);
+    draft = setFieldImage(draft, 2, png(), objectUrl);
+    expect(draftUrls(draft)).toEqual([
+      'blob:http://localhost/1',
+      'blob:http://localhost/2',
+      'blob:http://localhost/3',
+    ]);
+    const tidied = tidyFiles(draft);
+    // The first background is replaced: its address is let go.
+    expect(tidied.released).toEqual(['blob:http://localhost/1']);
+    expect(Object.keys(tidied.draft.added)).toEqual(['images/background.svg', 'images/image.png']);
+    expect(draftUrls(tidied.draft)).toEqual(['blob:http://localhost/2', 'blob:http://localhost/3']);
+    // Removing the field lets go of its image.
+    const without = tidyFiles({
+      ...tidied.draft,
+      design: removeField(tidied.draft.design, 2),
+    });
+    expect(without.released).toEqual(['blob:http://localhost/3']);
+    // Nothing to let go: the same draft.
+    expect(tidyFiles(without.draft).draft).toBe(without.draft);
+  });
+});
+
+describe('fields', () => {
+  it('knows every kind, texts first', () => {
+    expect(FIELD_KINDS).toEqual([
+      'text',
+      'place',
+      'name',
+      'drivers',
+      'car',
+      'run',
+      'event',
+      'location',
+      'date',
+      'signature',
+      'values',
+      'logo',
+      'driver_photo',
+      'car_image',
+      'image',
+    ]);
+  });
+
+  it('adds a field with the defaults of its kind, in the middle of the page', () => {
+    const name = newField('name', 'portrait');
+    expect(name).toEqual({
+      kind: 'name',
+      x: 15,
+      y: 138.5,
+      width: 180,
+      height: 20,
+      font: { family: 'Inter', weight: 400, style: 'normal' },
+      size: 28,
+      min_size: 14,
+      color: '#000000',
+      align: 'center',
+    });
+    expect(newField('text', 'landscape', { text: 'Well done' })).toMatchObject({
+      text: 'Well done',
+      x: 58.5,
+      width: 180,
+    });
+    expect(newField('values', 'portrait')).toMatchObject({
+      layout: 'row',
+      label_size: 7,
+      label_color: '#000000',
+      size: 14,
+      min_size: 7,
+    });
+    expect(newField('signature', 'portrait')).toMatchObject({ line_color: '#000000' });
+    expect(newField('logo', 'portrait')).toEqual({
+      kind: 'logo',
+      x: 80,
+      y: 133.5,
+      width: 50,
+      height: 30,
+      fit: 'contain',
+    });
+    expect(newField('image', 'portrait', { file: 'images/x.png' })).toMatchObject({
+      file: 'images/x.png',
+      fit: 'contain',
+    });
+    for (const kind of FIELD_KINDS) {
+      const field = newField(kind, 'portrait');
+      expect(field.kind).toBe(kind);
+      expect(field.x + field.width).toBeLessThanOrEqual(210);
+      expect(field.y + field.height).toBeLessThanOrEqual(297);
+    }
+  });
+
+  it('adds fields on top, up to 60', () => {
+    let design = clubFrame().design;
+    design = addField(design, newField('date', 'landscape'));
+    expect(design.fields.at(-1)?.kind).toBe('date');
+    while (canAddField(design)) design = addField(design, newField('car', 'landscape'));
+    expect(design.fields).toHaveLength(MAX_FIELDS);
+    expect(addField(design, newField('car', 'landscape'))).toBe(design);
+  });
+
+  it('moves a field up and down the order, and removes it', () => {
+    const draft = draftFrom(clubFrame(), 'Club');
+    const kinds = (design: CertificateLayout) => design.fields.map((field) => field.kind);
+    expect(kinds(moveField(draft.design, 0, 2))).toEqual(['name', 'image', 'text']);
+    expect(kinds(moveField(draft.design, 2, 0))).toEqual(['image', 'text', 'name']);
+    expect(moveField(draft.design, 0, 5)).toBe(draft.design);
+    expect(kinds(removeField(draft.design, 1))).toEqual(['text', 'image']);
+    expect(kinds(draft.design)).toEqual(['text', 'name', 'image']);
+  });
+
+  it('replaces a field', () => {
+    const design = clubFrame().design;
+    const moved = { ...design.fields[1], x: 5 } as CertificateField;
+    expect(replaceField(design, 1, moved).fields[1]).toBe(moved);
+    expect(design.fields[1].x).toBe(30);
+  });
+
+  it('changes a field’s kind where it is, keeping how its text looks', () => {
+    const name = clubFrame().design.fields[1];
+    const place = withKind(name, 'place');
+    expect(place).toMatchObject({ kind: 'place', x: 30, y: 85, width: 237, height: 20 });
+    expect(place).toMatchObject(textStyle);
+    expect(withKind(name, 'values')).toMatchObject({
+      ...textStyle,
+      layout: 'row',
+      label_size: 10,
+      label_color: '#000000',
+    });
+    const logo = withKind(name, 'logo');
+    expect(logo).toEqual({ kind: 'logo', x: 30, y: 85, width: 237, height: 20, fit: 'contain' });
+    expect(withKind(logo, 'text', { text: 'Hello' })).toMatchObject({
+      kind: 'text',
+      text: 'Hello',
+      size: 16,
+    });
+  });
+});
+
+describe('the geometry of a field', () => {
+  const frame: Frame = { x: 20, y: 30, width: 50, height: 20 };
+
+  it('knows the size of each page', () => {
+    expect(pageSize('portrait')).toEqual({ width: 210, height: 297 });
+    expect(pageSize('landscape')).toEqual({ width: 297, height: 210 });
+  });
+
+  it('turns pixels into mm and back at a scale', () => {
+    expect(pxToMm(150, 3)).toBe(50);
+    expect(mmToPx(50, 3)).toBe(150);
+  });
+
+  it('moves on the 1 mm grid, freely to a tenth, and stays on the page', () => {
+    expect(moveFrame(frame, 10.4, -5.6, 'portrait')).toEqual({ ...frame, x: 30, y: 24 });
+    expect(moveFrame(frame, 10.44, -5.66, 'portrait', true)).toEqual({
+      ...frame,
+      x: 30.4,
+      y: 24.3,
+    });
+    expect(moveFrame(frame, -100, 1000, 'portrait')).toEqual({ ...frame, x: 0, y: 277 });
+    expect(moveFrame({ ...frame, width: 12.5 }, 500, 0, 'portrait').x).toBe(197.5);
+  });
+
+  it('resizes at each of eight handles', () => {
+    expect(HANDLES).toEqual(['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']);
+    const at = (handle: (typeof HANDLES)[number]) => resizeFrame(frame, handle, 5, 5, 'portrait');
+    expect(at('se')).toEqual({ x: 20, y: 30, width: 55, height: 25 });
+    expect(at('nw')).toEqual({ x: 25, y: 35, width: 45, height: 15 });
+    expect(at('n')).toEqual({ x: 20, y: 35, width: 50, height: 15 });
+    expect(at('e')).toEqual({ x: 20, y: 30, width: 55, height: 20 });
+    expect(at('s')).toEqual({ x: 20, y: 30, width: 50, height: 25 });
+    expect(at('w')).toEqual({ x: 25, y: 30, width: 45, height: 20 });
+    expect(at('ne')).toEqual({ x: 20, y: 35, width: 55, height: 15 });
+    expect(at('sw')).toEqual({ x: 25, y: 30, width: 45, height: 25 });
+  });
+
+  it('keeps a resized field at least 1 mm and on the page', () => {
+    expect(resizeFrame(frame, 'e', -100, 0, 'portrait')).toEqual({ ...frame, width: 1 });
+    expect(resizeFrame(frame, 'w', 100, 0, 'portrait')).toEqual({ ...frame, x: 69, width: 1 });
+    expect(resizeFrame(frame, 'nw', -100, -100, 'portrait')).toEqual({
+      x: 0,
+      y: 0,
+      width: 70,
+      height: 50,
+    });
+    expect(resizeFrame(frame, 'se', 1000, 1000, 'portrait')).toEqual({
+      x: 20,
+      y: 30,
+      width: 190,
+      height: 267,
+    });
+    expect(resizeFrame(frame, 'se', 2.26, 0, 'portrait', true).width).toBe(52.3);
+  });
+
+  it('drags by pixels at a scale', () => {
+    expect(dragFrame(frame, 'move', 30, 15, 3, 'portrait', false)).toEqual({
+      ...frame,
+      x: 30,
+      y: 35,
+    });
+    expect(dragFrame(frame, 'se', 30, 15, 3, 'portrait', false)).toEqual({
+      ...frame,
+      width: 60,
+      height: 25,
+    });
+  });
+
+  it('moves by 1 mm with the arrow keys, 10 mm with Shift, and stays on the page', () => {
+    expect(nudgeFrame(frame, 'ArrowLeft', false, 'portrait')).toEqual({ ...frame, x: 19 });
+    expect(nudgeFrame(frame, 'ArrowDown', true, 'portrait')).toEqual({ ...frame, y: 40 });
+    expect(nudgeFrame({ ...frame, x: 12.5 }, 'ArrowRight', false, 'portrait')?.x).toBe(13.5);
+    expect(nudgeFrame({ ...frame, y: 3 }, 'ArrowUp', true, 'portrait')?.y).toBe(0);
+    expect(nudgeFrame(frame, 'Enter', false, 'portrait')).toBeNull();
+  });
+
+  it('keeps the fields on the page when it turns', () => {
+    const design = withPage(clubFrame().design, 'portrait');
+    expect(design.page).toBe('portrait');
+    // 257 mm wide on a 210 mm page: as wide as the page, at its left.
+    expect(design.fields[0]).toMatchObject({ x: 0, width: 210 });
+    expect(design.fields[1]).toMatchObject({ x: 0, width: 210, y: 85 });
+    expect(design.fields[2]).toMatchObject({ x: 120, y: 170 });
+    const back = withPage(design, 'landscape');
+    expect(back.fields[1]).toMatchObject({ x: 0, width: 210, y: 85 });
+    const low = { ...design.fields[2], y: 280, height: 15 } as CertificateField;
+    expect(withPage(replaceField(design, 2, low), 'landscape').fields[2]).toMatchObject({
+      y: 195,
+      height: 15,
+    });
+  });
+});
+
+describe('sample data', () => {
+  it('shows a race with the values printed for a race', () => {
+    const sample = sampleCertificate({ kind: 'race', team: false, longName: false }, 'en', t);
+    expect(sample.certificate).toMatchObject({ place: 1, team: false, drivers: [] });
+    expect(sample.certificate.stats.map((stat) => stat.id)).toEqual([
+      'laps',
+      'time',
+      'best',
+      'lane',
+    ]);
+    expect(sample.certificate.car).toContain('1:32');
+    expect(sample.subtitle).toBe('Race');
+    expect(sample.texts.signature).toBe('Race control');
+    expect(sample.texts.event).not.toBe('');
+    expect(sample.texts.location).not.toBe('');
+    expect(sample.texts.date).not.toBe('');
+    expect(sample.photo).toMatch(/^data:image\/svg\+xml,/);
+    expect(sample.carImage).toMatch(/^data:image\/svg\+xml,/);
+  });
+
+  it('shows a team with its drivers and no driver’s photo', () => {
+    const sample = sampleCertificate(
+      { kind: 'race', team: true, longName: false },
+      'de',
+      tIn('de'),
+    );
+    expect(sample.certificate.team).toBe(true);
+    expect(sample.certificate.drivers.length).toBeGreaterThan(1);
+    expect(sample.photo).toBeNull();
+    expect(sample.subtitle).toBe('Rennen');
+    expect(sample.certificate.stats.find((stat) => stat.id === 'best')?.value).toContain(',');
+  });
+
+  it('shows a series and an evening with their values', () => {
+    const series = sampleCertificate({ kind: 'series', team: false, longName: false }, 'en', t);
+    expect(series.certificate.stats.map((stat) => stat.id)).toEqual(['points', 'wins', 'rounds']);
+    expect(series.carImage).toBeNull();
+    const evening = sampleCertificate({ kind: 'evening', team: false, longName: false }, 'en', t);
+    expect(evening.certificate.stats.map((stat) => stat.id)).toEqual(['pole', 'fastest']);
+    expect(new Set([series.texts.event, evening.texts.event]).size).toBe(2);
+  });
+
+  it('has a long name to see a text made smaller', () => {
+    const short = sampleCertificate({ kind: 'race', team: false, longName: false }, 'en', t);
+    const long = sampleCertificate({ kind: 'race', team: false, longName: true }, 'en', t);
+    expect(long.certificate.name.length).toBeGreaterThan(2 * short.certificate.name.length);
+    const team = sampleCertificate({ kind: 'evening', team: true, longName: true }, 'en', t);
+    expect(team.certificate.team).toBe(true);
+    expect(team.certificate.name.length).toBeGreaterThan(30);
+  });
+});
+
+describe('saving', () => {
+  /** A draft of club-frame with a new background, a new font and a field
+   * of an image left out again. */
+  function changed(): CertificateDraft {
+    const objectUrl = objectUrls();
+    let draft = setBackground(draftFrom(clubFrame(), 'Club'), png(), objectUrl);
+    draft = addFontFile(draft, 'Club Sans', new File(['x'], 'sans.woff2'), objectUrl);
+    draft = setFieldImage(draft, 2, png(), objectUrl);
+    return { ...draft, design: removeField(draft.design, 2) };
+  }
+
+  it('puts only the new files the design names', () => {
+    expect(fileSteps(changed()).map((step) => step.path)).toEqual([
+      'images/background.png',
+      'fonts/club-sans-1.woff2',
+    ]);
+  });
+
+  it('creates a copy, then puts its files, then its design', async () => {
+    const { api, calls } = fakeApi();
+    const created = vi.fn();
+    const saved = await saveDesign(
+      api,
+      { editing: null, copyOf: 'club-frame' },
+      changed(),
+      created,
+    );
+    expect(calls).toEqual([
+      'create Club club-frame',
+      'put club-frame-2 images/background.png',
+      'put club-frame-2 fonts/club-sans-1.woff2',
+      'update club-frame-2 Club',
+    ]);
+    expect(created).toHaveBeenCalledWith('club-frame-2');
+    expect(saved.id).toBe('club-frame-2');
+    const change = api.updateCertificateDesign.mock.calls[0][1];
+    expect(change.design.background).toEqual({ file: 'images/background.png' });
+    expect(change.design.fields).toHaveLength(2);
+  });
+
+  it('creates a new one without a copy', async () => {
+    const { api, calls } = fakeApi();
+    await saveDesign(api, { editing: null, copyOf: null }, starterDraft('Club', t));
+    expect(calls).toEqual(['create Club -', 'update club-frame-2 Club']);
+  });
+
+  it('changes one of one’s own in place', async () => {
+    const { api, calls } = fakeApi();
+    await saveDesign(api, { editing: 'club-frame', copyOf: null }, changed());
+    expect(calls).toEqual([
+      'put club-frame images/background.png',
+      'put club-frame fonts/club-sans-1.woff2',
+      'update club-frame Club',
+    ]);
+  });
+
+  it('deletes the files it put when the design is refused, and throws', async () => {
+    const { api, calls } = fakeApi();
+    api.updateCertificateDesign.mockRejectedValueOnce(
+      invalid({ reason: 'bad_value', field: 'design.fields[0].x' }),
+    );
+    await expect(
+      saveDesign(api, { editing: 'club-frame', copyOf: null }, changed()),
+    ).rejects.toThrow('certificate_design_invalid');
+    expect(calls).toEqual([
+      'put club-frame images/background.png',
+      'put club-frame fonts/club-sans-1.woff2',
+      'delete club-frame images/background.png',
+      'delete club-frame fonts/club-sans-1.woff2',
+    ]);
+  });
+
+  it('stops at a refused file and deletes those put before it', async () => {
+    const { api, calls } = fakeApi();
+    api.putCertificateFile
+      .mockImplementationOnce(async (id: string, path: string) => {
+        calls.push(`put ${id} ${path}`);
+        return clubFrame();
+      })
+      .mockRejectedValueOnce(
+        invalid({ reason: 'wrong_file_kind', file: 'fonts/club-sans-1.woff2' }),
+      );
+    const created = vi.fn();
+    await expect(
+      saveDesign(api, { editing: null, copyOf: null }, changed(), created),
+    ).rejects.toThrow('certificate_design_invalid');
+    expect(calls).toEqual([
+      'create Club -',
+      'put club-frame-2 images/background.png',
+      'delete club-frame-2 images/background.png',
+    ]);
+    // The design exists now: saving again changes it.
+    expect(created).toHaveBeenCalledWith('club-frame-2');
+  });
+
+  it('throws the refusal even when deleting a file fails too', async () => {
+    const { api } = fakeApi();
+    const refusal = invalid({ reason: 'bad_value', field: 'name' });
+    api.updateCertificateDesign.mockRejectedValueOnce(refusal);
+    api.deleteCertificateFile.mockRejectedValue(new ApiError('network'));
+    await expect(saveDesign(api, { editing: 'club-frame', copyOf: null }, changed())).rejects.toBe(
+      refusal,
+    );
+    expect(api.deleteCertificateFile).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('where a refusal is', () => {
+  const draft = () => draftFrom(clubFrame(), 'Club');
+
+  it('finds the field the service names', () => {
+    const at = (field: string) =>
+      refusalPlace(invalid({ reason: 'bad_value', field }), draft(), t)?.place;
+    expect(at('name')).toEqual({ area: 'name' });
+    expect(at('design.page')).toEqual({ area: 'design', key: 'page' });
+    expect(at('design.paper')).toEqual({ area: 'design', key: 'paper' });
+    expect(at('design.background.file')).toEqual({ area: 'design', key: 'background' });
+    expect(at('design.logo')).toEqual({ area: 'design', key: 'logo' });
+    expect(at('design.fonts[0].files[1].weight')).toEqual({ area: 'font', index: 0 });
+    expect(at('design.fields[2].x')).toEqual({ area: 'field', index: 2, key: 'x' });
+    expect(at('design.fields[1].font.family')).toEqual({ area: 'field', index: 1, key: 'font' });
+    expect(at('design.fields[1]')).toEqual({ area: 'field', index: 1, key: null });
+    expect(at('design.fields')).toEqual({ area: 'design', key: 'fields' });
+    // The manifest's names, as the rules in the browser give them.
+    expect(at('certificate.fields[0].size')).toEqual({ area: 'field', index: 0, key: 'size' });
+    expect(at('elsewhere')).toBeUndefined();
+  });
+
+  it('finds the place of a file refused by its path', () => {
+    const at = (file: string) =>
+      refusalPlace(invalid({ reason: 'type_mismatch', file }), draft(), t);
+    expect(at('images/frame.svg')?.place).toEqual({ area: 'design', key: 'background' });
+    expect(at('images/club.svg')?.place).toEqual({ area: 'design', key: 'logo' });
+    expect(at('fonts/club-serif.woff2')?.place).toEqual({ area: 'font', index: 0 });
+    expect(at('images/sponsor.png')?.place).toEqual({ area: 'field', index: 2, key: 'file' });
+    expect(at('images/unknown.png')).toBeNull();
+  });
+
+  it('says the reason, or the code’s text for a reason it does not know', () => {
+    const known = refusalPlace(invalid({ reason: 'bad_color', field: 'design.paper' }), draft(), t);
+    expect(known?.text).toBe('A colour is not in hex (#rgb, #rrggbb or #rrggbbaa).');
+    expect(
+      refusalPlace(invalid({ reason: 'bad_color', field: 'design.paper' }), draft(), tIn('de'))
+        ?.text,
+    ).toBe(translate('de', 'extensions.reason.bad_color'));
+    const unknown = refusalPlace(invalid({ reason: 'new', field: 'name' }), draft(), t);
+    expect(unknown?.text).toBe(t('api_error.certificate_design_invalid'));
+  });
+
+  it('has no place for other refusals', () => {
+    expect(refusalPlace(new ApiError('unknown_certificate_design'), draft(), t)).toBeNull();
+    expect(refusalPlace(new Error('x'), draft(), t)).toBeNull();
+    expect(refusalPlace(invalid({ reason: 'bad_value' }), draft(), t)).toBeNull();
+  });
+});
