@@ -77,11 +77,12 @@ describe('the CSS of a theme', () => {
       'flip-bg': '#111111',
       'background-veil': '#00000080',
       'gauge-face': '#222222',
+      link: '#38bdf8',
     };
     const css = (area: 'display' | 'interface') =>
       declarations(appearanceCss(theme({ dark: colours }), area, ORIGIN), area, 'dark');
     expect(css('display')).toEqual(colours);
-    expect(css('interface')).toEqual({ 'gauge-face': '#222222' });
+    expect(css('interface')).toEqual({ 'gauge-face': '#222222', link: '#38bdf8' });
   });
 
   it('writes no value that is not a public colour in hex', () => {

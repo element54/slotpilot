@@ -175,6 +175,9 @@
         "accent-fg": {
           "$ref": "#/$defs/color"
         },
+        "link": {
+          "$ref": "#/$defs/color"
+        },
         "running-bg": {
           "$ref": "#/$defs/color"
         },

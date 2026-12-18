@@ -29,6 +29,7 @@
   --border: #cbd5e1;
   --accent: #2563eb;
   --accent-fg: #ffffff;
+  --link: #0000ee;
   --running-bg: #dcfce7;
   --running-fg: #166534;
   --paused-bg: #fef3c7;
@@ -96,6 +97,7 @@
   --border: #334155;
   --accent: #60a5fa;
   --accent-fg: #0b0f14;
+  --link: #9e9eff;
   --running-bg: #14532d;
   --running-fg: #bbf7d0;
   --paused-bg: #78350f;
@@ -249,6 +251,14 @@ body {
   background-repeat: repeat, var(--background-repeat, no-repeat);
   background-position: center;
   background-attachment: fixed;
+}
+
+/* Text links. The base is the browser's own colour of an unvisited link,
+   in both colour schemes; a visited link keeps it. Inside :where() the
+   rule weighs nothing, as the browser's own: every rule that colours a
+   link itself (a.button, a page's own links) still goes first. */
+:where(a:link, a:visited) {
+  color: var(--link);
 }
 
 button,

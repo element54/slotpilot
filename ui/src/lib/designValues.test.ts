@@ -200,6 +200,15 @@ describe('the design values', () => {
     expect(wrong).toEqual([]);
   });
 
+  it('colour text links, without weight against a link that sets its own colour', () => {
+    // Inside :where() the rule weighs nothing, as the browser's own colour
+    // of links: every rule that colours a link (a.button, a page's own
+    // links) still goes first.
+    const rule = allRules(appCss).find(({ selector }) => selector.includes(':link'));
+    expect(rule?.selector).toBe(':where(a:link, a:visited)');
+    expect(rule?.body.trim()).toBe('color: var(--link);');
+  });
+
   it('that the view decides are never defined in app.css', () => {
     const undecided = designValues.filter((value) => value.base === null);
     expect(undecided.map((value) => value.name)).toContain('leader');
@@ -238,6 +247,7 @@ describe('the design values', () => {
       'backdrop',
       'accent',
       'accent-fg',
+      'link',
       'running-bg',
       'running-fg',
       'running-dot',

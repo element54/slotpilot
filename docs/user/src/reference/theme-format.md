@@ -81,8 +81,9 @@ The columns "Light" and "Dark" give the standard look, which applies where a the
 | `border` | both | `#cbd5e1` | `#334155` | borders |
 | `row-hover` | both | `#eef2f7` | `#1a2230` | a table row under the pointer |
 | `backdrop` | both | `rgb(15 23 42 / 45%)` | `rgb(0 0 0 / 60%)` | the shade behind a dialog |
-| `accent` | both | `#2563eb` | `#60a5fa` | links, chosen items, main buttons |
+| `accent` | both | `#2563eb` | `#60a5fa` | chosen items, main buttons, the titles in lists that open an entry |
 | `accent-fg` | both | `#ffffff` | `#0b0f14` | text on the accent |
+| `link` | both | `#0000ee` | `#9e9eff` | links in running text, visited or not |
 | `running-bg` | both | `#dcfce7` | `#14532d` | the badge of a running race |
 | `running-fg` | both | `#166534` | `#bbf7d0` | its text |
 | `running-dot` | both | `#16a34a` | `#4ade80` | its dot |

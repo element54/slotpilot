@@ -14,6 +14,7 @@
     { "name": "backdrop", "kind": "color", "group": "base", "public": true, "areas": ["display", "interface"], "base": { "light": "rgb(15 23 42 / 45%)", "dark": "rgb(0 0 0 / 60%)" } },
     { "name": "accent", "kind": "color", "group": "accent", "public": true, "areas": ["display", "interface"], "base": { "light": "#2563eb", "dark": "#60a5fa" } },
     { "name": "accent-fg", "kind": "color", "group": "accent", "public": true, "areas": ["display", "interface"], "base": { "light": "#ffffff", "dark": "#0b0f14" } },
+    { "name": "link", "kind": "color", "group": "accent", "public": true, "areas": ["display", "interface"], "base": { "light": "#0000ee", "dark": "#9e9eff" } },
     { "name": "running-bg", "kind": "color", "group": "state", "public": true, "areas": ["display", "interface"], "base": { "light": "#dcfce7", "dark": "#14532d" } },
     { "name": "running-fg", "kind": "color", "group": "state", "public": true, "areas": ["display", "interface"], "base": { "light": "#166534", "dark": "#bbf7d0" } },
     { "name": "running-dot", "kind": "color", "group": "state", "public": true, "areas": ["display", "interface"], "base": { "light": "#16a34a", "dark": "#4ade80" } },

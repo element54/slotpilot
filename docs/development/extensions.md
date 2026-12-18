@@ -40,7 +40,7 @@ The test `designValues.test.ts` reads the root rules of `app.css` and checks for
 Public values, each per colour scheme:
 
 - base: `bg`, `surface`, `fg`, `muted`, `faint`, `border`, `row-hover`, `backdrop`;
-- accent: `accent`, `accent-fg`;
+- accent: `accent`, `accent-fg`, `link` (links in running text; base the browser's colour of an unvisited link, light `#0000ee`, dark `#9e9eff`. `app.css` gives it to every link, visited or not, with `:where(a:link, a:visited)`, which weighs nothing, as the browser's own colour of links does: a link that a rule colours itself, such as `a.button` or the titles of a list, keeps that colour);
 - state: `running-bg`, `running-fg`, `running-dot`, `paused-bg`, `paused-fg`;
 - times: `fastest` (the best lap), `personal-best`, `slower`, `highlight` (penalties, urgent pit stops), `leader` (the first place; no base);
 - signals: `false-start` (base `var(--button-danger)`), `button-danger`, `button-danger-fg`, `button-warning`, `button-warning-fg`;
