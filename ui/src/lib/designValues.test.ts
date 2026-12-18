@@ -398,5 +398,36 @@ describe('the race views', () => {
     }
     // The vintage board has its own palette.
     expect(views['../views/VintageView.svelte']).not.toContain('--leader');
+    // The winner screen's large P1 too, in the winner's lane without a
+    // theme; on the vintage board its flip digit's colour goes first.
+    expect(views['../views/WinnerScreen.svelte']).toContain(
+      'color: var(--digit-fg, var(--leader, var(--lane-color, var(--fg))));',
+    );
+    const vintageFrame = allRules(styleOf(views['../views/ResultFrame.svelte'])).find(
+      ({ selector }) => selector === '.screen.vintage',
+    );
+    expect(vintageFrame?.body).toContain('--digit-fg: var(--vintage-digit-fg)');
+  });
+
+  it('take no value from the lane colour at their root', () => {
+    // --lane-color is set per lane or entry, further down: a custom property
+    // made of it at the root would be worked out there, without it.
+    const wrong: string[] = [];
+    let checked = 0;
+    for (const [path, source] of screens) {
+      const root = rootClass(source);
+      if (root === null) continue;
+      checked += 1;
+      for (const { selector, body } of allRules(styleOf(source))) {
+        const atRoot = selector
+          .split(',')
+          .some((part) => new RegExp(`^\\.${root}(?![\\w-])[^\\s>+~]*$`).test(part.trim()));
+        if (atRoot && /--[\w-]+:[^;]*var\(--lane-color\b/.test(body)) {
+          wrong.push(`${fileName(path)}: ${selector}`);
+        }
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(10);
+    expect(wrong).toEqual([]);
   });
 });

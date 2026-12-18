@@ -77,8 +77,10 @@
     /* One pixel of the 1600 × 900 draft, in the room the footer leaves. */
     --v: min(100vw / 1600, (100vh - var(--footer)) / 900);
     --gold: var(--highlight);
+    /* The big place digits: no tile, and no --digit-fg here, so that each
+       digit takes its own lane's colour where it is shown (--lane-color is
+       set per entry, further down). */
     --digit-bg: transparent;
-    --digit-fg: var(--lane-color);
     --card-border: transparent;
     position: fixed;
     inset: 0;

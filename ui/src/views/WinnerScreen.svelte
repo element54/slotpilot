@@ -406,7 +406,9 @@
     font-weight: 800;
     line-height: 0.9;
     padding: 0 calc(12 * var(--v));
-    color: var(--digit-fg);
+    /* The winner's lane, or the colour a theme gives position 1; the
+       vintage board's flip digit (--digit-fg) keeps its own. */
+    color: var(--digit-fg, var(--leader, var(--lane-color, var(--fg))));
     background: var(--digit-bg);
     border-radius: calc(10 * var(--v));
   }

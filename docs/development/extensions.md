@@ -106,7 +106,7 @@ Every race view and every screen that covers one (`ui/src/views/*View.svelte`, `
 | tower | `var(--fg)` (the row's text) |
 | vintage | its own palette; does not read `--leader` |
 
-A position is the leader's only while the view ranks the drivers (`class:leader`). The winner screen's large `P1` keeps its own colour.
+A position is the leader's only while the view ranks the drivers (`class:leader`). The winner screen's large `P1` (`WinnerScreen.svelte`, `.hero-position`) reads `var(--leader, var(--lane-color, var(--fg)))`, in the winner's lane without a theme; on the vintage board `.screen.vintage` sets `--digit-fg` to its flip digit's colour, which goes first.
 
 ## Values made of other values
 
@@ -116,7 +116,7 @@ A custom property whose value uses `var()` is worked out on the element that dec
 
 A second test in `designValues.test.ts` finds every hex, `rgb()` and `hsl()` colour in `ui/src/views/` and compares them with a short list of the ones allowed, each with its reason: the sketches of the view chooser's tiles (`DesignPreview.svelte`) and the white core of a lightning bolt and the canvas mask of the rain (`RainOverlay.svelte`). Any other colour in a view is a design value.
 
-Three more tests there hold what the views read: the root of every race view and covering screen (the class of the element its markup opens with) has `background: var(--page-bg)` and no `var(--bg)`, the arm screen excepted; every rule in a view that sets `--bg` for itself also sets `--page-bg`, and the vintage board's root sets `--page-bg: var(--vintage-bg)`; `--leader` stands only as `var(--leader, <fallback>)`, in each view that ranks the drivers, and never in the vintage board.
+Four more tests there hold what the views read: the root of every race view and covering screen (the class of the element its markup opens with) has `background: var(--page-bg)` and no `var(--bg)`, the arm screen excepted; every rule in a view that sets `--bg` for itself also sets `--page-bg`, and the vintage board's root sets `--page-bg: var(--vintage-bg)`; `--leader` stands only as `var(--leader, <fallback>)`, in each view that ranks the drivers and on the winner screen, and never in the vintage board; no rule at the root of a race view or covering screen makes a custom property of `var(--lane-color)`, which is set per lane further down and would be worked out at the root without it.
 
 ## Bundled fonts
 
