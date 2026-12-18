@@ -1,0 +1,455 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Track profiles - SlotPilot Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../css/gallery-a8a772aa.css">
+        <link rel="stylesheet" href="../online/online-fe5df528.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-5ad42bd3.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-9e708c80.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">SlotPilot Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="track-profiles"><a class="header" href="#track-profiles">Track profiles</a></h1>
+<p>This page helps you describe your track to SlotPilot: its lanes, the devices it is wired to, where its sensors are, where cars refuel, and its logo.</p>
+<ul>
+<li><a href="#managing-track-profiles">Managing track profiles</a>: the list and the editor.</li>
+<li>The editor’s tabs: <a href="#general">General</a>, <a href="#devices">Devices</a>, <a href="#lanes">Lanes</a> (with <a href="#wiring">Wiring</a>, <a href="#refuel-point">Refuel point</a>, <a href="#timing-points-and-speed-trap">Timing points and speed trap</a>), <a href="#chaos">Chaos</a> and <a href="#start-lights">Start lights</a>.</li>
+<li><a href="#track-logo">Track logo</a> and <a href="#export-and-import">Export and import</a>.</li>
+</ul>
+<h2 id="what-a-track-profile-is"><a class="header" href="#what-a-track-profile-is">What a track profile is</a></h2>
+<p>A track profile holds everything about the track itself, and nothing about the rules of a race (those are in the <a href="race-profiles.html">race profile</a>):</p>
+<ul>
+<li>the lanes, with name, colour, minimum lap time and lap length;</li>
+<li>the devices the track is wired to, e.g. a controller with the lap sensors and a relay board for the track power;</li>
+<li>for each lane its start/finish sensor, track power relay and chaos button, and where it refuels; if you have them, its timing points and speed trap;</li>
+<li>chaos buttons that belong to no lane, and start lights at the devices;</li>
+<li>the track’s logo.</li>
+</ul>
+<p>Race control chooses the track profile on the <strong>Race</strong> page under <strong>Track profile</strong>, in setup.</p>
+<p>A fresh installation has the track profile <strong>2 lanes</strong> on the simulator (see <a href="../getting-started/first-race.html#the-default-profiles">Your first race with the simulator</a>). With the simulator, keys in race control stand in for the sensors, refuel points, timing points and chaos buttons: see <a href="../getting-started/first-race.html#drive-the-simulator">Drive the simulator</a>.</p>
+<blockquote>
+<p><strong>Note:</strong> Track profiles are JSON files in the folder <code>tracks</code> of the <a href="../operations/installation.html#where-the-data-is">data folder</a>, one file per profile. The JSON Schema <code>schemas/slotpilot.track.v2.schema.json</code> in SlotPilot’s source describes them. You can edit them by hand too; click <strong>Reload profiles</strong> on the <strong>Race</strong> page afterwards.</p>
+</blockquote>
+<h2 id="managing-track-profiles"><a class="header" href="#managing-track-profiles">Managing track profiles</a></h2>
+<p>Only administrators edit track profiles, under <strong>Admin</strong> → <strong>Track profiles</strong>. The list shows each profile’s logo, lane colours, <strong>Name</strong>, <strong>File</strong>, <strong>Lanes</strong> and <strong>Devices</strong>.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Button</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>New track profile</strong></td><td>Opens the editor with two lanes and the simulator.</td></tr>
+<tr><td><strong>Edit</strong></td><td>Opens a profile in the editor.</td></tr>
+<tr><td><strong>Copy</strong></td><td>Opens a copy named “… (copy)”, with the logo, which you save as a new profile.</td></tr>
+<tr><td><strong>Delete</strong></td><td>Removes a profile, with its logo.</td></tr>
+<tr><td><strong>Download</strong>, <strong>Import files…</strong></td><td>See <a href="#export-and-import">Export and import</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<p>Changes apply at once before the start; during a run, once race control is back in setup.</p>
+<p>The editor has the tabs <strong>General</strong>, <strong>Devices</strong>, <strong>Lanes</strong>, <strong>Chaos</strong> and <strong>Start lights</strong>. Click <strong>Save</strong> when you are done.</p>
+<p>Below the tabs the editor lists two kinds of message:</p>
+<ul>
+<li>what is wrong, which you fix before saving;</li>
+<li>warnings, which you may save anyway.</li>
+</ul>
+<blockquote>
+<p><strong>Note:</strong> <strong>Chaos</strong> shows only when a device has pins to wire (any but the simulator and an LED start light). <strong>Start lights</strong> shows only with such a device or an LED start light.</p>
+</blockquote>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/race-control/track-profile-general.png" alt="The track profile editor on the General tab, with the name, the grid, the notice for bouncing sensors and the logo."><span class="img-wrapper"><img src="../images/race-control/track-profile-general.png" alt="The track profile editor on the General tab, with the name, the grid, the notice for bouncing sensors and the logo."></span></label></p>
+<h2 id="general"><a class="header" href="#general">General</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Setting</th><th>What it does</th><th>Default</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Name</strong></td><td>The name in lists and in race control.</td><td>–</td></tr>
+<tr><td><strong>Grid</strong></td><td>Where the cars stand at the start. <strong>Past the line (the first pass completes lap 1)</strong>, or <strong>Before the line (the first pass starts timing)</strong>.</td><td><strong>Past the line</strong></td></tr>
+<tr><td><strong>Bouncing sensors</strong></td><td>Race control is told when more passes of a lane than <strong>Notice after more than … rejected passes</strong> are rejected as too fast <strong>within … laps</strong>. A pass is too fast when it comes sooner than the lane’s minimum lap time. Race profiles can turn the notice off.</td><td>2 passes within 5 laps</td></tr>
+<tr><td><strong>Logo</strong></td><td>The track’s logo, see <a href="#track-logo">Track logo</a>.</td><td>none</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="devices"><a class="header" href="#devices">Devices</a></h2>
+<p>The <strong>Devices</strong> tab lists the devices the track is wired to, from 1 to 16.</p>
+<ul>
+<li>One of them is the <strong>Main device</strong>, whose clock times the race.</li>
+<li>For every other device you choose what happens <strong>On failure</strong> during a run: <strong>Pause the run</strong> or <strong>Only warn</strong>.</li>
+</ul>
+<p>What you can do on the tab:</p>
+<ul>
+<li><strong>Add device</strong>: choose the <strong>Kind of the new device</strong>, type a <strong>Name of the new device</strong> and click <strong>Add device</strong>.</li>
+<li>The settings button of a row shows that device’s connection below the table: port, box number, network address or uid, as its kind asks.</li>
+<li>The test button (<strong>Test …</strong>) opens <strong>Test connector</strong> with that device’s settings, for administrators.</li>
+<li><strong>Pin use</strong> below each device lists every pin the profile uses on it and what for, and flags pins used twice.</li>
+</ul>
+<p>The simulator has two settings of its own:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Setting</th><th>When ticked</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Halt all cars at once, as a digital system</strong></td><td>It stops and releases every car at once instead of switching a relay per lane.</td></tr>
+<tr><td><strong>Start lights of its own, as a digital system</strong></td><td>It times the start lights itself.</td></tr>
+</tbody>
+</table>
+</div>
+<p>How to choose and connect each kind of device is in the Operations chapter:</p>
+<ul>
+<li><a href="../operations/hardware.html">Hardware</a>: the kinds, choosing one, access rights, testing the wiring;</li>
+<li><a href="../operations/hardware/legacy.html">Legacy control units</a>, <a href="../operations/hardware/osrp.html">OSRP devices</a>, <a href="../operations/hardware/raspberry-pi-gpio.html">Raspberry Pi GPIO</a>, <a href="../operations/hardware/adalight.html">Adalight start lights</a>;</li>
+<li><a href="../operations/hardware/several-devices.html">Several devices per track profile</a>: the main device, <strong>On failure</strong>, pins on several devices and clock matching.</li>
+</ul>
+<h2 id="lanes"><a class="header" href="#lanes">Lanes</a></h2>
+<p>A track has 1 to 16 lanes, the simulator at most 8. The <strong>Lanes</strong> tab has a row per lane:</p>
+<ul>
+<li><strong>Add lane</strong> adds one after the last.</li>
+<li>The remove button of a row removes that lane.</li>
+</ul>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Setting</th><th>What it does</th><th>Default</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Name</strong></td><td>The lane’s name in race control and the race views.</td><td>empty: “Lane 1”, “Lane 2”, …</td></tr>
+<tr><td><strong>Colour</strong></td><td>The lane’s colour everywhere in SlotPilot.</td><td>a colour no other lane has</td></tr>
+<tr><td><strong>Minimum lap time (s)</strong></td><td>Passes sooner than this after the last one are thrown away as a bouncing sensor.</td><td>1.5 s (a new lane takes the one before it)</td></tr>
+<tr><td><strong>Lap length (cm)</strong></td><td>How long a lap on this lane is, in whole centimetres. The race views show the speed of the last and best lap from it, as the model’s own or scaled up to the real car’s (see <a href="race-profiles.html#general">Race profiles</a> for the scale).</td><td>unknown</td></tr>
+<tr><td><strong>Refuelling</strong></td><td>Where cars of this lane refuel, see <a href="#refuel-point">Refuel point</a>.</td><td><strong>Over the start/finish sensor</strong></td></tr>
+<tr><td><strong>Timing points</strong></td><td>How many timing points the lane has, see <a href="#timing-points-and-speed-trap">Timing points and speed trap</a>.</td><td>none</td></tr>
+<tr><td><strong>Top speed</strong></td><td>How the lane’s top speed is measured.</td><td><strong>not measured</strong></td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="wiring"><a class="header" href="#wiring">Wiring</a></h3>
+<p>With a device that has pins (any but the simulator and an LED start light), the <strong>Lanes</strong> tab also has the table <strong>Wiring</strong>, with a row per lane:</p>
+<ul>
+<li><strong>Start/finish sensor</strong>: the input that counts the laps. Every lane needs one unless the simulator is the main device.</li>
+<li><strong>Track power relay</strong>: the output that switches the lane’s power.</li>
+<li><strong>Chaos button or switch</strong>: the input of the lane’s chaos button, and its <strong>Kind</strong>:
+<ul>
+<li><strong>Button</strong>: race control resumes after it.</li>
+<li><strong>Switch</strong>: the race goes on once every switch is off again; race control cannot start or resume while one is on.</li>
+</ul>
+</li>
+</ul>
+<p>How to fill in a pin:</p>
+<ol>
+<li>Type the pin’s number in the field, or pick it from the list of the device’s pins. With several devices it names the device too, e.g. <code>Due · 4</code>.</li>
+<li>Beside it, choose the level: <strong>active when</strong> <strong>Low</strong> or <strong>High</strong> for inputs, <strong>on when</strong> <strong>Low</strong> or <strong>High</strong> for outputs.</li>
+</ol>
+<p>Refuel sensors, timing points and speed trap sensors have their pins in the table <strong>More sensors</strong> below, once a lane uses them.</p>
+<p>See <a href="../operations/hardware/several-devices.html#wiring-across-devices">Several devices per track profile</a> for pins on more than one device.</p>
+<h3 id="refuel-point"><a class="header" href="#refuel-point">Refuel point</a></h3>
+<p><strong>Refuelling</strong> says where cars of the lane refuel and change tires:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Choice</th><th>Where the car stands</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Over the start/finish sensor</strong></td><td>On the start/finish sensor.</td></tr>
+<tr><td><strong>Over a refuel sensor of its own</strong></td><td>On its <strong>Refuel sensor</strong>.</td></tr>
+<tr><td><strong>In a refuel zone (entry and exit sensor)</strong></td><td>Between its <strong>Refuel zone entry</strong> and <strong>Refuel zone exit</strong>. Both must be on the same device.</td></tr>
+<tr><td><strong>Not at all</strong></td><td>The lane has no refuel point.</td></tr>
+</tbody>
+</table>
+</div>
+<p>Tires and rain are off on a track without a refuel point. How fuel, pit stops and tires work in a race: <a href="fuel-and-pit-stops.html">Fuel and pit stops</a>.</p>
+<h3 id="timing-points-and-speed-trap"><a class="header" href="#timing-points-and-speed-trap">Timing points and speed trap</a></h3>
+<p>Timing points split a lap into sectors, for sector times in the results and the analysis.</p>
+<ul>
+<li>Add them per lane with <strong>Add timing point</strong>; <strong>Remove last timing point</strong> takes the last one off.</li>
+<li>A lane has up to 8, in the direction of travel: timing point 1 ends sector 1, and the last sector ends at start/finish.</li>
+<li>Lanes may have different numbers of points.</li>
+</ul>
+<p><strong>Top speed</strong> measures the fastest speed on a lane:</p>
+<ul>
+<li><strong>not measured</strong>;</li>
+<li><strong>speed trap (two sensors)</strong>: a <strong>Speed trap entry</strong> and <strong>Speed trap exit</strong> on the same device, and their <strong>Distance (cm)</strong>;</li>
+<li><strong>over a sector</strong>: the <strong>Sector</strong> whose time gives the speed, and its <strong>Sector length (cm)</strong>. The lane needs timing points for this.</li>
+</ul>
+<h2 id="chaos"><a class="header" href="#chaos">Chaos</a></h2>
+<p>The <strong>Chaos</strong> tab holds chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the run like the lanes’ buttons.</p>
+<ol>
+<li>Click <strong>Add chaos button</strong>.</li>
+<li>Set its pin, <strong>active when</strong> and <strong>Kind</strong> (<strong>Button</strong> or <strong>Switch</strong>).</li>
+</ol>
+<p><strong>Remove</strong> takes one out.</p>
+<p>A penalty for pressing a lane’s own chaos button can be set in the race profile: see <a href="penalties-and-corrections.html">Penalties and corrections</a>.</p>
+<h2 id="start-lights"><a class="header" href="#start-lights">Start lights</a></h2>
+<p>On screen, the start lights work without any setup. The <strong>Start lights</strong> tab adds lamps at the devices that light up in step with them, up to 16 start lights over all devices.</p>
+<ol>
+<li>Choose the <strong>Device of the new start light</strong>, where several devices can carry lamps.</li>
+<li>Click <strong>Add start light</strong>.</li>
+<li>Choose its <strong>Type</strong>:
+<ul>
+<li><strong>Formula 1 lights</strong>: <strong>Red 1</strong> to <strong>Red 5</strong>, <strong>Green</strong> and <strong>Yellow</strong>. With fewer than five reds, the last stays on until the start.</li>
+<li><strong>Traffic light</strong>: <strong>Red</strong>, <strong>Yellow</strong> and <strong>Green</strong>.</li>
+<li><strong>Drag tree</strong>: <strong>Amber 1</strong> to <strong>Amber 3</strong> (from the top), <strong>Green</strong> and <strong>Red</strong>. During a pause all three ambers light up.</li>
+</ul>
+</li>
+<li>Give its lamps an output each and choose <strong>on when</strong> <strong>Low</strong> or <strong>High</strong>. Leave a lamp empty if you don’t have it.</li>
+<li>Tick <strong>Yellow flashes (otherwise steady)</strong> if the yellow lamp should flash during a pause; for a drag tree it is <strong>The ambers flash (otherwise steady)</strong>.</li>
+</ol>
+<p>Changing the type keeps the lamps the new type has too, e.g. red 1, green and yellow from Formula 1 lights to a traffic light, and empties the others.</p>
+<p>When the start lights are used is set in the race profile. Below each start mode there, the race profile names which of these lights show it, which show it only in part because lamps it needs are left empty, and which stay dark (see <a href="start-lights.html#lamps-at-the-track">Lamps at the track</a>).</p>
+<p>To check the wiring, <strong>Test track profile</strong> lists every lamp with its output and whether it is on, a drag tree’s ambers too; an LED start light has a button for each lamp of its type (see <a href="../operations/hardware.html#test-track-profile">Test track profile</a>).</p>
+<p>Each light shows the start modes of its type and stays dark in the others; the green of a start by race control or a Le Mans start and every pause show on all of them, as far as their lamps are wired (see <a href="start-lights.html#lamps-at-the-track">Lamps at the track</a>).</p>
+<blockquote>
+<p><strong>Note:</strong> In the <a href="#what-a-track-profile-is">profile file</a>, the type is <code>"type"</code>: <code>"traffic_light"</code> or <code>"drag_tree"</code>, with a drag tree’s ambers in <code>"ambers"</code>. Without a type a start light is Formula 1 lights, as all of them were before there were types.</p>
+</blockquote>
+<blockquote>
+<p><strong>Note:</strong> An LED start light is added on the <strong>Devices</strong> tab as a device of its own; its LEDs are given to the lamps on this tab. See <a href="../operations/hardware/adalight.html#lamps">Adalight start lights</a>.</p>
+</blockquote>
+<h2 id="track-logo"><a class="header" href="#track-logo">Track logo</a></h2>
+<p>A track profile may have a logo. It shows on certificates and on the race views: in the header of several designs, on the winner screen and on the finish screen of a heat.</p>
+<ol>
+<li>Open the profile and the <strong>General</strong> tab.</li>
+<li>Under <strong>Logo</strong>, click <strong>Choose logo</strong> and choose an image file (JPEG, PNG, WebP, HEIC or SVG).</li>
+<li>Click <strong>Save</strong>.</li>
+</ol>
+<p><strong>Remove logo</strong> takes it off again.</p>
+<p>The logo is kept as an image file beside the profile. It is part of backups, and goes with the profile when you download it. Each display can hide it (see <strong>Track logo</strong> under <a href="race-views.html#display-settings">Display settings</a>).</p>
+<h2 id="export-and-import"><a class="header" href="#export-and-import">Export and import</a></h2>
+<p>Track profiles move between installations, e.g. to share them with another club.</p>
+<p><strong>Download</strong> in a profile’s row saves it as a JSON file, with its logo inside.</p>
+<p>To import:</p>
+<ol>
+<li>Click <strong>Import files…</strong> above the list and choose one or more such files.</li>
+<li>A profile with the same file name or the same name as one already there is listed under <strong>Already there</strong>. Choose <strong>Skip</strong> or <strong>Replace</strong> for each, or <strong>Skip all</strong> or <strong>Replace all</strong>.</li>
+<li>Click <strong>Import</strong>.</li>
+</ol>
+<p>A replaced profile keeps its file name. Replacing it with a file without a logo removes its logo.</p>
+<blockquote>
+<p><strong>Note:</strong> Track profiles of the first format, with one controller instead of a list of devices, are no longer read. Create them anew.</p>
+</blockquote>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../getting-started/first-race.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../race-control/race-profiles.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../getting-started/first-race.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../race-control/race-profiles.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../online/dev-notice-0cb27a10.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

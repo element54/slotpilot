@@ -1,0 +1,404 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Fuel and pit stops - SlotPilot Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../css/gallery-a8a772aa.css">
+        <link rel="stylesheet" href="../online/online-fe5df528.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-5ad42bd3.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-9e708c80.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">SlotPilot Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="fuel-and-pit-stops"><a class="header" href="#fuel-and-pit-stops">Fuel and pit stops</a></h1>
+<p>This page explains fuel, refuelling, pit stops, tire wear and rain: what you set in the race profile, what drivers must do at the track and what race control and the race views show.</p>
+<ul>
+<li><a href="#where-cars-refuel">Where cars refuel</a>, <a href="#fuel">fuel</a> and <a href="#pit-stops">pit stops</a></li>
+<li><a href="#tires">Tires</a>, <a href="#rain">rain</a> and <a href="#consumption-by-driving-style">consumption by driving style</a></li>
+<li><a href="#driver-changes-at-a-pit-stop">Driver changes at a pit stop</a> and <a href="#in-the-results">in the results</a></li>
+</ul>
+<p>Which runs can have what:</p>
+<ul>
+<li><strong>Races and practice</strong>: fuel, tires and rain. Pit stop limits are for races only.</li>
+<li><strong>Mini races</strong>: fuel, but no tires, rain, driving style or pit stop limits (see <a href="practice-qualifying-race.html#mini-races">Mini races</a>).</li>
+<li><strong>Qualifying</strong>: none of them.</li>
+<li>Pit stops count in every run.</li>
+</ul>
+<h2 id="where-cars-refuel"><a class="header" href="#where-cars-refuel">Where cars refuel</a></h2>
+<p>Each lane’s refuel point is set in the track profile under <strong>Refuelling</strong> (see <a href="track-profiles.html">Track profiles</a>):</p>
+<ul>
+<li><strong>Over the start/finish sensor</strong>: the car stands on the start/finish sensor.</li>
+<li><strong>Over a refuel sensor of its own</strong>: the car stands on a sensor in the pit lane.</li>
+<li><strong>In a refuel zone (entry and exit sensor)</strong>: the car drives into a zone between two sensors and stands there.</li>
+<li><strong>Not at all</strong>: the lane cannot refuel. The race views do not ask its driver to.</li>
+</ul>
+<p>The refuel point is where everything at the pit happens:</p>
+<ul>
+<li>Cars refuel and change tires there.</li>
+<li>Pit stops count there.</li>
+<li>A stop and go is served there, or on start/finish where the lane has no refuel point apart from it.</li>
+</ul>
+<blockquote>
+<p><strong>Note:</strong> On a track without any refuel point, SlotPilot leaves tires and rain out.</p>
+</blockquote>
+<h2 id="fuel"><a class="header" href="#fuel">Fuel</a></h2>
+<p>Fuel is on in new race profiles. Each lap uses a share of a full tank. When the tank runs low, the driver must stop at the refuel point and stand there while fuel flows in.</p>
+<h3 id="settings"><a class="header" href="#settings">Settings</a></h3>
+<p>The race profile’s <strong>Fuel, tires &amp; pits</strong> tab has a column <strong>Fuel</strong>; its heading switches fuel on and off (see <a href="race-profiles.html">Race profiles</a>):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Setting</th><th>What it does</th><th>Default</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Use per lap (%)</strong></td><td>The fuel a lap uses, in percent of a full tank.</td><td>2.5</td></tr>
+<tr><td><strong>Reminders at (%)</strong></td><td>Tank levels at which the driver is reminded to refuel, once each; again after refuelling. Without levels there are no reminders.</td><td>20, 10, 5</td></tr>
+<tr><td><strong>Warning level</strong></td><td>From this level (<strong>“low” from</strong>) the displays show the tank as low.</td><td>20</td></tr>
+<tr><td><strong>At the pit</strong></td><td>How the car refuels: <strong>Fill while standing</strong> (this many percent a second while the car stands), <strong>Fixed amount</strong> (this amount once per stop) or <strong>Fill up</strong> (a full tank once per stop). Fuel flows only once the car has stood as long as set at <strong>after</strong>.</td><td><strong>Fill while standing</strong>, 15 % a second, after 2 s</td></tr>
+<tr><td><strong>When empty / worn</strong></td><td>What laps on an empty tank do: <strong>Laps do not count</strong>, or <strong>Penalty per lap</strong> in seconds.</td><td><strong>Laps do not count</strong></td></tr>
+<tr><td><strong>Take to the next heat</strong></td><td>In a race in heats, each driver takes what is left in the tank to their next heat.</td><td>on</td></tr>
+<tr><td><strong>By driving style</strong></td><td>Fast laps cost more fuel, slow ones less; see <a href="#consumption-by-driving-style">Consumption by driving style</a>.</td><td>off</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="during-a-run"><a class="header" href="#during-a-run">During a run</a></h3>
+<ul>
+<li><strong>Fuel column</strong>: the <strong>Race</strong> page shows each car’s tank as a bar, with <strong>refuelling</strong> while fuel flows in and <strong>empty</strong> when the tank is dry. The race views show it too.</li>
+<li><strong>Reminders</strong>: at each reminder level the driver is told, e.g. “Anna: fuel at 10 %”.</li>
+<li><strong>Empty tank</strong>: “Anna: out of fuel” is announced at every lap until the car has refuelled. Those laps do not count or cost the penalty, as the race profile says.</li>
+<li><strong>No more fuel</strong>: a tank takes no more fuel once its driver has finished, is disqualified or knocked out, has made the most pit stops allowed, or the race is over.</li>
+</ul>
+<p>With the simulator, hold the keys that keep a car at its refuel point (see <a href="../getting-started/first-race.html#drive-the-simulator">Drive the simulator</a>).</p>
+<h3 id="fuel-between-heats"><a class="header" href="#fuel-between-heats">Fuel between heats</a></h3>
+<p>In a race in heats, each driver starts a heat with what was left in their tank at the end of their last heat. Nobody refuels between heats.</p>
+<ul>
+<li>The final always starts with full tanks.</li>
+<li>A discarded heat starts again with the same fuel.</li>
+<li>A tank low or empty at the start is announced after the first lap.</li>
+<li>Switch <strong>Take to the next heat</strong> off, and every heat starts with full tanks.</li>
+</ul>
+<p>Tires go to the next heat in the same way (see <a href="#tires">Tires</a>).</p>
+<h2 id="pit-stops"><a class="header" href="#pit-stops">Pit stops</a></h2>
+<p>Every stop at the refuel point that lasts long enough is a pit stop, in every run. Driving through never counts. A pause ends a stand.</p>
+<p>A pit stop is announced with how long the car stood, e.g. “Pit stop Anna: … s”, and the standings of the <strong>Race</strong> page and the race views count them, e.g. “2× pit”.</p>
+<p>In races, the race profile can also limit them, per heat in a race in heats:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Setting</th><th>What it does</th><th>Default</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Counts from a stand of</strong></td><td>The shortest stand in seconds that counts as a pit stop.</td><td>1</td></tr>
+<tr><td><strong>Most pit stops</strong></td><td><strong>At most</strong> this many stops. <strong>After that</strong>: <strong>no more fuel</strong> once the last stop allowed is over, or a penalty for each stop beyond.</td><td>off; 3 stops, then <strong>no more fuel</strong></td></tr>
+<tr><td><strong>Required pit stops</strong></td><td><strong>At least</strong> this many stops. A driver who is done (finished, or the race or heat over) with stops missing gets the <strong>Penalty per missing stop</strong> once for each.</td><td>off; 1 stop, 10 s time penalty</td></tr>
+</tbody>
+</table>
+</div>
+<p>While stops are required, the standings show what is still open, e.g. “1× pit, 1 required open”, and a tick once they are made (“2× pit ✓”). Penalties for pit stops show as <strong>automatic: pit stops</strong> (see <a href="penalties-and-corrections.html">Penalties and corrections</a>).</p>
+<h2 id="tires"><a class="header" href="#tires">Tires</a></h2>
+<p>Tires wear lap by lap. A car that stands at its refuel point for the change time gets new tires of the type for the weather.</p>
+<p>Tire wear is off unless the race profile switches it on: the heading of the <strong>Tires</strong> column in the <strong>Fuel, tires &amp; pits</strong> tab.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Setting</th><th>What it does</th><th>Default</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Use per lap (%)</strong></td><td>How much of new tires a lap wears off.</td><td>2</td></tr>
+<tr><td><strong>Reminders at (%)</strong></td><td>Tire levels at which the driver is reminded to change tires, once each; again after a change.</td><td>30, 20, 10</td></tr>
+<tr><td><strong>Warning level</strong></td><td>Below this level (<strong>“worn” below</strong>) the tires are worn.</td><td>20</td></tr>
+<tr><td><strong>At the pit</strong></td><td>How long the car must stand for a change (<strong>Change takes</strong>).</td><td>5 s</td></tr>
+<tr><td><strong>When empty / worn</strong></td><td>What laps on worn tires do: <strong>Rising penalty per lap</strong> (from the penalty at the worn level up to the penalty at 0 %), <strong>Laps do not count</strong>, or <strong>Fixed penalty per lap</strong>.</td><td><strong>Rising penalty per lap</strong>, 0.2 s up to 1 s</td></tr>
+<tr><td><strong>Take to the next heat</strong></td><td>In a race in heats, each driver takes their tires to their next heat. Every heat starts dry, so rain tires become slicks, worn as they were. The final always starts on new tires.</td><td>on</td></tr>
+<tr><td><strong>By driving style</strong></td><td>Fast laps wear more, slow ones less.</td><td>off</td></tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><strong>Changing</strong>: the tires are changed once per stop, while refuelling goes on, and the stop counts as a pit stop. A pause starts the stand again. A stop beyond the most pit stops allowed gets no change.</li>
+<li><strong>Shown</strong>: the <strong>Race</strong> page and most race views show the tires as a bar with their type, <strong>Slicks</strong> or <strong>Rain tires</strong>, and <strong>worn</strong> or <strong>changing</strong>.</li>
+<li><strong>Announced</strong>: “Tires Anna: 20 %” at each reminder, “Anna: tires worn”, and “Anna: tires changed, slicks” or “…, rain tires”.</li>
+</ul>
+<h2 id="rain"><a class="header" href="#rain">Rain</a></h2>
+<p>Rain falls on the whole track. Every run and every heat starts dry.</p>
+<p>Rain is off unless the race profile switches it on in its <strong>Rain</strong> tab (<strong>Races and practice with rain</strong>).</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Setting</th><th>What it does</th><th>Default</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Warning before rain begins or ends (s)</strong></td><td>How long before a change of weather it is announced.</td><td>30</td></tr>
+<tr><td><strong>Rain also at random</strong></td><td>Rain also comes by itself, not only when race control calls it.</td><td>on</td></tr>
+<tr><td><strong>Draw every (min)</strong></td><td>How often SlotPilot draws whether rain comes.</td><td>5</td></tr>
+<tr><td><strong>Chance of rain (%)</strong></td><td>The chance of rain at each draw.</td><td>20</td></tr>
+<tr><td><strong>Shortest rain (min)</strong>, <strong>Longest rain (min)</strong></td><td>How long rain lasts.</td><td>2, 5</td></tr>
+<tr><td><strong>Penalty per lap on the wrong tires (s)</strong></td><td>With tire wear: laps on slicks in the rain or rain tires on a dry track.</td><td>1</td></tr>
+<tr><td><strong>Rain tires on a dry track wear (times faster)</strong></td><td>With tire wear.</td><td>3</td></tr>
+</tbody>
+</table>
+</div>
+<p>The last two are under <strong>Tires in the rain</strong>, shown when tire wear is on too.</p>
+<p>To call the weather yourself while a race or practice runs or is paused:</p>
+<ol>
+<li>Click <strong>Rain</strong> in the command bar.</li>
+<li>While it rains or rain is coming, the button is <strong>Dry</strong>: click it to end the rain. Clicking <strong>Dry</strong> while rain is still coming calls the rain off.</li>
+</ol>
+<p>The change comes after the warning time and lasts until you call it off.</p>
+<p>What everyone sees and hears:</p>
+<ul>
+<li><strong>Shown</strong>: the <strong>Race</strong> page and the race views show the weather on top: <strong>Rain</strong>, “Rain in 30 s” or “Dry in 30 s”. Many race view designs show rain falling.</li>
+<li><strong>Announced</strong>: rain is announced as it comes (“Rain in 30 seconds”, “Rain: the track is wet”) and goes (“Rain ends in 30 seconds”, “Rain over: the track is dry”).</li>
+</ul>
+<p>See <a href="race-views.html">Race views and presets</a> and <a href="announcements.html">Announcements and tones</a>.</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/race-control/fuel-rain.png" alt="The race page while it rains: Rain beside the race clock, the Dry button in the command bar, and the tire column beside the fuel, with time penalties for laps on slicks."><span class="img-wrapper"><img src="../images/race-control/fuel-rain.png" alt="The race page while it rains: Rain beside the race clock, the Dry button in the command bar, and the tire column beside the fuel, with time penalties for laps on slicks."></span></label></p>
+<h2 id="consumption-by-driving-style"><a class="header" href="#consumption-by-driving-style">Consumption by driving style</a></h2>
+<p>With driving style on, fast laps use more fuel and tires and slow ones less. Switch it on for fuel and tires apart in the <strong>By driving style</strong> row (<strong>fast laps cost more</strong>), and set it under <strong>Driving style</strong>:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Setting</th><th>What it does</th><th>Default</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Reference</strong></td><td>What a lap is judged against: <strong>Own best lap in the run</strong> or <strong>Fastest lap of all drivers in the run</strong>.</td><td><strong>Own best lap in the run</strong></td></tr>
+<tr><td><strong>Factor at the reference or faster</strong></td><td>The normal amount is multiplied by this for a lap as fast as the reference or faster.</td><td>1.5</td></tr>
+<tr><td><strong>Factor for slow laps</strong></td><td>The factor for slow laps.</td><td>0.7</td></tr>
+<tr><td><strong>Slow from (% over the reference)</strong></td><td>From how much slower than the reference a lap is slow. Between the reference and this, the factor goes down evenly.</td><td>20</td></tr>
+</tbody>
+</table>
+</div>
+<p>The first lap without a reference, laps with a pit stop, a pause or chaos, and laps that do not count use the normal amount.</p>
+<p>The TV, phone and cockpit views show below the tank and the tires:</p>
+<ul>
+<li>what the last lap used, as economical, normal or thirsty;</li>
+<li>about how many laps are left at the pace of the last three laps, e.g. “lasts about 8 more laps”.</li>
+</ul>
+<h2 id="driver-changes-at-a-pit-stop"><a class="header" href="#driver-changes-at-a-pit-stop">Driver changes at a pit stop</a></h2>
+<p>For teams, the race profile can make a planned driver change wait for the car’s next pit stop: see <strong>At a change</strong> in <a href="drivers-cars-teams.html#driver-changes-in-a-run">Driver changes in a run</a>.</p>
+<h2 id="in-the-results"><a class="header" href="#in-the-results">In the results</a></h2>
+<p>Results keep every pit stop, every tire change, the rain and the fuel and tire levels lap by lap, so a replay shows the tanks and tires as they were. See <a href="results-and-analysis.html">Results and analysis</a>.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../race-control/penalties-and-corrections.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../race-control/results-and-analysis.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../race-control/penalties-and-corrections.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../race-control/results-and-analysis.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../online/dev-notice-0cb27a10.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

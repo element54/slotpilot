@@ -1,0 +1,599 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Glossary - SlotPilot Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../css/gallery-a8a772aa.css">
+        <link rel="stylesheet" href="../online/online-fe5df528.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-5ad42bd3.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-9e708c80.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">SlotPilot Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="glossary"><a class="header" href="#glossary">Glossary</a></h1>
+<p>English terms as the handbook and the English UI use them, with the German UI term. “—” means the UI has no label of its own for the term; it is a word of the handbook.</p>
+<h2 id="a"><a class="header" href="#a">A</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Term</th><th>German UI term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Adalight</strong></td><td>—</td><td>An open protocol for LED strips on a serial port, spoken e.g. by WLED. SlotPilot uses it for the <a href="../operations/hardware/adalight.html">LED start light</a>.</td></tr>
+<tr><td><strong>Administrator</strong></td><td>Administrator</td><td>The role that may do everything race control may, plus the <strong>Admin</strong> section: track profiles, users, API tokens, settings and tools. See <a href="../operations/users-and-tokens.html#roles">Roles</a>.</td></tr>
+<tr><td><strong>Analysis</strong></td><td>Analyse</td><td>A saved run as charts and figures: lap times per lap, the most consistent driver, a card per driver and the race events. See <a href="../race-control/results-and-analysis.html#lap-time-analysis">Lap time analysis</a>.</td></tr>
+<tr><td><strong>Announcements</strong></td><td>Ansagen</td><td>Race events spoken on a display with sound, by the service’s voices (Piper or eSpeak NG) or the browser. See <a href="../race-control/announcements.html">Announcements and tones</a>.</td></tr>
+<tr><td><strong>API token</strong></td><td>API-Token</td><td>A key with a role that other programs log in with instead of a user name and password. See <a href="../operations/users-and-tokens.html#api-tokens">API tokens</a>.</td></tr>
+<tr><td><strong>Area</strong></td><td>Bereich</td><td>The part of SlotPilot a theme applies to, each with a theme of its own: the <strong>Display</strong> (the race views and what covers them, such as the slide show and the winner screen) or the <strong>Interface</strong> (every other page). See <a href="../operations/themes-and-extensions.html#what-a-theme-changes">What a theme changes</a>.</td></tr>
+<tr><td><strong>Arming</strong></td><td>Scharfschalten</td><td>The first tap on the chaos button design, after which the phone may warn with a tone and vibration when it loses the connection; it calls no chaos. See <a href="../race-control/race-views.html#when-the-connection-is-lost">When the connection is lost</a>.</td></tr>
+<tr><td><strong>Automatic backup</strong></td><td>Automatisch sichern</td><td>A backup the service writes by itself, by default every day at 03:00 and after each race, into the folder <code>backups</code> of the data folder. See <a href="../operations/backup-and-restore.html#automatic-backups">Automatic backups</a>.</td></tr>
+<tr><td><strong>Automatic penalty</strong></td><td>Automatische Strafen</td><td>A penalty SlotPilot gives by itself, e.g. for a false start or for pressing the lane’s own chaos button, if the race profile says so. See <a href="../race-control/penalties-and-corrections.html#automatic-penalties">Automatic penalties</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="b"><a class="header" href="#b">B</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Term</th><th>German UI term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Backup</strong></td><td>Datensicherung</td><td>One ZIP file with everything in the data folder: database, profiles, photos, melodies, extensions and voices. See <a href="../operations/backup-and-restore.html">Backup and restore</a>.</td></tr>
+<tr><td><strong>Best start</strong></td><td>Bester Start</td><td>The fastest reaction time of a start: highlighted at its lane on the race views and announced as “Best start: …”. See <a href="../race-control/start-lights.html#reaction-times">Reaction times</a>.</td></tr>
+<tr><td><strong>Between runs</strong></td><td>Zwischen den Läufen</td><td>The state of a run between the drivers’ runs of a qualifying one at a time and between heats; <strong>Next run</strong> or <strong>Next heat</strong> starts the next. See <a href="../race-control/practice-qualifying-race.html#race-controls-buttons">Race control’s buttons</a>.</td></tr>
+<tr><td><strong>Bouncing sensor</strong></td><td>Prellende Sensoren</td><td>A sensor that reports passes sooner than the lane’s minimum lap time. Race control is told when it happens too often. See <a href="../race-control/practice-qualifying-race.html#sensor-bounce">Sensor bounce</a>.</td></tr>
+<tr><td><strong>Bye</strong></td><td>Freilos</td><td>A way into the next round without a duel, given to the best seeds when a tournament bracket’s field is not a power of two. See <a href="../race-control/brackets.html#how-the-bracket-works">How the bracket works</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="c"><a class="header" href="#c">C</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Term</th><th>German UI term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Car</strong></td><td>Auto</td><td>A car with a name and, if you like, maker, model, scale, class and image, put on a lane before a run. See <a href="../race-control/drivers-cars-teams.html#cars">Cars</a>.</td></tr>
+<tr><td><strong>Certificate</strong></td><td>Urkunde</td><td>One A4 page per driver or team of a saved result, in one of five built-in designs or a certificate design of your own, printed or saved as PDF. See <a href="../race-control/records-statistics-certificates.html#certificates">Certificates</a>.</td></tr>
+<tr><td><strong>Certificate design</strong></td><td>Urkunden-Design</td><td>How a certificate looks. Five are built in (Classic, Motorsport, Minimal, Retro, Kids); a design of your own is an extension package of the kind <code>certificate</code>: an A4 page, upright or across, with a background, fonts and fields placed on it, made in the editor on the <strong>Certificates</strong> tab of <strong>Admin</strong> → <strong>Extensions</strong> or uploaded as a ZIP file. Race control chooses the design when printing. See <a href="../operations/certificate-designs.html">Certificate designs</a>.</td></tr>
+<tr><td><strong>Chaos</strong></td><td>Chaos</td><td>A pause anyone may call, e.g. after a crash on the track: the track power goes off and only race control resumes. See <a href="../race-control/practice-qualifying-race.html#chaos">Chaos</a>.</td></tr>
+<tr><td><strong>Chaos button</strong></td><td>Chaos-Taster</td><td>An input at the track that calls chaos, for a lane or for no lane. Also the race view design that turns a phone into one big chaos button. See <a href="../race-control/track-profiles.html#wiring">Wiring</a>, the track profile’s <a href="../race-control/track-profiles.html#chaos">Chaos</a> tab and <a href="../race-control/race-views.html#the-chaos-button">The chaos button</a>.</td></tr>
+<tr><td><strong>Chaos switch</strong></td><td>Chaos-Schalter</td><td>A chaos input of the kind <strong>Switch</strong>: the race stays paused while it is on and goes on once every switch is off again. See <a href="../race-control/practice-qualifying-race.html#chaos">Chaos</a>.</td></tr>
+<tr><td><strong>Clock matching</strong></td><td>Uhr abgeglichen</td><td>SlotPilot matches every other device’s clock to the main device’s, so times from several devices fit together. See <a href="../operations/hardware/several-devices.html#clock-matching">Clock matching</a>.</td></tr>
+<tr><td><strong>Colour scheme</strong></td><td>Farbschema</td><td>Light or dark. Each screen chooses its own: the switch in the side menu, a race view’s link (<code>mode=light</code>, <code>mode=dark</code>) or the system’s setting. Not the same as a theme, which has colours for both colour schemes. See <a href="../race-control/race-views.html#display-settings">Display settings</a>.</td></tr>
+<tr><td><strong>Command bar</strong></td><td>—</td><td>The bar below the header of the <strong>Race</strong> page with the state of the run, the race clock and race control’s buttons. See <a href="../race-control/practice-qualifying-race.html#race-controls-buttons">Race control’s buttons</a>.</td></tr>
+<tr><td><strong>Connector</strong></td><td>Connector</td><td>The part of SlotPilot that talks to one kind of device. You choose one on <strong>Test connector</strong>. See <a href="../operations/hardware.html#test-connector">Test connector</a>.</td></tr>
+<tr><td><strong>Connector log</strong></td><td>Connector-Log (tray menu)</td><td>A recording of everything said with the track’s devices, started with <code>--controller-log</code> or the tray’s <strong>Connector log</strong>. See <a href="../operations/logs.html#connector-log">Connector log</a>.</td></tr>
+<tr><td><strong>Consistency race</strong></td><td>Gleichmäßigkeitsrennen</td><td>A race in which the most even laps win: drivers are placed by the smallest spread of their lap times. See <a href="../race-control/race-formats.html#consistency-races">Consistency races</a>.</td></tr>
+<tr><td><strong>Consistency rating</strong></td><td>Gleichmäßigkeit</td><td>How evenly a driver lapped in a run: the standard deviation of the lap times without disturbed laps and outliers, rated from 5 laps. See <a href="../race-control/results-and-analysis.html#consistency-rating">Consistency rating</a>.</td></tr>
+<tr><td><strong>Controller</strong></td><td>Zentrale</td><td>The device at the track that reports the passes and switches the relays, e.g. a legacy controller or an OSRP device. See <a href="../operations/hardware.html">Hardware</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="d"><a class="header" href="#d">D</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Term</th><th>German UI term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Data folder</strong></td><td>Datenordner</td><td>The one folder that holds everything SlotPilot keeps: database, profiles, photos, voices and automatic backups. See <a href="../operations/installation.html#where-the-data-is">Where the data is</a>.</td></tr>
+<tr><td><strong>Design</strong></td><td>Design</td><td>The look and layout of a race view, e.g. <strong>TV big screen</strong>, <strong>Timing tower</strong> or <strong>Driver cockpit</strong>. See <a href="../race-control/race-views.html#the-designs">The designs</a>.</td></tr>
+<tr><td><strong>Design value</strong></td><td>—</td><td>A named colour, font or image the pages are drawn with, such as the page background, the accent or the font of the numbers. A theme sets design values; those it leaves out keep the standard’s. See <a href="theme-format.html#colours">Colours</a>.</td></tr>
+<tr><td><strong>Device</strong></td><td>Gerät</td><td>A piece of hardware the track is wired to, listed in the track profile: 1 to 16 per track profile. See <a href="../operations/hardware.html#supported-devices">Supported devices</a>.</td></tr>
+<tr><td><strong>Display</strong></td><td>Anzeige</td><td>A screen that shows a race view with its own lanes, colour scheme, theme, language and sound. Set one up under <strong>Displays</strong> → <strong>Set up a display</strong>. See <a href="../race-control/race-views.html#setting-up-a-display">Setting up a display</a>. As an area of the themes, the race views on every screen together; see <strong>Area</strong>.</td></tr>
+<tr><td><strong>Display address</strong></td><td>Adresse für Anzeigen und Handys</td><td>The address that links and QR codes carry, so phones and displays reach the service; automatic or fixed. See <a href="../operations/network.html#the-address-for-displays">The address for displays</a>.</td></tr>
+<tr><td><strong>Disqualification</strong></td><td>Disqualifikation</td><td>A penalty after which the driver’s passes no longer count; the driver is placed last and marked <strong>DSQ</strong>. See <a href="../race-control/penalties-and-corrections.html#kinds-of-penalty">Kinds of penalty</a>.</td></tr>
+<tr><td><strong>Drag tree</strong></td><td>Drag-Baum</td><td>A type of start light, and the light of the two drag start modes: one tree for all lanes with three ambers from the top, green and red. Its red shows a false start. See <a href="../race-control/start-lights.html#start-modes">Start modes</a>.</td></tr>
+<tr><td><strong>Drag tree Pro</strong></td><td>Drag-Baum Pro</td><td>The start mode in which the drag tree lights all three ambers at once after a short random wait, and green 0.4 s later. See <a href="../race-control/start-lights.html#start-modes">Start modes</a>.</td></tr>
+<tr><td><strong>Drag tree Sportsman</strong></td><td>Drag-Baum Sportsman</td><td>The start mode in which the drag tree lights its ambers one after the other, 0.5 s each, after a short random wait, and green 0.5 s after the third. See <a href="../race-control/start-lights.html#start-modes">Start modes</a>.</td></tr>
+<tr><td><strong>Driver</strong></td><td>Fahrer</td><td>A person who drives, with a first name, a short name and, if you like, a last name, spoken name, photo and winner melody. See <a href="../race-control/drivers-cars-teams.html#drivers">Drivers</a>.</td></tr>
+<tr><td><strong>Driver change</strong></td><td>Fahrerwechsel</td><td>A team’s car going to the next driver, by race control or on the plan of the race profile. See <a href="../race-control/drivers-cars-teams.html#driver-changes-in-a-run">Driver changes in a run</a>.</td></tr>
+<tr><td><strong>Driving style</strong></td><td>Fahrweise</td><td>With it on, fast laps use more fuel and tires and slow ones less. See <a href="../race-control/fuel-and-pit-stops.html#consumption-by-driving-style">Consumption by driving style</a>.</td></tr>
+<tr><td><strong>Dropped results</strong></td><td>Streichresultate</td><td>How many of each competitor’s worst results in a race series do not count. See <a href="../race-control/series.html#the-table">The table</a>.</td></tr>
+<tr><td><strong>Duel</strong></td><td>Duell</td><td>Two drivers in a tournament bracket, driving two runs with the lanes swapped; the laps of both add up. See <a href="../race-control/brackets.html">Tournament brackets</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="e"><a class="header" href="#e">E</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Term</th><th>German UI term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Event log</strong></td><td>Ereignisprotokoll</td><td>Everything that happened in a run, with the race clock: passes, commands, start lights, chaos, penalties, race events. Public like the result. See <a href="../race-control/results-and-analysis.html#event-log-of-a-run">Event log of a run</a>.</td></tr>
+<tr><td><strong>Everyone on every lane</strong></td><td>Jeder auf jeder Spur</td><td>A format for more drivers than lanes: every driver drives once on every lane, and the result adds up all heats. See <a href="../race-control/heats.html#formats">Formats</a>.</td></tr>
+<tr><td><strong>Extension</strong></td><td>Erweiterung</td><td>A package that changes or adds to SlotPilot: a folder in the data folder’s <code>extensions</code>, or a ZIP file of it, with an <code>extension.json</code>. This version loads two kinds, themes and certificate designs. Managed under <strong>Admin</strong> → <strong>Extensions</strong>. See <a href="../operations/themes-and-extensions.html">Themes and extensions</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="f"><a class="header" href="#f">F</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Term</th><th>German UI term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>False start</strong></td><td>Fehlstart</td><td>A pass at start/finish while the start lights count down, also while they are still dark before a drag tree’s ambers or a Le Mans start; in a pursuit race also before the lane’s own green. The race profile calls the start off or only announces it. See <a href="../race-control/start-lights.html#false-starts">False starts</a>.</td></tr>
+<tr><td><strong>Final</strong></td><td>Finale</td><td>The last heat of the format <strong>Heats and final</strong>, or the last duel of a tournament bracket, which decides the places of those in it. See <a href="../race-control/heats.html#formats">Formats</a>.</td></tr>
+<tr><td><strong>Finish screen</strong></td><td>—</td><td>What every race view shows after each heat but the last: the heat’s result, who drives next and the standings so far. See <a href="../race-control/heats.html#the-finish-screen-of-a-heat">The finish screen of a heat</a>.</td></tr>
+<tr><td><strong>Firmware update</strong></td><td>Firmware aktualisieren</td><td>A new firmware put on an OSRP device over USB from the <strong>OSRP devices</strong> page. The device runs it on trial and goes back to the old one if it does not start. See <a href="../operations/hardware/osrp-devices-page.html#firmware-update">Firmware update</a>.</td></tr>
+<tr><td><strong>Fuel</strong></td><td>Tanken</td><td>Each lap uses a share of a full tank; cars refuel standing at their refuel point. In races and practice, not in qualifying. See <a href="../race-control/fuel-and-pit-stops.html#fuel">Fuel</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="g"><a class="header" href="#g">G</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Term</th><th>German UI term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Ghost lap</strong></td><td>Geisterauto</td><td>In practice and qualifying, a bar per driver that fills in the time of a reference lap to drive against, switched on per display. See <a href="../race-control/race-views.html#ghost-lap">Ghost lap</a>.</td></tr>
+<tr><td><strong>Grid</strong></td><td>Startaufstellung</td><td>Where the cars stand at the start: past the line (the first pass completes lap 1) or before it. Set in the track profile. See <a href="../race-control/track-profiles.html#general">General</a>.</td></tr>
+<tr><td><strong>Guest sign-up</strong></td><td>Anmeldung</td><td>Guests sign themselves up with their phones by QR code while race control has the sign-up open; race control accepts, merges or rejects each. See <a href="../race-control/guest-sign-up.html">Guest sign-up by QR code</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="h"><a class="header" href="#h">H</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Term</th><th>German UI term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Handicap start</strong></td><td>Ausgleich – Langsamster zuerst</td><td>The order of a pursuit start in which the slowest driver of the qualifying starts first, so that everyone arrives at about the same time. See <a href="../race-control/race-formats.html#pursuit-start">Pursuit start</a>.</td></tr>
+<tr><td><strong>Heat</strong></td><td>Lauf</td><td>One race of a race in heats, with some of the drivers on the lanes. Each heat is saved as a result of its own. See <a href="../race-control/heats.html">Races in heats</a>.</td></tr>
+<tr><td><strong>Heat plan</strong></td><td>Laufplan</td><td>The heats SlotPilot plans from the drivers and the start order, each with its drivers on their lanes. See <a href="../race-control/heats.html#the-heat-plan">The heat plan</a>.</td></tr>
+<tr><td><strong>Heats and final</strong></td><td>Vorläufe und Finale</td><td>A format for more drivers than lanes: groups drive heats, and the best drive a final that decides their places. See <a href="../race-control/heats.html#formats">Formats</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="i"><a class="header" href="#i">I</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Term</th><th>German UI term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Ideal lap</strong></td><td>Idealrunde</td><td>The sum of a driver’s best sector times, once every sector was timed. See <a href="../race-control/results-and-analysis.html#sector-times-and-top-speeds">Sector times and top speeds</a>.</td></tr>
+<tr><td><strong>Interface</strong></td><td>Oberfläche</td><td>The area of every page but the race views: race control, the admin pages, the results and the guests’ sign-up. See <strong>Area</strong>.</td></tr>
+<tr><td><strong>Interrupted race</strong></td><td>Unterbrochenes Rennen</td><td>A run cut off by a crash or stop of the service. Race control continues it, paused, or discards it. See <a href="../race-control/practice-qualifying-race.html#after-a-crash">After a crash</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="k"><a class="header" href="#k">K</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Term</th><th>German UI term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Knock-out race</strong></td><td>K.-o.-Rennen</td><td>A race in which the driver with the fewest laps goes out at the end of each section until one is left. See <a href="../race-control/race-formats.html#knock-out-races">Knock-out races</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="l"><a class="header" href="#l">L</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Term</th><th>German UI term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Lane</strong></td><td>Spur</td><td>One lane of the track, with its own name, colour, minimum lap time and wiring; 1 to 16 per track. See <a href="../race-control/track-profiles.html#lanes">Lanes</a>.</td></tr>
+<tr><td><strong>Lap correction</strong></td><td>Rundenkorrektur</td><td>A fix by race control for laps the sensor counted wrong: split a lap, strike a lap, change a lap time, or add or take off laps. See <a href="../race-control/penalties-and-corrections.html#lap-corrections">Lap corrections</a>.</td></tr>
+<tr><td><strong>Lap length</strong></td><td>Bahnlänge</td><td>How long a lap on a lane is, in centimetres. The race views work out the speed of the last and best lap from it. See <a href="../race-control/track-profiles.html#lanes">Lanes</a>.</td></tr>
+<tr><td><strong>Lap race</strong></td><td>Rundenrennen</td><td>A race whose goal is a number of laps. See <a href="../race-control/practice-qualifying-race.html#races">Races</a>.</td></tr>
+<tr><td><strong>Laps deducted</strong></td><td>Rundenabzug</td><td>A penalty that takes laps off; in a qualifying it strikes the driver’s best laps. See <a href="../race-control/penalties-and-corrections.html#kinds-of-penalty">Kinds of penalty</a>.</td></tr>
+<tr><td><strong>Le Mans start</strong></td><td>Le-Mans-Start</td><td>A start mode for races only: the drivers stand away from their controllers and run to them at the green, which comes after a random wait of 3 to 8 s with the track power off. See <a href="../race-control/start-lights.html#start-modes">Start modes</a>.</td></tr>
+<tr><td><strong>LED start light</strong></td><td>LED-Startampel</td><td>An LED strip or matrix that shows the start lights at the track, a device of its own spoken to over Adalight. See <a href="../operations/hardware/adalight.html">Adalight start lights</a>.</td></tr>
+<tr><td><strong>Legacy Arduino Due</strong></td><td>Legacy Arduino Due</td><td>A legacy controller on an Arduino Due with its original firmware, over USB serial: 32 inputs and 15 outputs, or 47 inputs. See <a href="../operations/hardware/legacy.html#variants">Legacy control units</a>.</td></tr>
+<tr><td><strong>Legacy controller</strong></td><td>—</td><td>One of the two existing controllers SlotPilot works with as they are, without flashing them: the Legacy Arduino Due and the Legacy USB-Box. See <a href="../operations/hardware/legacy.html">Legacy control units</a>.</td></tr>
+<tr><td><strong>Legacy USB-Box</strong></td><td>Legacy USB-Box</td><td>A legacy controller over USB with 8 inputs and 8 outputs, 12 inputs and 4 relays, 16 inputs or 16 outputs. See <a href="../operations/hardware/legacy.html#variants">Legacy control units</a>.</td></tr>
+<tr><td><strong>Light type</strong></td><td>Typ (of a start light)</td><td>What kind of light a start light of the track profile is: Formula 1 lights, a traffic light or a drag tree. A light shows the start modes of its type and stays dark in the others. See <a href="../race-control/track-profiles.html#start-lights">Start lights</a>.</td></tr>
+<tr><td><strong>Logo for printouts</strong></td><td>Logo für Ausdrucke</td><td>One image for the whole installation, set under <strong>Admin</strong> → <strong>Settings</strong> → <strong>Results</strong>, at the top of printed results, race evenings, series and the guests’ sign-up notice, and on certificates unless their design brings a logo of its own. Without it the track logo is printed. See <a href="../race-control/results-and-analysis.html#logo-for-printouts">Logo for printouts</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="m"><a class="header" href="#m">M</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Term</th><th>German UI term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Main device</strong></td><td>Hauptgerät</td><td>The one device of a track profile whose clock is the race clock. When it fails, the run pauses. See <a href="../operations/hardware/several-devices.html#main-device-and-on-failure">Main device and On failure</a>.</td></tr>
+<tr><td><strong>Minimum lap time</strong></td><td>Mindestrundenzeit</td><td>Passes of a lane sooner than this after the last one are thrown away as a bouncing sensor; 1.5 s by default. See <a href="../race-control/track-profiles.html#lanes">Lanes</a>.</td></tr>
+<tr><td><strong>Mini race</strong></td><td>Mini-Rennen</td><td>A quick race without a race profile, set up in a few fields on the <strong>Race</strong> page. It never counts for a series or a race evening. See <a href="../race-control/practice-qualifying-race.html#mini-races">Mini races</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="o"><a class="header" href="#o">O</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Term</th><th>German UI term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>On failure</strong></td><td>Bei Ausfall</td><td>What the loss of a device does during a run: <strong>Pause the run</strong> or <strong>Only warn</strong>. See <a href="../operations/hardware/several-devices.html#main-device-and-on-failure">Main device and On failure</a>.</td></tr>
+<tr><td><strong>OSC</strong></td><td>—</td><td>Open Slot Central, an open firmware for OSRP devices on ESP32, Raspberry Pi Pico 2 and Arduino Due boards. See <a href="../reference/firmware-osc.html">Firmware OSC</a>.</td></tr>
+<tr><td><strong>OSRP</strong></td><td>—</td><td>The Open Slot Racing Protocol, an open protocol between race software and the controller at the track. See <a href="../operations/hardware/osrp.html">OSRP devices</a>.</td></tr>
+<tr><td><strong>OSRP device</strong></td><td>OSRP-Gerät</td><td>A controller that speaks OSRP, connected over USB, the network or Bluetooth LE and managed on the <strong>OSRP devices</strong> page. See <a href="../operations/hardware/osrp.html">OSRP devices</a> and <a href="../operations/hardware/osrp-devices-page.html">The OSRP devices page</a>.</td></tr>
+<tr><td><strong>Overall standings</strong></td><td>Gesamtwertung</td><td>The standings over all heats of a race in heats, which decide its result. See <a href="../race-control/heats.html#overall-standings">Overall standings</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="p"><a class="header" href="#p">P</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Term</th><th>German UI term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Penalty</strong></td><td>Strafe</td><td>A time penalty, laps deducted, a stop and go or a disqualification, given and taken back by race control during and after a run. See <a href="../race-control/penalties-and-corrections.html">Penalties and corrections</a>.</td></tr>
+<tr><td><strong>Penalty catalog</strong></td><td>Strafenkatalog</td><td>The penalties of a race profile, offered to race control as buttons. See <a href="../race-control/penalties-and-corrections.html#penalty-settings">Penalty settings</a>.</td></tr>
+<tr><td><strong>Phone view</strong></td><td>Handy</td><td>The race view design <strong>Phone</strong>: a driver’s own lanes on a phone, with a <strong>Chaos</strong> button. See <a href="../race-control/race-views.html#the-phone-view">The phone view</a>.</td></tr>
+<tr><td><strong>Piper</strong></td><td>Piper</td><td>The offline voices the service speaks announcements with, installed on the <strong>Install voices</strong> tab; without one, eSpeak NG or the display’s browser speaks. See <a href="../race-control/announcements.html#installing-voices">Installing voices</a>.</td></tr>
+<tr><td><strong>Pit stop</strong></td><td>Boxenstopp</td><td>A stop at the refuel point that lasts long enough, 1 s by default. A race profile can limit pit stops or require them. See <a href="../race-control/fuel-and-pit-stops.html#pit-stops">Pit stops</a>.</td></tr>
+<tr><td><strong>Planned changes</strong></td><td>Geplante Wechsel</td><td>The race profile’s plan by which the service hands each team car to the next driver every so many minutes, warned and counted down. See <a href="../race-control/drivers-cars-teams.html#driver-changes-in-a-run">Driver changes in a run</a>.</td></tr>
+<tr><td><strong>Points scheme</strong></td><td>Punkteschema</td><td>How a race series gives points: by place, plus bonuses for the fastest lap, the pole and taking part. See <a href="../race-control/series.html#making-a-series">Making a series</a>.</td></tr>
+<tr><td><strong>Pole position</strong></td><td>Pole-Position</td><td>The first place of a qualifying. See <a href="../race-control/practice-qualifying-race.html#qualifying">Qualifying</a>.</td></tr>
+<tr><td><strong>Practice</strong></td><td>Training</td><td>Free driving, ranked by the best lap or the most laps, with or without a time limit. See <a href="../race-control/practice-qualifying-race.html#practice">Practice</a>.</td></tr>
+<tr><td><strong>Preset</strong></td><td>Preset</td><td>A display’s settings saved in the service under a name, opened by a short link or QR code; listed under <strong>Presets</strong>. See <a href="../race-control/race-views.html#presets">Presets</a>.</td></tr>
+<tr><td><strong>Pursuit start</strong></td><td>Verfolgungsstart</td><td>A lap race in which every lane gets its green at a time of its own, from the best laps of the qualifying before it, fastest first or, as a handicap start, slowest first; whoever completes the laps first wins. See <a href="../race-control/race-formats.html#pursuit-start">Pursuit start</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="q"><a class="header" href="#q">Q</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Term</th><th>German UI term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Qualifying</strong></td><td>Qualifying</td><td>A run that decides the pole position and can set the start order, with everyone at once or one at a time on one lane. See <a href="../race-control/practice-qualifying-race.html#qualifying">Qualifying</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="r"><a class="header" href="#r">R</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Term</th><th>German UI term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Race</strong></td><td>Rennen</td><td>A lap race or a time race under a race profile. <strong>Race</strong> is also the page where race control sets up and runs every run. See <a href="../race-control/practice-qualifying-race.html#races">Races</a> and <a href="../race-control/practice-qualifying-race.html#the-race-page">The race page</a>.</td></tr>
+<tr><td><strong>Race clock</strong></td><td>Rennuhr</td><td>The clock of a run, kept by the main device. The event log lists everything by it. See <a href="../race-control/results-and-analysis.html#event-log-of-a-run">Event log of a run</a>.</td></tr>
+<tr><td><strong>Race control</strong></td><td>Rennleitung</td><td>The people who run races, and their role: set up and run races, penalties, drivers and cars, race profiles, series and more. See <a href="../operations/users-and-tokens.html#roles">Roles</a>.</td></tr>
+<tr><td><strong>Race control log</strong></td><td>Protokoll der Rennleitung</td><td>A log of race control’s commands in every run, with time, user and details, for race control and administrators. See <a href="../operations/logs.html#race-control-log">Race control log</a>.</td></tr>
+<tr><td><strong>Race evening</strong></td><td>Rennabend</td><td>Sections from a template, driven one after the other, which SlotPilot sets up in turn. See <a href="../race-control/race-evenings.html">Race evenings and tournaments</a>.</td></tr>
+<tr><td><strong>Race event</strong></td><td>Rennereignis</td><td>Something worth telling during a run, e.g. a fastest lap, a lead change or the final lap: shown as a text notice and announced. See <a href="../race-control/announcements.html">Announcements and tones</a>.</td></tr>
+<tr><td><strong>Race in heats</strong></td><td>Rennen in Läufen</td><td>A race with more drivers than lanes, driven as several heats whose overall standings decide the result. See <a href="../race-control/heats.html">Races in heats</a>.</td></tr>
+<tr><td><strong>Race profile</strong></td><td>Rennprofil</td><td>The rules runs are driven under: kind of race, length, fuel, tires, rain, start lights, penalties, heats and driver changes. See <a href="../race-control/race-profiles.html">Race profiles</a>.</td></tr>
+<tr><td><strong>Race series</strong></td><td>Serie (the page: Rennserien)</td><td>Several races, the rounds, counted by a points scheme into one table. See <a href="../race-control/series.html">Race series</a>.</td></tr>
+<tr><td><strong>Race view</strong></td><td>Rennansicht</td><td>A screen of the race for the audience or the drivers, opened by link or QR code without a login. See <a href="../race-control/race-views.html">Race views and presets</a>.</td></tr>
+<tr><td><strong>Rain</strong></td><td>Regen</td><td>Off unless the race profile switches it on: rain comes at random or when race control calls it, announced 30 s before by default. See <a href="../race-control/fuel-and-pit-stops.html#rain">Rain</a>.</td></tr>
+<tr><td><strong>Reaction time</strong></td><td>Reaktion</td><td>The time from a driver’s green to the car’s first pass at start/finish or a timing point, taken after every start through a start mode. Shown on the race views, in the result and in the statistics. See <a href="../race-control/start-lights.html#reaction-times">Reaction times</a>.</td></tr>
+<tr><td><strong>Record</strong></td><td>Rekord</td><td>The track record and the best lap of each driver, car and lane on a track, worked out from the saved results. See <a href="../race-control/records-statistics-certificates.html#records">Records</a>.</td></tr>
+<tr><td><strong>Refuel point</strong></td><td>Tankpunkt</td><td>Where a lane’s cars refuel and change tires, pit stops count and a stop and go is served: over the start/finish sensor, over a refuel sensor of its own, in a refuel zone, or none. See <a href="../race-control/fuel-and-pit-stops.html#where-cars-refuel">Where cars refuel</a> and, for its sensors, <a href="../race-control/track-profiles.html#refuel-point">Refuel point</a>.</td></tr>
+<tr><td><strong>Refuel zone</strong></td><td>Tankzone</td><td>A refuel point between an entry and an exit sensor, where the car stands to refuel. See <a href="../race-control/track-profiles.html#refuel-point">Refuel point</a>.</td></tr>
+<tr><td><strong>Replay</strong></td><td>Replay</td><td>A saved run played again in the race views as it was driven. See <a href="../race-control/results-and-analysis.html#replays">Replays</a>.</td></tr>
+<tr><td><strong>Result</strong></td><td>Ergebnis</td><td>What SlotPilot saves of every run that ends with a result: all lap times, penalties, corrections and the event log. Public to everyone. See <a href="../race-control/results-and-analysis.html#saved-results">Saved results</a>.</td></tr>
+<tr><td><strong>Role</strong></td><td>Rolle</td><td>What a user may do: <strong>Race control</strong> or <strong>Administrator</strong>. Spectators, drivers and guests need no account. See <a href="../operations/users-and-tokens.html#roles">Roles</a>.</td></tr>
+<tr><td><strong>Round</strong></td><td>Wertungslauf</td><td>One race of a race series, and maybe a qualifying for the pole bonus, with a name, a date and a track. See <a href="../race-control/series.html#planning-rounds">Planning rounds</a>.</td></tr>
+<tr><td><strong>Run</strong></td><td>Lauf</td><td>One practice session, qualifying, race or mini race, from the start until it is over. See <a href="../race-control/practice-qualifying-race.html">Practice, qualifying and race</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="s"><a class="header" href="#s">S</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Term</th><th>German UI term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Saved team</strong></td><td>—</td><td>A team kept on the <strong>Teams</strong> page, with statistics of its own; it can race in a team series and in a race in heats. See <a href="../race-control/drivers-cars-teams.html#saved-teams">Saved teams</a>.</td></tr>
+<tr><td><strong>Section</strong></td><td>Abschnitt</td><td>A part of a race evening (a practice, qualifying or race under a race profile), or in a knock-out race the laps or minutes at whose end a driver goes out. See <a href="../race-control/race-evenings.html#making-a-template">Making a template</a> and <a href="../race-control/race-formats.html#knock-out-races">Knock-out races</a>.</td></tr>
+<tr><td><strong>Sector</strong></td><td>Sektor</td><td>A part of a lap between two timing points, or between a timing point and start/finish. See <a href="../race-control/results-and-analysis.html#sector-times-and-top-speeds">Sector times and top speeds</a>.</td></tr>
+<tr><td><strong>Service</strong></td><td>Dienst</td><td>The program <code>slotpilot-server</code>, which counts the laps, talks to the devices and serves every page. Administrators watch, restart and stop it on the <strong>Service</strong> page. See <a href="../operations/service-and-tray.html">Service and tray</a>.</td></tr>
+<tr><td><strong>Setup</strong></td><td>Einrichtung</td><td>The state of the <strong>Race</strong> page while nothing runs, where race control chooses what runs, the profiles and the drivers; the command bar says <strong>Ready to start</strong>. <strong>Set up next</strong> goes back to it. See <a href="../race-control/practice-qualifying-race.html#setting-up-a-run">Setting up a run</a>.</td></tr>
+<tr><td><strong>Short name</strong></td><td>Kürzel</td><td>Exactly 3 characters for a driver or team, shown where there is little room. See <a href="../race-control/drivers-cars-teams.html#drivers">Drivers</a>.</td></tr>
+<tr><td><strong>Signal tone</strong></td><td>Töne</td><td>A short tone that a display with sound plays for many race events, made by its browser and chosen per display. It needs no voice and stays when speech is off. See <a href="../race-control/announcements.html#signal-tones">Signal tones</a>.</td></tr>
+<tr><td><strong>Simulator</strong></td><td>Simulator (ohne Hardware)</td><td>A built-in device without hardware: keys on the <strong>Race</strong> page stand in for the track’s sensors, on up to 8 lanes. See <a href="../getting-started/first-race.html#drive-the-simulator">Drive the simulator</a>.</td></tr>
+<tr><td><strong>Slide show</strong></td><td>Diashow</td><td>Records, the latest races, series tables, highlights, your own images and the sign-up’s QR codes, shown by the race views after a minute in setup. See <a href="../race-control/slide-show.html">Slide show</a>.</td></tr>
+<tr><td><strong>Speech output</strong></td><td>Sprachausgabe</td><td>The administrators’ settings for who speaks the announcements, which events and with which voices. See <a href="../race-control/announcements.html#speech-output-settings">Speech output settings</a>.</td></tr>
+<tr><td><strong>Speed trap</strong></td><td>Speedtrap</td><td>Two sensors at a known distance on one device that measure a lane’s top speed. See <a href="../race-control/track-profiles.html#timing-points-and-speed-trap">Timing points and speed trap</a>.</td></tr>
+<tr><td><strong>Spoken name</strong></td><td>Rufname</td><td>What announcements call a driver or team instead of the first name or name, e.g. a nickname. See <a href="../race-control/drivers-cars-teams.html#drivers">Drivers</a>.</td></tr>
+<tr><td><strong>Spread</strong></td><td>Streuung</td><td>The standard deviation of a driver’s lap times, by which a consistency race places the drivers. See <a href="../race-control/race-formats.html#consistency-races">Consistency races</a>.</td></tr>
+<tr><td><strong>Standard</strong></td><td>Standard</td><td>SlotPilot’s own look, the theme every area shows until another is chosen; it cannot be changed or deleted. See <a href="../operations/themes-and-extensions.html#themes-that-come-with-slotpilot">Themes that come with SlotPilot</a>.</td></tr>
+<tr><td><strong>Start by race control</strong></td><td>Start durch die Rennleitung</td><td>The start mode without a countdown: green at once when race control clicks <strong>Start</strong>, so there is no false start. See <a href="../race-control/start-lights.html#start-modes">Start modes</a>.</td></tr>
+<tr><td><strong>Start gap</strong></td><td>Startabstand</td><td>In a pursuit race, how long after the first green a driver started, pauses not counted; shown in the result. See <a href="../race-control/race-formats.html#racing-it">Racing it</a>.</td></tr>
+<tr><td><strong>Start lights</strong></td><td>Startampel</td><td>The countdown before a start, in the start mode of the race profile, e.g. five reds as in Formula 1 with lights out as the start; yellow during a pause. On every screen, and on lamps at the track if wired. See <a href="../race-control/start-lights.html">Start lights and false starts</a>.</td></tr>
+<tr><td><strong>Start mode</strong></td><td>Startart</td><td>How the start lights count down, chosen in the race profile for each occasion (race, qualifying, resuming): <strong>Formula 1</strong>, <strong>Traffic light</strong>, <strong>Drag tree Sportsman</strong>, <strong>Drag tree Pro</strong>, <strong>Start by race control</strong>, <strong>Le Mans start</strong> or none. See <a href="../race-control/start-lights.html#start-modes">Start modes</a>.</td></tr>
+<tr><td><strong>Start order</strong></td><td>Startreihenfolge</td><td>The order of the drivers of a race in heats or a tournament bracket: drawn, by hand or by qualifying. See <a href="../race-control/heats.html#choosing-the-drivers-and-the-start-order">Choosing the drivers and the start order</a>.</td></tr>
+<tr><td><strong>Start/finish sensor</strong></td><td>Start/Ziel-Sensor</td><td>The input that counts a lane’s laps. See <a href="../race-control/track-profiles.html#wiring">Wiring</a>.</td></tr>
+<tr><td><strong>Statistics</strong></td><td>Statistik</td><td>Races, wins, podiums, laps and best laps of drivers, cars and saved teams, worked out from the saved results. See <a href="../race-control/records-statistics-certificates.html#statistics">Statistics</a>.</td></tr>
+<tr><td><strong>Stop and go</strong></td><td>Stop and Go</td><td>A penalty: the driver must stand at the penalty point for a set time within a few laps, else it turns into a time penalty. See <a href="../race-control/penalties-and-corrections.html#stop-and-go">Stop and go</a>.</td></tr>
+<tr><td><strong>System service</strong></td><td>—</td><td>The service run by systemd on Linux, without a desktop and without the tray. See <a href="../operations/installation/linux.html#as-a-system-service-without-a-desktop">As a system service, without a desktop</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="t"><a class="header" href="#t">T</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Term</th><th>German UI term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Team</strong></td><td>Team</td><td>Several drivers who take turns with one car on one lane; every lap counts for the driver who drove it. See <a href="../race-control/drivers-cars-teams.html#teams">Teams</a>.</td></tr>
+<tr><td><strong>Template</strong></td><td>Vorlage</td><td>The plan of a race evening: 1 to 40 sections in order, each with a kind and a race profile. See <a href="../race-control/race-evenings.html#making-a-template">Making a template</a>.</td></tr>
+<tr><td><strong>Test connector</strong></td><td>Connector testen</td><td>The administrators’ page that connects one device by hand and logs every change at its pins. See <a href="../operations/hardware.html#test-connector">Test connector</a>.</td></tr>
+<tr><td><strong>Test track profile</strong></td><td>Bahnprofil testen</td><td>The administrators’ page that shows the wiring of the chosen track profile live, device by device and lane by lane. See <a href="../operations/hardware.html#test-track-profile">Test track profile</a>.</td></tr>
+<tr><td><strong>Theme</strong></td><td>Theme</td><td>A look for an area: colours for the light and the dark colour scheme, fonts, a logo and, on the race views, a background image. <strong>Standard</strong> and three themes come with SlotPilot (Neon, Scanner, Masters of the Circuit); others are extensions you make, upload or copy in. A race view’s link or a preset may choose a theme of its own. See <a href="../operations/themes-and-extensions.html">Themes and extensions</a>.</td></tr>
+<tr><td><strong>Time penalty</strong></td><td>Zeitstrafe</td><td>A penalty that adds seconds to the driver’s total time. See <a href="../race-control/penalties-and-corrections.html#kinds-of-penalty">Kinds of penalty</a>.</td></tr>
+<tr><td><strong>Time race</strong></td><td>Zeitrennen</td><td>A race whose goal is the first pass after the time has run out. See <a href="../race-control/practice-qualifying-race.html#races">Races</a>.</td></tr>
+<tr><td><strong>Timing point</strong></td><td>Messpunkt</td><td>A sensor along a lane that splits the lap into sectors, up to 8 per lane. See <a href="../race-control/track-profiles.html#timing-points-and-speed-trap">Timing points and speed trap</a>.</td></tr>
+<tr><td><strong>Tires</strong></td><td>Reifen</td><td>Off unless the race profile switches tire wear on: tires wear lap by lap and are changed at the refuel point, as <strong>Slicks</strong> or <strong>Rain tires</strong>. See <a href="../race-control/fuel-and-pit-stops.html#tires">Tires</a>.</td></tr>
+<tr><td><strong>Top speed</strong></td><td>Top-Speed</td><td>The fastest speed on a lane, from a speed trap or a sector of known length. See <a href="../race-control/results-and-analysis.html#sector-times-and-top-speeds">Sector times and top speeds</a>.</td></tr>
+<tr><td><strong>Tournament</strong></td><td>—</td><td>A race evening whose plan leads to one deciding race, e.g. practice, qualifying and a race with a tournament bracket. See <a href="../race-control/race-evenings.html#tournaments">Tournaments</a>.</td></tr>
+<tr><td><strong>Tournament bracket</strong></td><td>Turnierbaum</td><td>A format for more drivers than lanes: duels in single elimination up to the final, with a race for third place. See <a href="../race-control/brackets.html">Tournament brackets</a>.</td></tr>
+<tr><td><strong>Track logo</strong></td><td>Bahnlogo</td><td>A track profile’s logo, shown on certificates and printouts when there is no logo for printouts, in several race view designs, on the winner screen and on the finish screen of a heat. Not the logo of a theme, which replaces the SlotPilot logo. See <a href="../race-control/track-profiles.html#track-logo">Track logo</a>.</td></tr>
+<tr><td><strong>Track power</strong></td><td>Fahrstrom</td><td>The power on the lanes, which SlotPilot switches with relays: off during a pause and once the run is over. See <a href="../race-control/practice-qualifying-race.html#track-power">Track power</a>.</td></tr>
+<tr><td><strong>Track power relay</strong></td><td>Fahrstrom-Relais</td><td>The output that switches a lane’s power. See <a href="../race-control/track-profiles.html#wiring">Wiring</a>.</td></tr>
+<tr><td><strong>Track profile</strong></td><td>Bahnprofil</td><td>Everything about the track: lanes, devices, wiring, refuel points, timing points, start lights and logo. See <a href="../race-control/track-profiles.html">Track profiles</a>.</td></tr>
+<tr><td><strong>Track record</strong></td><td>Streckenrekord</td><td>The fastest lap ever driven on a track profile, worked out from the saved results and announced when beaten. See <a href="../race-control/records-statistics-certificates.html#records">Records</a>.</td></tr>
+<tr><td><strong>Traffic light</strong></td><td>Verkehrsampel</td><td>A start mode and a type of start light: red, then red and yellow for two steps, one second each with a beep, then green; no random wait. See <a href="../race-control/start-lights.html#start-modes">Start modes</a>.</td></tr>
+<tr><td><strong>Tray</strong></td><td>—</td><td>The program <code>slotpilot-tray</code>, SlotPilot’s icon in the desktop’s notification area, which starts the service and ends it again. See <a href="../operations/service-and-tray.html#in-the-desktops-tray">In the desktop’s tray</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="u"><a class="header" href="#u">U</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Term</th><th>German UI term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>uid</strong></td><td>uid</td><td>The fixed id of an OSRP device, by which a track profile knows it. See <a href="../operations/hardware/osrp.html#connections">Connections</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="w"><a class="header" href="#w">W</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Term</th><th>German UI term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Winner melody</strong></td><td>Siegermelodie</td><td>A sound file of a driver or saved team that the race views play instead of the fanfare when they win. See <a href="../race-control/drivers-cars-teams.html#winner-melodies">Winner melodies</a>.</td></tr>
+<tr><td><strong>Winner screen</strong></td><td>Siegerbildschirm</td><td>The final classification every race view shows once a race, mini race, qualifying or race in heats is over, until race control clicks <strong>Set up next</strong>. See <a href="../race-control/race-views.html#the-winner-screen">The winner screen</a>.</td></tr>
+<tr><td><strong>Wiring</strong></td><td>Verdrahtung</td><td>Which pin of which device each sensor, relay, button and lamp of the track is on, set in the track profile. See <a href="../race-control/track-profiles.html#wiring">Wiring</a>.</td></tr>
+</tbody>
+</table>
+</div>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../operations/updates.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../reference/api.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../operations/updates.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../reference/api.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../online/dev-notice-0cb27a10.js"></script>
+
+
+
+    </div>
+    </body>
+</html>
