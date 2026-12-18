@@ -37,9 +37,22 @@ How each start mode counts down:
 
 A Le Mans start is for drivers who stand away from their controllers: they run to them at the green, and since the wait is random, nobody can leave early. The track power stays off until the green, even with **Track power on while the lights count down**.
 
-> **Note:** Lamps at the track: Formula 1 lights show the Formula 1 countdown and the green of a start by race control or a Le Mans start, and stay dark in the other modes; traffic lights and drag trees show only the yellow of a pause so far.
+## Lamps at the track
 
-During a pause, the lights show the yellow of the start mode the run was started with.
+Each start light the track profile wires has a type (see [Start lights](track-profiles.md#start-lights)) and shows the start modes of its type:
+
+| Start mode | Formula 1 lights | Traffic light | Drag tree |
+|---|---|---|---|
+| **Formula 1** | countdown and green | dark | dark |
+| **Traffic light** | dark | countdown and green | dark |
+| **Drag tree Sportsman**, **Drag tree Pro** | dark | dark | countdown and green, red on a false start |
+| **Start by race control**, **Le Mans start** | green | green | green |
+
+A light stays dark for a start mode it cannot show, so a track can have lights of several types and the race profile chooses which one counts down. During a pause every light shows it, whatever the start mode: Formula 1 lights and a traffic light their yellow, a drag tree its three ambers.
+
+A drag tree's red shows a false start in a drag start mode: while the lights count down, and up to 3 seconds after the start (**Only announce it**) or after the start was called off (**Call off the start**).
+
+A controller with start lights of its own counts down on Formula 1 lights in every start mode.
 
 ## On the screens
 
@@ -54,6 +67,8 @@ The **Race** page and the race views always draw the light of the start mode:
 | **Le Mans start** | **Ready** while the drivers get ready, then one green lamp |
 
 During a pause the same light shows small at the top and flashes yellow: the yellow of the Formula 1 lights and the traffic light, all three ambers of the drag tree, the one lamp of a start by race control or a Le Mans start.
+
+The light shown during a pause is that of the start mode the run was started with.
 
 The race views beep at every step of a countdown (each red, each step of the traffic light, the ambers) and sound the start at the green, also of a start by race control. A Le Mans start sounds a loud horn instead, so the drivers hear it from where they stand. These tones are the display's **Start light tones** (see [Sound on a display](race-views.md#sound-on-a-display)).
 

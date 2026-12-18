@@ -11,7 +11,7 @@ use slotpilot_cc::{Controller, Lights, TrackEvent};
 
 use crate::connector::LinkStatus;
 use crate::devices::{DeviceGroup, DeviceId};
-use slotpilot_core::start_lights::{GREEN_FOR, LightType, Phase, StartSequence};
+use slotpilot_core::start_lights::{GREEN_FOR, Lamps, LightType, Phase, StartSequence};
 use slotpilot_core::time::saturating_millis;
 use slotpilot_core::{
     Announcement, Announcer, BounceWatch, Consumption, Correction, CorrectionId, CorrectionRecord,
@@ -40,9 +40,9 @@ use crate::protocol::{
     PenaltyEntryDto, PenaltyRulesDto, PlaceDto, PodiumDto, PodiumRanking, PracticeDto,
     ProfileLists, ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto,
     RecoveryDto, RefuelDto, RoundDto, RoundStandingsDto, SeatDto, SeriesChoice, SessionKind,
-    Snapshot, SpeechDto, StandingDto, StartLightsDto, StartModeDto, StartOrder, Status,
-    StopAndGoDto, StopAndGoRulesDto, TeamRef, ThirstDto, TireRulesDto, TiresDto, TrackDto,
-    WeatherComingDto, WeatherDto,
+    Snapshot, SpeechDto, StandingDto, StartLightsDto, StartOrder, Status, StopAndGoDto,
+    StopAndGoRulesDto, TeamRef, ThirstDto, TireRulesDto, TiresDto, TrackDto, WeatherComingDto,
+    WeatherDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -449,41 +449,58 @@ fn green(out: Timestamp, now: Timestamp) -> bool {
     now.since(out).is_some_and(|since| since < GREEN_FOR)
 }
 
-/// The lights of `mode` as the snapshot shows them: the lamps of the
-/// mode's own kind of light in `phase` (`None`: no sequence runs), red
-/// on a drag tree while `false_starts` show.
-fn lights_dto(
+/// What the start lights show at one moment, on screen and at the track.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LightsShown {
+    /// The start mode shown.
     mode: StartMode,
+    /// Where its sequence is; `None` when none runs.
     phase: Option<Phase>,
+    /// Whether a countdown runs.
     counting: bool,
-    yellow: bool,
+    /// Whether the race is paused.
+    pause: bool,
+    /// The lanes whose false start shows red.
     false_starts: Vec<usize>,
-) -> StartLightsDto {
-    let light_type = match mode {
-        StartMode::TrafficLight => LightType::TrafficLight,
-        StartMode::DragSportsman | StartMode::DragPro => LightType::DragTree,
-        StartMode::F1 | StartMode::RaceControl | StartMode::LeMans => LightType::F1,
-    };
-    let lamps = slotpilot_core::start_lights::lamps(
-        light_type,
-        mode,
-        phase,
-        false,
-        !false_starts.is_empty(),
-    );
-    StartLightsDto {
-        mode: mode.into(),
-        counting,
-        step: match phase {
-            Some(Phase::Step(step)) if counting => step,
-            _ => 0,
-        },
-        red: lamps.red.count_ones() as u8,
-        green: lamps.green,
-        yellow,
-        // The traffic light's yellow is its only amber.
-        ambers: lamps.ambers | u8::from(lamps.yellow),
-        false_starts,
+}
+
+impl LightsShown {
+    /// The lamps a start light of `light_type` shows: dark for a mode it
+    /// cannot show, the pause lamps if `pause` (the yellow flashing off
+    /// leaves them dark).
+    fn lamps(&self, light_type: LightType, pause: bool) -> Lamps {
+        slotpilot_core::start_lights::lamps(
+            light_type,
+            self.mode,
+            self.phase,
+            pause,
+            !self.false_starts.is_empty(),
+        )
+    }
+
+    /// The lights as the snapshot shows them: the lamps of the mode's own
+    /// type of light, red on a drag tree while false starts show.
+    fn dto(self) -> StartLightsDto {
+        let light_type = match self.mode {
+            StartMode::TrafficLight => LightType::TrafficLight,
+            StartMode::DragSportsman | StartMode::DragPro => LightType::DragTree,
+            StartMode::F1 | StartMode::RaceControl | StartMode::LeMans => LightType::F1,
+        };
+        let lamps = self.lamps(light_type, false);
+        StartLightsDto {
+            mode: self.mode.into(),
+            counting: self.counting,
+            step: match self.phase {
+                Some(Phase::Step(step)) if self.counting => step,
+                _ => 0,
+            },
+            red: lamps.red.count_ones() as u8,
+            green: lamps.green,
+            yellow: self.pause,
+            // The traffic light's yellow is its only amber.
+            ambers: lamps.ambers | u8::from(lamps.yellow),
+            false_starts: self.false_starts,
+        }
     }
 }
 
@@ -5188,12 +5205,13 @@ impl Session {
             .collect()
     }
 
-    /// The lamps of the start lights on the controller right now: the
-    /// start lights as on screen, with yellow flashing unless the track
-    /// profile wants it steady. All off when the track has none.
+    /// The lamps of the start lights at the track right now, for each
+    /// type of light: each shows the start mode as far as its type can
+    /// (else it stays dark), the pause with yellow flashing unless the
+    /// track profile wants it steady. All off when the track has none.
     pub fn lamps(&self) -> Lights {
-        // Every light shows the same; whether yellow flashes is as the
-        // first light says, the main device's if it has one.
+        // Whether yellow flashes is as the first light says, the main
+        // device's if it has one.
         let main = self.track.main_device();
         let others = self.track.devices.iter().filter(|device| !device.main);
         let first = std::iter::once(main)
@@ -5204,24 +5222,15 @@ impl Session {
         };
         let now = self.now();
         let state = self.heat.as_ref().map_or(RaceStatus::Setup, Heat::status);
-        let Some(shown) = self.start_lights_dto(state, now) else {
+        let Some(shown) = self.lights_shown(state, now) else {
             return Lights::default();
         };
         let flash_on = (now.since_origin().as_millis() / FLASH_MS).is_multiple_of(2);
-        let yellow = shown.yellow && (!yellow_blinks || flash_on);
-        // Only F1 lights count down for now, in the modes they show (F1,
-        // and the green of race control and Le Mans); the others show the
-        // pause: a traffic light its yellow, a drag tree its ambers.
-        let pause = |light_type| {
-            slotpilot_core::start_lights::lamps(light_type, StartMode::F1, None, yellow, false)
-        };
-        let f1 = shown.mode == StartModeDto::F1;
-        let green = shown.green
-            && (f1 || matches!(shown.mode, StartModeDto::RaceControl | StartModeDto::LeMans));
+        let pause = shown.pause && (!yellow_blinks || flash_on);
         Lights {
-            traffic_light: pause(LightType::TrafficLight),
-            drag_tree: pause(LightType::DragTree),
-            ..Lights::f1(if f1 { shown.red } else { 0 }, green, yellow)
+            f1: shown.lamps(LightType::F1, pause),
+            traffic_light: shown.lamps(LightType::TrafficLight, pause),
+            drag_tree: shown.lamps(LightType::DragTree, pause),
         }
     }
 
@@ -5229,22 +5238,27 @@ impl Session {
     /// or false starts red, or yellow during a pause; `None` otherwise and
     /// when the race profile has none.
     fn start_lights_dto(&self, state: RaceStatus, now: Timestamp) -> Option<StartLightsDto> {
+        self.lights_shown(state, now).map(LightsShown::dto)
+    }
+
+    /// What the start lights show at `now`, see [`Self::start_lights_dto`].
+    fn lights_shown(&self, state: RaceStatus, now: Timestamp) -> Option<LightsShown> {
         self.profile().start_lights?;
         if let Some(countdown) = &self.countdown {
             // Green from the moment the lights go out, even before the
             // start is applied.
-            return Some(lights_dto(
-                countdown.lights.shown_mode(countdown.mode),
-                Some(countdown.lights.phase(now)),
-                countdown.lights.out_by(now).is_none(),
-                false,
-                countdown.false_starts.clone(),
-            ));
+            return Some(LightsShown {
+                mode: countdown.lights.shown_mode(countdown.mode),
+                phase: Some(countdown.lights.phase(now)),
+                counting: countdown.lights.out_by(now).is_none(),
+                pause: false,
+                false_starts: countdown.false_starts.clone(),
+            });
         }
         let out = self
             .lights_out
             .filter(|&out| state == RaceStatus::Running && green(out, now));
-        let yellow = state == RaceStatus::Paused
+        let pause = state == RaceStatus::Paused
             && self
                 .heat
                 .as_ref()
@@ -5253,10 +5267,10 @@ impl Session {
             Some((lanes, until)) if now < *until => lanes.clone(),
             _ => Vec::new(),
         };
-        if out.is_none() && !yellow && false_starts.is_empty() {
+        if out.is_none() && !pause && false_starts.is_empty() {
             return None;
         }
-        let mode = if yellow {
+        let mode = if pause {
             self.paused_mode()
         } else {
             self.lights_mode
@@ -5264,7 +5278,13 @@ impl Session {
         let phase = out
             .and_then(|out| now.since(out))
             .map(|since| Phase::Go { since });
-        Some(lights_dto(mode, phase, false, yellow, false_starts))
+        Some(LightsShown {
+            mode,
+            phase,
+            counting: false,
+            pause,
+            false_starts,
+        })
     }
 
     /// The start mode a pause shows: the one the run was started with,
@@ -6285,7 +6305,7 @@ mod tests {
     use crate::protocol::EntrantInput;
     use crate::protocol::{
         AnnouncementDto, CarRef, DriverRef, EntrantDto, PracticeDto, RankingDto, RoundDto,
-        SessionKind, StartOrder,
+        SessionKind, StartModeDto, StartOrder,
     };
     use slotpilot_store::ChangeRule;
     use slotpilot_store::ResultEventKind;
@@ -11315,19 +11335,25 @@ mod tests {
     /// if `yellow_blinks`.
     fn with_wired_lights(yellow_blinks: bool) -> Setup {
         let mut setup = with_lights(FalseStart::Abort);
+        setup.session.track.main_device_mut().start_lights = vec![f1_light(yellow_blinks)];
+        setup
+    }
+
+    /// An F1 light on the controller's outputs with one red and a yellow
+    /// that flashes if `yellow_blinks`.
+    fn f1_light(yellow_blinks: bool) -> StartLight {
         let out = |output| LampOutput {
             output,
             on: slotpilot_store::Level::High,
         };
-        setup.session.track.main_device_mut().start_lights = vec![StartLight::Outputs {
-            light_type: slotpilot_core::LightType::F1,
+        StartLight::Outputs {
+            light_type: LightType::F1,
             red: vec![out(1)],
             green: None,
             yellow: Some(out(2)),
             ambers: Vec::new(),
             yellow_blinks,
-        }];
-        setup
+        }
     }
 
     #[test]
@@ -11718,17 +11744,166 @@ mod tests {
         assert_eq!(shown_lights(&setup), green_of(StartModeDto::RaceControl));
     }
 
-    #[test]
-    fn f1_lamps_at_the_track_stay_dark_for_a_mode_they_cannot_show() {
+    /// `with_wired_lights` (yellow steady) whose races start in `mode`.
+    fn with_wired_mode(mode: StartMode, false_start: FalseStart) -> Setup {
         let mut setup = with_wired_lights(false);
+        setup.session.race_profile.start_lights = Some(StartLightSettings {
+            race: Some(mode),
+            ..lights(false_start)
+        });
+        setup
+    }
+
+    /// A light's lamps: the `red` bits, the `yellow`, the `ambers` bits
+    /// and the `green`.
+    fn lit(red: u8, yellow: bool, ambers: u8, green: bool) -> Lamps {
+        Lamps {
+            red,
+            yellow,
+            ambers,
+            green,
+        }
+    }
+
+    const DARK: Lamps = Lamps {
+        red: 0,
+        yellow: false,
+        ambers: 0,
+        green: false,
+    };
+
+    /// The lamps of the F1 lights, the traffic lights and the drag trees.
+    fn by_type(setup: &Setup) -> (Lamps, Lamps, Lamps) {
+        let lights = setup.session.lamps();
+        (lights.f1, lights.traffic_light, lights.drag_tree)
+    }
+
+    #[test]
+    fn a_light_of_another_type_stays_dark_in_a_countdown_but_shows_the_pause() {
+        let mut setup = with_wired_lights(false);
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(by_type(&setup), (lit(0b1, false, 0, false), DARK, DARK));
+        tick_at(&mut setup, 1_000);
+        assert_eq!(by_type(&setup), (lit(0b11, false, 0, false), DARK, DARK));
+        tick_at(&mut setup, 4_200);
+        assert_eq!(by_type(&setup), (lit(0, false, 0, true), DARK, DARK));
+        setup.command_at(10_000, Command::Pause).unwrap();
+        assert_eq!(
+            by_type(&setup),
+            (
+                lit(0, true, 0, false),
+                lit(0, true, 0, false),
+                lit(0, false, 0b111, false)
+            )
+        );
+    }
+
+    #[test]
+    fn a_traffic_light_at_the_track_counts_down_a_traffic_light_start() {
+        let mut setup = with_wired_mode(StartMode::TrafficLight, FalseStart::Abort);
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(by_type(&setup), (DARK, lit(1, false, 0, false), DARK));
+        tick_at(&mut setup, 1_000);
+        assert_eq!(by_type(&setup), (DARK, lit(1, true, 0, false), DARK));
+        tick_at(&mut setup, 2_999);
+        assert_eq!(by_type(&setup), (DARK, lit(1, true, 0, false), DARK));
+        tick_at(&mut setup, 3_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+        assert_eq!(by_type(&setup), (DARK, lit(0, false, 0, true), DARK));
+        tick_at(&mut setup, 6_000);
+        assert_eq!(by_type(&setup), (DARK, DARK, DARK));
+        // A pause shows on every light, the drag tree with its ambers.
+        setup.command_at(10_000, Command::Pause).unwrap();
+        assert_eq!(
+            by_type(&setup),
+            (
+                lit(0, true, 0, false),
+                lit(0, true, 0, false),
+                lit(0, false, 0b111, false)
+            )
+        );
+    }
+
+    #[test]
+    fn a_drag_tree_at_the_track_counts_down_a_drag_start() {
+        let mut setup = with_wired_mode(StartMode::DragSportsman, FalseStart::Abort);
+        setup.command_at(0, Command::Start).unwrap();
+        // Dark during the hold, 0.2 s here.
+        assert_eq!(by_type(&setup), (DARK, DARK, DARK));
+        tick_at(&mut setup, 200);
+        assert_eq!(by_type(&setup), (DARK, DARK, lit(0, false, 0b001, false)));
+        tick_at(&mut setup, 700);
+        assert_eq!(by_type(&setup), (DARK, DARK, lit(0, false, 0b010, false)));
+        tick_at(&mut setup, 1_200);
+        assert_eq!(by_type(&setup), (DARK, DARK, lit(0, false, 0b100, false)));
+        tick_at(&mut setup, 1_700);
+        assert_eq!(by_type(&setup), (DARK, DARK, lit(0, false, 0, true)));
+    }
+
+    #[test]
+    fn a_false_start_called_off_lights_the_drag_trees_red_for_three_seconds() {
+        let mut setup = with_wired_mode(StartMode::DragPro, FalseStart::Abort);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 100);
+        assert!(!setup.session.counting_down());
+        assert_eq!(by_type(&setup), (DARK, DARK, lit(1, false, 0, false)));
+        tick_at(&mut setup, 3_099);
+        assert_eq!(by_type(&setup), (DARK, DARK, lit(1, false, 0, false)));
+        tick_at(&mut setup, 3_100);
+        assert_eq!(by_type(&setup), (DARK, DARK, DARK));
+    }
+
+    #[test]
+    fn a_reported_false_start_lights_the_drag_trees_red_until_after_the_start() {
+        let mut setup = with_wired_mode(StartMode::DragSportsman, FalseStart::Report);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 100);
+        assert_eq!(by_type(&setup), (DARK, DARK, lit(1, false, 0, false)));
+        tick_at(&mut setup, 200);
+        assert_eq!(by_type(&setup), (DARK, DARK, lit(1, false, 0b001, false)));
+        tick_at(&mut setup, 1_700);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+        assert_eq!(by_type(&setup), (DARK, DARK, lit(1, false, 0, true)));
+        tick_at(&mut setup, 4_699);
+        assert_eq!(by_type(&setup), (DARK, DARK, lit(1, false, 0, true)));
+        tick_at(&mut setup, 4_700);
+        assert_eq!(by_type(&setup), (DARK, DARK, DARK));
+    }
+
+    #[test]
+    fn race_control_and_le_mans_show_green_on_every_light() {
+        let green = lit(0, false, 0, true);
+        let mut race_control = with_wired_mode(StartMode::RaceControl, FalseStart::Abort);
+        race_control.command_at(1_000, Command::Start).unwrap();
+        assert_eq!(by_type(&race_control), (green, green, green));
+        tick_at(&mut race_control, 4_000);
+        assert_eq!(by_type(&race_control), (DARK, DARK, DARK));
+
+        let mut le_mans = with_wired_mode(StartMode::LeMans, FalseStart::Abort);
+        le_mans.command_at(0, Command::Start).unwrap();
+        // Dark while the drivers get ready.
+        assert_eq!(by_type(&le_mans), (DARK, DARK, DARK));
+        tick_at(&mut le_mans, 3_000);
+        assert_eq!(le_mans.session.snapshot().state, RaceStatus::Running);
+        assert_eq!(by_type(&le_mans), (green, green, green));
+    }
+
+    #[test]
+    fn a_controller_with_start_lights_of_its_own_shows_its_reds_on_f1_lights() {
+        let mut setup = with_own_lights(FalseStart::Abort);
+        setup.session.track.main_device_mut().start_lights = vec![f1_light(false)];
         setup.session.race_profile.start_lights = Some(StartLightSettings {
             race: Some(StartMode::TrafficLight),
             ..lights(FalseStart::Abort)
         });
         setup.command_at(0, Command::Start).unwrap();
-        assert_eq!(setup.session.lamps(), Lights::default());
-        tick_at(&mut setup, 3_000);
-        assert_eq!(setup.session.lamps(), Lights::default());
+        report(&mut setup, 1_000, |at| TrackEvent::StartLights {
+            red: 2,
+            at,
+        });
+        assert_eq!(by_type(&setup), (lit(0b11, false, 0, false), DARK, DARK));
+        report(&mut setup, 2_000, |at| TrackEvent::LightsOut { at });
+        assert_eq!(by_type(&setup), (lit(0, false, 0, true), DARK, DARK));
     }
 
     #[test]

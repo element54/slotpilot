@@ -58,13 +58,15 @@ At first the lamps share the LEDs in equal areas along the longer side, in the o
 - With fewer than five reds on Formula 1 lights, the last stays on until the start.
 - Untick **Yellow flashes (otherwise steady)** for a steady yellow during a pause (**The ambers flash (otherwise steady)** for a drag tree).
 
+Like every start light, it shows the start modes of its type and stays dark in the others (see [Lamps at the track](../../race-control/start-lights.md#lamps-at-the-track)).
+
 ![The Start lights tab with an LED matrix of 8 rows and 40 columns: five round red lamps, Red 1 chosen and its LEDs marked, the dots of the other lamps on their LEDs.](../../images/operations/led-start-light.png)
 
 ## Testing a lamp
 
 1. Choose the track profile in setup and wait until the LED start light is connected.
 2. Open **Admin** → **Tools** → **Test track profile**.
-3. In the section of the LED start light, click a lamp's button (**Red 1** … **Red 5**, **Green**, **Yellow**). It lights that lamp alone, so you see which LEDs it has.
+3. In the section of the LED start light, click a lamp's button (**Red 1** … **Red 5**, **Green**, **Yellow**). It lights that lamp alone, so you see which LEDs it has. The red of a traffic light or a drag tree is **Red 1**; a drag tree's ambers have no button yet.
 4. Click **All off** when you are done.
 
 This works only in setup and with the device connected; the race takes the light over at the start.

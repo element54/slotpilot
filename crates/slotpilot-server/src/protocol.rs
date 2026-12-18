@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use slotpilot_core::{RaceSpread, StartMode};
+use slotpilot_core::{LightType, RaceSpread, StartMode};
 use slotpilot_store::{
     ControllerKind, DeviceId, DriverName, MeetingFormatFile, MiniRace, OnFailure, PenaltySource,
     ResultPenaltyStatus, SpeechOutput,
@@ -882,6 +882,10 @@ pub struct DeviceDto {
     /// its own; the device may be wired for something else.
     #[schema(required = true)]
     pub found_config: Option<FoundConfig>,
+    /// The types of the start lights the track profile gives it, in its
+    /// order; empty if it has none. A light shows only the start modes
+    /// of its type, and green for race control and a Le Mans start.
+    pub start_lights: Vec<LightTypeDto>,
 }
 
 /// A configuration an OSRP device held that was not the one the track
@@ -1049,6 +1053,30 @@ impl From<StartMode> for StartModeDto {
             StartMode::DragPro => StartModeDto::DragPro,
             StartMode::RaceControl => StartModeDto::RaceControl,
             StartMode::LeMans => StartModeDto::LeMans,
+        }
+    }
+}
+
+/// The type of a start light at the track, which decides the start
+/// modes it shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = LightType)]
+pub enum LightTypeDto {
+    /// Up to five reds, a yellow and a green: the F1 start.
+    F1,
+    /// A red, a yellow and a green: the traffic light start.
+    TrafficLight,
+    /// A red, three ambers and a green: both drag starts.
+    DragTree,
+}
+
+impl From<LightType> for LightTypeDto {
+    fn from(light_type: LightType) -> Self {
+        match light_type {
+            LightType::F1 => LightTypeDto::F1,
+            LightType::TrafficLight => LightTypeDto::TrafficLight,
+            LightType::DragTree => LightTypeDto::DragTree,
         }
     }
 }
@@ -2530,6 +2558,7 @@ mod tests {
                     timing_inputs: true,
                     accuracy_ms: None,
                     found_config: None,
+                    start_lights: Vec::new(),
                 },
                 DeviceDto {
                     id: DeviceId::new("relays").unwrap(),
@@ -2548,6 +2577,7 @@ mod tests {
                     timing_inputs: true,
                     accuracy_ms: Some(2),
                     found_config: Some(FoundConfig::Foreign),
+                    start_lights: vec![LightTypeDto::TrafficLight, LightTypeDto::DragTree],
                 },
             ],
             speech: SpeechDto {
@@ -2615,7 +2645,8 @@ mod tests {
                         "clock": "main",
                         "timing_inputs": true,
                         "accuracy_ms": null,
-                        "found_config": null
+                        "found_config": null,
+                        "start_lights": []
                     },
                     {
                         "id": "relays",
@@ -2633,7 +2664,8 @@ mod tests {
                         "clock": "synced",
                         "timing_inputs": true,
                         "accuracy_ms": 2,
-                        "found_config": "foreign"
+                        "found_config": "foreign",
+                        "start_lights": ["traffic_light", "drag_tree"]
                     }
                 ],
                 "speech": {

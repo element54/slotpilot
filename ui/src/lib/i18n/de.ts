@@ -693,7 +693,7 @@ const de = {
   'profiles.light_type.traffic_light': 'Verkehrsampel',
   'profiles.light_type.drag_tree': 'Drag-Baum',
   'profiles.light_type.hint':
-    'Welche Lampen die Ampel hat. Formel-1-Ampel: bis zu fünf Rote, Grün und Gelb. Verkehrsampel: Rot, Gelb und Grün. Drag-Baum: drei Gelbe, Grün und Rot; in einer Unterbrechung leuchten alle drei Gelben. Beim Wechsel des Typs bleiben die Lampen, die der neue Typ hat, die übrigen werden geleert. Bisher zählt nur die Formel-1-Ampel herunter; die anderen zeigen nur die Unterbrechung.',
+    'Welche Lampen die Ampel hat. Formel-1-Ampel: bis zu fünf Rote, Grün und Gelb. Verkehrsampel: Rot, Gelb und Grün. Drag-Baum: drei Gelbe, Grün und Rot; in einer Unterbrechung leuchten alle drei Gelben. Beim Wechsel des Typs bleiben die Lampen, die der neue Typ hat, die übrigen werden geleert. Jede Ampel zeigt die Startarten ihres Typs (der Drag-Baum beide Drag-Starts, mit seinem Rot bei einem Fehlstart) und bleibt bei den anderen dunkel; das Grün eines Starts durch die Rennleitung oder eines Le-Mans-Starts zeigt jede Ampel, die Unterbrechung ebenso.',
   'profiles.light_type.red': 'Rot',
   'profiles.light_type.amber': 'Gelb {number}',
   'profiles.light_type.ambers_blink': 'Die Gelben blinken (sonst Dauerlicht)',

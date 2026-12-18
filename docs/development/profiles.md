@@ -103,7 +103,7 @@ Each light has a `"type"`, the core's `LightType` (in the file `f1`, `traffic_li
 - A missing `"type"` is `f1`, and `f1` is never written, so files from before the types load as F1 lights and are written back byte for byte as they were (`start_lights_of_the_installed_version_are_f1_lights_written_as_they_were` in `tests/installed.rs`). The format version stays 2.
 - `"ambers"` (`StartLight::Outputs::ambers`, `LedLight::ambers`) are a drag tree's amber lamps from the top: outputs, or a list of LEDs per lamp, checked like the reds'.
 - The parser's messages name the type and its limit (`check_lamps`); an amber's output counts among the outputs used twice.
-- The connectors switch each light by the lamps of its type, ambers included (see [Lamps at the controller](racing.md#lamps-at-the-controller)). So far only F1 lights count down; a traffic light and a drag tree show only the pause.
+- The connectors switch each light by the lamps of its type, ambers included (see [Lamps at the controller](racing.md#lamps-at-the-controller)): each shows the start modes of its type and stays dark in the others, but shows the green of race control and Le Mans and every pause. The status lists each device's light types (`DeviceDto.start_lights`), since race control cannot read track profiles.
 
 ### Start modes in race profiles
 

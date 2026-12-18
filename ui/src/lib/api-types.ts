@@ -5150,6 +5150,12 @@ export interface components {
       on_failure: components['schemas']['OnFailure'];
       /** @description The serial port of a controller that has one. */
       port: string | null;
+      /**
+       * @description The types of the start lights the track profile gives it, in its
+       *     order; empty if it has none. A light shows only the start modes
+       *     of its type, and green for race control and a Le Mans start.
+       */
+      start_lights: components['schemas']['LightType'][];
       state: components['schemas']['DeviceState'];
       /**
        * @description Whether it has timing inputs (start/finish, refuel, timing point or
@@ -6415,6 +6421,12 @@ export interface components {
       /** @description The licence texts, each once; files point into this list. */
       texts: string[];
     };
+    /**
+     * @description The type of a start light at the track, which decides the start
+     *     modes it shows.
+     * @enum {string}
+     */
+    LightType: 'f1' | 'traffic_light' | 'drag_tree';
     /**
      * @description How evenly a driver laps in a consistency race: the spread of every lap
      *     but the first (of each heat), which places the drivers.
@@ -9571,10 +9583,22 @@ export interface components {
       team: components['schemas']['StatisticsTeam'];
     };
     /**
-     * @description A lamp of a start light, to light it alone.
+     * @description A lamp of a start light, to light it alone. The one red of a traffic
+     *     light or a drag tree is `red_1`; the ambers are a drag tree's, from
+     *     the top.
      * @enum {string}
      */
-    TestLamp: 'red_1' | 'red_2' | 'red_3' | 'red_4' | 'red_5' | 'green' | 'yellow';
+    TestLamp:
+      | 'red_1'
+      | 'red_2'
+      | 'red_3'
+      | 'red_4'
+      | 'red_5'
+      | 'green'
+      | 'yellow'
+      | 'amber_1'
+      | 'amber_2'
+      | 'amber_3';
     /** @description The outputs of the controller under test. */
     TestOutputs: {
       /** @description Every output's level, `true` high; `null` hands them back. */

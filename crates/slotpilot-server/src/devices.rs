@@ -140,6 +140,11 @@ fn unlinked(device: &DeviceProfile) -> DeviceDto {
         timing_inputs: false,
         accuracy_ms: None,
         found_config: None,
+        start_lights: device
+            .start_lights
+            .iter()
+            .map(|light| light.light_type().into())
+            .collect(),
     }
 }
 
@@ -586,8 +591,10 @@ mod tests {
     use std::sync::Mutex;
 
     use slotpilot_cc::{ClockSample, ControllerInfo};
+    use slotpilot_core::LightType;
 
     use super::*;
+    use crate::protocol::LightTypeDto;
 
     /// A controller at a fixed time that keeps what it was told, and
     /// hands out the clock sample it was given last.
@@ -880,7 +887,7 @@ mod tests {
                 "on_failure": "pause", "state": "failed", "error": "port",
                 "detail": "no such file", "port": "/dev/ttyACM0", "box_number": null,
                 "address": null, "uid": null, "clock": "main", "timing_inputs": true,
-                "accuracy_ms": null, "found_config": null,
+                "accuracy_ms": null, "found_config": null, "start_lights": [],
             }])
         );
     }
@@ -1133,6 +1140,43 @@ mod tests {
         let clocks = [(&*main, Duration::ZERO), (&*lights, Duration::ZERO)];
         run_clocks(&mut group, base, Duration::from_secs(6), 4, 2 * MS, &clocks);
         assert_eq!(group.clock(&other()).0, DeviceClock::Synced);
+    }
+
+    #[test]
+    fn devices_list_the_types_of_their_start_lights_in_order() {
+        let light = |light_type| slotpilot_store::StartLight::Outputs {
+            light_type,
+            red: Vec::new(),
+            green: Some(slotpilot_store::LampOutput {
+                output: 1,
+                on: slotpilot_store::Level::High,
+            }),
+            yellow: None,
+            ambers: Vec::new(),
+            yellow_blinks: false,
+        };
+        let mut track = track_with(vec![usb_box("lights", 2)]);
+        track.devices[1].start_lights = vec![
+            light(LightType::DragTree),
+            light(LightType::F1),
+            light(LightType::TrafficLight),
+        ];
+        let group = DeviceGroup::single(main_id(), Fake::at(0));
+        let listed = device_list(&track, &[], &group);
+        assert_eq!(listed[0].start_lights, []);
+        assert_eq!(
+            listed[1].start_lights,
+            [
+                LightTypeDto::DragTree,
+                LightTypeDto::F1,
+                LightTypeDto::TrafficLight
+            ]
+        );
+        let json = serde_json::to_value(&listed[1]).unwrap();
+        assert_eq!(
+            json["start_lights"],
+            serde_json::json!(["drag_tree", "f1", "traffic_light"])
+        );
     }
 
     #[test]

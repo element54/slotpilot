@@ -3752,6 +3752,13 @@
               "null"
             ]
           },
+          "start_lights": {
+            "description": "The types of the start lights the track profile gives it, in its\norder; empty if it has none. A light shows only the start modes\nof its type, and green for race control and a Le Mans start.",
+            "items": {
+              "$ref": "#/components/schemas/LightType"
+            },
+            "type": "array"
+          },
           "state": {
             "$ref": "#/components/schemas/DeviceState"
           },
@@ -3783,7 +3790,8 @@
           "clock",
           "timing_inputs",
           "accuracy_ms",
-          "found_config"
+          "found_config",
+          "start_lights"
         ],
         "type": "object"
       },
@@ -6357,6 +6365,15 @@
           "texts"
         ],
         "type": "object"
+      },
+      "LightType": {
+        "description": "The type of a start light at the track, which decides the start\nmodes it shows.",
+        "enum": [
+          "f1",
+          "traffic_light",
+          "drag_tree"
+        ],
+        "type": "string"
       },
       "LiveConsistency": {
         "description": "How evenly a driver laps in a consistency race: the spread of every lap\nbut the first (of each heat), which places the drivers.",
@@ -14854,7 +14871,7 @@
         "type": "object"
       },
       "TestLamp": {
-        "description": "A lamp of a start light, to light it alone.",
+        "description": "A lamp of a start light, to light it alone. The one red of a traffic\nlight or a drag tree is `red_1`; the ambers are a drag tree's, from\nthe top.",
         "enum": [
           "red_1",
           "red_2",
@@ -14862,7 +14879,10 @@
           "red_4",
           "red_5",
           "green",
-          "yellow"
+          "yellow",
+          "amber_1",
+          "amber_2",
+          "amber_3"
         ],
         "type": "string"
       },

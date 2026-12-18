@@ -824,7 +824,7 @@ A controller with start lights of its own (feature `own_start_lights`, e.g. a di
 
 ### In the browser
 
-The snapshot's `start_lights` (`StartLightsDto`, `start_lights_dto` in the session, worked out by `lights_dto` from the core's `lamps` for the light of the mode) says:
+The snapshot's `start_lights` (`StartLightsDto`, `start_lights_dto` in the session: `LightsShown::dto` of what `lights_shown` says shows now, from the core's `lamps` for the light of the mode) says:
 
 - `mode`: the start mode shown: of the countdown, of the start it led to while green and false starts show, and during a pause the one the run was started with (`paused_mode`: the occasion `race` or `qualifying`, else `resume`, else F1);
 - `counting`: whether a countdown runs (also while dark), which race control's buttons, the chaos button, the replay and the connection alarm go by (`isCountingDown` in `ui/src/lib/startLights.ts`); `red > 0` does not say it;
@@ -873,12 +873,14 @@ They become the connector's `StartLightOutputs` (`light_type`, `red`, `yellow`, 
 
 `Controller::set_lights` takes `Lights` (`slotpilot-cc`; a no-op by default), the core's `Lamps` lit right now for each type: `f1`, `traffic_light`, `drag_tree`. `Lights::of(light_type)` picks a type's, and `Lights::f1(red, green, yellow)` lights the first `red` reds of the F1 lights with the other types dark. It goes to every device at once; each start light shows the `Lamps` of its type, red output `n` lit by bit `n` of `red` and amber output `n` by bit `n` of `ambers` (`StartLightOutputs::switched`). The type logic stays in the core and the session; the connectors only switch.
 
-`Session::lamps` gives what they show: on F1 lights as the snapshot, but:
+`Session::lamps` gives what they show: from the same `LightsShown` as the snapshot (mode, phase, pause, false starts), the core's `lamps` once for each type, so:
 
-- green from the moment the lights go out;
-- yellow flashing 500 ms on, 500 ms off on the race clock unless steady.
-
-So far only F1 lights count down, in the modes they show (F1, and the green of race control and Le Mans), and stay dark in the others. A traffic light and a drag tree show only the pause, as the core's `lamps` gives it (the traffic light's yellow, the drag tree's three ambers), flashing with the F1 yellow; otherwise they stay dark.
+- each type shows the running mode only if `LightType::shows` it (an F1 light F1, a traffic light the traffic light start, a drag tree both drag starts), else it stays dark;
+- race control and a Le Mans start show their green on every type;
+- green from the moment the lights go out, for 3 s, on every type that shows the mode;
+- a pause lights every type, whatever the mode: the yellow of an F1 light and a traffic light, all three ambers of a drag tree; flashing 500 ms on, 500 ms off on the race clock unless the first light (the main device's if it has one) is steady;
+- a drag tree's red while false starts show in a drag mode (during the countdown, and up to 3 s after the start or after it was called off);
+- a controller with start lights of its own shows its reds as F1 lights (the snapshot's `mode` `f1`), the other types dark.
 
 `App::switch_lights` sends it when it changes, after every publish and every 10 ms from a task in `main.rs`, so the start shows at once (the USB box shows output changes with a short delay).
 

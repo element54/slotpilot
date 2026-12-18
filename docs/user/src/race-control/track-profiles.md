@@ -174,7 +174,7 @@ Changing the type keeps the lamps the new type has too, e.g. red 1, green and ye
 
 When the start lights are used is set in the race profile.
 
-> **Note:** So far only Formula 1 lights show the countdown. A traffic light shows only its yellow during a pause and a drag tree its three ambers; otherwise they stay dark.
+Each light shows the start modes of its type and stays dark in the others; the green of a start by race control or a Le Mans start and every pause show on all of them (see [Lamps at the track](start-lights.md#lamps-at-the-track)).
 
 > **Note:** In the [profile file](#what-a-track-profile-is), the type is `"type"`: `"traffic_light"` or `"drag_tree"`, with a drag tree's ambers in `"ambers"`. Without a type a start light is Formula 1 lights, as all of them were before there were types.
 

@@ -176,7 +176,9 @@ pub struct DeviceDiagnosticsDto {
     pub test_lamp: Option<TestLamp>,
 }
 
-/// A lamp of a start light, to light it alone.
+/// A lamp of a start light, to light it alone. The one red of a traffic
+/// light or a drag tree is `red_1`; the ambers are a drag tree's, from
+/// the top.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TestLamp {
@@ -192,6 +194,12 @@ pub enum TestLamp {
     Red5,
     Green,
     Yellow,
+    #[serde(rename = "amber_1")]
+    Amber1,
+    #[serde(rename = "amber_2")]
+    Amber2,
+    #[serde(rename = "amber_3")]
+    Amber3,
 }
 
 impl From<TestLamp> for Lamp {
@@ -204,12 +212,15 @@ impl From<TestLamp> for Lamp {
             TestLamp::Red5 => Lamp::Red(5),
             TestLamp::Green => Lamp::Green,
             TestLamp::Yellow => Lamp::Yellow,
+            TestLamp::Amber1 => Lamp::Amber(1),
+            TestLamp::Amber2 => Lamp::Amber(2),
+            TestLamp::Amber3 => Lamp::Amber(3),
         }
     }
 }
 
 impl TestLamp {
-    const ALL: [TestLamp; 7] = [
+    const ALL: [TestLamp; 10] = [
         TestLamp::Red1,
         TestLamp::Red2,
         TestLamp::Red3,
@@ -217,6 +228,9 @@ impl TestLamp {
         TestLamp::Red5,
         TestLamp::Green,
         TestLamp::Yellow,
+        TestLamp::Amber1,
+        TestLamp::Amber2,
+        TestLamp::Amber3,
     ];
 
     fn of(lamp: Lamp) -> Option<TestLamp> {
@@ -2558,7 +2572,8 @@ pub(crate) mod tests {
                 "clock": "main",
                 "timing_inputs": true,
                 "accuracy_ms": null,
-                "found_config": null
+                "found_config": null,
+                "start_lights": []
             }])
         );
         assert_eq!(
@@ -4116,6 +4131,8 @@ pub(crate) mod tests {
         assert_eq!(status["devices"][1]["kind"], "adalight");
         assert_eq!(status["devices"][1]["clock"], "none");
         assert_eq!(status["devices"][1]["port"], "COM7");
+        assert_eq!(status["devices"][0]["start_lights"], json!([]));
+        assert_eq!(status["devices"][1]["start_lights"], json!(["f1"]));
         let device = &app.diagnostics().devices[1];
         assert_eq!((device.clock_ms, device.test_lamp), (None, None));
         let info = device.info.as_ref().unwrap();
@@ -4163,6 +4180,39 @@ pub(crate) mod tests {
             app.test_lamp(&led_id(), Some(TestLamp::Green)),
             Err(LampTestError::NotInSetup)
         );
+        app.links().stop();
+    }
+
+    #[test]
+    fn the_ambers_of_a_drag_tree_are_tested_one_by_one() {
+        // A drag tree: its one red is the first, three ambers, a green.
+        let (app, _folder, boards) = app_with_led_light(|track| {
+            let mut track: serde_json::Value = serde_json::from_str(&track).unwrap();
+            let light = &mut track["devices"][1]["start_lights"][0];
+            light["type"] = json!("drag_tree");
+            light["red"] = json!([[1]]);
+            light["ambers"] = json!([[2], [3], [5]]);
+            light["green"] = json!([4]);
+            light.as_object_mut().unwrap().remove("yellow");
+            track.to_string()
+        });
+        let board = boards.recv_timeout(Duration::from_secs(5)).unwrap();
+        wait_for_status(&app, all_connected);
+        // Wired: 6 5 4, then 1 2 3.
+        for (test, colors) in [
+            (Some(TestLamp::Red1), "...r.."),
+            (Some(TestLamp::Amber1), "....y."),
+            (Some(TestLamp::Amber2), ".....y"),
+            (Some(TestLamp::Amber3), ".y...."),
+            (Some(TestLamp::Green), "..g..."),
+            (Some(TestLamp::Yellow), "......"),
+        ] {
+            assert_eq!(app.test_lamp(&led_id(), test), Ok(()));
+            wait_for_leds(&app, &board, colors);
+            assert_eq!(app.diagnostics().devices[1].test_lamp, test);
+        }
+        let json = serde_json::to_value([TestLamp::Amber1, TestLamp::Amber3]).unwrap();
+        assert_eq!(json, json!(["amber_1", "amber_3"]));
         app.links().stop();
     }
 
@@ -4228,7 +4278,7 @@ pub(crate) mod tests {
                 "on_failure": "warn", "state": "connecting", "error": null, "detail": null,
                 "port": null, "box_number": null, "address": "10.0.0.5:7350", "uid": null,
                 "clock": "syncing", "timing_inputs": false, "accuracy_ms": null,
-                "found_config": null
+                "found_config": null, "start_lights": []
             })
         );
         // A device that only warns when it fails does not hold the start.

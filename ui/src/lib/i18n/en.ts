@@ -683,7 +683,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.light_type.traffic_light': 'Traffic light',
   'profiles.light_type.drag_tree': 'Drag tree',
   'profiles.light_type.hint':
-    'Which lamps the light has. Formula 1 lights: up to five reds, green and yellow. Traffic light: red, yellow and green. Drag tree: three ambers, green and red; during a pause all three ambers light up. Changing the type keeps the lamps the new type has and empties the others. So far only Formula 1 lights count down; the others show only the pause.',
+    'Which lamps the light has. Formula 1 lights: up to five reds, green and yellow. Traffic light: red, yellow and green. Drag tree: three ambers, green and red; during a pause all three ambers light up. Changing the type keeps the lamps the new type has and empties the others. Each light shows the start modes of its type (the drag tree both drag starts, with its red on a false start) and stays dark for the others; the green of a start by race control or a Le Mans start shows on every light, the pause too.',
   'profiles.light_type.red': 'Red',
   'profiles.light_type.amber': 'Amber {number}',
   'profiles.light_type.ambers_blink': 'The ambers flash (otherwise steady)',

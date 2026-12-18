@@ -151,6 +151,7 @@ The status's `devices` has a `DeviceDto` per device:
 
 - kind, port or box number, network `address` and `uid` (the one found once connected if the profile names none);
 - `state`, error code (`wiring` for a wiring refused), the system's own words;
+- `start_lights`: the types of its start lights (`f1`, `traffic_light`, `drag_tree`) in the track profile's order, for hints which light shows a start mode, since race control cannot read track profiles;
 - `access` when the service may not open the device:
   - on Linux a serial port while the service's user is not in the port's group (`dialout`, `uucp` on Arch). `port_failure` in `connector.rs` tells it from `port`, the port missing or busy, for the Legacy Arduino Due, an OSRP device and an LED start light;
   - or a USB box without the udev rule in the handbook's hardware page, `docs/user/src/operations/hardware.md`.
@@ -264,7 +265,7 @@ The profile numbers LEDs as they are seen from the front, row by row from the to
 
 ### Testing a lamp
 
-A lamp is lit alone with `POST /api/diagnostics/track/lights` (`App::test_lamp`, only in setup, `can_test_lamps`; a start ends it), offered by the track test page. It offers the reds, green and yellow; a drag tree's ambers (`Lamp::Amber`) not yet.
+A lamp is lit alone with `POST /api/diagnostics/track/lights` (`App::test_lamp`, only in setup, `can_test_lamps`; a start ends it), offered by the track test page. `TestLamp` names the lamps: `red_1` to `red_5` (a traffic light's or a drag tree's one red is `red_1`), `green`, `yellow`, and a drag tree's ambers `amber_1` to `amber_3` from the top (`Lamp::Amber(n)`); a lamp the light does not have leaves it dark. The track test page does not offer the ambers yet.
 
 ### UI and log
 
