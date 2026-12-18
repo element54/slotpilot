@@ -146,7 +146,7 @@ The schema and the parser are kept in step by `crates/slotpilot-store/tests/sche
 Packages live in `extensions/<id>/` in the data folder, made at the first import. Each listing reads the folder again, so a package copied in by hand appears at once; packages are checked by the same rules wherever they come from (`check_package`, over a `PackageSource`: a folder or files held in memory).
 
 - A package that breaks a rule is listed with its problem, `{reason, detail, file?, field?}` (`Invalid`), and not loaded; it can still be exported and deleted. That covers packages copied in by hand with forbidden files, links or paths against the rules, and those of kinds not supported.
-- Folders whose names start with a dot belong to the service and are never listed: an import unpacks into `.incoming-<random>/`, a replaced package waits in `.old-<id>-<random>/`, a deleted one in `.deleted-<id>-<random>/` until it is removed. `Extensions::remove_left_behind`, meant for the start, removes those older than ten minutes (as for profiles and backups), and first puts a package back whose replacement a crash cut off after the old one was moved aside.
+- Folders whose names start with a dot belong to the service and are never listed or backed up: an import unpacks into `.incoming-<random>/`, a replaced package waits in `.old-<id>-<random>/`, a deleted one in `.deleted-<id>-<random>/` until it is removed. `Extensions::remove_left_behind`, meant for the start, removes those older than ten minutes (as for profiles and backups), and first puts a package back whose replacement a crash cut off after the old one was moved aside.
 - Plain files at the top of `extensions/` are ignored.
 
 ### Rules and limits

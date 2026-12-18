@@ -16,10 +16,12 @@ A backup is one ZIP file with everything in the [data folder](installation.md#wh
 - the track profiles with their logos, and the race profiles;
 - the driver photos, car images and the slide show's own images;
 - the winner melodies of drivers and teams;
+- the extensions, such as imported themes;
 - the speech voices (automatic backups only if you choose so, see below).
 
 It does not hold:
 
+- the built-in themes, which come with the program;
 - the log files;
 - the tray's own settings (which logs it writes);
 - files the speech output prepared ahead (made anew when needed);
@@ -80,7 +82,7 @@ Race control shows a notice in two cases. Administrators find a link to the back
 
 ## Restoring a backup
 
-A restore replaces everything – database, profiles, photos and voices – with the contents of the backup. It is possible only in setup: no run under way, no start lights counting down and no interrupted run offered.
+A restore replaces everything – database, profiles, photos, melodies, extensions and voices – with the contents of the backup. It is possible only in setup: no run under way, no start lights counting down and no interrupted run offered.
 
 ![The Restore tab of the Backup page with a backup file chosen, the confirmation tick box, the Restore button and the list of the service's own backups below.](../images/operations/backup-restore.png)
 
@@ -106,6 +108,8 @@ What happens:
 4. Users and logins come from the backup. If your login is not part of it, the page asks you to log in again (**Log in**).
 
 A backup without voices keeps the voices that are installed.
+
+A backup made by a version of SlotPilot without extensions holds none: restoring it removes the extensions there are. The other way round, such an older version cannot restore a backup that holds extensions: it refuses the file as no valid backup ([`invalid_backup`](../reference/errors.md#invalid_backup)).
 
 > **Note:** API tokens come from the backup too. Check the token list afterwards, see [Revoking and expiry](users-and-tokens.md#revoking-and-expiry).
 

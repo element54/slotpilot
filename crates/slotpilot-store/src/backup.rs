@@ -3,11 +3,19 @@
 //! A backup holds `manifest.json` ([`Manifest`]), a consistent copy of the
 //! database (`slotpilot.db`, written with `VACUUM INTO` while the service
 //! runs), the track and race profiles (`tracks/`, `races/`), the driver
-//! photos (`photos/`), the winner melodies (`melodies/`) and the speech
-//! voices (`voices/`). Caches, such as
-//! the speech cache, and earlier backups (`backups/`) are left out. A
-//! backup may leave out the voices ([`Content`]); its manifest then says
-//! so, and restoring it keeps the voices there are.
+//! photos (`photos/`), the winner melodies (`melodies/`), the extension
+//! packages (`extensions/`) and the speech voices (`voices/`). Caches, such
+//! as the speech cache, earlier backups (`backups/`) and hidden files and
+//! folders are left out, among them the folders the service works in under
+//! `extensions/` (`.incoming-…`, `.old-…`, `.deleted-…`). The built-in
+//! themes come with the program and are not in the data folder. A backup
+//! may leave out the voices ([`Content`]); its manifest then says so, and
+//! restoring it keeps the voices there are.
+//!
+//! Folders added to backups later (`melodies/`, `extensions/`) kept the
+//! format version: an older backup without one restores, and the folder is
+//! then removed; an older SlotPilot refuses a newer backup that has one as
+//! an unexpected entry.
 //!
 //! Restoring happens in two steps. [`stage_restore`] unpacks an archive
 //! into a hidden folder in the data folder and checks it (manifest, format
@@ -37,6 +45,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::db::{self, Database, DbError};
+use crate::extensions::EXTENSIONS_FOLDER;
 use crate::melodies::MELODIES_FOLDER;
 use crate::photos::PHOTOS_FOLDER;
 use crate::profile_dir::{ProfileDir, RACES, TRACKS};
@@ -55,7 +64,14 @@ pub const VOICES_FOLDER: &str = "voices";
 pub const BACKUPS_FOLDER: &str = "backups";
 
 /// The folders of the data folder that a backup holds, completely.
-const FOLDERS: [&str; 5] = [TRACKS, RACES, PHOTOS_FOLDER, MELODIES_FOLDER, VOICES_FOLDER];
+const FOLDERS: [&str; 6] = [
+    TRACKS,
+    RACES,
+    PHOTOS_FOLDER,
+    MELODIES_FOLDER,
+    EXTENSIONS_FOLDER,
+    VOICES_FOLDER,
+];
 
 /// The marker of a restore being applied: [`Applying`], in the data folder.
 pub const APPLYING_FILE: &str = ".restoring.json";
@@ -320,7 +336,8 @@ fn add_file<W: Write + Seek>(
 }
 
 /// Adds the files in `folder` and its subfolders as `<name>/…`. Hidden
-/// files (half-written ones are) and links to folders are left out.
+/// files and folders (half-written files are, and so are the folders the
+/// service works in under `extensions/`) and links to folders are left out.
 fn add_folder<W: Write + Seek>(
     zip: &mut ZipWriter<W>,
     folder: &Path,
@@ -479,9 +496,10 @@ fn check_place(path: &Path, is_dir: bool, shown: &str) -> Result<(), BackupError
 }
 
 impl StagedRestore {
-    /// Replaces the database, the profiles, the photos, the melodies and
-    /// the voices in `data_dir` with those of the backup; what the backup
-    /// lacks is removed, but the voices stay if the backup left them out.
+    /// Replaces the database, the profiles, the photos, the melodies, the
+    /// extensions and the voices in `data_dir` with those of the backup;
+    /// what the backup lacks is removed, but the voices stay if the backup
+    /// left them out.
     /// Everything is moved in by renaming; if one step fails, the steps
     /// before it are undone. The database must not be open.
     pub fn apply(self, data_dir: &Path) -> Result<(), BackupError> {
@@ -767,7 +785,7 @@ mod tests {
     }
 
     /// A data folder with default profiles, a database with one driver, a
-    /// photo, a voice and a speech cache.
+    /// photo, a melody, an extension, a voice and a speech cache.
     fn data_folder(driver: &str) -> (TempDir, Database) {
         let folder = tempfile::tempdir().unwrap();
         let dir = folder.path();
@@ -788,6 +806,13 @@ mod tests {
         fs::write(
             dir.join("melodies/teams/1.ogg"),
             crate::melodies::tests::OGG,
+        )
+        .unwrap();
+        fs::create_dir_all(dir.join("extensions/blue/images")).unwrap();
+        fs::write(dir.join("extensions/blue/extension.json"), b"{}").unwrap();
+        fs::write(
+            dir.join("extensions/blue/images/back.png"),
+            crate::photos::tests::png(),
         )
         .unwrap();
         fs::create_dir_all(dir.join("voices/de")).unwrap();
@@ -863,6 +888,8 @@ mod tests {
         assert!(names.contains(&"tracks/standard.logo.png".to_owned()));
         assert!(names.contains(&"melodies/1.mp3".to_owned()));
         assert!(names.contains(&"melodies/teams/1.ogg".to_owned()));
+        assert!(names.contains(&"extensions/blue/extension.json".to_owned()));
+        assert!(names.contains(&"extensions/blue/images/back.png".to_owned()));
         assert!(names.contains(&"voices/de/thorsten.onnx".to_owned()));
         assert!(names.contains(&"voices/de/thorsten.onnx.json".to_owned()));
         assert!(!names.iter().any(|n| n.starts_with("speech-cache")));
@@ -958,6 +985,22 @@ mod tests {
     }
 
     #[test]
+    fn the_working_folders_of_the_extensions_are_left_out() {
+        let (folder, db) = data_folder("Anna");
+        for working in [".incoming-x", ".old-blue-x", ".deleted-red-x"] {
+            let dir = folder.path().join(EXTENSIONS_FOLDER).join(working);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("extension.json"), b"{}").unwrap();
+        }
+        let names = names(&backup_of(folder.path(), &db));
+        assert!(names.contains(&"extensions/blue/extension.json".to_owned()));
+        assert!(
+            !names.iter().any(|n| n.starts_with("extensions/.")),
+            "{names:?}"
+        );
+    }
+
+    #[test]
     fn the_logs_and_the_choices_of_the_tray_stay_on_their_machine() {
         let (source, db) = data_folder("Anna");
         let (target, target_db) = data_folder("Bert");
@@ -991,6 +1034,8 @@ mod tests {
         drop(target_db);
         fs::remove_file(target.path().join("tracks/standard.logo.png")).unwrap();
         fs::remove_dir_all(target.path().join("melodies")).unwrap();
+        fs::create_dir_all(target.path().join("extensions/red")).unwrap();
+        fs::write(target.path().join("extensions/red/extension.json"), b"{}").unwrap();
         fs::write(
             target.path().join("photos/9.png"),
             crate::photos::tests::png(),
@@ -1015,7 +1060,23 @@ mod tests {
         assert!(target.path().join("melodies/1.mp3").is_file());
         assert!(target.path().join("melodies/teams/1.ogg").is_file());
         assert!(
+            target
+                .path()
+                .join("extensions/blue/extension.json")
+                .is_file()
+        );
+        assert!(
+            target
+                .path()
+                .join("extensions/blue/images/back.png")
+                .is_file()
+        );
+        assert!(
             !target.path().join("photos/9.png").exists(),
+            "replaced completely"
+        );
+        assert!(
+            !target.path().join("extensions/red").exists(),
             "replaced completely"
         );
         assert!(target.path().join("voices/de/thorsten.onnx").is_file());
@@ -1062,6 +1123,8 @@ mod tests {
         fs::remove_dir_all(source.path().join("voices")).unwrap();
         // As a backup made before there were melodies.
         fs::remove_dir_all(source.path().join("melodies")).unwrap();
+        // As a backup made before there were extensions.
+        fs::remove_dir_all(source.path().join("extensions")).unwrap();
         let zip = backup_of(source.path(), &db);
         let (target, target_db) = data_folder("Bert");
         drop(target_db);
@@ -1071,6 +1134,7 @@ mod tests {
             .unwrap();
         assert!(!target.path().join("voices").exists());
         assert!(!target.path().join("melodies").exists());
+        assert!(!target.path().join("extensions").exists());
     }
 
     #[test]
@@ -1233,6 +1297,47 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn the_backed_up_folders_are_accepted_in_an_archive() {
+        for folder in [
+            "tracks",
+            "races",
+            "photos",
+            "melodies",
+            "extensions",
+            "voices",
+        ] {
+            let file = format!("{folder}/x/y.json");
+            assert!(
+                check_place(Path::new(&file), false, &file).is_ok(),
+                "{file}"
+            );
+            assert!(
+                check_place(Path::new(folder), true, folder).is_ok(),
+                "{folder}"
+            );
+            assert!(
+                matches!(
+                    check_place(Path::new(folder), false, folder),
+                    Err(BackupError::UnexpectedEntry(_))
+                ),
+                "{folder} as a file"
+            );
+        }
+    }
+
+    #[test]
+    fn a_backup_with_extensions_keeps_the_format_version() {
+        // An older SlotPilot refuses the new folder as an unexpected entry
+        // rather than as a newer version; an older backup still restores.
+        assert_eq!(BACKUP_VERSION, 1);
+        let (source, db) = data_folder("Anna");
+        let zip = backup_of(source.path(), &db);
+        let target = tempfile::tempdir().unwrap();
+        let staged = stage(target.path(), &zip).unwrap();
+        assert_eq!(staged.manifest.version, 1);
     }
 
     #[test]

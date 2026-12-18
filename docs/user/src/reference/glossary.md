@@ -19,7 +19,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 
 | Term | German UI term | Meaning |
 |---|---|---|
-| **Backup** | Datensicherung | One ZIP file with everything in the data folder: database, profiles, photos, melodies and voices. See [Backup and restore](../operations/backup-and-restore.md). |
+| **Backup** | Datensicherung | One ZIP file with everything in the data folder: database, profiles, photos, melodies, extensions and voices. See [Backup and restore](../operations/backup-and-restore.md). |
 | **Best start** | Bester Start | The fastest reaction time of a start: highlighted at its lane on the race views and announced as "Best start: …". See [Reaction times](../race-control/start-lights.md#reaction-times). |
 | **Between runs** | Zwischen den Läufen | The state of a run between the drivers' runs of a qualifying one at a time and between heats; **Next run** or **Next heat** starts the next. See [Race control's buttons](../race-control/practice-qualifying-race.md#race-controls-buttons). |
 | **Bouncing sensor** | Prellende Sensoren | A sensor that reports passes sooner than the lane's minimum lap time. Race control is told when it happens too often. See [Sensor bounce](../race-control/practice-qualifying-race.md#sensor-bounce). |

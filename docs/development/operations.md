@@ -35,9 +35,12 @@ Administrators save everything in one ZIP file and restore it later.
 - `tracks/`, `races/`;
 - `photos/` (with `cars/`);
 - `melodies/` (with `teams/`);
+- `extensions/`, without the folders the service works in there (names starting with a dot, see `extensions.md`, "The extensions folder");
 - `voices/`.
 
-It never holds the speech cache or `backups/`.
+It never holds the speech cache, `backups/` or hidden files and folders. The built-in themes come with the program, not from the data folder, so no backup holds them.
+
+The format version stays 1 when a folder is added, as for `melodies/` and `extensions/`: a backup made before restores, and the folder it lacks is removed; an older SlotPilot refuses a backup with the new folder as an unexpected entry (`UnexpectedEntry`).
 
 A backup may leave out the voices (`Content`; the manifest then says `"voices": false`, written only then). Restoring such a backup keeps the voices there are.
 
