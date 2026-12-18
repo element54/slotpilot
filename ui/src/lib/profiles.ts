@@ -226,6 +226,8 @@ type WornFile = NonNullable<TiresFile['worn']>;
 type DrivingStyleFile = NonNullable<RaceFile['driving_style']>;
 
 type KnockoutFile = NonNullable<RaceFile['knockout']>;
+type PursuitFile = NonNullable<RaceFile['pursuit']>;
+export type PursuitOrder = PursuitFile['order'];
 export type StyleReference = NonNullable<DrivingStyleFile['reference']>;
 /** The service's defaults of a driving style section's numbers. */
 const STYLE_DEFAULTS = { fast_factor: 1.5, slow_factor: 0.7, slow_percent: 20 } as const;
@@ -390,6 +392,13 @@ export interface RaceForm {
   knockoutWarnLaps: NumberField;
   /** Seconds before the end of a section the last is warned. */
   knockoutWarnS: NumberField;
+  /** A pursuit start, every lane on a green of its own. Kept, but not
+   * written, while the race is no lap race of one run by distance
+   * ({@link pursuitAllowed}). */
+  pursuit: boolean;
+  pursuitOrder: PursuitOrder;
+  /** The longest gap after the first start, in seconds. */
+  pursuitMaxGapS: NumberField;
   /** Whether a lane loses its power once its driver has finished. */
   laneOffOn: boolean;
   /** Whether race control is told of a bouncing sensor. */
@@ -1696,6 +1705,45 @@ export function chooseRaceFormat(form: RaceForm, format: 'laps' | 'time' | 'knoc
   form.mode = format;
 }
 
+/** A pursuit start's default cap, as the service has it, and the longest
+ * it takes, in seconds. */
+const PURSUIT_MAX_GAP_DEFAULT_S = 30;
+export const PURSUIT_MAX_GAP_S = 300;
+
+/** Whether the form's race may start in pursuit: a lap race of one run
+ * (no heats, no knock-out) ranked by distance. */
+export function pursuitAllowed(
+  form: Pick<RaceForm, 'mode' | 'knockout' | 'meeting' | 'ranking'>,
+): boolean {
+  return (
+    form.mode === 'laps' &&
+    form.meeting === 'none' &&
+    !knockoutRace(form) &&
+    form.ranking === 'distance'
+  );
+}
+
+function pursuitForm(file: PursuitFile | null | undefined): Partial<RaceForm> {
+  if (!file) return {};
+  return {
+    pursuit: true,
+    pursuitOrder: file.order,
+    pursuitMaxGapS: file.max_gap_s ?? PURSUIT_MAX_GAP_DEFAULT_S,
+  };
+}
+
+function pursuitFile(form: RaceForm): PursuitFile | null {
+  if (!form.pursuit || !pursuitAllowed(form)) return null;
+  return { order: form.pursuitOrder, max_gap_s: roundSeconds(form.pursuitMaxGapS ?? 0) };
+}
+
+function pursuitProblems(form: RaceForm): Problem[] {
+  if (!form.pursuit || !pursuitAllowed(form)) return [];
+  const gap = form.pursuitMaxGapS;
+  if (positiveSeconds(gap) && roundSeconds(gap) <= PURSUIT_MAX_GAP_S) return [];
+  return [{ key: 'profiles.pursuit.problem.max_gap', params: { max: PURSUIT_MAX_GAP_S } }];
+}
+
 function knockoutForm(file: KnockoutFile | null | undefined, form: RaceForm): Partial<RaceForm> {
   if (!file) return {};
   return {
@@ -1759,6 +1807,9 @@ export function newRaceForm(): RaceForm {
     knockoutMin: KNOCKOUT_MIN,
     knockoutWarnLaps: KNOCKOUT_WARN_LAPS,
     knockoutWarnS: KNOCKOUT_WARN_S,
+    pursuit: false,
+    pursuitOrder: 'pursuit',
+    pursuitMaxGapS: PURSUIT_MAX_GAP_DEFAULT_S,
     laneOffOn: false,
     laneOffDelayS: LANE_OFF_DELAY_S,
     bounceNotice: true,
@@ -2625,6 +2676,7 @@ export function raceFormFrom(file: RaceFile): RaceForm {
     ...drivingStyleForm(file.driving_style, form),
     ...rainForm(file.rain, form),
     ...knockoutForm(file.knockout, form),
+    ...pursuitForm(file.pursuit),
     ...startLightsForm(file.start_lights),
     ...penaltiesForm(file.penalties, form),
     ...pitStopsForm(file.pit_stops, form),
@@ -2652,6 +2704,7 @@ export function raceFileFrom(form: RaceForm): RaceFile {
   const pit_stops = pitStopsFile(form);
   const driver_changes = driverChangesFile(form);
   const knockout = knockoutFile(form);
+  const pursuit = pursuitFile(form);
   return {
     format: 'slotpilot.race',
     version: 1,
@@ -2662,6 +2715,7 @@ export function raceFileFrom(form: RaceForm): RaceFile {
     // both by distance in their file.
     ...(form.ranking === 'consistency' && !placesByDistance(form) ? { ranking: form.ranking } : {}),
     ...(knockout ? { knockout } : {}),
+    ...(pursuit ? { pursuit } : {}),
     ...(form.laneOffOn
       ? { lane_off_at_finish: { delay_s: roundSeconds(form.laneOffDelayS ?? 0) } }
       : {}),
@@ -2739,6 +2793,7 @@ export function raceProblems(form: RaceForm): Problem[] {
     ...drivingStyleProblems(form),
     ...rainProblems(form),
     ...knockoutProblems(form),
+    ...pursuitProblems(form),
     ...startLightsProblems(form),
     ...penaltyProblems(form),
     ...pitStopProblems(form),

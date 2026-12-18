@@ -1199,6 +1199,51 @@ fn schema_and_parser_agree_on_knockout_races() {
 }
 
 #[test]
+fn schema_and_parser_agree_on_pursuit_races() {
+    let kind = race();
+    let base = race_sample();
+    let pursuit = |value: Value| set(&base, "pursuit", value);
+    for valid in [
+        pursuit(Value::Null),
+        pursuit(json!({"order": "pursuit"})),
+        pursuit(json!({"order": "handicap", "max_gap_s": 12.5})),
+        pursuit(json!({"order": "pursuit", "max_gap_s": 300})),
+        pursuit(json!({"order": "handicap", "max_gap_s": 0.001})),
+    ] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [
+        pursuit(json!({})),
+        pursuit(json!(true)),
+        pursuit(json!("pursuit")),
+        pursuit(json!({"order": "fastest"})),
+        pursuit(json!({"order": null})),
+        pursuit(json!({"order": "pursuit", "max_gap_s": 0})),
+        pursuit(json!({"order": "pursuit", "max_gap_s": -1})),
+        pursuit(json!({"order": "pursuit", "max_gap_s": 300.5})),
+        pursuit(json!({"order": "pursuit", "max_gap_s": null})),
+        pursuit(json!({"order": "pursuit", "extra": 1})),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}
+
+#[test]
+fn a_written_pursuit_race_matches_the_schema() {
+    for section in [
+        json!({"order": "pursuit"}),
+        json!({"order": "handicap", "max_gap_s": 45.5}),
+    ] {
+        let profile =
+            RaceProfile::from_json("x", &set(&race_sample(), "pursuit", section).to_string())
+                .unwrap();
+        let written: Value = serde_json::from_str(&profile.to_json()).unwrap();
+        assert!(written["pursuit"].is_object());
+        race().agree(&written, true);
+    }
+}
+
+#[test]
 fn schema_and_parser_agree_on_the_ranking_of_a_race() {
     let kind = race();
     let base = race_sample();

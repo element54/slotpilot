@@ -56,7 +56,7 @@ Click **Save** in the editor to keep your changes; the editor lists what has to 
 | Tab | What you set there | Details |
 |---|---|---|
 | **General** | **Name**, **Scale of every car**, **Notice of bouncing sensors**. | [below](#general) |
-| **Race** | **Race type** (**Lap race**, **Time race**, **Knock-out race**), **Laps** or **Duration (min)**, **Ranking** (by distance or a consistency race), **Finish**, switching a lane off once its driver has finished, and what happens **On pause**. | [Races](practice-qualifying-race.md#races) |
+| **Race** | **Race type** (**Lap race**, **Time race**, **Knock-out race**), **Laps** or **Duration (min)**, **Ranking** (by distance or a consistency race), **Finish**, a **Pursuit start** with its order and largest gap, switching a lane off once its driver has finished, and what happens **On pause**. | [Races](practice-qualifying-race.md#races), [Pursuit start](race-formats.md#pursuit-start) |
 | **Practice & qualifying** | Practice: **Ranking** (**Best lap** or **Most laps**) and an optional time limit. Qualifying: **Length per participant** in minutes or laps, and the **Format**: **Everyone at once** or **One at a time** on one lane. | [Practice](practice-qualifying-race.md#practice), [Qualifying](practice-qualifying-race.md#qualifying) |
 | **Heats** | **More drivers than lanes**: **One driver per lane**, **Everyone on every lane**, **Heats and final** or **Tournament bracket**, with the lane changes, groups and finalists; a final as a knock-out race. | [Races in heats](heats.md#formats), [Tournament brackets](brackets.md) |
 | **Fuel, tires & pits** | Fuel and tire wear side by side (use per lap, reminders, warning level, refuelling and tire change, what happens when empty or worn, taking them to the next heat), consumption by driving style, and limits on pit stops. | [Fuel and pit stops](fuel-and-pit-stops.md) |
@@ -69,6 +69,7 @@ Click **Save** in the editor to keep your changes; the editor lists what has to 
 >
 > - a **Knock-out race** is offered only with **One driver per lane**;
 > - the **Ranking** does not apply to knock-out races and tournament brackets;
+> - a **Pursuit start** is offered only for a **Lap race** with **One driver per lane**, ranked by distance;
 > - tires in the rain need tire wear.
 
 ## General
@@ -85,7 +86,7 @@ Click **Save** in the editor to keep your changes; the editor lists what has to 
 
 | Tab | Defaults |
 |---|---|
-| **Race** | A **Lap race** over 10 laps (5 minutes when you switch to a **Time race**). Ranked by distance, **Everyone completes their own distance**. No lane switched off at the finish. On pause the running lap **continues** and the clock in a time race **runs on**. |
+| **Race** | A **Lap race** over 10 laps (5 minutes when you switch to a **Time race**). Ranked by distance, **Everyone completes their own distance**. No pursuit start. No lane switched off at the finish. On pause the running lap **continues** and the clock in a time race **runs on**. |
 | **Practice & qualifying** | Practice ranked by **Best lap** without a time limit. Qualifying for 2 minutes, **Everyone at once**. |
 | **Heats** | **One driver per lane**. |
 | **Fuel, tires & pits** | Fuel on, 2.5 % per lap, reminders at 20, 10 and 5 %. Tire wear, driving style and pit stop limits off. |

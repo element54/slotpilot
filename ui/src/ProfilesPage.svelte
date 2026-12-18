@@ -52,6 +52,8 @@
     chooseRaceFormat,
     knockoutRace,
     knocksOut,
+    PURSUIT_MAX_GAP_S,
+    pursuitAllowed,
     raceFormat,
     chooseRaceClock,
     newRaceForm,
@@ -1778,6 +1780,39 @@
                   <option value="after_leader">{t('profiles.finish.after_leader')}</option>
                 </select>
               </label>
+            {/if}
+            {#if pursuitAllowed(race)}
+              <!-- Only a lap race of one run by distance; under another
+                   format the choice is kept but not written. -->
+              <div class="with-help">
+                <label class="check">
+                  <input type="checkbox" bind:checked={race.pursuit} />
+                  <span>{t('profiles.pursuit')}</span>
+                </label>
+                <HelpTip {t} topic={t('profiles.pursuit')} text={t('profiles.pursuit.hint')} />
+              </div>
+              {#if race.pursuit}
+                <div class="pair">
+                  <label>
+                    <span>{t('profiles.pursuit.order')}</span>
+                    <select bind:value={race.pursuitOrder}>
+                      <option value="pursuit">{t('profiles.pursuit.order.pursuit')}</option>
+                      <option value="handicap">{t('profiles.pursuit.order.handicap')}</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>{t('profiles.pursuit.max_gap')}</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max={PURSUIT_MAX_GAP_S}
+                      step="any"
+                      value={race.pursuitMaxGapS ?? ''}
+                      oninput={(e) => (race.pursuitMaxGapS = numberOf(e.currentTarget))}
+                    />
+                  </label>
+                </div>
+              {/if}
             {/if}
             <div class="with-help">
               <label class="check">

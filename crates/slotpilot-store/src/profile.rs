@@ -16,10 +16,10 @@ use slotpilot_core::device_id::normalize_uid;
 use slotpilot_core::{
     BounceRule, DrivingStyle, EmptyTank, FULL_TANK, FinishRule, FirstPass, FuelRules, GroupSeeding,
     KnockoutInterval, KnockoutRules, LaneRotation, LaneSettings, MeetingFormat, MeetingRules,
-    NEW_TIRES, PauseRules, Penalty, PracticeEnd, PracticeRanking, PracticeRules, QualifyingLength,
-    QualifyingRules, RaceClockOnPause, RaceMode, RaceRules, RainRules, RandomRain, Ranking,
-    RefuelPoint, Refuelling, RunningLapOnPause, StopAndGoRules, StyleReference, TireRules,
-    TrackSettings, WornTires,
+    NEW_TIRES, PauseRules, Penalty, PracticeEnd, PracticeRanking, PracticeRules, PursuitOrder,
+    PursuitRules, QualifyingLength, QualifyingRules, RaceClockOnPause, RaceMode, RaceRules,
+    RainRules, RandomRain, Ranking, RefuelPoint, Refuelling, RunningLapOnPause, StopAndGoRules,
+    StyleReference, TireRules, TrackSettings, WornTires,
 };
 
 pub use slotpilot_core::{LightType, StartMode};
@@ -1054,7 +1054,14 @@ pub struct RaceProfile {
     /// Whether race control hears of a lane's start/finish sensor that
     /// bounces, as the track profile's `sensor_bounce` says; on by default.
     pub sensor_bounce_notice: bool,
+    /// A pursuit start, where every lane gets its green at a time of its
+    /// own from the qualifying; `None`: everyone starts together. Only a
+    /// lap race of one run, ranked by distance and without knock-outs.
+    pub pursuit: Option<PursuitRules>,
 }
+
+/// The longest [`PursuitRules::max_gap`] a race profile takes, in seconds.
+const MAX_PURSUIT_GAP_S: f64 = 300.0;
 
 /// The longest a lane may keep its power after its driver finished, in
 /// seconds, with [`RaceProfile::lane_off_at_finish`].
@@ -1695,7 +1702,12 @@ impl RaceProfile {
             .knockout
             .map(|section| knockout_rules(section, meeting.as_ref(), ranking))
             .transpose()?;
+        let pursuit = file
+            .pursuit
+            .map(|section| pursuit_rules(section, mode, meeting.as_ref(), ranking, knockout))
+            .transpose()?;
         Ok(RaceProfile {
+            pursuit,
             lane_off_at_finish,
             sensor_bounce_notice: file.sensor_bounce_notice,
             penalties,
@@ -1845,6 +1857,13 @@ impl RaceProfile {
                 Ranking::Consistency => RaceRankingFile::Consistency,
             },
             knockout: rules.knockout.map(knockout_file),
+            pursuit: self.pursuit.map(|rules| PursuitFile {
+                order: match rules.order {
+                    PursuitOrder::Pursuit => PursuitOrderFile::Pursuit,
+                    PursuitOrder::Handicap => PursuitOrderFile::Handicap,
+                },
+                max_gap_s: rules.max_gap.as_secs_f64(),
+            }),
         })
     }
 }
@@ -2739,6 +2758,71 @@ struct RaceFile {
     /// Left out for a race to its goal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     knockout: Option<KnockoutFile>,
+    /// Left out while everyone starts together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pursuit: Option<PursuitFile>,
+}
+
+/// A pursuit start: who starts first and the largest gap.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PursuitFile {
+    order: PursuitOrderFile,
+    #[serde(default = "default_pursuit_max_gap_s")]
+    max_gap_s: f64,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum PursuitOrderFile {
+    Pursuit,
+    Handicap,
+}
+
+fn default_pursuit_max_gap_s() -> f64 {
+    30.0
+}
+
+/// The rules of a pursuit start from its section, checked against the rest
+/// of the profile: only a lap race of one run, ranked by distance, without
+/// knock-outs.
+fn pursuit_rules(
+    file: PursuitFile,
+    mode: RaceMode,
+    meeting: Option<&MeetingFormat>,
+    ranking: Ranking,
+    knockout: Option<KnockoutRules>,
+) -> Result<PursuitRules, ProfileError> {
+    let max_gap = positive_seconds(file.max_gap_s)
+        .filter(|_| file.max_gap_s <= MAX_PURSUIT_GAP_S)
+        .ok_or_else(|| {
+            invalid(format!(
+                "pursuit: max_gap_s must be above 0 and at most {MAX_PURSUIT_GAP_S}"
+            ))
+        })?;
+    if !matches!(mode, RaceMode::Laps(_)) {
+        return Err(invalid("pursuit: only a lap race starts in pursuit"));
+    }
+    if meeting.is_some() {
+        return Err(invalid(
+            "pursuit: a pursuit race is one run; it cannot be driven in heats",
+        ));
+    }
+    if knockout.is_some() {
+        return Err(invalid("pursuit: a knock-out race cannot start in pursuit"));
+    }
+    if ranking != Ranking::Distance {
+        return Err(invalid(
+            "pursuit: a consistency race cannot start in pursuit",
+        ));
+    }
+    Ok(PursuitRules {
+        order: match file.order {
+            PursuitOrderFile::Pursuit => PursuitOrder::Pursuit,
+            PursuitOrderFile::Handicap => PursuitOrder::Handicap,
+        },
+        max_gap,
+    })
 }
 
 /// A knock-out race: how long each section lasts and when the driver in
@@ -6487,6 +6571,97 @@ mod tests {
         value["knockout"] = knockout;
         value["ranking"] = json!("consistency");
         assert!(invalid(race(value)));
+    }
+
+    #[test]
+    fn races_start_together_by_default() {
+        let profile = race(race_json()).unwrap();
+        assert_eq!(profile.pursuit, None);
+        assert!(!profile.to_json().contains("pursuit"));
+    }
+
+    #[test]
+    fn reads_a_pursuit_race() {
+        for (section, rules) in [
+            (
+                json!({"order": "pursuit"}),
+                PursuitRules {
+                    order: PursuitOrder::Pursuit,
+                    max_gap: Duration::from_secs(30),
+                },
+            ),
+            (
+                json!({"order": "handicap", "max_gap_s": 12.5}),
+                PursuitRules {
+                    order: PursuitOrder::Handicap,
+                    max_gap: Duration::from_millis(12_500),
+                },
+            ),
+            (
+                json!({"order": "pursuit", "max_gap_s": 300}),
+                PursuitRules {
+                    order: PursuitOrder::Pursuit,
+                    max_gap: Duration::from_secs(300),
+                },
+            ),
+        ] {
+            let mut value = race_json();
+            value["pursuit"] = section;
+            let profile = race(value).unwrap();
+            assert_eq!(profile.pursuit, Some(rules));
+            let written = profile.to_json();
+            assert_eq!(RaceProfile::from_json("short", &written), Ok(profile));
+        }
+        for wrong in [
+            json!({"order": "pursuit", "max_gap_s": 0}),
+            json!({"order": "pursuit", "max_gap_s": -1}),
+            json!({"order": "pursuit", "max_gap_s": 300.1}),
+        ] {
+            let mut value = race_json();
+            value["pursuit"] = wrong.clone();
+            assert!(invalid(race(value)), "{wrong}");
+        }
+        for wrong in [json!({}), json!({"order": "fastest"})] {
+            let mut value = race_json();
+            value["pursuit"] = wrong.clone();
+            assert!(race(value).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn only_a_lap_race_of_one_run_by_distance_starts_in_pursuit() {
+        let pursuit = json!({"order": "pursuit"});
+        let mut time = race_json();
+        time["mode"] = json!({"kind": "time", "duration_s": 300});
+        let mut knockout = race_json();
+        knockout["knockout"] = json!({"every": {"kind": "laps", "laps": 5}});
+        let mut consistency = race_json();
+        consistency["ranking"] = json!("consistency");
+        let mut wrong = vec![
+            ("lap race", time),
+            ("knock-out", knockout),
+            ("consistency", consistency),
+        ];
+        for meeting in [
+            json!({"format": "rotation", "rotation": "sequential"}),
+            json!({"format": "heats_and_final", "seeding": "spread"}),
+            json!({"format": "bracket"}),
+        ] {
+            let mut value = race_json();
+            value["meeting"] = meeting;
+            wrong.push(("heats", value));
+        }
+        for (reason, mut value) in wrong {
+            assert!(race(value.clone()).is_ok(), "{value}");
+            value["pursuit"] = pursuit.clone();
+            match race(value.clone()) {
+                Err(ProfileError::Invalid(message)) => {
+                    assert!(message.starts_with("pursuit: "), "{message}");
+                    assert!(message.contains(reason), "{message}");
+                }
+                other => panic!("{value}: {other:?}"),
+            }
+        }
     }
 
     #[test]

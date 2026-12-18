@@ -576,6 +576,15 @@ const de = {
   'profiles.lane_off_hint':
     'Braucht ein Fahrstrom-Relais je Spur, sonst ohne Wirkung. Gilt auch im Qualifying und im Training mit Zeitlimit.',
   'profiles.lane_off_delay': 'Verzögerung (s)',
+  'profiles.pursuit': 'Verfolgungsstart',
+  'profiles.pursuit.hint':
+    'Jede Spur bekommt ihr Grün zu einem eigenen Zeitpunkt, aus den Bestzeiten des Qualifyings vor dem Rennen; wer zuerst die Runden voll hat, gewinnt. Nur für ein Rundenrennen in einem Lauf, ohne K.-o. und nicht als Gleichmäßigkeitsrennen. Ohne Qualifying-Zeit zählt ein Fahrer als der langsamste. Das Rennen selbst startet noch nicht gestaffelt: vorerst starten alle gemeinsam.',
+  'profiles.pursuit.order': 'Reihenfolge',
+  'profiles.pursuit.order.pursuit': 'Verfolgung – Bester zuerst',
+  'profiles.pursuit.order.handicap': 'Ausgleich – Langsamster zuerst',
+  'profiles.pursuit.max_gap': 'Höchster Abstand (s)',
+  'profiles.pursuit.problem.max_gap':
+    'Der höchste Abstand beim Verfolgungsstart muss über 0 und höchstens {max} Sekunden sein.',
   'profiles.pause': 'Bei Pause',
   'profiles.running_lap': 'Laufende Runde',
   'profiles.running_lap.continue': 'läuft weiter',

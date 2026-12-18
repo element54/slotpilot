@@ -649,7 +649,16 @@ After a disqualification `classify` places again from the stored duels (`result_
 
 ## Pursuit races
 
-In a pursuit race every lane gets its green at a time of its own, from the qualifying, and whoever completes the laps first wins. So far only the core has it; the race profile and the session do not use it yet.
+In a pursuit race every lane gets its green at a time of its own, from the qualifying, and whoever completes the laps first wins. So far the core and the race profile have it; the session does not use it yet, so a race under such a profile starts everyone together.
+
+### Settings
+
+The race profile's optional `pursuit` section (`PursuitFile` in the store's `profile.rs`) gives core's `PursuitRules` as `RaceProfile::pursuit`:
+
+- `order`: `pursuit` or `handicap` (`PursuitOrder`), required;
+- `max_gap_s`: the cap, above 0 and at most `MAX_PURSUIT_GAP_S` 300 (default 30), rounded to milliseconds.
+
+Missing or null means everyone starts together, so older profiles and journals race as before; it is written only when set. The parser (`pursuit_rules`) refuses it, each with a message starting `pursuit:`, unless the race is a lap race (`mode` laps) of one run, ranked by `distance`: not with a `meeting` (heats, a rotation or a bracket), not with `knockout`, not with `ranking: consistency`. The schema states these in its description only; it checks the section itself. Mini races never start in pursuit: their profile has no such section.
 
 ### Start gaps
 
@@ -670,6 +679,10 @@ Core's `pursuit.rs` (pure) works out the gaps: `gaps(best, laps, rules)` takes e
 - The lane's timer starts at its green (`advance` and every other change start it), so lap 1 is timed from there, by the track's first-pass setting; lap times, best laps and records hold no gap.
 - The race clock runs from the start signal, the first green: the totals and the order by who crossed first include the gaps, so the first across the line after the last lap wins.
 - Without `stagger` every lane is green at the start signal and nothing changes.
+
+### UI
+
+The race tab of the race profile editor has a **Pursuit start** switch with the order and the largest gap (`pursuit`, `pursuitOrder`, `pursuitMaxGapS` of `RaceForm` in `ui/src/lib/profiles.ts`). `pursuitAllowed` shows it only for a lap race without heats or knock-out and ranked by distance, the profiles the parser takes; under any other format the switch is kept in the form but not written, like a knock-out final under a rotation. `pursuitProblems` holds the cap to the parser's range.
 
 ## Event log of a run
 

@@ -567,6 +567,15 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.lane_off_hint':
     'Needs a track power relay for each lane, otherwise it does nothing. Also applies in qualifying and in practice with a time limit.',
   'profiles.lane_off_delay': 'Delay (s)',
+  'profiles.pursuit': 'Pursuit start',
+  'profiles.pursuit.hint':
+    'Every lane gets its green at a time of its own, from the best laps of the qualifying before the race; whoever completes the laps first wins. Only for a lap race of one run, without knock-outs and not as a consistency race. Without a qualifying time a driver counts as the slowest. The race itself does not start in pursuit yet: for now everyone starts together.',
+  'profiles.pursuit.order': 'Order',
+  'profiles.pursuit.order.pursuit': 'Pursuit – fastest first',
+  'profiles.pursuit.order.handicap': 'Handicap – slowest first',
+  'profiles.pursuit.max_gap': 'Largest gap (s)',
+  'profiles.pursuit.problem.max_gap':
+    'The largest gap of a pursuit start must be above 0 and at most {max} seconds.',
   'profiles.pause': 'On pause',
   'profiles.running_lap': 'Running lap',
   'profiles.running_lap.continue': 'continues',

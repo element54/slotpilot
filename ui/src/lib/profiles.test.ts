@@ -31,6 +31,8 @@ import {
   newRaceForm,
   newTrackForm,
   pausesCostLaps,
+  PURSUIT_MAX_GAP_S,
+  pursuitAllowed,
   raceFormFrom,
   raceFileFrom,
   raceProblems,
@@ -51,6 +53,7 @@ import {
   trackTabs,
   type DeviceFile,
   type RaceFile,
+  type RaceForm,
   type TrackFile,
   type TrackForm,
 } from './profiles';
@@ -2078,6 +2081,74 @@ describe('a knock-out race', () => {
     // A rotation never knocks out.
     chooseMeeting(form, 'rotation');
     expect(raceFileFrom(form)).not.toHaveProperty('knockout');
+    expect(raceProblems(form)).toEqual([]);
+  });
+});
+
+describe('a pursuit start', () => {
+  const lapRace: RaceFile = { ...raceFile, mode: { kind: 'laps', laps: 20 } };
+
+  it('is left out unless chosen, and survives the form with its order and cap', () => {
+    const form = raceFormFrom(lapRace);
+    expect(form.pursuit).toBe(false);
+    expect(newRaceForm().pursuit).toBe(false);
+    expect(raceFileFrom(form)).not.toHaveProperty('pursuit');
+    form.pursuit = true;
+    expect(raceFileFrom(form).pursuit).toEqual({ order: 'pursuit', max_gap_s: 30 });
+    form.pursuitOrder = 'handicap';
+    form.pursuitMaxGapS = 12.5;
+    const file = raceFileFrom(form);
+    expect(file.pursuit).toEqual({ order: 'handicap', max_gap_s: 12.5 });
+    const again = raceFormFrom(file);
+    expect([again.pursuit, again.pursuitOrder, again.pursuitMaxGapS]).toEqual([
+      true,
+      'handicap',
+      12.5,
+    ]);
+    expect(raceFileFrom(again)).toEqual(file);
+    // The service's default cap when the file has none.
+    const bare = raceFormFrom({ ...lapRace, pursuit: { order: 'pursuit' } });
+    expect(bare.pursuitMaxGapS).toBe(30);
+  });
+
+  it('is only for a lap race of one run by distance, and kept for when it fits again', () => {
+    const form = raceFormFrom(lapRace);
+    form.pursuit = true;
+    expect(pursuitAllowed(form)).toBe(true);
+    const unfit: ((form: RaceForm) => void)[] = [
+      (form) => chooseRaceFormat(form, 'time'),
+      (form) => chooseRaceFormat(form, 'knockout'),
+      (form) => (form.ranking = 'consistency'),
+      (form) => chooseMeeting(form, 'rotation'),
+      (form) => chooseMeeting(form, 'heats_and_final'),
+      (form) => chooseMeeting(form, 'bracket'),
+    ];
+    for (const change of unfit) {
+      const changed = raceFormFrom(raceFileFrom(form));
+      change(changed);
+      expect(pursuitAllowed(changed)).toBe(false);
+      expect(raceFileFrom(changed)).not.toHaveProperty('pursuit');
+      changed.pursuitMaxGapS = 0;
+      expect(raceProblems(changed)).toEqual([]);
+      expect(changed.pursuit).toBe(true);
+    }
+    const back = raceFormFrom(raceFileFrom(form));
+    chooseRaceFormat(back, 'time');
+    chooseRaceFormat(back, 'laps');
+    expect(raceFileFrom(back).pursuit).toEqual({ order: 'pursuit', max_gap_s: 30 });
+  });
+
+  it('needs a cap above 0 and not too long', () => {
+    const form = raceFormFrom(lapRace);
+    form.pursuit = true;
+    expect(raceProblems(form)).toEqual([]);
+    for (const wrong of [null, 0, -1, PURSUIT_MAX_GAP_S + 0.1]) {
+      form.pursuitMaxGapS = wrong;
+      expect(raceProblems(form)).toEqual([
+        { key: 'profiles.pursuit.problem.max_gap', params: { max: PURSUIT_MAX_GAP_S } },
+      ]);
+    }
+    form.pursuitMaxGapS = PURSUIT_MAX_GAP_S;
     expect(raceProblems(form)).toEqual([]);
   });
 });

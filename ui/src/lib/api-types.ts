@@ -7367,6 +7367,16 @@ export interface components {
         /** @description Missing or null: practice runs until race control ends it. */
         time_limit_s?: number | null;
       };
+      /** @description Optional: a pursuit start. Every lane gets its green at a time of its own, from the best laps of the qualifying before the race: in a pursuit a driver starts (own best lap - best of all) x laps of the race after the first, in a handicap (slowest best lap - own best lap) x laps. A driver without a qualifying time counts as the slowest; without any qualifying time everyone starts together. Whoever completes the laps first wins. Only for a lap race (mode laps) of one run: meeting and knockout must be missing or null, and ranking must be distance. Mini races never start in pursuit. Missing or null: everyone starts together. */
+      pursuit?: null | {
+        /** @description No lane starts more than this many seconds after the first. Default: 30. */
+        max_gap_s?: number;
+        /**
+         * @description pursuit: the fastest starts first, the others follow by how far they were behind. handicap: the slowest starts first, so that everyone arrives at about the same time.
+         * @enum {unknown}
+         */
+        order: 'pursuit' | 'handicap';
+      };
       /** @description Optional. Default: 2 minutes, everyone at once. */
       qualifying?: {
         /**

@@ -1,6 +1,6 @@
 # Race formats
 
-This page explains the race formats beyond a plain lap or time race: knock-out races and consistency races. For more drivers than lanes, see [Races in heats](heats.md) and [Tournament brackets](brackets.md).
+This page explains the race formats beyond a plain lap or time race: knock-out races, consistency races and the pursuit start. For more drivers than lanes, see [Races in heats](heats.md) and [Tournament brackets](brackets.md).
 
 ## Knock-out races
 
@@ -38,3 +38,22 @@ How it goes:
 - The **Race** page and the race views show each driver's spread, and how far the last lap was off the driver's own mean, in place of the gap.
 
 It works for races in heats too, over all heats.
+
+## Pursuit start
+
+In a pursuit race every lane is to get its green at a time of its own, worked out from the best laps of the qualifying before the race, and whoever completes the laps first wins.
+
+> **Note:** So far only the race profile has this setting. The race itself does not start in pursuit yet: under such a profile everyone starts together, as in any lap race.
+
+To set one up, in the race profile on the **Race** tab:
+
+1. Choose **Lap race** as the **Race type**, with the ranking by distance, and **One driver per lane** on the **Heats** tab.
+2. Switch on **Pursuit start**.
+3. Choose the **Order**:
+   - **Pursuit – fastest first**: the driver with the best qualifying lap starts first, every other driver later by (own best lap − best lap of all) × laps of the race.
+   - **Handicap – slowest first**: the driver with the slowest best lap starts first, every other driver later by (slowest best lap − own best lap) × laps of the race, so that everyone arrives at about the same time.
+4. Set the **Largest gap (s)**: no driver starts more than this after the first (30 seconds by default, at most 300).
+
+A driver without a qualifying time counts as the slowest. Without any qualifying time everyone starts together.
+
+**Pursuit start** is not offered for a time race, a knock-out race, a consistency race, races in heats or a tournament bracket, nor in a mini race.

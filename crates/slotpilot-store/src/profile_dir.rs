@@ -532,6 +532,7 @@ fn default_races() -> Vec<RaceProfile> {
         lane_off_at_finish: None,
         scale: None,
         sensor_bounce_notice: true,
+        pursuit: None,
     };
     vec![
         race("laps-10", "10 laps", RaceMode::Laps(10)),

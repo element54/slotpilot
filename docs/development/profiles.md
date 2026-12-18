@@ -3,7 +3,7 @@
 How track and race profiles are kept as JSON files and edited in the browser. The parser and the files are in `slotpilot-store`, the connectors get their wiring from `connector::wanted_devices`, the server serves the profiles in `profile_api.rs`, and the browser edits them in `ui/src/ProfilesPage.svelte`.
 
 - [Overview](#overview)
-- [Profile files](#profile-files): the format, devices, connections, start lights, start modes in race profiles, lanes, the parser's checks, refuel points in the core, loading.
+- [Profile files](#profile-files): the format, devices, connections, start lights, start modes and pursuit starts in race profiles, lanes, the parser's checks, refuel points in the core, loading.
 - [Profile editing](#profile-editing): the API and storage, default profiles, the track profile editor, schemas, export and import, track logos.
 
 ## Overview
@@ -115,6 +115,10 @@ A race profile's `start_lights` section (`StartLightsFile`, read into `StartLigh
 - New and default profiles count down as F1 before races and qualifying runs, not before resuming.
 - A mini race's `start_lights` stays a boolean: F1 lights before the start and before resuming.
 - The editor (`ui/src/lib/profiles.ts`) has a `StartModeChoice` per occasion (`lightsRace`, `lightsQualifying`, `lightsResume`: a mode or `none`); `startModeChoices` offers `le_mans` only for `race`.
+
+### Pursuit starts in race profiles
+
+A race profile's optional `pursuit` section, `{"order": "pursuit" | "handicap", "max_gap_s": 30}`, makes a lap race of one run a pursuit race (`RaceProfile::pursuit`, core's `PursuitRules`); missing or null, everyone starts together. Its checks against the rest of the profile and the editor are in [Pursuit races](racing.md#pursuit-races).
 
 ### Lanes
 
