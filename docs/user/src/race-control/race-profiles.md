@@ -49,7 +49,7 @@ To import:
 
 Click **Save** in the editor to keep your changes; the editor lists what has to be fixed first. Changes apply at once before the start; during a run, once race control is back in setup.
 
-![The race profile editor on the Race tab of a lap race, with the race type, the laps, the ranking, the finish and what happens on a pause.](../images/race-control/race-profile-race.png)
+![The race profile editor on the Race tab of a lap race, with the race type, the laps, the ranking, the finish, the pursuit start and what happens on a pause.](../images/race-control/race-profile-race.png)
 
 ## The tabs of the editor
 

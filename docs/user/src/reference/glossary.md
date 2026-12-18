@@ -20,6 +20,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | Term | German UI term | Meaning |
 |---|---|---|
 | **Backup** | Datensicherung | One ZIP file with everything in the data folder: database, profiles, photos, melodies and voices. See [Backup and restore](../operations/backup-and-restore.md). |
+| **Best start** | Bester Start | The fastest reaction time of a start: highlighted at its lane on the race views and announced as "Best start: …". See [Reaction times](../race-control/start-lights.md#reaction-times). |
 | **Between runs** | Zwischen den Läufen | The state of a run between the drivers' runs of a qualifying one at a time and between heats; **Next run** or **Next heat** starts the next. See [Race control's buttons](../race-control/practice-qualifying-race.md#race-controls-buttons). |
 | **Bouncing sensor** | Prellende Sensoren | A sensor that reports passes sooner than the lane's minimum lap time. Race control is told when it happens too often. See [Sensor bounce](../race-control/practice-qualifying-race.md#sensor-bounce). |
 | **Bye** | Freilos | A way into the next round without a duel, given to the best seeds when a tournament bracket's field is not a power of two. See [How the bracket works](../race-control/brackets.md#how-the-bracket-works). |
@@ -51,6 +52,9 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Display** | Anzeige | A screen that shows a race view with its own lanes, theme, language and sound. Set one up under **Displays** → **Set up a display**. See [Setting up a display](../race-control/race-views.md#setting-up-a-display). |
 | **Display address** | Adresse für Anzeigen und Handys | The address that links and QR codes carry, so phones and displays reach the service; automatic or fixed. See [The address for displays](../operations/network.md#the-address-for-displays). |
 | **Disqualification** | Disqualifikation | A penalty after which the driver's passes no longer count; the driver is placed last and marked **DSQ**. See [Kinds of penalty](../race-control/penalties-and-corrections.md#kinds-of-penalty). |
+| **Drag tree** | Drag-Baum | A type of start light, and the light of the two drag start modes: one tree for all lanes with three ambers from the top, green and red. Its red shows a false start. See [Start modes](../race-control/start-lights.md#start-modes). |
+| **Drag tree Pro** | Drag-Baum Pro | The start mode in which the drag tree lights all three ambers at once after a short random wait, and green 0.4 s later. See [Start modes](../race-control/start-lights.md#start-modes). |
+| **Drag tree Sportsman** | Drag-Baum Sportsman | The start mode in which the drag tree lights its ambers one after the other, 0.5 s each, after a short random wait, and green 0.5 s after the third. See [Start modes](../race-control/start-lights.md#start-modes). |
 | **Driver** | Fahrer | A person who drives, with a first name, a short name and, if you like, a last name, spoken name, photo and winner melody. See [Drivers](../race-control/drivers-cars-teams.md#drivers). |
 | **Driver change** | Fahrerwechsel | A team's car going to the next driver, by race control or on the plan of the race profile. See [Driver changes in a run](../race-control/drivers-cars-teams.md#driver-changes-in-a-run). |
 | **Driving style** | Fahrweise | With it on, fast laps use more fuel and tires and slow ones less. See [Consumption by driving style](../race-control/fuel-and-pit-stops.md#consumption-by-driving-style). |
@@ -68,7 +72,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 
 | Term | German UI term | Meaning |
 |---|---|---|
-| **False start** | Fehlstart | A pass at start/finish while the start lights are red. The race profile calls the start off or only announces it. See [False starts](../race-control/start-lights.md#false-starts). |
+| **False start** | Fehlstart | A pass at start/finish while the start lights count down, also while they are still dark before a drag tree's ambers or a Le Mans start; in a pursuit race also before the lane's own green. The race profile calls the start off or only announces it. See [False starts](../race-control/start-lights.md#false-starts). |
 | **Final** | Finale | The last heat of the format **Heats and final**, or the last duel of a tournament bracket, which decides the places of those in it. See [Formats](../race-control/heats.md#formats). |
 | **Finish screen** | — | What every race view shows after each heat but the last: the heat's result, who drives next and the standings so far. See [The finish screen of a heat](../race-control/heats.md#the-finish-screen-of-a-heat). |
 | **Firmware update** | Firmware aktualisieren | A new firmware put on an OSRP device over USB from the **OSRP devices** page. The device runs it on trial and goes back to the old one if it does not start. See [Firmware update](../operations/hardware/osrp-devices-page.md#firmware-update). |
@@ -86,6 +90,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 
 | Term | German UI term | Meaning |
 |---|---|---|
+| **Handicap start** | Ausgleich – Langsamster zuerst | The order of a pursuit start in which the slowest driver of the qualifying starts first, so that everyone arrives at about the same time. See [Pursuit start](../race-control/race-formats.md#pursuit-start). |
 | **Heat** | Lauf | One race of a race in heats, with some of the drivers on the lanes. Each heat is saved as a result of its own. See [Races in heats](../race-control/heats.md). |
 | **Heat plan** | Laufplan | The heats SlotPilot plans from the drivers and the start order, each with its drivers on their lanes. See [The heat plan](../race-control/heats.md#the-heat-plan). |
 | **Heats and final** | Vorläufe und Finale | A format for more drivers than lanes: groups drive heats, and the best drive a final that decides their places. See [Formats](../race-control/heats.md#formats). |
@@ -112,10 +117,12 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Lap length** | Bahnlänge | How long a lap on a lane is, in centimetres. The race views work out the speed of the last and best lap from it. See [Lanes](../race-control/track-profiles.md#lanes). |
 | **Lap race** | Rundenrennen | A race whose goal is a number of laps. See [Races](../race-control/practice-qualifying-race.md#races). |
 | **Laps deducted** | Rundenabzug | A penalty that takes laps off; in a qualifying it strikes the driver's best laps. See [Kinds of penalty](../race-control/penalties-and-corrections.md#kinds-of-penalty). |
+| **Le Mans start** | Le-Mans-Start | A start mode for races only: the drivers stand away from their controllers and run to them at the green, which comes after a random wait of 3 to 8 s with the track power off. See [Start modes](../race-control/start-lights.md#start-modes). |
 | **LED start light** | LED-Startampel | An LED strip or matrix that shows the start lights at the track, a device of its own spoken to over Adalight. See [Adalight start lights](../operations/hardware/adalight.md). |
 | **Legacy Arduino Due** | Legacy Arduino Due | A legacy controller on an Arduino Due with its original firmware, over USB serial: 32 inputs and 15 outputs, or 47 inputs. See [Legacy control units](../operations/hardware/legacy.md#variants). |
 | **Legacy controller** | — | One of the two existing controllers SlotPilot works with as they are, without flashing them: the Legacy Arduino Due and the Legacy USB-Box. See [Legacy control units](../operations/hardware/legacy.md). |
 | **Legacy USB-Box** | Legacy USB-Box | A legacy controller over USB with 8 inputs and 8 outputs, 12 inputs and 4 relays, 16 inputs or 16 outputs. See [Legacy control units](../operations/hardware/legacy.md#variants). |
+| **Light type** | Typ (of a start light) | What kind of light a start light of the track profile is: Formula 1 lights, a traffic light or a drag tree. A light shows the start modes of its type and stays dark in the others. See [Start lights](../race-control/track-profiles.md#start-lights). |
 
 ## M
 
@@ -149,6 +156,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Pole position** | Pole-Position | The first place of a qualifying. See [Qualifying](../race-control/practice-qualifying-race.md#qualifying). |
 | **Practice** | Training | Free driving, ranked by the best lap or the most laps, with or without a time limit. See [Practice](../race-control/practice-qualifying-race.md#practice). |
 | **Preset** | Preset | A display's settings saved in the service under a name, opened by a short link or QR code; listed under **Presets**. See [Presets](../race-control/race-views.md#presets). |
+| **Pursuit start** | Verfolgungsstart | A lap race in which every lane gets its green at a time of its own, from the best laps of the qualifying before it, fastest first or, as a handicap start, slowest first; whoever completes the laps first wins. See [Pursuit start](../race-control/race-formats.md#pursuit-start). |
 
 ## Q
 
@@ -171,6 +179,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Race series** | Serie (the page: Rennserien) | Several races, the rounds, counted by a points scheme into one table. See [Race series](../race-control/series.md). |
 | **Race view** | Rennansicht | A screen of the race for the audience or the drivers, opened by link or QR code without a login. See [Race views and presets](../race-control/race-views.md). |
 | **Rain** | Regen | Off unless the race profile switches it on: rain comes at random or when race control calls it, announced 30 s before by default. See [Rain](../race-control/fuel-and-pit-stops.md#rain). |
+| **Reaction time** | Reaktion | The time from a driver's green to the car's first pass at start/finish or a timing point, taken after every start through a start mode. Shown on the race views, in the result and in the statistics. See [Reaction times](../race-control/start-lights.md#reaction-times). |
 | **Record** | Rekord | The track record and the best lap of each driver, car and lane on a track, worked out from the saved results. See [Records](../race-control/records-statistics-certificates.md#records). |
 | **Refuel point** | Tankpunkt | Where a lane's cars refuel and change tires, pit stops count and a stop and go is served: over the start/finish sensor, over a refuel sensor of its own, in a refuel zone, or none. See [Where cars refuel](../race-control/fuel-and-pit-stops.md#where-cars-refuel) and, for its sensors, [Refuel point](../race-control/track-profiles.md#refuel-point). |
 | **Refuel zone** | Tankzone | A refuel point between an entry and an exit sensor, where the car stands to refuel. See [Refuel point](../race-control/track-profiles.md#refuel-point). |
@@ -197,7 +206,10 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Speed trap** | Speedtrap | Two sensors at a known distance on one device that measure a lane's top speed. See [Timing points and speed trap](../race-control/track-profiles.md#timing-points-and-speed-trap). |
 | **Spoken name** | Rufname | What announcements call a driver or team instead of the first name or name, e.g. a nickname. See [Drivers](../race-control/drivers-cars-teams.md#drivers). |
 | **Spread** | Streuung | The standard deviation of a driver's lap times, by which a consistency race places the drivers. See [Consistency races](../race-control/race-formats.md#consistency-races). |
-| **Start lights** | Startampel | The countdown as in Formula 1: five reds, then lights out is the start; yellow during a pause. On every screen, and on lamps at the track if wired. See [Start lights and false starts](../race-control/start-lights.md). |
+| **Start by race control** | Start durch die Rennleitung | The start mode without a countdown: green at once when race control clicks **Start**, so there is no false start. See [Start modes](../race-control/start-lights.md#start-modes). |
+| **Start gap** | Startabstand | In a pursuit race, how long after the first green a driver started, pauses not counted; shown in the result. See [Racing it](../race-control/race-formats.md#racing-it). |
+| **Start lights** | Startampel | The countdown before a start, in the start mode of the race profile, e.g. five reds as in Formula 1 with lights out as the start; yellow during a pause. On every screen, and on lamps at the track if wired. See [Start lights and false starts](../race-control/start-lights.md). |
+| **Start mode** | Startart | How the start lights count down, chosen in the race profile for each occasion (race, qualifying, resuming): **Formula 1**, **Traffic light**, **Drag tree Sportsman**, **Drag tree Pro**, **Start by race control**, **Le Mans start** or none. See [Start modes](../race-control/start-lights.md#start-modes). |
 | **Start order** | Startreihenfolge | The order of the drivers of a race in heats or a tournament bracket: drawn, by hand or by qualifying. See [Choosing the drivers and the start order](../race-control/heats.md#choosing-the-drivers-and-the-start-order). |
 | **Start/finish sensor** | Start/Ziel-Sensor | The input that counts a lane's laps. See [Wiring](../race-control/track-profiles.md#wiring). |
 | **Statistics** | Statistik | Races, wins, podiums, laps and best laps of drivers, cars and saved teams, worked out from the saved results. See [Statistics](../race-control/records-statistics-certificates.md#statistics). |
@@ -224,6 +236,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Track power relay** | Fahrstrom-Relais | The output that switches a lane's power. See [Wiring](../race-control/track-profiles.md#wiring). |
 | **Track profile** | Bahnprofil | Everything about the track: lanes, devices, wiring, refuel points, timing points, start lights and logo. See [Track profiles](../race-control/track-profiles.md). |
 | **Track record** | Streckenrekord | The fastest lap ever driven on a track profile, worked out from the saved results and announced when beaten. See [Records](../race-control/records-statistics-certificates.md#records). |
+| **Traffic light** | Verkehrsampel | A start mode and a type of start light: red, then red and yellow for two steps, one second each with a beep, then green; no random wait. See [Start modes](../race-control/start-lights.md#start-modes). |
 | **Tray** | — | The program `slotpilot-tray`, SlotPilot's icon in the desktop's notification area, which starts the service and ends it again. See [In the desktop's tray](../operations/service-and-tray.md#in-the-desktops-tray). |
 
 ## U

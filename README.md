@@ -30,8 +30,8 @@ SlotPilot runs the races on your track, whether it is a home layout, a club trac
 
 - **A race view for every screen.** A TV big screen, a timing tower, driver cockpits, three analog designs (sports gauges, chronograph, vintage board) and a phone view, each opened by link or QR code without a login; a winner screen with a podium when the race is over.
 - **Guests sign themselves up.** They scan a QR code and enter their name, a photo and their car on their own phone; race control accepts each one, car included.
-- **More than counting laps.** Fuel and pit stops, tire wear and rain, Formula 1 start lights on screen and on lamps at the track, false starts, chaos from any phone, and teams handing their car over.
-- **From one race to a whole season.** Practice, qualifying, lap and time races, heats with lane rotation, knock-out and consistency races, tournament brackets, race series with points, and race evenings that run section after section from a template.
+- **More than counting laps.** Fuel and pit stops, tire wear and rain, start lights as in Formula 1, a traffic light or a drag tree on screen and on lamps at the track, false starts and reaction times, a Le Mans start, chaos from any phone, and teams handing their car over.
+- **From one race to a whole season.** Practice, qualifying, lap and time races, heats with lane rotation, knock-out and consistency races, pursuit and handicap starts from the qualifying, tournament brackets, race series with points, and race evenings that run section after section from a template.
 - **Fair results.** Lap times come from the controller's hardware timestamps; race control gives penalties and corrects laps a sensor missed, during the run or afterwards.
 - **Nothing gets lost.** Results with every lap time, a lap time analysis, records, statistics, certificates in five designs and replays on the displays; a run survives a crash of the service.
 - **It speaks.** Fastest laps, lead changes, the final lap and low fuel are announced on each display, with voices made offline by Piper or eSpeak NG.

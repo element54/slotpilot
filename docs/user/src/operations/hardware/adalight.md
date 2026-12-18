@@ -1,6 +1,6 @@
 # Adalight start lights
 
-An LED strip or an LED matrix can show the start lights at the track: five reds, green, and yellow during a pause, in step with the start lights on screen. This page shows which LED controllers work, how you set the light up, and how you test it.
+An LED strip or an LED matrix can show the start lights at the track as Formula 1 lights, a traffic light or a drag tree, with yellow during a pause, in step with the start lights on screen. This page shows which LED controllers work, how you set the light up, and how you test it.
 
 The start lights themselves (when they are used, whether the track power is on during the countdown, false starts) are set in the race profile: see [Start lights and false starts](../../race-control/start-lights.md).
 
@@ -60,7 +60,7 @@ At first the lamps share the LEDs in equal areas along the longer side, in the o
 
 Like every start light, it shows the start modes of its type and stays dark in the others (see [Lamps at the track](../../race-control/start-lights.md#lamps-at-the-track)).
 
-![The Start lights tab with an LED matrix of 8 rows and 40 columns: five round red lamps, Red 1 chosen and its LEDs marked, the dots of the other lamps on their LEDs.](../../images/operations/led-start-light.png)
+![The Start lights tab with an LED matrix of 8 rows and 40 columns as Formula 1 lights: five round red lamps, Red 1 chosen and its LEDs marked, the dots of the other lamps on their LEDs.](../../images/operations/led-start-light.png)
 
 ## Testing a lamp
 
