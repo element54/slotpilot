@@ -340,7 +340,7 @@ Administrators make and change themes of their own through the service; the stor
 - Each change calls `App::themes_changed()`, so the revision of the look changes and every page loads it again; the answer is the theme as `GET /api/themes/{id}` gives it.
 - Two changes at once run one after the other: none loses what the other wrote, and values are never mixed from two bodies.
 
-The editor puts the files first and then the values: a font of its own goes in with `PUT …/files/font-text-0?family=…` and is then described by the values. `ui/src/lib/api.ts` has `createTheme(name, copyOf?)`, `updateTheme(id, change)`, `putThemeFile(id, slot, file, {family?, weight?, style?})` and `deleteThemeFile(id, slot)`, each answering the `Theme`, with the types `NewTheme`, `ThemeChange`, `ThemeFontChange`, `ThemeFontStyle`, `ThemeSlot`, `ThemeFontSlot` and `ThemeFontUpload`.
+The theme editor ([ui.md](ui.md#the-theme-editor)) puts the files first and then the values: a font of its own goes in with `PUT …/files/font-text-0?family=…` and is then described by the values. `ui/src/lib/api.ts` has `createTheme(name, copyOf?)`, `updateTheme(id, change)`, `putThemeFile(id, slot, file, {family?, weight?, style?})` and `deleteThemeFile(id, slot)`, each answering the `Theme`, with the types `NewTheme`, `ThemeChange`, `ThemeFontChange`, `ThemeFontStyle`, `ThemeSlot`, `ThemeFontSlot` and `ThemeFontUpload`.
 
 ## Applying a theme
 

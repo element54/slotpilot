@@ -822,7 +822,9 @@
           if (next !== (tab ?? extensionTabs[0])) void go(page, null, false, next);
         }}
         {editor}
+        onopen={openEditor}
         onclose={closeEditor}
+        track={snapshot === null ? null : { id: snapshot.track.id, logo: snapshot.track.logo }}
         onloginchange={recheckLogin}
       />
     {:else if page === 'signups' && role !== null}

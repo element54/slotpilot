@@ -3,12 +3,14 @@
   // one with the same id is replaced), the packages this version does not
   // load ("Other packages", with export and delete), and a tab per kind of
   // extension it loads, named in the path: for now the themes
-  // (ThemesTab.svelte). The logic is in lib/extensions.ts.
+  // (ThemesTab.svelte), whose editor (ThemeEditor.svelte) the path opens
+  // in the page's place. The logic is in lib/extensions.ts.
   import DeleteButton from './DeleteButton.svelte';
   import FilePicker from './FilePicker.svelte';
   import IconButton from './IconButton.svelte';
   import Notice from './Notice.svelte';
   import Tabs from './Tabs.svelte';
+  import ThemeEditor from './ThemeEditor.svelte';
   import ThemesTab from './ThemesTab.svelte';
   import {
     ApiError,
@@ -44,13 +46,18 @@
     ontab: (tab: Tab) => void;
     /** The form of the tab the address names (`null`: its list). */
     editor: Editor | null;
+    /** Opens a form of the tab, as a new address. */
+    onopen: (editor: Editor) => void;
     /** Goes back to the tab's list. */
     onclose: () => void;
+    /** The active track profile, whose logo a theme may take. */
+    track: { id: string; logo: string | null } | null;
     /** Called when the login may have changed, e.g. it expired. */
     onloginchange: () => void;
   }
 
-  let { api, t, language, tab, ontab, editor, onclose, onloginchange }: Props = $props();
+  let { api, t, language, tab, ontab, editor, onopen, onclose, track, onloginchange }: Props =
+    $props();
 
   /** The extension interface this SlotPilot loads packages for. */
   let interfaceVersion = $state<number | null>(null);
@@ -76,12 +83,6 @@
   }, failed);
 
   void lists.change();
-
-  $effect(() => {
-    // The forms of a tab (a new theme, editing or copying one) come with
-    // the theme editor; until then their paths show the list.
-    if (editor !== null) onclose();
-  });
 
   function outcomeText(outcome: UploadOutcome): string {
     if (outcome.kind === 'kept') return t('extensions.kept');
@@ -124,107 +125,123 @@
   }
 </script>
 
-<Notice notice={lists.message} />
+<Notice notice={lists.message} overEditor={editor !== null && 'wide'} />
 
-<section class="list-page extensions">
-  <h2>{t('extensions.title')}</h2>
-  {#if interfaceVersion !== null}
-    <p class="hint">{t('extensions.hint', { api: interfaceVersion })}</p>
-  {/if}
-  <div>
-    <FilePicker
-      label={uploading ? t('extensions.uploading') : t('extensions.upload')}
-      icon={Upload}
-      accept="application/zip,.zip"
-      disabled={uploading}
-      onpick={(files) => void upload(files[0])}
-    />
-  </div>
-
-  {#if others.length > 0}
-    <section class="others">
-      <h3 class="subhead">{t('extensions.other')}</h3>
-      <p class="hint">{t('extensions.other_hint')}</p>
-      <div class="table-frame compact">
-        <table>
-          <thead>
-            <tr>
-              <th>{t('extensions.package')}</th>
-              <th>{t('extensions.kind')}</th>
-              <th>{t('extensions.version')}</th>
-              <th class="num">{t('extensions.api')}</th>
-              <th class="num">{t('extensions.size')}</th>
-              <th>{t('extensions.why')}</th>
-              <th><span class="visually-hidden">{t('extensions.export')}</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each others as extension (extension.id)}
-              <tr>
-                <td>
-                  <strong>{extension.name ?? extension.id}</strong>
-                  {#if extension.name !== null}
-                    <span class="cell-detail"><code>{extension.id}</code></span>
-                  {/if}
-                </td>
-                <td>
-                  {extension.kind === null
-                    ? t('extensions.kind_unknown')
-                    : t(`extensions.kind.${extension.kind}`)}
-                </td>
-                <td>{extension.version ?? ''}</td>
-                <td class="num">{extension.api ?? ''}</td>
-                <td class="num">{formatSize(extension.size_bytes, language)}</td>
-                <td>
-                  {extension.problem
-                    ? problemText(extension.problem, t)
-                    : t('extensions.unsupported')}
-                </td>
-                <td>
-                  <div class="row-actions nowrap">
-                    <IconButton
-                      icon={Download}
-                      label={t('extensions.export')}
-                      onclick={() => exportPackage(extension.id)}
-                    />
-                    <DeleteButton
-                      label={t('extensions.delete')}
-                      onclick={() => void remove(extension)}
-                    />
-                  </div>
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  {/if}
-
-  <Tabs
-    tabs={extensionTabs.map((id) => ({ id, label: t(`extensions.tab.${id}`) }))}
-    bind:selected={() => tab, (next) => ontab(next)}
-    label={t('extensions.tabs')}
-    id="extensions"
-  >
-    <div class="tab-body">
-      {#if tab === 'themes'}
-        <ThemesTab
-          {api}
-          {t}
-          {themes}
-          {appearance}
-          loading={!lists.loaded && lists.error === null}
-          {change}
-          {failed}
-          notify={(text) => (lists.notice = text)}
-          onappearance={(next) => (appearance = next)}
-          onexport={exportPackage}
-        />
-      {/if}
+{#if editor !== null && tab === 'themes'}
+  <ThemeEditor
+    {api}
+    {t}
+    {language}
+    {editor}
+    {track}
+    {change}
+    {failed}
+    onerror={(text) => (lists.error = text)}
+    notify={(text) => (lists.notice = text)}
+    onback={onclose}
+  />
+{:else}
+  <section class="list-page extensions">
+    <h2>{t('extensions.title')}</h2>
+    {#if interfaceVersion !== null}
+      <p class="hint">{t('extensions.hint', { api: interfaceVersion })}</p>
+    {/if}
+    <div>
+      <FilePicker
+        label={uploading ? t('extensions.uploading') : t('extensions.upload')}
+        icon={Upload}
+        accept="application/zip,.zip"
+        disabled={uploading}
+        onpick={(files) => void upload(files[0])}
+      />
     </div>
-  </Tabs>
-</section>
+
+    {#if others.length > 0}
+      <section class="others">
+        <h3 class="subhead">{t('extensions.other')}</h3>
+        <p class="hint">{t('extensions.other_hint')}</p>
+        <div class="table-frame compact">
+          <table>
+            <thead>
+              <tr>
+                <th>{t('extensions.package')}</th>
+                <th>{t('extensions.kind')}</th>
+                <th>{t('extensions.version')}</th>
+                <th class="num">{t('extensions.api')}</th>
+                <th class="num">{t('extensions.size')}</th>
+                <th>{t('extensions.why')}</th>
+                <th><span class="visually-hidden">{t('extensions.export')}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each others as extension (extension.id)}
+                <tr>
+                  <td>
+                    <strong>{extension.name ?? extension.id}</strong>
+                    {#if extension.name !== null}
+                      <span class="cell-detail"><code>{extension.id}</code></span>
+                    {/if}
+                  </td>
+                  <td>
+                    {extension.kind === null
+                      ? t('extensions.kind_unknown')
+                      : t(`extensions.kind.${extension.kind}`)}
+                  </td>
+                  <td>{extension.version ?? ''}</td>
+                  <td class="num">{extension.api ?? ''}</td>
+                  <td class="num">{formatSize(extension.size_bytes, language)}</td>
+                  <td>
+                    {extension.problem
+                      ? problemText(extension.problem, t)
+                      : t('extensions.unsupported')}
+                  </td>
+                  <td>
+                    <div class="row-actions nowrap">
+                      <IconButton
+                        icon={Download}
+                        label={t('extensions.export')}
+                        onclick={() => exportPackage(extension.id)}
+                      />
+                      <DeleteButton
+                        label={t('extensions.delete')}
+                        onclick={() => void remove(extension)}
+                      />
+                    </div>
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    {/if}
+
+    <Tabs
+      tabs={extensionTabs.map((id) => ({ id, label: t(`extensions.tab.${id}`) }))}
+      bind:selected={() => tab, (next) => ontab(next)}
+      label={t('extensions.tabs')}
+      id="extensions"
+    >
+      <div class="tab-body">
+        {#if tab === 'themes'}
+          <ThemesTab
+            {api}
+            {t}
+            {themes}
+            {appearance}
+            loading={!lists.loaded && lists.error === null}
+            {change}
+            {failed}
+            notify={(text) => (lists.notice = text)}
+            onappearance={(next) => (appearance = next)}
+            onexport={exportPackage}
+            {onopen}
+          />
+        {/if}
+      </div>
+    </Tabs>
+  </section>
+{/if}
 
 <style>
   .others {

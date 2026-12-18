@@ -3,7 +3,9 @@
   // standard, built-in themes and own ones without a problem), with a
   // warning where the chosen one does not apply, and the list of themes
   // with their problems, export, a race view showing one, and deleting own
-  // ones. Between them a preview per area shows the theme chosen in the
+  // ones, with buttons to make a theme, to copy any theme without a
+  // problem and to edit one's own (ThemeEditor.svelte, opened by the
+  // address). Between them a preview per area shows the theme chosen in the
   // form before it is saved: the display on a race view at a scene of the
   // sample race or live, the interface on its sample page
   // (PreviewFrame.svelte, lib/preview.ts). The logic is in
@@ -24,6 +26,7 @@
     chosenOf,
     deleteConsequence,
     mayDelete,
+    mayEdit,
     problemText,
     themeChoices,
     themeDisplayUrl,
@@ -31,11 +34,15 @@
     unappliedAreas,
   } from './lib/extensions';
   import type { MessageKey, Params } from './lib/i18n';
+  import type { Editor } from './lib/menu';
   import { sampleScenes, type PreviewTarget } from './lib/preview';
   import type { Column } from './lib/table';
   import type { ColorScheme } from './lib/theme';
   import { replayDesigns, type Design } from './lib/views/route';
+  import Copy from '@lucide/svelte/icons/copy';
   import Download from '@lucide/svelte/icons/download';
+  import Palette from '@lucide/svelte/icons/palette';
+  import Pencil from '@lucide/svelte/icons/pencil';
   import MonitorPlay from '@lucide/svelte/icons/monitor-play';
 
   interface Props {
@@ -57,6 +64,8 @@
     onappearance: (appearance: Appearance) => void;
     /** Downloads a theme as a package. */
     onexport: (id: string) => void;
+    /** Opens the editor: a new theme, or one to edit or copy. */
+    onopen: (editor: Editor) => void;
   }
 
   let {
@@ -70,6 +79,7 @@
     notify,
     onappearance,
     onexport,
+    onopen,
   }: Props = $props();
 
   /** The theme per area as chosen in the form. */
@@ -270,6 +280,12 @@
   </div>
 </section>
 
+{#snippet tools()}
+  <button class="primary" onclick={() => onopen({ kind: 'new' })}>
+    <Palette />{t('themes.new')}
+  </button>
+{/snippet}
+
 <DataTable
   rows={themes}
   {columns}
@@ -278,6 +294,7 @@
   label={t('themes.list')}
   empty={t('themes.none')}
   {loading}
+  toolbar={tools}
 >
   {#snippet cell(theme, column)}
     {#if column.id === 'name'}
@@ -307,6 +324,20 @@
           >
             <MonitorPlay />
           </a>
+        {/if}
+        {#if mayEdit(theme)}
+          <IconButton
+            icon={Pencil}
+            label={t('themes.edit')}
+            onclick={() => onopen({ kind: 'edit', id: theme.id })}
+          />
+        {/if}
+        {#if !theme.problem}
+          <IconButton
+            icon={Copy}
+            label={t('themes.copy')}
+            onclick={() => onopen({ kind: 'copy', id: theme.id })}
+          />
         {/if}
         <IconButton icon={Download} label={t('themes.export')} onclick={() => onexport(theme.id)} />
         {#if mayDelete(theme)}

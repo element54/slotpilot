@@ -80,6 +80,12 @@ function reasonText(t: Translate, reason: string | undefined, where: ProblemDeta
     .join(' ');
 }
 
+/** The reason alone, as a field shows it (the theme editor); `null` for
+ * a reason this UI does not know. */
+export function reasonOnlyText(t: Translate, reason: string | undefined): string | null {
+  return isReason(reason) ? t(`extensions.reason.${reason}`) : null;
+}
+
 /** Why a package or theme is not loaded, in the UI language; the
  * service's English detail for a reason this UI does not know. */
 export function problemText(problem: ExtensionProblem, t: Translate): string {
@@ -178,6 +184,12 @@ export function unappliedAreas(appearance: Appearance): Area[] {
 /** Whether a theme may be deleted: not the standard or a built-in one. */
 export function mayDelete(theme: ThemeSummary): boolean {
   return !theme.builtin;
+}
+
+/** Whether a theme may be edited: one's own, without a problem (the
+ * others may be copied). */
+export function mayEdit(theme: ThemeSummary): boolean {
+  return !theme.builtin && !theme.problem;
 }
 
 /** The areas that have the theme `id` chosen. */

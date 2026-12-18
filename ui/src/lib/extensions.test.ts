@@ -9,8 +9,10 @@ import {
   extensionErrorText,
   languageOf,
   mayDelete,
+  mayEdit,
   otherPackages,
   problemText,
+  reasonOnlyText,
   themeChoices,
   themeDisplayUrl,
   themeName,
@@ -119,6 +121,16 @@ describe('problem texts', () => {
     expect(problemText({ code: 'new_reason' as 'bad_id', detail: 'Something new.' }, t)).toBe(
       'Something new.',
     );
+  });
+});
+
+describe('reasonOnlyText', () => {
+  it('gives the reason alone, as a field shows it', () => {
+    expect(reasonOnlyText(t, 'bad_color')).toBe(
+      'A colour is not in hex (#rgb, #rrggbb or #rrggbbaa).',
+    );
+    expect(reasonOnlyText(t, 'from_a_newer_service')).toBeNull();
+    expect(reasonOnlyText(t, undefined)).toBeNull();
   });
 });
 
@@ -285,6 +297,10 @@ describe('choosing a theme per area', () => {
 describe('deleting a theme', () => {
   it('is not offered for the standard and the built-in themes', () => {
     expect(themes.filter(mayDelete).map((theme) => theme.id)).toEqual(['club', 'broken']);
+  });
+
+  it('edits only own themes without a problem', () => {
+    expect(themes.filter(mayEdit).map((theme) => theme.id)).toEqual(['club']);
   });
 
   it('names the areas that use it', () => {

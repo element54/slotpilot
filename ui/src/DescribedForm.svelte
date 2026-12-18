@@ -5,7 +5,10 @@
   // are the caller's (`formValues`, given back with `formResult`); a
   // field's problem shows once it was left or changed, or for all with
   // `showProblems` (after Save was tried). The caller asks `formProblems`
-  // whether it may save.
+  // whether it may save. Problems found elsewhere (`errors`, e.g. a
+  // refusal of the service) show at their field over its own; `extra`
+  // adds something below a field (e.g. a button that fills it).
+  import type { Snippet } from 'svelte';
   import ChoiceField from './form/ChoiceField.svelte';
   import ColorField from './form/ColorField.svelte';
   import FieldFrame from './form/FieldFrame.svelte';
@@ -36,6 +39,10 @@
     stored?: readonly string[];
     /** Show every field's problem, not only those of fields touched. */
     showProblems?: boolean;
+    /** Problems found elsewhere by key, each shown at its field. */
+    errors?: Readonly<Record<string, string>>;
+    /** More below a field's control. */
+    extra?: Snippet<[DescribedField]>;
   }
 
   let {
@@ -45,6 +52,8 @@
     values = $bindable(),
     stored = [],
     showProblems = false,
+    errors = {},
+    extra,
   }: Props = $props();
 
   const uid = $props.id();
@@ -53,6 +62,7 @@
 
   /** The problem's text a field shows, `null` while it shows none. */
   function shownProblem(key: string): string | null {
+    if (errors[key] !== undefined) return errors[key];
     const problem = problems[key];
     return problem && (showProblems || touched[key]) ? problemText(t, language, problem) : null;
   }
@@ -170,6 +180,7 @@
         {ontouch}
       />
     {/if}
+    {@render extra?.(field)}
   </FieldFrame>
 {/snippet}
 

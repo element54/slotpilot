@@ -2192,8 +2192,35 @@ async function extensionsPage(camera: Camera, api: APIRequestContext, page: Page
     'operations/extensions.png',
     'Admin → Extensions, the Themes tab with the theme per area and the list of themes',
   );
+  await themeEditor(camera, api, page, theme.id);
   const deleted = await api.delete(`/api/extensions/${theme.id}`);
   if (!deleted.ok()) fail(`DELETE /api/extensions/${theme.id}: ${deleted.status()}`);
+}
+
+/** The theme editor on the copy `id` of a built-in theme, with a logo of
+ * its own, which the preview beside the form shows on a race view. */
+async function themeEditor(camera: Camera, api: APIRequestContext, page: Page, id: string) {
+  const logo =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="80" viewBox="0 0 320 80">' +
+    '<rect width="320" height="80" rx="14" fill="#7c2d12"/><circle cx="40" cy="40" r="24" fill="#fbbf24"/>' +
+    '<text x="76" y="52" font-family="sans-serif" font-size="34" font-weight="700" fill="#fff7ed">' +
+    'Club Racing</text></svg>';
+  const response = await api.put(`/api/themes/${id}/files/logo-light`, {
+    data: Buffer.from(logo),
+    headers: { 'content-type': 'image/svg+xml' },
+  });
+  if (!response.ok()) fail(`PUT /api/themes/${id}/files/logo-light: ${response.status()}`);
+  await open(page, `/extensions/themes/${id}/edit`);
+  await page.getByRole('tab', { name: 'Light' }).waitFor();
+  // The preview shows once its page has taken the theme.
+  await page.frameLocator('iframe').locator('body').waitFor();
+  await sleep(2000);
+  await camera.shot(
+    page,
+    'operations/theme-editor.png',
+    'Admin → Extensions → a theme of one’s own edited, the colours in light beside the preview',
+    { width: 1600, height: 1000 },
+  );
 }
 
 async function slideShow(camera: Camera, api: APIRequestContext, page: Page) {
