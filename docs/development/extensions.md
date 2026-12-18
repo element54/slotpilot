@@ -5,7 +5,7 @@ How the UI's look is named so that it can be changed, and how themes change it: 
 ## Overview
 
 - **Design values** are the named colours, fonts and images of the UI, with base values per colour scheme and per area (display or interface). A theme sets the public ones.
-- **Extension packages** carry themes: a folder with a manifest and its files. The store checks every package in `extensions/` of the data folder, beside the three themes built into the program.
+- **Extension packages** carry themes and certificate designs: a folder with a manifest and its files. The store checks every package in `extensions/` of the data folder, beside the three themes built into the program.
 - **The service** keeps the theme chosen for each area, tells pages when the look changes (a revision in the status), and serves themes; administrators make and change themes through it.
 - **The browser** turns a theme into CSS before a page's first frame, and switches it live.
 - **Previews** show real pages in a frame with a theme, also one not saved yet; the extensions page and the theme editor use them.
@@ -17,7 +17,7 @@ Where it lives:
 - `ui/src/app.css`: the base values themselves, the stylesheet every page loads;
 - `ui/src/lib/designValues.ts` and `ui/src/lib/bundledFonts.ts`: both lists for the UI, typed, with a check of each file; their tests hold the lists, `app.css`, the font stylesheets and the font files in step;
 - `schemas/slotpilot.extension.v1.schema.json`: the manifest of an extension package, with valid and invalid examples in `schemas/examples/extension.v1.*.json`;
-- `crates/slotpilot-store/src/extensions.rs`: the packages in the data folder (checking, listing, import, export, delete, serving their files) and the list of themes; beside it `theme.rs` (what a theme sets and the rules of its values), `certificate_file.rs` (the format of certificate designs and its rules) and `extensions/edit.rs` (making and changing themes);
+- `crates/slotpilot-store/src/extensions.rs`: the packages in the data folder (checking, listing, import, export, delete, serving their files), the list of themes and the list of certificate designs; beside it `theme.rs` (what a theme sets and the rules of its values), `certificate_file.rs` (the format of certificate designs and its rules) and `extensions/edit.rs` (making and changing themes);
 - `crates/slotpilot-store/src/settings.rs`: the theme chosen per area (`Appearance`);
 - `builtin/extensions/<id>/`: the themes built into the program, which `crates/slotpilot-store/src/builtin_themes.rs` carries inside it;
 - `crates/slotpilot-server/src/extension_api.rs`, `theme_api.rs` and `preview_api.rs`: the HTTP APIs of packages, themes and previews; `sample.rs`: the sample race; `app.rs`: the choice per area and the revision of the look;
@@ -35,7 +35,7 @@ Sections:
 - [Extension packages](#extension-packages): the manifest, the extensions folder, rules and limits, import and export, the write lock, the HTTP API.
 - [Built-in themes](#built-in-themes) and how to add one.
 - [Themes in the service](#themes-in-the-service): the theme of each area, the status and the revision, the theme API, making and changing themes.
-- [Certificate designs](#certificate-designs): the format of a package of the kind `certificate`, its fields, limits and checks.
+- [Certificate designs](#certificate-designs): the format of a package of the kind `certificate`, its fields, limits and checks, and the designs in the store.
 - [Applying a theme](#applying-a-theme) in the browser: the CSS, no flicker, the live switch, a view's own theme, the logo.
 - [Previews](#previews): the preview frame, race views as previews, the sample page, the messages.
 
@@ -157,7 +157,10 @@ A theme may name any of these families without files of its own. `bundledFonts.t
 A theme travels as an extension package: a folder with a manifest, `extension.json`, and the files it names. The same format will carry the other kinds of packages, so it exists once:
 
 - `theme`: colours, fonts, a logo and a background image; loaded.
-- `layout`, `plugin`, `certificate`: recognised and listed, but not loaded by this version ("not supported"); an import refuses them.
+- `certificate`: a certificate design, one A4 page with fields placed on it ([Certificate designs](#certificate-designs)); loaded.
+- `layout`, `plugin`: recognised and listed, but not loaded by this version ("not supported"); an import refuses them.
+
+`Kind::is_supported` says which kinds are loaded. A manifest carries the part of its kind only: `theme` for a theme, `certificate` for a certificate design (missing: `bad_manifest` with that field); the other one is refused as `unknown_value`. `Manifest::files()` lists the files either part names (`FileUse`).
 
 The manifest, as `slotpilot.extension.v1.schema.json` describes it:
 
@@ -184,8 +187,8 @@ The manifest, as `slotpilot.extension.v1.schema.json` describes it:
 }
 ```
 
-- `api` is the version of the extension interface (`EXTENSION_API`, also the `api` of `slotpilot.design-values.json`): the package format, the public design values and later what views and plugins build on. A package for a newer one is not loaded (`api_too_new`). One for an older one is brought up to date as it is read (`theme::migrate`; at version 1 there is nothing to do). Once a version with themes is released, each new public design value raises it.
-- `id`: 1 to 40 of `a-z 0-9 -`, not starting with `-`, and equal to the folder's name (`id_mismatch` otherwise). Packages in the data folder may not take the ids `standard`, `new`, `copy`, `light`, `dark`, the names of the built-in race views (`tv`, `tower`, `cockpit`, `columns`, `phone`, `sport`, `chrono`, `vintage`, `bracket`, `chaos`), or any starting with `slotpilot-`, which belongs to the themes built into the program (`RESERVED_IDS`, `BUILTIN_PREFIX`, `is_reserved_id`; refused as `reserved_id`; see "Built-in themes").
+- `api` is the version of the extension interface (`EXTENSION_API`, also the `api` of `slotpilot.design-values.json`): the package format, the public design values and later what views and plugins build on. A package for a newer one is not loaded (`api_too_new`). One for an older one is brought up to date as it is read (`theme::migrate`, `certificate_file::migrate`; at version 1 there is nothing to do). Once a version with themes is released, each new public design value raises it.
+- `id`: 1 to 40 of `a-z 0-9 -`, not starting with `-`, and equal to the folder's name (`id_mismatch` otherwise). Packages in the data folder may not take the ids `standard`, `new`, `copy`, `light`, `dark`, the names of the built-in race views (`tv`, `tower`, `cockpit`, `columns`, `phone`, `sport`, `chrono`, `vintage`, `bracket`, `chaos`), or any starting with `slotpilot-`, which belongs to the themes built into the program (`RESERVED_IDS`, `BUILTIN_PREFIX`, `is_reserved_id`; refused as `reserved_id`; see "Built-in themes"). A certificate design may also not take the name of a design built into the UI (`classic`, `motorsport`, `minimal`, `retro`, `kids`: `CertificateDesign::NAMES`), so that the chosen design is never ambiguous; a theme may (`is_reserved_for(kind, id)`).
 - `format` must be `slotpilot.extension` (`wrong_format`).
 - `name` (1 to 60 characters, not blank) and `version` (`A-Z a-z 0-9 . + -`, up to 40, starting with a letter or digit) are required. `author` and `license` (up to 100 characters, `MAX_AUTHOR_CHARS`) and `description` (up to 500, `MAX_DESCRIPTION_CHARS`) are optional texts.
 - `theme`, for the kind `theme`, holds what it sets; what it leaves out comes from the base:
@@ -204,7 +207,7 @@ Checking a package reads all its files (the manifest parsed, every file's first 
 
 - **The stamp** is every entry below the folder, links not followed, with its kind, size and the time it was last changed, read without opening a file.
 - **What it sees.** Any file added, removed, renamed or written changes the stamp, so a package changed by hand is checked again at the next look. Only a file written again with the same size within the same instant of the file system's clock would go unseen.
-- **Who uses it.** `list`, `get`, `read` (so `themes`) and `package_file` go through it. A package deeper or larger than any package may be is checked every time (it has a problem anyway).
+- **Who uses it.** `list`, `get`, `read` (so `themes` and `certificate_designs`) and `package_file` go through it. A package deeper or larger than any package may be is checked every time (it has a problem anyway).
 - **One for the service.** Clones of an `Extensions` share what was checked, so the service holds one (`App::extensions`) and every handler uses it.
 - **Writes.** Every write through it (import, delete, making and changing a theme) forgets the package it changes when it is done and counts the write. A reader that checked the package while it was written does not keep what it read, whatever its stamp, so a change of the same size within the same instant is seen too. `list` forgets packages gone.
 
@@ -225,11 +228,11 @@ Checking a package reads all its files (the manifest parsed, every file's first 
 | a path | 4 parts, 120 characters |
 
 - Paths: parts of `A-Z a-z 0-9 . _ -` separated by `/`, none starting with a dot; nothing absolute, no `..`, no `\` or `:`, no links (`unsafe_path`); no two paths that differ only in case, as Windows would merge them (`duplicate_path`). The ZIP reader's own check (`zip_paths::safe_path`, shared with restoring a backup) runs as well.
-- Files a theme may hold: `extension.json` at the top, fonts (`.woff2 .woff .ttf .otf`), images (`.png .jpg .jpeg .webp .svg`) and texts (`LICENSE*`, `.txt`, `.md`), extensions in lower case. Anything else (`.js`, `.html`, `.css`, …) refuses the whole package with the file named (`forbidden_file`), it is never left out silently.
+- Files a package may hold: `extension.json` at the top, fonts (`.woff2 .woff .ttf .otf`), images (`.png .jpg .jpeg .webp .svg`) and texts (`LICENSE*`, `.txt`, `.md`), extensions in lower case. Anything else (`.js`, `.html`, `.css`, …) refuses the whole package with the file named (`forbidden_file`), it is never left out silently.
 - Each file's first bytes must fit its extension (`type_mismatch`): `wOF2`, `wOFF`, `\0\1\0\0`/`OTTO`/`true` for fonts, `ImageType::detect` for images, UTF-8 for texts. Fonts are not parsed further (the browser checks them itself); raster images are kept as they are, so an export gives back the same bytes.
 - SVG images are written again with only their harmless parts (`svg::sanitize`) when imported, and again when served, which covers packages copied in by hand.
 - Leftovers of macOS (`__MACOSX/`, `.DS_Store`) are passed over silently; a ZIP of one folder has that folder taken off.
-- Every file the theme names must be in the package (`missing_file`) and be a font or an image as its place wants (`wrong_file_kind`).
+- Every file the theme or the certificate design names (`Manifest::files()`) must be in the package (`missing_file`) and be a font or an image as its place wants (`wrong_file_kind`, told as the manifest is read, by the file's extension; its content must fit that extension, `type_mismatch`).
 
 The reasons, as `Reason::code` gives them: `not_a_zip`, `too_many_entries`, `unpacked_too_large`, `file_too_large`, `image_too_large`, `unsafe_path`, `bad_path`, `duplicate_path`, `forbidden_file`, `type_mismatch`, `no_manifest`, `bad_manifest`, `wrong_format`, `api_too_new`, `kind_unsupported`, `bad_id`, `id_mismatch`, `reserved_id`, `unknown_value`, `bad_color`, `bad_family`, `unknown_family`, `bad_value`, `missing_file`, `wrong_file_kind`, `unreadable`.
 
@@ -455,6 +458,17 @@ A field takes only the keys of its kind (`FieldKind::keys`). Everything left out
 - `certificate_file::migrate(api, value)` brings a design of an older `api` up to date; at version 1 there is nothing to do.
 
 `starter_design()` is the layout a new design starts with: portrait, bundled fonts only, no files, with the logo, a title (the free text "Certificate", for the club to change), the event, the place, the name, the drivers, the car, the values, the location, the date and the signature.
+
+The handbook describes the format for clubs in `docs/user/src/reference/certificate-format.md`; keep it in step with this section.
+
+### Certificate designs in the store
+
+Certificate designs are packages like themes and go the same ways: import (also replacing), export, delete, serving their fonts and images (`package_file`), the stamp cache, the write lock and the staging folders. A design copied in by hand is checked by the same rules; one an older version listed as not supported loads as it is, nothing on disk changes. There are no certificate designs built into the program: the five built-in designs are components of the UI.
+
+- `Extensions::certificate_designs()` lists the packages of the kind `certificate` in the data folder, sorted by id, with their problems (`CertificateEntry {id, name, version, problem, checked}`; the folder's name stands in for a name it cannot read). A package whose manifest cannot be read has no kind and is no design (it is in `list`).
+- `Extensions::certificate_design(id)` is one of them, `None` if there is no package of the kind `certificate` with this id (also for a theme's id).
+- `CertificateEntry::design()` is the checked `CertificateFile` and `page()` its page, both `None` for a design with a problem.
+- `Extensions::themes()` holds no certificate designs, and `Extensions::theme(id)` finds none; the theme editor (`extensions/edit.rs`) changes only packages of the kind `theme`.
 
 ## Applying a theme
 

@@ -3042,27 +3042,10 @@ const PARSER_ONLY: [&str; 2] = [
     "extension.v1.invalid-certificate-unknown-family.json",
 ];
 
-/// Reads a manifest as the service does. Until packages of the kind
-/// `certificate` are loaded, theirs is judged by its common part (read as
-/// that of a theme) and its `certificate` by the design's parser.
-fn parse_manifest(json: &str) -> Result<(), slotpilot_store::ExtensionInvalid> {
-    let Ok(Value::Object(mut map)) = serde_json::from_str::<Value>(json) else {
-        return ExtensionManifest::from_json(json).map(drop);
-    };
-    if map.get("kind") != Some(&json!("certificate")) || map.contains_key("theme") {
-        return ExtensionManifest::from_json(json).map(drop);
-    }
-    let certificate = map.remove("certificate").unwrap_or(Value::Null);
-    map.insert("kind".into(), json!("theme"));
-    map.insert("theme".into(), json!({}));
-    ExtensionManifest::from_value(Value::Object(map))?;
-    CertificateFile::from_value(&certificate).map(drop)
-}
-
 fn extension() -> Kind {
     Kind {
         validator: validator(EXTENSION_SCHEMA),
-        parse: |json| parse_manifest(json).is_ok(),
+        parse: |json| ExtensionManifest::from_json(json).is_ok(),
     }
 }
 
@@ -3161,7 +3144,7 @@ fn each_invalid_certificate_example_is_refused_for_its_rule() {
     for (name, reason, field) in expected {
         let file = format!("extension.v1.invalid-certificate-{name}.json");
         let (_, example, _) = examples.iter().find(|(n, _, _)| *n == file).unwrap();
-        let error = parse_manifest(&example.to_string()).unwrap_err();
+        let error = ExtensionManifest::from_json(&example.to_string()).unwrap_err();
         assert_eq!((error.reason, error.field), (reason, Some(field)), "{name}");
     }
 }

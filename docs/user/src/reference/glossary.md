@@ -70,7 +70,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 |---|---|---|
 | **Event log** | Ereignisprotokoll | Everything that happened in a run, with the race clock: passes, commands, start lights, chaos, penalties, race events. Public like the result. See [Event log of a run](../race-control/results-and-analysis.md#event-log-of-a-run). |
 | **Everyone on every lane** | Jeder auf jeder Spur | A format for more drivers than lanes: every driver drives once on every lane, and the result adds up all heats. See [Formats](../race-control/heats.md#formats). |
-| **Extension** | Erweiterung | A package that changes or adds to SlotPilot: a folder in the data folder's `extensions`, or a ZIP file of it, with an `extension.json`. This version loads one kind, themes. Managed under **Admin** → **Extensions**. See [Themes and extensions](../operations/themes-and-extensions.md). |
+| **Extension** | Erweiterung | A package that changes or adds to SlotPilot: a folder in the data folder's `extensions`, or a ZIP file of it, with an `extension.json`. This version loads two kinds, themes and certificate designs. Managed under **Admin** → **Extensions**. See [Themes and extensions](../operations/themes-and-extensions.md). |
 
 ## F
 

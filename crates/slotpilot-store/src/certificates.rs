@@ -70,6 +70,20 @@ pub enum CertificateDesign {
 }
 
 impl CertificateDesign {
+    /// Every design, in the order the print view offers them.
+    pub const ALL: [CertificateDesign; 5] = [
+        CertificateDesign::Classic,
+        CertificateDesign::Motorsport,
+        CertificateDesign::Minimal,
+        CertificateDesign::Retro,
+        CertificateDesign::Kids,
+    ];
+
+    /// Their names, as kept in the settings: no certificate design package
+    /// may take one as its id, so that a name in the setting always means
+    /// the design built in.
+    pub const NAMES: [&'static str; 5] = ["classic", "motorsport", "minimal", "retro", "kids"];
+
     /// As kept in the settings.
     pub(crate) fn as_str(self) -> &'static str {
         match self {
@@ -84,15 +98,9 @@ impl CertificateDesign {
     /// The design kept as `value`; `None` for one this version does not
     /// know.
     pub(crate) fn from_str(value: &str) -> Option<Self> {
-        [
-            CertificateDesign::Classic,
-            CertificateDesign::Motorsport,
-            CertificateDesign::Minimal,
-            CertificateDesign::Retro,
-            CertificateDesign::Kids,
-        ]
-        .into_iter()
-        .find(|design| design.as_str() == value)
+        CertificateDesign::ALL
+            .into_iter()
+            .find(|design| design.as_str() == value)
     }
 }
 
@@ -147,6 +155,36 @@ mod tests {
             date: "11 December 2026".to_owned(),
             signature: "Race control".to_owned(),
         }
+    }
+
+    #[test]
+    fn the_names_are_those_kept_in_the_settings() {
+        let names: Vec<&str> = CertificateDesign::ALL.iter().map(|d| d.as_str()).collect();
+        assert_eq!(names, CertificateDesign::NAMES);
+        for design in CertificateDesign::ALL {
+            assert_eq!(CertificateDesign::from_str(design.as_str()), Some(design));
+        }
+    }
+
+    /// The UI draws the built-in designs; its list (`designs` in
+    /// `ui/src/lib/certificates.ts`) is the same as the one reserved here.
+    #[test]
+    fn the_names_are_the_designs_the_ui_draws() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ui/src/lib/certificates.ts");
+        let source = std::fs::read_to_string(path).unwrap();
+        let start = source
+            .find("export const designs")
+            .expect("the list of designs");
+        let list = &source[start..];
+        let list = &list[list.find("= [").expect("its start") + 3..];
+        let list = &list[..list.find(']').expect("its end")];
+        let names: Vec<&str> = list
+            .split(',')
+            .map(|name| name.trim().trim_matches('\''))
+            .filter(|name| !name.is_empty())
+            .collect();
+        assert_eq!(names, CertificateDesign::NAMES);
     }
 
     #[test]

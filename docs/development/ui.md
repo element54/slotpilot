@@ -822,7 +822,7 @@ The extensions page (`/extensions`, `ui/src/ExtensionsPage.svelte`) is for admin
 
 - **Upload** of a package as a ZIP (`FilePicker`): `uploadPackage` sends it without `replace`, and on `extension_exists` asks (`confirmDialog`) before sending it again with `replace`.
 - **Refusals** are readable: `extensionErrorText` adds to the code's text the reason (`extensions.reason.<reason>`, one text per reason the service names, `PROBLEM_REASONS`, which fails to compile when the API's list has one more), the file and the value, and for a refused choice the area. A reason this UI does not know shows the code's text alone, a problem in a list the service's English `detail`. The same texts (`problemText`) say why a listed package or theme is not loaded.
-- **Other packages** (`otherPackages`): the packages of `GET /api/extensions` that are not an own theme of `GET /api/themes`, i.e. kinds this version does not load, unreadable folders and folders under a reserved id; with export and delete. Shown only when there are some, above the tabs.
+- **Other packages** (`otherPackages`): the packages of `GET /api/extensions` that are not an own theme of `GET /api/themes`, i.e. certificate designs, kinds this version does not load, unreadable folders and folders under a reserved id; with export and delete. Shown only when there are some, above the tabs.
 - **Tabs** (`Tabs.svelte`) in the path, one per kind of extension this version loads: so far `themes` (`ui/src/ThemesTab.svelte`).
 
 The themes tab:

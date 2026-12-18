@@ -352,6 +352,7 @@ impl Extensions {
             description: source.as_ref().and_then(|m| m.description.clone()),
             license: source.as_ref().and_then(|m| m.license.clone()),
             theme: Some(source.and_then(|m| m.theme).unwrap_or_default()),
+            certificate: None,
         };
         fs::create_dir_all(&self.folder)?;
         let staging = tempfile::Builder::new()

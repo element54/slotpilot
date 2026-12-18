@@ -2,8 +2,9 @@
 //! its manifest `extension.json` ([`Manifest`]) and the files it names.
 //!
 //! A package has a kind ([`Kind`]). This version loads themes
-//! ([`crate::theme`]); layouts, plugins and certificates are recognised and
-//! listed, but not loaded, and refused on import.
+//! ([`crate::theme`]) and certificate designs ([`crate::certificate_file`]);
+//! layouts and plugins are recognised and listed, but not loaded, and
+//! refused on import.
 //!
 //! Every package is checked by the same rules wherever it comes from
 //! ([`check_package`]): a ZIP archive imported, a folder copied in by hand
@@ -21,7 +22,9 @@
 //!   (`LICENSE*`, `.txt`, `.md`); each file's first bytes must fit its
 //!   extension;
 //! - the manifest's id is the folder's name, and none of
-//!   [`RESERVED_IDS`] nor starting with [`BUILTIN_PREFIX`].
+//!   [`RESERVED_IDS`] nor starting with [`BUILTIN_PREFIX`]; a certificate
+//!   design's not the name of a design built into the UI
+//!   ([`CertificateDesign::NAMES`], [`is_reserved_for`]).
 //!
 //! Leftovers of macOS (`__MACOSX/`, `.DS_Store`) are passed over.
 //!
@@ -45,6 +48,10 @@
 //! program and those in the data folder. Reading, exporting and serving
 //! the files of a theme take a built-in one from the program; one can be
 //! neither changed nor deleted ([`Extensions::check_changeable`]).
+//!
+//! The certificate designs ([`Extensions::certificate_designs`]) are the
+//! packages of the kind `certificate` in the data folder; the designs built
+//! into the UI are no packages.
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
@@ -64,8 +71,10 @@ use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
 use crate::backup::{STALE_AFTER, remove_left_behind};
 use crate::builtin_themes::{self, BuiltinTheme};
+use crate::certificate_file::{self, CertificateFile, Page};
+use crate::certificates::CertificateDesign;
 use crate::photos::ImageType;
-use crate::theme::{self, ThemeFile};
+use crate::theme::{self, FileUse, ThemeFile};
 use crate::zip_paths::safe_path;
 
 /// The folder of the extension packages in the data folder.
@@ -131,7 +140,9 @@ pub const MAX_DESCRIPTION_CHARS: usize = 500;
 
 /// Ids no package in the data folder may have: the built-in standard
 /// theme, words of the UI's paths and the colour schemes, and the names of
-/// the built-in race views (layouts will be views beside them).
+/// the built-in race views (layouts will be views beside them). A
+/// certificate design may also not take the name of a design built into
+/// the UI ([`is_reserved_for`]).
 pub const RESERVED_IDS: [&str; 15] = [
     "standard", "new", "copy", "light", "dark", "tv", "tower", "cockpit", "columns", "phone",
     "sport", "chrono", "vintage", "bracket", "chaos",
@@ -207,7 +218,7 @@ pub enum Kind {
     Layout,
     /// Code of its own; not supported by this version.
     Plugin,
-    /// A certificate design; not supported by this version.
+    /// A certificate design: a page with fields placed on it; loaded.
     Certificate,
 }
 
@@ -229,7 +240,17 @@ impl Kind {
 
     /// Whether this version loads packages of this kind.
     pub fn is_supported(self) -> bool {
-        self == Kind::Theme
+        matches!(self, Kind::Theme | Kind::Certificate)
+    }
+
+    /// The key of the manifest that holds what a package of the kind
+    /// carries, for the kinds loaded.
+    fn part(self) -> Option<&'static str> {
+        match self {
+            Kind::Theme => Some("theme"),
+            Kind::Certificate => Some("certificate"),
+            Kind::Layout | Kind::Plugin => None,
+        }
     }
 }
 
@@ -493,6 +514,9 @@ pub struct Manifest {
     /// What a package of the kind `theme` sets.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub theme: Option<ThemeFile>,
+    /// The design a package of the kind `certificate` carries.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub certificate: Option<CertificateFile>,
 }
 
 #[derive(Serialize)]
@@ -544,6 +568,14 @@ pub fn is_valid_id(id: &str) -> bool {
 /// Whether no package in the data folder may have `id`.
 pub fn is_reserved_id(id: &str) -> bool {
     RESERVED_IDS.contains(&id) || id.starts_with(BUILTIN_PREFIX)
+}
+
+/// Whether no package of the kind `kind` in the data folder may have
+/// `id`: those of [`is_reserved_id`], and for a certificate design also
+/// the names of the designs built into the UI, so that the chosen design
+/// is never ambiguous. A theme may have those.
+pub fn is_reserved_for(kind: Kind, id: &str) -> bool {
+    is_reserved_id(id) || (kind == Kind::Certificate && CertificateDesign::NAMES.contains(&id))
 }
 
 fn bad_manifest(field: &str, detail: impl Into<String>) -> Invalid {
@@ -632,8 +664,15 @@ impl Manifest {
                 )
                 .with_field("kind")
             })?;
+        let part = kind.part().expect("a kind loaded has its part");
         if let Some(theme) = map.remove("theme") {
             map.insert("theme".into(), theme::migrate(api, theme));
+        }
+        if let Some(certificate) = map.remove("certificate") {
+            map.insert(
+                "certificate".into(),
+                certificate_file::migrate(api, certificate),
+            );
         }
         let known = [
             "format",
@@ -645,7 +684,7 @@ impl Manifest {
             "author",
             "description",
             "license",
-            "theme",
+            part,
         ];
         if let Some(key) = map.keys().find(|key| !known.contains(&key.as_str())) {
             return Err(Invalid::new(
@@ -672,20 +711,45 @@ impl Manifest {
                 "the version is not of A-Z, a-z, 0-9, ., + and -",
             ));
         }
-        let theme = map
-            .get("theme")
-            .ok_or_else(|| bad_manifest("theme", "a package of the kind theme needs its theme"))?;
+        let carried = map.get(part).ok_or_else(|| {
+            bad_manifest(
+                part,
+                format!("a package of the kind {} needs its {part}", kind.as_str()),
+            )
+        })?;
+        let author = text_field(&map, "author", MAX_AUTHOR_CHARS, false)?;
+        let description = text_field(&map, "description", MAX_DESCRIPTION_CHARS, false)?;
+        let license = text_field(&map, "license", MAX_AUTHOR_CHARS, false)?;
+        let (theme, certificate) = match kind {
+            Kind::Certificate => (None, Some(CertificateFile::from_value(carried)?)),
+            _ => (Some(ThemeFile::from_value(carried)?), None),
+        };
         Ok(Manifest {
             api: EXTENSION_API,
             kind,
             id: id.to_owned(),
             name,
             version,
-            author: text_field(&map, "author", MAX_AUTHOR_CHARS, false)?,
-            description: text_field(&map, "description", MAX_DESCRIPTION_CHARS, false)?,
-            license: text_field(&map, "license", MAX_AUTHOR_CHARS, false)?,
-            theme: Some(ThemeFile::from_value(theme)?),
+            author,
+            description,
+            license,
+            theme,
+            certificate,
         })
+    }
+
+    /// The files the theme or the design names, each with its field and
+    /// whether it must be a font (else an image).
+    pub fn files(&self) -> Vec<FileUse> {
+        let mut uses = self
+            .theme
+            .as_ref()
+            .map(ThemeFile::files)
+            .unwrap_or_default();
+        if let Some(certificate) = &self.certificate {
+            uses.extend(certificate.files());
+        }
+        uses
     }
 
     /// The manifest as JSON, as a package holds it.
@@ -765,8 +829,8 @@ impl FileKind {
     }
 }
 
-/// What a file at `path` in a package of the kind theme is, or `None` if
-/// such a package may not hold it. Extensions are in lower case.
+/// What a file at `path` in a package is, or `None` if a package may not
+/// hold it. Extensions are in lower case.
 pub fn kind_of(path: &str) -> Option<FileKind> {
     if path == MANIFEST_FILE {
         return Some(FileKind::Manifest);
@@ -1216,7 +1280,7 @@ pub fn check_package(
         )
         .with_field("id"));
     }
-    if !reserved_allowed && is_reserved_id(&manifest.id) {
+    if !reserved_allowed && is_reserved_for(manifest.kind, &manifest.id) {
         return Err(Invalid::new(
             Reason::ReservedId,
             format!("the id {:?} is reserved for SlotPilot", manifest.id),
@@ -1246,16 +1310,16 @@ pub fn check_package(
             },
         );
     }
-    if let Some(theme) = &manifest.theme {
-        for used in theme.files() {
-            if !entries.contains_key(&used.path) {
-                return Err(Invalid::new(
-                    Reason::MissingFile,
-                    format!("{}: {:?} is not in the package", used.field, used.path),
-                )
-                .with_file(used.path)
-                .with_field(used.field));
-            }
+    // Whether each is a font or an image as its place wants was checked
+    // with the manifest, by its extension; its content, with the files.
+    for used in manifest.files() {
+        if !entries.contains_key(&used.path) {
+            return Err(Invalid::new(
+                Reason::MissingFile,
+                format!("{}: {:?} is not in the package", used.field, used.path),
+            )
+            .with_file(used.path)
+            .with_field(used.field));
         }
     }
     Ok(CheckedPackage {
@@ -1348,6 +1412,44 @@ impl ThemeEntry {
             problem: theme.checked.as_ref().err().cloned(),
             checked: checked.cloned(),
         }
+    }
+}
+
+/// A certificate design in the data folder as the list of designs has it:
+/// a package of the kind `certificate`, with its problem if it has one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CertificateEntry {
+    pub id: String,
+    /// Its manifest's name (the folder's name if it has none it can read).
+    pub name: String,
+    pub version: Option<String>,
+    /// Why it is not loaded; `None` for a design that is.
+    pub problem: Option<Invalid>,
+    /// The checked package; `None` for a design with a problem.
+    pub checked: Option<CheckedPackage>,
+}
+
+impl CertificateEntry {
+    /// The package in the data folder as a certificate design; `None`
+    /// unless it is of the kind `certificate`.
+    fn of_package(package: Package) -> Option<CertificateEntry> {
+        (package.kind == Some(Kind::Certificate)).then(|| CertificateEntry {
+            name: package.name.unwrap_or_else(|| package.id.clone()),
+            id: package.id,
+            version: package.version,
+            problem: package.problem,
+            checked: package.checked,
+        })
+    }
+
+    /// The checked design; `None` for one with a problem.
+    pub fn design(&self) -> Option<&CertificateFile> {
+        self.checked.as_ref()?.manifest.certificate.as_ref()
+    }
+
+    /// Its page; `None` for a design with a problem.
+    pub fn page(&self) -> Option<Page> {
+        self.design().map(|design| design.page)
     }
 }
 
@@ -1643,6 +1745,29 @@ impl Extensions {
         }
         match self.get(id) {
             Ok(package) => Ok(ThemeEntry::of_package(package)),
+            Err(ExtensionError::Io(error)) => Err(error),
+            Err(_) => Ok(None),
+        }
+    }
+
+    /// The certificate designs: the packages of the kind `certificate` in
+    /// the data folder, with their problems, sorted by id. One whose
+    /// manifest cannot be read is no design (it is in [`list`](Self::list)).
+    pub fn certificate_designs(&self) -> io::Result<Vec<CertificateEntry>> {
+        Ok(self
+            .list()?
+            .into_iter()
+            .filter_map(CertificateEntry::of_package)
+            .collect())
+    }
+
+    /// The certificate design `id` as
+    /// [`certificate_designs`](Self::certificate_designs) lists it, with its
+    /// problem; `None` if there is no package of the kind `certificate`
+    /// with this id.
+    pub fn certificate_design(&self, id: &str) -> io::Result<Option<CertificateEntry>> {
+        match self.get(id) {
+            Ok(package) => Ok(CertificateEntry::of_package(package)),
             Err(ExtensionError::Io(error)) => Err(error),
             Err(_) => Ok(None),
         }
@@ -2180,6 +2305,7 @@ fn export_standard() -> io::Result<Vec<u8>> {
         ),
         license: None,
         theme: Some(theme::standard_theme()),
+        certificate: None,
     };
     let json = manifest.to_json().into_bytes();
     zip_files(

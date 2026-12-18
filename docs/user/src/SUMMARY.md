@@ -56,4 +56,5 @@
 - [API](reference/api.md)
 - [Errors](reference/errors.md)
 - [Theme format](reference/theme-format.md)
+- [Certificate format](reference/certificate-format.md)
 - [Firmware OSC](reference/firmware-osc.md)

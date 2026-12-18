@@ -6,6 +6,8 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use super::*;
+use crate::certificate_file::Page;
+use crate::certificates::CertificateDesign;
 
 const SVG_LOGO: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0ea5e9"/></svg>"##;
 
@@ -630,8 +632,17 @@ fn an_svg_image_with_a_script_is_stored_without_it() {
 }
 
 #[test]
-fn other_kinds_are_listed_as_unsupported_and_refused_on_import() {
-    for kind in [Kind::Layout, Kind::Plugin, Kind::Certificate] {
+fn themes_and_certificate_designs_are_the_kinds_loaded() {
+    let loaded: Vec<Kind> = Kind::ALL
+        .into_iter()
+        .filter(|kind| kind.is_supported())
+        .collect();
+    assert_eq!(loaded, [Kind::Theme, Kind::Certificate]);
+}
+
+#[test]
+fn layouts_and_plugins_are_listed_as_unsupported_and_refused_on_import() {
+    for kind in [Kind::Layout, Kind::Plugin] {
         let manifest = json!({
             "format": "slotpilot.extension",
             "api": 1,
@@ -1381,5 +1392,321 @@ fn every_change_to_a_package_is_seen_at_once() {
     assert!(matches!(
         extensions.get("club"),
         Err(ExtensionError::Unknown(_))
+    ));
+}
+
+/// The manifest of a valid certificate design `id`: a background, a logo,
+/// a font of its own and an image field.
+fn certificate_manifest(id: &str) -> Value {
+    json!({
+        "format": "slotpilot.extension",
+        "api": 1,
+        "kind": "certificate",
+        "id": id,
+        "name": "Club frame",
+        "version": "1.0.0",
+        "certificate": {
+            "page": "landscape",
+            "background": {"file": "images/frame.svg"},
+            "logo": "images/club.png",
+            "fonts": [{"family": "Club Serif", "files": [
+                {"file": "fonts/club-serif.woff2", "weight": "400 700"}
+            ]}],
+            "fields": [
+                {"kind": "text", "text": "Certificate", "x": 20, "y": 18, "width": 257,
+                 "height": 24, "font": {"family": "Club Serif", "weight": 700}, "size": 44},
+                {"kind": "name", "x": 30, "y": 85, "width": 237, "height": 20, "size": 36},
+                {"kind": "image", "file": "images/sponsor.png", "x": 120, "y": 170,
+                 "width": 50, "height": 25}
+            ]
+        }
+    })
+}
+
+/// The files of a valid certificate design `id`.
+fn certificate_files(id: &str) -> Vec<(String, Vec<u8>)> {
+    vec![
+        (MANIFEST_FILE.into(), json_bytes(&certificate_manifest(id))),
+        ("fonts/club-serif.woff2".into(), woff2()),
+        ("images/frame.svg".into(), SVG_LOGO.to_vec()),
+        ("images/club.png".into(), png(4, 3)),
+        ("images/sponsor.png".into(), png(2, 2)),
+    ]
+}
+
+/// Those files with the manifest changed.
+fn with_certificate(id: &str, change: impl FnOnce(&mut Value)) -> Vec<(String, Vec<u8>)> {
+    let mut manifest = certificate_manifest(id);
+    change(&mut manifest);
+    let mut files = certificate_files(id);
+    files[0].1 = json_bytes(&manifest);
+    files
+}
+
+fn manifest_error(manifest: &Value) -> (Reason, Option<String>) {
+    let error = Manifest::from_value(manifest.clone()).unwrap_err();
+    (error.reason, error.field)
+}
+
+#[test]
+fn a_certificate_design_is_imported_listed_exported_and_imported_again() {
+    let (_dir, extensions) = data_folder();
+    let package = extensions
+        .import(&zip_of(&certificate_files("club-frame")), false)
+        .unwrap();
+    assert_eq!(package.kind, Some(Kind::Certificate));
+    assert_eq!(package.problem, None);
+    let manifest = &package.checked.as_ref().unwrap().manifest;
+    assert_eq!(manifest.theme, None);
+    let design = manifest.certificate.as_ref().unwrap();
+    assert_eq!(design.page, Page::Landscape);
+    assert_eq!(design.fields.len(), 3);
+
+    let designs = extensions.certificate_designs().unwrap();
+    assert_eq!(designs.len(), 1);
+    let entry = &designs[0];
+    assert_eq!(entry.id, "club-frame");
+    assert_eq!(entry.name, "Club frame");
+    assert_eq!(entry.version.as_deref(), Some("1.0.0"));
+    assert_eq!(entry.problem, None);
+    assert_eq!(entry.page(), Some(Page::Landscape));
+    assert_eq!(entry.design(), Some(design));
+    assert_eq!(
+        extensions
+            .certificate_design("club-frame")
+            .unwrap()
+            .as_ref(),
+        Some(entry)
+    );
+
+    let before = contents(&extensions.folder().join("club-frame"));
+    let exported = extensions.export("club-frame").unwrap();
+    extensions.delete("club-frame").unwrap();
+    assert!(extensions.certificate_designs().unwrap().is_empty());
+    extensions.import(&exported, false).unwrap();
+    assert_eq!(contents(&extensions.folder().join("club-frame")), before);
+    assert!(extensions.read("club-frame").is_ok());
+}
+
+#[test]
+fn a_certificate_design_written_back_reads_the_same() {
+    let text = json_bytes(&certificate_manifest("club-frame"));
+    let manifest = Manifest::from_json(std::str::from_utf8(&text).unwrap()).unwrap();
+    assert_eq!(Manifest::from_json(&manifest.to_json()).unwrap(), manifest);
+    let written: Value = serde_json::from_str(&manifest.to_json()).unwrap();
+    assert_eq!(written["kind"], "certificate");
+    assert!(written.get("theme").is_none());
+}
+
+#[test]
+fn each_kind_takes_only_its_own_part() {
+    let mut no_design = certificate_manifest("club");
+    no_design.as_object_mut().unwrap().remove("certificate");
+    assert_eq!(
+        manifest_error(&no_design),
+        (Reason::BadManifest, Some("certificate".into()))
+    );
+    let mut with_theme = certificate_manifest("club");
+    with_theme["theme"] = json!({});
+    assert_eq!(
+        manifest_error(&with_theme),
+        (Reason::UnknownValue, Some("theme".into()))
+    );
+    let mut theme_with_design = manifest_value("club");
+    theme_with_design["certificate"] = certificate_manifest("club")["certificate"].clone();
+    assert_eq!(
+        manifest_error(&theme_with_design),
+        (Reason::UnknownValue, Some("certificate".into()))
+    );
+    let mut bad_field = certificate_manifest("club");
+    bad_field["certificate"]["fields"][1]["x"] = json!(-1);
+    assert_eq!(
+        manifest_error(&bad_field),
+        (Reason::BadValue, Some("certificate.fields[1].x".into()))
+    );
+}
+
+#[test]
+fn an_svg_background_is_stored_without_its_script() {
+    let mut files = certificate_files("club-frame");
+    files[2].1 = br#"<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script><rect width="1" height="1"/></svg>"#.to_vec();
+    let (_dir, extensions) = data_folder();
+    extensions.import(&zip_of(&files), false).unwrap();
+    let stored =
+        fs::read_to_string(extensions.folder().join("club-frame/images/frame.svg")).unwrap();
+    assert!(stored.contains("<rect"), "{stored}");
+    assert!(
+        !stored.contains("script") && !stored.contains("onload"),
+        "{stored}"
+    );
+}
+
+#[test]
+fn the_names_of_the_built_in_certificate_designs_are_reserved_for_certificate_designs() {
+    for name in CertificateDesign::NAMES {
+        let (_dir, extensions) = data_folder();
+        let refused = invalid(extensions.import(&zip_of(&certificate_files(name)), false));
+        assert_eq!(refused.reason, Reason::ReservedId, "{name}");
+        assert_eq!(refused.field.as_deref(), Some("id"));
+        assert!(is_reserved_for(Kind::Certificate, name));
+        // A theme may have the name.
+        assert!(!is_reserved_for(Kind::Theme, name));
+        assert!(!is_reserved_id(name));
+        let theme = extensions
+            .import(&zip_of(&theme_files(name)), false)
+            .unwrap();
+        assert_eq!(theme.problem, None, "{name}");
+    }
+    // The ids reserved for every package hold for certificate designs too.
+    for id in ["standard", "new", "copy", "slotpilot-frame"] {
+        assert!(is_reserved_for(Kind::Certificate, id), "{id}");
+        assert_eq!(
+            reason_of(&certificate_files(id)),
+            Reason::ReservedId,
+            "{id}"
+        );
+    }
+}
+
+#[test]
+fn a_file_the_certificate_design_names_must_be_there_and_fit() {
+    let without_sponsor: Vec<(String, Vec<u8>)> = certificate_files("club")
+        .into_iter()
+        .filter(|(name, _)| name != "images/sponsor.png")
+        .collect();
+    let (_dir, extensions) = data_folder();
+    let refused = invalid(extensions.import(&zip_of(&without_sponsor), false));
+    assert_eq!(refused.reason, Reason::MissingFile);
+    assert_eq!(refused.file.as_deref(), Some("images/sponsor.png"));
+    assert_eq!(refused.field.as_deref(), Some("certificate.fields[2].file"));
+
+    // A font where an image belongs.
+    let files = with_certificate("club", |m| {
+        m["certificate"]["background"]["file"] = json!("fonts/club-serif.woff2");
+    });
+    let refused = invalid(extensions.import(&zip_of(&files), false));
+    assert_eq!(refused.reason, Reason::WrongFileKind);
+    assert_eq!(
+        refused.field.as_deref(),
+        Some("certificate.background.file")
+    );
+
+    // An image that is none.
+    let mut files = certificate_files("club");
+    files[3].1 = b"not an image".to_vec();
+    let refused = invalid(extensions.import(&zip_of(&files), false));
+    assert_eq!(refused.reason, Reason::TypeMismatch);
+    assert_eq!(refused.file.as_deref(), Some("images/club.png"));
+    assert!(extensions.list().unwrap().is_empty());
+}
+
+#[test]
+fn a_certificate_design_copied_in_by_hand_with_a_problem_is_listed_with_it() {
+    let (_dir, extensions) = data_folder();
+    let files: Vec<(String, Vec<u8>)> = certificate_files("club")
+        .into_iter()
+        .filter(|(name, _)| name != "images/frame.svg")
+        .collect();
+    copy_in(&extensions, "club", &files);
+    let designs = extensions.certificate_designs().unwrap();
+    assert_eq!(designs.len(), 1);
+    let entry = &designs[0];
+    assert_eq!(entry.name, "Club frame");
+    assert_eq!(entry.version.as_deref(), Some("1.0.0"));
+    let problem = entry.problem.as_ref().unwrap();
+    assert_eq!(problem.reason, Reason::MissingFile);
+    assert_eq!(
+        problem.field.as_deref(),
+        Some("certificate.background.file")
+    );
+    assert_eq!(entry.design(), None);
+    assert_eq!(entry.page(), None);
+    assert!(matches!(
+        extensions.read("club"),
+        Err(ExtensionError::Invalid(invalid)) if invalid.reason == Reason::MissingFile
+    ));
+    assert!(matches!(
+        extensions.package_file("club", "images/club.png"),
+        Err(ExtensionError::UnknownFile)
+    ));
+}
+
+#[test]
+fn a_certificate_design_copied_in_by_hand_before_loads_now() {
+    // An older version listed it as a kind not supported; nothing on disk
+    // changes, it is read as a design.
+    let (_dir, extensions) = data_folder();
+    copy_in(&extensions, "club-frame", &certificate_files("club-frame"));
+    let listed = &extensions.list().unwrap()[0];
+    assert_eq!(listed.kind, Some(Kind::Certificate));
+    assert_eq!(listed.problem, None);
+    let entry = extensions
+        .certificate_design("club-frame")
+        .unwrap()
+        .unwrap();
+    assert_eq!(entry.problem, None);
+    assert_eq!(entry.page(), Some(Page::Landscape));
+}
+
+#[test]
+fn themes_and_certificate_designs_are_listed_apart() {
+    let (_dir, extensions) = data_folder();
+    extensions
+        .import(&zip_of(&theme_files("club")), false)
+        .unwrap();
+    extensions
+        .import(&zip_of(&certificate_files("club-frame")), false)
+        .unwrap();
+    extensions
+        .import(&zip_of(&certificate_files("a-frame")), false)
+        .unwrap();
+    let themes: Vec<String> = extensions
+        .themes()
+        .unwrap()
+        .into_iter()
+        .map(|theme| theme.id)
+        .collect();
+    assert!(themes.contains(&"club".to_owned()));
+    assert!(!themes.iter().any(|id| id.ends_with("frame")), "{themes:?}");
+    assert_eq!(extensions.theme("club-frame").unwrap(), None);
+
+    let designs: Vec<String> = extensions
+        .certificate_designs()
+        .unwrap()
+        .into_iter()
+        .map(|design| design.id)
+        .collect();
+    assert_eq!(designs, ["a-frame", "club-frame"]);
+    assert_eq!(extensions.certificate_design("club").unwrap(), None);
+    assert_eq!(extensions.certificate_design("unknown").unwrap(), None);
+    assert_eq!(extensions.certificate_design("../x").unwrap(), None);
+    assert_eq!(
+        extensions.certificate_design("slotpilot-neon").unwrap(),
+        None
+    );
+}
+
+#[test]
+fn a_certificate_design_serves_its_fonts_and_images() {
+    let (_dir, extensions) = data_folder();
+    extensions
+        .import(&zip_of(&certificate_files("club-frame")), false)
+        .unwrap();
+    let font = extensions
+        .package_file("club-frame", "fonts/club-serif.woff2")
+        .unwrap();
+    assert_eq!(font.kind.content_type(), Some("font/woff2"));
+    assert_eq!(font.bytes, woff2());
+    for (path, kind) in [
+        ("images/frame.svg", "image/svg+xml"),
+        ("images/club.png", "image/png"),
+        ("images/sponsor.png", "image/png"),
+    ] {
+        let image = extensions.package_file("club-frame", path).unwrap();
+        assert_eq!(image.kind.content_type(), Some(kind), "{path}");
+    }
+    assert!(matches!(
+        extensions.package_file("club-frame", MANIFEST_FILE),
+        Err(ExtensionError::UnknownFile)
     ));
 }

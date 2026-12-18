@@ -136,7 +136,8 @@ The themes that come with SlotPilot cannot be replaced by an upload: their ids b
 
 **Other packages** lists the packages in the data folder that are no theme SlotPilot can offer:
 
-- packages of a kind this version does not load yet (layouts, plugins, certificates); uploading one is refused, but a package copied in by hand shows here;
+- certificate designs ([Certificate format](../reference/certificate-format.md)): they load, and are uploaded, exported and deleted like any package;
+- packages of a kind this version does not load yet (layouts, plugins); uploading one is refused, but a package copied in by hand shows here;
 - folders SlotPilot cannot read as a package, for example without an `extension.json`.
 
 Each shows its kind, version, interface version, size and why it is not loaded, with buttons to export and delete it. They do nothing while they are there.
