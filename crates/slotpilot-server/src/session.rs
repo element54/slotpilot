@@ -11176,9 +11176,11 @@ mod tests {
             on: slotpilot_store::Level::High,
         };
         setup.session.track.main_device_mut().start_lights = vec![StartLight::Outputs {
+            light_type: slotpilot_core::LightType::F1,
             red: vec![out(1)],
             green: None,
             yellow: Some(out(2)),
+            ambers: Vec::new(),
             yellow_blinks,
         }];
         setup

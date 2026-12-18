@@ -326,6 +326,9 @@ export interface StartLightForm {
   green: LampForm;
   yellow: LampForm;
   yellowBlinks: boolean;
+  /** The light's type and a drag tree's ambers as the file has them,
+   * written back unchanged: the editor sets up F1 lights only. */
+  kept?: Pick<StartLightFile, 'type' | 'ambers'>;
 }
 
 /** A race profile as the form edits it. Fields of choices not taken keep
@@ -589,6 +592,14 @@ function startLightForm(file?: StartLightFile): StartLightForm {
     green: lampForm(file?.green),
     yellow: lampForm(file?.yellow),
     yellowBlinks: file?.yellow_blinks ?? true,
+    ...(file?.type !== undefined || file?.ambers !== undefined
+      ? {
+          kept: {
+            ...(file.type !== undefined ? { type: file.type } : {}),
+            ...(file.ambers !== undefined ? { ambers: file.ambers } : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -844,12 +855,16 @@ function startLightFile(form: StartLightForm): StartLightFile {
     ...(green ? { green } : {}),
     ...(yellow ? { yellow } : {}),
     ...(form.yellowBlinks ? {} : { yellow_blinks: false }),
+    ...form.kept,
   } as StartLightFile;
 }
 
 /** Whether a start light has at least one lamp wired. */
 export function hasLamp(light: StartLightForm): boolean {
-  return [...light.red, light.green, light.yellow].some((pin) => pin.number !== null);
+  return (
+    [...light.red, light.green, light.yellow].some((pin) => pin.number !== null) ||
+    (light.kept?.ambers?.length ?? 0) > 0
+  );
 }
 
 /** The fields of an OSRP device on the network or over Bluetooth LE. */

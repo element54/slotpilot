@@ -22,6 +22,17 @@
           "green": { "output": 6, "on": "high" },
           "yellow": { "output": 7, "on": "high" },
           "yellow_blinks": false
+        },
+        {
+          "kind": "outputs",
+          "type": "drag_tree",
+          "red": [{ "output": 8, "on": "high" }],
+          "ambers": [
+            { "output": 9, "on": "high" },
+            { "output": 10, "on": "high" },
+            { "output": 11, "on": "high" }
+          ],
+          "green": { "output": 12, "on": "high" }
         }
       ]
     },

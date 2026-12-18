@@ -125,13 +125,13 @@ pub use profile::{
     ChangePlan, ChangeProcedure, ChangeRule, ChaosInput, ChaosKind, ControllerChoice,
     ControllerKind, Corner, DeviceId, DeviceProfile, DriverChangeSettings, FalseStart, Grid,
     GroupSeedingFile, InputPin, LED_BAUDS, LED_BRIGHTNESS, LampOutput, LaneProfile, LaneRefuel,
-    LaneRotationFile, LedLight, LedShape, Level, MAX_DEVICES, MAX_INPUT, MAX_LANES, MAX_LEDS,
-    MAX_OUTPUT, MAX_RED_LIGHTS, MAX_START_LIGHTS, MAX_TIMING_POINTS, MeetingFormatFile, MiniLength,
-    MiniRace, NamedPenalty, OSRP_TCP_PORT, OnFailure, OsrpTarget, OutputPin, PenaltySettings,
-    PitExcess, PitLimit, PitMinimum, PitStopSettings, PracticeSettings, ProfileError,
-    QualifyingSettings, QualifyingStyle, RPI_GPIO_PINS, RaceProfile, RuleBreach, SIMULATOR_LANES,
-    SimulatorOptions, SpeedTrap, StartLight, StartLightSettings, TRACK_FORMAT_VERSION, TimingPoint,
-    TrackProfile, WLED_BAUDS,
+    LaneRotationFile, LedLight, LedShape, Level, LightType, MAX_AMBERS, MAX_DEVICES, MAX_INPUT,
+    MAX_LANES, MAX_LEDS, MAX_OUTPUT, MAX_RED_LIGHTS, MAX_START_LIGHTS, MAX_TIMING_POINTS,
+    MeetingFormatFile, MiniLength, MiniRace, NamedPenalty, OSRP_TCP_PORT, OnFailure, OsrpTarget,
+    OutputPin, PenaltySettings, PitExcess, PitLimit, PitMinimum, PitStopSettings, PracticeSettings,
+    ProfileError, QualifyingSettings, QualifyingStyle, RPI_GPIO_PINS, RaceProfile, RuleBreach,
+    SIMULATOR_LANES, SimulatorOptions, SpeedTrap, StartLight, StartLightSettings,
+    TRACK_FORMAT_VERSION, TimingPoint, TrackProfile, WLED_BAUDS,
 };
 pub use profile_dir::{Problem, ProfileDir, ProfileKind, Profiles, SaveError, is_safe_id};
 pub use record::{Invalid, RecordError};

@@ -22,6 +22,8 @@ use slotpilot_core::{
     TrackSettings, WornTires,
 };
 
+pub use slotpilot_core::LightType;
+
 pub const TRACK_FORMAT: &str = "slotpilot.track";
 /// What `normalize_uid` takes, as a track profile's error says it.
 const UID_RULE: &str = "a uid is 2 to 16 hex digits, an even number of them";
@@ -86,6 +88,8 @@ pub const MAX_START_LIGHTS: usize = 16;
 
 /// The most red lights a start light has: those of the countdown.
 pub const MAX_RED_LIGHTS: usize = slotpilot_core::start_lights::RED_LIGHTS as usize;
+/// The most ambers a drag tree has.
+pub const MAX_AMBERS: usize = slotpilot_core::start_lights::DRAG_AMBERS as usize;
 
 /// The most LEDs an LED start light has: a matrix of 32 × 32. At the
 /// usual speed a picture of it then takes a quarter of a second.
@@ -248,7 +252,11 @@ impl OnFailure {
     }
 }
 
-/// A start light, switched in step with the start lights on screen.
+/// A start light, switched in step with the start lights on screen. Its
+/// [`LightType`] decides which lamps it may have (checked by the parser):
+/// an F1 light up to [`MAX_RED_LIGHTS`] reds and a yellow, a traffic light
+/// one red and a yellow, a drag tree one red and up to [`MAX_AMBERS`]
+/// ambers but no yellow; each may have a green.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StartLight {
     /// Lamps on the outputs of the device it belongs to, each optional
@@ -256,12 +264,15 @@ pub enum StartLight {
     /// comes on with the `n`-th red of the countdown and all go out at the
     /// start.
     Outputs {
+        light_type: LightType,
         /// Up to [`MAX_RED_LIGHTS`], in the order they come on.
         red: Vec<LampOutput>,
         /// On for a few seconds after the start.
         green: Option<LampOutput>,
         /// On during a pause.
         yellow: Option<LampOutput>,
+        /// A drag tree's ambers, from the top.
+        ambers: Vec<LampOutput>,
         /// Whether yellow flashes rather than staying on.
         yellow_blinks: bool,
     },
@@ -275,12 +286,16 @@ pub enum StartLight {
 /// strip is one row from its start). A cell may belong to several lamps.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LedLight {
+    /// Which lamps it may have, as for [`StartLight`].
+    pub light_type: LightType,
     pub shape: LedShape,
     /// The cells of each red light, up to [`MAX_RED_LIGHTS`], in the order
     /// they come on.
     pub red: Vec<Vec<u16>>,
     pub green: Vec<u16>,
     pub yellow: Vec<u16>,
+    /// The cells of a drag tree's ambers, from the top.
+    pub ambers: Vec<Vec<u16>>,
     /// Whether yellow flashes rather than staying on.
     pub yellow_blinks: bool,
     /// In percent, 1 to 100.
@@ -361,10 +376,18 @@ impl LedLight {
         if !(1..=100).contains(&self.brightness) {
             return Err("brightness must be 1 to 100".into());
         }
-        if self.red.len() > MAX_RED_LIGHTS {
-            return Err(format!("has at most {MAX_RED_LIGHTS} red lights"));
-        }
-        let lamps = || self.red.iter().chain([&self.green, &self.yellow]);
+        check_lamps(
+            self.light_type,
+            self.red.len(),
+            !self.yellow.is_empty(),
+            self.ambers.len(),
+        )?;
+        let lamps = || {
+            self.red
+                .iter()
+                .chain([&self.green, &self.yellow])
+                .chain(&self.ambers)
+        };
         for lamp in lamps() {
             let mut seen = vec![false; count];
             for &cell in lamp {
@@ -386,7 +409,56 @@ impl LedLight {
     }
 }
 
+/// Checks that a start light of `light_type` may have `red` red lights,
+/// a yellow one if `yellow`, and `ambers` ambers; the message says what it
+/// has wrong, following "start light n".
+fn check_lamps(
+    light_type: LightType,
+    red: usize,
+    yellow: bool,
+    ambers: usize,
+) -> Result<(), String> {
+    let name = match light_type {
+        LightType::F1 => {
+            if red > MAX_RED_LIGHTS {
+                return Err(format!("has at most {MAX_RED_LIGHTS} red lights"));
+            }
+            None
+        }
+        LightType::TrafficLight => Some("a traffic light"),
+        LightType::DragTree => Some("a drag tree"),
+    };
+    if let Some(name) = name
+        && red > 1
+    {
+        return Err(format!("is {name}, which has at most 1 red light"));
+    }
+    if light_type != LightType::DragTree {
+        if ambers > 0 {
+            return Err("has ambers, which only a drag tree has".into());
+        }
+        return Ok(());
+    }
+    if ambers > MAX_AMBERS {
+        return Err(format!(
+            "is a drag tree, which has at most {MAX_AMBERS} ambers"
+        ));
+    }
+    if yellow {
+        return Err("is a drag tree, which has ambers instead of a yellow light".into());
+    }
+    Ok(())
+}
+
 impl StartLight {
+    /// Its type, which decides the lamps it may have.
+    pub fn light_type(&self) -> LightType {
+        match self {
+            StartLight::Outputs { light_type, .. } => *light_type,
+            StartLight::Leds(light) => light.light_type,
+        }
+    }
+
     /// Whether yellow flashes rather than staying on.
     pub fn yellow_blinks(&self) -> bool {
         match self {
@@ -399,12 +471,17 @@ impl StartLight {
     fn outputs(&self) -> Vec<(&'static str, LampOutput)> {
         match self {
             StartLight::Outputs {
-                red, green, yellow, ..
+                red,
+                green,
+                yellow,
+                ambers,
+                ..
             } => red
                 .iter()
                 .map(|lamp| ("red start light", *lamp))
                 .chain(green.map(|lamp| ("green start light", lamp)))
                 .chain(yellow.map(|lamp| ("yellow start light", lamp)))
+                .chain(ambers.iter().map(|lamp| ("amber start light", *lamp)))
                 .collect(),
             StartLight::Leds(_) => Vec::new(),
         }
@@ -1872,17 +1949,26 @@ impl DeviceFile {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum StartLightFile {
     Outputs {
+        /// Missing: an F1 light, so files from before the types are
+        /// written as they were.
+        #[serde(rename = "type", default, skip_serializing_if = "LightTypeFile::is_f1")]
+        light_type: LightTypeFile,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         red: Vec<LampOutput>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         green: Option<LampOutput>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         yellow: Option<LampOutput>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        ambers: Vec<LampOutput>,
         /// Missing: it blinks.
         #[serde(default = "yes", skip_serializing_if = "is_true")]
         yellow_blinks: bool,
     },
     Leds {
+        /// Missing: an F1 light.
+        #[serde(rename = "type", default, skip_serializing_if = "LightTypeFile::is_f1")]
+        light_type: LightTypeFile,
         shape: LedShape,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         red: Vec<Vec<u16>>,
@@ -1890,6 +1976,8 @@ enum StartLightFile {
         green: Vec<u16>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         yellow: Vec<u16>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        ambers: Vec<Vec<u16>>,
         /// Missing: it blinks.
         #[serde(default = "yes", skip_serializing_if = "is_true")]
         yellow_blinks: bool,
@@ -1903,32 +1991,72 @@ fn led_brightness() -> u8 {
     LED_BRIGHTNESS
 }
 
+/// [`LightType`] in a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum LightTypeFile {
+    #[default]
+    F1,
+    TrafficLight,
+    DragTree,
+}
+
+impl LightTypeFile {
+    fn is_f1(&self) -> bool {
+        *self == LightTypeFile::F1
+    }
+
+    fn of(light_type: LightType) -> LightTypeFile {
+        match light_type {
+            LightType::F1 => LightTypeFile::F1,
+            LightType::TrafficLight => LightTypeFile::TrafficLight,
+            LightType::DragTree => LightTypeFile::DragTree,
+        }
+    }
+
+    fn light_type(self) -> LightType {
+        match self {
+            LightTypeFile::F1 => LightType::F1,
+            LightTypeFile::TrafficLight => LightType::TrafficLight,
+            LightTypeFile::DragTree => LightType::DragTree,
+        }
+    }
+}
+
 impl StartLightFile {
     fn light(self) -> StartLight {
         match self {
             StartLightFile::Outputs {
+                light_type,
                 red,
                 green,
                 yellow,
+                ambers,
                 yellow_blinks,
             } => StartLight::Outputs {
+                light_type: light_type.light_type(),
                 red,
                 green,
                 yellow,
+                ambers,
                 yellow_blinks,
             },
             StartLightFile::Leds {
+                light_type,
                 shape,
                 red,
                 green,
                 yellow,
+                ambers,
                 yellow_blinks,
                 brightness,
             } => StartLight::Leds(LedLight {
+                light_type: light_type.light_type(),
                 shape,
                 red,
                 green,
                 yellow,
+                ambers,
                 yellow_blinks,
                 brightness,
             }),
@@ -1938,21 +2066,27 @@ impl StartLightFile {
     fn of(light: &StartLight) -> StartLightFile {
         match light {
             StartLight::Outputs {
+                light_type,
                 red,
                 green,
                 yellow,
+                ambers,
                 yellow_blinks,
             } => StartLightFile::Outputs {
+                light_type: LightTypeFile::of(*light_type),
                 red: red.clone(),
                 green: *green,
                 yellow: *yellow,
+                ambers: ambers.clone(),
                 yellow_blinks: *yellow_blinks,
             },
             StartLight::Leds(light) => StartLightFile::Leds {
+                light_type: LightTypeFile::of(light.light_type),
                 shape: light.shape,
                 red: light.red.clone(),
                 green: light.green.clone(),
                 yellow: light.yellow.clone(),
+                ambers: light.ambers.clone(),
                 yellow_blinks: light.yellow_blinks,
                 brightness: light.brightness,
             },
@@ -2246,8 +2380,14 @@ fn check_devices(files: Vec<DeviceFile>) -> Result<Vec<DeviceProfile>, ProfileEr
         }
         for (index, light) in start_lights.iter().enumerate() {
             let number = index + 1;
-            let red = match light {
-                StartLight::Outputs { red, .. } => red,
+            let (light_type, red, yellow, ambers) = match light {
+                StartLight::Outputs {
+                    light_type,
+                    red,
+                    yellow,
+                    ambers,
+                    ..
+                } => (*light_type, red, yellow, ambers),
                 StartLight::Leds(_) if !connection.is_led_light() => {
                     return Err(invalid(format!(
                         "device \"{id}\": start light {number} is of LEDs, which only an LED \
@@ -2261,11 +2401,9 @@ fn check_devices(files: Vec<DeviceFile>) -> Result<Vec<DeviceProfile>, ProfileEr
                     continue;
                 }
             };
-            if red.len() > MAX_RED_LIGHTS {
-                return Err(invalid(format!(
-                    "device \"{id}\": start light {number} has at most {MAX_RED_LIGHTS} red lights"
-                )));
-            }
+            check_lamps(light_type, red.len(), yellow.is_some(), ambers.len()).map_err(
+                |message| invalid(format!("device \"{id}\": start light {number} {message}")),
+            )?;
             if light.outputs().is_empty() {
                 return Err(invalid(format!(
                     "device \"{id}\": start light {number} needs at least one light"
@@ -4647,9 +4785,11 @@ mod tests {
         assert_eq!(
             profile.main_device().start_lights,
             [StartLight::Outputs {
+                light_type: LightType::F1,
                 red: vec![lamp(3), lamp(4), lamp(5), lamp(6), lamp(7)],
                 green: Some(lamp(8)),
                 yellow: Some(lamp(9)),
+                ambers: vec![],
                 yellow_blinks: true,
             }]
         );
@@ -4679,12 +4819,14 @@ mod tests {
         assert_eq!(
             profile.main_device().start_lights,
             [StartLight::Outputs {
+                light_type: LightType::F1,
                 red: vec![LampOutput {
                     output: 3,
                     on: Level::Low
                 }],
                 green: None,
                 yellow: Some(lamp(4)),
+                ambers: vec![],
                 yellow_blinks: false,
             }]
         );
@@ -4744,6 +4886,7 @@ mod tests {
         assert_eq!(
             device.start_lights,
             [StartLight::Leds(LedLight {
+                light_type: LightType::F1,
                 shape: LedShape::Matrix {
                     rows: 2,
                     columns: 5,
@@ -4753,6 +4896,7 @@ mod tests {
                 red: vec![vec![1, 6], vec![2, 7], vec![], vec![3]],
                 green: vec![1, 2, 10],
                 yellow: vec![1],
+                ambers: vec![],
                 yellow_blinks: false,
                 brightness: 30,
             })]
@@ -4937,6 +5081,289 @@ mod tests {
         );
         assert!(one(json!({"kind": "leds"})).is_err());
         assert!(one(json!({"green": {"output": 5, "on": "high"}})).is_err());
+    }
+
+    #[test]
+    fn a_start_light_without_a_type_is_an_f1_light_and_written_without_one() {
+        let profile = with_lights(json!([{
+            "kind": "outputs",
+            "red": [{"output": 3, "on": "high"}],
+            "green": {"output": 4, "on": "high"},
+            "yellow": {"output": 5, "on": "high"}
+        }]))
+        .unwrap();
+        let [light] = &profile.main_device().start_lights[..] else {
+            panic!("one light expected");
+        };
+        assert_eq!(light.light_type(), LightType::F1);
+        let StartLight::Outputs { ambers, .. } = light else {
+            panic!("{light:?}");
+        };
+        assert!(ambers.is_empty());
+        let written: Value = serde_json::from_str(&profile.to_json()).unwrap();
+        let light = &written["devices"][0]["start_lights"][0];
+        assert!(light.get("type").is_none() && light.get("ambers").is_none());
+
+        let leds = with_led_light(json!({"kind": "adalight", "port": "COM3"}), strip(10)).unwrap();
+        let light = &leds.devices[1].start_lights[0];
+        assert_eq!(light.light_type(), LightType::F1);
+        let StartLight::Leds(led) = light else {
+            panic!("{light:?}");
+        };
+        assert!(led.ambers.is_empty());
+        let written: Value = serde_json::from_str(&leds.to_json()).unwrap();
+        let light = &written["devices"][1]["start_lights"][0];
+        assert!(light.get("type").is_none() && light.get("ambers").is_none());
+    }
+
+    #[test]
+    fn reads_and_writes_the_type_of_a_start_light() {
+        let profile = with_lights(json!([
+            {"kind": "outputs", "type": "f1", "green": {"output": 3, "on": "high"}},
+            {"kind": "outputs", "type": "traffic_light",
+             "red": [{"output": 4, "on": "high"}],
+             "yellow": {"output": 5, "on": "high"},
+             "green": {"output": 6, "on": "high"}},
+            {"kind": "outputs", "type": "drag_tree",
+             "red": [{"output": 7, "on": "low"}],
+             "ambers": [{"output": 8, "on": "high"}, {"output": 9, "on": "high"},
+                        {"output": 10, "on": "high"}],
+             "green": {"output": 11, "on": "high"},
+             "yellow_blinks": false},
+        ]))
+        .unwrap();
+        let lights = &profile.main_device().start_lights;
+        assert_eq!(
+            lights
+                .iter()
+                .map(StartLight::light_type)
+                .collect::<Vec<_>>(),
+            [LightType::F1, LightType::TrafficLight, LightType::DragTree]
+        );
+        assert_eq!(
+            lights[2],
+            StartLight::Outputs {
+                light_type: LightType::DragTree,
+                red: vec![LampOutput {
+                    output: 7,
+                    on: Level::Low
+                }],
+                green: Some(lamp(11)),
+                yellow: None,
+                ambers: vec![lamp(8), lamp(9), lamp(10)],
+                yellow_blinks: false,
+            }
+        );
+        let written = profile.to_json();
+        let file: Value = serde_json::from_str(&written).unwrap();
+        let types: Vec<&Value> = file["devices"][0]["start_lights"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|light| &light["type"])
+            .collect();
+        // F1 is the default and not written.
+        assert_eq!(
+            types,
+            [&Value::Null, &json!("traffic_light"), &json!("drag_tree")]
+        );
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+
+        let leds = with_led_light(
+            json!({"kind": "adalight", "port": "COM3"}),
+            json!({"kind": "leds", "type": "drag_tree",
+                   "shape": {"kind": "strip", "leds": 10},
+                   "red": [[10]], "ambers": [[1, 2], [3, 4], []], "green": [8, 9]}),
+        )
+        .unwrap();
+        assert_eq!(
+            leds.devices[1].start_lights,
+            [StartLight::Leds(LedLight {
+                light_type: LightType::DragTree,
+                shape: LedShape::Strip { leds: 10 },
+                red: vec![vec![10]],
+                green: vec![8, 9],
+                yellow: vec![],
+                ambers: vec![vec![1, 2], vec![3, 4], vec![]],
+                yellow_blinks: true,
+                brightness: LED_BRIGHTNESS,
+            })]
+        );
+        let written = leds.to_json();
+        let file: Value = serde_json::from_str(&written).unwrap();
+        assert_eq!(file["devices"][1]["start_lights"][0]["type"], "drag_tree");
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(leds));
+        assert!(
+            with_lights(json!([{"kind": "outputs", "type": "christmas_tree",
+                                "green": {"output": 3, "on": "high"}}]))
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn each_type_of_start_light_has_its_own_lamps() {
+        let out = |output: u8| json!({"output": output, "on": "high"});
+        let reds = |count: u8| json!((3..3 + count).map(out).collect::<Vec<_>>());
+        let ambers = |count: u8| json!((10..10 + count).map(out).collect::<Vec<_>>());
+        let message = |light: Value| match with_lights(json!([light])) {
+            Err(ProfileError::Invalid(message)) => message,
+            other => panic!("{other:?}"),
+        };
+        for valid in [
+            json!({"kind": "outputs", "red": reds(5), "yellow": out(9)}),
+            json!({"kind": "outputs", "type": "traffic_light", "red": reds(1),
+                   "yellow": out(9), "green": out(8)}),
+            json!({"kind": "outputs", "type": "drag_tree", "red": reds(1),
+                   "ambers": ambers(3), "green": out(8)}),
+            // Fewer lamps, as with every type.
+            json!({"kind": "outputs", "type": "drag_tree", "ambers": ambers(1)}),
+            json!({"kind": "outputs", "type": "traffic_light", "green": out(8)}),
+        ] {
+            assert!(with_lights(json!([valid.clone()])).is_ok(), "{valid}");
+        }
+        for (light, expected) in [
+            (
+                json!({"kind": "outputs", "red": reds(6)}),
+                "device \"main\": start light 1 has at most 5 red lights",
+            ),
+            (
+                json!({"kind": "outputs", "red": reds(1), "ambers": ambers(1)}),
+                "device \"main\": start light 1 has ambers, which only a drag tree has",
+            ),
+            (
+                json!({"kind": "outputs", "type": "traffic_light", "red": reds(2)}),
+                "device \"main\": start light 1 is a traffic light, which has at most 1 red light",
+            ),
+            (
+                json!({"kind": "outputs", "type": "traffic_light", "red": reds(1),
+                       "ambers": ambers(1)}),
+                "device \"main\": start light 1 has ambers, which only a drag tree has",
+            ),
+            (
+                json!({"kind": "outputs", "type": "drag_tree", "red": reds(2)}),
+                "device \"main\": start light 1 is a drag tree, which has at most 1 red light",
+            ),
+            (
+                json!({"kind": "outputs", "type": "drag_tree", "ambers": ambers(4)}),
+                "device \"main\": start light 1 is a drag tree, which has at most 3 ambers",
+            ),
+            (
+                json!({"kind": "outputs", "type": "drag_tree", "ambers": ambers(3),
+                       "yellow": out(9)}),
+                "device \"main\": start light 1 is a drag tree, which has ambers instead of a \
+                 yellow light",
+            ),
+            (
+                json!({"kind": "outputs", "type": "drag_tree", "ambers": []}),
+                "device \"main\": start light 1 needs at least one light",
+            ),
+        ] {
+            assert_eq!(message(light.clone()), expected, "{light}");
+        }
+    }
+
+    #[test]
+    fn each_type_of_led_light_has_its_own_lamps() {
+        let port = || json!({"kind": "adalight", "port": "COM3"});
+        let light = |fields: Value| {
+            let mut light = json!({"kind": "leds", "shape": {"kind": "strip", "leds": 10}});
+            light
+                .as_object_mut()
+                .unwrap()
+                .extend(fields.as_object().unwrap().clone());
+            with_led_light(port(), light)
+        };
+        for valid in [
+            json!({"red": [[1], [2], [3], [4], [5]], "yellow": [6]}),
+            json!({"type": "traffic_light", "red": [[1]], "yellow": [2], "green": [3]}),
+            json!({"type": "drag_tree", "red": [[1]], "ambers": [[2], [3], [4]],
+                   "green": [5]}),
+        ] {
+            assert!(light(valid.clone()).is_ok(), "{valid}");
+        }
+        for (fields, expected) in [
+            (
+                json!({"red": [[1], [2], [3], [4], [5], [6]]}),
+                "device \"leds\": the start light has at most 5 red lights",
+            ),
+            (
+                json!({"green": [1], "ambers": [[2]]}),
+                "device \"leds\": the start light has ambers, which only a drag tree has",
+            ),
+            (
+                json!({"type": "traffic_light", "red": [[1], [2]]}),
+                "device \"leds\": the start light is a traffic light, which has at most 1 red \
+                 light",
+            ),
+            (
+                json!({"type": "drag_tree", "red": [[1], []], "green": [3]}),
+                "device \"leds\": the start light is a drag tree, which has at most 1 red light",
+            ),
+            (
+                json!({"type": "drag_tree", "ambers": [[1], [2], [3], [4]]}),
+                "device \"leds\": the start light is a drag tree, which has at most 3 ambers",
+            ),
+            (
+                json!({"type": "drag_tree", "ambers": [[1]], "yellow": [2]}),
+                "device \"leds\": the start light is a drag tree, which has ambers instead of a \
+                 yellow light",
+            ),
+            // An amber's LEDs are checked as a red's.
+            (
+                json!({"type": "drag_tree", "ambers": [[11]]}),
+                "device \"leds\": the start light has LEDs 1 to 10, not 11",
+            ),
+            (
+                json!({"type": "drag_tree", "ambers": [[2, 2]]}),
+                "device \"leds\": the start light names LED 2 twice in one lamp",
+            ),
+            (
+                json!({"type": "drag_tree", "ambers": [[], []]}),
+                "device \"leds\": the start light needs at least one light",
+            ),
+        ] {
+            match light(fields.clone()) {
+                Err(ProfileError::Invalid(message)) => assert_eq!(message, expected, "{fields}"),
+                other => panic!("{fields}: {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn ambers_count_in_the_outputs_used_twice() {
+        let drag = |ambers: Value, green: Value| {
+            with_lights(json!([{"kind": "outputs", "type": "drag_tree",
+                                "ambers": ambers, "green": green}]))
+        };
+        let out = |output: u8| json!({"output": output, "on": "high"});
+        assert!(drag(json!([out(5), out(6), out(7)]), out(8)).is_ok());
+        for (ambers, green) in [
+            // A lane's power relay, the light's green, another amber.
+            (json!([out(1)]), out(8)),
+            (json!([out(5)]), out(5)),
+            (json!([out(5), out(5)]), out(8)),
+        ] {
+            match drag(ambers.clone(), green) {
+                Err(ProfileError::Invalid(message)) => {
+                    assert!(message.contains("is used twice"), "{ambers}: {message}");
+                }
+                other => panic!("{ambers}: {other:?}"),
+            }
+        }
+        // Also against another light's lamp, and beyond the device's range.
+        assert!(invalid(with_lights(json!([
+            {"kind": "outputs", "green": out(5)},
+            {"kind": "outputs", "type": "drag_tree", "ambers": [out(5)]},
+        ]))));
+        match drag(json!([out(17)]), out(8)) {
+            Err(ProfileError::Invalid(message)) => {
+                assert_eq!(
+                    message,
+                    "amber start light: outputs of device \"main\" are 1 to 16"
+                );
+            }
+            other => panic!("{other:?}"),
+        }
     }
 
     fn no_sensor_json() -> Value {

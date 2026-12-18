@@ -58,6 +58,8 @@ At first the five reds share the LEDs in five equal areas, and green and yellow 
 - With fewer than five reds, the last stays on until the start.
 - Untick **Yellow flashes (otherwise steady)** for a steady yellow during a pause.
 
+In the profile file, an LED start light may also be a traffic light or a drag tree, with the LEDs of a drag tree's ambers in `"ambers"`: see the note in [Start lights](../../race-control/track-profiles.md#start-lights).
+
 ![The Start lights tab with an LED matrix of 8 rows and 40 columns: five round red lamps, Red 1 chosen and its LEDs marked, the dots of the other lamps on their LEDs.](../../images/operations/led-start-light.png)
 
 ## Testing a lamp

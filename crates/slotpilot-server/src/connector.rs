@@ -1984,9 +1984,11 @@ pub(crate) mod tests {
             on: slotpilot_store::Level::Low,
         };
         track.main_device_mut().start_lights = vec![StartLight::Outputs {
+            light_type: slotpilot_core::LightType::F1,
             red: vec![out(5), out(6)],
             green: Some(out(7)),
             yellow: None,
+            ambers: Vec::new(),
             yellow_blinks: true,
         }];
         let Wanted::Hardware { config, .. } = wanted(&track) else {
@@ -2033,9 +2035,11 @@ pub(crate) mod tests {
 
     fn green_light(output: u8) -> StartLight {
         StartLight::Outputs {
+            light_type: slotpilot_core::LightType::F1,
             red: Vec::new(),
             green: Some(lamp(output)),
             yellow: None,
+            ambers: Vec::new(),
             yellow_blinks: true,
         }
     }

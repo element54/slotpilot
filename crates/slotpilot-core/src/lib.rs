@@ -74,7 +74,7 @@ pub use race::{
     RaceRules, RaceState, Ranking, RefuelPoint, RunningLapOnPause, Standing, TrackSettings,
 };
 pub use reaction::Reactions;
-pub use start_lights::{Lights, StartLights};
+pub use start_lights::{LightType, Lights, StartLights, StartMode};
 pub use sync::{CondvarExt, LockExt, RwLockExt};
 pub use time::Timestamp;
 pub use tires::{NEW_TIRES, TireChange, TireGauge, TireLap, TireRules, TireType, Tires, WornTires};

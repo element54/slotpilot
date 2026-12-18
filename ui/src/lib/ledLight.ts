@@ -54,6 +54,9 @@ export interface LedLightForm {
   yellowBlinks: boolean;
   /** In percent. */
   brightness: number | null;
+  /** The light's type and a drag tree's ambers as the file has them,
+   * written back unchanged: the editor sets up F1 lights only. */
+  kept?: Pick<LedLightFile, 'type' | 'ambers'>;
 }
 
 /** How many rows and columns of LEDs there are; a strip is one row. */
@@ -136,6 +139,14 @@ export function ledLightForm(file: LedLightFile): LedLightForm {
     },
     yellowBlinks: file.yellow_blinks ?? true,
     brightness: file.brightness ?? LED_BRIGHTNESS,
+    ...(file.type !== undefined || file.ambers !== undefined
+      ? {
+          kept: {
+            ...(file.type !== undefined ? { type: file.type } : {}),
+            ...(file.ambers !== undefined ? { ambers: file.ambers } : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -161,13 +172,14 @@ export function ledLightFile(form: LedLightForm): LedLightFile {
     ...(yellow.length > 0 ? { yellow } : {}),
     ...(form.yellowBlinks ? {} : { yellow_blinks: false }),
     brightness: form.brightness ?? LED_BRIGHTNESS,
+    ...form.kept,
   };
 }
 
 /** Whether any lamp has an LED. */
 export function hasLed(light: LedLightForm): boolean {
   const { red, green, yellow } = light.lamps;
-  return [...red, green, yellow].some((leds) => leds.length > 0);
+  return [...red, green, yellow, ...(light.kept?.ambers ?? [])].some((leds) => leds.length > 0);
 }
 
 /** The LEDs of lamp `slot`. */

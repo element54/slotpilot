@@ -9967,6 +9967,8 @@ export interface components {
       | components['schemas']['TrackProfileStartLightLeds'];
     /** @description A start light of addressable LEDs, the only one of an LED light (connection kind adalight). Each lamp is a list of LEDs, numbered from 1 as seen from the front, row by row from the top left (a strip from its start), however they are wired; an LED may belong to several lamps. At least one lamp has an LED (checked by the service). The colours are fixed. */
     TrackProfileStartLightLeds: {
+      /** @description The LEDs of a drag tree's amber lights, from the top; only a drag tree has them. An empty list is an amber light without LEDs. Missing: none. */
+      ambers?: components['schemas']['TrackProfileLedLamp'][];
       /**
        * @description In percent of full brightness. Missing: 50.
        * @default 50
@@ -9976,34 +9978,53 @@ export interface components {
       green?: components['schemas']['TrackProfileLedLamp'];
       /** @constant */
       kind: 'leds';
-      /** @description The LEDs of each red light in the order they come on, one per second during the countdown; all go out at the start. An empty list is a red light without LEDs. Missing: none. */
+      /** @description The LEDs of each red light in the order they come on: an F1 light's up to five, one per second during the countdown, all going out at the start; a traffic light or a drag tree has one. An empty list is a red light without LEDs. Missing: none. */
       red?: components['schemas']['TrackProfileLedLamp'][];
       /** @description How the LEDs are laid out and wired: a strip, or a matrix of rows wired one after the other from the start corner (seen from the front), every other row the other way with zigzag. */
       shape: components['schemas']['TrackProfileLedShape'];
-      /** @description On during a pause or chaos. */
+      type?: components['schemas']['TrackProfileStartLightType'];
+      /** @description On during a pause or chaos. A drag tree has none. */
       yellow?: components['schemas']['TrackProfileLedLamp'];
       /**
        * @description Whether yellow flashes once a second rather than staying on. Missing: it flashes.
        * @default true
        */
       yellow_blinks?: boolean;
-    };
+    } & (unknown & unknown);
     /** @description A start light of lamps on the device's outputs. Each lamp is optional, but at least one is needed. */
     TrackProfileStartLightOutputs: {
+      /** @description A drag tree's amber lights, from the top; only a drag tree has them. Missing: none. */
+      ambers?: components['schemas']['TrackProfileLampOutput'][];
       /** @description On for a few seconds after the start. */
       green?: components['schemas']['TrackProfileLampOutput'];
       /** @constant */
       kind: 'outputs';
-      /** @description The red lights in the order they come on, one per second during the countdown; all go out at the start. With fewer than five, the last stays on until the start. Missing: none. */
+      /** @description The red lights in the order they come on: an F1 light's up to five, one per second during the countdown, all going out at the start (with fewer than five, the last stays on until the start); a traffic light or a drag tree has one. Missing: none. */
       red?: components['schemas']['TrackProfileLampOutput'][];
-      /** @description On during a pause or chaos. */
+      type?: components['schemas']['TrackProfileStartLightType'];
+      /** @description On during a pause or chaos. A drag tree has none. */
       yellow?: components['schemas']['TrackProfileLampOutput'];
       /**
        * @description Whether yellow flashes once a second rather than staying on. Missing: it flashes.
        * @default true
        */
       yellow_blinks?: boolean;
-    } & (unknown | unknown | unknown);
+    } & ((
+      | unknown
+      | unknown
+      | unknown
+      | {
+          ambers: unknown;
+        }
+    ) &
+      unknown &
+      unknown);
+    /**
+     * @description What kind of start light it is, which decides the lamps it may have: f1 (up to five reds and a yellow), traffic_light (one red and a yellow) or drag_tree (one red and up to three ambers, no yellow); each may have a green. Missing: f1.
+     * @default f1
+     * @enum {unknown}
+     */
+    TrackProfileStartLightType: 'f1' | 'traffic_light' | 'drag_tree';
     TrackProfileTimingPoint: {
       sensor?: components['schemas']['TrackProfileInput'];
     };

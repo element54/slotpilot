@@ -248,6 +248,7 @@ It is a device of the kind `adalight` (`ControllerChoice::Adalight`: `port`, `ba
 - `LedShape` strip or matrix;
 - at most `MAX_LEDS` (1024) LEDs;
 - the lamps' LEDs;
+- its `type` and, for a drag tree, the LEDs of its `ambers`, as for every start light (see [Start lights](profiles.md#start-lights));
 - `brightness`;
 - `yellow_blinks`.
 
@@ -259,7 +260,7 @@ It has no pins and no clock, so:
 
 ### LED order
 
-The profile numbers LEDs as they are seen from the front, row by row from the top left. `LedShape::wired_cells` gives the order they are wired in, which `led_light` in the server's `connector.rs` puts into the wiring (`WiringConfig::led_light`).
+The profile numbers LEDs as they are seen from the front, row by row from the top left. `LedShape::wired_cells` gives the order they are wired in, which `led_light` in the server's `connector.rs` puts into the wiring (`WiringConfig::led_light`) with the reds, green and yellow of each LED; a drag tree's ambers are not passed on yet.
 
 ### Testing a lamp
 

@@ -7,6 +7,7 @@ import {
   MAX_LEDS,
   assigned,
   distributedLamps,
+  hasLed,
   lampsByLed,
   ledLightFile,
   ledLightForm,
@@ -152,6 +153,20 @@ describe('the file', () => {
       zigzag: false,
     });
     expect(ledLightForm(file)).toEqual({ ...matrix, leds: 50 });
+  });
+
+  it('keeps the type and the ambers it does not edit', () => {
+    const file = {
+      ...ledLightFile(newLedLight()),
+      type: 'drag_tree' as const,
+      red: [[1]],
+      yellow: [],
+      ambers: [[2], [], [3]],
+    };
+    const form = ledLightForm(file);
+    expect(ledLightFile(form)).toEqual({ ...file, yellow: undefined });
+    expect(hasLed({ ...form, lamps: { red: [], green: [], yellow: [] } })).toBe(true);
+    expect(ledLightForm(ledLightFile(newLedLight()))).not.toHaveProperty('kept');
   });
 
   it('leaves out lamps without LEDs, but keeps the places of the reds', () => {

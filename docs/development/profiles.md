@@ -48,7 +48,7 @@ A track profile lists the devices the track is wired to in `devices`: 1 to `MAX_
 - `main`.
 - `on_failure`: `pause` or `warn` when its connection fails in a race. It has no effect on the main device, whose failure always pauses.
 - `connection` (see [Connections](#connections)).
-- `start_lights`.
+- `start_lights` (see [Start lights](#start-lights)).
 
 Rules for the list:
 
@@ -87,6 +87,24 @@ A device's `connection` says how the service connects to it, by its `kind`:
 
 Every uid, also from the network, links and the connector test, goes through `normalize_uid` in core's `device_id.rs`: 2–16 hex digits in pairs, kept in upper case.
 
+### Start lights
+
+A device's `start_lights` are `StartLight`s told apart by `kind`: `outputs` (lamps on the device's outputs, `LampOutput`s) or `leds` (`LedLight`, only the one light of an LED start light, see [LED start light](controllers.md#led-start-light)).
+
+Each light has a `"type"`, the core's `LightType` (in the file `f1`, `traffic_light` or `drag_tree`; `LightTypeFile` in the store), which decides the lamps it may have:
+
+| Type | Reds | Yellow | Ambers |
+| --- | --- | --- | --- |
+| `f1` | up to `MAX_RED_LIGHTS` 5 | one | none |
+| `traffic_light` | one | one | none |
+| `drag_tree` | one | none | up to `MAX_AMBERS` 3 |
+
+- Each type may also have a green; at least one lamp is needed.
+- A missing `"type"` is `f1`, and `f1` is never written, so files from before the types load as F1 lights and are written back byte for byte as they were (`start_lights_of_the_installed_version_are_f1_lights_written_as_they_were` in `tests/installed.rs`). The format version stays 2.
+- `"ambers"` (`StartLight::Outputs::ambers`, `LedLight::ambers`) are a drag tree's amber lamps from the top: outputs, or a list of LEDs per lamp, checked like the reds'.
+- The parser's messages name the type and its limit (`check_lamps`); an amber's output counts among the outputs used twice.
+- So far the type is only stored: the connectors switch the reds, green and yellow of every type as in Formula 1, and a drag tree's ambers stay dark.
+
 ### Lanes
 
 The track profile says how each lane is wired:
@@ -122,7 +140,7 @@ These are checked by the parser only, not the schema:
 - A main device other than the simulator needs a sensor on every lane and the inputs of every refuel point, timing point and speed trap.
 - Each of these inputs may be on any device (a lane's timing points may be on several), but a speed trap's two sensors and a refuel zone's entry and exit must be on one device.
 - Every pin must name a device of the list and lie in its range.
-- No input or output of a device may be used twice, also across start lights.
+- No input or output of a device may be used twice, also across start lights (ambers included).
 - All devices together have at most `MAX_START_LIGHTS` 16 start lights.
 - A device other than the main one that switches lane power must `pause` on failure.
 - No two devices may share a connection (`same_connection`):
@@ -214,6 +232,9 @@ The lanes tab has one row per lane: tables for the settings, the wiring and, onc
 The chaos tab lists the chaos buttons without a lane, each with its pin, level and kind (button or switch).
 
 The start lights tab lists the lights of every device in one list (`StartLightsList.svelte`, `ui/src/lib/startLightList.ts`). Where several devices can carry lamps, the device of a new light is chosen.
+
+- The form edits the lamps of an F1 light: five red slots, green and yellow (`StartLightForm`, `LedLightForm`).
+- A light's `type` and `ambers` are kept from the file in `kept` and written back unchanged; the editor has no fields for them yet, and the occupancy does not list the ambers' outputs (the parser still refuses them used twice).
 
 The list of profiles shows each profile's main device and how many others (`devicesSummary`).
 

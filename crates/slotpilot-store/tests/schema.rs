@@ -21,7 +21,7 @@ use std::fs;
 
 use serde_json::{Value, json};
 use slotpilot_store::{
-    LED_BAUDS, LED_BRIGHTNESS, MAX_DEVICES, MAX_INPUT, MAX_LANES, MAX_LEDS, MAX_OUTPUT,
+    LED_BAUDS, LED_BRIGHTNESS, MAX_AMBERS, MAX_DEVICES, MAX_INPUT, MAX_LANES, MAX_LEDS, MAX_OUTPUT,
     MAX_RED_LIGHTS, MAX_START_LIGHTS, MAX_TIMING_POINTS, OSRP_TCP_PORT, ProfileDir, RaceProfile,
     SIMULATOR_LANES, TrackProfile, WLED_BAUDS,
 };
@@ -2261,6 +2261,7 @@ fn schema_and_parser_agree_on_start_light_wiring() {
     let wired = wired_sample();
     let out = |n: u8| json!({"output": n, "on": "high"});
     let reds = |n: u8| json!((3..3 + n).map(out).collect::<Vec<_>>());
+    let ambers = |n: u8| json!((10..10 + n).map(out).collect::<Vec<_>>());
     let lights = |lights: Value| set(&wired, "devices/0/start_lights", lights);
     let light = |light: Value| lights(json!([light]));
     for valid in [
@@ -2268,6 +2269,21 @@ fn schema_and_parser_agree_on_start_light_wiring() {
         light(json!({"kind": "outputs", "red": reds(1)})),
         light(json!({"kind": "outputs", "green": out(8)})),
         light(json!({"kind": "outputs", "yellow": out(9), "yellow_blinks": false})),
+        light(json!({"kind": "outputs", "type": "f1", "red": reds(5), "yellow": out(9)})),
+        light(
+            json!({"kind": "outputs", "type": "traffic_light", "red": reds(1),
+                     "yellow": out(9), "green": out(8)}),
+        ),
+        light(
+            json!({"kind": "outputs", "type": "drag_tree", "red": reds(1),
+                     "ambers": ambers(3), "green": out(8)}),
+        ),
+        light(
+            json!({"kind": "outputs", "type": "drag_tree", "ambers": ambers(1),
+                     "yellow_blinks": false}),
+        ),
+        light(json!({"kind": "outputs", "type": "drag_tree", "green": out(8), "ambers": []})),
+        light(json!({"kind": "outputs", "green": out(8), "ambers": []})),
         lights(json!([])),
         lights(json!([
             {"kind": "outputs", "green": out(8)},
@@ -2293,6 +2309,21 @@ fn schema_and_parser_agree_on_start_light_wiring() {
         light(json!({"green": out(8)})),
         lights(json!({"kind": "outputs", "green": out(8)})),
         lights(json!(vec![json!({"kind": "outputs", "green": out(8)}); 17])),
+        // What each type of light may have.
+        light(json!({"kind": "outputs", "type": "christmas_tree", "green": out(8)})),
+        light(json!({"kind": "outputs", "type": "f1", "red": reds(6)})),
+        light(json!({"kind": "outputs", "red": reds(1), "ambers": ambers(1)})),
+        light(json!({"kind": "outputs", "type": "f1", "ambers": ambers(1)})),
+        light(json!({"kind": "outputs", "type": "traffic_light", "red": reds(2)})),
+        light(json!({"kind": "outputs", "type": "traffic_light", "ambers": ambers(1)})),
+        light(json!({"kind": "outputs", "type": "drag_tree", "red": reds(2)})),
+        light(json!({"kind": "outputs", "type": "drag_tree", "ambers": ambers(4)})),
+        light(
+            json!({"kind": "outputs", "type": "drag_tree", "ambers": ambers(1),
+                     "yellow": out(9)}),
+        ),
+        light(json!({"kind": "outputs", "type": "drag_tree", "ambers": []})),
+        light(json!({"kind": "outputs", "type": "drag_tree", "ambers": [{"output": 10}]})),
     ] {
         kind.agree(&invalid, false);
     }
@@ -2445,6 +2476,16 @@ fn schema_and_parser_agree_on_led_lights() {
     let baud = |baud: u32, wled: bool| {
         connection(json!({"kind": "adalight", "port": "COM3", "baud": baud, "switch_wled": wled}))
     };
+    // A drag tree of 10 LEDs with `lamps`.
+    let drag = |lamps: Value| {
+        let mut light = json!({"kind": "leds", "type": "drag_tree",
+                               "shape": {"kind": "strip", "leds": 10}});
+        light
+            .as_object_mut()
+            .unwrap()
+            .extend(lamps.as_object().unwrap().clone());
+        set(&base, "devices/1/start_lights/0", light)
+    };
     let mut valid = vec![
         base.clone(),
         without(&base, "devices/1/on_failure"),
@@ -2459,6 +2500,15 @@ fn schema_and_parser_agree_on_led_lights() {
         matrix(4, 4, "top_right"),
         matrix(4, 4, "bottom_left"),
         matrix(4, 4, "bottom_right"),
+        light("type", json!("f1")),
+        light("ambers", json!([])),
+        set(
+            &light("type", json!("traffic_light")),
+            "devices/1/start_lights/0/red",
+            json!([[1, 2]]),
+        ),
+        drag(json!({"red": [[1]], "ambers": [[2], [3], [4]], "green": [5]})),
+        drag(json!({"ambers": [[], [], [1]], "yellow": []})),
     ];
     valid.extend(LED_BAUDS.map(|speed| baud(speed, false)));
     valid.extend(WLED_BAUDS.map(|speed| baud(speed, true)));
@@ -2498,6 +2548,16 @@ fn schema_and_parser_agree_on_led_lights() {
         light("brightness", json!(0)),
         light("brightness", json!(101)),
         light("color", json!("#ff0000")),
+        // What each type of light may have.
+        light("type", json!("christmas_tree")),
+        light("ambers", json!([[3]])),
+        light("type", json!("traffic_light")),
+        drag(json!({"red": [[1], [2]], "green": [3]})),
+        drag(json!({"ambers": [[1], [2], [3], [4]]})),
+        drag(json!({"ambers": [[1]], "yellow": [2]})),
+        drag(json!({"ambers": [[0]]})),
+        drag(json!({"ambers": [[1, 1]]})),
+        drag(json!({"ambers": [1]})),
     ];
     invalid.extend(
         LED_BAUDS
@@ -2512,6 +2572,8 @@ fn schema_and_parser_agree_on_led_lights() {
     for sample in [
         matrix(33, 32, "top_left"),
         light("green", json!([11])),
+        drag(json!({"ambers": [[11]]})),
+        drag(json!({"ambers": [[], []]})),
         set(
             &base,
             "devices/1/start_lights/0",
@@ -2529,6 +2591,16 @@ fn the_track_schema_states_the_parsers_led_lights() {
     let light = &schema["$defs"]["startLightLeds"]["properties"];
     assert_eq!(light["brightness"]["default"], json!(LED_BRIGHTNESS));
     assert_eq!(light["red"]["maxItems"], json!(MAX_RED_LIGHTS));
+    assert_eq!(light["ambers"]["maxItems"], json!(MAX_AMBERS));
+    let outputs = &schema["$defs"]["startLightOutputs"]["properties"];
+    assert_eq!(outputs["red"]["maxItems"], json!(MAX_RED_LIGHTS));
+    assert_eq!(outputs["ambers"]["maxItems"], json!(MAX_AMBERS));
+    let light_type = &schema["$defs"]["startLightType"];
+    assert_eq!(
+        light_type["enum"],
+        json!(["f1", "traffic_light", "drag_tree"])
+    );
+    assert_eq!(light_type["default"], json!("f1"));
     let lamp = &schema["$defs"]["ledLamp"];
     assert_eq!(lamp["maxItems"], json!(MAX_LEDS));
     assert_eq!(lamp["items"]["maximum"], json!(MAX_LEDS));

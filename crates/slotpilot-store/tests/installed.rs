@@ -11,7 +11,9 @@ use std::fs;
 use std::path::Path;
 
 use serde_json::Value;
-use slotpilot_store::{CommandAction, Database, ProfileDir, RaceResult, Role};
+use slotpilot_store::{
+    CommandAction, Database, LightType, ProfileDir, RaceResult, Role, StartLight, TrackProfile,
+};
 
 const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/a9736f8");
 const RESULT_SCHEMA: &str = include_str!("../../../schemas/slotpilot.result.v1.schema.json");
@@ -69,6 +71,32 @@ fn profiles_of_the_installed_version_load_and_stay_as_they_are() {
     let again = dir.load();
     assert_eq!(again.tracks, profiles.tracks);
     assert_eq!(again.races, profiles.races);
+}
+
+#[test]
+fn start_lights_of_the_installed_version_are_f1_lights_written_as_they_were() {
+    // Its club track has a light on the main device's outputs and an LED
+    // light, both without a type.
+    let path = Path::new(DATA).join("tracks/club.json");
+    let text = fs::read_to_string(&path).unwrap();
+    let track = TrackProfile::from_json("club", &text).unwrap();
+    let lights: Vec<&StartLight> = track
+        .devices
+        .iter()
+        .flat_map(|device| &device.start_lights)
+        .collect();
+    assert!(matches!(
+        lights[..],
+        [StartLight::Outputs { .. }, StartLight::Leds(_)]
+    ));
+    for light in lights {
+        assert_eq!(light.light_type(), LightType::F1);
+        match light {
+            StartLight::Outputs { ambers, .. } => assert!(ambers.is_empty()),
+            StartLight::Leds(led) => assert!(led.ambers.is_empty()),
+        }
+    }
+    assert_eq!(track.to_json(), text);
 }
 
 #[test]

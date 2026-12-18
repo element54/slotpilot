@@ -194,14 +194,26 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["kind", "shape"],
+      "allOf": [
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "drag_tree" } } },
+          "then": { "properties": { "red": { "maxItems": 1 }, "yellow": { "maxItems": 0 } } },
+          "else": { "properties": { "ambers": { "maxItems": 0 } } }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "traffic_light" } } },
+          "then": { "properties": { "red": { "maxItems": 1 } } }
+        }
+      ],
       "properties": {
         "kind": { "const": "leds" },
+        "type": { "$ref": "#/$defs/startLightType" },
         "shape": {
           "description": "How the LEDs are laid out and wired: a strip, or a matrix of rows wired one after the other from the start corner (seen from the front), every other row the other way with zigzag.",
           "$ref": "#/$defs/ledShape"
         },
         "red": {
-          "description": "The LEDs of each red light in the order they come on, one per second during the countdown; all go out at the start. An empty list is a red light without LEDs. Missing: none.",
+          "description": "The LEDs of each red light in the order they come on: an F1 light's up to five, one per second during the countdown, all going out at the start; a traffic light or a drag tree has one. An empty list is a red light without LEDs. Missing: none.",
           "type": "array",
           "maxItems": 5,
           "items": { "$ref": "#/$defs/ledLamp" }
@@ -211,8 +223,14 @@
           "$ref": "#/$defs/ledLamp"
         },
         "yellow": {
-          "description": "On during a pause or chaos.",
+          "description": "On during a pause or chaos. A drag tree has none.",
           "$ref": "#/$defs/ledLamp"
+        },
+        "ambers": {
+          "description": "The LEDs of a drag tree's amber lights, from the top; only a drag tree has them. An empty list is an amber light without LEDs. Missing: none.",
+          "type": "array",
+          "maxItems": 3,
+          "items": { "$ref": "#/$defs/ledLamp" }
         },
         "yellow_blinks": {
           "description": "Whether yellow flashes once a second rather than staying on. Missing: it flashes.",
@@ -227,6 +245,11 @@
           "maximum": 100
         }
       }
+    },
+    "startLightType": {
+      "description": "What kind of start light it is, which decides the lamps it may have: f1 (up to five reds and a yellow), traffic_light (one red and a yellow) or drag_tree (one red and up to three ambers, no yellow); each may have a green. Missing: f1.",
+      "enum": ["f1", "traffic_light", "drag_tree"],
+      "default": "f1"
     },
     "ledLamp": {
       "description": "The LEDs of a lamp, each once.",
@@ -278,14 +301,25 @@
           "anyOf": [
             { "required": ["red"] },
             { "required": ["green"] },
-            { "required": ["yellow"] }
+            { "required": ["yellow"] },
+            { "required": ["ambers"], "properties": { "ambers": { "minItems": 1 } } }
           ]
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "drag_tree" } } },
+          "then": { "properties": { "red": { "maxItems": 1 } }, "not": { "required": ["yellow"] } },
+          "else": { "properties": { "ambers": { "maxItems": 0 } } }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "traffic_light" } } },
+          "then": { "properties": { "red": { "maxItems": 1 } } }
         }
       ],
       "properties": {
         "kind": { "const": "outputs" },
+        "type": { "$ref": "#/$defs/startLightType" },
         "red": {
-          "description": "The red lights in the order they come on, one per second during the countdown; all go out at the start. With fewer than five, the last stays on until the start. Missing: none.",
+          "description": "The red lights in the order they come on: an F1 light's up to five, one per second during the countdown, all going out at the start (with fewer than five, the last stays on until the start); a traffic light or a drag tree has one. Missing: none.",
           "type": "array",
           "minItems": 1,
           "maxItems": 5,
@@ -296,8 +330,14 @@
           "$ref": "#/$defs/lampOutput"
         },
         "yellow": {
-          "description": "On during a pause or chaos.",
+          "description": "On during a pause or chaos. A drag tree has none.",
           "$ref": "#/$defs/lampOutput"
+        },
+        "ambers": {
+          "description": "A drag tree's amber lights, from the top; only a drag tree has them. Missing: none.",
+          "type": "array",
+          "maxItems": 3,
+          "items": { "$ref": "#/$defs/lampOutput" }
         },
         "yellow_blinks": {
           "description": "Whether yellow flashes once a second rather than staying on. Missing: it flashes.",

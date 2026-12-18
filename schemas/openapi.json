@@ -16203,8 +16203,66 @@
       },
       "TrackProfileStartLightLeds": {
         "additionalProperties": false,
+        "allOf": [
+          {
+            "else": {
+              "properties": {
+                "ambers": {
+                  "maxItems": 0
+                }
+              }
+            },
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "drag_tree"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "then": {
+              "properties": {
+                "red": {
+                  "maxItems": 1
+                },
+                "yellow": {
+                  "maxItems": 0
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "traffic_light"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "then": {
+              "properties": {
+                "red": {
+                  "maxItems": 1
+                }
+              }
+            }
+          }
+        ],
         "description": "A start light of addressable LEDs, the only one of an LED light (connection kind adalight). Each lamp is a list of LEDs, numbered from 1 as seen from the front, row by row from the top left (a strip from its start), however they are wired; an LED may belong to several lamps. At least one lamp has an LED (checked by the service). The colours are fixed.",
         "properties": {
+          "ambers": {
+            "description": "The LEDs of a drag tree's amber lights, from the top; only a drag tree has them. An empty list is an amber light without LEDs. Missing: none.",
+            "items": {
+              "$ref": "#/components/schemas/TrackProfileLedLamp"
+            },
+            "maxItems": 3,
+            "type": "array"
+          },
           "brightness": {
             "default": 50,
             "description": "In percent of full brightness. Missing: 50.",
@@ -16220,7 +16278,7 @@
             "const": "leds"
           },
           "red": {
-            "description": "The LEDs of each red light in the order they come on, one per second during the countdown; all go out at the start. An empty list is a red light without LEDs. Missing: none.",
+            "description": "The LEDs of each red light in the order they come on: an F1 light's up to five, one per second during the countdown, all going out at the start; a traffic light or a drag tree has one. An empty list is a red light without LEDs. Missing: none.",
             "items": {
               "$ref": "#/components/schemas/TrackProfileLedLamp"
             },
@@ -16231,9 +16289,12 @@
             "$ref": "#/components/schemas/TrackProfileLedShape",
             "description": "How the LEDs are laid out and wired: a strip, or a matrix of rows wired one after the other from the start corner (seen from the front), every other row the other way with zigzag."
           },
+          "type": {
+            "$ref": "#/components/schemas/TrackProfileStartLightType"
+          },
           "yellow": {
             "$ref": "#/components/schemas/TrackProfileLedLamp",
-            "description": "On during a pause or chaos."
+            "description": "On during a pause or chaos. A drag tree has none."
           },
           "yellow_blinks": {
             "default": true,
@@ -16266,12 +16327,80 @@
                 "required": [
                   "yellow"
                 ]
+              },
+              {
+                "properties": {
+                  "ambers": {
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "ambers"
+                ]
               }
             ]
+          },
+          {
+            "else": {
+              "properties": {
+                "ambers": {
+                  "maxItems": 0
+                }
+              }
+            },
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "drag_tree"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "then": {
+              "not": {
+                "required": [
+                  "yellow"
+                ]
+              },
+              "properties": {
+                "red": {
+                  "maxItems": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "traffic_light"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "then": {
+              "properties": {
+                "red": {
+                  "maxItems": 1
+                }
+              }
+            }
           }
         ],
         "description": "A start light of lamps on the device's outputs. Each lamp is optional, but at least one is needed.",
         "properties": {
+          "ambers": {
+            "description": "A drag tree's amber lights, from the top; only a drag tree has them. Missing: none.",
+            "items": {
+              "$ref": "#/components/schemas/TrackProfileLampOutput"
+            },
+            "maxItems": 3,
+            "type": "array"
+          },
           "green": {
             "$ref": "#/components/schemas/TrackProfileLampOutput",
             "description": "On for a few seconds after the start."
@@ -16280,7 +16409,7 @@
             "const": "outputs"
           },
           "red": {
-            "description": "The red lights in the order they come on, one per second during the countdown; all go out at the start. With fewer than five, the last stays on until the start. Missing: none.",
+            "description": "The red lights in the order they come on: an F1 light's up to five, one per second during the countdown, all going out at the start (with fewer than five, the last stays on until the start); a traffic light or a drag tree has one. Missing: none.",
             "items": {
               "$ref": "#/components/schemas/TrackProfileLampOutput"
             },
@@ -16288,9 +16417,12 @@
             "minItems": 1,
             "type": "array"
           },
+          "type": {
+            "$ref": "#/components/schemas/TrackProfileStartLightType"
+          },
           "yellow": {
             "$ref": "#/components/schemas/TrackProfileLampOutput",
-            "description": "On during a pause or chaos."
+            "description": "On during a pause or chaos. A drag tree has none."
           },
           "yellow_blinks": {
             "default": true,
@@ -16302,6 +16434,15 @@
           "kind"
         ],
         "type": "object"
+      },
+      "TrackProfileStartLightType": {
+        "default": "f1",
+        "description": "What kind of start light it is, which decides the lamps it may have: f1 (up to five reds and a yellow), traffic_light (one red and a yellow) or drag_tree (one red and up to three ambers, no yellow); each may have a green. Missing: f1.",
+        "enum": [
+          "f1",
+          "traffic_light",
+          "drag_tree"
+        ]
       },
       "TrackProfileTimingPoint": {
         "additionalProperties": false,
