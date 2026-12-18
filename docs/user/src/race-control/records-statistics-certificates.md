@@ -107,7 +107,7 @@ On the **Compare** tab, choose **Driver 1** and **Driver 2**:
 
 ## Certificates
 
-Certificates print one A4 page per driver or team of a saved result, ready for the printer or as PDF.
+Certificates print one A4 page per driver or team of a saved result, ready for the printer or as PDF. The page is upright, or on its side for a design of your own made that way.
 
 ### Printing certificates
 
@@ -123,13 +123,15 @@ At first places 1 to 3 are ticked (1 to 4 in a tournament bracket), without disq
 
 ### Designs
 
-There are five designs: **Classic**, **Motorsport**, **Minimal**, **Retro** and **Kids**. Each design shows a small preview. SlotPilot remembers the design race control chose last and offers it first next time.
+Five designs are built in: **Classic**, **Motorsport**, **Minimal**, **Retro** and **Kids**. After them come your club's own certificate designs, sorted by name: extension packages uploaded on **Admin** → **Extensions** (see [Themes and extensions](../operations/themes-and-extensions.md) and the [Certificate format](../reference/certificate-format.md)). Each design shows a small preview: upright, or on its side for a design of your own in landscape. Pointing at the preview of a design of your own tells which it is. A design of your own with a problem is not offered.
+
+SlotPilot remembers the design race control chose last and offers it first next time. If that was a design of your own that has since been deleted or has a problem, **Classic** is offered instead; once the design is back and fine, it is offered first again.
 
 Pictures on a certificate:
 
-- Every design shows a logo: the logo for printouts (see [Result settings](results-and-analysis.md#result-settings)), else the logo of the track profile, else none. For a result that is its own track profile; for a series and a race evening the chosen one. A logo that cannot be loaded, say of a deleted track profile, is left out.
+- Every design shows a logo. A design of your own can bring its own logo, which comes first. Otherwise it is the logo for printouts (see [Result settings](results-and-analysis.md#result-settings)), else the logo of the track profile, else none. For a result that is its own track profile; for a series and a race evening the chosen one. A logo that cannot be loaded, say of a deleted track profile, is left out.
 - **Motorsport** also shows the driver's photo and the car's image.
-- They are printed as they are now, also for an older result. What is missing leaves no gap.
+- They are printed as they are now, also for an older result. What is missing leaves no gap in the designs built in. In a design of your own every field keeps its place, so a missing picture leaves its space empty.
 
 What a certificate lists depends on the run:
 
@@ -159,6 +161,6 @@ Race control can change them, e.g. to the name of a club evening. The changes ar
 
 - A race series prints certificates of its table, with place, points, wins and rounds.
 - A race evening prints certificates with the place, pole and fastest lap.
-- Both show the logo for printouts, else the logo of the chosen track profile.
+- Both show the design's own logo, else the logo for printouts, else the logo of the chosen track profile.
 
 See [Race series](series.md) and [Race evenings and tournaments](race-evenings.md).

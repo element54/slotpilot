@@ -1,9 +1,19 @@
 // Certificates of a saved result: one A4 page per driver or team, in one
-// of five designs. This module turns a result into what the designs
-// print; the designs are in `src/certificates/`, the print view is
-// `src/CertificatesPage.svelte`.
+// of five designs built in or a design of one's own. This module turns a
+// result into what the designs print and tells which designs the print
+// view offers; the designs are in `src/certificates/`, the print view is
+// `src/CertificatePrint.svelte`.
 
-import type { CertificateTexts, RaceResult, ResultEntry, SavedResult, SeriesDetail } from './api';
+import type {
+  CertificateDesignSummary,
+  CertificatePage,
+  CertificateTexts,
+  RaceResult,
+  ResultEntry,
+  SavedResult,
+  SeriesDetail,
+} from './api';
+import { pageSize, type PageSize } from './certificateDesign/validate';
 import type { Language, Translate } from './i18n';
 import { laneNumber } from './lanes';
 import { formatDate, formatNumber, formatSeconds, localDecimal } from './format';
@@ -23,10 +33,71 @@ export const designs: readonly BuiltinCertificateDesign[] = [
   'kids',
 ];
 
-/** The design built in that `design` (as the certificate settings give it)
- * names; the classic one for any other, such as a design of one's own. */
-export function builtinDesign(design: string): BuiltinCertificateDesign {
-  return designs.find((name) => name === design) ?? 'classic';
+/** Whether `design` (as the certificate settings give it) names a design
+ * built in, not one of one's own. */
+export function isBuiltinDesign(design: string): design is BuiltinCertificateDesign {
+  return designs.some((name) => name === design);
+}
+
+/** A design the print view offers: one built in (always upright), or one
+ * of one's own by its id. */
+export type DesignChoice =
+  { kind: 'builtin'; id: BuiltinCertificateDesign; page: 'portrait' } | OwnDesignChoice;
+
+/** A design of one's own the print view offers. */
+export interface OwnDesignChoice {
+  kind: 'own';
+  id: string;
+  name: string;
+  page: CertificatePage;
+}
+
+/** The designs to offer: those built in, in their order, then the designs
+ * of one's own by name (then id); a design with a problem is left out. */
+export function designChoices(
+  builtin: readonly BuiltinCertificateDesign[],
+  own: readonly CertificateDesignSummary[],
+  language: Language,
+): DesignChoice[] {
+  const collator = new Intl.Collator(language, { sensitivity: 'base' });
+  const usable = own
+    .filter((design) => design.problem === undefined || design.problem === null)
+    .map(({ id, name, page }): OwnDesignChoice => ({
+      kind: 'own',
+      id,
+      name,
+      page: page ?? 'portrait',
+    }))
+    .sort((a, b) => collator.compare(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return [
+    ...builtin.map((id): DesignChoice => ({ kind: 'builtin', id, page: 'portrait' })),
+    ...usable,
+  ];
+}
+
+/** The design to show first: `setting` (the design chosen last) if it is
+ * offered, else the classic one, e.g. for a design of one's own that is
+ * gone. */
+export function chosenDesign(setting: string, choices: readonly DesignChoice[]): string {
+  return choices.some((choice) => choice.id === setting) ? setting : 'classic';
+}
+
+/** The orientation of the page `design` prints on: upright unless it is a
+ * design of one's own on its side. */
+export function pageOf(design: string, choices: readonly DesignChoice[]): CertificatePage {
+  return choices.find((choice) => choice.id === design)?.page ?? 'portrait';
+}
+
+/** The page rule while the certificates are shown: A4 in the design's
+ * orientation, without margins. */
+export function pageCss(page: CertificatePage): string {
+  return `@page { size: A4 ${page}; margin: 0; }`;
+}
+
+/** The size in mm of a design's small preview: its page at a sixth. */
+export function previewSize(page: CertificatePage): PageSize {
+  const { width, height } = pageSize(page);
+  return { width: width / 6, height: height / 6 };
 }
 
 /** A value printed on a certificate, e.g. the laps. */
@@ -194,11 +265,15 @@ export const driverPhotoUrl = (id: number) => `/api/drivers/${id}/photo`;
 export const carImageUrl = (id: number) => `/api/cars/${id}/photo`;
 export const trackLogoUrl = (id: string) => `/api/tracks/${encodeURIComponent(id)}/logo`;
 
-/** The images the certificates may show, each once: the `logo` (see
- * `certificateLogo` in `printLogo.ts`), the photos of the drivers and the
- * images of the cars; which of them exist (still) only loading them tells. */
-export function imagesOf(certificates: readonly Certificate[], logo: string | null): string[] {
-  const images = new Set(logo === null ? [] : [logo]);
+/** The images the certificates may show, each once: the `logos` (see
+ * `certificateLogo` in `printLogo.ts`; one per design offered, as a design
+ * of one's own may have its own), the photos of the drivers and the images
+ * of the cars; which of them exist (still) only loading them tells. */
+export function imagesOf(
+  certificates: readonly Certificate[],
+  ...logos: (string | null)[]
+): string[] {
+  const images = new Set(logos.filter((logo) => logo !== null));
   for (const { photoDriver, photoCar } of certificates) {
     if (photoDriver !== null) images.add(driverPhotoUrl(photoDriver));
     if (photoCar !== null) images.add(carImageUrl(photoCar));

@@ -1,20 +1,36 @@
 <script lang="ts">
-  // The print view of certificates, of a saved result or of a series: one
-  // A4 page per driver or team, the design chosen from small previews, the
-  // texts filled in, and the entrants to print ticked. Printing and PDF go
-  // through the browser; only the pages are printed. The logo is the logo
-  // for printouts, else the track profile's, else none (`lib/printLogo.ts`).
+  // The print view of certificates, of a saved result, a race evening or
+  // a series: one A4 page per driver or team, the design chosen from small
+  // previews (the five built in, then the designs of one's own by name),
+  // the texts filled in, and the entrants to print ticked. Printing and PDF
+  // go through the browser; only the pages are printed, upright or on
+  // their side as the design is. The logo is the design's own, else the
+  // logo for printouts, else the track profile's, else none
+  // (`lib/printLogo.ts`).
 
-  import type { Api, CertificateTexts, PrintSettings, Role } from './lib/api';
+  import type {
+    Api,
+    CertificateDesignDetail,
+    CertificateDesignSummary,
+    CertificateTexts,
+    PrintSettings,
+    Role,
+  } from './lib/api';
+  import { designLogo } from './lib/certificateDesign/render';
+  import { pageSize } from './lib/certificateDesign/validate';
   import {
-    builtinDesign,
     carImageUrl,
+    chosenDesign,
+    designChoices,
     designs,
     driverPhotoUrl,
     freshImageUrl,
     imagesOf,
-    type BuiltinCertificateDesign,
+    pageCss,
+    pageOf,
+    previewSize,
     type Certificate,
+    type DesignChoice,
   } from './lib/certificates';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { can } from './lib/permissions';
@@ -75,21 +91,62 @@
 
   const mayEdit = $derived(can(role, 'edit_certificates'));
 
-  let design = $state<BuiltinCertificateDesign>('classic');
-  // The design printed last, as the service remembers it.
+  // The designs of one's own, each offered once it is read in full; one
+  // with a problem, or that cannot be read (gone meanwhile), is not.
+  let summaries = $state<CertificateDesignSummary[]>([]);
+  let details = $state(new Map<string, CertificateDesignDetail>());
+  $effect(() => {
+    api
+      .certificateDesigns()
+      .then((list) => {
+        summaries = list;
+        for (const { id, problem } of list) {
+          if (problem) continue;
+          api
+            .certificateDesign(id)
+            .then((detail) => (details = new Map(details).set(id, detail)))
+            .catch(() => {
+              // Not offered.
+            });
+        }
+      })
+      .catch(() => {
+        // Only the designs built in.
+      });
+  });
+  const choices = $derived(
+    designChoices(
+      designs,
+      summaries.filter(({ id }) => details.has(id)),
+      language,
+    ),
+  );
+
+  // The design printed last, as the service remembers it (the classic one
+  // until it says, or while a design of one's own it names is not offered),
+  // unless another is chosen here.
+  let remembered = $state('classic');
+  let picked = $state<string | null>(null);
   $effect(() => {
     api
       .certificateSettings()
-      .then((settings) => (design = builtinDesign(settings.design)))
+      .then((settings) => (remembered = settings.design))
       .catch(() => {
         // Keep the classic design.
       });
   });
+  const design = $derived(chosenDesign(picked ?? remembered, choices));
+  const page = $derived(pageOf(design, choices));
+  const sheet = $derived(pageSize(page));
 
-  function choose(next: BuiltinCertificateDesign) {
-    design = next;
+  function choose(next: string) {
+    picked = next;
     if (mayEdit) api.setCertificateSettings({ design: next }).catch(onfailed);
   }
+
+  const ownOf = (id: string) => details.get(id) ?? null;
+  const designName = (choice: DesignChoice) =>
+    choice.kind === 'own' ? choice.name : t(`certificates.design.${choice.id}`);
 
   let chosen = $state(new Set<number>());
   let chosenFor: string | number | null = null;
@@ -114,9 +171,15 @@
   $effect(() => {
     void loadPrintSettings(api).then((settings) => (printSettings = settings));
   });
-  const logo = $derived(
-    printSettings === undefined ? null : certificateLogo(null, printSettings, trackLogo),
-  );
+  const logoOf = (id: string) => {
+    if (printSettings === undefined) return null;
+    const own = ownOf(id);
+    return certificateLogo(
+      own === null ? null : designLogo(own, location.origin),
+      printSettings,
+      trackLogo,
+    );
+  };
 
   // The images that exist now, by their address; one that is gone, or
   // whose driver, car or track is, gets none and the design leaves it out.
@@ -126,7 +189,7 @@
   const requested = new Set<string>();
   let images = $state(new Map<string, string>());
   $effect(() => {
-    for (const address of imagesOf(certificates, logo)) {
+    for (const address of imagesOf(certificates, ...choices.map((choice) => logoOf(choice.id)))) {
       if (requested.has(address)) continue;
       requested.add(address);
       const image = new Image();
@@ -137,19 +200,20 @@
   });
   const shown = (address: string | null) =>
     address === null ? null : (images.get(address) ?? null);
-  const imageProps = ({ photoDriver, photoCar }: Certificate) => ({
+  const imageProps = ({ photoDriver, photoCar }: Certificate, design: string) => ({
     photo: shown(photoDriver === null ? null : driverPhotoUrl(photoDriver)),
     carImage: shown(photoCar === null ? null : carImageUrl(photoCar)),
-    logo: shown(logo),
+    logo: shown(logoOf(design)),
   });
 </script>
 
 <svelte:head>
   <link rel="stylesheet" href="/fonts/certificates.css" />
   <!-- Only while the certificates are shown: each one an A4 page of its
-       own, without margins, and nothing else printed. -->
+       own, upright or on its side as the design is, without margins, and
+       nothing else printed. -->
   {@html `<style>
-    @page { size: A4 portrait; margin: 0; }
+    ${pageCss(page)}
     @media print {
       html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
       main { padding: 0 !important; margin: 0 !important; gap: 0 !important; max-width: none !important; }
@@ -171,32 +235,49 @@
     <fieldset class="plain">
       <legend>{t('certificates.design')}</legend>
       <div class="designs">
-        {#each designs as option (option)}
-          <label class="design" class:chosen={design === option}>
+        {#each choices as option (option.id)}
+          {@const tile = previewSize(option.page)}
+          {@const full = pageSize(option.page)}
+          <label
+            class="design"
+            class:chosen={design === option.id}
+            title={option.kind === 'own'
+              ? t(
+                  option.page === 'landscape'
+                    ? 'certificates.own_landscape'
+                    : 'certificates.own_portrait',
+                )
+              : undefined}
+          >
             <input
               class="visually-hidden"
               type="radio"
               name="certificate-design"
-              value={option}
-              checked={design === option}
-              onchange={() => choose(option)}
+              value={option.id}
+              checked={design === option.id}
+              onchange={() => choose(option.id)}
             />
-            <span class="preview" aria-hidden="true">
+            <span
+              class="preview"
+              style="width: {tile.width}mm; height: {tile.height}mm;"
+              aria-hidden="true"
+            >
               {#if sample}
-                <span class="scaled">
+                <span class="scaled" style="width: {full.width}mm; height: {full.height}mm;">
                   <CertificateSheet
-                    design={option}
+                    design={option.id}
+                    own={ownOf(option.id)}
                     certificate={sample}
                     {texts}
                     {subtitle}
-                    {...imageProps(sample)}
+                    {...imageProps(sample, option.id)}
                     {language}
                     {t}
                   />
                 </span>
               {/if}
             </span>
-            <span class="name">{t(`certificates.design.${option}`)}</span>
+            <span class="name">{designName(option)}</span>
           </label>
         {/each}
       </div>
@@ -267,13 +348,14 @@
 
   <div class="sheets">
     {#each printed as certificate (certificate.index)}
-      <div class="sheet">
+      <div class="sheet" style="width: {sheet.width}mm; height: {sheet.height}mm;">
         <CertificateSheet
           {design}
+          own={ownOf(design)}
           {certificate}
           {texts}
           {subtitle}
-          {...imageProps(certificate)}
+          {...imageProps(certificate, design)}
           {language}
           {t}
         />
@@ -332,11 +414,10 @@
     outline-offset: 2px;
   }
 
-  /* A4 at a sixth of its size: 35 × 49.5 mm. */
+  /* A4 at a sixth of its size: 35 × 49.5 mm, on its side 49.5 × 35 mm
+     (set from the design's page). */
   .preview {
     display: block;
-    width: 35mm;
-    height: 49.5mm;
     overflow: hidden;
     box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
     background: #fff;
@@ -344,8 +425,6 @@
 
   .scaled {
     display: block;
-    width: 210mm;
-    height: 297mm;
     transform: scale(calc(1 / 6));
     transform-origin: top left;
     pointer-events: none;
@@ -366,16 +445,16 @@
     overflow-y: auto;
   }
 
+  /* A page on its side may be wider than the window: it then scrolls
+     sideways instead of running out on the left. */
   .sheets {
     display: flex;
     flex-direction: column;
-    align-items: center;
+    align-items: safe center;
     gap: 24px;
   }
 
   .sheet {
-    width: 210mm;
-    height: 297mm;
     flex: none;
     box-shadow: 0 2px 12px rgb(0 0 0 / 30%);
     print-color-adjust: exact;

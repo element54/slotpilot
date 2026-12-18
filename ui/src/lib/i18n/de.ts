@@ -3050,6 +3050,8 @@ const de = {
   'certificates.podium': 'Platz 1–3',
   'certificates.count': { one: '{count} Urkunde', other: '{count} Urkunden' },
   'certificates.empty': 'Keine Urkunde gewählt.',
+  'certificates.own_portrait': 'Eigenes Design, Hochformat',
+  'certificates.own_landscape': 'Eigenes Design, Querformat',
   'osrp_devices.title': 'OSRP-Geräte',
   'osrp_devices.intro':
     'Alle OSRP-Geräte: das des gewählten Bahnprofils, die gefundenen (USB, Netzwerk, letzte Bluetooth-Suche) und die von Hand angegebenen. Die Liste verbindet sich mit keinem Gerät: Ein USB-Anschluss zeigt, was sein USB-Chip angibt; ob dort ein OSRP-Gerät antwortet, zeigt sich, sobald es geöffnet ist. Ein Gerät öffnen, um es einzurichten, z. B. ein Ersatzgerät.',

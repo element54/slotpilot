@@ -1,18 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import type { PrintSettings, RaceResult, ResultEntry, SavedResult } from './api';
+import type {
+  CertificateDesignSummary,
+  PrintSettings,
+  RaceResult,
+  ResultEntry,
+  SavedResult,
+} from './api';
 import { translate, type Language } from './i18n';
 import {
-  builtinDesign,
   certificatesOf,
+  chosenDesign,
   defaultTexts,
+  designChoices,
   designs,
   digitScale,
   freshImageUrl,
   imagesOf,
   fitScale,
+  isBuiltinDesign,
   ordinal,
+  pageCss,
+  pageOf,
   placeAndDate,
   preselected,
+  previewSize,
   seriesCertificatesOf,
   seriesTexts,
   statsOf,
@@ -63,12 +74,76 @@ describe('certificates', () => {
     expect(designs).toEqual(['classic', 'motorsport', 'minimal', 'retro', 'kids']);
   });
 
-  it('reads the design chosen as one built in, else the classic one', () => {
-    for (const name of designs) expect(builtinDesign(name)).toBe(name);
-    // A design of one's own is drawn as the classic one until the print
-    // view knows designs of one's own.
-    expect(builtinDesign('club-frame')).toBe('classic');
-    expect(builtinDesign('')).toBe('classic');
+  it("tells the designs built in from those of one's own", () => {
+    for (const name of designs) expect(isBuiltinDesign(name)).toBe(true);
+    expect(isBuiltinDesign('club-frame')).toBe(false);
+    expect(isBuiltinDesign('')).toBe(false);
+  });
+
+  const own = (id: string, name: string, patch: Partial<CertificateDesignSummary> = {}) =>
+    ({ id, name, version: '1.0.0', page: 'portrait', ...patch }) as CertificateDesignSummary;
+
+  it("offers the designs built in first, then those of one's own by name", () => {
+    const choices = designChoices(
+      designs,
+      [
+        own('zebra', 'Zebra frame', { page: 'landscape' }),
+        own('broken', 'Broken', {
+          page: undefined,
+          problem: { code: 'bad_value', detail: 'bad' },
+        }),
+        own('club', 'club frame'),
+        own('award', 'Award'),
+      ],
+      'en',
+    );
+    expect(choices.map((choice) => choice.id)).toEqual([
+      'classic',
+      'motorsport',
+      'minimal',
+      'retro',
+      'kids',
+      'award',
+      'club',
+      'zebra',
+    ]);
+    expect(choices[0]).toEqual({ kind: 'builtin', id: 'classic', page: 'portrait' });
+    expect(choices.at(-1)).toEqual({
+      kind: 'own',
+      id: 'zebra',
+      name: 'Zebra frame',
+      page: 'landscape',
+    });
+    // Two of the same name keep an order: by their id.
+    expect(
+      designChoices([], [own('b', 'Frame'), own('a', 'Frame')], 'de').map((c) => c.id),
+    ).toEqual(['a', 'b']);
+  });
+
+  it('preselects the design chosen last, else the classic one', () => {
+    const choices = designChoices(designs, [own('club', 'Club frame')], 'en');
+    expect(chosenDesign('retro', choices)).toBe('retro');
+    expect(chosenDesign('club', choices)).toBe('club');
+    // A design of one's own that is gone, or not (yet) offered.
+    expect(chosenDesign('deleted', choices)).toBe('classic');
+    expect(chosenDesign('club', designChoices(designs, [], 'en'))).toBe('classic');
+    expect(chosenDesign('', choices)).toBe('classic');
+  });
+
+  it('prints each design on an A4 page of its own orientation', () => {
+    const choices = designChoices(
+      designs,
+      [own('wide', 'Wide', { page: 'landscape' }), own('tall', 'Tall')],
+      'en',
+    );
+    expect(pageOf('classic', choices)).toBe('portrait');
+    expect(pageOf('tall', choices)).toBe('portrait');
+    expect(pageOf('wide', choices)).toBe('landscape');
+    expect(pageOf('gone', choices)).toBe('portrait');
+    expect(pageCss('portrait')).toBe('@page { size: A4 portrait; margin: 0; }');
+    expect(pageCss('landscape')).toBe('@page { size: A4 landscape; margin: 0; }');
+    expect(previewSize('portrait')).toEqual({ width: 35, height: 49.5 });
+    expect(previewSize('landscape')).toEqual({ width: 49.5, height: 35 });
   });
 
   it('shows laps, total time, best lap and lane for races', () => {
@@ -174,6 +249,16 @@ describe('certificates', () => {
       '/api/drivers/7/photo',
       '/api/cars/3/photo',
     ]);
+  });
+
+  it("load the logo of each design offered, a design's own logo too", () => {
+    const printed = certificatesOf(result({}), 'en', t);
+    const designLogo = '/api/extensions/club/files/images/logo.svg?v=ab12';
+    expect(certificateLogo(designLogo, null, '/api/tracks/club/logo')).toBe(designLogo);
+    expect(
+      imagesOf(printed, '/api/print-logo?v=5', designLogo, null, '/api/print-logo?v=5'),
+    ).toEqual(['/api/print-logo?v=5', designLogo, '/api/drivers/1/photo']);
+    expect(freshImageUrl(designLogo, 1234)).toBe(designLogo);
   });
 
   it("show the logo for printouts, else the logo of the result's own track", () => {
