@@ -84,6 +84,8 @@ export function announcementText(
         name: name(event.lane),
         duration: formatStand(event.stood_ms),
       });
+    case 'lane_go':
+      return t('announce.lane_go', { lane: event.lane + 1, name: name(event.lane) });
     case 'best_start':
       return t('announce.best_start', {
         name: name(event.lane),

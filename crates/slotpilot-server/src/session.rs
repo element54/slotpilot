@@ -3,7 +3,7 @@
 //! and track events, and describes it all for the browsers.
 
 use std::cmp::Reverse;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,6 +11,7 @@ use slotpilot_cc::{Controller, Lights, TrackEvent};
 
 use crate::connector::LinkStatus;
 use crate::devices::{DeviceGroup, DeviceId};
+use slotpilot_core::pursuit;
 use slotpilot_core::start_lights::{GREEN_FOR, Lamps, LightType, Phase, StartSequence};
 use slotpilot_core::time::saturating_millis;
 use slotpilot_core::{
@@ -239,6 +240,19 @@ pub struct Session {
     draw: Vec<i64>,
     /// Driver ids by the result of the last qualifying, best first.
     qualifying_result: Option<Vec<i64>>,
+    /// The best lap of each driver in the last qualifying, in ms, by
+    /// driver id.
+    qualifying_best: BTreeMap<i64, u64>,
+    /// In a pursuit race, the start gap of each track lane: worked out
+    /// from `qualifying_best` when the run begins, or taken from its
+    /// journal. Empty in any other run.
+    start_gaps: Vec<Duration>,
+    /// In a pursuit race, the track lanes whose own green came after their
+    /// start gap, announced and logged.
+    greens_given: Vec<usize>,
+    /// In a pursuit race, the track lanes whose false start before their
+    /// own green was reported.
+    early_lanes: Vec<usize>,
     /// The series and round the results saved go to.
     series_choice: Option<SeriesChoice>,
     /// Who drove on each lane when the qualifying under way began.
@@ -381,6 +395,11 @@ pub struct SetupChoices {
     pub order: StartOrder,
     pub draw: Vec<i64>,
     pub qualifying_result: Option<Vec<i64>>,
+    /// The best lap of each driver in the last qualifying, in ms, by
+    /// driver id, for the start gaps of a pursuit race; drivers without
+    /// a lap are missing. Empty in choices kept before pursuit races.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub qualifying_best: BTreeMap<i64, u64>,
     /// Missing in choices kept before there were series.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub series: Option<SeriesChoice>,
@@ -568,6 +587,10 @@ impl Session {
             order: StartOrder::default(),
             draw: Vec::new(),
             qualifying_result: None,
+            qualifying_best: BTreeMap::new(),
+            start_gaps: Vec::new(),
+            greens_given: Vec::new(),
+            early_lanes: Vec::new(),
             series_choice: None,
             qualifying_drivers: Vec::new(),
             announcements: Vec::new(),
@@ -680,6 +703,11 @@ impl Session {
             heat_plan: HEAT_PLAN_VERSION,
             rules_version: RULES_VERSION,
             track_record_ms: self.track_record_ms(),
+            start_gaps_ms: self
+                .start_gaps
+                .iter()
+                .map(|&gap| saturating_millis(gap))
+                .collect(),
         }
     }
 
@@ -699,6 +727,7 @@ impl Session {
             heat_plan: _,
             rules_version,
             track_record_ms,
+            start_gaps_ms,
         } = entry
         else {
             return Err(SessionError::NotAllowed);
@@ -738,6 +767,10 @@ impl Session {
         self.order = *order;
         self.draw = draw.clone();
         self.qualifying_result = qualifying_result.clone();
+        self.start_gaps = start_gaps_ms
+            .iter()
+            .map(|&gap| Duration::from_millis(gap))
+            .collect();
         if let Some(record) = track_record_ms
             && let Some(replay) = &mut self.replay
         {
@@ -1292,6 +1325,7 @@ impl Session {
             pits: &self.pits,
             crews: &self.crews,
             reactions: &self.reactions,
+            start_gaps: &self.start_gaps,
         };
         let mut save = |mut result: RaceResult, heat: Option<usize>| {
             result.events = log.events(heat);
@@ -1611,6 +1645,8 @@ impl Session {
         self.timing = LapTiming::new(&self.track);
         self.pits = PitStops::default();
         self.reactions.reset();
+        self.greens_given.clear();
+        self.early_lanes.clear();
         self.bounces.clear();
         self.crews.reset();
         self.crews_heat = None;
@@ -1703,6 +1739,7 @@ impl Session {
         let now = self.now();
         self.check_power(now, false);
         self.advance(now);
+        self.give_lane_greens(now);
         self.observe(now);
         self.check_power(now, false);
     }
@@ -1746,13 +1783,16 @@ impl Session {
                 let events = announcer.observe(qualifying);
                 if qualifying.is_over() {
                     let drivers = &self.qualifying_drivers;
-                    self.qualifying_result = Some(
-                        qualifying
-                            .grid()
-                            .iter()
-                            .filter_map(|p| drivers.get(p.0 as usize).copied().flatten())
-                            .collect(),
-                    );
+                    let driver = |p: ParticipantId| drivers.get(p.0 as usize).copied().flatten();
+                    self.qualifying_result =
+                        Some(qualifying.grid().into_iter().filter_map(driver).collect());
+                    self.qualifying_best = qualifying
+                        .standings()
+                        .iter()
+                        .filter(|s| !s.disqualified)
+                        .filter_map(|s| Some((driver(s.participant)?, s.best_lap?)))
+                        .map(|(id, best)| (id, saturating_millis(best)))
+                        .collect();
                 }
                 for event in events {
                     self.say(qualifying_announcement_dto(event), now);
@@ -2027,14 +2067,152 @@ impl Session {
     }
 
     /// A start through a start mode went green at `go`: every driver of
-    /// the run under way starts timing their reaction from it.
+    /// the run under way starts timing their reaction from it; in a
+    /// pursuit race a lane with a start gap from its own green
+    /// (`give_lane_greens`).
     fn begin_reactions(&mut self, go: Timestamp) {
         let lanes = self.track.lanes.len();
         let greens: Vec<_> = (0..lanes)
             .filter(|&lane| self.takes_part(lane))
-            .filter_map(|lane| Some((lane, self.driving(lane)?.0, go)))
+            .filter_map(|lane| {
+                let green = self.start_gap(lane).is_zero().then_some(go);
+                Some((lane, self.driving(lane)?.0, green))
+            })
             .collect();
         self.reactions.start(lanes, greens);
+    }
+
+    /// Whether the next start begins a pursuit race: a race (not a mini
+    /// race) under a race profile with a pursuit start.
+    fn pursuit_next(&self) -> bool {
+        self.kind == SessionKind::Race
+            && self.profile().meeting.is_none()
+            && self.profile().pursuit.is_some()
+    }
+
+    /// The start gap of every track lane for a pursuit race about to
+    /// begin, from the best laps of the last qualifying of the drivers at
+    /// the controllers and the laps of the race (lanes without a driver
+    /// none); empty for any other run.
+    fn pursuit_gaps(&self) -> Vec<Duration> {
+        let profile = self.profile();
+        let (Some(rules), RaceMode::Laps(laps)) = (profile.pursuit, profile.rules.mode) else {
+            return Vec::new();
+        };
+        if !self.pursuit_next() {
+            return Vec::new();
+        }
+        let lanes = self.track.lanes.len();
+        let driven: Vec<(usize, i64)> = (0..lanes)
+            .filter_map(|lane| Some((lane, self.lane_entries.get(lane)?.driver.as_ref()?.id)))
+            .collect();
+        let best: Vec<Option<Duration>> = driven
+            .iter()
+            .map(|(_, id)| {
+                self.qualifying_best
+                    .get(id)
+                    .map(|&ms| Duration::from_millis(ms))
+            })
+            .collect();
+        let mut gaps = vec![Duration::ZERO; lanes];
+        for ((lane, _), gap) in driven.iter().zip(pursuit::gaps(&best, laps, &rules)) {
+            gaps[*lane] = gap;
+        }
+        gaps
+    }
+
+    /// Whether race control is told that the next start, a pursuit race,
+    /// has no best lap from a qualifying for any driver at the
+    /// controllers, so everyone starts together.
+    fn pursuit_without_qualifying(&self) -> bool {
+        self.in_setup()
+            && self.pursuit_next()
+            && !self.lane_entries.iter().any(|entry| {
+                entry
+                    .driver
+                    .as_ref()
+                    .is_some_and(|driver| self.qualifying_best.contains_key(&driver.id))
+            })
+    }
+
+    /// How long after the first green, in running time, track lane `lane`
+    /// of a pursuit race under way gets its own; zero otherwise.
+    fn start_gap(&self, lane: usize) -> Duration {
+        match &self.heat {
+            Some(Heat::Race { race, .. }) => race.start_gap(lane),
+            _ => Duration::ZERO,
+        }
+    }
+
+    /// The running time left at `now` until track lane `lane` of a pursuit
+    /// race under way gets its own green; `None` once it has, and
+    /// otherwise.
+    fn green_in(&self, lane: usize, now: Timestamp) -> Option<Duration> {
+        match &self.heat {
+            Some(Heat::Race { race, .. }) if !race.is_over() => {
+                Some(race.green_in(lane, now)).filter(|left| !left.is_zero())
+            }
+            _ => None,
+        }
+    }
+
+    /// In a pursuit race, gives each lane whose own green came by `now` its
+    /// green, in the order they came: announced (`lane_go`), logged
+    /// (`lane_green`) at the green, and its reaction timed from it. Called
+    /// before anything else at `now`, live and in a replay alike, so both
+    /// give the same greens at the same times.
+    fn give_lane_greens(&mut self, now: Timestamp) {
+        let Some(Heat::Race { race, .. }) = &self.heat else {
+            return;
+        };
+        let mut due: Vec<(Timestamp, usize)> = (0..self.track.lanes.len())
+            .filter(|&lane| !race.start_gap(lane).is_zero() && !self.greens_given.contains(&lane))
+            .filter_map(|lane| Some((race.green_at(lane).filter(|&at| at <= now)?, lane)))
+            .collect();
+        due.sort_unstable();
+        for (green, lane) in due {
+            self.greens_given.push(lane);
+            self.log_event(ResultEventKind::LaneGreen, Some(lane), green, false);
+            self.say(AnnouncementDto::LaneGo { lane }, green);
+            self.reactions.go(lane, green);
+        }
+    }
+
+    /// In a pursuit race, the car on track lane `lane` passed at `at`
+    /// before its own green, after the first: a false start. The race is
+    /// under way, so it is reported, not called off, with the race
+    /// profile's false-start penalty unless the lane has one from the
+    /// countdown already; once per lane. The pass does not count.
+    fn early(&mut self, lane: usize, at: Timestamp) {
+        if self.early_lanes.contains(&lane) {
+            return;
+        }
+        self.early_lanes.push(lane);
+        self.log_event(ResultEventKind::FalseStart, Some(lane), at, false);
+        self.say(
+            AnnouncementDto::FalseStart {
+                lane,
+                aborted: false,
+            },
+            at,
+        );
+        // A replay takes the penalty from the journal.
+        let Some(penalty) = self.profile().penalties.false_start else {
+            return;
+        };
+        let had_one = self.penalty_views().iter().any(|view| {
+            view.lane == lane
+                && self
+                    .penalty_meta
+                    .get(&(view.heat, view.record.id.0))
+                    .is_some_and(|meta| meta.source == PenaltySource::FalseStart)
+        });
+        if self.replay.is_none()
+            && !had_one
+            && let Some(row) = self.row_of_lane(lane)
+        {
+            let _ = self.penalize(row, None, penalty, None, PenaltySource::FalseStart, at);
+        }
     }
 
     /// Whether someone drives on track lane `lane` in the run, heat or
@@ -3369,6 +3547,7 @@ impl Session {
             order: self.order,
             draw: self.draw.clone(),
             qualifying_result: self.qualifying_result.clone(),
+            qualifying_best: self.qualifying_best.clone(),
             series: self.series_choice,
         }
     }
@@ -3416,6 +3595,7 @@ impl Session {
         self.order = choices.order;
         self.draw = choices.draw.clone();
         self.qualifying_result = choices.qualifying_result.clone();
+        self.qualifying_best = choices.qualifying_best.clone();
         self.series_choice = choices.series;
         self.set_entrants(entrants)
     }
@@ -3851,6 +4031,10 @@ impl Session {
     /// Applies a race control command given at `now` on the race clock and
     /// records it in the journal.
     fn execute(&mut self, command: Command, now: Timestamp) -> Result<(), SessionError> {
+        if self.in_setup() {
+            // Worked out once, then journaled: a replay takes them from there.
+            self.start_gaps = self.pursuit_gaps();
+        }
         let begin = self.in_setup().then(|| self.begin_entry());
         if begin.is_some() {
             self.rules_version = RULES_VERSION;
@@ -3899,6 +4083,8 @@ impl Session {
     /// Applies a race control command at `now` on the race clock, and
     /// keeps the pauses it makes or ends for the analysis.
     fn command_at(&mut self, command: Command, now: Timestamp) -> Result<(), SessionError> {
+        // A pursuit lane green by now is so before the command, e.g. a pause.
+        self.give_lane_greens(now);
         let before = self.snapshot_at(now).state;
         // An end is logged where the run stood, before it ends.
         let ending = (self.run.is_some() && matches!(command, Command::End | Command::EndRun))
@@ -4233,6 +4419,9 @@ impl Session {
                     if leave_out && entry.driver.is_none() {
                         race.leave_out(lane);
                     }
+                }
+                if kind == SessionKind::Race && !self.start_gaps.is_empty() {
+                    race.stagger(&self.start_gaps);
                 }
                 let (announcer, events) = if restart {
                     Announcer::restart(&race)
@@ -4701,6 +4890,7 @@ impl Session {
     /// `device` reported it (`None` in journals written before passes
     /// named their device).
     fn apply_event(&mut self, event: TrackEvent, device: Option<DeviceId>) {
+        self.give_lane_greens(event.at());
         let device = device.and_then(|id| self.result_device(id));
         match event {
             TrackEvent::Pass { lane, at } => {
@@ -4754,6 +4944,9 @@ impl Session {
                     if status == PassStatus::TooSoon {
                         self.watch_bounce(lane, driving, &moment);
                     }
+                    if status == PassStatus::BeforeGreen {
+                        self.early(lane, at);
+                    }
                     if self.refuel_place(lane) == Some(RefuelPlace::StartFinish) {
                         self.log
                             .arrived(lane, RefuelPlace::StartFinish, device, &moment);
@@ -4776,8 +4969,10 @@ impl Session {
                             status,
                             PassStatus::Lap | PassStatus::Finished | PassStatus::Penalty
                         );
-                        let starts =
-                            !matches!(status, PassStatus::TooSoon | PassStatus::OutOfOrder);
+                        let starts = !matches!(
+                            status,
+                            PassStatus::TooSoon | PassStatus::OutOfOrder | PassStatus::BeforeGreen
+                        );
                         let measured = self.timing.start_finish(
                             lane,
                             at,
@@ -4900,6 +5095,7 @@ impl Session {
             pits: &self.pits,
             crews: &self.crews,
             reactions: &self.reactions,
+            start_gaps: &self.start_gaps,
         }
     }
 
@@ -5036,6 +5232,9 @@ impl Session {
                             },
                             length_cm: lane.length_cm,
                             scale,
+                            green_in_ms: self
+                                .green_in(index, now)
+                                .map(|left| u32::try_from(left.as_millis()).unwrap_or(u32::MAX)),
                         }
                     })
                     .collect(),
@@ -5089,11 +5288,13 @@ impl Session {
             power_cut: (0..self.track.lanes.len())
                 .filter(|&lane| {
                     self.cut_for_change(lane, state, now)
+                        || self.green_in(lane, now).is_some()
                         || self.cut_at_finish(lane, state, now)
                         || self.cut_knocked_out(lane, state)
                         || self.cut_unused(lane)
                 })
                 .collect(),
+            pursuit_without_qualifying: self.pursuit_without_qualifying(),
             track_power: self.recovery.is_none()
                 && self.chaos_switches.is_empty()
                 && if let Some(countdown) = &self.countdown {
@@ -5716,8 +5917,7 @@ fn race_pass(pass: RacePass) -> Option<PassLog> {
                 RaceRejection::Disqualified => PassStatus::Disqualified,
                 RaceRejection::WornTires => PassStatus::WornTires,
                 RaceRejection::KnockedOut => PassStatus::KnockedOut,
-                // The session does not stagger starts yet.
-                RaceRejection::BeforeGreen => PassStatus::NotInRun,
+                RaceRejection::BeforeGreen => PassStatus::BeforeGreen,
             },
             None,
         ),
@@ -8186,6 +8386,7 @@ mod tests {
                         scale: None,
                         team: None,
                         drivers: Vec::new(),
+                        green_in_ms: None,
                     },
                     LaneDto {
                         name: None,
@@ -8197,6 +8398,7 @@ mod tests {
                         scale: None,
                         team: None,
                         drivers: Vec::new(),
+                        green_in_ms: None,
                     },
                 ],
                 power_relays: true,
@@ -16519,5 +16721,390 @@ mod tests {
         // The best start, due before the crash, is not announced after it.
         tick_at(&mut after, 30_000);
         assert_eq!(best_starts(&mut after), []);
+    }
+
+    /// A pursuit race of `laps` laps on two lanes, started by race control
+    /// at once and resumed so too, for drivers 1 and 2.
+    fn pursuit(laps: usize) -> Setup {
+        pursuit_with(laps, |_| {})
+    }
+
+    /// `pursuit`, with the race profile changed by `change`.
+    fn pursuit_with(laps: usize, change: impl FnOnce(&mut RaceProfile)) -> Setup {
+        let mut profile = with_start_modes(
+            race_profile("r", RaceMode::Laps(laps)),
+            Some(StartMode::RaceControl),
+            None,
+            Some(StartMode::RaceControl),
+        );
+        profile.pursuit = Some(slotpilot_core::PursuitRules {
+            order: slotpilot_core::PursuitOrder::Pursuit,
+            max_gap: Duration::from_secs(30),
+        });
+        change(&mut profile);
+        let mut setup = with_profile(profile);
+        setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+        setup
+    }
+
+    /// Drives a qualifying with everyone at once whose drivers set `best`
+    /// (by lane) as their only lap, and goes back to setup for the race.
+    fn qualify(setup: &mut Setup, best: &[u64]) {
+        setup.session.select_kind(SessionKind::Qualifying).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        for (lane, &millis) in best.iter().enumerate() {
+            setup.pass(lane, millis);
+        }
+        setup.command_at(9_000, Command::End).unwrap();
+        setup.command_at(9_000, Command::BackToSetup).unwrap();
+        setup.session.select_kind(SessionKind::Race).unwrap();
+        setup.take_result_changes_and_announcements();
+    }
+
+    /// Each lane's time left until its green.
+    fn greens_in(setup: &Setup) -> Vec<Option<u32>> {
+        let snapshot = setup.session.snapshot();
+        snapshot.track.lanes.iter().map(|l| l.green_in_ms).collect()
+    }
+
+    fn lane_gos(setup: &mut Setup) -> Vec<AnnouncementDto> {
+        setup
+            .session
+            .take_announcements()
+            .into_iter()
+            .filter(|event| matches!(event, AnnouncementDto::LaneGo { .. }))
+            .collect()
+    }
+
+    /// The events of `kind` logged so far: lane (from 1) and race clock.
+    fn logged(setup: &Setup, kind: ResultEventKind) -> Vec<(Option<usize>, f64)> {
+        let (_, result) = setup.session.run_result().unwrap();
+        result
+            .events
+            .iter()
+            .filter(|e| e.kind == kind)
+            .map(|e| (e.lane, e.at_s))
+            .collect()
+    }
+
+    fn begin_gaps(journal: &[JournalEntry]) -> Vec<u64> {
+        match journal.first() {
+            Some(JournalEntry::Begin { start_gaps_ms, .. }) => start_gaps_ms.clone(),
+            _ => panic!("no begin"),
+        }
+    }
+
+    #[test]
+    fn the_best_laps_of_a_qualifying_are_kept_with_the_setup_choices() {
+        let mut setup = pursuit(10);
+        qualify(&mut setup, &[4_000, 4_200]);
+        let choices = setup.session.setup_choices();
+        assert_eq!(
+            choices.qualifying_best,
+            BTreeMap::from([(1, 4_000), (2, 4_200)])
+        );
+        let json = serde_json::to_string(&choices).unwrap();
+        assert!(
+            json.contains(r#""qualifying_best":{"1":4000,"2":4200}"#),
+            "{json}"
+        );
+        let mut after = pursuit(10);
+        after
+            .session
+            .restore_choices(&serde_json::from_str(&json).unwrap(), Vec::new())
+            .unwrap();
+        assert_eq!(
+            after.session.setup_choices().qualifying_best,
+            choices.qualifying_best
+        );
+        // Choices kept before pursuit races have none.
+        let old = r#"{"track":"a","race":"r","kind":"race","mini":{"length":{"kind":"laps","laps":10},"fuel_per_lap":null,"start_lights":true},"entrants":[],"order":"qualifying","draw":[],"qualifying_result":[1,2]}"#;
+        let old: SetupChoices = serde_json::from_str(old).unwrap();
+        assert!(old.qualifying_best.is_empty());
+        assert_eq!(old.qualifying_result, Some(vec![1, 2]));
+        assert!(
+            !serde_json::to_string(&old)
+                .unwrap()
+                .contains("qualifying_best")
+        );
+    }
+
+    #[test]
+    fn a_pursuit_race_gives_each_lane_its_green_after_its_gap_from_the_qualifying() {
+        let mut setup = pursuit(10);
+        qualify(&mut setup, &[4_000, 4_200]);
+        assert!(!setup.session.snapshot().pursuit_without_qualifying);
+        let mut journal = Vec::new();
+        setup.command_at(10_000, Command::Start).unwrap();
+        journal_of(&mut setup, &mut journal);
+        // 200 ms behind over 10 laps.
+        assert_eq!(begin_gaps(&journal), [0, 2_000]);
+        assert_eq!(greens_in(&setup), [None, Some(2_000)]);
+        assert_eq!(setup.session.snapshot().power_cut, [1]);
+        assert!(setup.session.snapshot().track_power);
+        tick_at(&mut setup, 11_500);
+        assert_eq!(greens_in(&setup), [None, Some(500)]);
+        assert_eq!(lane_gos(&mut setup), []);
+        tick_at(&mut setup, 12_050);
+        assert_eq!(lane_gos(&mut setup), [AnnouncementDto::LaneGo { lane: 1 }]);
+        assert_eq!(greens_in(&setup), [None, None]);
+        assert!(setup.session.snapshot().power_cut.is_empty());
+        // Logged at its green, once.
+        tick_at(&mut setup, 13_000);
+        assert_eq!(lane_gos(&mut setup), []);
+        assert_eq!(logged(&setup, ResultEventKind::LaneGreen), [(Some(2), 2.0)]);
+    }
+
+    #[test]
+    fn a_pause_holds_the_greens_still_to_come() {
+        let mut setup = pursuit(10);
+        qualify(&mut setup, &[4_000, 4_200]);
+        setup.command_at(10_000, Command::Start).unwrap();
+        setup.command_at(11_000, Command::Pause).unwrap();
+        tick_at(&mut setup, 30_000);
+        assert_eq!(greens_in(&setup), [None, Some(1_000)]);
+        assert_eq!(setup.session.snapshot().power_cut, [1]);
+        assert_eq!(lane_gos(&mut setup), []);
+        // Resumed through its start mode: green for the rest at once.
+        setup.command_at(40_000, Command::Resume).unwrap();
+        tick_at(&mut setup, 40_900);
+        assert_eq!(greens_in(&setup), [None, Some(100)]);
+        // A pass before it is no lap.
+        setup.pass(1, 40_950);
+        assert_eq!(setup.laps(), [(0, 0), (1, 0)]);
+        tick_at(&mut setup, 41_000);
+        assert_eq!(lane_gos(&mut setup), [AnnouncementDto::LaneGo { lane: 1 }]);
+        // Lap 1 is timed from its green.
+        setup.pass(1, 45_200);
+        let snapshot = setup.session.snapshot();
+        let lane_1 = snapshot.standings.iter().find(|s| s.lane == 1).unwrap();
+        assert_eq!((lane_1.laps, lane_1.last_lap_ms), (1, Some(4_200)));
+    }
+
+    #[test]
+    fn a_pass_before_the_own_green_after_the_first_is_a_reported_false_start_with_its_penalty() {
+        let mut setup = pursuit_with(10, |profile| {
+            profile.penalties.false_start = Some(Penalty::Time(Duration::from_secs(5)));
+        });
+        qualify(&mut setup, &[4_000, 4_200]);
+        setup.command_at(10_000, Command::Start).unwrap();
+        setup.take_result_changes_and_announcements();
+        setup.pass(1, 11_000);
+        setup.pass(1, 11_800);
+        let said: Vec<_> = setup
+            .session
+            .take_announcements()
+            .into_iter()
+            .filter(|e| matches!(e, AnnouncementDto::FalseStart { .. }))
+            .collect();
+        assert_eq!(
+            said,
+            [AnnouncementDto::FalseStart {
+                lane: 1,
+                aborted: false
+            }]
+        );
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Running);
+        let penalties: Vec<_> = snapshot
+            .penalties
+            .iter()
+            .map(|p| (p.lane, p.penalty, p.source))
+            .collect();
+        assert_eq!(
+            penalties,
+            [(
+                1,
+                PenaltyDto::Time { time_ms: 5_000 },
+                PenaltySource::FalseStart
+            )]
+        );
+        assert_eq!(setup.laps(), [(0, 0), (1, 0)]);
+        assert_eq!(
+            logged(&setup, ResultEventKind::FalseStart),
+            [(Some(2), 1.0)]
+        );
+        let (_, result) = setup.session.run_result().unwrap();
+        let passes: Vec<_> = result
+            .events
+            .iter()
+            .filter(|e| e.kind == ResultEventKind::Pass)
+            .map(|e| e.pass)
+            .collect();
+        assert_eq!(
+            passes,
+            [Some(PassStatus::BeforeGreen), Some(PassStatus::BeforeGreen)]
+        );
+        // After its green it drives as anyone.
+        setup.pass(1, 12_400);
+        assert_eq!(reactions(&setup)[1].1, Some(400));
+    }
+
+    #[test]
+    fn before_the_first_green_the_false_start_rule_of_the_profile_applies() {
+        let mut setup = pursuit_with(10, |profile| {
+            profile.start_lights = Some(StartLightSettings {
+                qualifying: None,
+                resume: None,
+                ..lights(FalseStart::Abort)
+            });
+        });
+        setup.session.hold = || 0.0;
+        qualify(&mut setup, &[4_000, 4_200]);
+        setup.command_at(10_000, Command::Start).unwrap();
+        assert!(setup.session.counting_down());
+        setup.pass(1, 11_000);
+        assert!(!setup.session.counting_down());
+        assert!(setup.session.in_setup());
+        assert!(
+            setup
+                .session
+                .take_announcements()
+                .contains(&AnnouncementDto::FalseStart {
+                    lane: 1,
+                    aborted: true
+                })
+        );
+        // Started again, the first lane goes with the lights.
+        setup.command_at(20_000, Command::Start).unwrap();
+        tick_at(&mut setup, 24_200);
+        assert_eq!(greens_in(&setup), [None, Some(2_000)]);
+    }
+
+    #[test]
+    fn each_lane_reacts_from_its_own_green() {
+        let mut setup = pursuit(10);
+        qualify(&mut setup, &[4_000, 4_200]);
+        setup.command_at(10_000, Command::Start).unwrap();
+        setup.pass(0, 10_400);
+        tick_at(&mut setup, 12_000);
+        assert_eq!(best_starts(&mut setup), [], "lane 1 has not reacted");
+        setup.pass(1, 12_350);
+        assert_eq!(
+            reactions(&setup),
+            [
+                (0, Some(400), false, Some(400)),
+                (1, Some(350), true, Some(2_350))
+            ]
+        );
+        assert_eq!(
+            best_starts(&mut setup),
+            [AnnouncementDto::BestStart {
+                lane: 1,
+                reaction_ms: 350
+            }]
+        );
+    }
+
+    #[test]
+    fn a_replay_of_the_journal_starts_the_lanes_alike() {
+        let mut before = pursuit(10);
+        qualify(&mut before, &[4_000, 4_200]);
+        let mut journal = Vec::new();
+        before.command_at(10_000, Command::Start).unwrap();
+        before.pass(0, 10_300);
+        before.command_at(11_000, Command::Pause).unwrap();
+        before.command_at(15_000, Command::Resume).unwrap();
+        before.pass(1, 15_500);
+        tick_at(&mut before, 16_000);
+        before.pass(1, 16_250);
+        before.pass(0, 18_000);
+        journal_of(&mut before, &mut journal);
+        // A fresh session, without the qualifying: the gaps come from the
+        // journal.
+        let mut after = pursuit(10);
+        after.session.offer_recovery(journal, Some(16_300));
+        after.session.recover().unwrap();
+        assert_eq!(reactions(&after), reactions(&before));
+        assert_eq!(after.laps(), before.laps());
+        for kind in [
+            ResultEventKind::LaneGreen,
+            ResultEventKind::FalseStart,
+            ResultEventKind::Reaction,
+        ] {
+            assert_eq!(logged(&after, kind), logged(&before, kind), "{kind:?}");
+        }
+        assert_eq!(logged(&after, ResultEventKind::LaneGreen), [(Some(2), 6.0)]);
+    }
+
+    #[test]
+    fn a_journal_begun_before_pursuit_races_starts_everyone_together() {
+        let mut before = pursuit(10);
+        qualify(&mut before, &[4_000, 4_200]);
+        let mut journal = Vec::new();
+        before.command_at(10_000, Command::Start).unwrap();
+        journal_of(&mut before, &mut journal);
+        let Some(JournalEntry::Begin { start_gaps_ms, .. }) = journal.first_mut() else {
+            panic!("no begin");
+        };
+        start_gaps_ms.clear();
+        let json = serde_json::to_string(&journal[0]).unwrap();
+        assert!(!json.contains("start_gaps_ms"));
+        journal[0] = serde_json::from_str(&json).unwrap();
+        let mut after = pursuit(10);
+        after.session.offer_recovery(journal, Some(10_500));
+        after.session.recover().unwrap();
+        assert_eq!(greens_in(&after), [None, None]);
+        assert!(after.session.snapshot().power_cut.is_empty());
+    }
+
+    #[test]
+    fn without_any_qualifying_everyone_starts_together_and_race_control_is_told() {
+        let mut setup = pursuit(10);
+        assert!(setup.session.snapshot().pursuit_without_qualifying);
+        // Not for a qualifying under the same profile.
+        setup.session.select_kind(SessionKind::Qualifying).unwrap();
+        assert!(!setup.session.snapshot().pursuit_without_qualifying);
+        setup.session.select_kind(SessionKind::Race).unwrap();
+        let mut journal = Vec::new();
+        setup.command_at(1_000, Command::Start).unwrap();
+        journal_of(&mut setup, &mut journal);
+        assert_eq!(begin_gaps(&journal), [0, 0]);
+        assert!(!setup.session.snapshot().pursuit_without_qualifying);
+        assert_eq!(greens_in(&setup), [None, None]);
+        assert!(setup.session.snapshot().power_cut.is_empty());
+        // Nor without a pursuit.
+        let setup = started_by_race_control(10);
+        assert!(!setup.session.snapshot().pursuit_without_qualifying);
+    }
+
+    #[test]
+    fn the_result_of_a_pursuit_race_has_the_start_gaps_and_laps_without_them() {
+        let mut setup = pursuit(2);
+        qualify(&mut setup, &[4_000, 4_500]);
+        setup.command_at(10_000, Command::Start).unwrap();
+        setup.pass(0, 14_000);
+        setup.pass(0, 18_000);
+        tick_at(&mut setup, 11_000);
+        setup.pass(1, 15_500);
+        setup.pass(1, 20_000);
+        let (saved, _) = results(&mut setup);
+        let entries: Vec<_> = saved[0]
+            .entries
+            .iter()
+            .map(|e| (e.lane, e.time_s, e.best_lap_s, e.start_gap_s))
+            .collect();
+        assert_eq!(
+            entries,
+            [
+                (Some(1), Some(8.0), Some(4.0), Some(0.0)),
+                (Some(2), Some(10.0), Some(4.5), Some(1.0))
+            ]
+        );
+        assert!(
+            saved[0]
+                .to_csv(&[])
+                .lines()
+                .next()
+                .unwrap()
+                .contains(",start_gap_s,")
+        );
+        // Any other race has none.
+        let mut setup = started_by_race_control(1);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 3_000);
+        setup.pass(1, 3_200);
+        let (saved, _) = results(&mut setup);
+        assert!(saved[0].entries.iter().all(|e| e.start_gap_s.is_none()));
     }
 }

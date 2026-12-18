@@ -85,6 +85,7 @@ function events(
           { kind: 'knocked_out', lane },
         ] as const)
       : []),
+    { kind: 'lane_go', lane },
     { kind: 'false_start', lane, aborted: false },
     { kind: 'false_start', lane, aborted: true },
     { kind: 'chaos_called', lane },

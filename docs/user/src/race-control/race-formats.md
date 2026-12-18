@@ -41,9 +41,7 @@ It works for races in heats too, over all heats.
 
 ## Pursuit start
 
-In a pursuit race every lane is to get its green at a time of its own, worked out from the best laps of the qualifying before the race, and whoever completes the laps first wins.
-
-> **Note:** So far only the race profile has this setting. The race itself does not start in pursuit yet: under such a profile everyone starts together, as in any lap race.
+In a pursuit race every lane gets its green at a time of its own, worked out from the best laps of the qualifying before the race, and whoever completes the laps first wins.
 
 To set one up, in the race profile on the **Race** tab:
 
@@ -55,5 +53,18 @@ To set one up, in the race profile on the **Race** tab:
 4. Set the **Largest gap (s)**: no driver starts more than this after the first (30 seconds by default, at most 300).
 
 A driver without a qualifying time counts as the slowest. Without any qualifying time everyone starts together.
+
+### Racing it
+
+1. Drive a qualifying with the drivers of the race. SlotPilot keeps each driver's best lap, also across a restart of the service, until the next qualifying.
+2. Choose the race and click **Start**. If no driver of the race has a time from the qualifying, race control shows **No qualifying: everyone starts together.** The race starts all the same.
+3. The start lights count down as for any race, in the race profile's start mode, and the first lane (or every lane with the same gap) starts with them. The lamps at the track show only this first start.
+4. Every other lane gets its own green after its gap: "Lane 2 go: …" is announced, and with a track power relay per lane the lane gets power only then.
+
+- A car that passes start/finish before the start lights go out makes a false start as in any race (see [Start lights and false starts](start-lights.md#false-starts)).
+- A car that passes start/finish after the first green but before its own makes a false start too: it is announced, the race goes on, and the race profile's penalty for a false start applies (once per driver, not again if they had one from the countdown). That pass does not count; the lap times of the lane count from its own green.
+- A pause or chaos holds every green still to come. After the resume (in the race profile's start mode for resuming), each lane still waiting gets its green after the time it had left.
+- The race clock runs from the first green, so the driver who completes the laps first wins. Lap times, best laps and records hold no gap.
+- The result has a **start gap** for each driver: how long after the first green they started, pauses not counted. The results CSV has it as `start_gap_s`. The event log lists each lane's green.
 
 **Pursuit start** is not offered for a time race, a knock-out race, a consistency race, races in heats or a tournament bracket, nor in a mini race.

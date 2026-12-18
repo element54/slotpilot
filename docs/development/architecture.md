@@ -443,7 +443,8 @@ The page is `ui/src/CommandLogPage.svelte` (`/command-log`, `view_command_log`),
 
 What race control chose in setup survives a restart of the service.
 
-- `Session::setup_choices` and `restore_choices` handle them (`SetupChoices`: drivers and cars by id, and the series and round results go to, `series`, see [Race series](results.md#race-series)).
+- `Session::setup_choices` and `restore_choices` handle them (`SetupChoices`: drivers and cars by id, the start order of the last qualifying, `qualifying_result`, each driver's best lap in it in ms, `qualifying_best`, for the gaps of a [pursuit race](racing.md#pursuit-races), and the series and round results go to, `series`, see [Race series](results.md#race-series)).
+- Fields added later have serde defaults, so choices kept by an older version still load (`series` and `qualifying_best` missing: none).
 - `app.rs` writes them as JSON to the `setup_choices` setting whenever they change and restores them on start, before a journaled run is offered for recovery.
 
 ## Crash recovery
@@ -454,7 +455,7 @@ A run under way survives a crash of the service: it is journaled in the database
 
 While a run is under way the session journals it (`journal.rs`):
 
-- a `Begin` entry with the profiles as JSON, lanes, entrants and start order;
+- a `Begin` entry with the profiles as JSON, lanes, entrants and start order, and in a pursuit race the start gap of each lane in ms (`start_gaps_ms`, worked out from the qualifying when the run began; empty otherwise and in older journals, which then start everyone together);
 - then every accepted command and every pass, leave, sector, speed trap and refuel point entry and exit with its device and its time on the race clock, and run ids.
 
 `app.rs` writes the entries through `slotpilot-store/src/journal.rs`, and the race clock at most once a second. Both are taken from the session in `App::publish` together and written in one transaction (`Database::write_journal`, all or nothing; the journal mode and `synchronous` stay SQLite's defaults). Leaving the run clears the journal.
@@ -495,7 +496,7 @@ So far:
 
 ### Determinism
 
-The race logic must stay deterministic for the replay: anything random (start order draw, run ids) is journaled.
+The race logic must stay deterministic for the replay: anything random (start order draw, run ids) is journaled, and so is what comes from outside the run, such as the start gaps of a pursuit race.
 
 ## Latency
 

@@ -80,6 +80,8 @@ struct Row {
     levels: Option<ResultLevels>,
     /// The reaction time of the start.
     reaction: Option<Duration>,
+    /// In a pursuit race, the start gap.
+    start_gap: Option<Duration>,
 }
 
 /// What the session measured besides lap times, by driver.
@@ -89,6 +91,9 @@ pub struct Measurements<'a> {
     pub pits: &'a PitStops,
     pub crews: &'a Crews,
     pub reactions: &'a ReactionTimes,
+    /// In a pursuit race, the start gap of each track lane; empty
+    /// otherwise.
+    pub start_gaps: &'a [Duration],
 }
 
 /// The driver changes of a team on `lane` and who completed each lap
@@ -175,6 +180,7 @@ fn result(
                 let scale = info.scale.or(entry.car.as_ref().and_then(|car| car.scale));
                 ResultEntry {
                     reaction_s: row.reaction.map(seconds),
+                    start_gap_s: row.start_gap.map(seconds),
                     shared_place: None,
                     knocked_out: row.knocked_out.map(|out| ResultKnockout {
                         lap: out.laps,
@@ -425,6 +431,7 @@ pub fn practice_result(
                 tires: tires_of(practice.race(), s.lane, false),
                 levels: levels_of(practice.race(), s.lane),
                 reaction: None,
+                start_gap: None,
             }
         })
         .collect();
@@ -465,6 +472,7 @@ pub fn qualifying_result(
             tires: None,
             levels: None,
             reaction: reaction_of(measured, (None, s.participant.0 as usize)),
+            start_gap: None,
         })
         .collect();
     result(info, ResultKind::Qualifying, None, Some(length), rows)
@@ -503,6 +511,7 @@ pub fn race_result(
                 tires: tires_of(race, s.lane, true),
                 levels: levels_of(race, s.lane),
                 reaction: reaction_of(measured, (None, s.lane)),
+                start_gap: measured.start_gaps.get(s.lane).copied(),
             }
         })
         .collect();
@@ -607,6 +616,7 @@ pub fn heat_result(
             tires: race.and_then(|race| tires_of(race, seat, true)),
             levels: race.and_then(|race| levels_of(race, seat)),
             reaction: reaction_of(measured, (Some(index), r.lane)),
+            start_gap: None,
         })
         .collect();
     let heat = meeting.heats().get(index).map(|heat| ResultHeat {
@@ -669,6 +679,7 @@ pub fn running_heat_result(
                 tires: tires_of(race, s.lane, true),
                 levels: levels_of(race, s.lane),
                 reaction: reaction_of(measured, (Some(index), lane)),
+                start_gap: None,
             }
         })
         .collect();
@@ -791,6 +802,7 @@ fn standing_rows(
                 tires: None,
                 levels: None,
                 reaction: None,
+                start_gap: None,
             }
         })
         .collect()

@@ -105,6 +105,7 @@ describe('announcementText', () => {
     expect(de({ kind: 'best_start', lane: 0, reaction_ms: 312 })).toBe(
       'Bester Start: Anna, 0.312 s',
     );
+    expect(de({ kind: 'lane_go', lane: 0 })).toBe('Spur 1 frei: Anna');
     expect(de({ kind: 'time_up' })).toBe('Die Zeit ist abgelaufen');
     expect(de({ kind: 'race_over', winner: 0 })).toBe('Rennen beendet. Sieger: Anna');
     expect(de({ kind: 'race_over', winner: null })).toBe('Rennen beendet');

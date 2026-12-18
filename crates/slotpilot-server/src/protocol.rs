@@ -580,9 +580,15 @@ pub struct Snapshot {
     /// offered.
     pub track_power: bool,
     /// Lanes without power while the rest of the track has it: for a while
-    /// after a driver change and, if the race profile says so, once their
-    /// driver has finished.
+    /// after a driver change, in a pursuit race until their own green and,
+    /// if the race profile says so, once their driver has finished.
     pub power_cut: Vec<usize>,
+    /// In setup, the next start is a pursuit race in which no driver has a
+    /// best lap from the last qualifying: everyone starts together, which
+    /// race control is told. Missing when false.
+    #[serde(skip_serializing_if = "is_false")]
+    #[schema(required = false)]
+    pub pursuit_without_qualifying: bool,
     /// The chaos switches that are on, by lane (`null`: one without a
     /// lane): nothing starts or resumes until they are off.
     pub chaos_switches: Vec<Option<usize>>,
@@ -1340,6 +1346,13 @@ pub struct LaneDto {
     /// speeds scaled up: the race profile's, else the car's own, if any.
     #[schema(required = true)]
     pub scale: Option<u32>,
+    /// In a pursuit race under way, the running time left until the lane
+    /// gets its own green, in ms; it stands still in a pause. Missing once
+    /// the lane is green, for a lane that starts with the first green and
+    /// in any other run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub green_in_ms: Option<u32>,
 }
 
 /// Where the car of a lane refuels, from the track profile.
@@ -1755,6 +1768,12 @@ pub enum AnnouncementDto {
     BestStart {
         lane: usize,
         reaction_ms: u32,
+    },
+    /// In a pursuit race, `lane` got its own green, after its start gap:
+    /// its track power comes on and its passes count. Not for the lanes
+    /// that start with the first green.
+    LaneGo {
+        lane: usize,
     },
 }
 
@@ -2284,6 +2303,7 @@ mod tests {
                             melody: Some("/api/teams/4/melody?v=1".into()),
                         }),
                         drivers: vec![DriverRef::named(8, "Bea", "BEA")],
+                        green_in_ms: None,
                     },
                     LaneDto {
                         name: None,
@@ -2295,6 +2315,7 @@ mod tests {
                         scale: None,
                         team: None,
                         drivers: Vec::new(),
+                        green_in_ms: Some(2_500),
                     },
                 ],
                 power_relays: true,
@@ -2414,6 +2435,7 @@ mod tests {
             }),
             track_power: false,
             power_cut: vec![1],
+            pursuit_without_qualifying: true,
             penalties: vec![
                 PenaltyEntryDto {
                     id: 0,
@@ -2501,7 +2523,7 @@ mod tests {
                                   "spoken_name": null, "photo": null, "melody": null}]},
                     {"name": null, "color": "#ef4444", "driver": null, "car": null,
                      "refuel": "zone", "length_cm": null, "scale": null,
-                     "team": null, "drivers": []},
+                     "team": null, "drivers": [], "green_in_ms": 2500},
                 ], "power_relays": true, "chaos_buttons": false},
                 "race_profile": {"id": "laps-10", "name": "10 laps"},
                 "mode": {"kind": "laps", "laps": 10},
@@ -2551,6 +2573,7 @@ mod tests {
                 },
                 "track_power": false,
                 "power_cut": [1],
+                "pursuit_without_qualifying": true,
                 "penalties": [
                     {"id": 0, "heat": null, "lane": 1, "penalty": {"kind": "laps", "laps": 1},
                      "status": "active", "lap": 1, "name": "Cutting", "source": "race_control"},
@@ -2913,6 +2936,7 @@ mod tests {
                     lane: 0,
                     reaction_ms: 312,
                 },
+                AnnouncementDto::LaneGo { lane: 1 },
             ],
         })
         .unwrap();
@@ -2929,6 +2953,7 @@ mod tests {
                      "melody": null}},
                 {"kind": "qualifying_run_over", "lane": 1, "position": 3},
                 {"kind": "best_start", "lane": 0, "reaction_ms": 312},
+                {"kind": "lane_go", "lane": 1},
             ]})
         );
     }

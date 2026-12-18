@@ -142,6 +142,10 @@ describe('shownEvents', () => {
     expect(shownEvents([{ ...event('reaction', 1, 2), time_s: 0.412 }], [0])).toHaveLength(0);
   });
 
+  it('lists the green of each lane of a pursuit race', () => {
+    expect(shownEvents([event('lane_green', 1, 2)], [1])).toHaveLength(1);
+  });
+
   it('lists track records', () => {
     expect(shownEvents([event('track_record', 2, 1)], null)).toHaveLength(1);
   });
@@ -195,6 +199,10 @@ describe('eventText', () => {
         translate('de', key, params),
       ),
     ).toBe('Reaktionszeit Jonas (0.530)');
+  });
+
+  it('names the driver whose lane got its own green', () => {
+    expect(eventText(event('lane_green', 1, 2), name, t)).toBe('Lap 1: green for Mia');
   });
 
   it('names the lane of a chaos button and how long the race stood', () => {

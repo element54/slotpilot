@@ -1473,6 +1473,8 @@ impl Part {
                             .collect()
                     }),
                     refuel: RefuelDto::None,
+                    // A replay shows no countdowns to a lane's green.
+                    green_in_ms: None,
                     length_cm: lane.length_cm,
                 }
             })
@@ -1569,6 +1571,7 @@ impl Part {
                 RaceStatus::Running | RaceStatus::BetweenRuns | RaceStatus::Setup
             ),
             power_cut: Vec::new(),
+            pursuit_without_qualifying: false,
             chaos_switches: Vec::new(),
             sensor_bounce: Vec::new(),
             penalties: Vec::new(),
@@ -2043,6 +2046,7 @@ mod tests {
             .collect();
         ResultEntry {
             reaction_s: None,
+            start_gap_s: None,
             levels: None,
             shared_place: None,
             knocked_out: None,
@@ -2694,6 +2698,7 @@ mod tests {
                 .iter()
                 .map(|entry| ResultEntry {
                     reaction_s: None,
+                    start_gap_s: None,
                     lane: None,
                     heats: Some(number),
                     ..entry.clone()

@@ -425,6 +425,7 @@ mod tests {
             .enumerate()
             .map(|(index, &id)| ResultEntry {
                 reaction_s: None,
+                start_gap_s: None,
                 position: index + 1,
                 driver: Some(driver(id)),
                 best_lap_s: Some(5.0 + index as f64),

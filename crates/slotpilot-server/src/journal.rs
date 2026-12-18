@@ -63,6 +63,13 @@ pub enum JournalEntry {
         /// it was recorded.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         track_record_ms: Option<u64>,
+        /// In a pursuit race, the start gap of each track lane in ms: how
+        /// long after the first green, in running time, it gets its own.
+        /// Worked out once from the qualifying when the run began, so that
+        /// a replay starts the lanes alike. Empty in any other run and in
+        /// journals written before pursuit races.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        start_gaps_ms: Vec<u64>,
     },
     /// A run got this id, for its results, at `utc`; a restart begins a
     /// new run.
@@ -247,6 +254,25 @@ mod tests {
             json,
             r#"{"type":"command","command":"end_run","at_ms":1500,"utc":"2026-12-06T14:00:00Z"}"#
         );
+        assert_eq!(serde_json::from_str::<JournalEntry>(&json).unwrap(), entry);
+    }
+
+    #[test]
+    fn a_begin_keeps_the_start_gaps_and_an_old_one_has_none() {
+        // As journaled before pursuit races.
+        let old = r#"{"type":"begin","kind":"race","track_id":"club","track":"{}","race_id":"laps-10","race":"{}","lanes":[],"entrants":[],"order":"random","draw":[3,1],"qualifying_result":[1,3],"heat_plan":2,"rules_version":4,"track_record_ms":4100}"#;
+        let mut entry: JournalEntry = serde_json::from_str(old).unwrap();
+        let JournalEntry::Begin { start_gaps_ms, .. } = &mut entry else {
+            panic!("a begin");
+        };
+        assert!(start_gaps_ms.is_empty());
+        // Written as before without gaps.
+        assert_eq!(serde_json::to_string(&entry).unwrap(), old);
+        if let JournalEntry::Begin { start_gaps_ms, .. } = &mut entry {
+            *start_gaps_ms = vec![0, 2_500];
+        }
+        let json = serde_json::to_string(&entry).unwrap();
+        assert!(json.ends_with(r#""track_record_ms":4100,"start_gaps_ms":[0,2500]}"#));
         assert_eq!(serde_json::from_str::<JournalEntry>(&json).unwrap(), entry);
     }
 

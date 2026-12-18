@@ -104,6 +104,7 @@ mod tests {
     fn entry(position: usize, lane: Option<usize>, driver: Option<i64>) -> ResultEntry {
         ResultEntry {
             reaction_s: None,
+            start_gap_s: None,
             levels: None,
             shared_place: None,
             knocked_out: None,
@@ -224,6 +225,7 @@ mod tests {
         };
         let with_car = |position, id| ResultEntry {
             reaction_s: None,
+            start_gap_s: None,
             car: Some(ResultCar {
                 id,
                 name: format!("Saved {id}"),

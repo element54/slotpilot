@@ -49,6 +49,7 @@ const GROUP_OF: Record<ResultEvent['kind'], LogGroup> = {
   connection_restored: 'chaos',
   countdown: 'lights',
   lights_out: 'lights',
+  lane_green: 'lights',
   countdown_aborted: 'lights',
   false_start: 'lights',
   power_on: 'power',

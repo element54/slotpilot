@@ -144,6 +144,14 @@ fn a_result_exported_by_the_installed_version_reads() {
             .all(|entry| entry.reaction_s.is_none())
     );
     assert!(!result.to_csv(&[]).contains("reaction_s"));
+    // Saved before pursuit races.
+    assert!(
+        result
+            .entries
+            .iter()
+            .all(|entry| entry.start_gap_s.is_none())
+    );
+    assert!(!result.to_csv(&[]).contains("start_gap_s"));
     assert_eq!(result.penalties.len(), 1);
     assert_eq!(result.corrections.len(), 1);
     let written: Value = serde_json::from_str(&result.to_json()).unwrap();

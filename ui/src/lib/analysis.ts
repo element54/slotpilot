@@ -195,6 +195,7 @@ const RACE_EVENTS: readonly ResultEvent['kind'][] = [
   'connection_lost',
   'false_start',
   'reaction',
+  'lane_green',
   'time_up',
   'personal_best',
   'fastest_lap',

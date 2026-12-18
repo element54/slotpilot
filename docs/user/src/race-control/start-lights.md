@@ -102,6 +102,7 @@ After every start through a start mode, SlotPilot times each driver's reaction: 
 
 - A pause ends it: a driver who had not passed yet gets no reaction time.
 - The race views show each driver's reaction time at their lane for 5 seconds, "Best start" highlighted for the fastest (see [Race views](race-views.md)).
+- In a [pursuit race](race-formats.md#pursuit-start) each driver's reaction counts from their own green, also when it comes after a pause; the start lights count down only to the first green (see [Racing it](race-formats.md#racing-it)).
 - "Best start: …" is announced once per start, as soon as every driver has reacted, at the latest 10 seconds after the green; of drivers on exactly the same time, the one on the lower lane.
 - The reaction time is saved with the result, in the column **Reaction** and in the event log, also printed and in the CSV (see [Results and analysis](results-and-analysis.md)).
 - The statistics show each driver's best and mean reaction time (see [Statistics](records-statistics-certificates.md#statistics)).

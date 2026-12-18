@@ -18,6 +18,7 @@ export const toneOf = {
   to_start_positions: null,
   false_start: 'warning',
   race_started: null,
+  lane_go: null,
   best_start: null,
   race_restarted: null,
   chaos_called: 'warning',

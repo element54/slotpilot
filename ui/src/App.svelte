@@ -703,6 +703,9 @@
       {#if darkNotice}
         <p class="notice" role="status">{darkNotice}</p>
       {/if}
+      {#if snapshot.pursuit_without_qualifying}
+        <p class="notice" role="status">{t('race.pursuit_without_qualifying')}</p>
+      {/if}
       {#each deviceClockNotices as clockNotice (clockNotice)}
         <p class="notice" role="status">{clockNotice}</p>
       {/each}

@@ -77,7 +77,7 @@ After each change the server sends the snapshot and then, if any, an `announceme
     - the end with pole as `race_over`.
 - The very first lap only sets the mark.
 - Qualifying events name participants by the lane whose driver they are, as the qualifying standings do.
-- The session itself announces the best start of each start through a start mode, `best_start` (see [Reaction times](#best-start)).
+- The session itself announces the best start of each start through a start mode, `best_start` (see [Reaction times](#best-start)), and in a pursuit race each lane's own green, `lane_go` (see [Pursuit races](#the-pursuit-start-in-the-session)).
 
 ### Fuel events
 
@@ -651,7 +651,7 @@ After a disqualification `classify` places again from the stored duels (`result_
 
 ## Pursuit races
 
-In a pursuit race every lane gets its green at a time of its own, from the qualifying, and whoever completes the laps first wins. So far the core and the race profile have it; the session does not use it yet, so a race under such a profile starts everyone together.
+In a pursuit race every lane gets its green at a time of its own, from the qualifying, and whoever completes the laps first wins. The core works out the gaps and staggers the race, the race profile turns it on, and the session starts the lanes one after another.
 
 ### Settings
 
@@ -677,14 +677,29 @@ Core's `pursuit.rs` (pure) works out the gaps: `gaps(best, laps, rules)` takes e
 `Race::stagger(gaps)`, called before the first pass, gives each lane its gap.
 
 - The gaps count in running time from the start signal: a pause holds a green still to come. `green_in(lane, now)` is the running time left (still during a pause), `green_at(lane)` the moment on the controller's clock as far as known (`None` while the race is paused before it), `start_gap(lane)` the gap.
-- A pass before the lane's green is not counted: `RaceRejection::BeforeGreen`. Whether it is a false start and what follows is for the session to decide; for now it logs such a pass as `not_in_run`.
+- A pass before the lane's green is not counted: `RaceRejection::BeforeGreen`. Whether it is a false start and what follows is for the session to decide (see below).
 - The lane's timer starts at its green (`advance` and every other change start it), so lap 1 is timed from there, by the track's first-pass setting; lap times, best laps and records hold no gap.
 - The race clock runs from the start signal, the first green: the totals and the order by who crossed first include the gaps, so the first across the line after the last lap wins.
 - Without `stagger` every lane is green at the start signal and nothing changes.
 
+### The pursuit start in the session
+
+- **Best laps.** When a qualifying ends, `observe_run` keeps each driver's best lap in ms by driver id (`Session::qualifying_best`, disqualified drivers and drivers without a lap left out) beside the start order of `qualifying_result`. Both are setup choices (`SetupChoices::qualifying_best`, see [Setup choices](architecture.md#setup-choices)).
+- **Gaps.** `pursuit_next` says whether the next start begins a pursuit race: a race (not a mini race) under a race profile with `pursuit`. Then `execute`, as the run begins from setup, works out the gaps once (`pursuit_gaps`): `gaps()` over the lanes with a driver, with the best lap of the driver at the controller (with a team, the one starting) and the laps of the race; lanes without a driver get none. They go into the journal's `Begin` as `start_gaps_ms` and into `Session::start_gaps`; `begin_heat` calls `Race::stagger` with them. A replay takes them from `Begin` (`restore`), never from the qualifying, so it starts the lanes alike; an older `Begin` without them starts everyone together.
+- **Without a qualifying.** If no driver at the controllers has a best lap, every gap is 0: the start is not refused, everyone starts together, and in setup the snapshot's `pursuit_without_qualifying` tells race control (`pursuit_without_qualifying`, shown as a notice).
+- **First green.** The occasion's start mode starts the race as any other (`race` of `start_lights`, the countdown and its false starts as usual, the lamps at the track show only this start): the lanes without a gap get their green with it.
+- **Each lane's green.** `give_lane_greens(now)` gives every lane whose green came by `now` (`Race::green_at`, in the order they came) its green: the announcement `lane_go` (`AnnouncementDto::LaneGo{lane}`), the event `lane_green` at the green's race clock and the lane's reaction timed from it (`ReactionTimes::go`). It runs before anything else at a time: in `tick`, `command_at` and `apply_event`, so a replay of the journal gives the same greens at the same times as the live run did. `greens_given` keeps each lane given once per run.
+- **Track power and countdown.** Until its green a lane is in the snapshot's `power_cut` (with relays it has no power), and its `green_in_ms` (`LaneDto`) is the running time left, held during a pause; missing once green, for lanes without a gap and in any other run.
+- **Pause and chaos.** The greens count in running time, so a pause holds them. The resume goes through the race profile's `resume` start mode as always; a lane whose green fell into the pause gets it after the resume with the time it had left.
+- **False starts.** Before the first green the race profile's false-start rule applies unchanged (the countdown is called off or the false start reported). After it, a pass before the lane's own green is logged as a pass with `PassStatus::BeforeGreen` and does not count. The first such pass of a lane (`early`, once per lane and run in `early_lanes`) is a false start: logged as `false_start`, announced as `false_start` with `aborted: false` (the race is under way, so it is never called off) and given the race profile's false-start penalty (`penalties.false_start`) unless the lane has one from the countdown already. A replay gives the penalty from the journal, not again.
+- **Reactions.** `begin_reactions` starts a lane with a gap without a green (`None`); it waits for `ReactionTimes::go`. A pause closes only the lanes that had their green; the best start is due once every lane taking part had its green.
+- **Results.** The race clock, and so `time_s` and the order, runs from the first green; lap times, best laps and records hold no gap. Each entry of a pursuit race has `start_gap_s` (`Measurements::start_gaps`), also 0 for the first; the results CSV has a `start_gap_s` column once an entry has one.
+
 ### UI
 
 The race tab of the race profile editor has a **Pursuit start** switch with the order and the largest gap (`pursuit`, `pursuitOrder`, `pursuitMaxGapS` of `RaceForm` in `ui/src/lib/profiles.ts`). `pursuitAllowed` shows it only for a lap race without heats or knock-out and ranked by distance, the profiles the parser takes; under any other format the switch is kept in the form but not written, like a knock-out final under a rotation. `pursuitProblems` holds the cap to the parser's range.
+
+Race control shows `race.pursuit_without_qualifying` as a notice while the snapshot's `pursuit_without_qualifying` is set. The announcement `lane_go` is in the start group of the sound settings (`say.ts`, `soundGroups.ts`; no tone in `signals.ts`), its text names the lane number and the driver (`announce.lane_go`), and it is prepared for speech per lane (`prepare.ts`). The event log puts `lane_green` with the start lights (`eventLog.ts`) and names a pass `before_green` (`log.pass.before_green`).
 
 ## Event log of a run
 
@@ -701,7 +716,8 @@ The event log records what happened in a run, for the log page, the analysis and
 - chaos buttons;
 - lost and restored connections;
 - the race events the analysis lists (best laps, lead changes, time up, finishes, fuel warnings, refuelling stops, reaction times);
-- each driver's reaction to the start (`reaction`, see [Reaction times](#reaction-times)).
+- each driver's reaction to the start (`reaction`, see [Reaction times](#reaction-times));
+- in a pursuit race each lane's own green (`lane_green`, see [Pursuit races](#the-pursuit-start-in-the-session)).
 
 Some entries name their device:
 
@@ -908,15 +924,15 @@ Core's `reaction.rs` (pure, no clock) tracks one start: `Reactions::new(rows)`, 
 
 The server's `reaction_times.rs` (`ReactionTimes`) keeps the reactions of the run under way, by driver as sector times go (`lap_timing::Driver`: the heat of a race in heats with the track lane, the participant in qualifying, else the lane), and the tracker of the latest start (rows are track lanes).
 
-- `Session::command_at` asks `start_mode` before it applies a `Start`: only if the occasion has a start mode does `begin_reactions` start a tracker at the time of the command, which is when the lights went out (a start by race control: at once). Every lane `takes_part` gets that green with who drives there (`driving`): in a race the lanes not left out, in a heat its seats, in qualifying the lanes of the run. A pursuit start can give each lane its own green there.
+- `Session::command_at` asks `start_mode` before it applies a `Start`: only if the occasion has a start mode does `begin_reactions` start a tracker at the time of the command, which is when the lights went out (a start by race control: at once). Every lane `takes_part` gets that green with who drives there (`driving`): in a race the lanes not left out, in a heat its seats, in qualifying the lanes of the run. In a pursuit race a lane with a start gap takes part without a green; `ReactionTimes::go` gives it its own when it comes (see [Pursuit races](#the-pursuit-start-in-the-session)), and the best start waits for it.
 - `reacted` feeds it every pass at start/finish that belongs to the run and every timing point not behind a later pass (`apply_event`). The pass that sets a driver's reaction keeps it with the race clock then (`Reaction{time, clock_ms}`) and logs a `reaction` event.
-- A pause (race control, chaos, a lost connection) closes the start: who had not reacted gets no reaction, so a pass after a resume is never one.
+- A pause (race control, chaos, a lost connection) closes the start: who had their green and had not reacted gets no reaction, so a pass after a resume is never one. A pursuit lane still waiting for its own green reacts from it after the resume.
 - A new run forgets them all (`new_run`), a heat thrown away its own (`drop_heat`).
 - Nothing new is journaled: the start command is journaled at its green and the passes and timing points with their times, so a replay of the journal rebuilds the same reactions. After the replay the latest start counts as announced (`settle`), so a recovered run does not announce its best start late.
 
 ### Best start
 
-`observe_run` calls `announce_best_start`, which announces `best_start` (`AnnouncementDto::BestStart{lane, reaction_ms}`) once per start, as soon as every driver taking part reacted or `BEST_START_AFTER` (10 s) after the last green, also if a pause closed the start before:
+`observe_run` calls `announce_best_start`, which announces `best_start` (`AnnouncementDto::BestStart{lane, reaction_ms}`) once per start, as soon as every driver taking part reacted or `BEST_START_AFTER` (10 s) after the last green (never while a pursuit lane still waits for its own), also if a pause closed the start before:
 
 - `lane` is the driver's (in qualifying the lane whose driver it is), `reaction_ms` the reaction;
 - of a tie, the driver on the first track lane;

@@ -112,6 +112,7 @@ export function supersedes(newer: Announcement, older: Announcement): boolean {
       return lapNews.includes(older.kind);
     case 'to_start_positions':
     case 'race_started':
+    case 'lane_go':
     case 'best_start':
     case 'race_restarted':
     case 'time_up':
