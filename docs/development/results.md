@@ -217,7 +217,7 @@ Lap records are the track record and the best lap of each driver, car and lane p
 
 ## Statistics
 
-Statistics of drivers, cars and saved teams (races, wins, podiums, laps, best laps per track and their development, consistency, two drivers compared) are worked out from the saved results and shown on a public statistics page.
+Statistics of drivers, cars and saved teams (races, wins, podiums, laps, best laps per track and their development, consistency, reaction times at the start, two drivers compared) are worked out from the saved results and shown on a public statistics page.
 
 ### Facts and figures
 
@@ -228,7 +228,8 @@ Statistics of drivers, cars and saved teams (races, wins, podiums, laps, best la
    - each entry's place among those not disqualified (only in a race, mini race or the overall result of a race in heats with more than one entry; `race`);
    - the drivers of a team (`members`, the starter added if missing), the saved team, the car;
    - the laps and best lap of each driver who drove (`Drove`, by `lap_driver`; none in the overall result, whose heats count; no best laps of the disqualified, as the records);
-   - the consistency rating of an entry driven alone.
+   - the consistency rating of an entry driven alone;
+   - the entry's reaction time at the start (`reaction_s`), for the driver who started it (`driver`, a team's starter), only from a race, mini race, heat or qualifying (`ResultKind::Race`, `Heat`, `Qualifying`; never the overall result, which repeats its heats) and not of a disqualified entry.
 2. `overview`, `driver_statistics`, `car_statistics`, `team_statistics` and `duel` count the facts a `StatisticsFilter` lets through:
    - `from`/`to` as UTC instants compared as text with `started_at`, `utc_instant` normalising them;
    - `track`.
@@ -240,6 +241,7 @@ Statistics of drivers, cars and saved teams (races, wins, podiums, laps, best la
 - A disqualified entry drove the race without a place (`disqualified` counted apart), and those behind move up.
 - A team's place counts for each of its drivers, counted apart as well (`*_in_team`).
 - Laps and best laps of every kind of run go to the driver who drove them.
+- Reaction times go to the driver who started the entry; a car and a saved team count those of their entries. `Figures` has the best and the mean (`best_reaction_s`, `mean_reaction_s`, `null` without any, as for results saved before reaction times were kept); the count and sum behind the mean stay out of the API (`#[serde(skip)]`). They follow the filter like every other figure.
 - A saved team has figures of its own.
 - Names are those of the newest result (else of the roster, for a driver, car or team without results; else `unknown_*`).
 - The best lap's track is chosen in one place (`lap_track`), and the filter in one struct. The filter also:
@@ -278,7 +280,7 @@ The server keeps the facts (`StatisticsState`) until the store's `results_stamp`
     - track (an imported result's track marked as another installation's, `trackName`);
     - series.
 - A page per driver, car and team as the page's editor (`/statistics/<id>/driver|car|team`, `statisticsUrl`; links open in the page on a plain click, `opensHere`) in `StatisticsDetail.svelte`.
-- `StatisticsCompare.svelte`, the tiles of `StatisticsFigures.svelte`.
+- `StatisticsCompare.svelte`, the tiles of `StatisticsFigures.svelte` (the reaction times as two more tiles, formatted as times, only when there are any: `reactionTiles`).
 - The development of the best lap in `BestLapDevelopment.svelte`:
   - track and lane picked there;
   - per race day the best lap as a line and the best so far, `runningBest`, as a step line;

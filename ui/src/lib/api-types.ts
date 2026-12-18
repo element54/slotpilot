@@ -9439,10 +9439,22 @@ export interface components {
     };
     /** @description The key figures of a driver, a car or a team. */
     StatisticsFigures: {
+      /**
+       * Format: double
+       * @description The best reaction time at a start (races, mini races, heats and
+       *     qualifying started through a start mode), in seconds; a driver's
+       *     only where they started the entry. `None` without any.
+       */
+      best_reaction_s: number | null;
       /** @description Races disqualified in: driven, without a place. */
       disqualified: number;
       /** @description Laps driven in every kind of run. */
       laps: number;
+      /**
+       * Format: double
+       * @description The mean of those reaction times, in seconds; `None` without any.
+       */
+      mean_reaction_s: number | null;
       /** @description Places 1 to 3, in races of more than one entry. */
       podiums: number;
       podiums_in_team: number;

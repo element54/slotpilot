@@ -2067,6 +2067,10 @@ const de = {
   'statistics.wins_hint':
     'Plätze in Rennen mit mehr als einem Fahrer; Disqualifizierte ohne Platz, die anderen rücken auf',
   'statistics.laps_hint': 'Alle Laufarten, auch Training und Qualifying',
+  'statistics.reaction.best': 'Beste Reaktion',
+  'statistics.reaction.mean': 'Mittlere Reaktion',
+  'statistics.reaction.hint':
+    'Von Grün bis zur ersten Durchfahrt, bei Starts über eine Startart in Rennen, Läufen und Qualifying; die eines Teams für den Fahrer, der gestartet ist',
   'statistics.best_laps': 'Bestzeit je Bahn',
   'statistics.no_best_laps': 'Noch keine Bestzeit.',
   'statistics.development': 'Entwicklung der Bestzeit',

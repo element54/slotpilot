@@ -726,6 +726,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reaction_times_count_by_the_filter() {
+        let f = fixture();
+        f.save(&race("2026-03-01T18:00:00Z"));
+        let mut reacted = race("2026-04-01T18:00:00Z");
+        reacted.entries[0].reaction_s = Some(0.25);
+        f.save(&reacted);
+        let mut later = race("2026-05-01T18:00:00Z");
+        later.entries[0].reaction_s = Some(0.5);
+        f.save(&later);
+        let (_, body) = f.get("/api/statistics/drivers/7").await;
+        let figures = &body["figures"];
+        assert_eq!(figures["best_reaction_s"], 0.25);
+        assert_eq!(figures["mean_reaction_s"], 0.375);
+        // Only the figures, not what they are worked out from.
+        assert_eq!(figures.as_object().unwrap().len(), 10, "{figures}");
+        let (_, body) = f
+            .get("/api/statistics?from=2026-04-15T00:00:00Z&track=home")
+            .await;
+        assert_eq!(body["drivers"][0]["figures"]["mean_reaction_s"], 0.5);
+        assert_eq!(body["cars"][0]["figures"]["best_reaction_s"], 0.5);
+        let (_, body) = f.get("/api/statistics/drivers/8").await;
+        assert_eq!(body["figures"]["best_reaction_s"], Value::Null);
+        assert_eq!(body["figures"]["mean_reaction_s"], Value::Null);
+    }
+
+    #[tokio::test]
     async fn two_drivers_compare_by_their_duel_record() {
         let f = fixture();
         f.save(&race("2026-03-01T18:00:00Z"));
@@ -763,6 +789,7 @@ mod tests {
             },
         ];
         teams.entries[0].lap_drivers = vec![7, 7, 7, 9, 9, 9];
+        teams.entries[0].reaction_s = Some(0.312);
         f.save(&teams);
         for (path, schema) in [
             ("/api/statistics", "StatisticsOverview"),

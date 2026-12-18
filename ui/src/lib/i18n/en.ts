@@ -2043,6 +2043,10 @@ const en: Record<keyof typeof de, Message> = {
   'statistics.wins_hint':
     'Places in races of more than one driver; the disqualified without a place, the others moving up',
   'statistics.laps_hint': 'Every kind of run, practice and qualifying too',
+  'statistics.reaction.best': 'Best reaction',
+  'statistics.reaction.mean': 'Mean reaction',
+  'statistics.reaction.hint':
+    'From the green to the first pass, at starts through a start mode in races, heats and qualifying; a team’s for the driver who started it',
   'statistics.best_laps': 'Best lap per track',
   'statistics.no_best_laps': 'No best lap yet.',
   'statistics.development': 'Development of the best lap',

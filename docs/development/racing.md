@@ -929,6 +929,7 @@ The server's `reaction_times.rs` (`ReactionTimes`) keeps the reactions of the ru
 - Each standing has `reaction_ms` (its driver's, of the heat shown in a race in heats, missing until they reacted), `best_reaction` (the shortest of the standings shown; all on exactly that time) and `reaction_at_ms`, the race clock of `elapsed_ms` when they reacted, only for the drivers of the latest start (the race views show the reaction for a few seconds from then; earlier runs of a qualifying one at a time have none). `with_reactions` adds them; a replay of a saved result shows none.
 - Results: `reaction_s` per entry (`results.rs` takes it from `Measurements::reactions`); the overall result of a race in heats and practice have none.
 - Event log: `reaction` (`lane` counting from 1 as other race events, in qualifying the lane whose driver it is; `time_s` the reaction) at the race clock of the pass.
+- Statistics: the best and mean reaction of each driver, car and saved team (see [Statistics](results.md#facts-and-figures)).
 
 ### In the UI
 

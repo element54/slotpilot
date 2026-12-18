@@ -89,6 +89,7 @@ Teams in the figures:
 
 Click a name to open its page:
 
+- The figures above, and the **Best reaction** and **Mean reaction** at the start, as soon as there are reaction times (see [Reaction times](start-lights.md#reaction-times)). They come from races, mini races, heats and qualifying started through a start mode, never from the overall result of a race in heats, and follow the filter. A team's reaction counts for the driver who started; a car and a saved team count the reactions of their starts. A disqualified driver's reaction does not count, nor do results saved before reaction times were kept.
 - **Best lap per track**, with its lane, car (or driver) and the run.
 - **Development of the best lap**: choose a track and a lane; the chart shows the best lap of each race day and the best so far.
 - **Consistency** (drivers only): the spread of the lap times per race day, the mean of the runs the driver drove alone and that were rated, with the number of rated runs. Smaller is more even (see [Consistency rating](results-and-analysis.md)).

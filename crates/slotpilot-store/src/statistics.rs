@@ -20,6 +20,10 @@
 //!   the overall result of a race in heats repeats its heats and is left
 //!   out. Best laps of disqualified entries do not count, as in the
 //!   records.
+//! - Reaction times at the start come from races, mini races, heats and
+//!   qualifying (never the overall result of a race in heats), each for
+//!   the driver who started the entry; those of disqualified entries do
+//!   not count, as their best laps.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -158,6 +162,11 @@ pub struct EntryFacts {
     /// `None` for teams, the disqualified, the overall result of a race in
     /// heats and fewer laps than the rating needs.
     pub spread_s: Option<f64>,
+    /// The reaction time at the start of the driver who started (`driver`,
+    /// for a team its starter), in a race, mini race, heat or qualifying;
+    /// `None` without one, for the disqualified and in the overall result
+    /// of a race in heats.
+    pub reaction_s: Option<f64>,
 }
 
 /// The laps one driver drove in an entry.
@@ -197,6 +206,12 @@ impl EntryFacts {
         self.drove.iter().map(|drove| drove.laps).sum()
     }
 
+    /// The reaction time of driver `id`: the entry's, if they started it.
+    fn reaction_of(&self, id: i64) -> Option<f64> {
+        self.reaction_s
+            .filter(|_| self.driver.as_ref().map(|driver| driver.id) == Some(id))
+    }
+
     /// The laps of driver `id`.
     fn laps_of(&self, id: i64) -> usize {
         self.drove_by(id).map(|drove| drove.laps).sum()
@@ -232,6 +247,10 @@ fn facts_of(saved: &SavedResult, outlier_percent: u32) -> RunFacts {
     let race = matches!(result.kind, ResultKind::Race | ResultKind::Meeting);
     let overall = result.kind == ResultKind::Meeting;
     let placed = race && result.entries.len() > 1;
+    let started = matches!(
+        result.kind,
+        ResultKind::Race | ResultKind::Heat | ResultKind::Qualifying
+    );
     let consistency = if overall {
         Vec::new()
     } else {
@@ -307,6 +326,9 @@ fn facts_of(saved: &SavedResult, outlier_percent: u32) -> RunFacts {
                 disqualified: entry.disqualified,
                 drove,
                 spread_s,
+                reaction_s: entry.reaction_s.filter(|time| {
+                    started && !entry.disqualified && time.is_finite() && *time >= 0.0
+                }),
             }
         })
         .collect();
@@ -324,7 +346,7 @@ fn facts_of(saved: &SavedResult, outlier_percent: u32) -> RunFacts {
 }
 
 /// The key figures of a driver, a car or a team.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "openapi", schema(as = StatisticsFigures))]
 pub struct Figures {
@@ -342,11 +364,48 @@ pub struct Figures {
     pub disqualified: usize,
     /// Laps driven in every kind of run.
     pub laps: usize,
+    /// The best reaction time at a start (races, mini races, heats and
+    /// qualifying started through a start mode), in seconds; a driver's
+    /// only where they started the entry. `None` without any.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub best_reaction_s: Option<f64>,
+    /// The mean of those reaction times, in seconds; `None` without any.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub mean_reaction_s: Option<f64>,
+    /// How many reaction times the mean is of.
+    #[serde(skip)]
+    reactions: usize,
+    /// Their sum, in seconds.
+    #[serde(skip)]
+    reaction_sum_s: f64,
 }
 
 impl Figures {
-    fn count(&mut self, run: &RunFacts, entry: &EntryFacts, part: Part, laps: usize) {
+    /// Counts the reaction time of a start, if there is one.
+    fn react(&mut self, reaction: Option<f64>) {
+        let Some(time) = reaction else {
+            return;
+        };
+        self.reactions += 1;
+        self.reaction_sum_s += time;
+        self.mean_reaction_s = Some(self.reaction_sum_s / self.reactions as f64);
+        if self.best_reaction_s.is_none_or(|best| time < best) {
+            self.best_reaction_s = Some(time);
+        }
+    }
+
+    /// Counts `entry` of `run` with `laps` and the reaction time
+    /// `reaction`.
+    fn count(
+        &mut self,
+        run: &RunFacts,
+        entry: &EntryFacts,
+        part: Part,
+        laps: usize,
+        reaction: Option<f64>,
+    ) {
         self.laps += laps;
+        self.react(reaction);
         if !run.race {
             return;
         }
@@ -713,9 +772,13 @@ pub fn overview(runs: &[RunFacts], filter: &StatisticsFilter) -> StatisticsOverv
             for driver in entry.people() {
                 let part = entry.driver_part(driver.id).unwrap_or(Part::Alone);
                 let tally = drivers.entry(driver.id).or_default();
-                tally
-                    .figures
-                    .count(run, entry, part, entry.laps_of(driver.id));
+                tally.figures.count(
+                    run,
+                    entry,
+                    part,
+                    entry.laps_of(driver.id),
+                    entry.reaction_of(driver.id),
+                );
                 tally.best(fastest(entry.drove_by(driver.id)));
             }
             // Laps of a team's driver who is not among its drivers (the
@@ -731,12 +794,16 @@ pub fn overview(runs: &[RunFacts], filter: &StatisticsFilter) -> StatisticsOverv
             }
             if let Some(car) = &entry.car {
                 let tally = cars.entry(car.id).or_default();
-                tally.figures.count(run, entry, Part::Alone, entry.laps());
+                tally
+                    .figures
+                    .count(run, entry, Part::Alone, entry.laps(), entry.reaction_s);
                 tally.best(fastest(entry.drove.iter()));
             }
             if let Some(team) = &entry.team {
                 let tally = teams.entry(team.id).or_default();
-                tally.figures.count(run, entry, Part::Alone, entry.laps());
+                tally
+                    .figures
+                    .count(run, entry, Part::Alone, entry.laps(), entry.reaction_s);
                 tally.best(fastest(entry.drove.iter()));
             }
         }
@@ -822,7 +889,7 @@ pub fn driver_statistics(
                 continue;
             }
             match part {
-                Some(part) => figures.count(run, entry, part, own),
+                Some(part) => figures.count(run, entry, part, own, entry.reaction_of(id)),
                 // Laps of a driver not (any more) among a team's drivers:
                 // only the laps count for them.
                 None => figures.laps += own,
@@ -965,7 +1032,7 @@ fn entity_figures<'a>(
     let mut figures = Figures::default();
     let mut laps = Laps::new();
     for (run, entry) in entries {
-        figures.count(run, entry, Part::Alone, entry.laps());
+        figures.count(run, entry, Part::Alone, entry.laps(), entry.reaction_s);
         laps.add(run, entry, entry.drove.iter());
     }
     (figures, laps)
@@ -1633,6 +1700,165 @@ mod tests {
         assert_eq!(duel(&runs, &all(), 2, 1).second_ahead, 2);
     }
 
+    /// `entry` with the reaction time `reaction_s` at the start.
+    fn reacting(mut entry: ResultEntry, reaction_s: f64) -> ResultEntry {
+        entry.reaction_s = Some(reaction_s);
+        entry
+    }
+
+    fn reactions(figures: &Figures) -> (Option<f64>, Option<f64>) {
+        (figures.best_reaction_s, figures.mean_reaction_s)
+    }
+
+    #[test]
+    fn reaction_times_come_from_races_heats_and_qualifying_not_the_overall_result() {
+        let mut mini = race(
+            ResultKind::Race,
+            DAY_2,
+            vec![reacting(entry(1, Some(anna()), &[4.0]), 0.5)],
+        );
+        mini.mini = true;
+        let runs = run_facts(
+            &saved(vec![
+                race(
+                    ResultKind::Race,
+                    DAY_1,
+                    vec![
+                        reacting(entry(1, Some(anna()), &[4.0]), 0.375),
+                        reacting(entry(2, Some(ben()), &[4.4]), 0.75),
+                    ],
+                ),
+                race(
+                    ResultKind::Heat,
+                    DAY_1,
+                    vec![reacting(entry(1, Some(anna()), &[4.0]), 0.25)],
+                ),
+                race(
+                    ResultKind::Qualifying,
+                    DAY_2,
+                    vec![reacting(entry(1, Some(anna()), &[4.0]), 0.375)],
+                ),
+                mini,
+                // The overall result repeats its heats.
+                race(
+                    ResultKind::Meeting,
+                    DAY_2,
+                    vec![reacting(entry(1, Some(anna()), &[]), 0.125)],
+                ),
+                race(
+                    ResultKind::Practice,
+                    DAY_2,
+                    vec![reacting(entry(1, Some(anna()), &[4.0]), 0.125)],
+                ),
+            ]),
+            50,
+        );
+        assert_eq!(reactions(&figures_of(&runs, 1)), (Some(0.25), Some(0.375)));
+        assert_eq!(reactions(&figures_of(&runs, 2)), (Some(0.75), Some(0.75)));
+        // Cars count the reactions of the starts they made.
+        let car = car_statistics(&runs, &all(), 2, None).unwrap();
+        assert_eq!(reactions(&car.figures), (Some(0.75), Some(0.75)));
+        let overview = overview(&runs, &all());
+        let anna = overview
+            .drivers
+            .iter()
+            .find(|row| row.driver.id == 1)
+            .unwrap();
+        assert_eq!(reactions(&anna.figures), (Some(0.25), Some(0.375)));
+        let car = overview.cars.iter().find(|row| row.car.id == 1).unwrap();
+        assert_eq!(reactions(&car.figures), (Some(0.25), Some(0.375)));
+    }
+
+    #[test]
+    fn a_team_reaction_counts_for_the_driver_who_started() {
+        let mut team = reacting(entry(1, Some(ben()), &[4.0, 3.9]), 0.25);
+        team.team = Some(ResultTeam {
+            id: Some(9),
+            name: "Red".to_owned(),
+            short_name: "RED".to_owned(),
+        });
+        team.drivers = vec![anna(), ben()];
+        team.lap_drivers = vec![2, 1];
+        let runs = run_facts(
+            &saved(vec![race(
+                ResultKind::Race,
+                DAY_1,
+                vec![team, reacting(entry(2, Some(cleo()), &[4.5]), 0.5)],
+            )]),
+            50,
+        );
+        assert_eq!(reactions(&figures_of(&runs, 2)), (Some(0.25), Some(0.25)));
+        assert_eq!(reactions(&figures_of(&runs, 1)), (None, None));
+        let team = team_statistics(&runs, &all(), 9, None).unwrap();
+        assert_eq!(reactions(&team.figures), (Some(0.25), Some(0.25)));
+        let overview = overview(&runs, &all());
+        assert_eq!(
+            reactions(&overview.teams[0].figures),
+            (Some(0.25), Some(0.25))
+        );
+        let anna = overview
+            .drivers
+            .iter()
+            .find(|row| row.driver.id == 1)
+            .unwrap();
+        assert_eq!(reactions(&anna.figures), (None, None));
+    }
+
+    #[test]
+    fn reaction_times_follow_the_filter_and_leave_out_the_disqualified() {
+        let mut out = reacting(entry(2, Some(anna()), &[4.0]), 0.125);
+        out.disqualified = true;
+        let mut elsewhere = race(
+            ResultKind::Race,
+            DAY_2,
+            vec![reacting(entry(1, Some(anna()), &[4.0]), 0.75)],
+        );
+        elsewhere.track = ResultProfile {
+            id: "club".to_owned(),
+            name: "Club".to_owned(),
+        };
+        let runs = run_facts(
+            &saved(vec![
+                race(
+                    ResultKind::Race,
+                    DAY_1,
+                    vec![reacting(entry(1, Some(anna()), &[4.0]), 0.25)],
+                ),
+                race(
+                    ResultKind::Race,
+                    DAY_1,
+                    vec![entry(1, Some(ben()), &[4.0]), out],
+                ),
+                elsewhere,
+            ]),
+            50,
+        );
+        assert_eq!(reactions(&figures_of(&runs, 1)), (Some(0.25), Some(0.5)));
+        let of = |filter: StatisticsFilter| {
+            reactions(&driver_statistics(&runs, &filter, 1, None).unwrap().figures)
+        };
+        let since = StatisticsFilter {
+            from: Some("2026-03-05T00:00:00Z".to_owned()),
+            ..all()
+        };
+        assert_eq!(of(since), (Some(0.75), Some(0.75)));
+        let home = StatisticsFilter {
+            track: Some("home".to_owned()),
+            ..all()
+        };
+        assert_eq!(of(home), (Some(0.25), Some(0.25)));
+        let series = StatisticsFilter {
+            runs: Some(["run-2".to_owned()].into()),
+            ..all()
+        };
+        assert_eq!(of(series), (Some(0.75), Some(0.75)));
+        let nothing = StatisticsFilter {
+            runs: Some(["run-1".to_owned()].into()),
+            ..all()
+        };
+        assert_eq!(of(nothing), (None, None));
+    }
+
     #[test]
     fn instants_are_taken_in_utc_as_results_keep_them() {
         assert_eq!(
@@ -1688,6 +1914,8 @@ mod tests {
             (1, 1, 3)
         );
         assert_eq!(anna.best_laps[0].time_s, 4.0);
+        // Saved before reaction times were kept: none.
+        assert_eq!(reactions(&anna.figures), (None, None));
         assert_eq!(duel(&runs, &all(), 2, 1).second_ahead, 1);
     }
 }

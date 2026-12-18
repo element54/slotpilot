@@ -1,7 +1,8 @@
 // Logic of the statistics page: the filter (period and track profile) as
-// the service takes it, and the series of its charts (the best lap per
-// race day with the best so far, how evenly a driver lapped per day). The
-// service works the figures out from the saved results.
+// the service takes it, the series of its charts (the best lap per race
+// day with the best so far, how evenly a driver lapped per day) and the
+// reaction times of the key figures. The service works the figures out
+// from the saved results.
 
 import type {
   ResultProfile,
@@ -10,7 +11,7 @@ import type {
   StatisticsRange,
   StatisticsSpreadPoint,
 } from './api';
-import { pad } from './format';
+import { formatSeconds, pad } from './format';
 import { niceScale, type TimeScale } from './analysis';
 import type { MessageKey, Params } from './i18n';
 import { pageUrl } from './menu';
@@ -285,6 +286,24 @@ export function leader(
 export function fasterLap(first: number | null, second: number | null): 0 | 1 | null {
   if (first === null || second === null || first === second) return null;
   return first < second ? 0 : 1;
+}
+
+/** A reaction-time tile of the key figures: the best or the mean
+ * reaction time at the start, as a time. */
+export interface ReactionTile {
+  id: 'best' | 'mean';
+  value: string;
+}
+
+/** The reaction-time tiles of `figures`; none without any reaction time
+ * (no start through a start mode, or results saved before they were
+ * kept). */
+export function reactionTiles(figures: StatisticsFigures): ReactionTile[] {
+  if (figures.best_reaction_s === null || figures.mean_reaction_s === null) return [];
+  return [
+    { id: 'best', value: formatSeconds(figures.best_reaction_s) },
+    { id: 'mean', value: formatSeconds(figures.mean_reaction_s) },
+  ];
 }
 
 /** What has statistics of its own. */

@@ -13,6 +13,7 @@ import {
   meanSpreadPerDay,
   noFilter,
   opensHere,
+  reactionTiles,
   runningBest,
   seriesPath,
   statisticsRange,
@@ -229,6 +230,8 @@ describe('the comparison', () => {
     podiums_in_team: 0,
     disqualified,
     laps: 100,
+    best_reaction_s: null,
+    mean_reaction_s: null,
   });
 
   it('marks who leads a figure, fewer disqualifications leading', () => {
@@ -242,6 +245,32 @@ describe('the comparison', () => {
     expect(fasterLap(4.0, 4.1)).toBe(0);
     expect(fasterLap(4.2, 4.1)).toBe(1);
     expect(fasterLap(4.2, null)).toBeNull();
+  });
+});
+
+describe('reaction times', () => {
+  const figures: StatisticsFigures = {
+    races: 2,
+    races_in_team: 0,
+    wins: 1,
+    wins_in_team: 0,
+    podiums: 2,
+    podiums_in_team: 0,
+    disqualified: 0,
+    laps: 20,
+    best_reaction_s: 0.25,
+    mean_reaction_s: 0.2995,
+  };
+
+  it('show the best and the mean as times', () => {
+    expect(reactionTiles(figures)).toEqual([
+      { id: 'best', value: '0.250' },
+      { id: 'mean', value: '0.300' },
+    ]);
+  });
+
+  it('show nothing without any, as in results saved before they were kept', () => {
+    expect(reactionTiles({ ...figures, best_reaction_s: null, mean_reaction_s: null })).toEqual([]);
   });
 });
 

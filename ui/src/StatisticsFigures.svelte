@@ -1,10 +1,12 @@
 <script lang="ts">
   // The key figures of a driver, car or team as tiles: races, wins,
   // podiums, disqualifications and laps, with how many of them a driver
-  // drove in a team.
+  // drove in a team, and the best and mean reaction time at the start if
+  // there are any.
   import type { StatisticsFigures } from './lib/api';
   import HelpTip from './HelpTip.svelte';
   import type { Translate } from './lib/i18n';
+  import { reactionTiles } from './lib/statistics';
 
   let {
     figures,
@@ -17,7 +19,7 @@
     t: Translate;
   } = $props();
 
-  const tiles = $derived([
+  const counts = $derived([
     {
       id: 'races',
       value: figures.races,
@@ -39,17 +41,30 @@
     { id: 'disqualified', value: figures.disqualified, inTeam: 0, hint: '' },
     { id: 'laps', value: figures.laps, inTeam: 0, hint: t('statistics.laps_hint') },
   ] as const);
+
+  const tiles: {
+    id: string;
+    label: string;
+    value: number | string;
+    inTeam: number;
+    hint: string;
+  }[] = $derived([
+    ...counts.map((tile) => ({ ...tile, label: t(`statistics.column.${tile.id}`) })),
+    ...reactionTiles(figures).map((tile) => ({
+      id: `reaction_${tile.id}`,
+      label: t(`statistics.reaction.${tile.id}`),
+      value: tile.value,
+      inTeam: 0,
+      hint: t('statistics.reaction.hint'),
+    })),
+  ]);
 </script>
 
 <dl class="figures">
   {#each tiles as tile (tile.id)}
     <div>
       <dt>
-        {t(`statistics.column.${tile.id}`)}{#if tile.hint}<HelpTip
-            {t}
-            topic={t(`statistics.column.${tile.id}`)}
-            text={tile.hint}
-          />{/if}
+        {tile.label}{#if tile.hint}<HelpTip {t} topic={tile.label} text={tile.hint} />{/if}
       </dt>
       <dd class="mono">{tile.value}</dd>
       {#if teams && tile.inTeam > 0}
