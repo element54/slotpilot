@@ -10,7 +10,7 @@
   import {
     type Api,
     type DeviceDiagnostics,
-    type TestLamp,
+    type Lamp,
     type TrackDiagnostics,
     failureText,
   } from './lib/api';
@@ -178,7 +178,7 @@
       : [],
   );
 
-  async function lightLamp(device: string, lamp: TestLamp | null) {
+  async function lightLamp(device: string, lamp: Lamp | null) {
     try {
       diagnostics = await api.testStartLight(device, lamp);
       error = null;

@@ -17,12 +17,13 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
-use crate::app::{App, Diagnostics, KnownPinsDto, LampTestError, PowerTestError, TestLamp};
+use crate::app::{App, Diagnostics, KnownPinsDto, LampTestError, PowerTestError};
 use crate::auth::Auth;
 use crate::connector::{Attach, OsrpBluetooth, OsrpNetwork};
 use crate::connector_test::{ConnectorTest, PinChoice, SimAction, TestError, TestSpec, TestStatus};
 use crate::openapi::{NeedsLogin, TrackControllerFormat};
 use crate::osrp_ble::SearchDto;
+use crate::protocol::LampDto;
 
 #[derive(Clone)]
 pub struct DiagState {
@@ -268,7 +269,7 @@ struct LampBody {
     device: DeviceId,
     /// The lamp to light alone; `null` turns all LEDs off.
     #[schema(required = true)]
-    lamp: Option<TestLamp>,
+    lamp: Option<LampDto>,
 }
 
 /// Light a lamp of an LED start light

@@ -257,8 +257,9 @@ export type TrackDiagnostics = Schemas['Diagnostics'];
  * clock, levels and information. */
 export type DeviceDiagnostics = Schemas['DeviceDiagnosticsDto'];
 
-/** A lamp of an LED start light, lit alone for a test. */
-export type TestLamp = Schemas['TestLamp'];
+/** A lamp of a start light by its place (`red_1`, `green`, `amber_3`, …):
+ * one lit alone for a test, or one a light at the track has wired. */
+export type Lamp = Schemas['Lamp'];
 
 /** The controller of the chosen track profile and its OSRP device, as the
  * controller page shows them. */
@@ -1489,7 +1490,7 @@ export class Api {
 
   /** Lights one lamp of the LED start light `device` alone to test which
    * LEDs it has, or with `null` none; in setup only. */
-  testStartLight(device: string, lamp: TestLamp | null): Promise<TrackDiagnostics> {
+  testStartLight(device: string, lamp: Lamp | null): Promise<TrackDiagnostics> {
     return this.#request('POST', '/api/diagnostics/track/lights', {
       device,
       lamp,

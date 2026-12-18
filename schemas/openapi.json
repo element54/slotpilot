@@ -3693,7 +3693,7 @@
           "test_lamp": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/TestLamp",
+                "$ref": "#/components/schemas/Lamp",
                 "description": "The lamp of an LED start light lit for a test; `None` if none is."
               },
               {
@@ -3799,9 +3799,9 @@
             ]
           },
           "start_lights": {
-            "description": "The types of the start lights the track profile gives it, in its\norder; empty if it has none. A light shows only the start modes\nof its type, and green for race control and a Le Mans start.",
+            "description": "The start lights the track profile gives it, in its order, each\nwith its type and the lamps wired; empty if it has none. A light\nshows only the start modes of its type, and green for race control\nand a Le Mans start, and only with the lamps they need wired.",
             "items": {
-              "$ref": "#/components/schemas/LightType"
+              "$ref": "#/components/schemas/DeviceStartLight"
             },
             "type": "array"
           },
@@ -3845,6 +3845,27 @@
         "description": "The id of a device of a track profile: 1 to 32 characters, lower-case letters, digits, '-' and '_', starting with a letter or digit.",
         "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$",
         "type": "string"
+      },
+      "DeviceStartLight": {
+        "description": "A start light the track profile gives a device.",
+        "properties": {
+          "lamps": {
+            "description": "The lamps it has wired (outputs, or LEDs with cells), in the order\n`red_1` to `red_5`, `green`, `yellow`, `amber_1` to `amber_3`; a\nlamp of its type that is missing is not wired, so it cannot show\nwhat needs it.",
+            "items": {
+              "$ref": "#/components/schemas/Lamp"
+            },
+            "type": "array"
+          },
+          "type": {
+            "$ref": "#/components/schemas/LightType",
+            "description": "Its type, which decides the start modes it may show."
+          }
+        },
+        "required": [
+          "type",
+          "lamps"
+        ],
+        "type": "object"
       },
       "DeviceState": {
         "description": "How the connection to a device stands.",
@@ -6147,6 +6168,22 @@
         ],
         "type": "object"
       },
+      "Lamp": {
+        "description": "A lamp of a start light by its place: `red_1` to `red_5` (the one red\nof a traffic light or a drag tree is `red_1`), `green`, `yellow` and a\ndrag tree's ambers `amber_1` to `amber_3`, from the top. The status\nlists a light's wired lamps with it; the lamp test lights one alone.",
+        "enum": [
+          "red_1",
+          "red_2",
+          "red_3",
+          "red_4",
+          "red_5",
+          "green",
+          "yellow",
+          "amber_1",
+          "amber_2",
+          "amber_3"
+        ],
+        "type": "string"
+      },
       "LampTest": {
         "additionalProperties": false,
         "description": "A lamp of an LED start light to light.",
@@ -6158,7 +6195,7 @@
           "lamp": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/TestLamp",
+                "$ref": "#/components/schemas/Lamp",
                 "description": "The lamp to light alone; `null` turns all LEDs off."
               },
               {
@@ -14970,22 +15007,6 @@
           "drivers"
         ],
         "type": "object"
-      },
-      "TestLamp": {
-        "description": "A lamp of a start light, to light it alone. The one red of a traffic\nlight or a drag tree is `red_1`; the ambers are a drag tree's, from\nthe top.",
-        "enum": [
-          "red_1",
-          "red_2",
-          "red_3",
-          "red_4",
-          "red_5",
-          "green",
-          "yellow",
-          "amber_1",
-          "amber_2",
-          "amber_3"
-        ],
-        "type": "string"
       },
       "TestOutputs": {
         "additionalProperties": false,

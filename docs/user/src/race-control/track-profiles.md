@@ -172,11 +172,11 @@ On screen, the start lights work without any setup. The **Start lights** tab add
 
 Changing the type keeps the lamps the new type has too, e.g. red 1, green and yellow from Formula 1 lights to a traffic light, and empties the others.
 
-When the start lights are used is set in the race profile. Below each start mode there, the race profile names which of these lights show it and which stay dark (see [Lamps at the track](start-lights.md#lamps-at-the-track)).
+When the start lights are used is set in the race profile. Below each start mode there, the race profile names which of these lights show it, which show it only in part because lamps it needs are left empty, and which stay dark (see [Lamps at the track](start-lights.md#lamps-at-the-track)).
 
 To check the wiring, **Test track profile** lists every lamp with its output and whether it is on, a drag tree's ambers too; an LED start light has a button for each lamp of its type (see [Test track profile](../operations/hardware.md#test-track-profile)).
 
-Each light shows the start modes of its type and stays dark in the others; the green of a start by race control or a Le Mans start and every pause show on all of them (see [Lamps at the track](start-lights.md#lamps-at-the-track)).
+Each light shows the start modes of its type and stays dark in the others; the green of a start by race control or a Le Mans start and every pause show on all of them, as far as their lamps are wired (see [Lamps at the track](start-lights.md#lamps-at-the-track)).
 
 > **Note:** In the [profile file](#what-a-track-profile-is), the type is `"type"`: `"traffic_light"` or `"drag_tree"`, with a drag tree's ambers in `"ambers"`. Without a type a start light is Formula 1 lights, as all of them were before there were types.
 

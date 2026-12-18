@@ -522,11 +522,22 @@ Logged in, the keyboard also plays the simulator (`ui/src/lib/simkeys.ts`; which
 
 ### Start lights that stay dark
 
-A start light at the track shows only the start modes of its type and the green of a start by race control and a Le Mans start (see [Lamps at the controller](racing.md#lamps-at-the-controller)). Two places tell which light shows what, from the light types of the status (`DeviceDto.start_lights`, the devices of the chosen track profile in its order), since race control cannot read track profiles. The logic is in `ui/src/lib/startModes.ts`:
+A start light at the track shows only the start modes of its type and the green of a start by race control and a Le Mans start (see [Lamps at the controller](racing.md#lamps-at-the-controller)), and only with the lamps they need wired. Two places tell which light shows what, from the status (`DeviceDto.start_lights`, the devices of the chosen track profile in its order, each light with its `type` and its wired `lamps`), since race control cannot read track profiles. The logic is in `ui/src/lib/startModes.ts`:
 
-- `showsMode(type, mode)` is the rule; `hardwareLights` numbers the lights over all devices as the track profile editor does, and `splitLights` parts them into those that show a mode and those that stay dark.
-- **Race profile editor:** below each occasion's start mode a hint names the lights that show it and those that stay dark (`modeHint`, "Shown by: start light 1 (Formula 1 lights, Due). Stays dark: …"); none for no start mode or a track without start lights.
-- **Race page:** before a race or heat, a qualifying run or a mini race (in setup and between runs, not while the lights count down; `nextStartOccasion`) race control sees a notice of the lights that stay dark at that start (`darkLightsNotice`). The start mode comes from the race profile, which `App.svelte` reads for it (`GET /api/races/{id}`, again on every page change, as it may just have been edited; `nextStartMode` reads the occasion as files of every version have it), or for a mini race from the status's `mini.start_lights` (F1). Nothing shows while the profile is not read, nor in practice or before resuming.
+- `howShown(light, mode)` is the rule: `shown`, `partly` or `dark`. A light of another type is dark. Of the right type, it shows the mode whole when the lamps the mode needs are wired, in part when only some lamps the mode lights are, and stays dark when none is (`NEEDS`):
+
+  | Start mode | Light type | Shown whole with | In part with any of |
+  | --- | --- | --- | --- |
+  | Formula 1 | Formula 1 lights | any red (fewer reds count down on those there and start with lights out) | the green |
+  | Traffic light | traffic light | red, yellow and green | red, yellow, green |
+  | Drag Sportsman | drag tree | ambers 1 to 3 and green | an amber, green |
+  | Drag Pro | drag tree | any amber (all come on together) and green | an amber, green |
+  | Race control, Le Mans | any | green | none: dark without green |
+
+  A drag tree's red shows only a false start, so it counts for neither. A light shown in part is named as such rather than as shown or dark: it shows something of the start, but not all.
+- `hardwareLights` numbers the lights over all devices as the track profile editor does, and `splitLights` parts them into those that show a mode, those that show it in part and those that stay dark.
+- **Race profile editor:** below each occasion's start mode a hint names the lights that show it, those that show it in part and those that stay dark (`modeHint`, "Shown by: start light 1 (Formula 1 lights, Due). Shown in part, as lamps are not wired: … Stays dark: …"); none for no start mode or a track without start lights.
+- **Race page:** before a race or heat, a qualifying run or a mini race (in setup and between runs, not while the lights count down; `nextStartOccasion`) race control sees a notice of the lights that stay dark at that start and of those that show it only in part (`darkLightsNotice`). The start mode comes from the race profile, which `App.svelte` reads for it (`GET /api/races/{id}`, again on every page change, as it may just have been edited; `nextStartMode` reads the occasion as files of every version have it), or for a mini race from the status's `mini.start_lights` (F1). Nothing shows while the profile is not read, nor in practice or before resuming.
 
 ## List pages
 

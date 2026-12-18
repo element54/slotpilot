@@ -15,11 +15,11 @@ use std::time::{Duration, Instant};
 use slotpilot_cc::{Controller, Drive, Features, Lights, TrackEvent};
 use slotpilot_core::Timestamp;
 pub use slotpilot_store::DeviceId;
-use slotpilot_store::{DeviceProfile, LaneRefuel, SpeedTrap, TrackProfile};
+use slotpilot_store::{DeviceProfile, LaneRefuel, SpeedTrap, StartLight, TrackProfile};
 
 use crate::clock_sync::{Added, ClockSync, SyncState};
 use crate::connector::{Attach, Device, LinkStatus};
-use crate::protocol::{DeviceClock, DeviceDto, DeviceState};
+use crate::protocol::{DeviceClock, DeviceDto, DeviceStartLightDto, DeviceState, LampDto};
 
 /// A device that has given no clock sample this long after it was
 /// attached gives none: its events count as of when they arrive.
@@ -140,11 +140,49 @@ fn unlinked(device: &DeviceProfile) -> DeviceDto {
         timing_inputs: false,
         accuracy_ms: None,
         found_config: None,
-        start_lights: device
-            .start_lights
+        start_lights: device.start_lights.iter().map(start_light).collect(),
+    }
+}
+
+/// A start light of a track profile as the status lists it: its type and
+/// the lamps wired, an output each or an LED lamp with cells.
+fn start_light(light: &StartLight) -> DeviceStartLightDto {
+    let (red, green, yellow, ambers): (Vec<bool>, bool, bool, Vec<bool>) = match light {
+        StartLight::Outputs {
+            red,
+            green,
+            yellow,
+            ambers,
+            ..
+        } => (
+            vec![true; red.len()],
+            green.is_some(),
+            yellow.is_some(),
+            vec![true; ambers.len()],
+        ),
+        StartLight::Leds(led) => (
+            led.red.iter().map(|cells| !cells.is_empty()).collect(),
+            !led.green.is_empty(),
+            !led.yellow.is_empty(),
+            led.ambers.iter().map(|cells| !cells.is_empty()).collect(),
+        ),
+    };
+    let wired = |lamps: &[LampDto], wired: Vec<bool>| {
+        lamps
             .iter()
-            .map(|light| light.light_type().into())
-            .collect(),
+            .zip(wired)
+            .filter_map(|(&lamp, wired)| wired.then_some(lamp))
+            .collect::<Vec<_>>()
+    };
+    let lamps = wired(&LampDto::REDS, red)
+        .into_iter()
+        .chain(green.then_some(LampDto::Green))
+        .chain(yellow.then_some(LampDto::Yellow))
+        .chain(wired(&LampDto::AMBERS, ambers))
+        .collect();
+    DeviceStartLightDto {
+        light_type: light.light_type().into(),
+        lamps,
     }
 }
 
@@ -1142,40 +1180,140 @@ mod tests {
         assert_eq!(group.clock(&other()).0, DeviceClock::Synced);
     }
 
+    /// A lamp on output `output`.
+    fn lamp(output: u8) -> slotpilot_store::LampOutput {
+        slotpilot_store::LampOutput {
+            output,
+            on: slotpilot_store::Level::High,
+        }
+    }
+
     #[test]
-    fn devices_list_the_types_of_their_start_lights_in_order() {
-        let light = |light_type| slotpilot_store::StartLight::Outputs {
-            light_type,
-            red: Vec::new(),
-            green: Some(slotpilot_store::LampOutput {
-                output: 1,
-                on: slotpilot_store::Level::High,
-            }),
-            yellow: None,
-            ambers: Vec::new(),
-            yellow_blinks: false,
+    fn devices_list_their_start_lights_with_the_lamps_wired_in_order() {
+        let outputs = |light_type, red: Vec<_>, green, yellow, ambers: Vec<_>| {
+            slotpilot_store::StartLight::Outputs {
+                light_type,
+                red,
+                green,
+                yellow,
+                ambers,
+                yellow_blinks: false,
+            }
         };
         let mut track = track_with(vec![usb_box("lights", 2)]);
         track.devices[1].start_lights = vec![
-            light(LightType::DragTree),
-            light(LightType::F1),
-            light(LightType::TrafficLight),
+            outputs(
+                LightType::DragTree,
+                vec![lamp(1)],
+                Some(lamp(2)),
+                None,
+                vec![lamp(3), lamp(4)],
+            ),
+            outputs(
+                LightType::F1,
+                vec![lamp(5), lamp(6), lamp(7)],
+                None,
+                Some(lamp(8)),
+                vec![],
+            ),
+            outputs(LightType::TrafficLight, vec![], Some(lamp(9)), None, vec![]),
         ];
         let group = DeviceGroup::single(main_id(), Fake::at(0));
         let listed = device_list(&track, &[], &group);
         assert_eq!(listed[0].start_lights, []);
+        let light = |light_type, lamps: &[LampDto]| DeviceStartLightDto {
+            light_type,
+            lamps: lamps.to_vec(),
+        };
         assert_eq!(
             listed[1].start_lights,
             [
-                LightTypeDto::DragTree,
-                LightTypeDto::F1,
-                LightTypeDto::TrafficLight
+                light(
+                    LightTypeDto::DragTree,
+                    &[
+                        LampDto::Red1,
+                        LampDto::Green,
+                        LampDto::Amber1,
+                        LampDto::Amber2
+                    ]
+                ),
+                light(
+                    LightTypeDto::F1,
+                    &[LampDto::Red1, LampDto::Red2, LampDto::Red3, LampDto::Yellow]
+                ),
+                light(LightTypeDto::TrafficLight, &[LampDto::Green]),
             ]
         );
         let json = serde_json::to_value(&listed[1]).unwrap();
         assert_eq!(
             json["start_lights"],
-            serde_json::json!(["drag_tree", "f1", "traffic_light"])
+            serde_json::json!([
+                {"type": "drag_tree", "lamps": ["red_1", "green", "amber_1", "amber_2"]},
+                {"type": "f1", "lamps": ["red_1", "red_2", "red_3", "yellow"]},
+                {"type": "traffic_light", "lamps": ["green"]},
+            ])
+        );
+    }
+
+    #[test]
+    fn an_led_light_lists_the_lamps_that_have_cells() {
+        let mut track = track_with(vec![]);
+        track.devices[0].start_lights = vec![slotpilot_store::StartLight::Leds(
+            slotpilot_store::LedLight {
+                light_type: LightType::F1,
+                shape: slotpilot_store::LedShape::Strip { leds: 4 },
+                red: vec![vec![1], vec![], vec![2, 3]],
+                green: Vec::new(),
+                yellow: vec![4],
+                ambers: Vec::new(),
+                yellow_blinks: true,
+                brightness: 50,
+            },
+        )];
+        let group = DeviceGroup::single(main_id(), Fake::at(0));
+        let listed = device_list(&track, &[], &group);
+        assert_eq!(
+            listed[0].start_lights[0].lamps,
+            [LampDto::Red1, LampDto::Red3, LampDto::Yellow]
+        );
+    }
+
+    #[test]
+    fn start_lights_of_a_profile_from_before_the_types_list_their_lamps() {
+        // The track profile as the version before start modes wrote it:
+        // Formula 1 lights on the Due's outputs and an LED board, neither
+        // with a type.
+        let track = TrackProfile::from_json(
+            "club",
+            include_str!("../../slotpilot-store/tests/data/a9736f8/tracks/club.json"),
+        )
+        .unwrap();
+        let group = DeviceGroup::single(main_id(), Fake::at(0));
+        let listed = device_list(&track, &[], &group);
+        let all_f1 = vec![
+            LampDto::Red1,
+            LampDto::Red2,
+            LampDto::Red3,
+            LampDto::Red4,
+            LampDto::Red5,
+            LampDto::Green,
+            LampDto::Yellow,
+        ];
+        let lights: Vec<_> = listed
+            .iter()
+            .map(|device| (device.id.to_string(), device.start_lights.clone()))
+            .collect();
+        let f1 = DeviceStartLightDto {
+            light_type: LightTypeDto::F1,
+            lamps: all_f1,
+        };
+        assert_eq!(
+            lights,
+            [
+                ("due".to_owned(), vec![f1.clone()]),
+                ("relays".to_owned(), vec![]),
+                ("led-bar".to_owned(), vec![f1]),
+            ]
         );
     }
 

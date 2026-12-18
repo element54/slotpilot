@@ -50,10 +50,22 @@ Each start light the track profile wires has a type (see [Start lights](track-pr
 
 A light stays dark for a start mode it cannot show, so a track can have lights of several types and the race profile chooses which one counts down. During a pause every light shows it, whatever the start mode: Formula 1 lights and a traffic light their yellow, a drag tree its three ambers.
 
+A light shows a start mode only with the lamps it needs; a lamp left empty in the track profile is not there:
+
+| Start mode | Shown whole with | Shown in part with |
+|---|---|---|
+| **Formula 1** | at least one red: with fewer than five, the reds there come on in turn and go out at the start | only the green: the start, but no countdown |
+| **Traffic light** | red, yellow and green | some of them |
+| **Drag tree Sportsman** | all three ambers and green | some of them |
+| **Drag tree Pro** | at least one amber (all come on together) and green | an amber or the green |
+| **Start by race control**, **Le Mans start** | green | (stays dark without green) |
+
+A drag tree's red is not needed: it only shows a false start.
+
 Two hints tell you which lights these are for the track profile chosen in setup:
 
-- In the race profile's **Start lights** tab, below each start mode: **Shown by:** the lights that show it, **Stays dark:** those that don't, e.g. "Shown by: start light 1 (Formula 1 lights, Due). Stays dark: start light 2 (Drag tree, LED board)." The lights are numbered as on the track profile's **Start lights** tab. Without start lights at the track there is no hint.
-- On the **Race** page, before a race or heat, a qualifying run or a mini race, race control sees which lights stay dark at that start, e.g. "At the next start (Traffic light) these start lights stay dark: start light 1 (Formula 1 lights, Due)." Nothing shows when every light can show it.
+- In the race profile's **Start lights** tab, below each start mode: **Shown by:** the lights that show it, **Shown in part, as lamps are not wired:** those that miss lamps it needs, **Stays dark:** those that don't show it, e.g. "Shown by: start light 1 (Formula 1 lights, Due). Stays dark: start light 2 (Drag tree, LED board)." The lights are numbered as on the track profile's **Start lights** tab. Without start lights at the track there is no hint.
+- On the **Race** page, before a race or heat, a qualifying run or a mini race, race control sees which lights stay dark at that start and which show it only in part, e.g. "At the next start (Traffic light) these start lights stay dark: start light 1 (Formula 1 lights, Due)." Nothing shows when every light can show it whole.
 
 A drag tree's red shows a false start in a drag start mode: while the lights count down, and up to 3 seconds after the start (**Only announce it**) or after the start was called off (**Call off the start**).
 

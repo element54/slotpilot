@@ -27,14 +27,14 @@ use crate::command_log;
 use crate::connector::{Link, LinkStatus, Links, Target};
 use crate::journal::{JournalChange, JournalEntry};
 use crate::latency::{self, DisplayLatency, Latency, Measurement};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::devices::{DeviceEvent, DeviceGroup, DeviceId, device_list, has_timing_inputs};
 use crate::profile_api::track_logo_url;
 use crate::protocol::{
     CarRef, ClientMessage, ControllerError, DeviceClock, DeviceDto, DeviceState, EntrantInput,
-    ErrorCode, PodiumSeriesDto, ProfileRef, RaceStatus, ReplayScope, SeriesChoice, ServerMessage,
-    SignupNotice, Snapshot, SpeechDto, Status,
+    ErrorCode, LampDto, PodiumSeriesDto, ProfileRef, RaceStatus, ReplayScope, SeriesChoice,
+    ServerMessage, SignupNotice, Snapshot, SpeechDto, Status,
 };
 use crate::replay::{Known, KnownLane, Replay, ReplayChange, ReplayPlayer, people_of};
 use crate::roster::{EntrantError, Roster};
@@ -173,68 +173,42 @@ pub struct DeviceDiagnosticsDto {
     pub info: Option<ControllerInfoDto>,
     /// The lamp of an LED start light lit for a test; `None` if none is.
     #[schema(required = true)]
-    pub test_lamp: Option<TestLamp>,
+    pub test_lamp: Option<LampDto>,
 }
 
-/// A lamp of a start light, to light it alone. The one red of a traffic
-/// light or a drag tree is `red_1`; the ambers are a drag tree's, from
-/// the top.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum TestLamp {
-    #[serde(rename = "red_1")]
-    Red1,
-    #[serde(rename = "red_2")]
-    Red2,
-    #[serde(rename = "red_3")]
-    Red3,
-    #[serde(rename = "red_4")]
-    Red4,
-    #[serde(rename = "red_5")]
-    Red5,
-    Green,
-    Yellow,
-    #[serde(rename = "amber_1")]
-    Amber1,
-    #[serde(rename = "amber_2")]
-    Amber2,
-    #[serde(rename = "amber_3")]
-    Amber3,
-}
-
-impl From<TestLamp> for Lamp {
-    fn from(lamp: TestLamp) -> Lamp {
+impl From<LampDto> for Lamp {
+    fn from(lamp: LampDto) -> Lamp {
         match lamp {
-            TestLamp::Red1 => Lamp::Red(1),
-            TestLamp::Red2 => Lamp::Red(2),
-            TestLamp::Red3 => Lamp::Red(3),
-            TestLamp::Red4 => Lamp::Red(4),
-            TestLamp::Red5 => Lamp::Red(5),
-            TestLamp::Green => Lamp::Green,
-            TestLamp::Yellow => Lamp::Yellow,
-            TestLamp::Amber1 => Lamp::Amber(1),
-            TestLamp::Amber2 => Lamp::Amber(2),
-            TestLamp::Amber3 => Lamp::Amber(3),
+            LampDto::Red1 => Lamp::Red(1),
+            LampDto::Red2 => Lamp::Red(2),
+            LampDto::Red3 => Lamp::Red(3),
+            LampDto::Red4 => Lamp::Red(4),
+            LampDto::Red5 => Lamp::Red(5),
+            LampDto::Green => Lamp::Green,
+            LampDto::Yellow => Lamp::Yellow,
+            LampDto::Amber1 => Lamp::Amber(1),
+            LampDto::Amber2 => Lamp::Amber(2),
+            LampDto::Amber3 => Lamp::Amber(3),
         }
     }
 }
 
-impl TestLamp {
-    const ALL: [TestLamp; 10] = [
-        TestLamp::Red1,
-        TestLamp::Red2,
-        TestLamp::Red3,
-        TestLamp::Red4,
-        TestLamp::Red5,
-        TestLamp::Green,
-        TestLamp::Yellow,
-        TestLamp::Amber1,
-        TestLamp::Amber2,
-        TestLamp::Amber3,
+impl LampDto {
+    const ALL: [LampDto; 10] = [
+        LampDto::Red1,
+        LampDto::Red2,
+        LampDto::Red3,
+        LampDto::Red4,
+        LampDto::Red5,
+        LampDto::Green,
+        LampDto::Yellow,
+        LampDto::Amber1,
+        LampDto::Amber2,
+        LampDto::Amber3,
     ];
 
-    fn of(lamp: Lamp) -> Option<TestLamp> {
-        TestLamp::ALL
+    fn of(lamp: Lamp) -> Option<LampDto> {
+        LampDto::ALL
             .into_iter()
             .find(|&test| Lamp::from(test) == lamp)
     }
@@ -1287,7 +1261,7 @@ impl App {
                     DeviceDiagnosticsDto {
                         test_lamp: leds
                             .and_then(|leds| leds.shown_lamp())
-                            .and_then(TestLamp::of),
+                            .and_then(LampDto::of),
                         clock_ms: controller
                             .filter(|_| device.clock != DeviceClock::None)
                             .map(|controller| controller.now().as_millis()),
@@ -1393,11 +1367,7 @@ impl App {
     /// Lights `lamp` of the LED start light `device` alone, to test which
     /// LEDs it has, or ends that (`None`: all dark); only in setup. Leaving
     /// setup ends it.
-    pub fn test_lamp(
-        &self,
-        device: &DeviceId,
-        lamp: Option<TestLamp>,
-    ) -> Result<(), LampTestError> {
+    pub fn test_lamp(&self, device: &DeviceId, lamp: Option<LampDto>) -> Result<(), LampTestError> {
         // Held until the lamp is lit: no start comes between.
         let session = self.session();
         if !session
@@ -4134,7 +4104,10 @@ pub(crate) mod tests {
         assert_eq!(status["devices"][1]["clock"], "none");
         assert_eq!(status["devices"][1]["port"], "COM7");
         assert_eq!(status["devices"][0]["start_lights"], json!([]));
-        assert_eq!(status["devices"][1]["start_lights"], json!(["f1"]));
+        assert_eq!(
+            status["devices"][1]["start_lights"],
+            json!([{"type": "f1", "lamps": ["red_1", "red_2", "green", "yellow"]}])
+        );
         let device = &app.diagnostics().devices[1];
         assert_eq!((device.clock_ms, device.test_lamp), (None, None));
         let info = device.info.as_ref().unwrap();
@@ -4154,11 +4127,11 @@ pub(crate) mod tests {
         assert!(app.diagnostics().can_test_lamps);
         let lamp = || app.diagnostics().devices[1].test_lamp;
         for (test, colors) in [
-            (Some(TestLamp::Red1), "...r.."),
-            (Some(TestLamp::Red2), "....r."),
-            (Some(TestLamp::Red3), "......"),
-            (Some(TestLamp::Green), "..gg.."),
-            (Some(TestLamp::Yellow), "y....."),
+            (Some(LampDto::Red1), "...r.."),
+            (Some(LampDto::Red2), "....r."),
+            (Some(LampDto::Red3), "......"),
+            (Some(LampDto::Green), "..gg.."),
+            (Some(LampDto::Yellow), "y....."),
             (None, "......"),
         ] {
             assert_eq!(app.test_lamp(&led_id(), test), Ok(()));
@@ -4166,10 +4139,10 @@ pub(crate) mod tests {
             assert_eq!(lamp(), test);
         }
         // Other changes in setup leave the lamp lit.
-        app.test_lamp(&led_id(), Some(TestLamp::Green)).unwrap();
+        app.test_lamp(&led_id(), Some(LampDto::Green)).unwrap();
         app.handle(r#"{"type":"select_kind","kind":"practice"}"#, STAFF)
             .unwrap();
-        assert_eq!(lamp(), Some(TestLamp::Green));
+        assert_eq!(lamp(), Some(LampDto::Green));
         assert_eq!(
             app.test_lamp(&DeviceId::new("sim").unwrap(), None),
             Err(LampTestError::Unsupported)
@@ -4179,7 +4152,7 @@ pub(crate) mod tests {
         assert_eq!(lamp(), None);
         assert!(!app.diagnostics().can_test_lamps);
         assert_eq!(
-            app.test_lamp(&led_id(), Some(TestLamp::Green)),
+            app.test_lamp(&led_id(), Some(LampDto::Green)),
             Err(LampTestError::NotInSetup)
         );
         app.links().stop();
@@ -4202,18 +4175,18 @@ pub(crate) mod tests {
         wait_for_status(&app, all_connected);
         // Wired: 6 5 4, then 1 2 3.
         for (test, colors) in [
-            (Some(TestLamp::Red1), "...r.."),
-            (Some(TestLamp::Amber1), "....y."),
-            (Some(TestLamp::Amber2), ".....y"),
-            (Some(TestLamp::Amber3), ".y...."),
-            (Some(TestLamp::Green), "..g..."),
-            (Some(TestLamp::Yellow), "......"),
+            (Some(LampDto::Red1), "...r.."),
+            (Some(LampDto::Amber1), "....y."),
+            (Some(LampDto::Amber2), ".....y"),
+            (Some(LampDto::Amber3), ".y...."),
+            (Some(LampDto::Green), "..g..."),
+            (Some(LampDto::Yellow), "......"),
         ] {
             assert_eq!(app.test_lamp(&led_id(), test), Ok(()));
             wait_for_leds(&app, &board, colors);
             assert_eq!(app.diagnostics().devices[1].test_lamp, test);
         }
-        let json = serde_json::to_value([TestLamp::Amber1, TestLamp::Amber3]).unwrap();
+        let json = serde_json::to_value([LampDto::Amber1, LampDto::Amber3]).unwrap();
         assert_eq!(json, json!(["amber_1", "amber_3"]));
         app.links().stop();
     }

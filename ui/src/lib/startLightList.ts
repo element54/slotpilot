@@ -5,7 +5,7 @@
 // lamps, which one a new light goes to, changing one lamp or the type, and
 // the problems of one light.
 
-import type { TestLamp } from './api';
+import type { Lamp } from './api';
 import { deviceChoices, type DeviceChoice } from './devices';
 import { lampSlots, type LampSlot, type LightType } from './lamps';
 import { withLedType, type LedLightForm } from './ledLight';
@@ -151,12 +151,12 @@ export function setYellowBlinks(
 /** The lamp `slot` as the service names it in a test: `red_1` to `red_5`
  * (the one red of a traffic light or a drag tree is `red_1`), `amber_1` to
  * `amber_3`, `green`, `yellow`. */
-export function testLamp(slot: LampSlot): TestLamp {
+export function testLamp(slot: LampSlot): Lamp {
   switch (slot.color) {
     case 'red':
-      return `red_${slot.index + 1}` as TestLamp;
+      return `red_${slot.index + 1}` as Lamp;
     case 'amber':
-      return `amber_${slot.index + 1}` as TestLamp;
+      return `amber_${slot.index + 1}` as Lamp;
     default:
       return slot.color;
   }
@@ -164,7 +164,7 @@ export function testLamp(slot: LampSlot): TestLamp {
 
 /** The lamps of a light of `type` to test one at a time, in the order the
  * pages list them, each with its name for the service. */
-export function testLamps(type: LightType): { slot: LampSlot; lamp: TestLamp }[] {
+export function testLamps(type: LightType): { slot: LampSlot; lamp: Lamp }[] {
   return lampSlots(type).map((slot) => ({ slot, lamp: testLamp(slot) }));
 }
 

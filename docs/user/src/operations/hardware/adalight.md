@@ -58,7 +58,7 @@ At first the lamps share the LEDs in equal areas along the longer side, in the o
 - With fewer than five reds on Formula 1 lights, the last stays on until the start.
 - Untick **Yellow flashes (otherwise steady)** for a steady yellow during a pause (**The ambers flash (otherwise steady)** for a drag tree).
 
-Like every start light, it shows the start modes of its type and stays dark in the others (see [Lamps at the track](../../race-control/start-lights.md#lamps-at-the-track)).
+Like every start light, it shows the start modes of its type and stays dark in the others, and needs LEDs for the lamps a start mode uses (see [Lamps at the track](../../race-control/start-lights.md#lamps-at-the-track)).
 
 ![The Start lights tab with an LED matrix of 8 rows and 40 columns as Formula 1 lights: five round red lamps, Red 1 chosen and its LEDs marked, the dots of the other lamps on their LEDs.](../../images/operations/led-start-light.png)
 

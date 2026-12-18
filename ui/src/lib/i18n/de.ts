@@ -699,7 +699,7 @@ const de = {
   'profiles.light_type.traffic_light': 'Verkehrsampel',
   'profiles.light_type.drag_tree': 'Drag-Baum',
   'profiles.light_type.hint':
-    'Welche Lampen die Ampel hat. Formel-1-Ampel: bis zu fünf Rote, Grün und Gelb. Verkehrsampel: Rot, Gelb und Grün. Drag-Baum: drei Gelbe, Grün und Rot; in einer Unterbrechung leuchten alle drei Gelben. Beim Wechsel des Typs bleiben die Lampen, die der neue Typ hat, die übrigen werden geleert. Jede Ampel zeigt die Startarten ihres Typs (der Drag-Baum beide Drag-Starts, mit seinem Rot bei einem Fehlstart) und bleibt bei den anderen dunkel; das Grün eines Starts durch die Rennleitung oder eines Le-Mans-Starts zeigt jede Ampel, die Unterbrechung ebenso.',
+    'Welche Lampen die Ampel hat. Formel-1-Ampel: bis zu fünf Rote, Grün und Gelb. Verkehrsampel: Rot, Gelb und Grün. Drag-Baum: drei Gelbe, Grün und Rot; in einer Unterbrechung leuchten alle drei Gelben. Beim Wechsel des Typs bleiben die Lampen, die der neue Typ hat, die übrigen werden geleert. Jede Ampel zeigt die Startarten ihres Typs (der Drag-Baum beide Drag-Starts, mit seinem Rot bei einem Fehlstart) und bleibt bei den anderen dunkel; das Grün eines Starts durch die Rennleitung oder eines Le-Mans-Starts zeigt jede Ampel, die Unterbrechung ebenso, soweit die Lampen verdrahtet sind: Das Rennprofil nennt die Ampeln, denen Lampen für eine Startart fehlen.',
   'profiles.light_type.red': 'Rot',
   'profiles.light_type.amber': 'Gelb {number}',
   'profiles.light_type.ambers_blink': 'Die Gelben blinken (sonst Dauerlicht)',
@@ -1715,6 +1715,7 @@ const de = {
   'profiles.start_mode.le_mans': 'Le-Mans-Start',
   'profiles.light_hint.light': 'Startampel {number} ({type}, {device})',
   'profiles.light_hint.shown': 'Zeigen: {lights}.',
+  'profiles.light_hint.partly': 'Zeigen nur teilweise, da Lampen nicht verdrahtet sind: {lights}.',
   'profiles.light_hint.dark': 'Bleiben dunkel: {lights}.',
   'view.sound': 'Ton',
   'view.sound_on_display': 'Ansagen und Töne auf der Anzeige abspielen',
@@ -2605,6 +2606,10 @@ const de = {
   'race.devices.missing': 'Nicht verbunden, der Lauf geht ohne sie weiter: {devices}.',
   'race.lights_dark.notice':
     'Beim nächsten Start ({mode}) bleiben diese Startampeln dunkel: {lights}.',
+  'race.lights_dark.partly':
+    'Beim nächsten Start ({mode}) zeigen diese Startampeln ihn nur teilweise, da Lampen nicht verdrahtet sind: {lights}.',
+  'race.lights_dark.also_partly':
+    'Diese zeigen ihn nur teilweise, da Lampen nicht verdrahtet sind: {lights}.',
   'announce.driver_change': 'Fahrerwechsel: {name} übernimmt',
   'view.say.driver_change': 'Fahrerwechsel',
   'analysis.event.driver_change': 'Fahrerwechsel {name}: {driver}',

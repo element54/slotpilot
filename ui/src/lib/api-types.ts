@@ -5116,7 +5116,7 @@ export interface components {
       device: components['schemas']['DeviceDto'];
       info: components['schemas']['ControllerInfoDto'] | null;
       io: components['schemas']['IoDto'] | null;
-      test_lamp: components['schemas']['TestLamp'] | null;
+      test_lamp: components['schemas']['Lamp'] | null;
     };
     /**
      * @description A device of the chosen track profile and how the connection to it
@@ -5163,11 +5163,12 @@ export interface components {
       /** @description The serial port of a controller that has one. */
       port: string | null;
       /**
-       * @description The types of the start lights the track profile gives it, in its
-       *     order; empty if it has none. A light shows only the start modes
-       *     of its type, and green for race control and a Le Mans start.
+       * @description The start lights the track profile gives it, in its order, each
+       *     with its type and the lamps wired; empty if it has none. A light
+       *     shows only the start modes of its type, and green for race control
+       *     and a Le Mans start, and only with the lamps they need wired.
        */
-      start_lights: components['schemas']['LightType'][];
+      start_lights: components['schemas']['DeviceStartLight'][];
       state: components['schemas']['DeviceState'];
       /**
        * @description Whether it has timing inputs (start/finish, refuel, timing point or
@@ -5179,6 +5180,18 @@ export interface components {
     };
     /** @description The id of a device of a track profile: 1 to 32 characters, lower-case letters, digits, '-' and '_', starting with a letter or digit. */
     DeviceId: string;
+    /** @description A start light the track profile gives a device. */
+    DeviceStartLight: {
+      /**
+       * @description The lamps it has wired (outputs, or LEDs with cells), in the order
+       *     `red_1` to `red_5`, `green`, `yellow`, `amber_1` to `amber_3`; a
+       *     lamp of its type that is missing is not wired, so it cannot show
+       *     what needs it.
+       */
+      lamps: components['schemas']['Lamp'][];
+      /** @description Its type, which decides the start modes it may show. */
+      type: components['schemas']['LightType'];
+    };
     /**
      * @description How the connection to a device stands.
      * @enum {string}
@@ -6334,11 +6347,29 @@ export interface components {
        */
       seen_at_s: number;
     };
+    /**
+     * @description A lamp of a start light by its place: `red_1` to `red_5` (the one red
+     *     of a traffic light or a drag tree is `red_1`), `green`, `yellow` and a
+     *     drag tree's ambers `amber_1` to `amber_3`, from the top. The status
+     *     lists a light's wired lamps with it; the lamp test lights one alone.
+     * @enum {string}
+     */
+    Lamp:
+      | 'red_1'
+      | 'red_2'
+      | 'red_3'
+      | 'red_4'
+      | 'red_5'
+      | 'green'
+      | 'yellow'
+      | 'amber_1'
+      | 'amber_2'
+      | 'amber_3';
     /** @description A lamp of an LED start light to light. */
     LampTest: {
       /** @description The LED start light's id in the track profile. */
       device: components['schemas']['DeviceId'];
-      lamp: components['schemas']['TestLamp'] | null;
+      lamp: components['schemas']['Lamp'] | null;
     };
     Lane: {
       car: components['schemas']['CarRef'] | null;
@@ -9652,23 +9683,6 @@ export interface components {
       /** @description The team as the newest result names it. */
       team: components['schemas']['StatisticsTeam'];
     };
-    /**
-     * @description A lamp of a start light, to light it alone. The one red of a traffic
-     *     light or a drag tree is `red_1`; the ambers are a drag tree's, from
-     *     the top.
-     * @enum {string}
-     */
-    TestLamp:
-      | 'red_1'
-      | 'red_2'
-      | 'red_3'
-      | 'red_4'
-      | 'red_5'
-      | 'green'
-      | 'yellow'
-      | 'amber_1'
-      | 'amber_2'
-      | 'amber_3';
     /** @description The outputs of the controller under test. */
     TestOutputs: {
       /** @description Every output's level, `true` high; `null` hands them back. */

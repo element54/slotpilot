@@ -888,10 +888,11 @@ pub struct DeviceDto {
     /// its own; the device may be wired for something else.
     #[schema(required = true)]
     pub found_config: Option<FoundConfig>,
-    /// The types of the start lights the track profile gives it, in its
-    /// order; empty if it has none. A light shows only the start modes
-    /// of its type, and green for race control and a Le Mans start.
-    pub start_lights: Vec<LightTypeDto>,
+    /// The start lights the track profile gives it, in its order, each
+    /// with its type and the lamps wired; empty if it has none. A light
+    /// shows only the start modes of its type, and green for race control
+    /// and a Le Mans start, and only with the lamps they need wired.
+    pub start_lights: Vec<DeviceStartLightDto>,
 }
 
 /// A configuration an OSRP device held that was not the one the track
@@ -1085,6 +1086,61 @@ impl From<LightType> for LightTypeDto {
             LightType::DragTree => LightTypeDto::DragTree,
         }
     }
+}
+
+/// A lamp of a start light by its place: `red_1` to `red_5` (the one red
+/// of a traffic light or a drag tree is `red_1`), `green`, `yellow` and a
+/// drag tree's ambers `amber_1` to `amber_3`, from the top. The status
+/// lists a light's wired lamps with it; the lamp test lights one alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = Lamp)]
+pub enum LampDto {
+    #[serde(rename = "red_1")]
+    Red1,
+    #[serde(rename = "red_2")]
+    Red2,
+    #[serde(rename = "red_3")]
+    Red3,
+    #[serde(rename = "red_4")]
+    Red4,
+    #[serde(rename = "red_5")]
+    Red5,
+    Green,
+    Yellow,
+    #[serde(rename = "amber_1")]
+    Amber1,
+    #[serde(rename = "amber_2")]
+    Amber2,
+    #[serde(rename = "amber_3")]
+    Amber3,
+}
+
+impl LampDto {
+    /// The reds in the order they come on.
+    pub const REDS: [LampDto; 5] = [
+        LampDto::Red1,
+        LampDto::Red2,
+        LampDto::Red3,
+        LampDto::Red4,
+        LampDto::Red5,
+    ];
+    /// A drag tree's ambers, from the top.
+    pub const AMBERS: [LampDto; 3] = [LampDto::Amber1, LampDto::Amber2, LampDto::Amber3];
+}
+
+/// A start light the track profile gives a device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = DeviceStartLight)]
+pub struct DeviceStartLightDto {
+    /// Its type, which decides the start modes it may show.
+    #[serde(rename = "type")]
+    pub light_type: LightTypeDto,
+    /// The lamps it has wired (outputs, or LEDs with cells), in the order
+    /// `red_1` to `red_5`, `green`, `yellow`, `amber_1` to `amber_3`; a
+    /// lamp of its type that is missing is not wired, so it cannot show
+    /// what needs it.
+    pub lamps: Vec<LampDto>,
 }
 
 /// A run interrupted by a crash, as race control is asked about it.
@@ -2642,7 +2698,16 @@ mod tests {
                     timing_inputs: true,
                     accuracy_ms: Some(2),
                     found_config: Some(FoundConfig::Foreign),
-                    start_lights: vec![LightTypeDto::TrafficLight, LightTypeDto::DragTree],
+                    start_lights: vec![
+                        DeviceStartLightDto {
+                            light_type: LightTypeDto::TrafficLight,
+                            lamps: vec![LampDto::Red1, LampDto::Green, LampDto::Yellow],
+                        },
+                        DeviceStartLightDto {
+                            light_type: LightTypeDto::DragTree,
+                            lamps: vec![LampDto::Amber1, LampDto::Amber2, LampDto::Amber3],
+                        },
+                    ],
                 },
             ],
             speech: SpeechDto {
@@ -2730,7 +2795,10 @@ mod tests {
                         "timing_inputs": true,
                         "accuracy_ms": 2,
                         "found_config": "foreign",
-                        "start_lights": ["traffic_light", "drag_tree"]
+                        "start_lights": [
+                            {"type": "traffic_light", "lamps": ["red_1", "green", "yellow"]},
+                            {"type": "drag_tree", "lamps": ["amber_1", "amber_2", "amber_3"]}
+                        ]
                     }
                 ],
                 "speech": {

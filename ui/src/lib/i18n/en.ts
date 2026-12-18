@@ -689,7 +689,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.light_type.traffic_light': 'Traffic light',
   'profiles.light_type.drag_tree': 'Drag tree',
   'profiles.light_type.hint':
-    'Which lamps the light has. Formula 1 lights: up to five reds, green and yellow. Traffic light: red, yellow and green. Drag tree: three ambers, green and red; during a pause all three ambers light up. Changing the type keeps the lamps the new type has and empties the others. Each light shows the start modes of its type (the drag tree both drag starts, with its red on a false start) and stays dark for the others; the green of a start by race control or a Le Mans start shows on every light, the pause too.',
+    'Which lamps the light has. Formula 1 lights: up to five reds, green and yellow. Traffic light: red, yellow and green. Drag tree: three ambers, green and red; during a pause all three ambers light up. Changing the type keeps the lamps the new type has and empties the others. Each light shows the start modes of its type (the drag tree both drag starts, with its red on a false start) and stays dark for the others; the green of a start by race control or a Le Mans start shows on every light, the pause too, as far as the lamps are wired: the race profile names the lights that miss lamps a start mode needs.',
   'profiles.light_type.red': 'Red',
   'profiles.light_type.amber': 'Amber {number}',
   'profiles.light_type.ambers_blink': 'The ambers flash (otherwise steady)',
@@ -1695,6 +1695,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.start_mode.le_mans': 'Le Mans start',
   'profiles.light_hint.light': 'start light {number} ({type}, {device})',
   'profiles.light_hint.shown': 'Shown by: {lights}.',
+  'profiles.light_hint.partly': 'Shown in part, as lamps are not wired: {lights}.',
   'profiles.light_hint.dark': 'Stays dark: {lights}.',
   'profiles.problem.finalists': 'The number of finalists must be between 1 and {max}.',
   'view.sound': 'Sound',
@@ -2570,6 +2571,9 @@ const en: Record<keyof typeof de, Message> = {
     '{device}: it held SlotPilot’s configuration for other wiring, which SlotPilot replaced. Check that the track profile fits how it is wired.',
   'race.devices.missing': 'Not connected, the run goes on without them: {devices}.',
   'race.lights_dark.notice': 'At the next start ({mode}) these start lights stay dark: {lights}.',
+  'race.lights_dark.partly':
+    'At the next start ({mode}) these start lights show it only in part, as lamps are not wired: {lights}.',
+  'race.lights_dark.also_partly': 'These show it only in part, as lamps are not wired: {lights}.',
   'announce.driver_change': 'Driver change: {name} takes over',
   'view.say.driver_change': 'Driver change',
   'analysis.event.driver_change': 'Driver change {name}: {driver}',

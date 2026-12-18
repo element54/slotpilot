@@ -1,60 +1,117 @@
 import { describe, expect, it } from 'vitest';
+import type { Lamp } from './api';
 import { translate } from './i18n';
+import type { LightType } from './lamps';
 import type { RaceFile } from './profiles';
 import {
   darkLightsNotice,
   hardwareLights,
+  howShown,
   modeHint,
   nextStartMode,
   nextStartOccasion,
-  showsMode,
   splitLights,
 } from './startModes';
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
   translate('en', key, params);
 
-const due = { id: 'due', name: 'Due', start_lights: ['f1' as const, 'traffic_light' as const] };
-const board = { id: 'board', name: ' ', start_lights: ['drag_tree' as const] };
+/** Every lamp a light of each type may have, all wired. */
+const ALL: Record<LightType, Lamp[]> = {
+  f1: ['red_1', 'red_2', 'red_3', 'red_4', 'red_5', 'green', 'yellow'],
+  traffic_light: ['red_1', 'green', 'yellow'],
+  drag_tree: ['red_1', 'green', 'amber_1', 'amber_2', 'amber_3'],
+};
+const light = (type: LightType, lamps: Lamp[] = ALL[type]) => ({ type, lamps });
+
+const due = { id: 'due', name: 'Due', start_lights: [light('f1'), light('traffic_light')] };
+const board = { id: 'board', name: ' ', start_lights: [light('drag_tree')] };
 const sim = { id: 'sim', name: 'Simulator', start_lights: [] };
 
 const race = (start_lights: RaceFile['start_lights']): RaceFile =>
   ({ name: 'Sprint', start_lights }) as RaceFile;
 
 describe('which start lights show a start mode', () => {
-  it('shows a light its own start modes, a drag tree both drag modes', () => {
-    expect(showsMode('f1', 'f1')).toBe(true);
-    expect(showsMode('f1', 'traffic_light')).toBe(false);
-    expect(showsMode('f1', 'drag_pro')).toBe(false);
-    expect(showsMode('traffic_light', 'traffic_light')).toBe(true);
-    expect(showsMode('traffic_light', 'f1')).toBe(false);
-    expect(showsMode('drag_tree', 'drag_sportsman')).toBe(true);
-    expect(showsMode('drag_tree', 'drag_pro')).toBe(true);
-    expect(showsMode('drag_tree', 'traffic_light')).toBe(false);
+  it('shows a wired light its own start modes, a drag tree both drag modes', () => {
+    expect(howShown(light('f1'), 'f1')).toBe('shown');
+    expect(howShown(light('f1'), 'traffic_light')).toBe('dark');
+    expect(howShown(light('f1'), 'drag_pro')).toBe('dark');
+    expect(howShown(light('traffic_light'), 'traffic_light')).toBe('shown');
+    expect(howShown(light('traffic_light'), 'f1')).toBe('dark');
+    expect(howShown(light('drag_tree'), 'drag_sportsman')).toBe('shown');
+    expect(howShown(light('drag_tree'), 'drag_pro')).toBe('shown');
+    expect(howShown(light('drag_tree'), 'traffic_light')).toBe('dark');
   });
 
-  it('shows every light a start by race control and a Le Mans start', () => {
+  it('shows every light with a green a start by race control and a Le Mans start', () => {
     for (const type of ['f1', 'traffic_light', 'drag_tree'] as const) {
-      expect(showsMode(type, 'race_control')).toBe(true);
-      expect(showsMode(type, 'le_mans')).toBe(true);
+      expect(howShown(light(type), 'race_control')).toBe('shown');
+      expect(howShown(light(type), 'le_mans')).toBe('shown');
     }
+  });
+
+  it('leaves a light without green dark for race control and Le Mans', () => {
+    expect(howShown(light('f1', ['red_1', 'red_2', 'yellow']), 'race_control')).toBe('dark');
+    expect(howShown(light('drag_tree', ['amber_1', 'amber_2', 'amber_3']), 'le_mans')).toBe('dark');
+    expect(howShown(light('traffic_light', []), 'race_control')).toBe('dark');
+  });
+
+  it('shows Formula 1 with any red, as fewer reds are a light of its own', () => {
+    expect(howShown(light('f1', ['red_1', 'red_2', 'red_3']), 'f1')).toBe('shown');
+    expect(howShown(light('f1', ['red_2']), 'f1')).toBe('shown');
+    // Only the start, by its green.
+    expect(howShown(light('f1', ['green', 'yellow']), 'f1')).toBe('partly');
+    expect(howShown(light('f1', ['yellow']), 'f1')).toBe('dark');
+  });
+
+  it('shows a traffic light whole only with red, yellow and green', () => {
+    expect(howShown(light('traffic_light', ['red_1', 'green']), 'traffic_light')).toBe('partly');
+    expect(howShown(light('traffic_light', ['red_1', 'yellow']), 'traffic_light')).toBe('partly');
+    expect(howShown(light('traffic_light', ['yellow']), 'traffic_light')).toBe('partly');
+    expect(howShown(light('traffic_light', []), 'traffic_light')).toBe('dark');
+  });
+
+  it('shows the Sportsman tree whole with all three ambers and green', () => {
+    const tree = (lamps: Lamp[]) => howShown(light('drag_tree', lamps), 'drag_sportsman');
+    expect(tree(['amber_1', 'amber_2', 'amber_3', 'green'])).toBe('shown');
+    expect(tree(['amber_1', 'amber_3', 'green'])).toBe('partly');
+    expect(tree(['amber_1', 'amber_2', 'amber_3'])).toBe('partly');
+    // Its red shows only a false start.
+    expect(tree(['red_1'])).toBe('dark');
+  });
+
+  it('shows the Pro tree whole with any amber and green, as they come on together', () => {
+    const tree = (lamps: Lamp[]) => howShown(light('drag_tree', lamps), 'drag_pro');
+    expect(tree(['amber_2', 'green'])).toBe('shown');
+    expect(tree(['green', 'red_1'])).toBe('partly');
+    expect(tree(['amber_1'])).toBe('partly');
+    expect(tree(['red_1'])).toBe('dark');
   });
 
   it('numbers the lights over all devices in their order', () => {
     expect(hardwareLights([due, sim, board])).toEqual([
-      { number: 1, type: 'f1', device: 'Due' },
-      { number: 2, type: 'traffic_light', device: 'Due' },
-      { number: 3, type: 'drag_tree', device: 'board' },
+      { number: 1, type: 'f1', lamps: ALL.f1, device: 'Due' },
+      { number: 2, type: 'traffic_light', lamps: ALL.traffic_light, device: 'Due' },
+      { number: 3, type: 'drag_tree', lamps: ALL.drag_tree, device: 'board' },
     ]);
   });
 
-  it('splits the lights into those that show a mode and those that stay dark', () => {
-    const lights = hardwareLights([due, board]);
+  it('splits the lights into those that show a mode, in part and not', () => {
+    const lights = hardwareLights([
+      due,
+      board,
+      { id: 'leds', name: 'LEDs', start_lights: [light('drag_tree', ['amber_1', 'red_1'])] },
+    ]);
     expect(splitLights('drag_pro', lights)).toEqual({
       shown: [lights[2]],
+      partly: [lights[3]],
       dark: [lights[0], lights[1]],
     });
-    expect(splitLights('le_mans', lights)).toEqual({ shown: lights, dark: [] });
+    expect(splitLights('le_mans', lights)).toEqual({
+      shown: lights.slice(0, 3),
+      partly: [],
+      dark: [lights[3]],
+    });
   });
 });
 
@@ -69,6 +126,26 @@ describe('the hint beside a start mode', () => {
     );
     expect(modeHint('drag_sportsman', [due], t)).toBe(
       'Stays dark: start light 1 (Formula 1 lights, Due), start light 2 (Traffic light, Due).',
+    );
+  });
+
+  it('names the lights that show it only in part', () => {
+    const partly = {
+      id: 'box',
+      name: 'Box',
+      start_lights: [light('traffic_light', ['red_1', 'green'])],
+    };
+    expect(modeHint('traffic_light', [due, partly], t)).toBe(
+      'Shown by: start light 2 (Traffic light, Due). ' +
+        'Shown in part, as lamps are not wired: start light 3 (Traffic light, Box). ' +
+        'Stays dark: start light 1 (Formula 1 lights, Due).',
+    );
+  });
+
+  it('leaves a light without green dark for race control', () => {
+    const noGreen = { id: 'box', name: 'Box', start_lights: [light('f1', ['red_1'])] };
+    expect(modeHint('race_control', [noGreen], t)).toBe(
+      'Stays dark: start light 1 (Formula 1 lights, Box).',
     );
   });
 
@@ -144,6 +221,31 @@ describe('the notice of lights that stay dark at the next start', () => {
     expect(darkLightsNotice('traffic_light', [due, board], t)).toBe(
       'At the next start (Traffic light) these start lights stay dark: ' +
         'start light 1 (Formula 1 lights, Due), start light 3 (Drag tree, board).',
+    );
+  });
+
+  it('names a light that cannot show the green of a start by race control', () => {
+    const noGreen = { id: 'box', name: 'Box', start_lights: [light('f1', ['red_1'])] };
+    expect(darkLightsNotice('race_control', [due, noGreen], t)).toBe(
+      'At the next start (Start by race control) these start lights stay dark: ' +
+        'start light 3 (Formula 1 lights, Box).',
+    );
+  });
+
+  it('names the lights that show it only in part', () => {
+    const partly = {
+      id: 'box',
+      name: 'Box',
+      start_lights: [light('drag_tree', ['amber_1', 'green'])],
+    };
+    expect(darkLightsNotice('drag_sportsman', [board, partly], t)).toBe(
+      'At the next start (Drag tree Sportsman) these start lights show it only in part, ' +
+        'as lamps are not wired: start light 2 (Drag tree, Box).',
+    );
+    expect(darkLightsNotice('drag_sportsman', [due, partly], t)).toBe(
+      'At the next start (Drag tree Sportsman) these start lights stay dark: ' +
+        'start light 1 (Formula 1 lights, Due), start light 2 (Traffic light, Due). ' +
+        'These show it only in part, as lamps are not wired: start light 3 (Drag tree, Box).',
     );
   });
 
